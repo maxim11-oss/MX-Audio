@@ -1,0 +1,414 @@
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '../api.js';
+import { Cover } from '../Cover.jsx';
+import { ago } from '../format.js';
+import { Art, LastfmConnect, useLastfm } from './Lastfm.jsx';
+
+const RANGES = [
+  ['30', '30 Tage'],
+  ['90', '90 Tage'],
+  ['365', '1 Jahr'],
+  ['all', 'Alles'],
+];
+const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const WEEKDAYS_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+const number = new Intl.NumberFormat('de');
+
+function span(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} Min.`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} Std. ${rest} Min.` : `${hours} Std.`;
+}
+const hoursOf = (seconds) => number.format(Math.round(seconds / 3600));
+const dayLabel = (date, options) => new Date(`${date}T12:00:00`).toLocaleDateString('de', options);
+
+// Lückenlose Reihe von Tagen; lange Zeiträume werden zu Wochen zusammengefasst
+function timeline(stats) {
+  const byDate = new Map(stats.perDay.map((d) => [d.date, d]));
+  const first = stats.days ? new Date(Date.now() - (stats.days - 1) * 86400000) : new Date(`${stats.since}T12:00:00`);
+  const days = [];
+  for (let day = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12); day <= new Date(); day.setDate(day.getDate() + 1)) {
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    days.push({ date, plays: byDate.get(date)?.plays || 0, seconds: byDate.get(date)?.seconds || 0 });
+  }
+  if (days.length <= 100) {
+    return { unit: 'Tag', bars: days.map((d) => ({ ...d, label: dayLabel(d.date, { weekday: 'short', day: 'numeric', month: 'long' }) })) };
+  }
+  const weeks = [];
+  for (let i = 0; i < days.length; i += 7) {
+    const chunk = days.slice(i, i + 7);
+    weeks.push({
+      date: chunk[0].date,
+      plays: chunk.reduce((sum, d) => sum + d.plays, 0),
+      seconds: chunk.reduce((sum, d) => sum + d.seconds, 0),
+      label: `Woche ab ${dayLabel(chunk[0].date, { day: 'numeric', month: 'long' })}`,
+    });
+  }
+  return { unit: 'Woche', bars: weeks };
+}
+
+// Säulen für die Hörzeit. Die Zeile darüber nennt den Wert unter dem Mauszeiger oder dem Tastaturfokus.
+function TimeChart({ stats }) {
+  const { unit, bars } = useMemo(() => timeline(stats), [stats]);
+  const [active, setActive] = useState(null);
+  const [table, setTable] = useState(false);
+  const max = Math.max(1, ...bars.map((b) => b.seconds));
+  const best = bars.reduce((a, b) => (b.seconds > a.seconds ? b : a), bars[0]);
+  const shown = active ?? best;
+
+  return (
+    <section className="stat-block">
+      <header>
+        <h2 className="section-title">Hörzeit pro {unit}</h2>
+        <button className="ghost" onClick={() => setTable(!table)} aria-pressed={table}>
+          {table ? 'Als Diagramm' : 'Als Tabelle'}
+        </button>
+      </header>
+      {table ? (
+        <div className="stat-table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{unit}</th>
+                <th scope="col">Hörzeit</th>
+                <th scope="col">Wiedergaben</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...bars].reverse().map((b) => (
+                <tr key={b.date}>
+                  <th scope="row">{b.label}</th>
+                  <td>{span(b.seconds)}</td>
+                  <td>{number.format(b.plays)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <>
+          <p className="stat-readout" aria-live="polite">
+            <strong>{shown.label}</strong> {span(shown.seconds)} · {number.format(shown.plays)} Wiedergaben
+            {!active && <span> (Spitzenwert)</span>}
+          </p>
+          <div className="bars" onMouseLeave={() => setActive(null)}>
+            <span className="bars-max mono">{span(max)}</span>
+            {bars.map((b) => (
+              <button
+                key={b.date}
+                className={b === shown ? 'on' : ''}
+                onMouseEnter={() => setActive(b)}
+                onFocus={() => setActive(b)}
+                onBlur={() => setActive(null)}
+                aria-label={`${b.label}: ${span(b.seconds)}, ${b.plays} Wiedergaben`}
+              >
+                <i style={{ height: `${(b.seconds / max) * 100}%` }} />
+              </button>
+            ))}
+          </div>
+          <p className="bars-axis mono">
+            <span>{dayLabel(bars[0].date, { day: 'numeric', month: 'short' })}</span>
+            <span>{dayLabel(bars[Math.floor(bars.length / 2)].date, { day: 'numeric', month: 'short' })}</span>
+            <span>heute</span>
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+// Wochentag gegen Uhrzeit: je heller das Feld, desto mehr Hörzeit
+function Heatmap({ stats }) {
+  const [active, setActive] = useState(null);
+  const { grid, max, peak } = useMemo(() => {
+    const cells = Array.from({ length: 7 }, () => new Array(24).fill(0));
+    let top = { seconds: 0, row: 0, hour: 0 };
+    for (const { weekday, hour, seconds } of stats.heat) {
+      const row = (weekday + 6) % 7; // Jellyfin zählt ab Sonntag, die Woche hier beginnt am Montag
+      cells[row][hour] = seconds;
+      if (seconds > top.seconds) top = { seconds, row, hour };
+    }
+    return { grid: cells, max: Math.max(1, top.seconds), peak: top };
+  }, [stats]);
+  const shown = active ?? peak;
+
+  return (
+    <section className="stat-block">
+      <header>
+        <h2 className="section-title">Wann du hörst</h2>
+      </header>
+      <p className="stat-readout" aria-live="polite">
+        <strong>
+          {WEEKDAYS_LONG[shown.row]}, {shown.hour}–{shown.hour + 1} Uhr
+        </strong>{' '}
+        {span(shown.seconds)}
+        {!active && <span> (am meisten)</span>}
+      </p>
+      <div className="heat" onMouseLeave={() => setActive(null)} role="img" aria-label={`Hörzeit nach Wochentag und Uhrzeit. Am meisten: ${WEEKDAYS_LONG[peak.row]} zwischen ${peak.hour} und ${peak.hour + 1} Uhr, ${span(peak.seconds)}.`}>
+        {grid.map((row, r) => (
+          <div key={r} className="heat-row">
+            <span className="heat-day">{WEEKDAYS[r]}</span>
+            {row.map((seconds, hour) => (
+              <i
+                key={hour}
+                className={shown.row === r && shown.hour === hour ? 'on' : ''}
+                style={{ '--level': seconds ? 0.12 + 0.88 * Math.sqrt(seconds / max) : 0 }}
+                onMouseEnter={() => setActive({ row: r, hour, seconds })}
+              />
+            ))}
+          </div>
+        ))}
+        <div className="heat-row heat-hours mono" aria-hidden="true">
+          <span className="heat-day" />
+          {[0, 6, 12, 18].map((hour) => (
+            <span key={hour} style={{ gridColumn: `${hour + 2} / span 6` }}>
+              {hour} Uhr
+            </span>
+          ))}
+        </div>
+      </div>
+      <p className="heat-legend" aria-hidden="true">
+        wenig
+        <span />
+        viel
+      </p>
+    </section>
+  );
+}
+
+// Zeiträume hier und ihre Entsprechung bei Last.fm
+const LASTFM_PERIOD = { 30: '1month', 90: '3month', 365: '12month', all: 'overall' };
+
+// Namen vergleichbar machen, damit derselbe Künstler aus beiden Quellen zusammenfällt
+const fold = (text) =>
+  String(text || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9а-яё$]+/g, ' ')
+    .replace(/[$]/g, 's')
+    .replace(/^the /, '')
+    .trim();
+
+// Führt zwei Ranglisten zusammen. Was über diesen Server lief, wird auch zu Last.fm gemeldet – die Zahlen
+// zu addieren würde doppelt zählen. Darum gilt je Eintrag die größere der beiden.
+function combine(server, lastfm, key) {
+  const merged = new Map();
+  for (const entry of server) merged.set(key(entry), { ...entry, server: entry.plays, lastfm: 0 });
+  for (const entry of lastfm) {
+    const id = key(entry);
+    const known = merged.get(id);
+    if (known) {
+      known.lastfm = entry.plays;
+      known.plays = Math.max(known.plays, entry.plays);
+      known.image ??= entry.image;
+    } else merged.set(id, { ...entry, server: 0, lastfm: entry.plays });
+  }
+  return [...merged.values()].sort((a, b) => b.plays - a.plays);
+}
+const sources = (entry) => (entry.server && entry.lastfm ? `Dieser Server ${entry.server} · Last.fm ${entry.lastfm}` : entry.lastfm ? 'bei Last.fm gezählt' : 'über diesen Server gezählt');
+
+// Eine Statistik aus zwei Quellen: Jellyfin weiß, wann und wie lange über diesen Server gehört wurde,
+// Last.fm kennt zusätzlich alles, was anderswo lief.
+export default function Stats({ open, TrackList, onSearch }) {
+  const [range, setRange] = useState('30');
+  const [state, setState] = useState({ data: null, error: null });
+  const { status: lastfmStatus, reload: reloadLastfm } = useLastfm();
+  const [scrobbles, setScrobbles] = useState(null);
+  const [connecting, setConnecting] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setState({ data: null, error: null });
+    api(`/music/stats?range=${range}`)
+      .then((data) => alive && setState({ data, error: null }))
+      .catch((err) => alive && setState({ data: null, error: err.message }));
+    return () => {
+      alive = false;
+    };
+  }, [range]);
+
+  useEffect(() => {
+    setScrobbles(null);
+    if (!lastfmStatus?.connected) return undefined;
+    let alive = true;
+    api(`/lastfm/overview?period=${LASTFM_PERIOD[range]}`)
+      .then((data) => alive && setScrobbles(data))
+      .catch((err) => alive && setScrobbles({ error: err.message }));
+    return () => {
+      alive = false;
+    };
+  }, [range, lastfmStatus?.connected]);
+
+  const { data, error } = state;
+  const fm = scrobbles && !scrobbles.error ? scrobbles : null;
+  const period = { 30: 'in den letzten 30 Tagen', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
+
+  const artists = useMemo(() => combine((data?.topArtists || []).map((a) => ({ ...a })), (fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays })), (a) => fold(a.name)).slice(0, 10), [data, fm]);
+  const albums = useMemo(
+    () => combine((data?.topAlbums || []).map((a) => ({ ...a })), (fm?.albums || []).map((a) => ({ name: a.name, artist: a.artist, plays: a.plays, image: a.image })), (a) => `${fold(a.name)}|${fold(a.artist)}`).slice(0, 12),
+    [data, fm]
+  );
+  // Titel: was auf dem Server liegt, bleibt abspielbar; nur bei Last.fm Gezähltes steht darunter
+  const tracks = useMemo(() => {
+    const server = (data?.topTracks || []).map((t) => ({ name: t.item.Name, artist: t.item.Artists?.[0] || t.item.AlbumArtist || '', plays: t.plays, item: t.item }));
+    return combine(server, (fm?.tracks || []).map((t) => ({ name: t.name, artist: t.artist, plays: t.plays })), (t) => `${fold(t.name)}|${fold(t.artist)}`).slice(0, 12);
+  }, [data, fm]);
+  const playable = tracks.filter((t) => t.item);
+  const elsewhere = tracks.filter((t) => !t.item);
+  const plays = useMemo(() => Object.fromEntries(playable.map((t) => [t.item.Id, t.plays])), [playable]);
+  const maxArtist = Math.max(1, ...artists.map((a) => a.plays));
+
+  const disconnect = async () => {
+    await api('/lastfm/disconnect', { method: 'POST' });
+    reloadLastfm();
+  };
+
+  return (
+    <div className="stats">
+      <div className="tabs" role="group" aria-label="Zeitraum">
+        {RANGES.map(([id, label]) => (
+          <button key={id} aria-pressed={range === id} onClick={() => setRange(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {error && <p className="widget-note">{error}</p>}
+      {!data && !error && <p className="widget-note">Statistik wird berechnet …</p>}
+      {data && data.plays === 0 && !fm?.artists.length && <p className="widget-note">In diesem Zeitraum wurde keine gehörte Musik aufgezeichnet.</p>}
+      {data && (data.plays > 0 || fm?.artists.length > 0) && (
+        <>
+          <p className="stat-lead">
+            <em>{hoursOf(data.seconds)} Stunden</em> Musik {period}.
+          </p>
+          <p className="stat-sub">
+            {number.format(data.plays)} Wiedergaben über diesen Server · {number.format(data.tracks)} verschiedene Titel · an {number.format(data.activeDays)} Tagen gehört
+            {fm && ` · ${number.format(fm.scrobbles)} Scrobbles bei Last.fm insgesamt`}
+          </p>
+          {scrobbles?.error && <p className="widget-note">Last.fm: {scrobbles.error}</p>}
+
+          {data.plays > 0 && <TimeChart stats={data} />}
+          {data.plays > 0 && <Heatmap stats={data} />}
+
+          {artists.length > 0 && (
+            <section className="stat-block">
+              <header>
+                <h2 className="section-title">Meistgehörte Künstler</h2>
+              </header>
+              <ol className="rank">
+                {artists.map((artist, i) => (
+                  <li key={artist.id || artist.name}>
+                    <button onClick={() => (artist.id ? open({ type: 'artist', id: artist.id, name: artist.name }) : onSearch(artist.name))} title={sources(artist)}>
+                      <span className="mono rank-no">{i + 1}</span>
+                      <Cover id={artist.hasImage ? artist.id : null} size={96} className="round" />
+                      <span className="rank-name">
+                        <strong>{artist.name}</strong>
+                        <span className="rank-bar">
+                          <i style={{ transform: `scaleX(${artist.plays / maxArtist})` }} />
+                        </span>
+                      </span>
+                      <span className="rank-value">
+                        {number.format(artist.plays)} Wiedergaben
+                        <small>{artist.seconds ? span(artist.seconds) : 'bei Last.fm'}</small>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {albums.length > 0 && (
+            <section className="stat-block">
+              <header>
+                <h2 className="section-title">Meistgehörte Alben</h2>
+              </header>
+              <div className="grid">
+                {albums.map((album) => (
+                  <button key={album.id || `${album.artist}-${album.name}`} className="card" onClick={() => (album.id ? open({ type: 'album', id: album.id }) : onSearch(album.name))} title={sources(album)}>
+                    {album.id ? <Cover id={album.hasImage ? album.id : null} size={360} /> : <Art src={album.image} />}
+                    <strong>{album.name}</strong>
+                    <small>
+                      {album.artist} · {number.format(album.plays)}×
+                    </small>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {tracks.length > 0 && (
+            <section className="stat-block">
+              <header>
+                <h2 className="section-title">Meistgehörte Titel</h2>
+              </header>
+              {playable.length > 0 && <TrackList items={playable.map((t) => t.item)} showAlbum showPlays plays={plays} />}
+              {elsewhere.length > 0 && (
+                <ol className="plain-tracks">
+                  {elsewhere.map((track) => (
+                    <li key={`${track.artist}-${track.name}`}>
+                      <button onClick={() => onSearch(track.name)} title="Bei Last.fm gezählt – in der Bibliothek suchen">
+                        <span className="mono rank-no" />
+                        <span className="track-title">
+                          <strong>{track.name}</strong>
+                          <small>{track.artist}</small>
+                        </span>
+                        <span className="mono">{number.format(track.plays)}×</span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
+
+          {fm?.recent.length > 0 && (
+            <section className="stat-block">
+              <header>
+                <h2 className="section-title">Zuletzt gehört</h2>
+              </header>
+              <ol className="plain-tracks with-art">
+                {fm.recent.map((track, i) => (
+                  <li key={`${track.at}-${track.name}-${i}`}>
+                    <button onClick={() => onSearch(track.name)} title="In der Bibliothek suchen">
+                      <Art src={track.image} />
+                      <span className="track-title">
+                        <strong>{track.name}</strong>
+                        <small>{[track.artist, track.album].filter(Boolean).join(' · ')}</small>
+                      </span>
+                      <span className="dim">{track.now ? 'läuft gerade' : track.at ? ago(track.at) : ''}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </>
+      )}
+
+      {lastfmStatus && (
+        <footer className="stats-sources">
+          {lastfmStatus.connected ? (
+            <p>
+              Quellen: dieser Server (Jellyfin) und Last.fm als {lastfmStatus.username}. Je Eintrag gilt die höhere der beiden Zahlen.{' '}
+              <button className="link" onClick={disconnect}>
+                Last.fm trennen
+              </button>
+            </p>
+          ) : connecting ? (
+            <LastfmConnect status={lastfmStatus} onConnected={reloadLastfm} purpose="Last.fm kennt auch, was du unterwegs und über andere Apps hörst." />
+          ) : (
+            <p>
+              Quelle: dieser Server (Jellyfin).{' '}
+              <button className="link" onClick={() => setConnecting(true)}>
+                Last.fm dazunehmen
+              </button>
+            </p>
+          )}
+        </footer>
+      )}
+    </div>
+  );
+}

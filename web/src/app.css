@@ -1,0 +1,66 @@
+/* Abweichungen vom Ultimate Hub: Die Musikapp hat nur einen Bereich und deshalb keine Leiste links */
+.shell.solo {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'stage' 'player';
+}
+.shell.solo:has(.lyrics-dock) {
+  grid-template-columns: minmax(0, 1fr) clamp(18rem, 26vw, 24rem);
+  grid-template-areas: 'stage lyrics' 'player player';
+}
+
+/* Playlist-Import */
+.picker.import {
+  width: min(36rem, calc(100vw - 2rem));
+  margin-top: 8vh;
+}
+.picker.import .tabs {
+  justify-self: start;
+}
+.picker.import form.import-spotify {
+  display: grid;
+  align-items: stretch;
+}
+.picker.import form.import-spotify label {
+  max-width: none;
+}
+.picker.import form.import-spotify button {
+  justify-self: start;
+}
+.picker.import code {
+  font: 0.85em var(--mono);
+  overflow-wrap: anywhere;
+}
+.import-field {
+  display: grid;
+  gap: 0.5rem;
+}
+.import-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.import-list li span {
+  display: grid;
+  min-width: 0;
+}
+.import-list li strong,
+.import-list li small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-list li em {
+  flex: none;
+  font-style: normal;
+  font-size: 0.8rem;
+  color: var(--good);
+}
+.import-list li.missing em {
+  color: var(--dim);
+}
+.import-list li.missing strong {
+  color: var(--dim);
+}

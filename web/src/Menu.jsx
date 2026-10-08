@@ -1,0 +1,34 @@
+import { useEffect, useId, useRef } from 'react';
+import { Icon } from './icons.jsx';
+
+// Aufklappmenü im obersten Layer des Browsers: schließt bei Klick daneben und mit Esc von selbst
+export default function Menu({ label, icon = 'more', text, className = 'icon-btn', children }) {
+  const id = useId();
+  const button = useRef(null);
+  const menu = useRef(null);
+
+  useEffect(() => {
+    const element = menu.current;
+    const place = (e) => {
+      if (e.newState !== 'open') return;
+      const anchor = button.current.getBoundingClientRect();
+      const { offsetWidth: width, offsetHeight: height } = element;
+      element.style.left = `${Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8))}px`;
+      element.style.top = `${anchor.bottom + height + 8 > window.innerHeight ? anchor.top - height - 4 : anchor.bottom + 4}px`;
+    };
+    element.addEventListener('toggle', place);
+    return () => element.removeEventListener('toggle', place);
+  }, []);
+
+  return (
+    <>
+      <button ref={button} className={className} popoverTarget={id} aria-label={text ? undefined : label} title={label}>
+        <Icon name={icon} size={text ? 16 : 18} />
+        {text && ` ${text}`}
+      </button>
+      <div ref={menu} id={id} popover="auto" className="menu" role="menu" onClick={() => menu.current.hidePopover()}>
+        {children}
+      </div>
+    </>
+  );
+}

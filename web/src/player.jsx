@@ -1,0 +1,525 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api, cover, jf, streamUrl } from './api.js';
+
+const PlayerContext = createContext(null);
+const ProgressContext = createContext({ position: 0, duration: 0 });
+export const usePlayer = () => useContext(PlayerContext);
+// Position und Dauer ändern sich mehrmals pro Sekunde – nur wer sie anzeigt, liest sie hier
+export const useProgress = () => useContext(ProgressContext);
+
+export const REPEAT_NEXT = { off: 'all', all: 'one', one: 'off' };
+export const REPEAT_LABEL = { off: 'Wiederholen: aus', all: 'Wiederholen: alle', one: 'Wiederholen: dieser Titel' };
+
+const SESSION_KEY = 'hub.session';
+const SESSION_LIMIT = 500;
+
+const stored = (key, fallback) => {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+};
+const store = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Voller oder gesperrter Speicher darf die Wiedergabe nicht stören
+  }
+};
+
+// Jellyfin-Eintrag → das, was der Player braucht
+export function toTrack(item) {
+  return {
+    id: item.Id,
+    name: item.Name,
+    artist: item.Artists?.join(', ') || item.AlbumArtist || '',
+    album: item.Album || '',
+    albumId: item.AlbumId || null,
+    artistId: item.ArtistItems?.[0]?.Id || item.AlbumArtists?.[0]?.Id || null,
+    imageId: item.AlbumPrimaryImageTag ? item.AlbumId : item.ImageTags?.Primary ? item.Id : null,
+    durationMs: item.RunTimeTicks ? item.RunTimeTicks / 10000 : 0,
+    favorite: Boolean(item.UserData?.IsFavorite),
+    hasLyrics: Boolean(item.HasLyrics),
+  };
+}
+
+// Klangregler: fünf Bänder von Bass bis Höhen, Werte in Dezibel
+export const EQ_BANDS = [
+  { label: 'Bass', hz: 60, type: 'lowshelf' },
+  { label: 'Tiefe Mitten', hz: 250, type: 'peaking' },
+  { label: 'Mitten', hz: 1000, type: 'peaking' },
+  { label: 'Präsenz', hz: 4000, type: 'peaking' },
+  { label: 'Höhen', hz: 12000, type: 'highshelf' },
+];
+export const EQ_PRESETS = [
+  ['Neutral', [0, 0, 0, 0, 0]],
+  ['Mehr Bass', [6, 3, 0, 0, 0]],
+  ['Klarer', [0, -1, 0, 3, 5]],
+  ['Stimme', [-3, -1, 3, 4, 0]],
+  ['Leise hören', [5, 1, -1, 1, 4]],
+  ['Mein Klang', [5, -9, -3, 0, -1]],
+  ['Sub + Center', [4, -3, 0, -1, -2]],
+];
+
+export { ambientFrom };
+
+function shuffled(list) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+// Mittlere Farbe des Covers, auf eine feste Helligkeit gebracht – färbt den Hintergrund des Hubs
+function ambientFrom(image) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 24;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0, 24, 24);
+  const { data } = ctx.getImageData(0, 0, 24, 24);
+  let r = 0, g = 0, b = 0, weight = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const max = Math.max(data[i], data[i + 1], data[i + 2]);
+    const min = Math.min(data[i], data[i + 1], data[i + 2]);
+    const w = (max - min) / 255 + 0.02; // kräftige Farben zählen mehr als Grau
+    r += data[i] * w;
+    g += data[i + 1] * w;
+    b += data[i + 2] * w;
+    weight += w;
+  }
+  r /= weight * 255;
+  g /= weight * 255;
+  b /= weight * 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d > 0.001) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+  }
+  const l = (max + min) / 2;
+  const s = d < 0.001 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  return `hsl(${Math.round(h * 60 + 360) % 360} ${Math.round(Math.min(90, Math.max(35, s * 100)))}% 58%)`;
+}
+
+export function PlayerProvider({ children }) {
+  const audioRef = useRef(null);
+  const analyserRef = useRef(null);
+  const contextRef = useRef(null);
+  const gainRef = useRef(null);
+  const filtersRef = useRef([]);
+
+  // Was beim letzten Mal lief, steht nach dem Neuladen wieder bereit – pausiert an derselben Stelle
+  const saved = useRef(stored(SESSION_KEY, null)).current;
+  const restoring = useRef(Boolean(saved?.queue?.length));
+
+  const [queue, setQueue] = useState(() => (restoring.current ? saved.queue : []));
+  const [index, setIndex] = useState(() => (restoring.current ? Math.min(saved.index ?? 0, saved.queue.length - 1) : -1));
+  const [playing, setPlaying] = useState(false);
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(() => stored('hub.volume', 0.8));
+  const [repeat, setRepeat] = useState(() => stored('hub.repeat', 'off'));
+  const [shuffle, setShuffle] = useState(() => stored('hub.shuffle', false));
+  const [favorites, setFavorites] = useState({});
+  const [sleep, setSleep] = useState(null);
+  const [error, setError] = useState(null);
+  const [eq, setEqState] = useState(() => {
+    const saved = stored('hub.eq', null);
+    return Array.isArray(saved) && saved.length === EQ_BANDS.length ? saved : EQ_BANDS.map(() => 0);
+  });
+  const eqRef = useRef(eq);
+
+  const volumeRef = useRef(volume);
+  const lastVolume = useRef(volume || 0.8);
+  const orderRef = useRef(queue); // Reihenfolge ohne Zufall, um sie wiederherstellen zu können
+  const sleepRef = useRef(null);
+  const reported = useRef(null);
+
+  const track = queue[index] || null;
+
+  const report = useCallback((event, item, paused = false) => {
+    const audio = audioRef.current;
+    api(`/music/report/${event}`, {
+      method: 'POST',
+      body: { itemId: item.id, positionMs: Math.round((audio?.currentTime || 0) * 1000), paused },
+    }).catch(() => {});
+  }, []);
+
+  // Neuer Titel: laden, abspielen, den alten bei Jellyfin abmelden
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (reported.current && reported.current.id !== track?.id) {
+      report('stop', reported.current);
+      reported.current = null;
+    }
+    if (!track) {
+      audio.removeAttribute('src');
+      audio.load();
+      setPlaying(false);
+      setPosition(0);
+      setDuration(0);
+      return;
+    }
+    setError(null);
+    setDuration(track.durationMs / 1000);
+    audio.src = streamUrl(track.id);
+    if (restoring.current) {
+      restoring.current = false;
+      const at = Math.max(0, Math.min(saved.position || 0, track.durationMs / 1000 - 5));
+      audio.currentTime = at;
+      setPosition(at);
+    } else {
+      setPosition(0);
+      audio.play().catch(() => {});
+    }
+  }, [track?.id, report]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Warteschlange und Stelle merken
+  useEffect(() => {
+    const start = Math.max(0, index - 50);
+    const slice = queue.slice(start, start + SESSION_LIMIT);
+    const save = () => store(SESSION_KEY, { queue: slice, index: index - start, position: audioRef.current?.currentTime || 0 });
+    save();
+    const timer = setInterval(save, 5000);
+    window.addEventListener('pagehide', save);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [queue, index]);
+
+  // Der Analyser für die Anzeige im Vollbild-Player entsteht beim ersten Abspielen (braucht eine Nutzeraktion)
+  const ensureAnalyser = useCallback(() => {
+    try {
+      if (!contextRef.current) {
+        const context = new AudioContext();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.82;
+        const gain = context.createGain();
+        gain.gain.value = volumeRef.current;
+        const filters = EQ_BANDS.map((band, i) => {
+          const filter = context.createBiquadFilter();
+          filter.type = band.type;
+          filter.frequency.value = band.hz;
+          filter.Q.value = 1;
+          filter.gain.value = eqRef.current[i];
+          return filter;
+        });
+        // Quelle → Klangregler → Anzeige → Lautstärke
+        [context.createMediaElementSource(audioRef.current), ...filters, analyser].reduce((from, to) => (from.connect(to), to));
+        filtersRef.current = filters;
+        analyser.connect(gain);
+        gain.connect(context.destination);
+        audioRef.current.volume = 1;
+        contextRef.current = context;
+        analyserRef.current = analyser;
+        gainRef.current = gain;
+      }
+      if (contextRef.current.state === 'suspended') contextRef.current.resume();
+    } catch {
+      // Ohne Web Audio läuft die Musik trotzdem, nur ohne Anzeige
+    }
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!track?.imageId) {
+      root.style.removeProperty('--ambient');
+      return undefined;
+    }
+    let alive = true;
+    const image = new Image();
+    image.onload = () => {
+      if (!alive) return;
+      try {
+        root.style.setProperty('--ambient', ambientFrom(image));
+      } catch {
+        root.style.removeProperty('--ambient');
+      }
+    };
+    image.src = cover(track.imageId, 64);
+    return () => {
+      alive = false;
+    };
+  }, [track?.imageId]);
+
+  useEffect(() => {
+    volumeRef.current = volume;
+    if (volume > 0) lastVolume.current = volume;
+    if (gainRef.current) gainRef.current.gain.value = volume;
+    else audioRef.current.volume = volume;
+    store('hub.volume', volume);
+  }, [volume]);
+  useEffect(() => store('hub.repeat', repeat), [repeat]);
+  const setEq = useCallback((values) => {
+    eqRef.current = values;
+    filtersRef.current.forEach((filter, i) => {
+      filter.gain.value = values[i];
+    });
+    setEqState(values);
+    store('hub.eq', values);
+  }, []);
+  useEffect(() => store('hub.shuffle', shuffle), [shuffle]);
+
+  const next = useCallback(
+    (auto = false) => {
+      if (auto && repeat === 'one') {
+        audioRef.current.currentTime = 0;
+        audioRef.current.play().catch(() => {});
+        return;
+      }
+      if (index + 1 < queue.length) setIndex(index + 1);
+      else if (repeat === 'all' && queue.length > 1) setIndex(0);
+      else if (repeat === 'all' && queue.length === 1) {
+        audioRef.current.currentTime = 0;
+        audioRef.current.play().catch(() => {});
+      }
+    },
+    [index, queue.length, repeat]
+  );
+
+  const previous = useCallback(() => {
+    const audio = audioRef.current;
+    if (audio.currentTime > 4 || index <= 0) audio.currentTime = 0;
+    else setIndex(index - 1);
+  }, [index]);
+
+  const toggle = useCallback(() => {
+    const audio = audioRef.current;
+    if (!track) return;
+    if (audio.paused) audio.play().catch(() => {});
+    else audio.pause();
+  }, [track]);
+
+  const seek = useCallback((seconds) => {
+    const audio = audioRef.current;
+    const target = Math.max(0, Math.min(seconds, (audio.duration || seconds) - 0.25));
+    audio.currentTime = target;
+    setPosition(target);
+  }, []);
+
+  const playTracks = useCallback(
+    (tracks, startAt = 0, options = {}) => {
+      if (!tracks.length) return;
+      orderRef.current = tracks;
+      if (options.shuffle) {
+        setShuffle(true);
+        setQueue(shuffled(tracks));
+        setIndex(0);
+      } else if (shuffle && options.shuffle !== false) {
+        // Der gewählte Titel zuerst, der Rest gemischt
+        setQueue([tracks[startAt], ...shuffled(tracks.filter((_, i) => i !== startAt))]);
+        setIndex(0);
+      } else {
+        setQueue(tracks);
+        setIndex(startAt);
+      }
+    },
+    [shuffle]
+  );
+
+  const toggleShuffle = useCallback(() => {
+    const current = queue[index];
+    if (!shuffle) {
+      orderRef.current = queue;
+      if (current) {
+        setQueue([current, ...shuffled(queue.filter((_, i) => i !== index))]);
+        setIndex(0);
+      }
+    } else if (current) {
+      const inQueue = new Set(queue);
+      const order = orderRef.current.filter((t) => inQueue.has(t));
+      const known = new Set(order);
+      const restored = [...order, ...queue.filter((t) => !known.has(t))];
+      setQueue(restored);
+      setIndex(Math.max(0, restored.indexOf(current)));
+    }
+    setShuffle(!shuffle);
+  }, [queue, index, shuffle]);
+
+  const addToQueue = useCallback(
+    (tracks) => {
+      orderRef.current = [...orderRef.current, ...tracks];
+      setQueue((q) => [...q, ...tracks]);
+      if (index === -1) setIndex(0);
+    },
+    [index]
+  );
+
+  const playNext = useCallback(
+    (tracks) => {
+      orderRef.current = [...orderRef.current, ...tracks];
+      setQueue((q) => [...q.slice(0, index + 1), ...tracks, ...q.slice(index + 1)]);
+      if (index === -1) setIndex(0);
+    },
+    [index]
+  );
+
+  const jumpTo = useCallback((i) => setIndex(i), []);
+
+  const removeFromQueue = useCallback(
+    (i) => {
+      if (i === index) return;
+      setQueue((q) => q.filter((_, n) => n !== i));
+      if (i < index) setIndex(index - 1);
+    },
+    [index]
+  );
+
+  const clearUpcoming = useCallback(() => setQueue((q) => q.slice(0, index + 1)), [index]);
+
+  // Radio: Jellyfin stellt passende Titel zu einem Titel, Album oder Künstler zusammen
+  const startRadio = useCallback(
+    async (itemId) => {
+      try {
+        const mix = await jf(`Items/${itemId}/InstantMix`, { limit: 80 });
+        if (!mix.Items.length) return setError('Dazu findet Jellyfin keine passenden Titel.');
+        playTracks(mix.Items.map(toTrack), 0, { shuffle: false });
+      } catch (err) {
+        setError(err.message);
+      }
+    },
+    [playTracks]
+  );
+
+  // Favoriten: sofort anzeigen, bei einem Fehler zurücknehmen
+  const isFavorite = useCallback((item) => favorites[item.id] ?? item.favorite ?? false, [favorites]);
+  const toggleFavorite = useCallback(
+    async (item) => {
+      const wanted = !(favorites[item.id] ?? item.favorite ?? false);
+      setFavorites((f) => ({ ...f, [item.id]: wanted }));
+      try {
+        await api(`/music/favorite/${item.id}`, { method: 'POST', body: { favorite: wanted } });
+      } catch {
+        setFavorites((f) => ({ ...f, [item.id]: !wanted }));
+      }
+    },
+    [favorites]
+  );
+
+  // Schlummern: nach einer Zeit oder am Ende des Titels anhalten
+  useEffect(() => {
+    sleepRef.current = sleep;
+    if (!sleep?.until) return undefined;
+    const timer = setTimeout(() => {
+      audioRef.current.pause();
+      setSleep(null);
+    }, Math.max(0, sleep.until - Date.now()));
+    return () => clearTimeout(timer);
+  }, [sleep]);
+  const sleepIn = useCallback((minutes) => {
+    if (minutes === null) setSleep(null);
+    else if (minutes === 'track') setSleep({ endOfTrack: true });
+    else setSleep({ until: Date.now() + minutes * 60000 });
+  }, []);
+
+  const toggleMute = useCallback(() => setVolume((v) => (v > 0 ? 0 : lastVolume.current)), []);
+
+  // Fortschritt alle 10 Sekunden melden, solange etwas läuft
+  useEffect(() => {
+    if (!playing || !track) return undefined;
+    const timer = setInterval(() => report('progress', track), 10000);
+    return () => clearInterval(timer);
+  }, [playing, track, report]);
+
+  // Medientasten und Sperrbildschirm
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    const session = navigator.mediaSession;
+    session.metadata = track
+      ? new MediaMetadata({
+          title: track.name,
+          artist: track.artist,
+          album: track.album,
+          artwork: track.imageId ? [{ src: cover(track.imageId, 512), sizes: '512x512' }] : [],
+        })
+      : null;
+    session.setActionHandler('play', toggle);
+    session.setActionHandler('pause', toggle);
+    session.setActionHandler('previoustrack', previous);
+    session.setActionHandler('nexttrack', () => next());
+    session.setActionHandler('seekbackward', () => seek(audioRef.current.currentTime - 10));
+    session.setActionHandler('seekforward', () => seek(audioRef.current.currentTime + 10));
+  }, [track, toggle, previous, next, seek]);
+
+  // Tastatur: Leertaste Pause, Pfeile spulen, N/P Titel, M stumm, F Favorit – außer beim Tippen
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!track || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      const key = e.key.toLowerCase();
+      if (e.code === 'Space') {
+        if (e.target.closest?.('button, a')) return;
+        toggle();
+      } else if (key === 'arrowright') seek(audioRef.current.currentTime + 10);
+      else if (key === 'arrowleft') seek(audioRef.current.currentTime - 10);
+      else if (key === 'n') next();
+      else if (key === 'p') previous();
+      else if (key === 'm') toggleMute();
+      else if (key === 'f') toggleFavorite(track);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [track, toggle, seek, next, previous, toggleMute, toggleFavorite]);
+
+  const audioEvents = {
+    onPlay: () => {
+      ensureAnalyser();
+      setPlaying(true);
+      if (!track) return;
+      if (reported.current?.id === track.id) report('progress', track, false);
+      else {
+        reported.current = track;
+        report('start', track);
+      }
+    },
+    onPause: () => {
+      setPlaying(false);
+      if (track && reported.current?.id === track.id && !audioRef.current.ended) report('progress', track, true);
+    },
+    onTimeUpdate: (e) => setPosition(e.currentTarget.currentTime),
+    onDurationChange: (e) => {
+      if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
+    },
+    onEnded: () => {
+      if (sleepRef.current?.endOfTrack) return setSleep(null);
+      next(true);
+    },
+    onError: () => {
+      if (!track || !audioRef.current.getAttribute('src')) return;
+      setPlaying(false);
+      setError(`„${track.name}“ lässt sich nicht abspielen.`);
+    },
+  };
+
+  const value = useMemo(
+    () => ({
+      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef,
+      setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue,
+      clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
+    }),
+    [
+      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, setEq,
+      toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue,
+      clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
+    ]
+  );
+  const progress = useMemo(() => ({ position, duration }), [position, duration]);
+
+  return (
+    <PlayerContext.Provider value={value}>
+      <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
+      <audio ref={audioRef} preload="metadata" {...audioEvents} />
+    </PlayerContext.Provider>
+  );
+}

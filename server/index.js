@@ -1,0 +1,76 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import express from 'express';
+import { loadConfig } from './config.js';
+import { Store } from './store.js';
+import { createMusic } from './music.js';
+import { createRequests } from './requests.js';
+import { createLastfm } from './lastfm.js';
+import { createCredits } from './credits.js';
+import { createSpotify } from './spotify.js';
+
+// Der eingebaute Server der Musikapp: derselbe Musik-Teil wie im Ultimate Hub, aber nur für das eigene
+// Fenster. Er lauscht ausschließlich auf 127.0.0.1 und kommt deshalb ohne Hub-Passwort aus.
+// openExternal öffnet eine Adresse im Browser des Rechners (für den Spotify-Login beim Playlist-Import)
+export function startServer({ dataDir, port, openExternal }) {
+  const config = loadConfig(dataDir);
+  const store = new Store(config.dataDir);
+  const credits = createCredits(config.dataDir);
+  const music = createMusic(store, config.jellyfin, credits);
+  credits.start(music.library);
+  const requests = createRequests(config.lidarr);
+  requests.start();
+  const spotify = createSpotify(store, openExternal);
+  const lastfm = createLastfm(store, { suggestedUser: config.lastfmUser, libraryArtists: music.libraryArtists });
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin' });
+    next();
+  });
+
+  // Nur das eigene Fenster darf den Server ansprechen: keine Webseite, die im Browser nebenher offen ist,
+  // und kein fremder Hostname, der auf diesen Rechner zeigt
+  const local = (host) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host || '');
+  app.use((req, res, next) => {
+    if (!local(req.headers.host)) return res.status(403).json({ error: 'Fremde Herkunft.' });
+    const origin = req.headers.origin;
+    if (origin && !(URL.canParse(origin) && local(new URL(origin).host))) return res.status(403).json({ error: 'Fremde Herkunft.' });
+    next();
+  });
+  app.use(express.json({ limit: '50kb' }));
+
+  app.use('/api/music', music.router);
+  app.use('/api/requests', requests.router);
+  app.use('/api/lastfm', lastfm.router);
+  app.use('/api/import', spotify.router);
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Unbekannte Anfrage.' }));
+
+  if (fs.existsSync(config.webDir)) {
+    app.use(express.static(config.webDir, { index: false, maxAge: '1h' }));
+    app.get('/{*page}', (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      res.sendFile(path.join(config.webDir, 'index.html'));
+    });
+  } else {
+    app.get('/', (req, res) => res.type('text').send('Oberfläche fehlt. Bitte zuerst "npm run build" ausführen.'));
+  }
+
+  // Der feste Port hält Lautstärke, Warteschlange und Farbschema über Neustarts hinweg (der Browser-Speicher
+  // hängt an der Adresse). Ist er belegt, nimmt die App für diesen Lauf irgendeinen freien.
+  const wanted = port ?? config.port;
+  return new Promise((resolve, reject) => {
+    const listen = (candidate) => {
+      const server = app.listen(candidate, '127.0.0.1', () => resolve({ port: server.address().port, server }));
+      server.once('error', (err) => (err.code === 'EADDRINUSE' && candidate !== 0 ? listen(0) : reject(err)));
+    };
+    listen(wanted);
+  });
+}
+
+// Ohne Fenster starten (für die Arbeit an der Oberfläche): node server/index.js
+if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+  const { port } = await startServer({ dataDir: path.resolve(process.env.DATA_DIR || 'data') });
+  console.log(`Musikapp-Server läuft auf http://127.0.0.1:${port}`);
+}

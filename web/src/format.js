@@ -1,0 +1,24 @@
+export function clock(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const s = Math.floor(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rest = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${rest}` : `${m}:${rest}`;
+}
+
+const relative = new Intl.RelativeTimeFormat('de', { numeric: 'auto' });
+
+export function ago(date) {
+  const diff = (new Date(date).getTime() - Date.now()) / 1000;
+  if (!Number.isFinite(diff)) return '';
+  const steps = [[60, 'second'], [60, 'minute'], [24, 'hour'], [30, 'day'], [12, 'month'], [Infinity, 'year']];
+  let value = diff;
+  for (const [size, unit] of steps) {
+    if (Math.abs(value) < size) return relative.format(Math.round(value), unit);
+    value /= size;
+  }
+  return '';
+}
+
+export const count = (n) => new Intl.NumberFormat('de').format(n);

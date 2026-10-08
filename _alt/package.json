@@ -1,0 +1,21 @@
+{
+  "name": "musikapp",
+  "version": "0.1.0",
+  "description": "Desktop-Musikplayer fuer Jellyfin mit Equalizer, Lyrics und Spotify-Playlist-Import",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test:lib": "node test/lib.test.js",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "local.musikapp",
+    "productName": "Musikapp",
+    "files": ["main.js", "preload.js", "src/**/*"],
+    "win": { "target": "nsis" }
+  }
+}

@@ -1,0 +1,414 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api, cover, jf } from './api.js';
+import { Cover } from './Cover.jsx';
+import Dialog from './Dialog.jsx';
+import { clock } from './format.js';
+import { Icon } from './icons.jsx';
+import Menu from './Menu.jsx';
+import { openInMusic } from './musicNav.js';
+import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
+
+const BARS = 48;
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function drawBars(canvas, ctx, levels, color) {
+  const { width, height } = canvas;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = color;
+  const step = width / (BARS * 2);
+  const bar = Math.max(2, step * 0.56);
+  for (let i = 0; i < BARS; i++) {
+    const h = Math.max(bar, levels[i] * height * 0.95);
+    ctx.globalAlpha = 0.35 + levels[i] * 0.65;
+    for (const x of [width / 2 + i * step, width / 2 - (i + 1) * step]) {
+      ctx.beginPath();
+      ctx.roundRect(x + (step - bar) / 2, (height - h) / 2, bar, h, bar / 2);
+      ctx.fill();
+    }
+  }
+}
+
+// Frequenzbalken, gespiegelt um die Mitte. Tiefe Töne liegen innen.
+function Visualizer() {
+  const { analyser, playing, track } = usePlayer();
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    const levels = new Float32Array(BARS);
+    const fit = () => {
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = canvas.clientWidth * ratio;
+      canvas.height = canvas.clientHeight * ratio;
+    };
+    fit();
+
+    // Wer weniger Bewegung möchte, bekommt ein ruhiges Standbild statt tanzender Balken
+    if (calm()) {
+      for (let i = 0; i < BARS; i++) levels[i] = playing ? 0.5 * Math.exp(-i / 22) + 0.06 : 0;
+      drawBars(canvas, ctx, levels, getComputedStyle(canvas).color);
+      return undefined;
+    }
+
+    let data = null;
+    let frame;
+    let tick = 0;
+    let color = getComputedStyle(canvas).color;
+    const draw = () => {
+      frame = requestAnimationFrame(draw);
+      // Die Farbe wandert beim Titelwechsel langsam mit – dafür reicht ein Blick alle halbe Sekunde
+      if (tick++ % 30 === 0) {
+        color = getComputedStyle(canvas).color;
+        if (canvas.width !== Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))) fit();
+      }
+      const node = analyser.current;
+      if (node && !data) data = new Uint8Array(node.frequencyBinCount);
+      if (node && playing) node.getByteFrequencyData(data);
+      let moving = false;
+      for (let i = 0; i < BARS; i++) {
+        // Tiefe Töne liegen dicht beieinander: nach außen hin größere Schritte, ganz oben ist fast nichts mehr
+        const target = node && playing ? data[Math.floor(Math.pow(i / BARS, 1.6) * data.length * 0.7)] / 255 : 0;
+        levels[i] += (target - levels[i]) * (target > levels[i] ? 0.5 : 0.12);
+        if (levels[i] > 0.004) moving = true;
+      }
+      drawBars(canvas, ctx, levels, color);
+      // Pausiert und ausgeklungen: nichts mehr zu zeichnen
+      if (!playing && !moving) cancelAnimationFrame(frame);
+    };
+    draw();
+    return () => cancelAnimationFrame(frame);
+  }, [analyser, playing, track?.id]);
+
+  return <canvas ref={canvasRef} className="np-visualizer" aria-hidden="true" />;
+}
+
+function Seek() {
+  const { seek } = usePlayer();
+  const { position, duration } = useProgress();
+  return (
+    <div className="player-seek np-seek">
+      <span className="mono">{clock(position)}</span>
+      <input
+        type="range"
+        min={0}
+        max={duration || 0}
+        step={0.5}
+        value={Math.min(position, duration || 0)}
+        onChange={(e) => seek(Number(e.target.value))}
+        style={{ '--fill': `${duration ? (position / duration) * 100 : 0}%` }}
+        aria-label="Position im Titel"
+      />
+      <span className="mono">{clock(duration)}</span>
+    </div>
+  );
+}
+
+// Songtext, der mit der Musik mitläuft. Ein Klick auf eine Zeile springt dorthin.
+export function Lyrics({ track }) {
+  const { seek } = usePlayer();
+  const { position } = useProgress();
+  const [state, setState] = useState({ status: 'loading', lines: [], synced: false });
+  const boxRef = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    setState({ status: 'loading', lines: [], synced: false });
+    api(`/music/lyrics/${track.id}`)
+      .then((data) => {
+        if (!alive) return;
+        const lines = (data.Lyrics || []).map((line) => ({ at: line.Start == null ? null : line.Start / 1e7, text: line.Text }));
+        const synced = lines.length > 0 && lines.every((line) => line.at !== null);
+        setState({ status: lines.length ? 'ready' : 'none', lines, synced });
+      })
+      .catch(() => alive && setState({ status: 'none', lines: [], synced: false }));
+    return () => {
+      alive = false;
+    };
+  }, [track.id]);
+
+  const active = useMemo(() => {
+    if (!state.synced) return -1;
+    let current = -1;
+    // Eine Spur voraus, damit die Zeile mit dem Gesang aufleuchtet und nicht danach
+    for (let i = 0; i < state.lines.length && state.lines[i].at <= position + 0.25; i++) current = i;
+    return current;
+  }, [state, position]);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const line = box?.querySelector('[aria-current="true"]');
+    if (!line) {
+      if (box && active === -1) box.scrollTop = 0;
+      return;
+    }
+    box.scrollTo({ top: line.offsetTop - box.clientHeight * 0.4 + line.clientHeight / 2, behavior: calm() ? 'auto' : 'smooth' });
+  }, [active, state.status]);
+
+  if (state.status === 'loading') return <p className="np-empty">Songtext wird geladen …</p>;
+  if (state.status === 'none') return <p className="np-empty">Für diesen Titel hat Jellyfin keinen Songtext.</p>;
+
+  return (
+    <div ref={boxRef} className={state.synced ? 'np-lyrics synced' : 'np-lyrics'} tabIndex={0} aria-label="Songtext">
+      {state.lines.map((line, i) =>
+        state.synced ? (
+          <button
+            key={i}
+            className={i < active ? 'past' : ''}
+            aria-current={i === active ? 'true' : undefined}
+            onClick={() => seek(line.at)}
+          >
+            {line.text || <Icon name="musik" size={22} />}
+          </button>
+        ) : (
+          <p key={i}>{line.text || ' '}</p>
+        )
+      )}
+    </div>
+  );
+}
+
+function Upcoming() {
+  const p = usePlayer();
+  const upcoming = p.queue.slice(p.index + 1, p.index + 41);
+  if (!upcoming.length) return <p className="np-empty">Danach ist die Warteschlange zu Ende.</p>;
+  return (
+    <ol className="np-queue">
+      {upcoming.map((t, i) => (
+        <li key={`${t.id}-${i}`}>
+          <button onClick={() => p.jumpTo(p.index + 1 + i)}>
+            <Cover id={t.imageId} size={80} />
+            <span>
+              <strong>{t.name}</strong>
+              <small>{t.artist}</small>
+            </span>
+            <span className="mono">{clock(t.durationMs / 1000)}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const hz = (value) => (value >= 1000 ? `${value / 1000} kHz` : `${value} Hz`);
+
+// Woraus der Titel besteht: Format, Abtastrate, Datenrate
+function sourceLine(item) {
+  const source = item.MediaSources?.[0];
+  const stream = source?.MediaStreams?.find((s) => s.Type === 'Audio');
+  if (!source || !stream) return null;
+  return [
+    (stream.Codec || source.Container || '').toUpperCase(),
+    stream.SampleRate && `${(stream.SampleRate / 1000).toLocaleString('de')} kHz`,
+    stream.BitDepth && `${stream.BitDepth} Bit`,
+    source.Bitrate && `${Math.round(source.Bitrate / 1000)} kbit/s`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function Sound({ track }) {
+  const { eq, setEq } = usePlayer();
+  const [source, setSource] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    setSource(null);
+    jf(`Items/${track.id}`)
+      .then((item) => alive && setSource(sourceLine(item)))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [track.id]);
+
+  const preset = EQ_PRESETS.find(([, values]) => values.every((v, i) => v === eq[i]))?.[0];
+
+  return (
+    <div className="np-sound">
+      <div className="np-presets" role="group" aria-label="Voreinstellungen">
+        {EQ_PRESETS.map(([name, values]) => (
+          <button key={name} className="secondary" aria-pressed={preset === name} onClick={() => setEq(values)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <div className="np-bands">
+        {EQ_BANDS.map((band, i) => (
+          <label key={band.hz}>
+            <span>
+              {band.label} <small>{hz(band.hz)}</small>
+            </span>
+            <input
+              type="range"
+              min={-12}
+              max={12}
+              step={1}
+              value={eq[i]}
+              onChange={(e) => setEq(eq.map((v, n) => (n === i ? Number(e.target.value) : v)))}
+              style={{ '--fill': `${((eq[i] + 12) / 24) * 100}%` }}
+              aria-valuetext={`${eq[i]} Dezibel`}
+            />
+            <output className="mono">
+              {eq[i] > 0 ? '+' : ''}
+              {eq[i]} dB
+            </output>
+          </label>
+        ))}
+      </div>
+      <p className="np-source">{source ? `Quelle: ${source}` : '\u00a0'}</p>
+    </div>
+  );
+}
+
+const SLEEP_CHOICES = [
+  [15, '15 Minuten'],
+  [30, '30 Minuten'],
+  [60, '1 Stunde'],
+  ['track', 'Ende des Titels'],
+];
+
+function SleepButton() {
+  const { sleep, sleepIn } = usePlayer();
+  const [, tick] = useState(0);
+
+  useEffect(() => {
+    if (!sleep?.until) return undefined;
+    const timer = setInterval(() => tick((n) => n + 1), 20000);
+    return () => clearInterval(timer);
+  }, [sleep]);
+
+  const left = sleep?.until ? Math.max(1, Math.round((sleep.until - Date.now()) / 60000)) : null;
+  const text = sleep ? (left ? `Noch ${left} Min.` : 'Bis zum Titelende') : 'Schlummern';
+
+  return (
+    <Menu label="Musik nach einer Weile anhalten" icon="moon" text={text} className={sleep ? 'ghost lit' : 'ghost'}>
+      {SLEEP_CHOICES.map(([value, label]) => (
+        <button key={value} role="menuitem" onClick={() => sleepIn(value)}>
+          {label}
+        </button>
+      ))}
+      {sleep && (
+        <button role="menuitem" onClick={() => sleepIn(null)}>
+          Ausschalten
+        </button>
+      )}
+    </Menu>
+  );
+}
+
+export default function NowPlaying({ onClose }) {
+  const p = usePlayer();
+  const { track } = p;
+  const [view, setView] = useState('lyrics');
+
+  useEffect(() => {
+    if (!track) onClose();
+  }, [track, onClose]);
+  if (!track) return null;
+
+  const backdrop = cover(track.imageId, 300);
+  const favorite = p.isFavorite(track);
+  const go = (target) => {
+    openInMusic(target);
+    onClose();
+  };
+
+  return (
+    <Dialog className="np" label="Aktueller Titel" onClose={onClose}>
+      {backdrop && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} />}
+      <button className="icon-btn np-close" onClick={onClose} aria-label="Schließen">
+        <Icon name="close" size={22} />
+      </button>
+
+      <div className="np-main">
+        <section className="np-stage">
+          <div className={p.playing ? 'np-cover playing' : 'np-cover'} key={track.id}>
+            <Cover id={track.imageId} size={700} />
+          </div>
+
+          <div className="np-title">
+            <div>
+              <h1>{track.name}</h1>
+              <p>
+                {track.artistId ? (
+                  <button className="link" onClick={() => go({ type: 'artist', id: track.artistId, name: track.artist.split(', ')[0] })}>
+                    {track.artist}
+                  </button>
+                ) : (
+                  track.artist
+                )}
+                {track.albumId && (
+                  <>
+                    {' · '}
+                    <button className="link" onClick={() => go({ type: 'album', id: track.albumId })}>
+                      {track.album}
+                    </button>
+                  </>
+                )}
+              </p>
+            </div>
+            <button
+              className={favorite ? 'icon-btn np-heart lit' : 'icon-btn np-heart'}
+              onClick={() => p.toggleFavorite(track)}
+              aria-pressed={favorite}
+              aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
+              title={favorite ? 'Aus den Favoriten entfernen (F)' : 'Zu den Favoriten (F)'}
+            >
+              <Icon name={favorite ? 'heart-full' : 'heart'} size={24} />
+            </button>
+          </div>
+
+          <Visualizer />
+          <Seek />
+
+          <div className="np-buttons">
+            <button className={p.shuffle ? 'icon-btn lit' : 'icon-btn'} onClick={p.toggleShuffle} aria-pressed={p.shuffle} aria-label="Zufällige Reihenfolge" title="Zufällige Reihenfolge">
+              <Icon name="shuffle" />
+            </button>
+            <button className="icon-btn" onClick={p.previous} aria-label="Zurück" title="Zurück (P)">
+              <Icon name="previous" size={26} />
+            </button>
+            <button className="play-btn big" onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
+              <Icon name={p.playing ? 'pause' : 'play'} size={30} />
+            </button>
+            <button className="icon-btn" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">
+              <Icon name="next" size={26} />
+            </button>
+            <button
+              className={p.repeat === 'off' ? 'icon-btn' : 'icon-btn lit'}
+              onClick={() => p.setRepeat(REPEAT_NEXT[p.repeat])}
+              aria-label={REPEAT_LABEL[p.repeat]}
+              title={REPEAT_LABEL[p.repeat]}
+            >
+              <Icon name="repeat" />
+              {p.repeat === 'one' && <span className="badge">1</span>}
+            </button>
+          </div>
+
+          <div className="np-extras">
+            <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen">
+              <Icon name="radio" size={18} /> Radio starten
+            </button>
+            <SleepButton />
+          </div>
+        </section>
+
+        <section className="np-side">
+          <div className="tabs" role="group" aria-label="Ansicht">
+            <button aria-pressed={view === 'lyrics'} onClick={() => setView('lyrics')}>
+              Songtext
+            </button>
+            <button aria-pressed={view === 'queue'} onClick={() => setView('queue')}>
+              Als Nächstes
+            </button>
+            <button aria-pressed={view === 'sound'} onClick={() => setView('sound')}>
+              Klang
+            </button>
+          </div>
+          {view === 'lyrics' ? <Lyrics track={track} key={track.id} /> : view === 'queue' ? <Upcoming /> : <Sound track={track} />}
+        </section>
+      </div>
+    </Dialog>
+  );
+}

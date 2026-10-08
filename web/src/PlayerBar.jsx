@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState } from 'react';
+import { Cover } from './Cover.jsx';
+import NowPlaying, { Lyrics } from './NowPlaying.jsx';
+import { clock } from './format.js';
+import { Icon } from './icons.jsx';
+import { REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
+
+function Queue({ onClose }) {
+  const { queue, index, jumpTo, removeFromQueue, clearUpcoming } = usePlayer();
+  const ref = useRef(null);
+
+  useEffect(() => {
+    ref.current.focus();
+    ref.current.querySelector('.on')?.scrollIntoView({ block: 'start' });
+  }, []);
+
+  return (
+    <aside
+      ref={ref}
+      className="queue"
+      aria-label="Warteschlange"
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
+    >
+      <header>
+        <h2>Warteschlange</h2>
+        {index < queue.length - 1 && (
+          <button className="ghost" onClick={clearUpcoming}>
+            Leeren
+          </button>
+        )}
+        <button className="icon-btn" onClick={onClose} aria-label="Warteschlange schließen">
+          <Icon name="close" size={18} />
+        </button>
+      </header>
+      <ol>
+        {queue.map((t, i) => (
+          <li key={`${t.id}-${i}`} className={i === index ? 'on' : i < index ? 'past' : ''}>
+            <button className="queue-track" onClick={() => jumpTo(i)} aria-current={i === index ? 'true' : undefined}>
+              <Cover id={t.imageId} size={80} />
+              <span>
+                <strong>{t.name}</strong>
+                <small>{t.artist}</small>
+              </span>
+            </button>
+            {i !== index && (
+              <button className="icon-btn" onClick={() => removeFromQueue(i)} aria-label={`${t.name} entfernen`}>
+                <Icon name="close" size={14} />
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </aside>
+  );
+}
+
+// Eigene Bausteine für alles, was sich mehrmals pro Sekunde ändert – der Rest der Leiste bleibt ruhig
+function ProgressLine() {
+  const { position, duration } = useProgress();
+  return <span className="player-progress" style={{ '--fill': `${duration ? (position / duration) * 100 : 0}%` }} />;
+}
+
+function Seek() {
+  const { seek } = usePlayer();
+  const { position, duration } = useProgress();
+  return (
+    <div className="player-seek">
+      <span className="mono">{clock(position)}</span>
+      <input
+        type="range"
+        min={0}
+        max={duration || 0}
+        step={0.5}
+        value={Math.min(position, duration || 0)}
+        onChange={(e) => seek(Number(e.target.value))}
+        style={{ '--fill': `${duration ? (position / duration) * 100 : 0}%` }}
+        aria-label="Position im Titel"
+      />
+      <span className="mono">{clock(duration)}</span>
+    </div>
+  );
+}
+
+const remembered = (key) => {
+  try {
+    return localStorage.getItem(key) === 'true';
+  } catch {
+    return false;
+  }
+};
+
+// Songtext als Spalte neben dem Inhalt: bleibt offen, während man in der App unterwegs ist
+function LyricsDock({ track, onClose }) {
+  return (
+    <aside className="lyrics-dock" aria-label="Songtext">
+      <header>
+        <div>
+          <h2>Songtext</h2>
+          <p>
+            {track.name} · {track.artist}
+          </p>
+        </div>
+        <button className="icon-btn" onClick={onClose} aria-label="Songtext schließen">
+          <Icon name="close" size={18} />
+        </button>
+      </header>
+      <Lyrics track={track} key={track.id} />
+    </aside>
+  );
+}
+
+export default function PlayerBar() {
+  const p = usePlayer();
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [nowOpen, setNowOpen] = useState(false);
+  const [lyricsOpen, setLyricsOpen] = useState(() => remembered('hub.lyrics'));
+  useEffect(() => {
+    try {
+      localStorage.setItem('hub.lyrics', String(lyricsOpen));
+    } catch {
+      // Ohne Speicher bleibt die Wahl nur bis zum Neuladen
+    }
+  }, [lyricsOpen]);
+  const queueButton = useRef(null);
+  const { track } = p;
+
+  if (!track) return null;
+
+  const closeQueue = () => {
+    setQueueOpen(false);
+    queueButton.current?.focus();
+  };
+  const favorite = p.isFavorite(track);
+
+  return (
+    <>
+      {queueOpen && <Queue onClose={closeQueue} />}
+      {nowOpen && <NowPlaying onClose={() => setNowOpen(false)} />}
+      {lyricsOpen && !nowOpen && <LyricsDock track={track} onClose={() => setLyricsOpen(false)} />}
+      <footer className="player">
+        <span className="sr-only" aria-live="polite">
+          {p.playing ? `Jetzt läuft ${track.name} von ${track.artist}` : ''}
+        </span>
+        <ProgressLine />
+        <div className="player-left">
+          <button className="player-now" onClick={() => setNowOpen(true)} aria-label={`${track.name} von ${track.artist} groß anzeigen`}>
+            <Cover id={track.imageId} size={120} />
+            <span>
+              <strong>{track.name}</strong>
+              <small role={p.error ? 'alert' : undefined}>{p.error || track.artist}</small>
+            </span>
+          </button>
+          <button
+            className={favorite ? 'icon-btn lit' : 'icon-btn'}
+            onClick={() => p.toggleFavorite(track)}
+            aria-pressed={favorite}
+            aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
+            title={favorite ? 'Aus den Favoriten entfernen (F)' : 'Zu den Favoriten (F)'}
+          >
+            <Icon name={favorite ? 'heart-full' : 'heart'} />
+          </button>
+        </div>
+
+        <button className="icon-btn narrow-only" onClick={() => setNowOpen(true)} aria-label="Songtext anzeigen">
+          <Icon name="lyrics" />
+        </button>
+
+        <div className="player-mid">
+          <div className="player-buttons">
+            <button className={p.shuffle ? 'icon-btn lit wide-only' : 'icon-btn wide-only'} onClick={p.toggleShuffle} aria-pressed={p.shuffle} aria-label="Zufällige Reihenfolge" title="Zufällige Reihenfolge">
+              <Icon name="shuffle" />
+            </button>
+            <button className="icon-btn" onClick={p.previous} aria-label="Zurück" title="Zurück (P)">
+              <Icon name="previous" />
+            </button>
+            <button className="play-btn" onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
+              <Icon name={p.playing ? 'pause' : 'play'} size={22} />
+            </button>
+            <button className="icon-btn" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">
+              <Icon name="next" />
+            </button>
+            <button
+              className={p.repeat === 'off' ? 'icon-btn wide-only' : 'icon-btn lit wide-only'}
+              onClick={() => p.setRepeat(REPEAT_NEXT[p.repeat])}
+              aria-label={REPEAT_LABEL[p.repeat]}
+              title={REPEAT_LABEL[p.repeat]}
+            >
+              <Icon name="repeat" />
+              {p.repeat === 'one' && <span className="badge">1</span>}
+            </button>
+          </div>
+          <Seek />
+        </div>
+
+        <div className="player-side">
+          <button className={lyricsOpen ? 'lyrics-toggle on' : 'lyrics-toggle'} onClick={() => setLyricsOpen(!lyricsOpen)} aria-pressed={lyricsOpen} title="Songtext neben dem Inhalt anzeigen">
+            <Icon name="lyrics" size={18} /> Songtext
+          </button>
+          <button
+            ref={queueButton}
+            className={queueOpen ? 'icon-btn lit' : 'icon-btn'}
+            onClick={() => (queueOpen ? closeQueue() : setQueueOpen(true))}
+            aria-label="Warteschlange"
+            aria-expanded={queueOpen}
+            title="Warteschlange"
+          >
+            <Icon name="queue" />
+          </button>
+          <div className="volume">
+            <button className="icon-btn" onClick={p.toggleMute} aria-label={p.volume > 0 ? 'Stumm schalten' : 'Ton einschalten'} title="Stumm (M)">
+              <Icon name={p.volume > 0 ? 'volume' : 'mute'} />
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={p.volume}
+              onChange={(e) => p.setVolume(Number(e.target.value))}
+              style={{ '--fill': `${p.volume * 100}%` }}
+              aria-label="Lautstärke"
+            />
+          </div>
+        </div>
+      </footer>
+    </>
+  );
+}
