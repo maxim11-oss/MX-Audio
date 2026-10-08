@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Kleine JSON-Datei für die Jellyfin- und Last.fm-Anmeldung und die Spotify Client-ID
+// Kleine JSON-Datei für die Jellyfin- und Last.fm-Anmeldung , die Spotify Client-ID und die Wunschlisten importierter Playlists
 export class Store {
   constructor(dir) {
     this.file = path.join(dir, 'musikapp.json');
-    this.data = { server: null, jellyfin: null, deviceId: null, lastfm: null, spotifyClientId: null };
+    this.data = { server: null, jellyfin: null, deviceId: null, lastfm: null, spotifyClientId: null, imports: {}, lidarr: null };
     fs.mkdirSync(dir, { recursive: true });
     try {
       Object.assign(this.data, JSON.parse(fs.readFileSync(this.file, 'utf8')));

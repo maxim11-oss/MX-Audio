@@ -13,7 +13,8 @@ Oder von Hand (Node.js 20.12 oder neuer):
     npm run build
     npm start
 
-Beim ersten Start: Adresse deines Jellyfin-Servers, Benutzername und Passwort eingeben. Die App merkt sich nur
+Beim ersten Start: Benutzername und Passwort eingeben. Den Jellyfin-Server im Heimnetz findet die App selbst;
+sonst trägst du seine Adresse ein. Die App merkt sich nur
 den Zugangsschlüssel, den Jellyfin ausstellt, nicht das Passwort.
 
 Als Programm bauen (Windows-Installer): `npm run dist`
@@ -24,10 +25,15 @@ Als Programm bauen (Windows-Installer): `npm run dist`
 - **Bibliothek**: Alben, Künstler, Playlists, Favoriten
 - **Statistik**: was und wann du hörst (braucht das Jellyfin-Plugin „Playback Reporting") und wahlweise dein
   Last.fm-Profil mit Empfehlungen
-- **Anfragen**: fehlende Musik bei Lidarr bestellen (braucht `LIDARR_URL` und `LIDARR_API_KEY`, siehe `.env.example`)
-- Mitlaufender Songtext (aus Jellyfin, sonst von LrcLib), Radio, Klangregler, Warteschlange, Schlaf-Timer
-- **Playlist-Import**: Spotify-Link oder CSV-Datei, im Reiter Bibliothek → Playlists
+- **Anfragen**: fehlende Musik bei Lidarr bestellen. Adresse und API-Schlüssel trägt man einmal im Reiter ein.
+- Mitlaufender Songtext (aus Jellyfin, sonst von LrcLib), Radio, Warteschlange, Schlaf-Timer
+- Klangregler, der den Pegel automatisch absenkt, damit angehobene Bänder nicht übersteuern
+- **Playlist-Import**: aus Spotify-Link, Datei (CSV, M3U, Text) oder eingefügtem Text
+- Das Menü oben rechts (drei Punkte) führt zu Schnellsuche, Playlist-Import, Farbschema und Ruhemodus
 - **Schnellsuche**: Strg+K steuert die Musik, durchsucht die Bibliothek und wechselt das Farbschema
+- **Im Hintergrund**: Schließt du das Fenster, während Musik läuft, spielt die App weiter. Das Symbol neben der
+  Uhr öffnet sie wieder, steuert die Wiedergabe und beendet sie; dort lässt sich das Weiterspielen auch abschalten.
+  Im selben Menü: „Mit Windows starten" (nur im installierten Programm).
 - **Ruhemodus**: nach zehn Minuten ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik
 
 Abgespielt wird die Originaldatei, ohne Umrechnen. Die App meldet Jellyfin, was läuft, sodass die Last.fm- und
@@ -37,13 +43,24 @@ ListenBrainz-Plugins wie gewohnt mitschreiben.
 
 Leertaste: Pause. Pfeil links/rechts: 10 Sekunden spulen. N/P: nächster/vorheriger Titel. M: stumm. F: Favorit.
 `/`: Suche. Strg+K: Schnellsuche. Die Medientasten der Tastatur funktionieren ebenfalls.
+Strg+Plus/Minus/0 ändert die Größe, F11 schaltet Vollbild. Die Liste steht auch in der App (Menü oben rechts → Tastenkürzel).
 
 ## Playlist-Import
 
-Die App liest nur Titel und Künstler und sucht sie in deiner Jellyfin-Bibliothek. Titel, die du nicht hast,
-werden als „Nicht vorhanden" markiert.
+Im Reiter Bibliothek → Playlists oder im Menü oben rechts. Die App liest nur Titel und Künstler und sucht sie in
+deiner Jellyfin-Bibliothek. Danach zeigt sie jeden Titel als „Gefunden", „Ähnlich" oder „Fehlt":
 
-**CSV (am einfachsten):** Playlist mit Exportify (exportify.net) als CSV exportieren und in der App wählen.
+- **Ähnlich** heißt: derselbe Künstler, der Titel weicht leicht ab (etwa „Pt. 2" statt „Part 2"). Darunter steht,
+  welcher Titel aus der Bibliothek gemeint ist; mit dem Haken nimmst du ihn heraus.
+- Fehlende Titel bleiben in der Playlist sichtbar: ausgegraut als „Nicht vorhanden", an ihrem Platz in der
+  ursprünglichen Reihenfolge. Jellyfin selbst kennt sie nicht; die App merkt sich die Liste im Datenordner.
+- „Fehlende erneut suchen" in der Playlist ergänzt, was inzwischen in der Bibliothek liegt.
+- Fehlende Titel lassen sich beim Import auch als Liste kopieren.
+
+**Datei:** CSV mit Kopfzeile (Komma, Semikolon oder Tabulator; etwa von exportify.net), M3U-Playlist oder Textdatei.
+
+**Text:** Liste einfügen, ein Titel je Zeile, am besten als „Künstler - Titel". Die umgekehrte Reihenfolge und
+vorangestellte Nummern erkennt die App auch.
 
 **Spotify-Link:**
 1. Auf developer.spotify.com/dashboard eine App anlegen.
@@ -51,7 +68,9 @@ werden als „Nicht vorhanden" markiert.
 3. Link und Client-ID im Import-Fenster eintragen. Die Client-ID merkt sich die App.
 4. Beim Import öffnet sich der Browser zum Spotify-Login.
 
-Spotify ändert seine Schnittstelle manchmal. Wenn der Link-Import nicht klappt, nimm die CSV.
+Spotify ändert seine Schnittstelle manchmal. Wenn der Link-Import nicht klappt, nimm eine Datei.
+
+Tests für das Einlesen und den Abgleich: `npm test`
 
 ## Aufbau
 
@@ -70,7 +89,7 @@ _alt/          die frühere Musikapp (eigene Oberfläche ohne Server), nur zum N
 
 `server/` und `web/src/` stammen aus dem Ultimate Hub (`hub/server`, `hub/web/src`). Angepasst sind die Anmeldung
 (fragt nach der Server-Adresse), `App.jsx` (nur der Musikbereich), die Schnellsuche und der Ruhemodus; neu sind
-`server/index.js`, `server/config.js`, `server/spotify.js`, `web/src/pages/Import.jsx`, `web/src/importLib.js`
+`server/index.js`, `server/config.js`, `server/spotify.js`, `web/src/pages/Import.jsx`, `web/src/importLib.js`, `web/src/eqMath.js`
 und `web/src/app.css`.
 
 Die Anmeldung und die Einstellungen liegen im Datenordner der App (`%APPDATA%\musikapp`).

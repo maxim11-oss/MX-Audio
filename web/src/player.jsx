@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, cover, jf, streamUrl } from './api.js';
+import { eqPeakDb } from './eqMath.js';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -63,6 +64,10 @@ export const EQ_PRESETS = [
   ['Sub + Center', [4, -3, 0, -1, -2]],
 ];
 
+const EQ_Q = 1;
+// Faktor, um den der Pegel vor dem Klangregler sinkt: genau so viel, wie die Regler zusammen anheben
+const eqHeadroom = (values, sampleRate) => Math.pow(10, -eqPeakDb(EQ_BANDS, values, sampleRate, EQ_Q) / 20);
+
 export { ambientFrom };
 
 function shuffled(list) {
@@ -114,6 +119,7 @@ export function PlayerProvider({ children }) {
   const contextRef = useRef(null);
   const gainRef = useRef(null);
   const filtersRef = useRef([]);
+  const headroomRef = useRef(null);
 
   // Was beim letzten Mal lief, steht nach dem Neuladen wieder bereit – pausiert an derselben Stelle
   const saved = useRef(stored(SESSION_KEY, null)).current;
@@ -209,13 +215,16 @@ export function PlayerProvider({ children }) {
           const filter = context.createBiquadFilter();
           filter.type = band.type;
           filter.frequency.value = band.hz;
-          filter.Q.value = 1;
+          filter.Q.value = EQ_Q;
           filter.gain.value = eqRef.current[i];
           return filter;
         });
-        // Quelle → Klangregler → Anzeige → Lautstärke
-        [context.createMediaElementSource(audioRef.current), ...filters, analyser].reduce((from, to) => (from.connect(to), to));
+        const headroom = context.createGain();
+        headroom.gain.value = eqHeadroom(eqRef.current, context.sampleRate);
+        // Quelle → Pegelabsenkung → Klangregler → Anzeige → Lautstärke
+        [context.createMediaElementSource(audioRef.current), headroom, ...filters, analyser].reduce((from, to) => (from.connect(to), to));
         filtersRef.current = filters;
+        headroomRef.current = headroom;
         analyser.connect(gain);
         gain.connect(context.destination);
         audioRef.current.volume = 1;
@@ -264,10 +273,25 @@ export function PlayerProvider({ children }) {
     filtersRef.current.forEach((filter, i) => {
       filter.gain.value = values[i];
     });
+    const context = contextRef.current;
+    if (headroomRef.current) headroomRef.current.gain.setTargetAtTime(eqHeadroom(values, context.sampleRate), context.currentTime, 0.03);
     setEqState(values);
     store('hub.eq', values);
   }, []);
   useEffect(() => store('hub.shuffle', shuffle), [shuffle]);
+  // Das Programmfenster steuert die Wiedergabe über das Symbol im Infobereich
+  const remote = useRef({});
+  useEffect(() => {
+    window.musikapp = {
+      toggle: () => remote.current.toggle?.(),
+      next: () => remote.current.next?.(),
+      previous: () => remote.current.previous?.(),
+      playing: () => Boolean(remote.current.playing),
+    };
+    return () => {
+      delete window.musikapp;
+    };
+  }, []);
 
   const next = useCallback(
     (auto = false) => {
@@ -298,6 +322,7 @@ export function PlayerProvider({ children }) {
     if (audio.paused) audio.play().catch(() => {});
     else audio.pause();
   }, [track]);
+  remote.current = { toggle, next, previous, playing };
 
   const seek = useCallback((seconds) => {
     const audio = audioRef.current;

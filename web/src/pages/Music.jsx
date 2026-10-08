@@ -7,10 +7,12 @@ import Menu from '../Menu.jsx';
 import Dialog from '../Dialog.jsx';
 import Requests, { MissingAlbums } from './Requests.jsx';
 import Stats from './Stats.jsx';
-import Import, { openImport } from './Import.jsx';
+import Import, { loadLibrary, openImport } from './Import.jsx';
+import { matcher } from '../importLib.js';
 import { Recommendations } from './Lastfm.jsx';
 import { ambientFrom, toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
+import { THEMES, applyTheme, currentTheme } from '../theme.js';
 
 const PAGE = 60;
 const TRACK_SORT = 'ParentIndexNumber,IndexNumber,SortName';
@@ -59,6 +61,22 @@ function Connect({ server: suggested, onConnected }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState([]);
+
+  // Jellyfin-Server im Heimnetz suchen; ein einzelner Fund füllt das leere Feld gleich aus
+  useEffect(() => {
+    let alive = true;
+    api('/music/discover')
+      .then((data) => {
+        if (!alive) return;
+        setFound(data.servers);
+        if (data.servers.length === 1) setServer((current) => current || data.servers[0].address);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -87,6 +105,18 @@ function Connect({ server: suggested, onConnected }) {
           Adresse des Jellyfin-Servers
           <input value={server} onChange={(e) => setServer(e.target.value)} placeholder="http://192.168.1.50:8096" inputMode="url" required />
         </label>
+        {found.some((entry) => entry.address !== server) && (
+          <div className="connect-found">
+            <span className="dim">Im Heimnetz gefunden:</span>
+            {found
+              .filter((entry) => entry.address !== server)
+              .map((entry) => (
+                <button key={entry.address} type="button" className="secondary" onClick={() => setServer(entry.address)} title={entry.address}>
+                  {entry.name}
+                </button>
+              ))}
+          </div>
+        )}
         <label>
           Jellyfin-Benutzername
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
@@ -133,19 +163,37 @@ const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('hub:add-
 
 function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove }) {
   const player = usePlayer();
-  const tracks = items.map(toTrack);
+  // Einträge mit Missing stehen nur als Platzhalter in der Liste (fehlende Titel einer importierten Playlist)
+  const tracks = items.map((item) => (item.Missing ? null : toTrack(item)));
+  const playable = items.filter((item) => !item.Missing);
+  const place = new Map(playable.map((item, i) => [item, i]));
   // Gehört die Liste zu einer größeren Reihenfolge, spielt ein Klick diese ab und beginnt beim gewählten Titel
-  const queue = context ? context.map(toTrack) : tracks;
+  const queue = context ? context.map(toTrack) : playable.map(toTrack);
   const offset = context ? Math.max(0, context.indexOf(items[0])) : 0;
   const { shown, more } = useChunked(items);
   return (
     <>
     <ol className="tracks">
       {shown.map((item, i) => {
+        if (item.Missing) {
+          return (
+            <li key={`missing-${i}`} className="missing">
+              <div className={showAlbum ? 'track with-cover' : 'track'}>
+                <span className="track-no mono">{i + 1}</span>
+                {showAlbum && <Cover id={null} size={96} />}
+                <span className="track-title">
+                  <strong>{item.Name}</strong>
+                  <small>{item.Artist}</small>
+                </span>
+                <span className="track-missing">Nicht vorhanden</span>
+              </div>
+            </li>
+          );
+        }
         const current = player.track?.id === item.Id;
         return (
           <li key={`${item.Id}-${i}`} className={current ? 'on' : ''}>
-            <button className={['track', showAlbum && 'with-cover', showPlays && 'with-plays'].filter(Boolean).join(' ')} onClick={() => player.playTracks(queue, offset + i)}>
+            <button className={['track', showAlbum && 'with-cover', showPlays && 'with-plays'].filter(Boolean).join(' ')} onClick={() => player.playTracks(queue, offset + place.get(item))}>
               <span className="track-no mono">
                 {current && player.playing ? <span className="eq" role="img" aria-label="läuft"><i /><i /><i /></span> : numbered ? (item.IndexNumber ?? i + 1) : i + 1}
               </span>
@@ -805,16 +853,70 @@ function ArtistDetail({ id, name, open }) {
   );
 }
 
+// Importierte Playlist in ihrer ursprünglichen Reihenfolge: was in der Bibliothek fehlt, steht als Platzhalter
+// an seinem Platz; was später in Jellyfin dazukam, hängt am Ende.
+function withMissing(tracks, wanted) {
+  if (!wanted.length) return tracks;
+  const waiting = new Map();
+  for (const track of tracks) {
+    if (waiting.has(track.Id)) waiting.get(track.Id).push(track);
+    else waiting.set(track.Id, [track]);
+  }
+  const rows = [];
+  const used = new Set();
+  for (const entry of wanted) {
+    const track = entry.id ? waiting.get(entry.id)?.shift() : null;
+    if (track) {
+      rows.push(track);
+      used.add(track);
+    } else if (!entry.id) rows.push({ Missing: true, Name: entry.title, Artist: entry.artist });
+  }
+  return rows.concat(tracks.filter((track) => !used.has(track)));
+}
+
 function PlaylistDetail({ id, name }) {
   const [version, setVersion] = useState(0);
   const [problem, setProblem] = useState(null);
-  const { data, error } = useLoad(() => jf(`Playlists/${id}/Items`, { limit: 1000 }), [id, version]);
+  const [note, setNote] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const { data, error } = useLoad(
+    () =>
+      Promise.all([jf(`Playlists/${id}/Items`, { limit: 5000 }), api(`/import/lists/${id}`).catch(() => ({ items: [] }))]).then(([list, wanted]) => ({ ...list, wanted: wanted.items })),
+    [id, version]
+  );
   const last = useRef(null);
   if (data) last.current = data;
   // Beim Neuladen nach einer Änderung bleibt die bisherige Liste stehen, statt kurz zu verschwinden
   const shown = data || last.current;
   if (!shown) return <Status error={error} />;
-  const tracks = shown.Items.filter((item) => item.Type === 'Audio');
+  const rows = withMissing(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted);
+  const tracks = rows.filter((item) => !item.Missing);
+  const missing = rows.length - tracks.length;
+  // Sucht die fehlenden Titel noch einmal in der Bibliothek und ergänzt, was inzwischen da ist
+  const retry = async () => {
+    setProblem(null);
+    setNote(null);
+    setSearching(true);
+    try {
+      const find = matcher(await loadLibrary());
+      const present = new Set(tracks.map((item) => item.Id));
+      const wanted = shown.wanted.map((entry) => {
+        const hit = entry.id ? null : find(entry);
+        return hit?.exact && !present.has(hit.track.id) ? { ...entry, id: hit.track.id } : entry;
+      });
+      const ids = [...new Set(wanted.filter((entry, i) => entry.id && !shown.wanted[i].id).map((entry) => entry.id))];
+      if (ids.length) {
+        for (let i = 0; i < ids.length; i += 200) await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: ids.slice(i, i + 200) } });
+        await api(`/import/lists/${id}`, { method: 'PUT', body: { items: wanted } });
+        setVersion((v) => v + 1);
+        window.dispatchEvent(new Event('hub:playlists-changed'));
+      }
+      setNote(ids.length ? (ids.length === 1 ? '1 Titel ist jetzt da und wurde ergänzt.' : `${ids.length} Titel sind jetzt da und wurden ergänzt.`) : 'Von den fehlenden Titeln ist noch keiner in der Bibliothek.');
+    } catch (err) {
+      setProblem(err.message);
+    }
+    setSearching(false);
+  };
   const remove = async (item) => {
     setProblem(null);
     try {
@@ -830,13 +932,57 @@ function PlaylistDetail({ id, name }) {
       <header className="detail plain">
         <div>
           <h1>{name}</h1>
-          <p className="detail-meta">Playlist · {tracks.length} Titel</p>
+          <p className="detail-meta">
+            Playlist · {tracks.length} Titel{missing > 0 && ` · ${missing} nicht vorhanden`}
+          </p>
           <PlayButtons items={tracks} />
+          {missing > 0 && (
+            <p className="playlist-missing">
+              <button className="ghost" onClick={retry} disabled={searching}>
+                {searching ? 'Suche …' : 'Fehlende erneut suchen'}
+              </button>
+              {note && <span className="dim" role="status">{note}</span>}
+            </p>
+          )}
           {problem && <p className="error" role="alert">{problem}</p>}
         </div>
       </header>
-      {tracks.length === 0 ? <Status empty="Diese Playlist ist noch leer. Im Menü eines Titels steht „Zur Playlist hinzufügen“." /> : <TrackList items={tracks} showAlbum onRemove={remove} />}
+      {rows.length === 0 ? <Status empty="Diese Playlist ist noch leer. Im Menü eines Titels steht „Zur Playlist hinzufügen“." /> : <TrackList items={rows} showAlbum onRemove={remove} />}
     </>
+  );
+}
+
+const SHORTCUTS = [
+  ['Leertaste', 'Wiedergabe / Pause'],
+  ['← / →', '10 Sekunden zurück / vor'],
+  ['N / P', 'Nächster / vorheriger Titel'],
+  ['M', 'Stumm'],
+  ['F', 'Laufenden Titel zu den Favoriten'],
+  ['/', 'Suche'],
+  ['Strg + K', 'Schnellsuche'],
+  ['Strg + Plus / Minus / 0', 'Größer / kleiner / Originalgröße'],
+  ['F11', 'Vollbild'],
+];
+
+function Shortcuts({ onClose }) {
+  return (
+    <Dialog className="picker" label="Tastenkürzel" onClose={onClose} closeOnBackdrop>
+      <div className="picker-body">
+        <h2>Tastenkürzel</h2>
+        <dl className="shortcuts">
+          {SHORTCUTS.map(([keys, what]) => (
+            <div key={keys}>
+              <dt>{keys}</dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="dim">Die Medientasten der Tastatur funktionieren ebenfalls.</p>
+        <button className="ghost" onClick={onClose}>
+          Schließen
+        </button>
+      </div>
+    </Dialog>
   );
 }
 
@@ -862,6 +1008,8 @@ export default function Music() {
   const [stack, setStack] = useState([]);
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
+  const [, setTheme] = useState(currentTheme);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const root = useRef(null);
   const search = useRef(null);
   const scrolls = useRef([]);
@@ -1016,6 +1164,30 @@ export default function Music() {
           <kbd className="wide-only">/</kbd>
         </label>
         <Menu label="Weitere Aktionen">
+          <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:palette'))}>
+            Schnellsuche (Strg+K)
+          </button>
+          <button role="menuitem" onClick={openImport}>
+            Playlist importieren
+          </button>
+          {THEMES.filter(([id]) => id !== currentTheme()).map(([id, name]) => (
+            <button
+              key={id}
+              role="menuitem"
+              onClick={() => {
+                applyTheme(id);
+                setTheme(id);
+              }}
+            >
+              Farbschema: {name}
+            </button>
+          ))}
+          <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:rest'))}>
+            Ruhemodus starten
+          </button>
+          <button role="menuitem" onClick={() => setShortcutsOpen(true)}>
+            Tastenkürzel
+          </button>
           <button role="menuitem" onClick={disconnect}>
             Jellyfin trennen ({status.userName})
           </button>
@@ -1044,6 +1216,7 @@ export default function Music() {
       {tab === 'requests' && !top && <Requests term={term} />}
       <PlaylistPicker />
       <Import />
+      {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
     </div>
   );
 }

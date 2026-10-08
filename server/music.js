@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import dgram from 'node:dgram';
+import os from 'node:os';
 import { Readable } from 'node:stream';
 import express from 'express';
 
@@ -23,6 +25,51 @@ const ALLOWED = new RegExp(
 const PASS_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified'];
 const REPORTS = { start: '/Sessions/Playing', progress: '/Sessions/Playing/Progress', stop: '/Sessions/Playing/Stopped' };
 
+// Sucht Jellyfin-Server im Heimnetz, über Jellyfins eigenen Rundruf (UDP 7359)
+function discover(timeout = 1500) {
+  return new Promise((resolve) => {
+    const found = new Map();
+    const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      try {
+        socket.close();
+      } catch {
+        // schon geschlossen
+      }
+      resolve([...found.values()]);
+    };
+    socket.on('error', done);
+    socket.on('message', (data) => {
+      try {
+        const info = JSON.parse(data.toString());
+        if (typeof info.Address !== 'string' || !/^https?:\/\//i.test(info.Address) || !URL.canParse(info.Address)) return;
+        const address = info.Address.replace(/\/+$/, '');
+        found.set(address, { address, name: String(info.Name || 'Jellyfin').slice(0, 80) });
+      } catch {
+        // Antwort von etwas anderem als Jellyfin
+      }
+    });
+    socket.bind(() => {
+      socket.setBroadcast(true);
+      // An jedes angeschlossene Netz einzeln, sonst geht der Rundruf nur über die Standardverbindung (etwa das VPN)
+      const targets = new Set(['255.255.255.255']);
+      for (const list of Object.values(os.networkInterfaces())) {
+        for (const net of list || []) {
+          if (net.family !== 'IPv4' || net.internal) continue;
+          const ip = net.address.split('.').map(Number);
+          const mask = net.netmask.split('.').map(Number);
+          targets.add(ip.map((part, i) => (part & mask[i]) | (~mask[i] & 255)).join('.'));
+        }
+      }
+      for (const target of targets) socket.send('who is JellyfinServer?', 7359, target, () => {});
+      setTimeout(done, timeout);
+    });
+  });
+}
+
 export function createMusic(store, defaultUrl, credits) {
   // Die Adresse des Jellyfin-Servers gibt man beim Verbinden an; bis dahin gilt der Vorschlag
   const base = () => store.data.server || defaultUrl;
@@ -45,6 +92,10 @@ export function createMusic(store, defaultUrl, credits) {
   router.get('/status', (req, res) => {
     const jf = store.data.jellyfin;
     res.json({ connected: Boolean(jf), userName: jf?.userName || null, server: base() });
+  });
+
+  router.get('/discover', async (req, res) => {
+    res.json({ servers: await discover() });
   });
 
   router.post('/connect', async (req, res) => {

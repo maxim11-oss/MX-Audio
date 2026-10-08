@@ -107,6 +107,26 @@ export function createSpotify(store, openExternal) {
   const router = express.Router();
   let busy = false;
 
+  // Die Wunschliste eines Imports in ihrer ursprünglichen Reihenfolge: jeder Eintrag mit Titel, Künstler
+  // und – wenn er in der Bibliothek lag – der Id des Titels. Jellyfin selbst kann fehlende Titel nicht in
+  // einer Playlist führen; so bleiben sie in der App an ihrem Platz sichtbar.
+  const ID = /^[0-9a-f]{32}$/;
+  router.get('/lists/:id', (req, res) => {
+    res.json({ items: store.data.imports?.[req.params.id]?.items || [] });
+  });
+  router.put('/lists/:id', (req, res) => {
+    const input = req.body?.items;
+    if (!ID.test(req.params.id) || !Array.isArray(input) || input.length > 5000) return res.status(400).json({ error: 'Ungültige Liste.' });
+    const items = input.map((entry) => ({
+      title: String(entry?.title || '').slice(0, 300),
+      artist: String(entry?.artist || '').slice(0, 300),
+      id: ID.test(entry?.id) ? entry.id : null,
+    }));
+    store.data.imports = { ...store.data.imports, [req.params.id]: { at: Date.now(), items } };
+    store.save();
+    res.json({ ok: true });
+  });
+
   router.get('/status', (req, res) => {
     res.json({ available: Boolean(openExternal), clientId: store.data.spotifyClientId || '' });
   });

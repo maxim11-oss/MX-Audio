@@ -1,4 +1,4 @@
-// Playlist-Import: CSV lesen und Titel mit der eigenen Bibliothek abgleichen
+// Playlist-Import: Titellisten lesen (CSV, M3U, Text) und mit der eigenen Bibliothek abgleichen
 
 // Normalisiert Titel/Namen für den Vergleich: klein, ohne Akzente, ohne Klammern und "feat."
 export function norm(s) {
@@ -21,23 +21,55 @@ function artistTokens(s) {
     .filter(Boolean);
 }
 
-// Bereitet die Bibliothek einmal vor und liefert eine Suche: Titel muss gleich sein, ein Künstler muss
-// passen, ein gleiches Album gibt den Ausschlag. Ohne Treffer null.
+// Ähnlichkeit zweier Zeichenketten von 0 bis 1, über gemeinsame Buchstabenpaare
+export function similarity(a, b) {
+  if (a === b) return 1;
+  if (a.length < 2 || b.length < 2) return 0;
+  const pairs = new Map();
+  for (let i = 0; i < a.length - 1; i++) {
+    const pair = a.slice(i, i + 2);
+    pairs.set(pair, (pairs.get(pair) || 0) + 1);
+  }
+  let shared = 0;
+  for (let i = 0; i < b.length - 1; i++) {
+    const pair = b.slice(i, i + 2);
+    const left = pairs.get(pair) || 0;
+    if (left > 0) {
+      pairs.set(pair, left - 1);
+      shared++;
+    }
+  }
+  return (2 * shared) / (a.length + b.length - 2);
+}
+
+const SIMILAR = 0.82;
+
+// Bereitet die Bibliothek einmal vor und liefert eine Suche. Sie gibt { track, exact } zurück oder null.
+// exact: Titel gleich und ein Künstler passt (ein gleiches Album gibt den Ausschlag).
+// Sonst, als unsicherer Treffer: derselbe Künstler mit einem sehr ähnlichen Titel – für abweichende
+// Schreibweisen wie "Pt. 2" und "Part 2" oder einen Tippfehler.
 export function matcher(library) {
   const byTitle = new Map();
+  const byArtist = new Map();
   for (const c of library) {
-    const key = norm(c.title);
-    if (!key) continue;
-    const entry = { track: c, artists: artistTokens(c.artist), album: norm(c.album) };
-    if (byTitle.has(key)) byTitle.get(key).push(entry);
-    else byTitle.set(key, [entry]);
+    const title = norm(c.title);
+    if (!title) continue;
+    const entry = { track: c, title, artists: artistTokens(c.artist), album: norm(c.album) };
+    if (byTitle.has(title)) byTitle.get(title).push(entry);
+    else byTitle.set(title, [entry]);
+    for (const artist of entry.artists) {
+      if (byArtist.has(artist)) byArtist.get(artist).push(entry);
+      else byArtist.set(artist, [entry]);
+    }
   }
   return (want) => {
+    const title = norm(want.title);
+    if (!title) return null;
     const wantArtists = artistTokens(want.artist);
     const wantAlbum = norm(want.album);
     let best = null;
     let bestScore = 0;
-    for (const c of byTitle.get(norm(want.title)) || []) {
+    for (const c of byTitle.get(title) || []) {
       let score = 1;
       if (wantArtists.some((a) => c.artists.some((h) => h === a || h.includes(a) || a.includes(h)))) score += 2;
       else if (wantArtists.length) continue; // Titel gleich, Künstler passt nicht: kein Treffer
@@ -47,12 +79,24 @@ export function matcher(library) {
         bestScore = score;
       }
     }
-    return best;
+    if (best) return { track: best, exact: true };
+
+    for (const artist of wantArtists) {
+      for (const c of byArtist.get(artist) || []) {
+        const contained = Math.min(title.length, c.title.length) >= 5 && (c.title.startsWith(title) || title.startsWith(c.title));
+        const score = contained ? 0.9 : similarity(title, c.title);
+        if (score >= SIMILAR && score > bestScore) {
+          best = c.track;
+          bestScore = score;
+        }
+      }
+    }
+    return best ? { track: best, exact: false } : null;
   };
 }
 
-// CSV-Parser (Anführungszeichen, Kommas und Zeilenumbrüche in Feldern)
-export function parseCSV(text) {
+// CSV-Parser (Anführungszeichen, Trennzeichen und Zeilenumbrüche in Feldern)
+export function parseCSV(text, delimiter = ',') {
   text = String(text).replace(/^﻿/, '');
   const rows = [];
   let row = [];
@@ -68,7 +112,7 @@ export function parseCSV(text) {
         } else quoted = false;
       } else cell += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === ',') {
+    else if (ch === delimiter) {
       row.push(cell);
       cell = '';
     } else if (ch === '\n' || ch === '\r') {
@@ -84,22 +128,65 @@ export function parseCSV(text) {
   return rows;
 }
 
-// Liest eine Exportify-/Spotify-CSV und gibt [{title, artist, album}] zurück
-export function tracksFromCSV(text) {
-  const rows = parseCSV(text);
-  if (rows.length < 2) return [];
+const TITLE_COLUMNS = ['track name', 'title', 'name', 'track', 'track title', 'song', 'titel'];
+const ARTIST_COLUMNS = ['artist name(s)', 'artist names', 'artist name', 'artist', 'artists', 'künstler', 'kuenstler', 'interpret'];
+const ALBUM_COLUMNS = ['album name', 'album'];
+
+// Tabelle mit Kopfzeile (Exportify und ähnliche; Komma, Semikolon oder Tabulator). Ohne Titelspalte null.
+function fromTable(text) {
+  const firstLine = text.replace(/^﻿/, '').split(/\r?\n/, 1)[0];
+  const delimiter = [',', ';', '\t'].map((d) => [d, firstLine.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = parseCSV(text, delimiter);
+  if (rows.length < 2) return null;
   const head = rows[0].map((h) => h.trim().toLowerCase());
-  const find = (...names) => head.findIndex((h) => names.includes(h));
-  const iT = find('track name', 'title', 'name', 'track');
-  const iA = find('artist name(s)', 'artist names', 'artist name', 'artist', 'artists');
-  const iAl = find('album name', 'album');
-  if (iT < 0) return [];
-  return rows
-    .slice(1)
-    .map((r) => ({
-      title: (r[iT] || '').trim(),
-      artist: iA >= 0 ? (r[iA] || '').replace(/;/g, ', ').trim() : '',
-      album: iAl >= 0 ? (r[iAl] || '').trim() : '',
-    }))
-    .filter((t) => t.title);
+  const find = (names) => head.findIndex((h) => names.includes(h));
+  const iT = find(TITLE_COLUMNS);
+  const iA = find(ARTIST_COLUMNS);
+  const iAl = find(ALBUM_COLUMNS);
+  if (iT < 0) return null;
+  return rows.slice(1).map((r) => ({
+    title: (r[iT] || '').trim(),
+    artist: iA >= 0 ? (r[iA] || '').replace(/;/g, ', ').trim() : '',
+    album: iAl >= 0 ? (r[iAl] || '').trim() : '',
+  }));
+}
+
+// "Künstler - Titel" in einer Zeile. Die Reihenfolge ist nicht sicher, deshalb gilt die Zeile als lose:
+// findet der Abgleich nichts, probiert er es mit vertauschten Seiten.
+function fromLine(line) {
+  const text = line.replace(/^\s*\d{1,3}[.)]\s+/, '').trim();
+  const cut = /\s[-–—]\s/.exec(text);
+  if (!cut) return { title: text, artist: '', album: '' };
+  return { title: text.slice(cut.index + cut[0].length).trim(), artist: text.slice(0, cut.index).trim(), album: '', loose: true };
+}
+
+// Liest eine Titelliste: CSV mit Kopfzeile, M3U-Playlist oder einfachen Text mit einem Titel je Zeile.
+// Gibt [{ title, artist, album, loose? }] zurück.
+export function tracksFromText(text) {
+  text = String(text || '');
+  let tracks;
+  if (/^﻿?#EXTM3U|^#EXTINF:/m.test(text)) {
+    tracks = text
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('#EXTINF:'))
+      .map((line) => fromLine(line.slice(line.indexOf(',') + 1)));
+  } else {
+    tracks = fromTable(text) || text.split(/\r?\n/).filter((line) => line.trim() && !line.startsWith('#')).map(fromLine);
+  }
+  return tracks.filter((t) => t.title);
+}
+
+// Gleicht eine Wunschliste ab: [{ title, artist, found, exact }], found ist der Titel aus der Bibliothek oder null
+export function matchAll(wanted, library) {
+  const find = matcher(library);
+  return wanted.map((want) => {
+    let hit = find(want);
+    if (!hit && want.loose) {
+      // "Titel - Künstler" statt "Künstler - Titel": ab hier mit den richtigen Seiten weiter
+      const swapped = { title: want.artist, artist: want.title };
+      hit = find(swapped);
+      if (hit) want = swapped;
+    }
+    return { title: want.title, artist: want.artist, found: hit?.track || null, exact: Boolean(hit?.exact) };
+  });
 }

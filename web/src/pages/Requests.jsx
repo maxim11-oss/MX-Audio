@@ -138,6 +138,51 @@ function Queue({ refresh }) {
   );
 }
 
+// Lidarr einrichten: Adresse und API-Schlüssel, einmalig
+function LidarrConnect({ suggested, onConnected }) {
+  const [url, setUrl] = useState(suggested || '');
+  const [apiKey, setApiKey] = useState('');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/requests/connect', { method: 'POST', body: { url, apiKey } });
+      onConnected();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="connect" onSubmit={submit}>
+      <h2>
+        Musik bei <em>Lidarr</em> anfragen
+      </h2>
+      <p className="dim">
+        Fehlt dir ein Album, bestellt die App es bei Lidarr: Das sucht eine Quelle, lädt die Musik und sortiert sie in deine Bibliothek ein. Den
+        API-Schlüssel findest du in Lidarr unter Einstellungen → Allgemein.
+      </p>
+      <label>
+        Adresse von Lidarr
+        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.60:8686" inputMode="url" required />
+      </label>
+      <label>
+        API-Schlüssel
+        <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="32 Zeichen" autoComplete="off" required />
+      </label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="primary" disabled={busy}>
+        Verbinden
+      </button>
+    </form>
+  );
+}
+
 export default function Requests({ term }) {
   const [status, setStatus] = useState(null);
   const [results, setResults] = useState(null);
@@ -146,9 +191,14 @@ export default function Requests({ term }) {
   const [failure, setFailure] = useState(null);
   const [refresh, setRefresh] = useState(0);
 
-  useEffect(() => {
+  const loadStatus = () => {
     api('/requests/status').then(setStatus).catch((err) => setStatus({ configured: true, ready: false, error: err.message }));
-  }, []);
+  };
+  useEffect(loadStatus, []);
+  const disconnect = async () => {
+    await api('/requests/disconnect', { method: 'POST' }).catch(() => {});
+    loadStatus();
+  };
 
   useEffect(() => {
     setFailure(null);
@@ -182,8 +232,17 @@ export default function Requests({ term }) {
   };
 
   if (!status) return <p className="widget-note">Lädt …</p>;
-  if (!status.configured) return <p className="widget-note">Zum Anfragen fehlt der Zugang zu Lidarr (LIDARR_API_KEY in der .env).</p>;
-  if (!status.ready) return <p className="widget-note">{status.error || 'In Lidarr fehlen noch Musikordner oder Profile.'}</p>;
+  if (!status.configured) return <LidarrConnect suggested={status.url} onConnected={loadStatus} />;
+  if (!status.ready) {
+    return (
+      <>
+        <p className="widget-note">{status.error || 'In Lidarr fehlen noch Musikordner oder Profile.'}</p>
+        <button className="ghost" onClick={disconnect}>
+          Lidarr neu einrichten
+        </button>
+      </>
+    );
+  }
 
   if (!term) {
     return (
@@ -193,6 +252,9 @@ export default function Requests({ term }) {
         </p>
         <h2 className="section-title">Lädt gerade</h2>
         <Queue refresh={refresh} />
+        <button className="ghost request-disconnect" onClick={disconnect}>
+          Lidarr trennen
+        </button>
       </>
     );
   }

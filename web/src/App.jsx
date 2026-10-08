@@ -19,7 +19,7 @@ export default function App() {
   const [resting, setResting] = useState(false);
   const wake = useCallback(() => setResting(false), []);
 
-  // Strg+K öffnet die Schnellsuche
+  // Strg+K öffnet die Schnellsuche, ebenso der Eintrag im Menü
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -27,8 +27,13 @@ export default function App() {
         setPaletteOpen((open) => !open);
       }
     };
+    const onOpen = () => setPaletteOpen(true);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('hub:palette', onOpen);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('hub:palette', onOpen);
+    };
   }, []);
 
   // Ruhemodus nach zehn Minuten ohne Eingabe

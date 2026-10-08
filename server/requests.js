@@ -2,8 +2,10 @@ import express from 'express';
 
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-// Musik anfragen: die App reicht Wünsche an Lidarr weiter, das sie sucht und herunterlädt
-export function createRequests({ url, apiKey }) {
+// Musik anfragen: die App reicht Wünsche an Lidarr weiter, das sie sucht und herunterlädt.
+// Adresse und Schlüssel trägt man in der App ein; eine .env liefert nur die Voreinstellung.
+export function createRequests(store, preset) {
+  let { url, apiKey } = store.data.lidarr || preset;
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -72,8 +74,38 @@ export function createRequests({ url, apiKey }) {
     return null;
   };
 
+  router.post('/connect', async (req, res) => {
+    let address = String(req.body?.url || '').trim().replace(/\/+$/, '');
+    const key = String(req.body?.apiKey || '').trim();
+    if (address && !/^https?:\/\//i.test(address)) address = 'http://' + address;
+    if (!address || !URL.canParse(address)) return res.status(400).json({ error: 'Die Adresse fehlt oder ist ungültig, etwa http://192.168.1.60:8686.' });
+    if (!/^[0-9a-f]{32}$/i.test(key)) return res.status(400).json({ error: 'Der API-Schlüssel besteht aus 32 Zeichen (Ziffern und a–f).' });
+    // Erst prüfen, dann merken: mit falschen Angaben bliebe der Reiter sonst kaputt stehen
+    try {
+      const probe = await fetch(`${address}/api/v1/system/status`, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(10000) });
+      if (probe.status === 401) return res.status(401).json({ error: 'Lidarr lehnt den API-Schlüssel ab.' });
+      if (!probe.ok) return res.status(502).json({ error: `Unter dieser Adresse antwortet kein Lidarr (Fehler ${probe.status}).` });
+    } catch {
+      return res.status(502).json({ error: `Lidarr ist unter ${address} nicht erreichbar.` });
+    }
+    url = address;
+    apiKey = key;
+    defaults = null;
+    store.data.lidarr = { url, apiKey };
+    store.save();
+    res.json({ configured: true });
+  });
+
+  router.post('/disconnect', (req, res) => {
+    apiKey = '';
+    defaults = null;
+    store.data.lidarr = { url, apiKey: '' };
+    store.save();
+    res.json({ configured: false });
+  });
+
   router.get('/status', async (req, res) => {
-    if (!apiKey) return res.json({ configured: false });
+    if (!apiKey) return res.json({ configured: false, url });
     try {
       const d = await loadDefaults();
       res.json({ configured: true, ready: Boolean(d.rootFolderPath && d.qualityProfileId && d.metadataProfileId) });
@@ -84,7 +116,7 @@ export function createRequests({ url, apiKey }) {
 
   router.use((req, res, next) => {
     if (apiKey) return next();
-    res.status(409).json({ error: 'Lidarr ist nicht eingerichtet (LIDARR_API_KEY fehlt).' });
+    res.status(409).json({ error: 'Lidarr ist nicht eingerichtet.' });
   });
 
   router.get('/search', async (req, res) => {
@@ -253,6 +285,7 @@ export function createRequests({ url, apiKey }) {
   ];
   const stuck = new Map(); // Warteschlangen-Id → seit wann
   async function sweep() {
+    if (!apiKey) return;
     try {
       const queue = await lidarr('queue?pageSize=500&includeArtist=true&includeAlbum=true', { timeout: 120000 });
       const patience = (item) => PATIENCE.find(([pattern]) => [item.errorMessage, ...(item.statusMessages || []).map((m) => m.title)].some((text) => pattern.test(text || '')))?.[1];
@@ -271,7 +304,6 @@ export function createRequests({ url, apiKey }) {
   }
 
   function start() {
-    if (!apiKey) return;
     setInterval(sweep, 10 * 60 * 1000).unref();
   }
 

@@ -1,7 +1,8 @@
 {
   "name": "musikapp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Desktop-Musikplayer fuer Jellyfin: der Musikbereich des Ultimate Hub als eigenes Programm",
+  "author": "Maxim",
   "private": true,
   "type": "module",
   "main": "main.js",
@@ -10,6 +11,7 @@
     "build": "vite build --config web/vite.config.js",
     "dev": "vite --config web/vite.config.js",
     "server": "node server/index.js",
+    "test": "node test/importLib.test.js",
     "icon": "electron scripts/make-icon.cjs",
     "dist": "npm run build && electron-builder --win"
   },

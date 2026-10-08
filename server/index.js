@@ -18,7 +18,7 @@ export function startServer({ dataDir, port, openExternal }) {
   const credits = createCredits(config.dataDir);
   const music = createMusic(store, config.jellyfin, credits);
   credits.start(music.library);
-  const requests = createRequests(config.lidarr);
+  const requests = createRequests(store, config.lidarr);
   requests.start();
   const spotify = createSpotify(store, openExternal);
   const lastfm = createLastfm(store, { suggestedUser: config.lastfmUser, libraryArtists: music.libraryArtists });
@@ -39,7 +39,8 @@ export function startServer({ dataDir, port, openExternal }) {
     if (origin && !(URL.canParse(origin) && local(new URL(origin).host))) return res.status(403).json({ error: 'Fremde Herkunft.' });
     next();
   });
-  app.use(express.json({ limit: '50kb' }));
+  // Großzügig genug für die Wunschliste einer langen importierten Playlist
+  app.use(express.json({ limit: '2mb' }));
 
   app.use('/api/music', music.router);
   app.use('/api/requests', requests.router);

@@ -1,22 +1,183 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, Menu, Tray, dialog, nativeImage, nativeTheme, screen, shell } from 'electron';
 import { startServer } from './server/index.js';
 
 let win = null;
+let tray = null;
+let quitting = false;
+
+const iconFile = path.join(import.meta.dirname, 'build', 'icon.png');
+
+// Größe und Lage des Fensters und die Wahl "im Hintergrund weiterlaufen" überdauern den Neustart
+const stateFile = () => path.join(app.getPath('userData'), 'window.json');
+let state = {};
+function loadState() {
+  try {
+    state = JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
+  } catch {
+    state = {};
+  }
+  const { bounds } = state;
+  if (![bounds?.x, bounds?.y, bounds?.width, bounds?.height].every(Number.isFinite)) {
+    delete state.bounds;
+    return;
+  }
+  // Nur übernehmen, wenn das Fenster auf einem angeschlossenen Bildschirm landet
+  const area = screen.getDisplayMatching(bounds).workArea;
+  const visible = bounds.x < area.x + area.width - 100 && bounds.x + bounds.width > area.x + 100 && bounds.y >= area.y - 10 && bounds.y < area.y + area.height - 100;
+  if (!visible) delete state.bounds;
+}
+function saveState() {
+  try {
+    if (win) Object.assign(state, { bounds: win.getNormalBounds(), maximized: win.isMaximized() });
+    fs.writeFileSync(stateFile(), JSON.stringify(state));
+  } catch {
+    // Ohne gemerkten Stand öffnet das Fenster beim nächsten Mal in der Standardgröße
+  }
+}
+// Voreinstellung: Schließen beendet die App nicht, solange Musik läuft
+const keepsRunning = () => state.background !== false;
+
+function showWindow() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+// Die Oberfläche stellt window.musikapp bereit (siehe player.jsx)
+const player = (call) => (win ? win.webContents.executeJavaScript(`window.musikapp?.${call}()`).catch(() => undefined) : Promise.resolve(undefined));
+
+// Die Menüleiste bleibt verborgen (Alt blendet sie ein); sie liefert die üblichen Tastenkürzel auf Deutsch
+function buildMenu() {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: 'Bearbeiten',
+        submenu: [
+          { role: 'undo', label: 'Rückgängig' },
+          { role: 'redo', label: 'Wiederholen' },
+          { type: 'separator' },
+          { role: 'cut', label: 'Ausschneiden' },
+          { role: 'copy', label: 'Kopieren' },
+          { role: 'paste', label: 'Einfügen' },
+          { role: 'selectAll', label: 'Alles auswählen' },
+        ],
+      },
+      {
+        label: 'Ansicht',
+        submenu: [
+          { role: 'reload', label: 'Neu laden' },
+          { type: 'separator' },
+          { role: 'zoomIn', label: 'Vergrößern', accelerator: 'CommandOrControl+Plus' },
+          { role: 'zoomOut', label: 'Verkleinern' },
+          { role: 'resetZoom', label: 'Originalgröße' },
+          { type: 'separator' },
+          { role: 'togglefullscreen', label: 'Vollbild' },
+        ],
+      },
+      {
+        label: 'Musikapp',
+        submenu: [
+          { label: `Version ${app.getVersion()}`, enabled: false },
+          {
+            label: 'Beenden',
+            accelerator: 'CommandOrControl+Q',
+            click: () => {
+              quitting = true;
+              app.quit();
+            },
+          },
+        ],
+      },
+    ])
+  );
+}
+
+// Rechtsklick in Eingabefeldern und auf markiertem Text: Ausschneiden, Kopieren, Einfügen
+function addContextMenu(contents) {
+  contents.on('context-menu', (event, params) => {
+    const items = [];
+    if (params.isEditable) {
+      items.push({ role: 'cut', label: 'Ausschneiden', enabled: params.editFlags.canCut });
+      items.push({ role: 'copy', label: 'Kopieren', enabled: params.editFlags.canCopy });
+      items.push({ role: 'paste', label: 'Einfügen', enabled: params.editFlags.canPaste });
+      items.push({ type: 'separator' }, { role: 'selectAll', label: 'Alles auswählen' });
+    } else if (params.selectionText.trim()) {
+      items.push({ role: 'copy', label: 'Kopieren' });
+    }
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
+  });
+}
+
+function buildTray() {
+  tray = new Tray(nativeImage.createFromPath(iconFile).resize({ width: 32, height: 32, quality: 'best' }));
+  tray.setToolTip('Musikapp');
+  tray.on('click', showWindow);
+  const menu = () =>
+    Menu.buildFromTemplate([
+      { label: 'Musikapp öffnen', click: showWindow },
+      { type: 'separator' },
+      { label: 'Wiedergabe / Pause', click: () => player('toggle') },
+      { label: 'Nächster Titel', click: () => player('next') },
+      { label: 'Vorheriger Titel', click: () => player('previous') },
+      { type: 'separator' },
+      {
+        label: 'Beim Schließen weiterspielen',
+        type: 'checkbox',
+        checked: keepsRunning(),
+        click: (item) => {
+          state.background = item.checked;
+          saveState();
+          tray.setContextMenu(menu());
+        },
+      },
+      // Nur im installierten Programm: beim Entwickeln würde sich sonst Electron selbst eintragen
+      ...(app.isPackaged
+        ? [
+            {
+              label: 'Mit Windows starten',
+              type: 'checkbox',
+              checked: app.getLoginItemSettings().openAtLogin,
+              click: (item) => {
+                app.setLoginItemSettings({ openAtLogin: item.checked });
+                tray.setContextMenu(menu());
+              },
+            },
+          ]
+        : []),
+      { type: 'separator' },
+      { label: `Version ${app.getVersion()}`, enabled: false },
+      {
+        label: 'Beenden',
+        click: () => {
+          quitting = true;
+          app.quit();
+        },
+      },
+    ]);
+  tray.setContextMenu(menu());
+}
 
 async function createWindow() {
   const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url) });
   const home = `http://127.0.0.1:${port}`;
+  loadState();
+  // Dunkle Titelleiste passend zur Oberfläche
+  nativeTheme.themeSource = 'dark';
   win = new BrowserWindow({
     width: 1440,
     height: 900,
+    ...state.bounds,
     minWidth: 980,
     minHeight: 640,
     backgroundColor: '#13100e',
     autoHideMenuBar: true,
-    icon: path.join(import.meta.dirname, 'build', 'icon.png'),
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    icon: iconFile,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
+  if (state.maximized) win.maximize();
   // Links nach außen (Last.fm, MusicBrainz) öffnet der normale Browser; das Fenster bleibt bei der App
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
@@ -27,9 +188,32 @@ async function createWindow() {
     event.preventDefault();
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
   });
+  // Läuft beim Schließen gerade Musik, verschwindet nur das Fenster: Die App spielt weiter und bleibt über
+  // das Symbol im Infobereich erreichbar. Ohne laufende Musik beendet Schließen die App wie gewohnt.
+  win.on('close', (event) => {
+    saveState();
+    if (quitting || !keepsRunning()) return;
+    event.preventDefault();
+    player('playing').then((playing) => {
+      if (!playing) {
+        quitting = true;
+        app.quit();
+        return;
+      }
+      win.hide();
+      if (!state.hinted) {
+        state.hinted = true;
+        saveState();
+        tray.displayBalloon({ title: 'Musikapp spielt weiter', content: 'Über dieses Symbol öffnest oder beendest du die App.', iconType: 'info' });
+      }
+    });
+  });
   win.on('closed', () => {
     win = null;
   });
+  addContextMenu(win.webContents);
+  buildMenu();
+  buildTray();
   win.loadURL(home);
 }
 
@@ -37,11 +221,20 @@ async function createWindow() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (!win) return;
-    if (win.isMinimized()) win.restore();
-    win.focus();
+  app.on('second-instance', showWindow);
+  app.on('before-quit', () => {
+    quitting = true;
   });
-  app.whenReady().then(createWindow);
+  // Scheitert der Start (etwa an einer beschädigten Einstellungsdatei), sagt die App warum, statt stumm zu bleiben
+  app
+    .whenReady()
+    .then(createWindow)
+    .catch((err) => {
+      dialog.showErrorBox('Musikapp konnte nicht starten', `${err?.message || err}
+
+Die Einstellungen liegen in:
+${app.getPath('userData')}`);
+      app.exit(1);
+    });
   app.on('window-all-closed', () => app.quit());
 }
