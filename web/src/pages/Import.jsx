@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, jf } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { matchAll, tracksFromText } from '../importLib.js';
@@ -60,6 +60,35 @@ export default function Import() {
     return () => window.removeEventListener('hub:import-open', onOpen);
   }, []);
 
+  // Eine Playlist-Datei, die jemand auf das Fenster zieht, geht direkt in den Abgleich
+  const [dropped, setDropped] = useState(null);
+  const readFile = useRef(null);
+  useEffect(() => {
+    const hasFile = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+    const onOver = (e) => {
+      if (hasFile(e)) e.preventDefault();
+    };
+    const onDrop = (e) => {
+      if (!hasFile(e)) return;
+      e.preventDefault();
+      const file = Array.from(e.dataTransfer.files).find((f) => /\.(csv|tsv|txt|m3u8?)$/i.test(f.name));
+      if (!file) return;
+      openImport();
+      setDropped(file);
+    };
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, []);
+  useEffect(() => {
+    if (!open || !dropped) return;
+    setDropped(null);
+    readFile.current?.(dropped);
+  }, [open, dropped]);
+
   if (!open) return null;
   const close = () => setOpen(false);
 
@@ -101,6 +130,8 @@ export default function Import() {
   const fromFile = async (file) => {
     if (file) fromText(await file.text(), file.name.replace(/\.[a-z0-9]+$/i, '') || 'Import');
   };
+
+  readFile.current = fromFile;
 
   const chosen = items ? items.filter((item, i) => item.found && picked.has(i)) : [];
   const create = (e) => {
@@ -232,7 +263,7 @@ export default function Import() {
         {error && <p className="error" role="alert">{error}</p>}
         {source === 'file' && (
           <label className="import-field">
-            CSV-Datei (zum Beispiel von exportify.net), M3U-Playlist oder Textdatei
+            CSV-Datei (zum Beispiel von exportify.net), M3U-Playlist oder Textdatei. Du kannst sie auch einfach auf das Fenster ziehen.
             <input className="bare" type="file" accept=".csv,.tsv,.txt,.m3u,.m3u8,text/csv,text/plain" onChange={(e) => fromFile(e.target.files[0])} />
           </label>
         )}

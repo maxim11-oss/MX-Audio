@@ -135,11 +135,20 @@ function Connect({ server: suggested, onConnected }) {
 }
 
 function AlbumGrid({ albums, open }) {
-  const { track, playing } = usePlayer();
+  const { track, playing, playTracks } = usePlayer();
+  const playAlbum = async (album) => {
+    try {
+      const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: 'ParentIndexNumber,IndexNumber,SortName' });
+      playTracks(data.Items.map(toTrack));
+    } catch {
+      // Ohne Antwort bleibt alles, wie es war; das Album lässt sich weiter öffnen
+    }
+  };
   return (
     <div className="grid">
       {albums.map((album) => (
-        <button key={album.Id} className="card" onClick={() => open({ type: 'album', id: album.Id })}>
+        <div key={album.Id} className="card-wrap">
+        <button className="card" onClick={() => open({ type: 'album', id: album.Id })}>
           <span className="card-art">
             <Cover id={imageOf(album)} size={360} />
             {track?.albumId === album.Id && (
@@ -153,6 +162,10 @@ function AlbumGrid({ albums, open }) {
           <strong>{album.Name}</strong>
           <small>{[album.AlbumArtist, album.ProductionYear].filter(Boolean).join(' · ')}</small>
         </button>
+        <button className="card-play" onClick={() => playAlbum(album)} aria-label={`${album.Name} abspielen`}>
+          <Icon name="play" size={18} />
+        </button>
+        </div>
       ))}
     </div>
   );
@@ -192,7 +205,14 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
         }
         const current = player.track?.id === item.Id;
         return (
-          <li key={`${item.Id}-${i}`} className={current ? 'on' : ''}>
+          <li
+            key={`${item.Id}-${i}`}
+            className={current ? 'on' : ''}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.currentTarget.querySelector('.menu')?.showPopover();
+            }}
+          >
             <button className={['track', showAlbum && 'with-cover', showPlays && 'with-plays'].filter(Boolean).join(' ')} onClick={() => player.playTracks(queue, offset + place.get(item))}>
               <span className="track-no mono">
                 {current && player.playing ? <span className="eq" role="img" aria-label="läuft"><i /><i /><i /></span> : numbered ? (item.IndexNumber ?? i + 1) : i + 1}
@@ -959,6 +979,7 @@ const SHORTCUTS = [
   ['M', 'Stumm'],
   ['F', 'Laufenden Titel zu den Favoriten'],
   ['/', 'Suche'],
+  ['Alt + ←', 'Eine Ebene zurück (auch die Zurück-Taste der Maus)'],
   ['Strg + K', 'Schnellsuche'],
   ['Strg + Plus / Minus / 0', 'Größer / kleiner / Originalgröße'],
   ['F11', 'Vollbild'],
@@ -975,6 +996,14 @@ function Settings({ onClose }) {
       return true;
     }
   });
+  const [desktop, setDesktop] = useState(null);
+  useEffect(() => {
+    api('/desktop').then(setDesktop).catch(() => {});
+  }, []);
+  const chooseDesktop = (patch) => {
+    setDesktop((current) => ({ ...current, ...patch }));
+    api('/desktop', { method: 'PUT', body: patch }).then(setDesktop).catch(() => {});
+  };
   const chooseRest = (on) => {
     setRest(on);
     try {
@@ -1019,7 +1048,26 @@ function Settings({ onClose }) {
             ))}
           </div>
         </div>
-        <p className="dim">„Beim Schließen weiterspielen“ und „Mit Windows starten“ stehen im Rechtsklick-Menü des Symbols neben der Uhr.</p>
+        {desktop?.available && (
+          <>
+            <label className="setting">
+              <input className="bare" type="checkbox" checked={desktop.background} onChange={(e) => chooseDesktop({ background: e.target.checked })} />
+              <span>
+                Beim Schließen weiterspielen
+                <small>Läuft Musik, schließt das X nur das Fenster. Die App bleibt über das Symbol neben der Uhr erreichbar.</small>
+              </span>
+            </label>
+            {desktop.canAutostart && (
+              <label className="setting">
+                <input className="bare" type="checkbox" checked={desktop.autostart} onChange={(e) => chooseDesktop({ autostart: e.target.checked })} />
+                <span>
+                  Mit Windows starten
+                  <small>Öffnet die Musikapp nach der Anmeldung an Windows.</small>
+                </span>
+              </label>
+            )}
+          </>
+        )}
         <button className="ghost" onClick={onClose}>
           Schließen
         </button>
@@ -1140,9 +1188,14 @@ export default function Music() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  // "/" springt ins Suchfeld, solange der Musikbereich zu sehen ist
+  // "/" springt ins Suchfeld, solange der Musikbereich zu sehen ist; Alt+Pfeil links geht eine Ebene zurück
   useEffect(() => {
     const onKey = (e) => {
+      if (e.altKey && e.key === 'ArrowLeft' && depth.current > 0 && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        window.history.back();
+        return;
+      }
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (!root.current?.offsetParent || e.target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return;
       e.preventDefault();

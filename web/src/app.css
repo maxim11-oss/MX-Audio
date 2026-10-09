@@ -208,3 +208,36 @@
   flex-wrap: wrap;
   gap: 0.75rem;
 }
+
+/* Album direkt aus dem Raster abspielen */
+.card-wrap {
+  position: relative;
+  min-width: 0;
+}
+.card-wrap > .card {
+  width: 100%;
+}
+.card-play {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 3.6rem;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--amber);
+  color: var(--on-accent);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.15s, transform 0.15s;
+}
+.card-wrap:hover .card-play,
+.card-play:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+.card-play:hover {
+  filter: brightness(1.08);
+}

@@ -36,6 +36,17 @@ export default function App() {
     };
   }, []);
 
+  // Jeder Knopf, der nur ein Symbol zeigt, erklärt sich beim Überfahren: Der Hinweis kommt aus seiner Beschriftung
+  useEffect(() => {
+    const onOver = (e) => {
+      const element = e.target.closest?.('button, a');
+      const label = element?.getAttribute('aria-label');
+      if (label && !element.title) element.title = label;
+    };
+    document.addEventListener('mouseover', onOver, { passive: true });
+    return () => document.removeEventListener('mouseover', onOver);
+  }, []);
+
   // Ruhemodus nach zehn Minuten ohne Eingabe
   useEffect(() => {
     if (resting) return undefined;

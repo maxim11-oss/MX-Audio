@@ -12,7 +12,8 @@ import { createSpotify } from './spotify.js';
 // Der eingebaute Server der Musikapp: derselbe Musik-Teil wie im Ultimate Hub, aber nur für das eigene
 // Fenster. Er lauscht ausschließlich auf 127.0.0.1 und kommt deshalb ohne Hub-Passwort aus.
 // openExternal öffnet eine Adresse im Browser des Rechners (für den Spotify-Login beim Playlist-Import)
-export function startServer({ dataDir, port, openExternal }) {
+// desktop: liest und setzt die Einstellungen des Programmfensters (im Hintergrund weiterspielen, Autostart)
+export function startServer({ dataDir, port, openExternal, desktop }) {
   const config = loadConfig(dataDir);
   const store = new Store(config.dataDir);
   const credits = createCredits(config.dataDir);
@@ -46,6 +47,12 @@ export function startServer({ dataDir, port, openExternal }) {
   app.use('/api/requests', requests.router);
   app.use('/api/lastfm', lastfm.router);
   app.use('/api/import', spotify.router);
+  app.get('/api/desktop', (req, res) => res.json(desktop ? { available: true, ...desktop.get() } : { available: false }));
+  app.put('/api/desktop', (req, res) => {
+    if (!desktop) return res.status(409).json({ error: 'Das geht nur im Programmfenster.' });
+    desktop.set(req.body || {});
+    res.json({ available: true, ...desktop.get() });
+  });
   app.use('/api', (req, res) => res.status(404).json({ error: 'Unbekannte Anfrage.' }));
 
   if (fs.existsSync(config.webDir)) {

@@ -122,6 +122,21 @@ function setThumbar(playing) {
   ]);
 }
 
+let refreshTray = () => {};
+
+// Was sonst nur im Menü des Symbols neben der Uhr steht, zeigt auch das Einstellungsfenster der Oberfläche
+const desktop = {
+  get: () => ({ background: keepsRunning(), autostart: app.isPackaged && app.getLoginItemSettings().openAtLogin, canAutostart: app.isPackaged }),
+  set: (patch) => {
+    if (typeof patch.background === 'boolean') {
+      state.background = patch.background;
+      saveState();
+    }
+    if (typeof patch.autostart === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: patch.autostart });
+    refreshTray();
+  },
+};
+
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(iconFile).resize({ width: 32, height: 32, quality: 'best' }));
   tray.setToolTip('Musikapp');
@@ -168,11 +183,12 @@ function buildTray() {
         },
       },
     ]);
-  tray.setContextMenu(menu());
+  refreshTray = () => tray.setContextMenu(menu());
+  refreshTray();
 }
 
 async function createWindow() {
-  const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url) });
+  const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop });
   const home = `http://127.0.0.1:${port}`;
   loadState();
   // Dunkle Titelleiste passend zur Oberfläche
@@ -229,6 +245,11 @@ async function createWindow() {
     tray?.setToolTip(playing ? title.slice(0, 120) : 'Musikapp');
   });
   win.once('ready-to-show', () => setThumbar(false));
+  // Die Zurück- und Vor-Tasten der Maus blättern wie im Browser
+  win.on('app-command', (event, command) => {
+    if (command === 'browser-backward' && win.webContents.navigationHistory.canGoBack()) win.webContents.navigationHistory.goBack();
+    else if (command === 'browser-forward' && win.webContents.navigationHistory.canGoForward()) win.webContents.navigationHistory.goForward();
+  });
   addContextMenu(win.webContents);
   buildMenu();
   buildTray();
