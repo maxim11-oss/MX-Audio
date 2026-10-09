@@ -43,6 +43,8 @@ export function toTrack(item) {
     durationMs: item.RunTimeTicks ? item.RunTimeTicks / 10000 : 0,
     favorite: Boolean(item.UserData?.IsFavorite),
     hasLyrics: Boolean(item.HasLyrics),
+    // Jellyfins Messwert: um so viele Dezibel müsste der Titel lauter (+) oder leiser (−) werden
+    gainDb: typeof item.NormalizationGain === 'number' ? item.NormalizationGain : null,
   };
 }
 
@@ -67,6 +69,13 @@ export const EQ_PRESETS = [
 const EQ_Q = 1;
 // Faktor, um den der Pegel vor dem Klangregler sinkt: genau so viel, wie die Regler zusammen anheben
 const eqHeadroom = (values, sampleRate) => Math.pow(10, -eqPeakDb(EQ_BANDS, values, sampleRate, EQ_Q) / 20);
+
+// Lautstärke angleichen (in den Einstellungen, von Haus aus aus): Laute Titel werden abgesenkt, damit zwischen zwei Liedern niemand zum Regler greifen
+// muss. Jellyfin misst gegen einen recht leisen Zielpegel; der Aufschlag hebt das Ziel an, sodass durchschnittlich
+// laute Musik nur wenig leiser wird. Angehoben wird nie – das würde übersteuern.
+const LEVEL_OFFSET_DB = 6;
+const levelFactor = (track, enabled) =>
+  enabled && typeof track?.gainDb === 'number' ? Math.pow(10, Math.min(0, track.gainDb + LEVEL_OFFSET_DB) / 20) : 1;
 
 export { ambientFrom };
 
@@ -120,6 +129,8 @@ export function PlayerProvider({ children }) {
   const gainRef = useRef(null);
   const filtersRef = useRef([]);
   const headroomRef = useRef(null);
+  const levelRef = useRef(null);
+  const levelValue = useRef(1);
 
   // Was beim letzten Mal lief, steht nach dem Neuladen wieder bereit – pausiert an derselben Stelle
   const saved = useRef(stored(SESSION_KEY, null)).current;
@@ -133,6 +144,7 @@ export function PlayerProvider({ children }) {
   const [volume, setVolume] = useState(() => stored('hub.volume', 0.8));
   const [repeat, setRepeat] = useState(() => stored('hub.repeat', 'off'));
   const [shuffle, setShuffle] = useState(() => stored('hub.shuffle', false));
+  const [normalize, setNormalize] = useState(() => stored('hub.normalize', false));
   const [favorites, setFavorites] = useState({});
   const [sleep, setSleep] = useState(null);
   const [error, setError] = useState(null);
@@ -221,8 +233,11 @@ export function PlayerProvider({ children }) {
         });
         const headroom = context.createGain();
         headroom.gain.value = eqHeadroom(eqRef.current, context.sampleRate);
-        // Quelle → Pegelabsenkung → Klangregler → Anzeige → Lautstärke
-        [context.createMediaElementSource(audioRef.current), headroom, ...filters, analyser].reduce((from, to) => (from.connect(to), to));
+        const level = context.createGain();
+        level.gain.value = levelValue.current;
+        levelRef.current = level;
+        // Quelle → Angleichen → Pegelabsenkung → Klangregler → Anzeige → Lautstärke
+        [context.createMediaElementSource(audioRef.current), level, headroom, ...filters, analyser].reduce((from, to) => (from.connect(to), to));
         filtersRef.current = filters;
         headroomRef.current = headroom;
         analyser.connect(gain);
@@ -268,6 +283,12 @@ export function PlayerProvider({ children }) {
     store('hub.volume', volume);
   }, [volume]);
   useEffect(() => store('hub.repeat', repeat), [repeat]);
+  // Beim Titelwechsel gilt der neue Pegel sofort, damit der Anfang nicht zu laut kommt
+  useEffect(() => {
+    levelValue.current = levelFactor(track, normalize);
+    if (levelRef.current) levelRef.current.gain.value = levelValue.current;
+    store('hub.normalize', normalize);
+  }, [track, normalize]);
   const setEq = useCallback((values) => {
     eqRef.current = values;
     filtersRef.current.forEach((filter, i) => {
@@ -335,17 +356,24 @@ export function PlayerProvider({ children }) {
     (tracks, startAt = 0, options = {}) => {
       if (!tracks.length) return;
       orderRef.current = tracks;
+      let list = tracks;
+      let at = startAt;
       if (options.shuffle) {
         setShuffle(true);
-        setQueue(shuffled(tracks));
-        setIndex(0);
+        list = shuffled(tracks);
+        at = 0;
       } else if (shuffle && options.shuffle !== false) {
         // Der gewählte Titel zuerst, der Rest gemischt
-        setQueue([tracks[startAt], ...shuffled(tracks.filter((_, i) => i !== startAt))]);
-        setIndex(0);
-      } else {
-        setQueue(tracks);
-        setIndex(startAt);
+        list = [tracks[startAt], ...shuffled(tracks.filter((_, i) => i !== startAt))];
+        at = 0;
+      }
+      setQueue(list);
+      setIndex(at);
+      // Ist genau dieser Titel schon geladen (etwa pausiert nach dem Start), wechselt nichts – dann von vorn abspielen
+      const audio = audioRef.current;
+      if (audio.src.includes(`/Audio/${list[at].id}/`)) {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
       }
     },
     [shuffle]
@@ -529,12 +557,12 @@ export function PlayerProvider({ children }) {
 
   const value = useMemo(
     () => ({
-      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef,
+      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize,
       setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue,
       clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
     }),
     [
-      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, setEq,
+      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize,
       toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue,
       clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
     ]

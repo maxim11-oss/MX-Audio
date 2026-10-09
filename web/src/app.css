@@ -178,3 +178,33 @@
   text-align: right;
   color: var(--ink);
 }
+
+/* Einstellungen */
+.setting {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  font-size: 0.95rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+.setting input {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: 0.15rem;
+}
+.setting span {
+  display: grid;
+  gap: 0.15rem;
+}
+.setting small {
+  color: var(--dim);
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}

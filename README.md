@@ -28,12 +28,16 @@ Als Programm bauen (Windows-Installer): `npm run dist`
 - **Anfragen**: fehlende Musik bei Lidarr bestellen. Adresse und API-Schlüssel trägt man einmal im Reiter ein.
 - Mitlaufender Songtext (aus Jellyfin, sonst von LrcLib), Radio, Warteschlange, Schlaf-Timer
 - Klangregler, der den Pegel automatisch absenkt, damit angehobene Bänder nicht übersteuern
+- Lautstärke angleichen (in den Einstellungen, von Haus aus aus): senkt laute Titel ab, damit alle ähnlich laut
+  klingen; nutzt Jellyfins Messwerte
 - **Playlist-Import**: aus Spotify-Link, Datei (CSV, M3U, Text) oder eingefügtem Text
-- Das Menü oben rechts (drei Punkte) führt zu Schnellsuche, Playlist-Import, Farbschema und Ruhemodus
+- Das Menü oben rechts (drei Punkte) führt zu Schnellsuche, Playlist-Import, Einstellungen (Farbschema, Ruhemodus,
+  Lautstärke angleichen) und Tastenkürzeln
 - **Schnellsuche**: Strg+K steuert die Musik, durchsucht die Bibliothek und wechselt das Farbschema
 - **Im Hintergrund**: Schließt du das Fenster, während Musik läuft, spielt die App weiter. Das Symbol neben der
   Uhr öffnet sie wieder, steuert die Wiedergabe und beendet sie; dort lässt sich das Weiterspielen auch abschalten.
   Im selben Menü: „Mit Windows starten" (nur im installierten Programm).
+- Zurück, Wiedergabe/Pause und Weiter sitzen auch in der Vorschau über dem Taskleisten-Symbol.
 - **Ruhemodus**: nach zehn Minuten ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik
 
 Abgespielt wird die Originaldatei, ohne Umrechnen. Die App meldet Jellyfin, was läuft, sodass die Last.fm- und

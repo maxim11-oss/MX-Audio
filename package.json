@@ -32,7 +32,7 @@
   "build": {
     "appId": "local.musikapp",
     "productName": "Musikapp",
-    "files": ["main.js", "server/**/*", "web/dist/**/*", "build/icon.png"],
+    "files": ["main.js", "server/**/*", "web/dist/**/*", "build/*.png"],
     "win": { "target": "nsis", "icon": "build/icon.ico" }
   }
 }

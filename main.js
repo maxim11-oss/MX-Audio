@@ -8,6 +8,7 @@ let tray = null;
 let quitting = false;
 
 const iconFile = path.join(import.meta.dirname, 'build', 'icon.png');
+const thumbIcon = (name) => nativeImage.createFromPath(path.join(import.meta.dirname, 'build', `thumb-${name}.png`));
 
 // Größe und Lage des Fensters und die Wahl "im Hintergrund weiterlaufen" überdauern den Neustart
 const stateFile = () => path.join(app.getPath('userData'), 'window.json');
@@ -111,6 +112,16 @@ function addContextMenu(contents) {
   });
 }
 
+// Zurück, Wiedergabe/Pause und Weiter in der Vorschau, die Windows über dem Taskleisten-Symbol zeigt
+function setThumbar(playing) {
+  if (!win || process.platform !== 'win32') return;
+  win.setThumbarButtons([
+    { tooltip: 'Vorheriger Titel', icon: thumbIcon('prev'), click: () => player('previous') },
+    { tooltip: playing ? 'Pause' : 'Wiedergabe', icon: thumbIcon(playing ? 'pause' : 'play'), click: () => player('toggle') },
+    { tooltip: 'Nächster Titel', icon: thumbIcon('next'), click: () => player('next') },
+  ]);
+}
+
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(iconFile).resize({ width: 32, height: 32, quality: 'best' }));
   tray.setToolTip('Musikapp');
@@ -211,6 +222,13 @@ async function createWindow() {
   win.on('closed', () => {
     win = null;
   });
+  // Die Oberfläche schreibt den laufenden Titel in den Fenstertitel; ohne Wiedergabe steht dort nur "Musikapp"
+  win.on('page-title-updated', (event, title) => {
+    const playing = title !== 'Musikapp';
+    setThumbar(playing);
+    tray?.setToolTip(playing ? title.slice(0, 120) : 'Musikapp');
+  });
+  win.once('ready-to-show', () => setThumbar(false));
   addContextMenu(win.webContents);
   buildMenu();
   buildTray();

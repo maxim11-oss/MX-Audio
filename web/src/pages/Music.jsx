@@ -964,6 +964,70 @@ const SHORTCUTS = [
   ['F11', 'Vollbild'],
 ];
 
+// Einstellungen: was man einmal wählt und dann vergisst
+function Settings({ onClose }) {
+  const { normalize, setNormalize } = usePlayer();
+  const [theme, setTheme] = useState(currentTheme);
+  const [rest, setRest] = useState(() => {
+    try {
+      return localStorage.getItem('hub.rest') !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const chooseRest = (on) => {
+    setRest(on);
+    try {
+      localStorage.setItem('hub.rest', on ? 'on' : 'off');
+    } catch {
+      // Ohne Speicher gilt die Wahl bis zum Neustart nicht
+    }
+  };
+
+  return (
+    <Dialog className="picker settings" label="Einstellungen" onClose={onClose} closeOnBackdrop>
+      <div className="picker-body">
+        <h2>Einstellungen</h2>
+        <label className="setting">
+          <input className="bare" type="checkbox" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} />
+          <span>
+            Lautstärke angleichen
+            <small>Senkt laute Titel ab, damit alle ähnlich laut klingen. Nutzt die Messwerte aus Jellyfin; angehoben wird nie.</small>
+          </span>
+        </label>
+        <label className="setting">
+          <input className="bare" type="checkbox" checked={rest} onChange={(e) => chooseRest(e.target.checked)} />
+          <span>
+            Ruhemodus nach 10 Minuten
+            <small>Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.</small>
+          </span>
+        </label>
+        <div className="setting-row">
+          <span>Farbschema</span>
+          <div className="tabs" role="group" aria-label="Farbschema">
+            {THEMES.map(([id, name]) => (
+              <button
+                key={id}
+                aria-pressed={theme === id}
+                onClick={() => {
+                  applyTheme(id);
+                  setTheme(id);
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="dim">„Beim Schließen weiterspielen“ und „Mit Windows starten“ stehen im Rechtsklick-Menü des Symbols neben der Uhr.</p>
+        <button className="ghost" onClick={onClose}>
+          Schließen
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
 function Shortcuts({ onClose }) {
   return (
     <Dialog className="picker" label="Tastenkürzel" onClose={onClose} closeOnBackdrop>
@@ -1008,8 +1072,8 @@ export default function Music() {
   const [stack, setStack] = useState([]);
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
-  const [, setTheme] = useState(currentTheme);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const root = useRef(null);
   const search = useRef(null);
   const scrolls = useRef([]);
@@ -1170,18 +1234,9 @@ export default function Music() {
           <button role="menuitem" onClick={openImport}>
             Playlist importieren
           </button>
-          {THEMES.filter(([id]) => id !== currentTheme()).map(([id, name]) => (
-            <button
-              key={id}
-              role="menuitem"
-              onClick={() => {
-                applyTheme(id);
-                setTheme(id);
-              }}
-            >
-              Farbschema: {name}
-            </button>
-          ))}
+          <button role="menuitem" onClick={() => setSettingsOpen(true)}>
+            Einstellungen
+          </button>
           <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:rest'))}>
             Ruhemodus starten
           </button>
@@ -1217,6 +1272,7 @@ export default function Music() {
       <PlaylistPicker />
       <Import />
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
+      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }
