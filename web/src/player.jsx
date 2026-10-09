@@ -427,6 +427,23 @@ export function PlayerProvider({ children }) {
     [index]
   );
 
+  // Verschiebt einen Titel der Warteschlange; der laufende bleibt, wo er ist
+  const moveInQueue = useCallback(
+    (from, to) => {
+      if (from === to || from === index || from < 0 || to < 0) return;
+      setQueue((q) => {
+        if (from >= q.length) return q;
+        const next = [...q];
+        const [moved] = next.splice(from, 1);
+        next.splice(Math.min(to, next.length), 0, moved);
+        return next;
+      });
+      if (from < index && to >= index) setIndex(index - 1);
+      else if (from > index && to <= index) setIndex(index + 1);
+    },
+    [index]
+  );
+
   const clearUpcoming = useCallback(() => setQueue((q) => q.slice(0, index + 1)), [index]);
 
   // Radio: Jellyfin stellt passende Titel zu einem Titel, Album oder Künstler zusammen
@@ -567,12 +584,12 @@ export function PlayerProvider({ children }) {
   const value = useMemo(
     () => ({
       queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize,
-      setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue,
+      setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
     }),
     [
       queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize,
-      toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue,
+      toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
     ]
   );

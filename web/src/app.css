@@ -418,3 +418,17 @@ dialog.settings {
 .card-play:hover {
   filter: brightness(1.08);
 }
+
+/* Warteschlange: Ziehen zum Umsortieren */
+.queue li[draggable='true'] {
+  cursor: grab;
+}
+.queue li.dragging {
+  opacity: 0.4;
+}
+.queue li.drop-before {
+  box-shadow: inset 0 2px 0 var(--amber);
+}
+.queue li.drop-after {
+  box-shadow: inset 0 -2px 0 var(--amber);
+}

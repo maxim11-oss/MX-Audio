@@ -6,8 +6,15 @@ import { Icon } from './icons.jsx';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 
 function Queue({ onClose }) {
-  const { queue, index, jumpTo, removeFromQueue, clearUpcoming } = usePlayer();
+  const { queue, index, jumpTo, removeFromQueue, clearUpcoming, moveInQueue } = usePlayer();
   const ref = useRef(null);
+  // Ziehen zum Umsortieren: welcher Titel gezogen wird und vor welchem er gerade schwebt
+  const [dragging, setDragging] = useState(null);
+  const [over, setOver] = useState(null);
+  const endDrag = () => {
+    setDragging(null);
+    setOver(null);
+  };
 
   useEffect(() => {
     ref.current.focus();
@@ -37,7 +44,30 @@ function Queue({ onClose }) {
       </header>
       <ol>
         {queue.map((t, i) => (
-          <li key={`${t.id}-${i}`} className={i === index ? 'on' : i < index ? 'past' : ''}>
+          <li
+            key={`${t.id}-${i}`}
+            className={[i === index ? 'on' : i < index ? 'past' : '', dragging === i && 'dragging', over === i && dragging !== null && dragging !== i && (dragging < i ? 'drop-after' : 'drop-before')].filter(Boolean).join(' ')}
+            draggable={i !== index}
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', t.name);
+              setDragging(i);
+            }}
+            onDragOver={(e) => {
+              if (dragging === null) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'move';
+              if (over !== i) setOver(i);
+            }}
+            onDrop={(e) => {
+              if (dragging === null) return;
+              e.preventDefault();
+              moveInQueue(dragging, i);
+              endDrag();
+            }}
+            onDragEnd={endDrag}
+            title={i !== index ? 'Ziehen zum Umsortieren' : undefined}
+          >
             <button className="queue-track" onClick={() => jumpTo(i)} aria-current={i === index ? 'true' : undefined}>
               <Cover id={t.imageId} size={80} />
               <span>

@@ -34,6 +34,8 @@ Als Programm bauen (Windows-Installer): `npm run dist`
 - Bedienung wie gewohnt: Rechtsklick auf einen Titel öffnet sein Menü, der Play-Knopf auf einem Albumcover spielt
   es direkt ab, die Zurück-Taste der Maus und Alt+Pfeil links gehen eine Ebene zurück, und eine Playlist-Datei
   lässt sich zum Importieren einfach auf das Fenster ziehen
+- Warteschlange per Ziehen umsortieren; ganze Alben und Playlists als Nächstes spielen, anhängen oder in eine
+  Playlist legen; Playlists umbenennen und löschen
 - **Einstellungen** (Zahnrad oben rechts oder Strg+Komma): Wiedergabe, Darstellung, Programm und Konten an einem Ort
 - Das Menü daneben (drei Punkte) führt zu Schnellsuche, Playlist-Import, Ruhemodus und Tastenkürzeln
 - **Schnellsuche**: Strg+K steuert die Musik, durchsucht die Bibliothek und wechselt das Farbschema

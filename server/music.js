@@ -219,6 +219,34 @@ export function createMusic(store, defaultUrl, credits) {
     }
   });
 
+  router.post('/playlists/:id/rename', requireJellyfin, async (req, res) => {
+    const name = String(req.body?.name || '').trim().slice(0, 80);
+    if (!ID.test(req.params.id) || !name) return res.status(400).json({ error: 'Die Playlist braucht einen Namen.' });
+    try {
+      await jellyfin(`/Playlists/${req.params.id}`, 'POST', { Name: name });
+      res.json({ ok: true, name });
+    } catch (err) {
+      playlistFail(res, err);
+    }
+  });
+
+  // Löscht eine Playlist – und nur eine Playlist: Die Titel selbst bleiben in der Bibliothek
+  router.delete('/playlists/:id', requireJellyfin, async (req, res) => {
+    if (!ID.test(req.params.id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
+    try {
+      const item = await jellyfin(`/Items/${req.params.id}?userId=${store.data.jellyfin.userId}`, 'GET');
+      if (item?.Type !== 'Playlist') return res.status(400).json({ error: 'Das ist keine Playlist.' });
+      await jellyfin(`/Items/${req.params.id}`, 'DELETE');
+      if (store.data.imports?.[req.params.id]) {
+        delete store.data.imports[req.params.id];
+        store.save();
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      playlistFail(res, err);
+    }
+  });
+
   router.delete('/playlists/:id/items', requireJellyfin, async (req, res) => {
     const entries = Array.isArray(req.body?.entryIds) ? req.body.entryIds.filter((id) => /^[0-9a-f-]{32,36}$/i.test(id)).slice(0, 500) : [];
     if (!ID.test(req.params.id) || !entries.length) return res.status(400).json({ error: 'Ungültige Anfrage.' });

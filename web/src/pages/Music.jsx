@@ -264,7 +264,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
   );
 }
 
-function PlayButtons({ items, radioId }) {
+function PlayButtons({ items, radioId, extra }) {
   const player = usePlayer();
   const tracks = items.map(toTrack);
   return (
@@ -280,6 +280,14 @@ function PlayButtons({ items, radioId }) {
           <Icon name="radio" size={16} /> Radio
         </button>
       )}
+      {tracks.length > 0 && (
+        <Menu label="Alle Titel einreihen oder in eine Playlist legen">
+          <button role="menuitem" onClick={() => player.playNext(tracks)}>Alle als Nächstes spielen</button>
+          <button role="menuitem" onClick={() => player.addToQueue(tracks)}>Alle ans Ende der Warteschlange</button>
+          <button role="menuitem" onClick={() => addToPlaylist(items.map((item) => ({ id: item.Id, name: item.Name })))}>Alle zur Playlist hinzufügen …</button>
+        </Menu>
+      )}
+      {extra}
     </div>
   );
 }
@@ -894,7 +902,73 @@ function withMissing(tracks, wanted) {
   return rows.concat(tracks.filter((track) => !used.has(track)));
 }
 
-function PlaylistDetail({ id, name }) {
+// Umbenennen und Löschen einer Playlist, jeweils mit eigener Rückfrage
+function PlaylistEdit({ id, name, mode, onRenamed, onDeleted, onClose }) {
+  const [value, setValue] = useState(name);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (work) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  const rename = (e) => {
+    e.preventDefault();
+    run(async () => {
+      const result = await api(`/music/playlists/${id}/rename`, { method: 'POST', body: { name: value } });
+      window.dispatchEvent(new Event('hub:playlists-changed'));
+      onRenamed(result.name);
+    });
+  };
+  const remove = () =>
+    run(async () => {
+      await api(`/music/playlists/${id}`, { method: 'DELETE' });
+      window.dispatchEvent(new Event('hub:playlists-changed'));
+      onDeleted();
+    });
+
+  return (
+    <Dialog className="picker" label={mode === 'rename' ? 'Playlist umbenennen' : 'Playlist löschen'} onClose={onClose} closeOnBackdrop>
+      <div className="picker-body">
+        {mode === 'rename' ? (
+          <>
+            <h2>Playlist umbenennen</h2>
+            <form onSubmit={rename}>
+              <label>
+                Name
+                <input value={value} onChange={(e) => setValue(e.target.value)} maxLength={80} autoFocus required />
+              </label>
+              <button className="secondary" disabled={busy || !value.trim() || value.trim() === name}>
+                Umbenennen
+              </button>
+            </form>
+          </>
+        ) : (
+          <>
+            <h2>„{name}“ löschen?</h2>
+            <p className="dim">Die Playlist verschwindet aus Jellyfin. Die Titel selbst bleiben in deiner Bibliothek. Das lässt sich nicht rückgängig machen.</p>
+            <button className="secondary danger" onClick={remove} disabled={busy}>
+              Playlist löschen
+            </button>
+          </>
+        )}
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="ghost" onClick={onClose}>
+          Abbrechen
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+function PlaylistDetail({ id, name: initialName }) {
+  const [name, setName] = useState(initialName);
+  const [editing, setEditing] = useState(null); // 'rename' | 'delete'
   const [version, setVersion] = useState(0);
   const [problem, setProblem] = useState(null);
   const [note, setNote] = useState(null);
@@ -955,7 +1029,31 @@ function PlaylistDetail({ id, name }) {
           <p className="detail-meta">
             Playlist · {tracks.length} Titel{missing > 0 && ` · ${missing} nicht vorhanden`}
           </p>
-          <PlayButtons items={tracks} />
+          <PlayButtons
+            items={tracks}
+            extra={
+              <Menu label="Playlist umbenennen oder löschen" icon="settings">
+                <button role="menuitem" onClick={() => setEditing('rename')}>Umbenennen</button>
+                <button role="menuitem" onClick={() => setEditing('delete')}>Playlist löschen</button>
+              </Menu>
+            }
+          />
+          {editing && (
+            <PlaylistEdit
+              id={id}
+              name={name}
+              mode={editing}
+              onClose={() => setEditing(null)}
+              onRenamed={(next) => {
+                setName(next);
+                setEditing(null);
+              }}
+              onDeleted={() => {
+                setEditing(null);
+                window.history.back();
+              }}
+            />
+          )}
           {missing > 0 && (
             <p className="playlist-missing">
               <button className="ghost" onClick={retry} disabled={searching}>
