@@ -333,9 +333,28 @@ export default function NowPlaying({ onClose }) {
 
       <div className="np-main">
         <section className="np-stage">
+          {narrow && (
+            <header className="np-top">
+              <button className="icon-btn" onClick={onClose} aria-label="Schließen">
+                <Icon name="back" size={24} />
+              </button>
+              {track.album && (
+                <p>
+                  <small>Aus dem Album</small>
+                  <strong>{track.album}</strong>
+                </p>
+              )}
+            </header>
+          )}
           <div className={p.playing ? 'np-cover playing' : 'np-cover'} key={track.id}>
             <Cover id={track.imageId} size={700} />
           </div>
+          {/* Auf dem Handy steht der Songtext direkt unter dem Cover */}
+          {narrow && (
+            <div className="np-inline-lyrics">
+              <Lyrics track={track} key={track.id} />
+            </div>
+          )}
 
           <div className="np-title">
             <div>
@@ -397,10 +416,20 @@ export default function NowPlaying({ onClose }) {
           </div>
 
           <div className="np-extras">
-            <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen">
+            {narrow && (
+              <button className="ghost" onClick={() => show('queue')} aria-label="Als Nächstes">
+                <Icon name="queue" size={20} /> Als Nächstes
+              </button>
+            )}
+            <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen" aria-label="Radio starten">
               <Icon name="radio" size={18} /> Radio starten
             </button>
             <SleepButton />
+            {narrow && (
+              <button className="ghost" onClick={() => show('sound')} aria-label="Klang">
+                <Icon name="volume" size={20} /> Klang
+              </button>
+            )}
           </div>
         </section>
 

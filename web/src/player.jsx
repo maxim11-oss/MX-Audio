@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, cover, isNative, jf, streamUrl } from './api.js';
 import { eqPeakDb } from './eqMath.js';
+import { followsCover } from './theme.js';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -122,7 +123,8 @@ function ambientFrom(image) {
   }
   const l = (max + min) / 2;
   const s = d < 0.001 ? 0 : d / (1 - Math.abs(2 * l - 1));
-  return `hsl(${Math.round(h * 60 + 360) % 360} ${Math.round(Math.min(90, Math.max(35, s * 100)))}% 58%)`;
+  // Fast graue Cover geben keine Akzentfarbe her; dann bleibt die des Farbschemas
+  return { color: `hsl(${Math.round(h * 60 + 360) % 360} ${Math.round(Math.min(90, Math.max(35, s * 100)))}% 58%)`, colorful: s >= 0.18 };
 }
 
 export function PlayerProvider({ children }) {
@@ -256,10 +258,24 @@ export function PlayerProvider({ children }) {
     }
   }, []);
 
+  // Die Akzentfarbe folgt dem Cover des laufenden Titels, solange das eingeschaltet ist
+  const accent = useRef(null);
+  const applyAccent = useCallback(() => {
+    const root = document.documentElement;
+    if (accent.current && followsCover()) root.style.setProperty('--amber', accent.current);
+    else root.style.removeProperty('--amber');
+  }, []);
+  useEffect(() => {
+    window.addEventListener('hub:cover-color', applyAccent);
+    return () => window.removeEventListener('hub:cover-color', applyAccent);
+  }, [applyAccent]);
+
   useEffect(() => {
     const root = document.documentElement;
     if (!track?.imageId) {
       root.style.removeProperty('--ambient');
+      accent.current = null;
+      applyAccent();
       return undefined;
     }
     let alive = true;
@@ -269,16 +285,20 @@ export function PlayerProvider({ children }) {
     image.onload = () => {
       if (!alive) return;
       try {
-        root.style.setProperty('--ambient', ambientFrom(image));
+        const { color, colorful } = ambientFrom(image);
+        root.style.setProperty('--ambient', color);
+        accent.current = colorful ? color : null;
       } catch {
         root.style.removeProperty('--ambient');
+        accent.current = null;
       }
+      applyAccent();
     };
     image.src = cover(track.imageId, 64);
     return () => {
       alive = false;
     };
-  }, [track?.imageId]);
+  }, [track?.imageId, applyAccent]);
 
   useEffect(() => {
     volumeRef.current = volume;

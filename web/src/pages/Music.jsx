@@ -1290,7 +1290,7 @@ export default function Music() {
   const shelfPane = (id, children) => (seen.has(id) || shelf === id ? <div hidden={shelf !== id}>{children}</div> : null);
 
   return (
-    <div ref={root} className="page music" style={{ '--channel': 'var(--c-musik)' }}>
+    <div ref={root} className="page music">
       {(searching || !view) && <h1 className="sr-only">{requesting ? 'Musik anfragen' : searching ? `Musiksuche: ${term}` : 'Musik'}</h1>}
       <header className="music-head">
         {view && !searching ? (

@@ -3,7 +3,7 @@ import { api, isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { usePlayer } from '../player.jsx';
-import { THEMES, applyTheme, currentTheme } from '../theme.js';
+import { THEMES, applyTheme, currentTheme, followsCover, setFollowsCover } from '../theme.js';
 
 const SECTIONS = [
   ['playback', 'Wiedergabe'],
@@ -117,6 +117,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
   const { normalize, setNormalize } = usePlayer();
   const [section, setSection] = useState('playback');
   const [theme, setTheme] = useState(currentTheme);
+  const [coverColor, setCoverColor] = useState(followsCover);
   const [rest, setRest] = useState(() => {
     try {
       return localStorage.getItem('hub.rest') !== 'off';
@@ -228,6 +229,16 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
                   );
                 })}
               </div>
+              <Row title="Farbe vom Cover" hint="Solange Musik läuft, nimmt die App die Farbe des Covers an.">
+                <Switch
+                  checked={coverColor}
+                  onChange={(on) => {
+                    setFollowsCover(on);
+                    setCoverColor(on);
+                  }}
+                  label="Farbe vom Cover"
+                />
+              </Row>
               <Row title="Ruhemodus nach 10 Minuten" hint="Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.">
                 <Switch checked={rest} onChange={chooseRest} label="Ruhemodus nach 10 Minuten" />
               </Row>
