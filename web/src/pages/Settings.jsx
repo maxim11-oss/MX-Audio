@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { api, isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { usePlayer } from '../player.jsx';
@@ -118,7 +118,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
       <div className="set-shell">
         <nav className="set-nav" aria-label="Bereiche der Einstellungen">
           <h2>Einstellungen</h2>
-          {SECTIONS.map(([id, name]) => (
+          {/* Autostart, Updates und Tastenkürzel gibt es in der Android-App nicht */}
+          {SECTIONS.filter(([id]) => !(isNative && id === 'app')).map(([id, name]) => (
             <button key={id} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
               {name}
             </button>
