@@ -74,7 +74,9 @@ Artifacts.
 **Updates:** Die App sucht beim Start und alle sechs Stunden nach einer neuen Version. Gibt es eine, zeigt sie
 oben einen Hinweis mit „Installieren"; danach fragt Android noch einmal, ob es installieren darf. Von Hand geht es
 unter Einstellungen → Programm. Eine neue Version veröffentlichen: Versionsnummer in `package.json` erhöhen und
-auf `main` bringen. GitHub baut die App und legt sie ins Download-Repo.
+auf `main` bringen. GitHub baut die App und legt sie ins Download-Repo. Ohne den Zugang dafür (Secret
+`RELEASES_TOKEN`) erledigt das `npm run release` am PC: Es wartet auf den Bau von GitHub und lädt die App neben
+dem Windows-Installer hoch. Nur die Android-App: `npm run release:android`.
 
 **Was anders ist als am PC:**
 
