@@ -1,0 +1,19 @@
+{
+  "appId": "local.musikapp",
+  "appName": "Musikapp",
+  "webDir": "web/dist",
+  "server": {
+    "androidScheme": "http"
+  },
+  "android": {
+    "backgroundColor": "#13100e"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
+}

@@ -1,0 +1,56 @@
+// Der Server-Teil der Musikapp, wie er auf dem Handy läuft: dieselben Module aus server/, aber ohne eigenen
+// HTTP-Server. Node-Bausteine ersetzt Vite durch die kleinen Gegenstücke in ./node (siehe vite.config.js);
+// Anfragen ins Netz gehen über das native HTTP von Capacitor und kennen deshalb keine CORS-Grenzen.
+import { Store } from '../../../server/store.js';
+import { createMusic } from '../../../server/music.js';
+import { createRequests } from '../../../server/requests.js';
+import { createLastfm } from '../../../server/lastfm.js';
+import { createCredits } from '../../../server/credits.js';
+import { createSpotify } from '../../../server/spotify.js';
+import { createResponse } from './node/express.js';
+import { DATA_DIR } from './files.js';
+
+const store = new Store(DATA_DIR);
+const credits = createCredits(DATA_DIR);
+const music = createMusic(store, '', credits);
+credits.start(music.library);
+const requests = createRequests(store, { url: '', apiKey: '' });
+requests.start();
+// Ohne openExternal meldet der Import, dass der Spotify-Login nur am PC geht
+const spotify = createSpotify(store, null);
+const lastfm = createLastfm(store, { suggestedUser: '', libraryArtists: music.libraryArtists });
+
+const mounts = [
+  ['/music', music.router],
+  ['/requests', requests.router],
+  ['/lastfm', lastfm.router],
+  ['/import', spotify.router],
+];
+
+// path wie bei fetch('/api' + path), also mit Abfrage, etwa /music/jf/Items?userId=me
+export function handle(method, path, body) {
+  return new Promise((resolve) => {
+    const url = new URL(path, 'http://app');
+    const res = createResponse(resolve);
+    if (url.pathname === '/desktop') return res.json({ available: false });
+    const mount = mounts.find(([prefix]) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`));
+    if (!mount) return res.status(404).json({ error: 'Unbekannte Anfrage.' });
+    const query = {};
+    for (const [key, value] of url.searchParams) query[key] = key in query ? [].concat(query[key], value) : value;
+    const req = {
+      method,
+      path: url.pathname.slice(mount[0].length) || '/',
+      query,
+      params: {},
+      body: body === undefined ? undefined : JSON.parse(JSON.stringify(body)),
+      headers: {},
+    };
+    mount[1].handle(req, res, (err) => {
+      if (res.finished) return;
+      if (err) {
+        console.error(err);
+        res.status(500).json({ error: 'In der App ist ein Fehler aufgetreten.' });
+      } else res.status(404).json({ error: 'Unbekannte Anfrage.' });
+    });
+  });
+}

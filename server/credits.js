@@ -165,9 +165,10 @@ export function createCredits(dataDir) {
     }
   }
 
+  // unref gibt es nur unter Node; auf dem Handy laufen die Zeitgeber in der Oberfläche
   function start(jellyfin) {
-    setTimeout(() => fill(jellyfin), 30 * 1000).unref();
-    setInterval(() => fill(jellyfin), DAY / 4).unref();
+    setTimeout(() => fill(jellyfin), 30 * 1000).unref?.();
+    setInterval(() => fill(jellyfin), DAY / 4).unref?.();
   }
 
   return { enrich, enrichAll, start };

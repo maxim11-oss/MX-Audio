@@ -67,8 +67,8 @@ Spotify und Apple Music sind nicht das Vorbild.
 - Der Quellcode ist privat; öffentlich sind nur die Installer.
 - **Herkunft:** `server/` und `web/src/` stammen aus dem Ultimate Hub. Musikapp ist inzwischen ein eigenes Produkt
   und darf vom Hub abweichen; Überbleibsel des Hubs dürfen entfernt werden.
-- **Stand heute, nicht festgeschrieben:** Die Oberfläche ist durchgehend deutsch. Gebaut wird nur für Windows;
-  Android soll später dazukommen (siehe Direction).
+- **Stand heute, nicht festgeschrieben:** Die Oberfläche ist durchgehend deutsch. Gebaut wird für Windows und
+  Android (Capacitor-App, siehe README).
 
 ## Direction
 
@@ -94,9 +94,8 @@ Stand der Wünsche vom 9. Oktober 2026.
 **Spielraum:** Der Aufbau darf neu gedacht werden; die Funktionen bleiben. Das Aussehen bleibt verwandt (siehe
 Brand Commitments).
 
-**Android:** kommt später. Jetzt nur mitdenken: Der Umbau darf einen schmalen Bildschirm nicht verbauen. Ob es
-eine eigene App oder eine installierbare Webseite wird, ist offen. Andere Geräte (iPhone, Browser, Mac, Linux)
-sind nicht gewünscht.
+**Android:** Es gibt eine eigene App (Capacitor) mit derselben Oberfläche. Der Umbau darf einen schmalen
+Bildschirm deshalb nicht verbauen. Andere Geräte (iPhone, Browser, Mac, Linux) sind nicht gewünscht.
 
 **Nicht gefragt und deshalb nicht geplant:** mehr gemeinsame Funktionen über das Vorhandene hinaus, lückenlose
 Wiedergabe und Überblenden, Offline-Titel, Wahl des Ausgabegeräts.

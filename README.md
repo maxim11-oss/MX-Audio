@@ -61,6 +61,52 @@ Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Instal
 Abgespielt wird die Originaldatei, ohne Umrechnen. Die App meldet Jellyfin, was läuft, sodass die Last.fm- und
 ListenBrainz-Plugins wie gewohnt mitschreiben.
 
+## Android
+
+Die Musikapp gibt es auch fürs Handy. Es ist dieselbe Oberfläche, verpackt mit [Capacitor](https://capacitorjs.com).
+Der Server-Teil läuft dort in der App selbst mit (`web/src/native/`), Bilder und Musik kommen direkt von Jellyfin.
+
+**App bekommen:** Im Download-Repo [musikapp-releases](https://github.com/maxim11-oss/musikapp-releases/releases)
+unter „Android-App" die Datei `Musikapp.apk` aufs Handy laden und öffnen. Android fragt einmal, ob Apps aus
+dieser Quelle installiert werden dürfen. Zum Testen liegt jede gebaute APK auch unter Actions → „Android-App" →
+Artifacts.
+
+**Updates:** Die App sucht beim Start und alle sechs Stunden nach einer neuen Version. Gibt es eine, zeigt sie
+oben einen Hinweis mit „Installieren"; danach fragt Android noch einmal, ob es installieren darf. Von Hand geht es
+unter Einstellungen → Programm.
+
+Eine neue Version veröffentlichen wie bisher: Versionsnummer in `package.json` erhöhen, auf GitHub bringen, dann
+`npm run release`. Das wartet, bis GitHub die Android-App gebaut hat, und legt sie neben den Windows-Installer ins
+Download-Repo (Vorabversion „android"; die Windows-Updates bemerken sie nicht). Nur die Android-App:
+`npm run release:android`.
+
+**Was anders ist als am PC:**
+
+- Musik läuft im Hintergrund und bei ausgeschaltetem Bildschirm weiter. Die Benachrichtigung und der
+  Sperrbildschirm zeigen Titel und Cover, mit Zurück, Pause und Weiter.
+- Die Zurück-Taste des Handys schließt offene Fenster und geht eine Ebene zurück. Ganz oben legt sie die App
+  in den Hintergrund, ohne die Musik zu stoppen.
+- Den Jellyfin-Server findet die App nicht selbst; seine Adresse trägst du beim ersten Start ein.
+- Der Spotify-Link-Import geht nur am PC. Datei und Text gehen auch auf dem Handy.
+- Unten stehen die Bereiche Entdecken, Bibliothek, Statistik und Anfragen in einer Leiste.
+- Jellyfin muss Anfragen von anderen Adressen erlauben (CORS). Das ist die Voreinstellung von Jellyfin.
+
+**Schlüssel:** Android installiert ein Update nur mit derselben Unterschrift wie die installierte App. Alle
+Versionen unterschreibt `android/app/musikapp.keystore` (Passwort `musikapp`). Er liegt im privaten Repo; wer ihn
+hat, könnte Updates unterschreiben, veröffentlichen kann aber nur, wer ins Download-Repo darf. Fehlt er, baut
+GitHub nur Test-Apps (Artifact `…-android-test`), und `npm run release` nimmt sie nicht. Wer noch eine ältere
+Test-App hat, löscht sie einmal und installiert die aus dem Download-Repo.
+
+Die Versionsnummer kommt aus `package.json`, wie beim Programm für Windows.
+
+**Selbst bauen** (braucht Android Studio oder das Android SDK und Java 21):
+
+    npm run android:sync
+    cd android
+    ./gradlew assembleRelease
+
+Oder `npx cap open android` öffnet das Projekt in Android Studio.
+
 ## Tasten
 
 Leertaste: Pause. Pfeil links/rechts: 10 Sekunden spulen. N/P: nächster/vorheriger Titel. M: stumm. F: Favorit.
@@ -105,6 +151,8 @@ server/        Express-Server, lauscht nur auf 127.0.0.1 (Port 4310)
   requests.js  Musik bei Lidarr anfragen
   spotify.js   Playlist-Import aus Spotify
 web/           Oberfläche (React + Vite), fertiger Build in web/dist
+  src/native/  nur für Android: der Server-Teil in der App, Zurück-Taste, Benachrichtigung
+android/       Android-Projekt (Capacitor); die Oberfläche kopiert `npm run android:sync` hinein
 build/         App-Icon: Vorlage icon.svg, daraus icon.png und icon.ico (`npm run icon`)
 _alt/          die frühere Musikapp (eigene Oberfläche ohne Server), nur zum Nachschlagen
 ```

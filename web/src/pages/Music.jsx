@@ -1113,6 +1113,21 @@ const TABS = [
   ['stats', 'Statistik'],
   ['requests', 'Anfragen'],
 ];
+// Schmaler Bildschirm (Handy): kürzere Texte, wo der Platz knapp ist
+const NARROW = '(max-width: 760px)';
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  useEffect(() => {
+    const list = window.matchMedia(NARROW);
+    const update = () => setNarrow(list.matches);
+    list.addEventListener('change', update);
+    return () => list.removeEventListener('change', update);
+  }, []);
+  return narrow;
+}
+
+// Symbole für die Leiste unten auf dem Handy
+const TAB_ICONS = { discover: 'start', library: 'musik', stats: 'stats', requests: 'rdt' };
 const SHELVES = [
   ['albums', 'Alben'],
   ['artists', 'Künstler'],
@@ -1141,6 +1156,7 @@ export default function Music() {
   // Reiter und Regal vom letzten Mal
   const [tab, setTab] = useState(() => remembered('hub.tab', TABS, 'discover'));
   const [shelf, setShelf] = useState(() => remembered('hub.shelf', SHELVES, 'albums'));
+  const narrow = useNarrow();
   useEffect(() => remember('hub.tab', tab), [tab]);
   useEffect(() => remember('hub.shelf', shelf), [shelf]);
   // Einmal geöffnete Ansichten bleiben geladen: beim Zurückkommen stehen Liste und Sortierung noch da
@@ -1255,6 +1271,12 @@ export default function Music() {
     setShelf(id);
     setSeen((current) => (current.has(id) ? current : new Set(current).add(id)));
   };
+  // Die Leiste unten auf dem Handy führt aus jeder Ebene zurück in den gewählten Bereich
+  const chooseFromNav = (id) => {
+    if (stack.length) window.history.go(-stack.length);
+    else if (tab === id && !searching) scroller()?.scrollTo({ top: 0, behavior: 'smooth' });
+    choose(id);
+  };
   // Von einer Empfehlung direkt in die Lidarr-Suche
   const request = (text) => {
     if (stack.length) window.history.go(-stack.length);
@@ -1284,7 +1306,7 @@ export default function Music() {
       <header className="music-head">
         {view && !searching ? (
           <button className="secondary" onClick={back}>
-            <Icon name="back" size={16} /> Zurück
+            <Icon name="back" size={16} /> <span className="back-label">Zurück</span>
           </button>
         ) : (
           <div className="tabs" role="group" aria-label="Ansicht">
@@ -1309,7 +1331,7 @@ export default function Music() {
                 e.currentTarget.blur();
               }
             }}
-            placeholder={requesting ? 'Künstler oder Album zum Anfragen suchen' : 'Alben, Künstler, Titel suchen'}
+            placeholder={narrow ? (requesting ? 'Zum Anfragen suchen' : 'Suchen') : requesting ? 'Künstler oder Album zum Anfragen suchen' : 'Alben, Künstler, Titel suchen'}
             aria-label={requesting ? 'Musik zum Anfragen suchen' : 'Musik durchsuchen'}
           />
           <kbd className="wide-only">/</kbd>
@@ -1319,7 +1341,7 @@ export default function Music() {
         </button>
         <Menu label="Weitere Aktionen">
           <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:palette'))}>
-            Schnellsuche (Strg+K)
+            {narrow ? 'Schnellsuche' : 'Schnellsuche (Strg+K)'}
           </button>
           <button role="menuitem" onClick={openImport}>
             Playlist importieren
@@ -1327,14 +1349,25 @@ export default function Music() {
           <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:rest'))}>
             Ruhemodus starten
           </button>
-          <button role="menuitem" onClick={() => setShortcutsOpen(true)}>
-            Tastenkürzel
-          </button>
+          {!narrow && (
+            <button role="menuitem" onClick={() => setShortcutsOpen(true)}>
+              Tastenkürzel
+            </button>
+          )}
           <button role="menuitem" onClick={disconnect}>
             Jellyfin trennen ({status.userName})
           </button>
         </Menu>
       </header>
+
+      <nav className="bottom-nav" aria-label="Bereiche">
+        {TABS.map(([id, label]) => (
+          <button key={id} aria-pressed={tab === id && !view && !searching} onClick={() => chooseFromNav(id)}>
+            <Icon name={TAB_ICONS[id]} size={22} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
 
       {top}
       {pane('discover', <Discover open={open} onRequest={request} />)}

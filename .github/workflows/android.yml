@@ -1,0 +1,48 @@
+# Baut die Android-App (APK) bei jedem Push und auf Knopfdruck. Die fertige Datei liegt danach im
+# Lauf unter "Artifacts" zum Herunterladen; npm run release legt sie von dort ins Download-Repo.
+name: Android-App
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      # Electron braucht nur das Windows-Programm
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run android:sync
+
+      - name: APK bauen
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: APK benennen
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mv android/app/build/outputs/apk/release/app-release.apk "Musikapp-${version}.apk"
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+          # Ohne den Schlüssel der App taugt die APK nur zum Testen; npm run release nimmt sie dann nicht
+          if [ -f android/app/musikapp.keystore ]; then echo "KIND=android" >> "$GITHUB_ENV"; else echo "KIND=android-test" >> "$GITHUB_ENV"; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Musikapp-${{ env.VERSION }}-${{ env.KIND }}
+          path: Musikapp-*.apk

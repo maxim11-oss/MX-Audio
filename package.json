@@ -14,13 +14,20 @@
     "test": "node test/importLib.test.js",
     "icon": "electron scripts/make-icon.cjs",
     "dist": "npm run build && electron-builder --win --publish never",
-    "release": "node scripts/release.cjs"
+    "release": "node scripts/release.cjs",
+    "release:android": "node scripts/release-android.cjs",
+    "android:sync": "npm run build && cap sync android"
   },
   "dependencies": {
     "electron-updater": "^6.8.9",
     "express": "^5.2.1"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.5.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/cli": "^8.5.3",
+    "@capacitor/core": "^8.5.3",
+    "@capgo/capacitor-media-session": "^8.1.0",
     "@fontsource-variable/fraunces": "^5.3.0",
     "@fontsource-variable/instrument-sans": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",

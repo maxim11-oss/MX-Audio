@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { api, isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { usePlayer } from '../player.jsx';
@@ -55,6 +55,61 @@ function Disconnect({ onConfirm }) {
         Abbrechen
       </button>
     </span>
+  );
+}
+
+// Android-App: Version und Updates aus dem Download-Repo (Autostart und Tastenkürzel gibt es dort nicht)
+function NativeProgram() {
+  const [info, setInfo] = useState(null); // Ergebnis von checkForUpdate
+  const [state, setState] = useState('checking'); // checking | ready | loading | failed
+  const check = () => {
+    setState('checking');
+    import('../native/update.js')
+      .then((updater) => updater.checkForUpdate())
+      .then((result) => {
+        setInfo(result);
+        setState('ready');
+      })
+      .catch(() => setState('failed'));
+  };
+  useEffect(check, []);
+  const install = async () => {
+    setState('loading');
+    try {
+      const updater = await import('../native/update.js');
+      await updater.installUpdate(info.latest, (ok) => setState(ok ? 'ready' : 'failed'));
+    } catch {
+      setState('failed');
+    }
+  };
+
+  const hint =
+    state === 'checking'
+      ? 'Suche nach Updates …'
+      : state === 'loading'
+        ? 'Wird geladen … Danach fragt Android, ob die App installiert werden darf.'
+        : state === 'failed'
+          ? 'Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.'
+          : info?.available
+            ? `Version ${info.latest.version} ist da.`
+            : info?.latest
+              ? 'Du hast die neueste Version.'
+              : 'Im Download-Repo liegt noch keine Android-Version.';
+  return (
+    <>
+      <h3>Programm</h3>
+      <Row title={`Updates · Version ${info?.current.version || '…'}`} hint={hint}>
+        {info?.available && state !== 'loading' ? (
+          <button className="primary" onClick={install}>
+            Installieren
+          </button>
+        ) : (
+          <button className="secondary" onClick={check} disabled={state === 'checking' || state === 'loading'}>
+            Jetzt suchen
+          </button>
+        )}
+      </Row>
+    </>
   );
 }
 
@@ -179,7 +234,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
             </>
           )}
 
-          {section === 'app' && (
+          {section === 'app' && isNative && <NativeProgram />}
+          {section === 'app' && !isNative && (
             <>
               <h3>Programm</h3>
               {desktop?.canAutostart ? (
