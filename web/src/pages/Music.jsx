@@ -10,6 +10,7 @@ import Stats from './Stats.jsx';
 import Import, { loadLibrary, openImport } from './Import.jsx';
 import Settings from './Settings.jsx';
 import { matcher } from '../importLib.js';
+import { useNarrow } from '../narrow.js';
 import { Recommendations } from './Lastfm.jsx';
 import { ambientFrom, toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
@@ -1113,19 +1114,6 @@ const TABS = [
   ['stats', 'Statistik'],
   ['requests', 'Anfragen'],
 ];
-// Schmaler Bildschirm (Handy): kürzere Texte, wo der Platz knapp ist
-const NARROW = '(max-width: 760px)';
-function useNarrow() {
-  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
-  useEffect(() => {
-    const list = window.matchMedia(NARROW);
-    const update = () => setNarrow(list.matches);
-    list.addEventListener('change', update);
-    return () => list.removeEventListener('change', update);
-  }, []);
-  return narrow;
-}
-
 // Symbole für die Leiste unten auf dem Handy
 const TAB_ICONS = { discover: 'start', library: 'musik', stats: 'stats', requests: 'rdt' };
 const SHELVES = [
@@ -1156,6 +1144,7 @@ export default function Music() {
   // Reiter und Regal vom letzten Mal
   const [tab, setTab] = useState(() => remembered('hub.tab', TABS, 'discover'));
   const [shelf, setShelf] = useState(() => remembered('hub.shelf', SHELVES, 'albums'));
+  // Auf dem Handy kürzere Texte, wo der Platz knapp ist
   const narrow = useNarrow();
   useEffect(() => remember('hub.tab', tab), [tab]);
   useEffect(() => remember('hub.shelf', shelf), [shelf]);
@@ -1301,7 +1290,7 @@ export default function Music() {
   const shelfPane = (id, children) => (seen.has(id) || shelf === id ? <div hidden={shelf !== id}>{children}</div> : null);
 
   return (
-    <div ref={root} className="page music" style={{ '--channel': 'var(--c-musik)' }}>
+    <div ref={root} className="page music">
       {(searching || !view) && <h1 className="sr-only">{requesting ? 'Musik anfragen' : searching ? `Musiksuche: ${term}` : 'Musik'}</h1>}
       <header className="music-head">
         {view && !searching ? (

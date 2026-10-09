@@ -19,7 +19,7 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   const credits = createCredits(config.dataDir);
   const music = createMusic(store, config.jellyfin, credits);
   credits.start(music.library);
-  const requests = createRequests(store, config.lidarr);
+  const requests = createRequests(store, config.lidarr, music.social);
   requests.start();
   const spotify = createSpotify(store, openExternal);
   const lastfm = createLastfm(store, { suggestedUser: config.lastfmUser, libraryArtists: music.libraryArtists });

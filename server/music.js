@@ -466,5 +466,5 @@ export function createMusic(store, defaultUrl, credits) {
     return upstream.json();
   }
 
-  return { router, libraryArtists, library };
+  return { router, libraryArtists, library, social };
 }

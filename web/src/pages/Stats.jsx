@@ -332,7 +332,7 @@ export default function Stats({ open, TrackList, onSearch }) {
               <header>
                 <h2 className="section-title">Meistgehörte Alben</h2>
               </header>
-              <div className="grid">
+              <div className="grid stat-albums">
                 {albums.map((album) => (
                   <button key={album.id || `${album.artist}-${album.name}`} className="card" onClick={() => (album.id ? open({ type: 'album', id: album.id }) : onSearch(album.name))} title={sources(album)}>
                     {album.id ? <Cover id={album.hasImage ? album.id : null} size={360} /> : <Art src={album.image} />}

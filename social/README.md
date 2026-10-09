@@ -39,11 +39,29 @@ Ohne den Dienst sieht nur ein Admin-Konto Statistik und Vergleich.
 Die App findet den Dienst danach von selbst – unter der Jellyfin-Adresse mit diesem Pfad, im Heimnetz auch direkt
 auf Port 4320. In der App muss niemand etwas eintragen.
 
+## Lidarr für alle (freiwillig)
+
+Damit jedes Konto auf dem Server in der App Musik anfragen kann, ohne Adresse und Schlüssel von Lidarr zu kennen:
+
+1. In `.env` zusätzlich eintragen (den Schlüssel gibt es in Lidarr unter Einstellungen → Allgemein):
+
+       LIDARR_URL=http://192.168.1.60:8686
+       LIDARR_API_KEY=dein-lidarr-schlüssel
+
+2. Den Dienst neu bauen und starten: `docker compose up -d --build`
+
+3. Prüfen: `/musikapp-social/health` zeigt jetzt `"lidarr":true`.
+
+Danach ist der Reiter „Anfragen" in jeder App sofort bereit. Wer in seiner App selbst Lidarr eingetragen hat, fragt
+weiter direkt dort an. Über den Dienst darf die App nur suchen, Künstler und Alben anfragen und die Warteschlange
+ansehen; gescheiterte Downloads räumt der Dienst selbst auf.
+
 ## Was der Dienst herausgibt
 
 - `/stats`: die eigene Statistik des fragenden Kontos
 - `/compare`: alle Konten nebeneinander – Hörzeit, Wiedergaben, meistgehörte Künstler, gemeinsamer Geschmack und
   was gerade läuft
+- `/lidarr/…`: Suchen und Anfragen bei Lidarr, wenn es oben eingetragen ist
 - `/sharing`: Wer seine Hördaten nicht teilen will, schaltet das in der App ab (Statistik → Freunde, ganz unten)
   und taucht bei den anderen nicht mehr auf. Gemerkt wird das in `data/sharing.json`.
 

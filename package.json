@@ -45,6 +45,7 @@
       "main.js",
       "server/**/*",
       "social/stats.js",
+      "social/sweep.js",
       "web/dist/**/*",
       "build/*.png"
     ],

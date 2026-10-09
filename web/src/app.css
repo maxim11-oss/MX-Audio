@@ -619,3 +619,246 @@ dialog.settings {
   justify-content: flex-end;
   gap: 0.5rem;
 }
+
+/* Großer Player auf dem Handy: Der Player füllt den Bildschirm; Songtext, Warteschlange und Klang öffnen
+   eine eigene Seite darüber, mit dem laufenden Titel oben und den wichtigsten Knöpfen unten */
+@media (max-width: 760px) {
+  .np-side {
+    height: auto;
+  }
+  .np-side > .tabs {
+    justify-self: center;
+  }
+  .np-side.open {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    height: 100dvh;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    gap: 0.9rem;
+    padding: 0.75rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
+    background: color-mix(in srgb, var(--ambient, var(--deep)) 16%, var(--deep));
+    animation: rise 0.25s var(--ease-out) both;
+  }
+  .np-side.open > .tabs {
+    justify-self: start;
+  }
+  .np-side.open .np-lyrics {
+    padding: 2vh 0 10vh;
+  }
+  .np-sheet-head {
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .np-sheet-head .cover {
+    width: 3rem;
+    border-radius: 8px;
+  }
+  .np-sheet-head p {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+  }
+  .np-sheet-head strong,
+  .np-sheet-head small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .np-sheet-head small {
+    color: var(--dim);
+  }
+  .np-sheet-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2.5rem;
+  }
+  .np-sheet-controls .play-btn {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+/* Statistik auf dem Handy: Die Beschriftung des höchsten Balkens steht über dem Diagramm statt darauf,
+   und die Alben laufen als Reihe zum Wischen statt als Wand aus großen Covern */
+@media (max-width: 760px) {
+  .bars {
+    height: 9rem;
+    margin-top: 1.9rem;
+  }
+  .bars-max {
+    top: -1.5rem;
+  }
+  .stat-albums {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 40%;
+    gap: 0.75rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    margin-inline: -1.25rem;
+    padding-inline: 1.25rem;
+    scroll-padding-inline: 1.25rem;
+  }
+  .stat-albums .card {
+    scroll-snap-align: start;
+  }
+}
+
+/* Großer Player auf dem Handy wie in einer Musik-App: oben Zurück und Album, darunter Cover und gleich
+   der mitlaufende Songtext, unten Titel, Fortschritt und Knöpfe. Alles passt auf einen Bildschirm. */
+@media (max-width: 760px) {
+  .np {
+    grid-template-rows: minmax(0, 1fr);
+    padding: 0.5rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
+    overflow: hidden;
+  }
+  .np-close,
+  .np-visualizer,
+  .np-side:not(.open) {
+    display: none;
+  }
+  .np-main {
+    height: 100%;
+  }
+  .np-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    height: 100%;
+    min-height: 0;
+  }
+  .np-top {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+  }
+  .np-top .icon-btn svg {
+    rotate: -90deg;
+  }
+  .np-top p {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+  }
+  .np-top small {
+    color: var(--dim);
+    font-size: 0.78rem;
+  }
+  .np-top strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .np-cover {
+    flex: none;
+    width: min(70vw, 34dvh);
+    margin: 0 auto;
+  }
+  .np-inline-lyrics {
+    flex: 1 1 0;
+    min-height: 4.5rem;
+    display: grid;
+  }
+  .np-inline-lyrics .np-lyrics {
+    padding: 0.25rem 0 45%;
+    mask-image: linear-gradient(transparent, #000 10%, #000 70%, transparent);
+  }
+  .np-inline-lyrics .np-lyrics.synced button {
+    padding: 0.2rem 0;
+    font-size: 1.3rem;
+  }
+  .np-inline-lyrics .np-lyrics p {
+    padding: 0.1rem 0;
+    font-size: 1.05rem;
+  }
+  .np-inline-lyrics .np-empty {
+    font-size: 0.9rem;
+    text-align: center;
+  }
+  .np-title h1 {
+    font-size: 1.5rem;
+  }
+  .np-extras {
+    justify-content: space-around;
+  }
+  .np-extras .ghost {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+}
+
+/* Handy: Mini-Player als schwebende Karte in der Farbe des Covers, Alben in drei Spalten, Album- und
+   Playlist-Kopf mit kleinem Cover links und Titel rechts */
+@media (max-width: 760px) {
+  .player {
+    position: relative;
+    margin: 0 0.5rem 0.45rem;
+    padding: 0.4rem 0.5rem 0.4rem 0.4rem;
+    border: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--ambient) 34%, var(--deep));
+    box-shadow: 0 14px 32px -16px #000;
+  }
+  .player-progress {
+    top: auto;
+    bottom: 0;
+    background: var(--ink);
+    opacity: 0.8;
+  }
+  .player-now .cover {
+    width: 44px;
+    border-radius: 9px;
+  }
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.1rem 0.6rem;
+  }
+  .card strong {
+    font-size: 0.9rem;
+  }
+  .card small {
+    font-size: 0.78rem;
+  }
+  .detail:not(.plain) {
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.25rem 1rem;
+    padding: 1rem;
+  }
+  .detail:not(.plain) > div {
+    display: contents;
+  }
+  .detail:not(.plain) > .cover {
+    grid-row: 1 / span 2;
+    width: 7.5rem;
+    max-width: none;
+  }
+  .detail:not(.plain) h1 {
+    grid-column: 2;
+    align-self: end;
+    font-size: 1.55rem;
+  }
+  .detail:not(.plain) .detail-meta {
+    grid-column: 2;
+    align-self: start;
+    margin: 0;
+    font-size: 0.88rem;
+  }
+  .detail:not(.plain) .actions {
+    grid-column: 1 / -1;
+    margin-top: 0.75rem;
+  }
+}

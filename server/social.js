@@ -26,7 +26,7 @@ export function createSocial(store, base) {
   }
 
   // Liefert null, wenn es den Dienst nicht gibt
-  async function call(pathname, { method = 'GET', body } = {}) {
+  async function call(pathname, { method = 'GET', body, timeout = 30000 } = {}) {
     const url = await locate();
     const token = store.data.jellyfin?.token;
     if (!url || !token) return null;
@@ -36,7 +36,7 @@ export function createSocial(store, base) {
         method,
         headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(timeout),
       });
     } catch {
       found = null;

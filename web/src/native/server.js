@@ -14,7 +14,7 @@ const store = new Store(DATA_DIR);
 const credits = createCredits(DATA_DIR);
 const music = createMusic(store, '', credits);
 credits.start(music.library);
-const requests = createRequests(store, { url: '', apiKey: '' });
+const requests = createRequests(store, { url: '', apiKey: '' }, music.social);
 requests.start();
 // Ohne openExternal meldet der Import, dass der Spotify-Login nur am PC geht
 const spotify = createSpotify(store, null);
