@@ -66,9 +66,15 @@ ListenBrainz-Plugins wie gewohnt mitschreiben.
 Die Musikapp gibt es auch fürs Handy. Es ist dieselbe Oberfläche, verpackt mit [Capacitor](https://capacitorjs.com).
 Der Server-Teil läuft dort in der App selbst mit (`web/src/native/`), Bilder und Musik kommen direkt von Jellyfin.
 
-**App bekommen:** GitHub baut die App bei jedem Push. Unter Actions → „Android-App" → letzter Lauf →
-Artifacts liegt `Musikapp-<Version>-android`. Die ZIP-Datei entpacken, die APK aufs Handy legen und öffnen.
-Android fragt einmal, ob Apps aus dieser Quelle installiert werden dürfen.
+**App bekommen:** Im Download-Repo [musikapp-releases](https://github.com/maxim11-oss/musikapp-releases/releases)
+unter „Android-App" die Datei `Musikapp.apk` aufs Handy laden und öffnen. Android fragt einmal, ob Apps aus
+dieser Quelle installiert werden dürfen. Zum Testen liegt jede gebaute APK auch unter Actions → „Android-App" →
+Artifacts.
+
+**Updates:** Die App sucht beim Start und alle sechs Stunden nach einer neuen Version. Gibt es eine, zeigt sie
+oben einen Hinweis mit „Installieren"; danach fragt Android noch einmal, ob es installieren darf. Von Hand geht es
+unter Einstellungen → Programm. Eine neue Version veröffentlichen: Versionsnummer in `package.json` erhöhen und
+auf `main` bringen. GitHub baut die App und legt sie ins Download-Repo.
 
 **Was anders ist als am PC:**
 
@@ -78,17 +84,24 @@ Android fragt einmal, ob Apps aus dieser Quelle installiert werden dürfen.
   in den Hintergrund, ohne die Musik zu stoppen.
 - Den Jellyfin-Server findet die App nicht selbst; seine Adresse trägst du beim ersten Start ein.
 - Der Spotify-Link-Import geht nur am PC. Datei und Text gehen auch auf dem Handy.
+- Unten stehen die Bereiche Entdecken, Bibliothek, Statistik und Anfragen in einer Leiste.
 - Jellyfin muss Anfragen von anderen Adressen erlauben (CORS). Das ist die Voreinstellung von Jellyfin.
 
-**Eigener Schlüssel (einmal einrichten):** Android installiert ein Update nur, wenn es dieselbe Unterschrift
-trägt wie die installierte App. Ohne eigenen Schlüssel ändert sich die Unterschrift bei jedem Bau, und du
-musst die alte App erst löschen. So richtest du ihn ein:
+**Einmal einrichten (für Updates):** Android installiert ein Update nur, wenn es dieselbe Unterschrift trägt
+wie die installierte App. Dafür braucht GitHub einen eigenen Schlüssel und einen Zugang zum Download-Repo:
 
 1. Auf GitHub: Actions → „Android-Schlüssel erzeugen" → Run workflow.
 2. Im fertigen Lauf unter Artifacts `android-schluessel` laden und entpacken.
 3. Settings → Secrets and variables → Actions → New repository secret. Zwei Secrets anlegen, mit den Werten
-   aus der Datei: `ANDROID_KEYSTORE` und `ANDROID_KEYSTORE_PASSWORD`.
-4. Die Datei danach löschen. Den Lauf mit dem Schlüssel auf GitHub auch löschen.
+   aus der Datei: `ANDROID_KEYSTORE` und `ANDROID_KEYSTORE_PASSWORD`. Danach die Datei und den Lauf löschen.
+4. Einen Zugang anlegen: github.com → Settings → Developer settings → Personal access tokens → Fine-grained
+   tokens → Generate new token. Bei „Repository access" nur `musikapp-releases` wählen, bei „Permissions" →
+   „Contents" auf „Read and write" stellen. Ablaufdatum nach Wunsch.
+5. Den Zugang als drittes Secret `RELEASES_TOKEN` eintragen.
+
+Ohne eigenen Schlüssel ändert sich die Unterschrift bei jedem Bau; dann musst du die alte App vor dem Update
+löschen, und GitHub veröffentlicht nichts im Download-Repo. Wer schon eine App mit dem Testschlüssel hat,
+löscht sie einmal und installiert die aus dem Download-Repo.
 
 Die Versionsnummer kommt aus `package.json`, wie beim Programm für Windows.
 

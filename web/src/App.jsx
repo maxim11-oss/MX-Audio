@@ -3,6 +3,7 @@ import { PlayerProvider, usePlayer } from './player.jsx';
 import PlayerBar from './PlayerBar.jsx';
 import Palette from './Palette.jsx';
 import Rest from './Rest.jsx';
+import UpdateNotice from './UpdateNotice.jsx';
 import Music from './pages/Music.jsx';
 
 // Im Fenstertitel steht der laufende Titel
@@ -92,6 +93,7 @@ export default function App() {
           </div>
         </main>
         <PlayerBar />
+        <UpdateNotice />
         {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} />}
         {resting && <Rest onWake={wake} />}
       </div>

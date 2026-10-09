@@ -1,5 +1,6 @@
 # Baut die Android-App (APK) bei jedem Push und auf Knopfdruck. Die fertige Datei liegt danach im
-# Lauf unter "Artifacts" zum Herunterladen.
+# Lauf unter "Artifacts" zum Herunterladen. Auf main kommt sie außerdem ins Download-Repo, von wo sich
+# die installierten Apps ihre Updates holen (siehe README, Abschnitt Android).
 name: Android-App
 
 on:
@@ -59,3 +60,29 @@ jobs:
         with:
           name: Musikapp-${{ env.VERSION }}-android
           path: Musikapp-*.apk
+
+      # Die Apps fragen android.json ab und laden bei höherem code die APK. Nur mit eigenem Schlüssel, denn
+      # Android installiert ein Update nur mit derselben Unterschrift.
+      - name: Im Download-Repo veröffentlichen
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Kein Zugang zum Download-Repo (Secret RELEASES_TOKEN). Die App wird nicht veröffentlicht."
+            exit 0
+          fi
+          if [ -z "$MUSIKAPP_KEYSTORE" ]; then
+            echo "::warning::Ohne eigenen Schlüssel wird nicht veröffentlicht."
+            exit 0
+          fi
+          code=$(node -p "const [a, b, c] = require('./package.json').version.split('.').map(Number); a * 10000 + b * 100 + c")
+          echo "{\"version\":\"${VERSION}\",\"code\":${code}}" > android.json
+          cp "Musikapp-${VERSION}.apk" Musikapp.apk
+          repo=maxim11-oss/musikapp-releases
+          if ! gh release view android -R "$repo" > /dev/null 2>&1; then
+            gh release create android -R "$repo" --prerelease --title "Android-App" \
+              --notes "Die Musikapp fürs Handy. Musikapp.apk aufs Handy laden und öffnen; danach holt sich die App neue Versionen selbst."
+          fi
+          gh release upload android Musikapp.apk android.json -R "$repo" --clobber
+          gh release edit android -R "$repo" --title "Android-App ${VERSION}"
