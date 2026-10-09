@@ -50,7 +50,7 @@ ListenBrainz-Plugins wie gewohnt mitschreiben.
 
 Leertaste: Pause. Pfeil links/rechts: 10 Sekunden spulen. N/P: nächster/vorheriger Titel. M: stumm. F: Favorit.
 `/`: Suche. Strg+K: Schnellsuche. Die Medientasten der Tastatur funktionieren ebenfalls.
-Strg+Plus/Minus/0 ändert die Größe, F11 schaltet Vollbild. Die Liste steht auch in der App (Menü oben rechts → Tastenkürzel).
+Strg+Pfeil hoch/runter oder das Mausrad über dem Regler ändert die Lautstärke. Strg+Plus/Minus/0 ändert die Größe, F11 schaltet Vollbild. Die Liste steht auch in der App (Menü oben rechts → Tastenkürzel).
 
 ## Playlist-Import
 

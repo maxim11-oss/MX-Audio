@@ -503,11 +503,20 @@ export function PlayerProvider({ children }) {
     session.setActionHandler('seekforward', () => seek(audioRef.current.currentTime + 10));
   }, [track, toggle, previous, next, seek]);
 
-  // Tastatur: Leertaste Pause, Pfeile spulen, N/P Titel, M stumm, F Favorit – außer beim Tippen
+  // Tastatur: Leertaste Pause, Pfeile spulen, Strg+Pfeile regeln die Lautstärke, N/P Titel, M stumm, F Favorit – außer beim Tippen
   useEffect(() => {
     const onKey = (e) => {
+      const typing = e.target.closest?.('input, textarea, select, [contenteditable], [role="menu"], dialog.palette');
+      // Strg+Pfeil hoch/runter regelt die Lautstärke; die Pfeile allein blättern weiter durch die Seite
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        if (typing) return;
+        const step = e.key === 'ArrowUp' ? 0.05 : -0.05;
+        setVolume((v) => Math.max(0, Math.min(1, Math.round((v + step) * 100) / 100)));
+        e.preventDefault();
+        return;
+      }
       if (!track || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-      if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (typing) return;
       const key = e.key.toLowerCase();
       if (e.code === 'Space') {
         if (e.target.closest?.('button, a')) return;

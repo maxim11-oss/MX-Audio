@@ -108,6 +108,7 @@ export function createMusic(store, defaultUrl, credits) {
     if (!server || !URL.canParse(server)) return res.status(400).json({ error: 'Die Server-Adresse fehlt oder ist ungültig, etwa http://192.168.1.50:8096.' });
     store.data.server = server;
     store.data.jellyfin = null;
+    libraryList = null;
     let upstream;
     try {
       upstream = await fetch(`${base()}/Users/AuthenticateByName`, {
@@ -127,7 +128,35 @@ export function createMusic(store, defaultUrl, credits) {
     res.json({ connected: true, userName: data.User.Name });
   });
 
+  // Die ganze Bibliothek als schlanke Liste für den Playlist-Import. Jellyfin braucht dafür bei ein paar tausend
+  // Titeln mehrere Sekunden; die Liste wird deshalb kurz gemerkt, und wer gleichzeitig fragt, wartet auf dieselbe
+  // Antwort. So kann die Oberfläche sie schon holen, während jemand noch seine Datei aussucht.
+  let libraryList = null; // { at, tracks: Promise }
+  router.get('/library', requireJellyfin, async (req, res) => {
+    if (req.query.fresh === '1' || !libraryList || Date.now() - libraryList.at > 2 * 60 * 1000) {
+      const tracks = library('Items', { includeItemTypes: 'Audio', recursive: 'true', enableUserData: 'false', enableImages: 'false', limit: '200000' }).then((data) =>
+        credits.enrichAll(data).Items.map((item) => ({
+          id: item.Id,
+          title: item.Name || '',
+          artist: item.Artists?.join(', ') || item.AlbumArtist || '',
+          album: item.Album || '',
+        }))
+      );
+      const entry = { at: Date.now(), tracks };
+      libraryList = entry;
+      tracks.catch(() => {
+        if (libraryList === entry) libraryList = null;
+      });
+    }
+    try {
+      res.json({ tracks: await libraryList.tracks });
+    } catch {
+      res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
+    }
+  });
+
   router.post('/disconnect', (req, res) => {
+    libraryList = null;
     store.data.jellyfin = null;
     store.save();
     res.json({ connected: false });

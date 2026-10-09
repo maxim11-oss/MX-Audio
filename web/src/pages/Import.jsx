@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, jf } from '../api.js';
+import { api } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { matchAll, tracksFromText } from '../importLib.js';
 import { openInMusic } from '../musicNav.js';
@@ -14,10 +14,10 @@ const SOURCES = [
   ['text', 'Text'],
 ];
 
-// Die ganze Bibliothek in der Form, die der Abgleich braucht
-export async function loadLibrary() {
-  const data = await jf('Items', { includeItemTypes: 'Audio', recursive: true, enableUserData: false, enableImages: false, limit: 200000 });
-  return data.Items.map((item) => ({ id: item.Id, title: item.Name, artist: item.Artists?.join(', ') || item.AlbumArtist || '', album: item.Album || '' }));
+// Die ganze Bibliothek in der Form, die der Abgleich braucht. Der Server merkt sie sich kurz;
+// fresh holt sie neu, etwa wenn gerade Musik dazugekommen ist.
+export async function loadLibrary(fresh = false) {
+  return (await api(`/music/library${fresh ? '?fresh=1' : ''}`)).tracks;
 }
 
 const line = (item) => (item.artist ? `${item.artist} - ${item.title}` : item.title);
@@ -48,6 +48,8 @@ export default function Import() {
       setDone(null);
       setBusy(null);
       setNote(null);
+      // Schon holen, während die Quelle gewählt wird – bis zum Abgleich ist die Liste dann meist da
+      loadLibrary().catch(() => {});
       api('/import/status')
         .then((status) => {
           setSpotify(status);

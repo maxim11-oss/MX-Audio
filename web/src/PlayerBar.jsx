@@ -220,6 +220,8 @@ export default function PlayerBar() {
               step={0.01}
               value={p.volume}
               onChange={(e) => p.setVolume(Number(e.target.value))}
+              onWheel={(e) => p.setVolume(Math.max(0, Math.min(1, Math.round((p.volume + (e.deltaY < 0 ? 0.05 : -0.05)) * 100) / 100)))}
+              title="Lautstärke (Mausrad oder Strg + Pfeil hoch/runter)"
               style={{ '--fill': `${p.volume * 100}%` }}
               aria-label="Lautstärke"
             />

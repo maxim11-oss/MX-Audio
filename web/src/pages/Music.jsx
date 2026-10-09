@@ -918,7 +918,7 @@ function PlaylistDetail({ id, name }) {
     setNote(null);
     setSearching(true);
     try {
-      const find = matcher(await loadLibrary());
+      const find = matcher(await loadLibrary(true));
       const present = new Set(tracks.map((item) => item.Id));
       const wanted = shown.wanted.map((entry) => {
         const hit = entry.id ? null : find(entry);
@@ -976,6 +976,7 @@ const SHORTCUTS = [
   ['Leertaste', 'Wiedergabe / Pause'],
   ['← / →', '10 Sekunden zurück / vor'],
   ['N / P', 'Nächster / vorheriger Titel'],
+  ['Strg + ↑ / ↓', 'Lauter / leiser'],
   ['M', 'Stumm'],
   ['F', 'Laufenden Titel zu den Favoriten'],
   ['/', 'Suche'],
@@ -1111,12 +1112,31 @@ const SHELVES = [
   ['favorites', 'Favoriten'],
 ];
 
+function remembered(key, choices, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return choices.some(([id]) => id === value) ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function remember(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ohne Speicher beginnt die App beim nächsten Mal auf dem ersten Reiter
+  }
+}
+
 export default function Music() {
   const [status, setStatus] = useState(null);
-  const [tab, setTab] = useState('discover');
-  const [shelf, setShelf] = useState('albums');
+  // Reiter und Regal vom letzten Mal
+  const [tab, setTab] = useState(() => remembered('hub.tab', TABS, 'discover'));
+  const [shelf, setShelf] = useState(() => remembered('hub.shelf', SHELVES, 'albums'));
+  useEffect(() => remember('hub.tab', tab), [tab]);
+  useEffect(() => remember('hub.shelf', shelf), [shelf]);
   // Einmal geöffnete Ansichten bleiben geladen: beim Zurückkommen stehen Liste und Sortierung noch da
-  const [seen, setSeen] = useState(() => new Set(['discover', 'albums']));
+  const [seen, setSeen] = useState(() => new Set([tab, shelf]));
   const [stack, setStack] = useState([]);
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');

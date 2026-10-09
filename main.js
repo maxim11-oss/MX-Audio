@@ -123,16 +123,18 @@ function setThumbar(playing) {
 }
 
 let refreshTray = () => {};
+// Beim Autostart mit Windows öffnet die App ohne Fenster; das Symbol neben der Uhr holt es hervor
+const HIDDEN = '--hidden';
 
 // Was sonst nur im Menü des Symbols neben der Uhr steht, zeigt auch das Einstellungsfenster der Oberfläche
 const desktop = {
-  get: () => ({ background: keepsRunning(), autostart: app.isPackaged && app.getLoginItemSettings().openAtLogin, canAutostart: app.isPackaged }),
+  get: () => ({ background: keepsRunning(), autostart: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin, canAutostart: app.isPackaged }),
   set: (patch) => {
     if (typeof patch.background === 'boolean') {
       state.background = patch.background;
       saveState();
     }
-    if (typeof patch.autostart === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: patch.autostart });
+    if (typeof patch.autostart === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: patch.autostart, args: [HIDDEN] });
     refreshTray();
   },
 };
@@ -165,9 +167,9 @@ function buildTray() {
             {
               label: 'Mit Windows starten',
               type: 'checkbox',
-              checked: app.getLoginItemSettings().openAtLogin,
+              checked: app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin,
               click: (item) => {
-                app.setLoginItemSettings({ openAtLogin: item.checked });
+                app.setLoginItemSettings({ openAtLogin: item.checked, args: [HIDDEN] });
                 tray.setContextMenu(menu());
               },
             },
@@ -202,9 +204,10 @@ async function createWindow() {
     backgroundColor: '#13100e',
     autoHideMenuBar: true,
     icon: iconFile,
+    show: !process.argv.includes(HIDDEN),
     webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
-  if (state.maximized) win.maximize();
+  if (state.maximized && !process.argv.includes(HIDDEN)) win.maximize();
   // Links nach außen (Last.fm, MusicBrainz) öffnet der normale Browser; das Fenster bleibt bei der App
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
