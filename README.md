@@ -38,7 +38,8 @@ Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Instal
   gemeinsamer Geschmack in Prozent mit den Künstlern und Titeln, die ihr beide hört, und was bei den anderen
   gerade läuft. Ein Admin-Konto sieht das sofort; für alle anderen muss am Server einmal der kleine
   Vergleichsdienst laufen: [social/README.md](social/README.md)
-- **Anfragen**: fehlende Musik bei Lidarr bestellen. Adresse und API-Schlüssel trägt man einmal im Reiter ein.
+- **Anfragen**: fehlende Musik bei Lidarr bestellen. Adresse und API-Schlüssel trägt man einmal im Reiter ein –
+  oder einmal für alle Konten im Vergleichsdienst am Server ([social/README.md](social/README.md)).
 - Mitlaufender Songtext (aus Jellyfin, sonst von LrcLib), Radio, Warteschlange, Schlaf-Timer
 - Klangregler, der den Pegel automatisch absenkt, damit angehobene Bänder nicht übersteuern
 - Lautstärke angleichen (in den Einstellungen, von Haus aus aus): senkt laute Titel ab, damit alle ähnlich laut

@@ -6,6 +6,7 @@ import { clock } from './format.js';
 import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
 import { openInMusic } from './musicNav.js';
+import { useNarrow } from './narrow.js';
 import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 
 const BARS = 48;
@@ -301,6 +302,15 @@ export default function NowPlaying({ onClose }) {
   const p = usePlayer();
   const { track } = p;
   const [view, setView] = useState('lyrics');
+  // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
+  const narrow = useNarrow();
+  const [sheet, setSheet] = useState(false);
+  const show = (next) => {
+    setView(next);
+    if (narrow) setSheet(true);
+  };
+  // Zurück und Esc schließen zuerst diese Seite, dann den Player
+  const close = sheet ? () => setSheet(false) : onClose;
 
   useEffect(() => {
     if (!track) onClose();
@@ -315,7 +325,7 @@ export default function NowPlaying({ onClose }) {
   };
 
   return (
-    <Dialog className="np" label="Aktueller Titel" onClose={onClose}>
+    <Dialog className="np" label="Aktueller Titel" onClose={close}>
       {backdrop && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} />}
       <button className="icon-btn np-close" onClick={onClose} aria-label="Schließen">
         <Icon name="close" size={22} />
@@ -394,19 +404,44 @@ export default function NowPlaying({ onClose }) {
           </div>
         </section>
 
-        <section className="np-side">
+        <section className={sheet && narrow ? 'np-side open' : 'np-side'}>
+          {sheet && narrow && (
+            <header className="np-sheet-head">
+              <Cover id={track.imageId} size={96} />
+              <p>
+                <strong>{track.name}</strong>
+                <small>{track.artist}</small>
+              </p>
+              <button className="icon-btn" onClick={() => setSheet(false)} aria-label="Zurück zum Player">
+                <Icon name="close" size={22} />
+              </button>
+            </header>
+          )}
           <div className="tabs" role="group" aria-label="Ansicht">
-            <button aria-pressed={view === 'lyrics'} onClick={() => setView('lyrics')}>
+            <button aria-pressed={(!narrow || sheet) && view === 'lyrics'} onClick={() => show('lyrics')}>
               Songtext
             </button>
-            <button aria-pressed={view === 'queue'} onClick={() => setView('queue')}>
+            <button aria-pressed={(!narrow || sheet) && view === 'queue'} onClick={() => show('queue')}>
               Als Nächstes
             </button>
-            <button aria-pressed={view === 'sound'} onClick={() => setView('sound')}>
+            <button aria-pressed={(!narrow || sheet) && view === 'sound'} onClick={() => show('sound')}>
               Klang
             </button>
           </div>
-          {view === 'lyrics' ? <Lyrics track={track} key={track.id} /> : view === 'queue' ? <Upcoming /> : <Sound track={track} />}
+          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} /> : view === 'queue' ? <Upcoming /> : <Sound track={track} />)}
+          {sheet && narrow && (
+            <div className="np-sheet-controls">
+              <button className="icon-btn" onClick={p.previous} aria-label="Zurück">
+                <Icon name="previous" size={24} />
+              </button>
+              <button className="play-btn" onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
+                <Icon name={p.playing ? 'pause' : 'play'} size={24} />
+              </button>
+              <button className="icon-btn" onClick={() => p.next()} aria-label="Weiter">
+                <Icon name="next" size={24} />
+              </button>
+            </div>
+          )}
         </section>
       </div>
     </Dialog>

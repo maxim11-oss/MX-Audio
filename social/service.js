@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { RANGES, createStats } from './stats.js';
+import { createSweep } from './sweep.js';
 
 // Der Vergleichsdienst der Musikapp. Jellyfin gibt die Hördaten nur an Admin-Konten heraus; dieser Dienst
 // fragt deshalb mit einem API-Schlüssel und reicht nur fertige Auswertungen weiter. Wer fragt, weist sich
@@ -14,6 +15,10 @@ const API_KEY = process.env.JELLYFIN_API_KEY || '';
 const PORT = Number(process.env.PORT) || 4320;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || 'data');
 const PREFIX = '/musikapp-social';
+// Freiwillig: Lidarr für alle Konten. Dann fragt jede App hierüber an, ohne Adresse und Schlüssel zu kennen.
+const LIDARR = String(process.env.LIDARR_URL || '').replace(/\/+$/, '');
+const LIDARR_KEY = process.env.LIDARR_API_KEY || '';
+const lidarrOn = URL.canParse(LIDARR) && /^[0-9a-f]{32}$/i.test(LIDARR_KEY);
 
 if (!URL.canParse(JELLYFIN) || !/^[0-9a-f]{32}$/i.test(API_KEY)) {
   console.error('JELLYFIN_URL und JELLYFIN_API_KEY müssen gesetzt sein (siehe README.md).');
@@ -23,6 +28,40 @@ if (!URL.canParse(JELLYFIN) || !/^[0-9a-f]{32}$/i.test(API_KEY)) {
 const stats = createStats((pathname, init = {}) =>
   fetch(JELLYFIN + pathname, { ...init, headers: { ...init.headers, Authorization: `MediaBrowser Token="${API_KEY}"` }, signal: AbortSignal.timeout(20000) })
 );
+
+async function lidarr(pathAndQuery, { method = 'GET', body, timeout = 30000 } = {}) {
+  const response = await fetch(`${LIDARR}/api/v1/${pathAndQuery}`, {
+    method,
+    headers: { 'X-Api-Key': LIDARR_KEY, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(timeout),
+  });
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Lidarr antwortet bei manchen Fehlern mit Text statt JSON
+  }
+  if (!response.ok) {
+    // Lidarr erklärt Ablehnungen selbst – diese Erklärung geht bis zur App durch
+    const reason = Array.isArray(data) ? data.map((e) => e.errorMessage).filter(Boolean).join(' ') : data?.message;
+    throw Object.assign(new Error(reason || `Lidarr meldet Fehler ${response.status}.`), { status: response.status });
+  }
+  return data;
+}
+
+// Nur was die App zum Suchen und Anfragen braucht; Löschen und Einstellungen bleiben beim Dienst
+const LIDARR_ROUTES = [
+  ['GET', /^(search|rootfolder|qualityprofile|metadataprofile|artist|album|album\/lookup|artist\/lookup|queue)$/],
+  ['PUT', /^album\/monitor$/],
+  ['POST', /^(album|artist|command)$/],
+];
+
+if (lidarrOn) {
+  const sweep = createSweep(lidarr);
+  setInterval(sweep, 10 * 60 * 1000);
+}
 
 // Wer seine Hördaten nicht teilt, steht hier
 const file = path.join(DATA_DIR, 'sharing.json');
@@ -53,12 +92,12 @@ async function whoIs(token) {
   return userId;
 }
 
-function readJson(req) {
+function readJson(req, limit = 10000) {
   return new Promise((resolve) => {
     let text = '';
     req.on('data', (chunk) => {
       text += chunk;
-      if (text.length > 10000) req.destroy();
+      if (text.length > limit) req.destroy();
     });
     req.on('end', () => {
       try {
@@ -80,7 +119,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
     const route = `${req.method} ${url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 1 });
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 2, lidarr: lidarrOn });
 
     const userId = await whoIs((req.headers.authorization || '').replace(/^Bearer /, ''));
     if (!userId) return send(401, { error: 'Jellyfin kennt diesen Zugang nicht.' });
@@ -88,6 +127,21 @@ const server = http.createServer(async (req, res) => {
 
     if (route === 'GET /stats') return send(200, await stats.own(userId, range));
     if (route === 'GET /compare') return send(200, { ...(await stats.compare(userId, range, hidden)), sharing: !hidden.has(userId) });
+    if (route === 'GET /lidarr') return lidarrOn ? send(200, { configured: true }) : send(404, { error: 'Lidarr ist am Server nicht eingetragen.' });
+    if (route.startsWith(`${req.method} /lidarr/`)) {
+      if (!lidarrOn) return send(404, { error: 'Lidarr ist am Server nicht eingetragen.' });
+      const target = route.slice(`${req.method} /lidarr/`.length);
+      if (!LIDARR_ROUTES.some(([method, pattern]) => method === req.method && pattern.test(target))) return send(403, { error: 'Das darf die App bei Lidarr nicht.' });
+      const body = req.method === 'GET' ? undefined : await readJson(req, 2_000_000);
+      if (req.method !== 'GET' && !body) return send(400, { error: 'Ungültige Anfrage.' });
+      if (target === 'command' && body.name !== 'AlbumSearch') return send(403, { error: 'Das darf die App bei Lidarr nicht.' });
+      try {
+        return send(200, await lidarr(target + url.search, { method: req.method, body, timeout: 120000 }));
+      } catch (err) {
+        if (err.status) return send(err.status >= 500 ? 502 : err.status, { error: err.message });
+        return send(502, { error: err.name === 'TimeoutError' || err.cause ? 'Lidarr antwortet nicht.' : err.message });
+      }
+    }
     if (route === 'PUT /sharing') {
       const body = await readJson(req);
       if (typeof body?.share !== 'boolean') return send(400, { error: 'Ungültige Anfrage.' });
@@ -103,4 +157,4 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`Vergleichsdienst läuft auf Port ${PORT} für ${JELLYFIN}`));
+server.listen(PORT, () => console.log(`Vergleichsdienst läuft auf Port ${PORT} für ${JELLYFIN}${lidarrOn ? `, Lidarr für alle: ${LIDARR}` : ''}`));

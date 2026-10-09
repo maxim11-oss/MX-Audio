@@ -619,3 +619,93 @@ dialog.settings {
   justify-content: flex-end;
   gap: 0.5rem;
 }
+
+/* Großer Player auf dem Handy: Der Player füllt den Bildschirm; Songtext, Warteschlange und Klang öffnen
+   eine eigene Seite darüber, mit dem laufenden Titel oben und den wichtigsten Knöpfen unten */
+@media (max-width: 760px) {
+  .np-side {
+    height: auto;
+  }
+  .np-side > .tabs {
+    justify-self: center;
+  }
+  .np-side.open {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    height: 100dvh;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    gap: 0.9rem;
+    padding: 0.75rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
+    background: color-mix(in srgb, var(--ambient, var(--deep)) 16%, var(--deep));
+    animation: rise 0.25s var(--ease-out) both;
+  }
+  .np-side.open > .tabs {
+    justify-self: start;
+  }
+  .np-side.open .np-lyrics {
+    padding: 2vh 0 10vh;
+  }
+  .np-sheet-head {
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .np-sheet-head .cover {
+    width: 3rem;
+    border-radius: 8px;
+  }
+  .np-sheet-head p {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+  }
+  .np-sheet-head strong,
+  .np-sheet-head small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .np-sheet-head small {
+    color: var(--dim);
+  }
+  .np-sheet-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2.5rem;
+  }
+  .np-sheet-controls .play-btn {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+/* Statistik auf dem Handy: Die Beschriftung des höchsten Balkens steht über dem Diagramm statt darauf,
+   und die Alben laufen als Reihe zum Wischen statt als Wand aus großen Covern */
+@media (max-width: 760px) {
+  .bars {
+    height: 9rem;
+    margin-top: 1.9rem;
+  }
+  .bars-max {
+    top: -1.5rem;
+  }
+  .stat-albums {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 40%;
+    gap: 0.75rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    margin-inline: -1.25rem;
+    padding-inline: 1.25rem;
+    scroll-padding-inline: 1.25rem;
+  }
+  .stat-albums .card {
+    scroll-snap-align: start;
+  }
+}

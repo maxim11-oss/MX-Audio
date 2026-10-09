@@ -237,9 +237,11 @@ export default function Requests({ term }) {
     return (
       <>
         <p className="widget-note">{status.error || 'In Lidarr fehlen noch Musikordner oder Profile.'}</p>
-        <button className="ghost" onClick={disconnect}>
-          Lidarr neu einrichten
-        </button>
+        {!status.shared && (
+          <button className="ghost" onClick={disconnect}>
+            Lidarr neu einrichten
+          </button>
+        )}
       </>
     );
   }
@@ -252,9 +254,12 @@ export default function Requests({ term }) {
         </p>
         <h2 className="section-title">Lädt gerade</h2>
         <Queue refresh={refresh} />
-        <button className="ghost request-disconnect" onClick={disconnect}>
-          Lidarr trennen
-        </button>
+        {/* Kommt Lidarr über den Server, gibt es in der App nichts zu trennen */}
+        {!status.shared && (
+          <button className="ghost request-disconnect" onClick={disconnect}>
+            Lidarr trennen
+          </button>
+        )}
       </>
     );
   }

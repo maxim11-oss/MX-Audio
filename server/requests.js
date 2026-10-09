@@ -1,10 +1,13 @@
 import express from 'express';
+import { createSweep } from '../social/sweep.js';
 
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // Musik anfragen: die App reicht Wünsche an Lidarr weiter, das sie sucht und herunterlädt.
-// Adresse und Schlüssel trägt man in der App ein; eine .env liefert nur die Voreinstellung.
-export function createRequests(store, preset) {
+// Adresse und Schlüssel trägt man in der App ein; eine .env liefert nur die Voreinstellung. Ohne eigenen
+// Eintrag fragt die App über den Vergleichsdienst am Jellyfin-Server (social), wenn Lidarr dort für alle
+// Konten eingetragen ist.
+export function createRequests(store, preset, social) {
   let { url, apiKey } = store.data.lidarr || preset;
   const router = express.Router();
   router.use((req, res, next) => {
@@ -12,7 +15,28 @@ export function createRequests(store, preset) {
     next();
   });
 
+  // Ob der Vergleichsdienst Lidarr für alle anbietet; die Antwort gilt eine Minute
+  let shared = null; // { at, on }
+  async function sharedLidarr() {
+    if (!social) return false;
+    if (shared && Date.now() - shared.at < 60 * 1000) return shared.on;
+    let on = false;
+    try {
+      on = Boolean((await social.call('/lidarr'))?.configured);
+    } catch {
+      // Kein Dienst oder dort kein Lidarr
+    }
+    if (shared && shared.on !== on) defaults = null;
+    shared = { at: Date.now(), on };
+    return on;
+  }
+
   async function lidarr(path, { method = 'GET', body, timeout = 20000 } = {}) {
+    if (!apiKey) {
+      const data = await social?.call(`/lidarr/${path}`, { method, body, timeout });
+      if (data === null || data === undefined) throw new Error('Lidarr ist nicht eingerichtet.');
+      return data;
+    }
     const response = await fetch(`${url}/api/v1/${path}`, {
       method,
       headers: { 'X-Api-Key': apiKey, ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -104,18 +128,20 @@ export function createRequests(store, preset) {
     res.json({ configured: false });
   });
 
+  // shared: Lidarr kommt über den Server und lässt sich in der App nicht trennen
   router.get('/status', async (req, res) => {
-    if (!apiKey) return res.json({ configured: false, url });
+    const viaServer = !apiKey && (await sharedLidarr());
+    if (!apiKey && !viaServer) return res.json({ configured: false, url });
     try {
       const d = await loadDefaults();
-      res.json({ configured: true, ready: Boolean(d.rootFolderPath && d.qualityProfileId && d.metadataProfileId) });
+      res.json({ configured: true, shared: viaServer, ready: Boolean(d.rootFolderPath && d.qualityProfileId && d.metadataProfileId) });
     } catch (err) {
-      res.json({ configured: true, ready: false, error: err.cause || err.name === 'TimeoutError' ? 'Lidarr antwortet nicht.' : err.message });
+      res.json({ configured: true, shared: viaServer, ready: false, error: err.cause || err.name === 'TimeoutError' ? 'Lidarr antwortet nicht.' : err.message });
     }
   });
 
-  router.use((req, res, next) => {
-    if (apiKey) return next();
+  router.use(async (req, res, next) => {
+    if (apiKey || (await sharedLidarr())) return next();
     res.status(409).json({ error: 'Lidarr ist nicht eingerichtet.' });
   });
 
@@ -276,31 +302,10 @@ export function createRequests(store, preset) {
     }
   });
 
-  // Gibt der Download-Dienst einen Torrent auf, meldet Lidarr das nur als Warnung und wartet für immer.
-  // Was eine halbe Stunde so hängt, fliegt deshalb aus der Warteschlange, wird gesperrt und neu gesucht.
-  // Downloads ohne jede Quelle bekommen sechs Stunden, weil sie sich manchmal noch fangen.
-  const PATIENCE = [
-    [/is reporting an error/i, 30 * 60 * 1000],
-    [/stalled with no connections/i, 6 * 60 * 60 * 1000],
-  ];
-  const stuck = new Map(); // Warteschlangen-Id → seit wann
+  // Über den Server räumt der Vergleichsdienst selbst auf
+  const sweepQueue = createSweep(lidarr);
   async function sweep() {
-    if (!apiKey) return;
-    try {
-      const queue = await lidarr('queue?pageSize=500&includeArtist=true&includeAlbum=true', { timeout: 120000 });
-      const patience = (item) => PATIENCE.find(([pattern]) => [item.errorMessage, ...(item.statusMessages || []).map((m) => m.title)].some((text) => pattern.test(text || '')))?.[1];
-      const failed = queue.records.filter(patience);
-      for (const id of stuck.keys()) if (!failed.some((item) => item.id === id)) stuck.delete(id);
-      for (const item of failed) {
-        if (!stuck.has(item.id)) stuck.set(item.id, Date.now());
-        if (Date.now() - stuck.get(item.id) < patience(item)) continue;
-        await lidarr(`queue/${item.id}?removeFromClient=true&blocklist=true&skipRedownload=false`, { method: 'DELETE', timeout: 120000 });
-        stuck.delete(item.id);
-        console.log(`Gescheiterter Download entfernt und neu gesucht: ${item.artist?.artistName || '?'} – ${item.album?.title || item.title}`);
-      }
-    } catch (err) {
-      console.error(`Warteschlange nicht aufgeräumt: ${err.cause || err.name === 'TimeoutError' ? 'Lidarr antwortet nicht.' : err.message}`);
-    }
+    if (apiKey) await sweepQueue();
   }
 
   function start() {

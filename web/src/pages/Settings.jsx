@@ -283,9 +283,13 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
               </Row>
               <Row
                 title="Lidarr"
-                hint={lidarr?.configured ? `Eingerichtet${lidarr.error ? ` – ${lidarr.error}` : ''}` : 'Nicht eingerichtet. Das geht im Reiter „Anfragen“.'}
+                hint={
+                  lidarr?.configured
+                    ? `${lidarr.shared ? 'Über deinen Server eingerichtet' : 'Eingerichtet'}${lidarr.error ? ` – ${lidarr.error}` : ''}`
+                    : 'Nicht eingerichtet. Das geht im Reiter „Anfragen“.'
+                }
               >
-                {lidarr?.configured && <Disconnect onConfirm={() => disconnectFrom('/requests/disconnect')} />}
+                {lidarr?.configured && !lidarr.shared && <Disconnect onConfirm={() => disconnectFrom('/requests/disconnect')} />}
               </Row>
               <Row title="Last.fm" hint={lastfm?.connected ? `Verbunden als ${lastfm.username}` : 'Nicht verbunden. Das geht im Reiter „Statistik“.'}>
                 {lastfm?.connected && <Disconnect onConfirm={() => disconnectFrom('/lastfm/disconnect')} />}
