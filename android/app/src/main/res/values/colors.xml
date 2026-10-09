@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Grundfarbe der Oberfläche (--bg im dunklen Farbschema) -->
+    <!-- Grundfarbe der Oberfläche (Variable bg im dunklen Farbschema) -->
     <color name="musikapp_background">#FF13100E</color>
     <color name="colorPrimary">#FF13100E</color>
     <color name="colorPrimaryDark">#FF13100E</color>
