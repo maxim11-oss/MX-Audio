@@ -37,6 +37,7 @@
     "files": [
       "main.js",
       "server/**/*",
+      "social/stats.js",
       "web/dist/**/*",
       "build/*.png"
     ],

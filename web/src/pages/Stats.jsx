@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
-import { ago } from '../format.js';
+import { ago, span } from '../format.js';
+import Friends from './Friends.jsx';
 import { Art, LastfmConnect, useLastfm } from './Lastfm.jsx';
 
 const RANGES = [
@@ -14,13 +15,6 @@ const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const WEEKDAYS_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const number = new Intl.NumberFormat('de');
 
-function span(seconds) {
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} Min.`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest ? `${hours} Std. ${rest} Min.` : `${hours} Std.`;
-}
 const hoursOf = (seconds) => number.format(Math.round(seconds / 3600));
 const dayLabel = (date, options) => new Date(`${date}T12:00:00`).toLocaleDateString('de', options);
 
@@ -213,6 +207,7 @@ const sources = (entry) => (entry.server && entry.lastfm ? `Dieser Server ${entr
 // Last.fm kennt zusätzlich alles, was anderswo lief.
 export default function Stats({ open, TrackList, onSearch }) {
   const [range, setRange] = useState('30');
+  const [who, setWho] = useState('me');
   const [state, setState] = useState({ data: null, error: null });
   const { status: lastfmStatus, reload: reloadLastfm } = useLastfm();
   const [scrobbles, setScrobbles] = useState(null);
@@ -267,14 +262,26 @@ export default function Stats({ open, TrackList, onSearch }) {
 
   return (
     <div className="stats">
-      <div className="tabs" role="group" aria-label="Zeitraum">
-        {RANGES.map(([id, label]) => (
-          <button key={id} aria-pressed={range === id} onClick={() => setRange(id)}>
-            {label}
+      <div className="stats-head">
+        <div className="tabs" role="group" aria-label="Statistik von">
+          <button aria-pressed={who === 'me'} onClick={() => setWho('me')}>
+            Ich
           </button>
-        ))}
+          <button aria-pressed={who === 'friends'} onClick={() => setWho('friends')}>
+            Freunde
+          </button>
+        </div>
+        <div className="tabs" role="group" aria-label="Zeitraum">
+          {RANGES.map(([id, label]) => (
+            <button key={id} aria-pressed={range === id} onClick={() => setRange(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
+      {who === 'friends' && <Friends range={range} period={period} open={open} />}
+      <div hidden={who !== 'me'}>
       {error && <p className="widget-note">{error}</p>}
       {!data && !error && <p className="widget-note">Statistik wird berechnet …</p>}
       {data && data.plays === 0 && !fm?.artists.length && <p className="widget-note">In diesem Zeitraum wurde keine gehörte Musik aufgezeichnet.</p>}
@@ -409,6 +416,7 @@ export default function Stats({ open, TrackList, onSearch }) {
           )}
         </footer>
       )}
+      </div>
     </div>
   );
 }

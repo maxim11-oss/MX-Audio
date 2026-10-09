@@ -2022,8 +2022,10 @@ dialog::backdrop {
 }
 
 /* ── Statistik ───────────────────────────────────────────── */
-.stats > .tabs {
-  display: inline-flex;
+.stats-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
 }
 .stat-lead {
   margin-top: 1.75rem;
@@ -2227,6 +2229,129 @@ dialog::backdrop {
 .rank-value small {
   color: var(--dim);
   font-size: 0.8rem;
+}
+
+/* ── Statistik: Vergleich mit Freunden ───────────────────── */
+.rank-row {
+  display: grid;
+  grid-template-columns: 1.5rem 2.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 12px;
+}
+.rank-row.me {
+  background: var(--panel);
+}
+.rank-row:not(.me) .rank-bar i {
+  background: var(--dim);
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font: 500 1.15rem var(--display);
+}
+.listening {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.75rem;
+}
+.listening button {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.6rem;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  text-align: left;
+}
+.listening button:hover {
+  background: var(--panel-2);
+}
+.listening .track-title {
+  display: grid;
+  min-width: 0;
+}
+.listening strong,
+.listening small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.listening small {
+  color: var(--dim);
+  font-size: 0.82rem;
+}
+.listening small.live {
+  color: var(--good);
+}
+.tastes {
+  display: grid;
+  gap: 0.75rem;
+}
+.taste {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 1.5rem;
+  padding: 1.25rem;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.taste-score {
+  margin: 0;
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  color: var(--amber);
+  font: 400 3rem / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.taste-score small {
+  color: var(--dim);
+  font: 0.9rem / 1.4 var(--body);
+}
+.taste-body {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.taste-body h3,
+.taste-body p {
+  margin: 0;
+}
+.taste-body h3 {
+  color: var(--dim);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.chips button {
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+.chips button:hover {
+  border-color: var(--amber);
+}
+@media (max-width: 640px) {
+  .taste {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
 }
 
 /* ── Musik: Kopf in der Farbe des Covers ─────────────────── */

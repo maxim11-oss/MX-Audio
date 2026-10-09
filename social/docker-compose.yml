@@ -1,0 +1,9 @@
+services:
+  musikapp-social:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "4320:4320"
+    volumes:
+      - ./data:/app/data

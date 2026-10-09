@@ -3,6 +3,8 @@ import dgram from 'node:dgram';
 import os from 'node:os';
 import { Readable } from 'node:stream';
 import express from 'express';
+import { RANGES, createStats } from '../social/stats.js';
+import { createSocial } from './social.js';
 
 // Nur was der Player braucht, wird an Jellyfin durchgereicht
 const ALLOWED = new RegExp(
@@ -344,104 +346,51 @@ export function createMusic(store, defaultUrl, credits) {
   });
 
   // ── Hörstatistik aus dem Jellyfin-Plugin "Playback Reporting" ──
-  const RANGES = { 30: 30, 90: 90, 365: 365, all: null };
-  // Kurz angespielte Titel zählen nicht; kaputte Längen im Protokoll werden auf 10 Minuten begrenzt
-  const SECONDS = '(CASE WHEN PlayDuration > 600 THEN 600 ELSE PlayDuration END)';
-  const statsCache = new Map();
-
-  async function usage(sql) {
-    const upstream = await fetch(`${base()}/user_usage_stats/submit_custom_query`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: authHeader() },
-      body: JSON.stringify({ CustomQueryString: sql, ReplaceUserId: false }),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!upstream.ok) {
-      const error = new Error(upstream.status === 404 ? 'In Jellyfin fehlt das Plugin „Playback Reporting“.' : upstream.status === 403 ? 'Die Statistik braucht ein Jellyfin-Konto mit Administratorrechten.' : `Jellyfin meldet Fehler ${upstream.status}.`);
-      throw error;
-    }
-    return (await upstream.json()).results || [];
-  }
-
-  async function itemsById(ids) {
-    const found = new Map();
-    for (let i = 0; i < ids.length; i += 150) {
-      const query = new URLSearchParams({ userId: store.data.jellyfin.userId, ids: ids.slice(i, i + 150).join(','), limit: '150' });
-      const upstream = await fetch(`${base()}/Items?${query}`, { headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(20000) });
-      if (!upstream.ok) continue;
-      for (const item of (await upstream.json()).Items) found.set(item.Id, item);
-    }
-    return found;
-  }
+  // Ein Admin-Konto fragt Jellyfin direkt. Allen anderen verweigert Jellyfin die Auskunft; für sie
+  // antwortet der Vergleichsdienst am Server, sofern er läuft.
+  const stats = createStats((pathname, init = {}) => fetch(base() + pathname, { ...init, headers: { ...init.headers, Authorization: authHeader() }, signal: AbortSignal.timeout(20000) }));
+  const social = createSocial(store, base);
+  const rangeOf = (req) => (Object.hasOwn(RANGES, req.query.range) ? req.query.range : '30');
+  const statsFail = (res, err) => res.status(502).json({ error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
 
   router.get('/stats', requireJellyfin, async (req, res) => {
-    const range = Object.hasOwn(RANGES, req.query.range) ? req.query.range : '30';
-    const days = RANGES[range];
-    const userId = store.data.jellyfin.userId;
-    if (!/^[0-9a-f]{32}$/.test(userId)) return res.status(500).json({ error: 'Unerwartete Benutzerkennung.' });
-    const key = `${userId}:${range}`;
-    const cached = statsCache.get(key);
-    if (cached && Date.now() - cached.at < 5 * 60 * 1000) return res.json(cached.data);
-
-    const where = `FROM PlaybackActivity WHERE ItemType = 'Audio' AND UserId = '${userId}' AND PlayDuration >= 20` + (days ? ` AND DateCreated >= datetime('now', 'localtime', 'start of day', '-${days - 1} days')` : '');
+    const range = rangeOf(req);
     try {
-      const [totals, perDay, heat, top] = await Promise.all([
-        usage(`SELECT COUNT(*), SUM(${SECONDS}), COUNT(DISTINCT ItemId), COUNT(DISTINCT date(DateCreated)), MIN(date(DateCreated)) ${where}`),
-        usage(`SELECT date(DateCreated), COUNT(*), SUM(${SECONDS}) ${where} GROUP BY 1 ORDER BY 1`),
-        usage(`SELECT strftime('%w', DateCreated), strftime('%H', DateCreated), SUM(${SECONDS}) ${where} GROUP BY 1, 2`),
-        usage(`SELECT ItemId, COUNT(*), SUM(${SECONDS}) ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 600`),
-      ]);
-
-      const items = await itemsById(top.map((row) => row[0]));
-      const tracks = [];
-      const artists = new Map();
-      const albums = new Map();
-      for (const [id, plays, seconds] of top) {
-        const item = items.get(id);
-        if (!item) continue; // inzwischen aus der Bibliothek gelöscht
-        const count = Number(plays);
-        // Pro Titel zählt höchstens seine echte Länge je Wiedergabe
-        const length = item.RunTimeTicks ? item.RunTimeTicks / 1e7 : 600;
-        const time = Math.min(Number(seconds), count * length);
-        if (tracks.length < 60) tracks.push({ item: credits.enrich(item), plays: count });
-        // Dem Künstler des Titels zugerechnet, wie es auch Last.fm tut
-        const artist = item.ArtistItems?.[0] || item.AlbumArtists?.[0];
-        if (artist) {
-          const entry = artists.get(artist.Id) || { id: artist.Id, name: artist.Name, plays: 0, seconds: 0 };
-          entry.plays += count;
-          entry.seconds += time;
-          artists.set(artist.Id, entry);
-        }
-        if (item.AlbumId) {
-          const entry = albums.get(item.AlbumId) || { id: item.AlbumId, name: item.Album, artist: item.AlbumArtist || '', hasImage: Boolean(item.AlbumPrimaryImageTag), plays: 0, seconds: 0 };
-          entry.plays += count;
-          entry.seconds += time;
-          albums.set(item.AlbumId, entry);
-        }
+      let data;
+      try {
+        data = await stats.own(store.data.jellyfin.userId, range);
+      } catch (err) {
+        data = err.status === 403 ? await social.call(`/stats?range=${range}`) : null;
+        if (!data) throw err;
       }
-      const topArtists = [...artists.values()].sort((a, b) => b.plays - a.plays).slice(0, 40);
-      const artistItems = await itemsById(topArtists.map((a) => a.id));
-      for (const artist of topArtists) artist.hasImage = Boolean(artistItems.get(artist.id)?.ImageTags?.Primary);
+      res.json({ ...data, topTracks: data.topTracks.map((track) => ({ ...track, item: credits.enrich(track.item) })) });
+    } catch (err) {
+      statsFail(res, err);
+    }
+  });
 
-      const row = totals[0] || [];
-      const data = {
-        range,
-        days,
-        plays: Number(row[0] || 0),
-        seconds: Number(row[1] || 0),
-        tracks: Number(row[2] || 0),
-        activeDays: Number(row[3] || 0),
-        since: row[4] || null,
-        perDay: perDay.map(([date, plays, seconds]) => ({ date, plays: Number(plays), seconds: Number(seconds) })),
-        heat: heat.map(([weekday, hour, seconds]) => ({ weekday: Number(weekday), hour: Number(hour), seconds: Number(seconds) })),
-        topTracks: tracks,
-        topArtists,
-        topAlbums: [...albums.values()].sort((a, b) => b.plays - a.plays).slice(0, 40),
-      };
-      statsCache.set(key, { at: Date.now(), data });
+  // Alle Konten dieses Servers nebeneinander: Rangliste, gemeinsamer Geschmack, was gerade läuft
+  router.get('/friends', requireJellyfin, async (req, res) => {
+    const range = rangeOf(req);
+    try {
+      const shared = await social.call(`/compare?range=${range}`);
+      // Ohne Dienst bleibt der direkte Weg, den Jellyfin nur einem Admin-Konto erlaubt
+      const data = shared || { ...(await stats.compare(store.data.jellyfin.userId, range)), sharing: null };
       res.json(data);
     } catch (err) {
-      res.status(502).json({ error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
+      if (err.status === 403) return res.status(409).json({ error: 'Für den Vergleich mit Freunden muss am Jellyfin-Server der Vergleichsdienst der Musikapp laufen.' });
+      statsFail(res, err);
+    }
+  });
+
+  router.put('/friends/sharing', requireJellyfin, async (req, res) => {
+    if (typeof req.body?.share !== 'boolean') return res.status(400).json({ error: 'Ungültige Anfrage.' });
+    try {
+      const data = await social.call('/sharing', { method: 'PUT', body: { share: req.body.share } });
+      if (!data) return res.status(409).json({ error: 'Das geht erst, wenn am Server der Vergleichsdienst läuft.' });
+      res.json(data);
+    } catch (err) {
+      statsFail(res, err);
     }
   });
 

@@ -21,4 +21,13 @@ export function ago(date) {
   return '';
 }
 
+// Hördauer in Worten
+export function span(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} Min.`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} Std. ${rest} Min.` : `${hours} Std.`;
+}
+
 export const count = (n) => new Intl.NumberFormat('de').format(n);

@@ -34,6 +34,10 @@ Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Instal
 - **Bibliothek**: Alben, Künstler, Playlists, Favoriten
 - **Statistik**: was und wann du hörst (braucht das Jellyfin-Plugin „Playback Reporting") und wahlweise dein
   Last.fm-Profil mit Empfehlungen
+- **Freunde** (in der Statistik): alle Konten deines Jellyfin-Servers im Vergleich – Rangliste nach Hörzeit,
+  gemeinsamer Geschmack in Prozent mit den Künstlern und Titeln, die ihr beide hört, und was bei den anderen
+  gerade läuft. Ein Admin-Konto sieht das sofort; für alle anderen muss am Server einmal der kleine
+  Vergleichsdienst laufen: [social/README.md](social/README.md)
 - **Anfragen**: fehlende Musik bei Lidarr bestellen. Adresse und API-Schlüssel trägt man einmal im Reiter ein.
 - Mitlaufender Songtext (aus Jellyfin, sonst von LrcLib), Radio, Warteschlange, Schlaf-Timer
 - Klangregler, der den Pegel automatisch absenkt, damit angehobene Bänder nicht übersteuern
