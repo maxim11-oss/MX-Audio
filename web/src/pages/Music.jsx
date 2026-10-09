@@ -8,11 +8,11 @@ import Dialog from '../Dialog.jsx';
 import Requests, { MissingAlbums } from './Requests.jsx';
 import Stats from './Stats.jsx';
 import Import, { loadLibrary, openImport } from './Import.jsx';
+import Settings from './Settings.jsx';
 import { matcher } from '../importLib.js';
 import { Recommendations } from './Lastfm.jsx';
 import { ambientFrom, toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
-import { THEMES, applyTheme, currentTheme } from '../theme.js';
 
 const PAGE = 60;
 const TRACK_SORT = 'ParentIndexNumber,IndexNumber,SortName';
@@ -982,100 +982,10 @@ const SHORTCUTS = [
   ['/', 'Suche'],
   ['Alt + ←', 'Eine Ebene zurück (auch die Zurück-Taste der Maus)'],
   ['Strg + K', 'Schnellsuche'],
+  ['Strg + ,', 'Einstellungen'],
   ['Strg + Plus / Minus / 0', 'Größer / kleiner / Originalgröße'],
   ['F11', 'Vollbild'],
 ];
-
-// Einstellungen: was man einmal wählt und dann vergisst
-function Settings({ onClose }) {
-  const { normalize, setNormalize } = usePlayer();
-  const [theme, setTheme] = useState(currentTheme);
-  const [rest, setRest] = useState(() => {
-    try {
-      return localStorage.getItem('hub.rest') !== 'off';
-    } catch {
-      return true;
-    }
-  });
-  const [desktop, setDesktop] = useState(null);
-  useEffect(() => {
-    api('/desktop').then(setDesktop).catch(() => {});
-  }, []);
-  const chooseDesktop = (patch) => {
-    setDesktop((current) => ({ ...current, ...patch }));
-    api('/desktop', { method: 'PUT', body: patch }).then(setDesktop).catch(() => {});
-  };
-  const chooseRest = (on) => {
-    setRest(on);
-    try {
-      localStorage.setItem('hub.rest', on ? 'on' : 'off');
-    } catch {
-      // Ohne Speicher gilt die Wahl bis zum Neustart nicht
-    }
-  };
-
-  return (
-    <Dialog className="picker settings" label="Einstellungen" onClose={onClose} closeOnBackdrop>
-      <div className="picker-body">
-        <h2>Einstellungen</h2>
-        <label className="setting">
-          <input className="bare" type="checkbox" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} />
-          <span>
-            Lautstärke angleichen
-            <small>Senkt laute Titel ab, damit alle ähnlich laut klingen. Nutzt die Messwerte aus Jellyfin; angehoben wird nie.</small>
-          </span>
-        </label>
-        <label className="setting">
-          <input className="bare" type="checkbox" checked={rest} onChange={(e) => chooseRest(e.target.checked)} />
-          <span>
-            Ruhemodus nach 10 Minuten
-            <small>Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.</small>
-          </span>
-        </label>
-        <div className="setting-row">
-          <span>Farbschema</span>
-          <div className="tabs" role="group" aria-label="Farbschema">
-            {THEMES.map(([id, name]) => (
-              <button
-                key={id}
-                aria-pressed={theme === id}
-                onClick={() => {
-                  applyTheme(id);
-                  setTheme(id);
-                }}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-        </div>
-        {desktop?.available && (
-          <>
-            <label className="setting">
-              <input className="bare" type="checkbox" checked={desktop.background} onChange={(e) => chooseDesktop({ background: e.target.checked })} />
-              <span>
-                Beim Schließen weiterspielen
-                <small>Läuft Musik, schließt das X nur das Fenster. Die App bleibt über das Symbol neben der Uhr erreichbar.</small>
-              </span>
-            </label>
-            {desktop.canAutostart && (
-              <label className="setting">
-                <input className="bare" type="checkbox" checked={desktop.autostart} onChange={(e) => chooseDesktop({ autostart: e.target.checked })} />
-                <span>
-                  Mit Windows starten
-                  <small>Öffnet die Musikapp nach der Anmeldung an Windows.</small>
-                </span>
-              </label>
-            )}
-          </>
-        )}
-        <button className="ghost" onClick={onClose}>
-          Schließen
-        </button>
-      </div>
-    </Dialog>
-  );
-}
 
 function Shortcuts({ onClose }) {
   return (
@@ -1211,6 +1121,12 @@ export default function Music() {
   // "/" springt ins Suchfeld, solange der Musikbereich zu sehen ist; Alt+Pfeil links geht eine Ebene zurück
   useEffect(() => {
     const onKey = (e) => {
+      // Strg+Komma öffnet die Einstellungen, wie in den meisten Programmen
+      if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+        e.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
       if (e.altKey && e.key === 'ArrowLeft' && depth.current > 0 && !document.querySelector('dialog[open]')) {
         e.preventDefault();
         window.history.back();
@@ -1300,15 +1216,15 @@ export default function Music() {
           />
           <kbd className="wide-only">/</kbd>
         </label>
+        <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Einstellungen" title="Einstellungen (Strg+,)">
+          <Icon name="settings" size={18} />
+        </button>
         <Menu label="Weitere Aktionen">
           <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:palette'))}>
             Schnellsuche (Strg+K)
           </button>
           <button role="menuitem" onClick={openImport}>
             Playlist importieren
-          </button>
-          <button role="menuitem" onClick={() => setSettingsOpen(true)}>
-            Einstellungen
           </button>
           <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:rest'))}>
             Ruhemodus starten
@@ -1345,7 +1261,20 @@ export default function Music() {
       <PlaylistPicker />
       <Import />
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
-      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && (
+        <Settings
+          account={status}
+          onClose={() => setSettingsOpen(false)}
+          onDisconnect={() => {
+            setSettingsOpen(false);
+            disconnect();
+          }}
+          onShortcuts={() => {
+            setSettingsOpen(false);
+            setShortcutsOpen(true);
+          }}
+        />
+      )}
     </div>
   );
 }

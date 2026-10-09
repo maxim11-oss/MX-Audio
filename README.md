@@ -34,8 +34,8 @@ Als Programm bauen (Windows-Installer): `npm run dist`
 - Bedienung wie gewohnt: Rechtsklick auf einen Titel öffnet sein Menü, der Play-Knopf auf einem Albumcover spielt
   es direkt ab, die Zurück-Taste der Maus und Alt+Pfeil links gehen eine Ebene zurück, und eine Playlist-Datei
   lässt sich zum Importieren einfach auf das Fenster ziehen
-- Das Menü oben rechts (drei Punkte) führt zu Schnellsuche, Playlist-Import, Einstellungen (Farbschema, Ruhemodus,
-  Lautstärke angleichen, im Hintergrund weiterspielen, mit Windows starten) und Tastenkürzeln
+- **Einstellungen** (Zahnrad oben rechts oder Strg+Komma): Wiedergabe, Darstellung, Programm und Konten an einem Ort
+- Das Menü daneben (drei Punkte) führt zu Schnellsuche, Playlist-Import, Ruhemodus und Tastenkürzeln
 - **Schnellsuche**: Strg+K steuert die Musik, durchsucht die Bibliothek und wechselt das Farbschema
 - **Im Hintergrund**: Schließt du das Fenster, während Musik läuft, spielt die App weiter. Das Symbol neben der
   Uhr öffnet sie wieder, steuert die Wiedergabe und beendet sie; dort lässt sich das Weiterspielen auch abschalten.

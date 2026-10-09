@@ -128,7 +128,7 @@ const HIDDEN = '--hidden';
 
 // Was sonst nur im Menü des Symbols neben der Uhr steht, zeigt auch das Einstellungsfenster der Oberfläche
 const desktop = {
-  get: () => ({ background: keepsRunning(), autostart: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin, canAutostart: app.isPackaged }),
+  get: () => ({ version: app.getVersion(), background: keepsRunning(), autostart: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin, canAutostart: app.isPackaged }),
   set: (patch) => {
     if (typeof patch.background === 'boolean') {
       state.background = patch.background;

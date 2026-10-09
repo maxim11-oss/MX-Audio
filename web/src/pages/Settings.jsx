@@ -1,0 +1,204 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api.js';
+import Dialog from '../Dialog.jsx';
+import { Icon } from '../icons.jsx';
+import { usePlayer } from '../player.jsx';
+import { THEMES, applyTheme, currentTheme } from '../theme.js';
+
+const SECTIONS = [
+  ['playback', 'Wiedergabe'],
+  ['look', 'Darstellung'],
+  ['app', 'Programm'],
+  ['accounts', 'Konten'],
+];
+
+// Die drei Farben, an denen man ein Farbschema erkennt (wie in styles.css)
+const THEME_COLORS = {
+  abendlicht: ['#13100e', '#26201b', '#f5a742'],
+  mitternacht: ['#0d1014', '#1d242d', '#7fc4ff'],
+  wald: ['#0e120f', '#1f2720', '#b9e06a'],
+};
+
+// Eine Zeile: links, worum es geht, rechts der Schalter oder Knopf
+function Row({ title, hint, children }) {
+  return (
+    <div className="set-row">
+      <div className="set-text">
+        <strong>{title}</strong>
+        {hint && <small>{hint}</small>}
+      </div>
+      <div className="set-control">{children}</div>
+    </div>
+  );
+}
+
+function Switch({ checked, onChange, label }) {
+  return <input className="bare switch" type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} />;
+}
+
+// Trennen fragt einmal nach, statt beim ersten Klick die Anmeldung zu verwerfen
+function Disconnect({ onConfirm }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button className="secondary" onClick={() => setAsking(true)}>
+        Trennen
+      </button>
+    );
+  }
+  return (
+    <span className="set-confirm">
+      <button className="secondary danger" onClick={onConfirm}>
+        Wirklich trennen
+      </button>
+      <button className="ghost" onClick={() => setAsking(false)}>
+        Abbrechen
+      </button>
+    </span>
+  );
+}
+
+export default function Settings({ account, onDisconnect, onShortcuts, onClose }) {
+  const { normalize, setNormalize } = usePlayer();
+  const [section, setSection] = useState('playback');
+  const [theme, setTheme] = useState(currentTheme);
+  const [rest, setRest] = useState(() => {
+    try {
+      return localStorage.getItem('hub.rest') !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const [desktop, setDesktop] = useState(null);
+  const [lidarr, setLidarr] = useState(null);
+  const [lastfm, setLastfm] = useState(null);
+
+  const loadAccounts = () => {
+    api('/requests/status').then(setLidarr).catch(() => setLidarr(null));
+    api('/lastfm/status').then(setLastfm).catch(() => setLastfm(null));
+  };
+  useEffect(() => {
+    api('/desktop').then(setDesktop).catch(() => {});
+    loadAccounts();
+  }, []);
+
+  const chooseDesktop = (patch) => {
+    setDesktop((current) => ({ ...current, ...patch }));
+    api('/desktop', { method: 'PUT', body: patch }).then(setDesktop).catch(() => {});
+  };
+  const chooseRest = (on) => {
+    setRest(on);
+    try {
+      localStorage.setItem('hub.rest', on ? 'on' : 'off');
+    } catch {
+      // Ohne Speicher gilt die Wahl nur bis zum Neustart
+    }
+  };
+  const disconnectFrom = (path) => api(path, { method: 'POST' }).catch(() => {}).then(loadAccounts);
+
+  return (
+    <Dialog className="settings" label="Einstellungen" onClose={onClose} closeOnBackdrop>
+      <div className="set-shell">
+        <nav className="set-nav" aria-label="Bereiche der Einstellungen">
+          <h2>Einstellungen</h2>
+          {SECTIONS.map(([id, name]) => (
+            <button key={id} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
+              {name}
+            </button>
+          ))}
+          <span className="set-version">{desktop?.version ? `Musikapp ${desktop.version}` : 'Musikapp'}</span>
+        </nav>
+
+        <div className="set-body">
+          <button className="icon-btn set-close" onClick={onClose} aria-label="Einstellungen schließen">
+            <Icon name="close" size={18} />
+          </button>
+
+          {section === 'playback' && (
+            <>
+              <h3>Wiedergabe</h3>
+              <Row title="Lautstärke angleichen" hint="Senkt laute Titel ab, damit alle ähnlich laut klingen. Nutzt die Messwerte aus Jellyfin; angehoben wird nie.">
+                <Switch checked={normalize} onChange={setNormalize} label="Lautstärke angleichen" />
+              </Row>
+              {desktop?.available && (
+                <Row title="Beim Schließen weiterspielen" hint="Läuft Musik, schließt das X nur das Fenster. Die App bleibt über das Symbol neben der Uhr erreichbar.">
+                  <Switch checked={desktop.background} onChange={(on) => chooseDesktop({ background: on })} label="Beim Schließen weiterspielen" />
+                </Row>
+              )}
+              <p className="set-note">Den Klangregler findest du im großen Player unter „Klang“.</p>
+            </>
+          )}
+
+          {section === 'look' && (
+            <>
+              <h3>Darstellung</h3>
+              <div className="set-themes" role="radiogroup" aria-label="Farbschema">
+                {THEMES.map(([id, name]) => {
+                  const [bg, panel, accent] = THEME_COLORS[id] || THEME_COLORS.abendlicht;
+                  return (
+                    <button
+                      key={id}
+                      role="radio"
+                      aria-checked={theme === id}
+                      className="set-theme"
+                      onClick={() => {
+                        applyTheme(id);
+                        setTheme(id);
+                      }}
+                    >
+                      <span className="set-swatch" style={{ background: bg }} aria-hidden="true">
+                        <i style={{ background: panel }} />
+                        <i style={{ background: panel }} />
+                        <b style={{ background: accent }} />
+                      </span>
+                      {name}
+                    </button>
+                  );
+                })}
+              </div>
+              <Row title="Ruhemodus nach 10 Minuten" hint="Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.">
+                <Switch checked={rest} onChange={chooseRest} label="Ruhemodus nach 10 Minuten" />
+              </Row>
+            </>
+          )}
+
+          {section === 'app' && (
+            <>
+              <h3>Programm</h3>
+              {desktop?.canAutostart ? (
+                <Row title="Mit Windows starten" hint="Öffnet die Musikapp nach der Anmeldung an Windows, ohne Fenster im Hintergrund.">
+                  <Switch checked={desktop.autostart} onChange={(on) => chooseDesktop({ autostart: on })} label="Mit Windows starten" />
+                </Row>
+              ) : (
+                <p className="set-note">„Mit Windows starten“ gibt es nur im installierten Programm.</p>
+              )}
+              <Row title="Tastenkürzel" hint="Wiedergabe, Lautstärke, Suche und mehr.">
+                <button className="secondary" onClick={onShortcuts}>
+                  Anzeigen
+                </button>
+              </Row>
+            </>
+          )}
+
+          {section === 'accounts' && (
+            <>
+              <h3>Konten</h3>
+              <Row title="Jellyfin" hint={`Verbunden als ${account.userName}${account.server ? ` · ${account.server.replace(/^https?:\/\//, '')}` : ''}`}>
+                <Disconnect onConfirm={onDisconnect} />
+              </Row>
+              <Row
+                title="Lidarr"
+                hint={lidarr?.configured ? `Eingerichtet${lidarr.error ? ` – ${lidarr.error}` : ''}` : 'Nicht eingerichtet. Das geht im Reiter „Anfragen“.'}
+              >
+                {lidarr?.configured && <Disconnect onConfirm={() => disconnectFrom('/requests/disconnect')} />}
+              </Row>
+              <Row title="Last.fm" hint={lastfm?.connected ? `Verbunden als ${lastfm.username}` : 'Nicht verbunden. Das geht im Reiter „Statistik“.'}>
+                {lastfm?.connected && <Disconnect onConfirm={() => disconnectFrom('/lastfm/disconnect')} />}
+              </Row>
+            </>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
