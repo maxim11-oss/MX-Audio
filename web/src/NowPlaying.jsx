@@ -312,6 +312,23 @@ export default function NowPlaying({ onClose }) {
   // Zurück und Esc schließen zuerst diese Seite, dann den Player
   const close = sheet ? () => setSheet(false) : onClose;
 
+  // Wischen auf dem Handy: nach oben öffnet die Warteschlange, nach unten schließt die Seite oder den
+  // Player. Im Songtext und auf dem Regler bleibt das Wischen beim Scrollen und Spulen.
+  const swipe = useRef(null);
+  const swipeStart = (e) => {
+    swipe.current = narrow && !e.target.closest('.np-lyrics, input, .np-queue, .np-sound, [role="menu"]') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  };
+  const swipeEnd = (e) => {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dy) < 60 || Math.abs(dx) > Math.abs(dy)) return;
+    if (dy < 0 && !sheet) show('queue');
+    else if (dy > 0) close();
+  };
+
   useEffect(() => {
     if (!track) onClose();
   }, [track, onClose]);
@@ -332,7 +349,7 @@ export default function NowPlaying({ onClose }) {
       </button>
 
       <div className="np-main">
-        <section className="np-stage">
+        <section className="np-stage" onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
           {narrow && (
             <header className="np-top">
               <button className="icon-btn" onClick={onClose} aria-label="Schließen">
@@ -431,11 +448,16 @@ export default function NowPlaying({ onClose }) {
               </button>
             )}
           </div>
+          {narrow && (
+            <button className="np-grab" onClick={() => show('queue')} aria-label="Warteschlange öffnen">
+              <i />
+            </button>
+          )}
         </section>
 
         <section className={sheet && narrow ? 'np-side open' : 'np-side'}>
           {sheet && narrow && (
-            <header className="np-sheet-head">
+            <header className="np-sheet-head" onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
               <Cover id={track.imageId} size={96} />
               <p>
                 <strong>{track.name}</strong>

@@ -862,3 +862,18 @@ dialog.settings {
     margin-top: 0.75rem;
   }
 }
+
+/* Griff unten im großen Player: Antippen oder nach oben wischen öffnet die Warteschlange */
+.np-grab {
+  display: grid;
+  place-items: center;
+  height: 18px;
+  margin: -0.4rem auto -0.4rem;
+  padding: 0 2rem;
+}
+.np-grab i {
+  width: 38px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+}
