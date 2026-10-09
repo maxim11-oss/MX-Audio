@@ -61,6 +61,45 @@ Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Instal
 Abgespielt wird die Originaldatei, ohne Umrechnen. Die App meldet Jellyfin, was läuft, sodass die Last.fm- und
 ListenBrainz-Plugins wie gewohnt mitschreiben.
 
+## Android
+
+Die Musikapp gibt es auch fürs Handy. Es ist dieselbe Oberfläche, verpackt mit [Capacitor](https://capacitorjs.com).
+Der Server-Teil läuft dort in der App selbst mit (`web/src/native/`), Bilder und Musik kommen direkt von Jellyfin.
+
+**App bekommen:** GitHub baut die App bei jedem Push. Unter Actions → „Android-App" → letzter Lauf →
+Artifacts liegt `Musikapp-<Version>-android`. Die ZIP-Datei entpacken, die APK aufs Handy legen und öffnen.
+Android fragt einmal, ob Apps aus dieser Quelle installiert werden dürfen.
+
+**Was anders ist als am PC:**
+
+- Musik läuft im Hintergrund und bei ausgeschaltetem Bildschirm weiter. Die Benachrichtigung und der
+  Sperrbildschirm zeigen Titel und Cover, mit Zurück, Pause und Weiter.
+- Die Zurück-Taste des Handys schließt offene Fenster und geht eine Ebene zurück. Ganz oben legt sie die App
+  in den Hintergrund, ohne die Musik zu stoppen.
+- Den Jellyfin-Server findet die App nicht selbst; seine Adresse trägst du beim ersten Start ein.
+- Der Spotify-Link-Import geht nur am PC. Datei und Text gehen auch auf dem Handy.
+- Jellyfin muss Anfragen von anderen Adressen erlauben (CORS). Das ist die Voreinstellung von Jellyfin.
+
+**Eigener Schlüssel (einmal einrichten):** Android installiert ein Update nur, wenn es dieselbe Unterschrift
+trägt wie die installierte App. Ohne eigenen Schlüssel ändert sich die Unterschrift bei jedem Bau, und du
+musst die alte App erst löschen. So richtest du ihn ein:
+
+1. Auf GitHub: Actions → „Android-Schlüssel erzeugen" → Run workflow.
+2. Im fertigen Lauf unter Artifacts `android-schluessel` laden und entpacken.
+3. Settings → Secrets and variables → Actions → New repository secret. Zwei Secrets anlegen, mit den Werten
+   aus der Datei: `ANDROID_KEYSTORE` und `ANDROID_KEYSTORE_PASSWORD`.
+4. Die Datei danach löschen. Den Lauf mit dem Schlüssel auf GitHub auch löschen.
+
+Die Versionsnummer kommt aus `package.json`, wie beim Programm für Windows.
+
+**Selbst bauen** (braucht Android Studio oder das Android SDK und Java 21):
+
+    npm run android:sync
+    cd android
+    ./gradlew assembleRelease
+
+Oder `npx cap open android` öffnet das Projekt in Android Studio.
+
 ## Tasten
 
 Leertaste: Pause. Pfeil links/rechts: 10 Sekunden spulen. N/P: nächster/vorheriger Titel. M: stumm. F: Favorit.
@@ -105,6 +144,8 @@ server/        Express-Server, lauscht nur auf 127.0.0.1 (Port 4310)
   requests.js  Musik bei Lidarr anfragen
   spotify.js   Playlist-Import aus Spotify
 web/           Oberfläche (React + Vite), fertiger Build in web/dist
+  src/native/  nur für Android: der Server-Teil in der App, Zurück-Taste, Benachrichtigung
+android/       Android-Projekt (Capacitor); die Oberfläche kopiert `npm run android:sync` hinein
 build/         App-Icon: Vorlage icon.svg, daraus icon.png und icon.ico (`npm run icon`)
 _alt/          die frühere Musikapp (eigene Oberfläche ohne Server), nur zum Nachschlagen
 ```

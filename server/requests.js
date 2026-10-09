@@ -304,7 +304,7 @@ export function createRequests(store, preset) {
   }
 
   function start() {
-    setInterval(sweep, 10 * 60 * 1000).unref();
+    setInterval(sweep, 10 * 60 * 1000).unref?.();
   }
 
   return { router, start };

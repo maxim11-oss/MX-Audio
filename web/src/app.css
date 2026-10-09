@@ -432,3 +432,27 @@ dialog.settings {
 .queue li.drop-after {
   box-shadow: inset 0 -2px 0 var(--amber);
 }
+
+/* Handy hochkant: In Listen mit Cover bleibt der Platz für Titel und Künstler. Nummer, Wiedergaben und Länge
+   fallen weg; der laufende Titel ist an seiner Farbe zu erkennen. */
+@media (max-width: 480px) {
+  .track.with-cover,
+  .track.with-cover.with-plays {
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    gap: 0.65rem;
+    padding-left: 0.5rem;
+  }
+  .track.with-cover .track-no,
+  .track.with-cover .track-plays,
+  .track.with-cover > .mono.dim {
+    display: none;
+  }
+}
+
+/* Ohne Maus gibt es kein Überfahren: Der Play-Knopf auf dem Cover bleibt sichtbar */
+@media (hover: none) {
+  .card-play {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Die bernsteinfarbene Scheibe aus build/icon.svg, für das Symbol auf dem Startbildschirm -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M28.000,54.000 a26.000,26.000 0 1,0 52.000,0 a26.000,26.000 0 1,0 -52.000,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="28" android:startY="28" android:endX="80" android:endY="80">
+                <item android:offset="0" android:color="#FFFFC369" />
+                <item android:offset="1" android:color="#FFEE9426" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M33.570,54.000 a20.430,20.430 0 1,0 40.860,0 a20.430,20.430 0 1,0 -40.860,0 Z" android:strokeColor="#3813100E" android:strokeWidth="0.77" />
+    <path android:pathData="M37.290,54.000 a16.710,16.710 0 1,0 33.420,0 a16.710,16.710 0 1,0 -33.420,0 Z" android:strokeColor="#3813100E" android:strokeWidth="0.77" />
+    <path android:pathData="M43.170,54.000 a10.830,10.830 0 1,0 21.660,0 a10.830,10.830 0 1,0 -21.660,0 Z" android:fillColor="#FF13100E" />
+    <path android:pathData="M50.600,54.000 a3.400,3.400 0 1,0 6.800,0 a3.400,3.400 0 1,0 -6.800,0 Z" android:fillColor="#FFF5A742" />
+</vector>

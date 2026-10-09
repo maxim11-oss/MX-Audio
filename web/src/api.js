@@ -1,3 +1,5 @@
+import { jellyfinSession } from './native/files.js';
+
 export class ApiError extends Error {
   constructor(message, status) {
     super(message);
@@ -5,21 +7,36 @@ export class ApiError extends Error {
   }
 }
 
+// In der Android-App (Capacitor) gibt es keinen eingebauten Server: Der Server-Teil läuft dort in der
+// Oberfläche mit, und Bilder und Musik kommen direkt von Jellyfin
+export const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
+let nativeServer = null;
+const localServer = () => (nativeServer ??= import('./native/server.js'));
+
+async function request(path, method, body) {
+  if (isNative) {
+    const { handle } = await localServer();
+    return handle(method, path, body);
+  }
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: res.status, data: await res.json().catch(() => null) };
+}
+
 export async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
-    res = await fetch(`/api${path}`, {
-      method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    res = await request(path, method, body);
   } catch {
     throw new ApiError('Die App antwortet nicht.', 0);
   }
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    if (res.status === 401) window.dispatchEvent(new Event(path.startsWith('/music') ? 'hub:jellyfin-rejected' : 'hub:signed-out'));
-    throw new ApiError(data?.error || `Fehler ${res.status}`, res.status);
+  const { status, data } = res;
+  if (status < 200 || status > 299) {
+    if (status === 401) window.dispatchEvent(new Event(path.startsWith('/music') ? 'hub:jellyfin-rejected' : 'hub:signed-out'));
+    throw new ApiError(data?.error || `Fehler ${status}`, status);
   }
   return data;
 }
@@ -27,7 +44,16 @@ export async function api(path, { method = 'GET', body } = {}) {
 // Jellyfin-Abfragen laufen über den eingebauten Server; userId=me setzt der Server ein
 export const jf = (path, params = {}) => api(`/music/jf/${path}?${new URLSearchParams({ userId: 'me', ...params })}`);
 
-export const cover = (id, size = 300) =>
-  id ? `/api/music/jf/Items/${id}/Images/Primary?fillWidth=${size}&fillHeight=${size}&quality=90` : null;
+export const cover = (id, size = 300) => {
+  if (!id) return null;
+  const query = `fillWidth=${size}&fillHeight=${size}&quality=90`;
+  if (!isNative) return `/api/music/jf/Items/${id}/Images/Primary?${query}`;
+  const session = jellyfinSession();
+  return session ? `${session.server}/Items/${id}/Images/Primary?${query}` : null;
+};
 
-export const streamUrl = (id) => `/api/music/jf/Audio/${id}/stream?static=true`;
+export const streamUrl = (id) => {
+  if (!isNative) return `/api/music/jf/Audio/${id}/stream?static=true`;
+  const session = jellyfinSession();
+  return session ? `${session.server}/Audio/${id}/stream?static=true&api_key=${encodeURIComponent(session.token)}` : '';
+};

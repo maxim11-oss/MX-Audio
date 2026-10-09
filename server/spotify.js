@@ -133,7 +133,7 @@ export function createSpotify(store, openExternal) {
 
   router.post('/spotify', async (req, res) => {
     const clientId = String(req.body?.clientId || '').trim();
-    if (!openExternal) return res.status(409).json({ error: 'Der Spotify-Login geht nur im Programmfenster. Nimm hier die CSV-Datei.' });
+    if (!openExternal) return res.status(409).json({ error: 'Der Spotify-Login geht nur in der Musikapp am PC. Nimm hier eine Datei oder Text.' });
     if (!/^[0-9a-f]{32}$/i.test(clientId)) return res.status(400).json({ error: 'Die Client-ID besteht aus 32 Zeichen (Ziffern und a–f).' });
     if (busy) return res.status(409).json({ error: 'Es läuft schon ein Spotify-Login. Schließe ihn im Browser ab oder warte zwei Minuten.' });
     if (clientId !== store.data.spotifyClientId) {

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api, cover, jf, streamUrl } from './api.js';
+import { api, cover, isNative, jf, streamUrl } from './api.js';
 import { eqPeakDb } from './eqMath.js';
 
 const PlayerContext = createContext(null);
@@ -10,6 +10,9 @@ export const useProgress = () => useContext(ProgressContext);
 
 export const REPEAT_NEXT = { off: 'all', all: 'one', one: 'off' };
 export const REPEAT_LABEL = { off: 'Wiederholen: aus', all: 'Wiederholen: alle', one: 'Wiederholen: dieser Titel' };
+
+// In der Android-App: Zurück-Taste, Benachrichtigung mit Knöpfen, Sperrbildschirm
+const android = isNative ? import('./native/android.js').catch(() => null) : null;
 
 const SESSION_KEY = 'hub.session';
 const SESSION_LIMIT = 500;
@@ -261,6 +264,8 @@ export function PlayerProvider({ children }) {
     }
     let alive = true;
     const image = new Image();
+    // In der App kommt das Bild direkt von Jellyfin; ohne CORS bliebe die Leinwand für ambientFrom gesperrt
+    if (isNative) image.crossOrigin = 'anonymous';
     image.onload = () => {
       if (!alive) return;
       try {
@@ -502,6 +507,17 @@ export function PlayerProvider({ children }) {
 
   // Medientasten und Sperrbildschirm
   useEffect(() => {
+    android?.then((native) => {
+      if (!native) return;
+      native.setTrack(track, track?.imageId ? cover(track.imageId, 512) : null);
+      native.setActions({
+        play: () => audioRef.current.paused && toggle(),
+        pause: () => !audioRef.current.paused && toggle(),
+        previoustrack: previous,
+        nexttrack: () => next(),
+        seekto: (details) => Number.isFinite(details?.seekTime) && seek(details.seekTime),
+      });
+    });
     if (!('mediaSession' in navigator)) return;
     const session = navigator.mediaSession;
     session.metadata = track
@@ -519,6 +535,13 @@ export function PlayerProvider({ children }) {
     session.setActionHandler('seekbackward', () => seek(audioRef.current.currentTime - 10));
     session.setActionHandler('seekforward', () => seek(audioRef.current.currentTime + 10));
   }, [track, toggle, previous, next, seek]);
+
+  // Die Benachrichtigung der Android-App zeigt Stand und Fortschritt; gespult wird dort selbst weiter
+  const reportNative = useCallback(() => {
+    const audio = audioRef.current;
+    android?.then((native) => native?.setState({ track, playing: !audio.paused, position: audio.currentTime, duration: Number.isFinite(audio.duration) ? audio.duration : (track?.durationMs || 0) / 1000 }));
+  }, [track]);
+  useEffect(reportNative, [reportNative, playing, duration]);
 
   // Tastatur: Leertaste Pause, Pfeile spulen, Strg+Pfeile regeln die Lautstärke, N/P Titel, M stumm, F Favorit – außer beim Tippen
   useEffect(() => {
@@ -567,6 +590,7 @@ export function PlayerProvider({ children }) {
       if (track && reported.current?.id === track.id && !audioRef.current.ended) report('progress', track, true);
     },
     onTimeUpdate: (e) => setPosition(e.currentTarget.currentTime),
+    onSeeked: reportNative,
     onDurationChange: (e) => {
       if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
     },
@@ -598,7 +622,8 @@ export function PlayerProvider({ children }) {
   return (
     <PlayerContext.Provider value={value}>
       <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
-      <audio ref={audioRef} preload="metadata" {...audioEvents} />
+      {/* In der App kommt die Musik direkt von Jellyfin; der Klangregler braucht dafür CORS */}
+      <audio ref={audioRef} preload="metadata" crossOrigin={isNative ? 'anonymous' : undefined} {...audioEvents} />
     </PlayerContext.Provider>
   );
 }

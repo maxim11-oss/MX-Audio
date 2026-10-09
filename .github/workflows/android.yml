@@ -1,0 +1,61 @@
+# Baut die Android-App (APK) bei jedem Push und auf Knopfdruck. Die fertige Datei liegt danach im
+# Lauf unter "Artifacts" zum Herunterladen.
+name: Android-App
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      # Electron braucht nur das Windows-Programm
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run android:sync
+
+      # Der eigene Schlüssel kommt aus den Secrets des Repos (siehe README). Fehlt er, unterschreibt der
+      # Schlüssel zum Testen; dann lässt sich eine neue Version nur nach dem Deinstallieren der alten einspielen.
+      - name: Schlüssel zum Unterschreiben
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/musikapp.keystore"
+            echo "MUSIKAPP_KEYSTORE=$RUNNER_TEMP/musikapp.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Kein eigener Schlüssel eingerichtet (Secret ANDROID_KEYSTORE). Die APK ist nur zum Testen unterschrieben."
+          fi
+
+      - name: APK bauen
+        working-directory: android
+        env:
+          MUSIKAPP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: APK benennen
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mv android/app/build/outputs/apk/release/app-release.apk "Musikapp-${version}.apk"
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Musikapp-${{ env.VERSION }}-android
+          path: Musikapp-*.apk

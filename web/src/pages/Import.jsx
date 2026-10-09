@@ -286,7 +286,7 @@ export default function Import() {
         )}
         {source === 'spotify' &&
           (!spotify.available ? (
-            <p className="widget-note">Der Spotify-Login geht nur im Programmfenster. Nimm hier eine Datei oder Text.</p>
+            <p className="widget-note">Der Spotify-Login geht nur in der Musikapp am PC. Nimm hier eine Datei oder Text.</p>
           ) : (
             <form className="import-stack" onSubmit={fromSpotify}>
               <label>
