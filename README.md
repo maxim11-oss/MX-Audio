@@ -19,6 +19,15 @@ den Zugangsschlüssel, den Jellyfin ausstellt, nicht das Passwort.
 
 Als Programm bauen (Windows-Installer): `npm run dist`
 
+## Updates
+
+Die installierte App holt neue Versionen selbst: Sie sucht beim Start und alle paar Stunden im öffentlichen
+Download-Repo [maxim11-oss/musikapp-releases](https://github.com/maxim11-oss/musikapp-releases), lädt im Hintergrund
+und spielt das Update beim nächsten Beenden ein. Der Stand steht unter Einstellungen → Programm.
+
+Eine neue Version veröffentlichen: Versionsnummer in `package.json` erhöhen, dann `npm run release`. Das baut den
+Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Installer; der Quellcode bleibt privat.
+
 ## Was drin ist
 
 - **Entdecken**: fertige Mixe, zuletzt Gehörtes, neue Alben

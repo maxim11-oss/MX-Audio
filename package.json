@@ -1,6 +1,6 @@
 {
   "name": "musikapp",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "description": "Desktop-Musikplayer fuer Jellyfin: der Musikbereich des Ultimate Hub als eigenes Programm",
   "author": "Maxim",
   "private": true,
@@ -13,9 +13,11 @@
     "server": "node server/index.js",
     "test": "node test/importLib.test.js",
     "icon": "electron scripts/make-icon.cjs",
-    "dist": "npm run build && electron-builder --win"
+    "dist": "npm run build && electron-builder --win --publish never",
+    "release": "node scripts/release.cjs"
   },
   "dependencies": {
+    "electron-updater": "^6.8.9",
     "express": "^5.2.1"
   },
   "devDependencies": {
@@ -32,7 +34,24 @@
   "build": {
     "appId": "local.musikapp",
     "productName": "Musikapp",
-    "files": ["main.js", "server/**/*", "web/dist/**/*", "build/*.png"],
-    "win": { "target": "nsis", "icon": "build/icon.ico" }
+    "files": [
+      "main.js",
+      "server/**/*",
+      "web/dist/**/*",
+      "build/*.png"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "Musikapp-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "maxim11-oss",
+      "repo": "musikapp-releases",
+      "releaseType": "release"
+    }
   }
 }

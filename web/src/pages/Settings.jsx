@@ -94,6 +94,23 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
       // Ohne Speicher gilt die Wahl nur bis zum Neustart
     }
   };
+  // Solange gesucht oder geladen wird, den Stand nachfragen, damit die Zeile mitläuft
+  const updateState = desktop?.update?.state;
+  useEffect(() => {
+    if (updateState !== 'checking' && updateState !== 'downloading') return undefined;
+    const timer = setInterval(() => api('/desktop').then(setDesktop).catch(() => {}), 2000);
+    return () => clearInterval(timer);
+  }, [updateState]);
+  const updateText = {
+    unavailable: 'Updates gibt es nur im installierten Programm.',
+    idle: 'Die App sucht beim Start und alle paar Stunden von selbst.',
+    checking: 'Suche nach Updates …',
+    downloading: `Version ${desktop?.update?.version || ''} wird geladen …`,
+    ready: `Version ${desktop?.update?.version || ''} ist bereit und wird beim nächsten Beenden eingespielt.`,
+    none: 'Du hast die neueste Version.',
+    error: `Die Suche hat nicht geklappt: ${desktop?.update?.error || 'unbekannter Fehler'}`,
+  }[updateState];
+
   const disconnectFrom = (path) => api(path, { method: 'POST' }).catch(() => {}).then(loadAccounts);
 
   return (
@@ -171,6 +188,28 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
                 </Row>
               ) : (
                 <p className="set-note">„Mit Windows starten“ gibt es nur im installierten Programm.</p>
+              )}
+              {desktop?.available && (
+                <Row title={`Updates · Version ${desktop.version}`} hint={updateText}>
+                  {updateState === 'ready' ? (
+                    <button className="primary" onClick={() => chooseDesktop({ installUpdate: true })}>
+                      Neu starten
+                    </button>
+                  ) : (
+                    updateState !== 'unavailable' && (
+                      <button
+                        className="secondary"
+                        disabled={updateState === 'checking' || updateState === 'downloading'}
+                        onClick={() => {
+                          chooseDesktop({ checkUpdate: true });
+                          setTimeout(() => api('/desktop').then(setDesktop).catch(() => {}), 600);
+                        }}
+                      >
+                        Jetzt suchen
+                      </button>
+                    )
+                  )}
+                </Row>
               )}
               <Row title="Tastenkürzel" hint="Wiedergabe, Lautstärke, Suche und mehr.">
                 <button className="secondary" onClick={onShortcuts}>

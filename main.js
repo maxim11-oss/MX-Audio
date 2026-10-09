@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, Menu, Tray, dialog, nativeImage, nativeTheme, screen, shell } from 'electron';
+import updater from 'electron-updater';
 import { startServer } from './server/index.js';
+
+const { autoUpdater } = updater;
 
 let win = null;
 let tray = null;
@@ -123,17 +126,63 @@ function setThumbar(playing) {
 }
 
 let refreshTray = () => {};
+
+// Updates: Die installierte App holt neue Versionen selbst aus dem öffentlichen Download-Repo und spielt sie
+// beim nächsten Beenden ein. state: unavailable | idle | checking | downloading | ready | none | error
+const update = { state: 'idle', version: null, error: null };
+const checkForUpdates = () => {
+  if (app.isPackaged && update.state !== 'downloading' && update.state !== 'ready') autoUpdater.checkForUpdates().catch(() => {});
+};
+function setupUpdates() {
+  if (!app.isPackaged) {
+    update.state = 'unavailable';
+    return;
+  }
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () => {
+    update.state = 'checking';
+    update.error = null;
+  });
+  autoUpdater.on('update-available', (info) => {
+    update.state = 'downloading';
+    update.version = info.version;
+  });
+  autoUpdater.on('update-not-available', () => {
+    update.state = 'none';
+  });
+  autoUpdater.on('error', (err) => {
+    update.state = 'error';
+    update.error = String(err?.message || err).split('\n')[0].slice(0, 200);
+  });
+  autoUpdater.on('update-downloaded', (info) => {
+    update.state = 'ready';
+    update.version = info.version;
+    refreshTray();
+    tray?.displayBalloon({ title: `Musikapp ${info.version} ist bereit`, content: 'Das Update wird beim nächsten Beenden eingespielt.', iconType: 'info' });
+  });
+  checkForUpdates();
+  setInterval(checkForUpdates, 4 * 60 * 60 * 1000).unref();
+}
+function installUpdate() {
+  if (update.state !== 'ready') return;
+  quitting = true;
+  saveState();
+  autoUpdater.quitAndInstall(true, true);
+}
 // Beim Autostart mit Windows öffnet die App ohne Fenster; das Symbol neben der Uhr holt es hervor
 const HIDDEN = '--hidden';
 
 // Was sonst nur im Menü des Symbols neben der Uhr steht, zeigt auch das Einstellungsfenster der Oberfläche
 const desktop = {
-  get: () => ({ version: app.getVersion(), background: keepsRunning(), autostart: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin, canAutostart: app.isPackaged }),
+  get: () => ({ update: { ...update }, version: app.getVersion(), background: keepsRunning(), autostart: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin, canAutostart: app.isPackaged }),
   set: (patch) => {
     if (typeof patch.background === 'boolean') {
       state.background = patch.background;
       saveState();
     }
+    if (patch.checkUpdate) checkForUpdates();
+    if (patch.installUpdate) installUpdate();
     if (typeof patch.autostart === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: patch.autostart, args: [HIDDEN] });
     refreshTray();
   },
@@ -176,6 +225,7 @@ function buildTray() {
           ]
         : []),
       { type: 'separator' },
+      ...(update.state === 'ready' ? [{ label: `Neu starten und auf ${update.version} aktualisieren`, click: installUpdate }] : []),
       { label: `Version ${app.getVersion()}`, enabled: false },
       {
         label: 'Beenden',
@@ -256,6 +306,7 @@ async function createWindow() {
   addContextMenu(win.webContents);
   buildMenu();
   buildTray();
+  setupUpdates();
   win.loadURL(home);
 }
 
