@@ -12,6 +12,14 @@ Maxim und die Menschen mit einem Konto auf seinem Jellyfin-Server: Freunde und F
 öffentliche Download-Repo installieren. Sie hören am eigenen PC Musik aus der gemeinsamen Bibliothek, oft nebenbei
 und über Stunden, mit Maus und Tastatur. Die App ist nicht für fremde Jellyfin-Betreiber gedacht.
 
+Drei Arten zu hören, alle gleich wichtig:
+
+- **Nebenbei im Hintergrund:** Fenster zu oder klein, gesteuert über Tasten und Taskleiste.
+- **Ganze Alben bewusst:** ein Album auswählen, durchhören, Cover und Songtext ansehen.
+- **Neues entdecken:** stöbern, Empfehlungen folgen, sehen, was die anderen hören, Fehlendes bei Lidarr anfragen.
+
+Playlists und Mixe von Hand zu pflegen steht nicht im Vordergrund.
+
 ## Product Purpose
 
 Musikapp ist ein Desktop-Musikplayer für den eigenen Jellyfin-Server. Sie soll die selbst gehostete Bibliothek so
@@ -29,6 +37,9 @@ Vier Dinge zusammen, die andere Jellyfin-Clients so nicht bieten:
   Cloud-Dienst.
 - **Alles an einem Ort.** Playlist-Import, Anfragen an Lidarr, Last.fm und Songtext sind eingebaut; man verlässt
   die App nicht.
+
+**Messlatte:** Roon und Plexamp, also Programme für Liebhaber mit Klangqualität, Credits und Tiefe in den Daten.
+Spotify und Apple Music sind nicht das Vorbild.
 
 ## Operating Context
 
@@ -56,14 +67,47 @@ Vier Dinge zusammen, die andere Jellyfin-Clients so nicht bieten:
 - Der Quellcode ist privat; öffentlich sind nur die Installer.
 - **Herkunft:** `server/` und `web/src/` stammen aus dem Ultimate Hub. Musikapp ist inzwischen ein eigenes Produkt
   und darf vom Hub abweichen; Überbleibsel des Hubs dürfen entfernt werden.
-- **Stand heute, nicht festgeschrieben:** Die Oberfläche ist durchgehend deutsch, und gebaut wird nur für Windows.
-  Ob das so bleibt, ist offen.
+- **Stand heute, nicht festgeschrieben:** Die Oberfläche ist durchgehend deutsch. Gebaut wird nur für Windows;
+  Android soll später dazukommen (siehe Direction).
+
+## Direction
+
+Stand der Wünsche vom 9. Oktober 2026.
+
+**Was heute stört:**
+
+- Die App sieht noch nach einem ausgeschnittenen Teil des Hubs aus, nicht nach einem eigenen Programm.
+- Start und Laden dauern, ebenso der Wechsel zwischen Ansichten (Reiter, in ein Album hinein und zurück).
+- Dinge sind schwer zu finden: die Navigation oben mit Reitern und Unterreitern, die Suche, Funktionen in
+  Menüs (Radio, Klangregler, Import, Schlaf-Timer) sowie Statistik und Freunde.
+- Es fehlt Tiefe zur Musik.
+
+**Reihenfolge:**
+
+1. Aufbau und Navigation neu ordnen. Das kommt zuerst; alles andere baut darauf auf.
+2. Aufräumen und polieren, bis sich das Vorhandene fertig anfühlt, einschließlich Tempo.
+3. Besser entdecken: Empfehlungen, Mixe, Startseite.
+4. Tiefe zur Musik, alle vier Teile gewünscht: Credits und Mitwirkende zum Anklicken, Künstlerseiten mit
+   Biografie, Diskografie, ähnlichen Künstlern und dem, was in der Bibliothek fehlt, Stöbern nach Genre, Jahr
+   und Label, sowie Klangdaten (Format, Auflösung, Dynamik, Signalweg).
+
+**Spielraum:** Der Aufbau darf neu gedacht werden; die Funktionen bleiben. Das Aussehen bleibt verwandt (siehe
+Brand Commitments).
+
+**Android:** kommt später. Jetzt nur mitdenken: Der Umbau darf einen schmalen Bildschirm nicht verbauen. Ob es
+eine eigene App oder eine installierbare Webseite wird, ist offen. Andere Geräte (iPhone, Browser, Mac, Linux)
+sind nicht gewünscht.
+
+**Nicht gefragt und deshalb nicht geplant:** mehr gemeinsame Funktionen über das Vorhandene hinaus, lückenlose
+Wiedergabe und Überblenden, Offline-Titel, Wahl des Ausgabegeräts.
 
 ## Brand Commitments
 
 - Name: Musikapp.
 - Stimme: deutsch, per Du, schlicht und sachlich; Fehlermeldungen sagen, was los ist und was hilft.
 - Zeichen: die bernsteinfarbene Scheibe (`build/icon.svg`).
+- Aussehen: Farben, Schriften und Stimmung bleiben beim Umbau grob erhalten. Die App soll dabei als eigenes
+  Programm erkennbar werden und nicht mehr wie ein Teil des Hubs wirken.
 
 ## Evidence on Hand
 
@@ -82,7 +126,8 @@ Vier Dinge zusammen, die andere Jellyfin-Clients so nicht bieten:
 3. **Der eigene Server ist die Quelle.** Gemeinsames und Statistik entstehen aus den Daten der Gruppe, nicht aus
    einem fremden Dienst.
 4. **In der App bleiben.** Was zum Musikhören gehört, wird eingebaut, statt auf andere Programme zu verweisen.
-5. **Sich wie ein Windows-Programm benehmen.** Rechtsklick, Tastatur, Taskleiste und Hintergrundbetrieb
+5. **Tiefe statt Breite.** Lieber mehr über die Musik wissen und zeigen, als weitere Dienste anzubinden.
+6. **Sich wie ein Windows-Programm benehmen.** Rechtsklick, Tastatur, Taskleiste und Hintergrundbetrieb
    funktionieren so, wie man es erwartet.
 
 ## Accessibility & Inclusion
