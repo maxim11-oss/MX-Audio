@@ -73,10 +73,12 @@ Artifacts.
 
 **Updates:** Die App sucht beim Start und alle sechs Stunden nach einer neuen Version. Gibt es eine, zeigt sie
 oben einen Hinweis mit „Installieren"; danach fragt Android noch einmal, ob es installieren darf. Von Hand geht es
-unter Einstellungen → Programm. Eine neue Version veröffentlichen: Versionsnummer in `package.json` erhöhen und
-auf `main` bringen. GitHub baut die App und legt sie ins Download-Repo. Ohne den Zugang dafür (Secret
-`RELEASES_TOKEN`) erledigt das `npm run release` am PC: Es wartet auf den Bau von GitHub und lädt die App neben
-dem Windows-Installer hoch. Nur die Android-App: `npm run release:android`.
+unter Einstellungen → Programm.
+
+Eine neue Version veröffentlichen wie bisher: Versionsnummer in `package.json` erhöhen, auf GitHub bringen, dann
+`npm run release`. Das wartet, bis GitHub die Android-App gebaut hat, und legt sie neben den Windows-Installer ins
+Download-Repo (Vorabversion „android"; die Windows-Updates bemerken sie nicht). Nur die Android-App:
+`npm run release:android`.
 
 **Was anders ist als am PC:**
 
@@ -89,21 +91,11 @@ dem Windows-Installer hoch. Nur die Android-App: `npm run release:android`.
 - Unten stehen die Bereiche Entdecken, Bibliothek, Statistik und Anfragen in einer Leiste.
 - Jellyfin muss Anfragen von anderen Adressen erlauben (CORS). Das ist die Voreinstellung von Jellyfin.
 
-**Einmal einrichten (für Updates):** Android installiert ein Update nur, wenn es dieselbe Unterschrift trägt
-wie die installierte App. Dafür braucht GitHub einen eigenen Schlüssel und einen Zugang zum Download-Repo:
-
-1. Auf GitHub: Actions → „Android-Schlüssel erzeugen" → Run workflow.
-2. Im fertigen Lauf unter Artifacts `android-schluessel` laden und entpacken.
-3. Settings → Secrets and variables → Actions → New repository secret. Zwei Secrets anlegen, mit den Werten
-   aus der Datei: `ANDROID_KEYSTORE` und `ANDROID_KEYSTORE_PASSWORD`. Danach die Datei und den Lauf löschen.
-4. Einen Zugang anlegen: github.com → Settings → Developer settings → Personal access tokens → Fine-grained
-   tokens → Generate new token. Bei „Repository access" nur `musikapp-releases` wählen, bei „Permissions" →
-   „Contents" auf „Read and write" stellen. Ablaufdatum nach Wunsch.
-5. Den Zugang als drittes Secret `RELEASES_TOKEN` eintragen.
-
-Ohne eigenen Schlüssel ändert sich die Unterschrift bei jedem Bau; dann musst du die alte App vor dem Update
-löschen, und GitHub veröffentlicht nichts im Download-Repo. Wer schon eine App mit dem Testschlüssel hat,
-löscht sie einmal und installiert die aus dem Download-Repo.
+**Schlüssel:** Android installiert ein Update nur mit derselben Unterschrift wie die installierte App. Alle
+Versionen unterschreibt `android/app/musikapp.keystore` (Passwort `musikapp`). Er liegt im privaten Repo; wer ihn
+hat, könnte Updates unterschreiben, veröffentlichen kann aber nur, wer ins Download-Repo darf. Fehlt er, baut
+GitHub nur Test-Apps (Artifact `…-android-test`), und `npm run release` nimmt sie nicht. Wer noch eine ältere
+Test-App hat, löscht sie einmal und installiert die aus dem Download-Repo.
 
 Die Versionsnummer kommt aus `package.json`, wie beim Programm für Windows.
 

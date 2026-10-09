@@ -20,16 +20,18 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // Mit eigenem Schlüssel (siehe README, Abschnitt Android) trägt jede Ausgabe dieselbe Unterschrift, und
-    // eine neue Version installiert sich über die alte. Ohne ihn unterschreibt der Schlüssel zum Testen.
-    def keystore = System.getenv('MUSIKAPP_KEYSTORE')
+    // Alle Ausgaben tragen dieselbe Unterschrift, damit sich eine neue Version über die alte installiert:
+    // aus musikapp.keystore neben dieser Datei (oder MUSIKAPP_KEYSTORE). Fehlt der Schlüssel, unterschreibt
+    // der Schlüssel zum Testen, und die App taugt nicht für Updates.
+    def keystore = System.getenv('MUSIKAPP_KEYSTORE') ?: (file('musikapp.keystore').exists() ? file('musikapp.keystore').path : null)
+    def keystorePassword = System.getenv('MUSIKAPP_KEYSTORE_PASSWORD') ?: 'musikapp'
     signingConfigs {
         musikapp {
             if (keystore) {
                 storeFile file(keystore)
-                storePassword System.getenv('MUSIKAPP_KEYSTORE_PASSWORD')
+                storePassword keystorePassword
                 keyAlias 'musikapp'
-                keyPassword System.getenv('MUSIKAPP_KEYSTORE_PASSWORD')
+                keyPassword keystorePassword
             }
         }
     }
