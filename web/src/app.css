@@ -109,9 +109,62 @@
 .tracks li {
   transition: background 0.12s;
 }
+/* ── Das Cover trägt den Wechsel ─────────────────────────────
+   Aus dem Raster ins Album und zurück, aus der Player-Leiste in den großen Player und zurück (morph.js).
+   Der Rest der Seite blendet kurz über; das Bild selbst wandert und wächst. */
+.detail > .cover {
+  view-transition-name: cover;
+}
+.np-cover > .cover {
+  view-transition-name: np;
+}
+.np-cover.arrived {
+  animation: none;
+}
+::view-transition-group(cover),
+::view-transition-group(np) {
+  animation-duration: 0.44s;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+::view-transition-old(cover),
+::view-transition-new(cover),
+::view-transition-old(np),
+::view-transition-new(np) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation-duration: 0.3s;
+}
+::view-transition-old(root) {
+  animation-duration: 0.16s;
+}
+::view-transition-new(root) {
+  animation-duration: 0.28s;
+}
+/* Der Titel in der Player-Leiste wechselt weich */
+.player-now > .cover {
+  animation: appear 0.35s both;
+}
+/* Knöpfe geben beim Drücken nach */
+.icon-btn,
+.play-btn {
+  transition: transform 0.12s, color 0.15s, background 0.15s;
+}
+.icon-btn:active,
+.play-btn:active,
+.card-play:active {
+  transform: scale(0.92);
+}
 @media (prefers-reduced-motion: reduce) {
+  /* Weniger Bewegung: nichts wandert oder gleitet, Ansichten blenden nur noch ein */
   .pane:not([hidden]) {
-    animation: none;
+    animation: appear 0.2s backwards;
+  }
+  .icon-btn:active,
+  .play-btn:active,
+  .card-play:active,
+  .side-link:active {
+    transform: none;
   }
   .side,
   .side:has(.side-nav.collapsed),

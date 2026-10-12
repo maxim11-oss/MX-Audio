@@ -302,6 +302,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const p = usePlayer();
   const { track } = p;
   const [view, setView] = useState(initialView);
+  // Beim Öffnen wächst das Cover aus der Player-Leiste; erst der nächste Titel steigt wieder von selbst auf
+  const opened = useRef(track?.id);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(false);
@@ -363,7 +365,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               )}
             </header>
           )}
-          <div className={p.playing ? 'np-cover playing' : 'np-cover'} key={track.id}>
+          <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived'].filter(Boolean).join(' ')} key={track.id}>
             <Cover id={track.imageId} size={700} />
           </div>
           {/* Auf dem Handy steht der Songtext direkt unter dem Cover */}

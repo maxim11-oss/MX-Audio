@@ -15,6 +15,10 @@ import { useNarrow } from '../narrow.js';
 import { Recommendations } from './Lastfm.jsx';
 import { ambientFrom, toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
+import { morph } from '../morph.js';
+
+// Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
+const HEAD_COVER = '.detail > .cover';
 
 const PAGE = 60;
 const TRACK_SORT = 'ParentIndexNumber,IndexNumber,SortName';
@@ -150,7 +154,7 @@ function AlbumGrid({ albums, open }) {
     <div className="grid">
       {albums.map((album) => (
         <div key={album.Id} className="card-wrap">
-        <button className="card" onClick={() => open({ type: 'album', id: album.Id })}>
+        <button className="card" onClick={(e) => open({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) }, e.currentTarget.querySelector('.cover'))}>
           <span className="card-art">
             <Cover id={imageOf(album)} size={360} />
             {track?.albumId === album.Id && (
@@ -523,7 +527,7 @@ function ArtistGrid({ artists, open }) {
     <>
       <div className="grid round">
         {shown.map((artist) => (
-          <button key={artist.Id} className="card" onClick={() => open({ type: 'artist', id: artist.Id, name: artist.Name })}>
+          <button key={artist.Id} className="card" onClick={(e) => open({ type: 'artist', id: artist.Id, name: artist.Name, imageId: imageOf(artist) }, e.currentTarget.querySelector('.cover'))}>
             <Cover id={imageOf(artist)} size={360} />
             <strong>{artist.Name}</strong>
           </button>
@@ -788,7 +792,7 @@ function useTint(imageId) {
   return tint ? { '--tint': tint } : undefined;
 }
 
-function AlbumDetail({ id, open }) {
+function AlbumDetail({ id, open, preview }) {
   const { data, error } = useLoad(
     () => Promise.all([jf(`Items/${id}`), jf('Items', { parentId: id, includeItemTypes: 'Audio', sortBy: TRACK_SORT })]),
     [id]
@@ -798,9 +802,10 @@ function AlbumDetail({ id, open }) {
     () => (artistId ? jf('Items', { albumArtistIds: artistId, includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'ProductionYear,SortName', sortOrder: 'Descending', limit: 13 }) : Promise.resolve({ Items: [] })),
     [artistId]
   );
-  const tint = useTint(data && imageOf(data[0]));
-  if (!data) return <Status error={error} />;
-  const [album, tracks] = [data[0], data[1].Items];
+  const tint = useTint(data ? imageOf(data[0]) : preview?.imageId);
+  // Aus dem Raster geöffnet sind Bild und Name schon bekannt: Der Kopf steht sofort, der Rest lädt nach
+  if (!data && (error || !preview?.name)) return <Status error={error} />;
+  const [album, tracks] = data ? [data[0], data[1].Items] : [{ Name: preview.name }, []];
   const minutes = Math.round(tracks.reduce((sum, t) => sum + (t.RunTimeTicks || 0), 0) / 600000000);
   const artist = album.AlbumArtists?.[0];
   const discs = [...new Set(tracks.map((t) => t.ParentIndexNumber ?? 1))];
@@ -808,11 +813,11 @@ function AlbumDetail({ id, open }) {
   return (
     <>
       <header className="detail tinted" style={tint}>
-        <Cover id={imageOf(album)} size={520} />
+        <Cover id={data ? imageOf(album) : preview.imageId} size={data ? 520 : 360} />
         <div>
           <h1>{album.Name}</h1>
           <p className="detail-meta">
-            Album von{' '}
+            {data ? 'Album von ' : 'Album'}
             {artist ? (
               <button className="link" onClick={() => open({ type: 'artist', id: artist.Id, name: artist.Name })}>
                 {artist.Name}
@@ -820,11 +825,12 @@ function AlbumDetail({ id, open }) {
             ) : (
               album.AlbumArtist
             )}
-            {[album.ProductionYear, `${tracks.length} Titel`, `${minutes} Min.`].filter(Boolean).map((part) => ` · ${part}`)}
+            {data && [album.ProductionYear, `${tracks.length} Titel`, `${minutes} Min.`].filter(Boolean).map((part) => ` · ${part}`)}
           </p>
           <PlayButtons items={tracks} radioId={id} />
         </div>
       </header>
+      {!data && <Status />}
       {discs.length > 1 ? (
         discs.map((disc) => (
           <section key={disc}>
@@ -833,7 +839,7 @@ function AlbumDetail({ id, open }) {
           </section>
         ))
       ) : (
-        <TrackList items={tracks} numbered />
+        data && <TrackList items={tracks} numbered />
       )}
       {others.length > 0 && (
         <>
@@ -845,7 +851,7 @@ function AlbumDetail({ id, open }) {
   );
 }
 
-function ArtistDetail({ id, name, open }) {
+function ArtistDetail({ id, name, open, preview }) {
   const player = usePlayer();
   const { data, error } = useLoad(
     () =>
@@ -858,14 +864,14 @@ function ArtistDetail({ id, name, open }) {
     [id]
   );
   // Ohne eigenes Bild steht das Cover des neuesten Albums im Kopf
-  const art = data ? (imageOf(data[0]) ? { id: data[0].Id, round: true } : { id: data[2].Items.map(imageOf).find(Boolean) || null, round: false }) : null;
-  const tint = useTint(art?.id);
+  const art = data ? (imageOf(data[0]) ? { id: data[0].Id, round: true } : { id: data[2].Items.map(imageOf).find(Boolean) || null, round: false }) : { id: preview?.imageId || null, round: true };
+  const tint = useTint(art.id);
   const playAll = async (shuffle) => {
     const songs = await jf('Items', { albumArtistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT, limit: 500 });
     player.playTracks(songs.Items.map(toTrack), 0, { shuffle });
   };
-  if (!data) return <Status error={error} />;
-  const [artist, top, albumData, similar] = data;
+  if (!data && (error || !preview?.name)) return <Status error={error} />;
+  const [artist, top, albumData, similar] = data || [{ Name: preview.name }, { Items: [] }, { Items: [] }, { Items: [] }];
   // Jellyfin unterscheidet Alben und Singles nicht – bis drei Titel gilt hier als Single oder EP
   const albums = albumData.Items.filter((a) => (a.ChildCount ?? 99) > 3);
   const singles = albumData.Items.filter((a) => (a.ChildCount ?? 99) <= 3);
@@ -875,11 +881,11 @@ function ArtistDetail({ id, name, open }) {
   return (
     <>
       <header className={art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain'} style={tint}>
-        {art.id && <Cover id={art.id} size={520} />}
+        {art.id && <Cover id={art.id} size={data ? 520 : 360} />}
         <div>
           <h1>{artist.Name || name}</h1>
           <p className="detail-meta">
-            Künstler · {albums.length} {albums.length === 1 ? 'Album' : 'Alben'}
+            Künstler{data && ` · ${albums.length} ${albums.length === 1 ? 'Album' : 'Alben'}`}
             {singles.length > 0 && ` · ${singles.length} Singles und EPs`}
           </p>
           <div className="actions">
@@ -895,6 +901,7 @@ function ArtistDetail({ id, name, open }) {
           </div>
         </div>
       </header>
+      {!data && <Status />}
       {played.length > 0 && (
         <>
           <h2 className="section-title">Von dir am meisten gehört</h2>
@@ -913,7 +920,7 @@ function ArtistDetail({ id, name, open }) {
           <AlbumGrid albums={singles} open={open} />
         </>
       )}
-      <MissingAlbums key={id} artist={artist.Name || name} have={albumData.Items.map((a) => a.Name)} />
+      {data && <MissingAlbums key={id} artist={artist.Name || name} have={albumData.Items.map((a) => a.Name)} />}
       {others.length > 0 && (
         <>
           <h2 className="section-title">Ähnliche Künstler</h2>
@@ -1257,14 +1264,23 @@ export default function Music() {
   // damit auch die Zurück-Taste von Browser und Maus eine Ebene zurückführt
   const depth = useRef(0);
   depth.current = stack.length;
-  const open = useCallback((view) => {
+  // from: das angeklickte Cover; es wandert in den Kopf der neuen Seite und beim Zurückgehen wieder an seinen Platz
+  const origins = useRef([]);
+  const plain = useRef(false);
+  const open = useCallback((view, from) => {
     scrolls.current[depth.current] = scroller()?.scrollTop || 0;
+    origins.current[depth.current] = from || null;
     window.history.pushState({ musicDepth: depth.current + 1 }, '');
     restore.current = 0;
     depth.current += 1;
-    setQuery('');
-    setTerm('');
-    setStack((current) => [...current, view]);
+    morph(
+      () => {
+        setQuery('');
+        setTerm('');
+        setStack((current) => [...current, view]);
+      },
+      { name: 'cover', from, target: HEAD_COVER }
+    );
   }, []);
 
   // Nach dem Neuladen mit geöffnetem Album steht dessen Ebene noch im Verlauf, obwohl die App wieder oben beginnt
@@ -1277,7 +1293,11 @@ export default function Music() {
       const target = e.state?.musicDepth || 0;
       if (target >= depth.current) return;
       restore.current = scrolls.current[target] || 0;
-      setStack((current) => current.slice(0, target));
+      const update = () => setStack((current) => current.slice(0, target));
+      // Beim Wechsel des Bereichs blendet schon die neue Ansicht ein; nur der Weg zurück führt das Cover heim
+      if (plain.current) update();
+      else morph(update, { name: 'cover', to: () => origins.current[target], target: HEAD_COVER });
+      plain.current = false;
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -1356,6 +1376,11 @@ export default function Music() {
 
   const view = stack[stack.length - 1];
   const back = () => window.history.back();
+  // Alle geöffneten Ebenen auf einmal verlassen, ohne das Cover zurückwandern zu lassen
+  const leave = () => {
+    plain.current = true;
+    window.history.go(-stack.length);
+  };
   const choose = (id) => {
     setTab(id);
     setSeen((current) => (current.has(id) ? current : new Set(current).add(id)));
@@ -1369,7 +1394,7 @@ export default function Music() {
   // Ein Bereich der Seitenleiste: verlässt geöffnete Alben, Künstler und Playlists
   const go = (id) => {
     if (!AREAS.some(([area]) => area === id)) return;
-    if (stack.length) window.history.go(-stack.length);
+    if (stack.length) leave();
     const inLibrary = SHELVES.some(([shelfId]) => shelfId === id);
     if (inLibrary) setShelf(id);
     setTab(inLibrary ? 'library' : id);
@@ -1379,13 +1404,13 @@ export default function Music() {
   };
   // Die Leiste unten auf dem Handy führt aus jeder Ebene zurück in den gewählten Bereich
   const chooseFromNav = (id) => {
-    if (stack.length) window.history.go(-stack.length);
+    if (stack.length) leave();
     else if (tab === id && !searching) scroller()?.scrollTo({ top: 0, behavior: 'smooth' });
     choose(id);
   };
   // Von einer Empfehlung direkt in die Lidarr-Suche
   const request = (text) => {
-    if (stack.length) window.history.go(-stack.length);
+    if (stack.length) leave();
     choose('requests');
     setQuery(text);
   };
@@ -1414,8 +1439,8 @@ export default function Music() {
   // Was über der Reiteransicht liegt: Suche oder eine geöffnete Ebene
   let top = null;
   if (searching) top = <Search term={term} open={open} onRequest={() => request(term)} />;
-  else if (view?.type === 'album') top = <AlbumDetail key={view.id} id={view.id} open={open} />;
-  else if (view?.type === 'artist') top = <ArtistDetail key={view.id} id={view.id} name={view.name} open={open} />;
+  else if (view?.type === 'album') top = <AlbumDetail key={view.id} id={view.id} open={open} preview={view} />;
+  else if (view?.type === 'artist') top = <ArtistDetail key={view.id} id={view.id} name={view.name} open={open} preview={view} />;
   else if (view?.type === 'playlist') top = <PlaylistDetail key={view.id} id={view.id} name={view.name} />;
 
   // Die Klasse "pane" blendet eine Ansicht beim Erscheinen sanft ein. Die Bibliothek trägt sie nicht selbst,
@@ -1536,7 +1561,7 @@ export default function Music() {
       </nav>
 
       {top && (
-        <div className="pane" key={searching ? 'search' : `${view.type}-${view.id}`}>
+        <div className={searching ? 'pane' : undefined} key={searching ? 'search' : `${view.type}-${view.id}`}>
           {top}
         </div>
       )}

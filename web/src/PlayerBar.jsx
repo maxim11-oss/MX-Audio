@@ -3,6 +3,7 @@ import { Cover } from './Cover.jsx';
 import NowPlaying, { Lyrics } from './NowPlaying.jsx';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';
+import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 
 function Queue({ onClose }) {
@@ -147,10 +148,18 @@ export default function PlayerBar() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [nowOpen, setNowOpen] = useState(false);
   const [nowView, setNowView] = useState('lyrics');
+  // Das kleine Cover der Leiste wächst zum großen Player und kehrt beim Schließen zurück
+  const barCover = () => document.querySelector('.player-now > .cover');
   const openNow = (view = 'lyrics') => {
-    setNowView(view);
-    setNowOpen(true);
+    morph(
+      () => {
+        setNowView(view);
+        setNowOpen(true);
+      },
+      { name: 'np', from: barCover() }
+    );
   };
+  const closeNow = () => morph(() => setNowOpen(false), { name: 'np', to: barCover });
   // Menüleiste: großer Player und Klangregler
   useEffect(() => {
     const onCommand = (e) => {
@@ -181,7 +190,7 @@ export default function PlayerBar() {
   return (
     <>
       {queueOpen && <Queue onClose={closeQueue} />}
-      {nowOpen && <NowPlaying key={nowView} view={nowView} onClose={() => setNowOpen(false)} />}
+      {nowOpen && <NowPlaying key={nowView} view={nowView} onClose={closeNow} />}
       {lyricsOpen && !nowOpen && <LyricsDock track={track} onClose={() => setLyricsOpen(false)} />}
       <footer className="player">
         <span className="sr-only" aria-live="polite">
@@ -190,7 +199,7 @@ export default function PlayerBar() {
         <ProgressLine />
         <div className="player-left">
           <button className="player-now" onClick={() => openNow()} aria-label={`${track.name} von ${track.artist} groß anzeigen`}>
-            <Cover id={track.imageId} size={120} />
+            <Cover key={track.id} id={track.imageId} size={120} />
             <span>
               <strong>{track.name}</strong>
               <small role={p.error ? 'alert' : undefined}>{p.error || track.artist}</small>

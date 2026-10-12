@@ -1,0 +1,44 @@
+import { flushSync } from 'react-dom';
+
+// Ein Wechsel, bei dem ein Bild sichtbar mitwandert: das Cover aus dem Raster in den Kopf des Albums, das kleine
+// Cover der Player-Leiste in den großen Player – und wieder zurück. Der Browser blendet dabei alt und neu über
+// (View Transitions); das Bild mit dem Namen `name` bewegt sich von seinem alten an seinen neuen Platz.
+//   from   – Element, das im alten Zustand das Bild trägt (sonst gilt das Ziel aus dem Stylesheet)
+//   to     – liefert das Element, das es im neuen Zustand trägt
+//   target – Auswahl des Ziels, das seinen Namen aus dem Stylesheet hat; es gibt ihn ab, solange ein anderes
+//            Element ihn trägt, denn jeder Name darf nur einmal auf der Seite stehen
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+const visible = (selector) => selector && [...document.querySelectorAll(selector)].find((element) => element.offsetParent);
+
+export function morph(update, { name, from, to, target } = {}) {
+  if (!document.startViewTransition || calm.matches) {
+    update();
+    return;
+  }
+  const touched = [];
+  const set = (element, value) => {
+    if (!element) return;
+    element.style.viewTransitionName = value;
+    touched.push(element);
+  };
+  if (from) {
+    set(visible(target), 'none');
+    set(from, name);
+  }
+  const transition = document.startViewTransition(() => {
+    flushSync(update);
+    // Bleibt der Ausgangspunkt sichtbar (das Cover der Leiste unter dem großen Player), gibt er den Namen ab
+    if (from) from.style.viewTransitionName = '';
+    if (!to) return;
+    const element = to();
+    set(visible(target), 'none');
+    if (element?.offsetParent) set(element, name);
+  });
+  // Ein abgebrochener Übergang (etwa durch den nächsten Klick) ist kein Fehler: Der neue Zustand steht trotzdem
+  transition.ready.catch(() => {});
+  transition.finished
+    .catch(() => {})
+    .then(() => {
+      for (const element of touched) element.style.viewTransitionName = '';
+    });
+}
