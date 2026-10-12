@@ -10,15 +10,30 @@
   scrollbar-width: none;
   background: var(--deep);
   border-right: 1px solid var(--line);
+  overflow-x: hidden;
+  transition: width 0.28s var(--ease-out), visibility 0s;
 }
 .side:empty {
   display: none;
 }
 .side-nav {
+  position: relative;
   display: flex;
   flex-direction: column;
+  width: 13.5rem;
   min-height: 100%;
   padding: 1rem 0.75rem;
+}
+/* Markierung des gewählten Bereichs: gleitet zum nächsten Eintrag, statt zu springen */
+.side-pill {
+  position: absolute;
+  top: 0;
+  left: 0.75rem;
+  right: 0.75rem;
+  border-radius: 10px;
+  background: var(--panel-2);
+  pointer-events: none;
+  transition: transform 0.32s var(--ease-out), height 0.2s, opacity 0.15s;
 }
 .side-group {
   display: grid;
@@ -41,18 +56,23 @@
   text-align: left;
   color: var(--dim);
   font-weight: 500;
+  position: relative;
+  transition: color 0.15s, background 0.15s, transform 0.1s;
+}
+.side-link:active {
+  transform: scale(0.98);
 }
 .side-link svg {
   flex: none;
+  transition: color 0.2s;
 }
 .side-link:hover {
   background: var(--panel);
   color: var(--ink);
 }
 .side-link[aria-current='page'] {
-  background: var(--panel-2);
+  background: none;
   color: var(--ink);
-  box-shadow: inset 3px 0 0 var(--amber);
 }
 .side-link[aria-current='page'] svg {
   color: var(--amber);
@@ -68,8 +88,36 @@
   flex: 1;
 }
 @media (min-width: 761px) {
+  /* Eingeklappt: Die Leiste schiebt sich zu; erst danach verschwindet sie auch für Tastatur und Vorleser */
   .side:has(.side-nav.collapsed) {
-    display: none;
+    width: 0;
+    border-right-width: 0;
+    visibility: hidden;
+    transition: width 0.28s var(--ease-out), border-right-width 0s 0.28s, visibility 0s 0.28s;
+  }
+}
+/* Ansichten blenden beim Erscheinen kurz ein */
+.pane:not([hidden]) {
+  animation: pane-in 0.26s var(--ease-out) backwards;
+}
+@keyframes pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.tracks li {
+  transition: background 0.12s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pane:not([hidden]) {
+    animation: none;
+  }
+  .side,
+  .side:has(.side-nav.collapsed),
+  .side-pill,
+  .side-link {
+    transition: none;
   }
 }
 /* Breites Fenster: Der Inhalt schließt links an die Seitenleiste an. Raster nutzen die ganze Breite,
@@ -316,7 +364,6 @@ dialog.settings {
 .set-nav button[aria-current='page'] {
   background: var(--panel-2);
   color: var(--ink);
-  box-shadow: inset 3px 0 0 var(--amber);
 }
 .set-version {
   margin-top: auto;

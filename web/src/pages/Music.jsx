@@ -1178,6 +1178,22 @@ const NAV = [
   ['Gemeinsam', [['stats', 'Statistik', 'stats'], ['requests', 'Anfragen', 'rdt']]],
 ];
 const AREAS = NAV.flatMap(([, areas]) => areas);
+
+// Die Markierung des gewählten Bereichs gleitet in der Seitenleiste von Eintrag zu Eintrag
+function SidePill({ at }) {
+  const pill = useRef(null);
+  const [box, setBox] = useState(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const link = pill.current?.parentElement.querySelector('.side-link[aria-current]');
+      setBox(link ? { top: link.offsetTop, height: link.offsetHeight } : null);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [at]);
+  return <span ref={pill} className="side-pill" aria-hidden="true" style={box ? { transform: `translateY(${box.top}px)`, height: box.height } : { opacity: 0 }} />;
+}
 const SIDEBAR = [['shown'], ['hidden']];
 
 function remembered(key, choices, fallback) {
@@ -1402,8 +1418,10 @@ export default function Music() {
   else if (view?.type === 'artist') top = <ArtistDetail key={view.id} id={view.id} name={view.name} open={open} />;
   else if (view?.type === 'playlist') top = <PlaylistDetail key={view.id} id={view.id} name={view.name} />;
 
-  const pane = (id, children) => (seen.has(id) || tab === id ? <div hidden={Boolean(top) || tab !== id}>{children}</div> : null);
-  const shelfPane = (id, children) => (seen.has(id) || shelf === id ? <div hidden={shelf !== id}>{children}</div> : null);
+  // Die Klasse "pane" blendet eine Ansicht beim Erscheinen sanft ein. Die Bibliothek trägt sie nicht selbst,
+  // weil dort schon das gewählte Regal einblendet.
+  const pane = (id, children) => (seen.has(id) || tab === id ? <div className={id === 'library' ? undefined : 'pane'} hidden={Boolean(top) || tab !== id}>{children}</div> : null);
+  const shelfPane = (id, children) => (seen.has(id) || shelf === id ? <div className="pane" hidden={shelf !== id}>{children}</div> : null);
 
   return (
     <div ref={root} className="page music">
@@ -1412,6 +1430,7 @@ export default function Music() {
         !narrow &&
         createPortal(
           <nav className={sidebar === 'hidden' ? 'side-nav collapsed' : 'side-nav'} aria-label="Bereiche">
+            <SidePill at={searching ? null : here} />
             {NAV.map(([group, areas]) => (
               <div key={group || 'start'} className="side-group" role="group" aria-label={group || undefined}>
                 {group && <h2>{group}</h2>}
@@ -1516,7 +1535,11 @@ export default function Music() {
         ))}
       </nav>
 
-      {top}
+      {top && (
+        <div className="pane" key={searching ? 'search' : `${view.type}-${view.id}`}>
+          {top}
+        </div>
+      )}
       {pane('discover', <Discover open={open} onRequest={request} />)}
       {pane(
         'library',
@@ -1537,7 +1560,11 @@ export default function Music() {
         </>
       )}
       {pane('stats', <Stats open={open} TrackList={TrackList} onSearch={setQuery} />)}
-      {tab === 'requests' && !top && <Requests term={term} onReady={setLidarrReady} />}
+      {tab === 'requests' && !top && (
+        <div className="pane">
+          <Requests term={term} onReady={setLidarrReady} />
+        </div>
+      )}
       <PlaylistPicker />
       <Import />
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
