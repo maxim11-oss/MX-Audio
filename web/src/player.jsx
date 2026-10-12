@@ -325,14 +325,21 @@ export function PlayerProvider({ children }) {
     store('hub.eq', values);
   }, []);
   useEffect(() => store('hub.shuffle', shuffle), [shuffle]);
-  // Das Programmfenster steuert die Wiedergabe über das Symbol im Infobereich
+  // Das Programmfenster steuert die Wiedergabe über das Symbol im Infobereich und über die Menüleiste.
+  // Befehle, die nicht zur Wiedergabe gehören, reicht es als Ereignis an die Oberfläche weiter.
   const remote = useRef({});
+  const commands = useRef({});
   useEffect(() => {
     window.musikapp = {
       toggle: () => remote.current.toggle?.(),
       next: () => remote.current.next?.(),
       previous: () => remote.current.previous?.(),
       playing: () => Boolean(remote.current.playing),
+      command: (name, arg) => {
+        const run = commands.current[name];
+        if (run) run(arg);
+        else window.dispatchEvent(new CustomEvent('app:command', { detail: { name, arg } }));
+      },
     };
     return () => {
       delete window.musikapp;
@@ -517,6 +524,17 @@ export function PlayerProvider({ children }) {
   }, []);
 
   const toggleMute = useCallback(() => setVolume((v) => (v > 0 ? 0 : lastVolume.current)), []);
+  commands.current = {
+    toggle,
+    next: () => next(),
+    previous,
+    shuffle: toggleShuffle,
+    repeat: () => setRepeat((mode) => REPEAT_NEXT[mode]),
+    mute: toggleMute,
+    volume: (step) => setVolume((v) => Math.max(0, Math.min(1, Math.round((v + step) * 100) / 100))),
+    radio: () => track && startRadio(track.id),
+    sleep: sleepIn,
+  };
 
   // Fortschritt alle 10 Sekunden melden, solange etwas läuft
   useEffect(() => {

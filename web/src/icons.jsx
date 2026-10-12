@@ -35,6 +35,10 @@ const paths = {
   volume: <><path d="M4 10v4h3.500L12 18V6L7.500 10z" /><path d="M15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  compass: <><circle cx="12" cy="12" r="8.500" /><path d="M15.500 8.500l-2 5-5 2 2-5z" /></>,
+  album: <><circle cx="12" cy="12" r="8.500" /><circle cx="12" cy="12" r="2.500" /></>,
+  artist: <><circle cx="12" cy="8.500" r="3.500" /><path d="M5 19.500c1-3.500 4-5 7-5s6 1.500 7 5" /></>,
+  sidebar: <><rect x="3.500" y="5" width="17" height="14" rx="2.500" /><path d="M9.500 5v14" /></>,
 };
 
 const solids = {

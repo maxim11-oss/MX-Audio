@@ -53,10 +53,37 @@ function showWindow() {
 // Die Oberfläche stellt window.musikapp bereit (siehe player.jsx)
 const player = (call) => (win ? win.webContents.executeJavaScript(`window.musikapp?.${call}()`).catch(() => undefined) : Promise.resolve(undefined));
 
-// Die Menüleiste bleibt verborgen (Alt blendet sie ein); sie liefert die üblichen Tastenkürzel auf Deutsch
+// Ein Befehl der Menüleiste: Die Oberfläche führt ihn aus (window.musikapp.command in player.jsx)
+const command = (name, arg = null) => () => {
+  win?.webContents.executeJavaScript(`window.musikapp?.command(${JSON.stringify(name)}, ${JSON.stringify(arg)})`).catch(() => undefined);
+};
+// Diese Kürzel wertet die Oberfläche selbst aus; das Menü zeigt sie nur an
+const hint = (accelerator) => ({ accelerator, registerAccelerator: false });
+
+const AREAS = ['Entdecken', 'Alben', 'Künstler', 'Playlists', 'Favoriten', 'Statistik', 'Anfragen'];
+const AREA_IDS = ['discover', 'albums', 'artists', 'playlists', 'favorites', 'stats', 'requests'];
+
+// Die Menüleiste bleibt verborgen (Alt blendet sie ein); sie führt jeden Befehl der App und zeigt die Tastenkürzel
 function buildMenu() {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
+      {
+        label: 'Datei',
+        submenu: [
+          { label: 'Playlist importieren …', click: command('import') },
+          { label: 'Einstellungen …', click: command('settings'), ...hint('CommandOrControl+,') },
+          { type: 'separator' },
+          { label: 'Jellyfin trennen', click: command('disconnect') },
+          {
+            label: 'Beenden',
+            accelerator: 'CommandOrControl+Q',
+            click: () => {
+              quitting = true;
+              app.quit();
+            },
+          },
+        ],
+      },
       {
         label: 'Bearbeiten',
         submenu: [
@@ -72,6 +99,10 @@ function buildMenu() {
       {
         label: 'Ansicht',
         submenu: [
+          { label: 'Seitenleiste ein- und ausblenden', click: command('sidebar'), ...hint('CommandOrControl+B') },
+          { label: 'Großer Player', click: command('now') },
+          { label: 'Ruhemodus starten', click: command('rest') },
+          { type: 'separator' },
           { role: 'reload', label: 'Neu laden' },
           { type: 'separator' },
           { role: 'zoomIn', label: 'Vergrößern', accelerator: 'CommandOrControl+Plus' },
@@ -82,17 +113,51 @@ function buildMenu() {
         ],
       },
       {
-        label: 'Musikapp',
+        label: 'Wiedergabe',
         submenu: [
-          { label: `Version ${app.getVersion()}`, enabled: false },
+          { label: 'Wiedergabe / Pause', click: command('toggle'), ...hint('Space') },
+          { label: 'Nächster Titel', click: command('next'), ...hint('N') },
+          { label: 'Vorheriger Titel', click: command('previous'), ...hint('P') },
+          { type: 'separator' },
+          { label: 'Zufällige Reihenfolge an / aus', click: command('shuffle') },
+          { label: 'Wiederholen umschalten', click: command('repeat') },
+          { type: 'separator' },
+          { label: 'Lauter', click: command('volume', 0.05), ...hint('CommandOrControl+Up') },
+          { label: 'Leiser', click: command('volume', -0.05), ...hint('CommandOrControl+Down') },
+          { label: 'Stumm', click: command('mute'), ...hint('M') },
+          { type: 'separator' },
+          { label: 'Radio zum laufenden Titel', click: command('radio') },
+          { label: 'Klangregler …', click: command('now', 'sound') },
           {
-            label: 'Beenden',
-            accelerator: 'CommandOrControl+Q',
-            click: () => {
-              quitting = true;
-              app.quit();
-            },
+            label: 'Schlummern',
+            submenu: [
+              { label: '15 Minuten', click: command('sleep', 15) },
+              { label: '30 Minuten', click: command('sleep', 30) },
+              { label: '1 Stunde', click: command('sleep', 60) },
+              { label: 'Ende des Titels', click: command('sleep', 'track') },
+              { type: 'separator' },
+              { label: 'Ausschalten', click: command('sleep') },
+            ],
           },
+        ],
+      },
+      {
+        label: 'Gehe zu',
+        submenu: [
+          ...AREAS.map((label, i) => ({ label, click: command('go', AREA_IDS[i]), ...hint(`CommandOrControl+${i + 1}`) })),
+          { type: 'separator' },
+          { label: 'Suche', click: command('search'), ...hint('CommandOrControl+F') },
+          { label: 'Schnellsuche', click: command('palette'), ...hint('CommandOrControl+K') },
+          { type: 'separator' },
+          { label: 'Zurück', click: command('back'), ...hint('Alt+Left') },
+        ],
+      },
+      {
+        label: 'Hilfe',
+        submenu: [
+          { label: 'Tastenkürzel', click: command('shortcuts') },
+          { type: 'separator' },
+          { label: `Version ${app.getVersion()}`, enabled: false },
         ],
       },
     ])

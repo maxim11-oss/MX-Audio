@@ -298,10 +298,10 @@ function SleepButton() {
   );
 }
 
-export default function NowPlaying({ onClose }) {
+export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const p = usePlayer();
   const { track } = p;
-  const [view, setView] = useState('lyrics');
+  const [view, setView] = useState(initialView);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(false);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, cover, jf } from '../api.js';
 import { clock } from '../format.js';
 import { Icon } from '../icons.jsx';
@@ -1082,6 +1083,9 @@ const SHORTCUTS = [
   ['Alt + ←', 'Eine Ebene zurück (auch die Zurück-Taste der Maus)'],
   ['Strg + K', 'Schnellsuche'],
   ['Strg + ,', 'Einstellungen'],
+  ['Strg + 1 … 7', 'Bereich wechseln (Entdecken bis Anfragen)'],
+  ['Strg + F', 'Suche'],
+  ['Strg + B', 'Seitenleiste ein- und ausblenden'],
   ['Strg + Plus / Minus / 0', 'Größer / kleiner / Originalgröße'],
   ['F11', 'Vollbild'],
 ];
@@ -1122,6 +1126,14 @@ const SHELVES = [
   ['playlists', 'Playlists'],
   ['favorites', 'Favoriten'],
 ];
+// Seitenleiste am PC: Reiter und Regale als eine Liste, in der Reihenfolge von Strg+1 bis Strg+7
+const NAV = [
+  [null, [['discover', 'Entdecken', 'compass']]],
+  ['Bibliothek', [['albums', 'Alben', 'album'], ['artists', 'Künstler', 'artist'], ['playlists', 'Playlists', 'queue'], ['favorites', 'Favoriten', 'heart']]],
+  ['Gemeinsam', [['stats', 'Statistik', 'stats'], ['requests', 'Anfragen', 'rdt']]],
+];
+const AREAS = NAV.flatMap(([, areas]) => areas);
+const SIDEBAR = [['shown'], ['hidden']];
 
 function remembered(key, choices, fallback) {
   try {
@@ -1155,6 +1167,13 @@ export default function Music() {
   const [term, setTerm] = useState('');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sidebar, setSidebar] = useState(() => remembered('hub.sidebar', SIDEBAR, 'shown'));
+  useEffect(() => remember('hub.sidebar', sidebar), [sidebar]);
+  const [side, setSide] = useState(null);
+  useEffect(() => setSide(document.getElementById('side')), []);
+  // Was Menüleiste und Tastenkürzel auslösen können; ohne Verbindung zu Jellyfin bleibt die Liste leer
+  const commands = useRef({});
+  commands.current = {};
   const root = useRef(null);
   const search = useRef(null);
   const scrolls = useRef([]);
@@ -1221,6 +1240,15 @@ export default function Music() {
     return () => clearTimeout(timer);
   }, [query]);
 
+  // Befehle aus der Menüleiste des Programmfensters (siehe main.js)
+  useEffect(() => {
+    const onCommand = (e) => {
+      if (!document.querySelector('dialog[open]')) commands.current[e.detail.name]?.(e.detail.arg);
+    };
+    window.addEventListener('app:command', onCommand);
+    return () => window.removeEventListener('app:command', onCommand);
+  }, []);
+
   // "/" springt ins Suchfeld, solange der Musikbereich zu sehen ist; Alt+Pfeil links geht eine Ebene zurück
   useEffect(() => {
     const onKey = (e) => {
@@ -1229,6 +1257,17 @@ export default function Music() {
         e.preventDefault();
         setSettingsOpen(true);
         return;
+      }
+      // Strg+1 bis Strg+7 wechseln den Bereich, Strg+F sucht, Strg+B blendet die Seitenleiste aus
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !document.querySelector('dialog[open]')) {
+        const key = e.key.toLowerCase();
+        const area = AREAS[Number(key) - 1];
+        const name = area ? 'go' : key === 'f' ? 'search' : key === 'b' ? 'sidebar' : null;
+        if (name && commands.current[name]) {
+          e.preventDefault();
+          commands.current[name](area?.[0]);
+          return;
+        }
       }
       if (e.altKey && e.key === 'ArrowLeft' && depth.current > 0 && !document.querySelector('dialog[open]')) {
         e.preventDefault();
@@ -1260,6 +1299,17 @@ export default function Music() {
     setShelf(id);
     setSeen((current) => (current.has(id) ? current : new Set(current).add(id)));
   };
+  // Ein Bereich der Seitenleiste: verlässt geöffnete Alben, Künstler und Playlists
+  const go = (id) => {
+    if (!AREAS.some(([area]) => area === id)) return;
+    if (stack.length) window.history.go(-stack.length);
+    const inLibrary = SHELVES.some(([shelfId]) => shelfId === id);
+    if (inLibrary) setShelf(id);
+    setTab(inLibrary ? 'library' : id);
+    setSeen((current) => new Set(current).add(id).add(inLibrary ? 'library' : id));
+    setQuery('');
+    setTerm('');
+  };
   // Die Leiste unten auf dem Handy führt aus jeder Ebene zurück in den gewählten Bereich
   const chooseFromNav = (id) => {
     if (stack.length) window.history.go(-stack.length);
@@ -1277,6 +1327,21 @@ export default function Music() {
     loadStatus();
   };
 
+  const toggleSidebar = () => setSidebar((current) => (current === 'shown' ? 'hidden' : 'shown'));
+  commands.current = {
+    go,
+    back: () => stack.length && back(),
+    search: () => search.current?.focus(),
+    sidebar: toggleSidebar,
+    settings: () => setSettingsOpen(true),
+    shortcuts: () => setShortcutsOpen(true),
+    import: openImport,
+    palette: () => window.dispatchEvent(new Event('hub:palette')),
+    rest: () => window.dispatchEvent(new Event('hub:rest')),
+    disconnect,
+  };
+
+  const here = tab === 'library' ? shelf : tab;
   const requesting = tab === 'requests' && !view;
   const searching = Boolean(term) && !requesting;
   // Was über der Reiteransicht liegt: Suche oder eine geöffnete Ebene
@@ -1292,19 +1357,61 @@ export default function Music() {
   return (
     <div ref={root} className="page music">
       {(searching || !view) && <h1 className="sr-only">{requesting ? 'Musik anfragen' : searching ? `Musiksuche: ${term}` : 'Musik'}</h1>}
+      {side &&
+        !narrow &&
+        createPortal(
+          <nav className={sidebar === 'hidden' ? 'side-nav collapsed' : 'side-nav'} aria-label="Bereiche">
+            {NAV.map(([group, areas]) => (
+              <div key={group || 'start'} className="side-group" role="group" aria-label={group || undefined}>
+                {group && <h2>{group}</h2>}
+                {areas.map(([id, label, icon]) => (
+                  <button key={id} className="side-link" aria-current={here === id && !searching ? 'page' : undefined} onClick={() => go(id)}>
+                    <Icon name={icon} size={18} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+            <div className="side-foot">
+              <button className="side-link" onClick={() => setSettingsOpen(true)} title="Einstellungen (Strg+,)">
+                <Icon name="settings" size={18} />
+                <span>Einstellungen</span>
+              </button>
+              <Menu label="Weitere Aktionen">
+                <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:palette'))}>
+                  Schnellsuche (Strg+K)
+                </button>
+                <button role="menuitem" onClick={openImport}>
+                  Playlist importieren
+                </button>
+                <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:rest'))}>
+                  Ruhemodus starten
+                </button>
+                <button role="menuitem" onClick={() => setShortcutsOpen(true)}>
+                  Tastenkürzel
+                </button>
+                <button role="menuitem" onClick={disconnect}>
+                  Jellyfin trennen ({status.userName})
+                </button>
+              </Menu>
+            </div>
+          </nav>,
+          side
+        )}
       <header className="music-head">
-        {view && !searching ? (
+        <button
+          className="icon-btn side-toggle"
+          onClick={toggleSidebar}
+          aria-pressed={sidebar === 'shown'}
+          aria-label="Seitenleiste"
+          title={sidebar === 'shown' ? 'Seitenleiste ausblenden (Strg+B)' : 'Seitenleiste einblenden (Strg+B)'}
+        >
+          <Icon name="sidebar" size={18} />
+        </button>
+        {view && !searching && (
           <button className="secondary" onClick={back}>
             <Icon name="back" size={16} /> <span className="back-label">Zurück</span>
           </button>
-        ) : (
-          <div className="tabs" role="group" aria-label="Ansicht">
-            {TABS.map(([id, label]) => (
-              <button key={id} aria-pressed={tab === id && !searching} onClick={() => choose(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
         )}
         <label className="search">
           <Icon name="search" size={18} />
@@ -1325,28 +1432,28 @@ export default function Music() {
           />
           <kbd className="wide-only">/</kbd>
         </label>
-        <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Einstellungen" title="Einstellungen (Strg+,)">
-          <Icon name="settings" size={18} />
-        </button>
-        <Menu label="Weitere Aktionen">
-          <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:palette'))}>
-            {narrow ? 'Schnellsuche' : 'Schnellsuche (Strg+K)'}
-          </button>
-          <button role="menuitem" onClick={openImport}>
-            Playlist importieren
-          </button>
-          <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:rest'))}>
-            Ruhemodus starten
-          </button>
-          {!narrow && (
-            <button role="menuitem" onClick={() => setShortcutsOpen(true)}>
-              Tastenkürzel
+        {/* Auf dem Handy gibt es keine Seitenleiste: Einstellungen und Menü stehen neben der Suche */}
+        {narrow && (
+          <>
+            <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Einstellungen">
+              <Icon name="settings" size={18} />
             </button>
-          )}
-          <button role="menuitem" onClick={disconnect}>
-            Jellyfin trennen ({status.userName})
-          </button>
-        </Menu>
+            <Menu label="Weitere Aktionen">
+              <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:palette'))}>
+                Schnellsuche
+              </button>
+              <button role="menuitem" onClick={openImport}>
+                Playlist importieren
+              </button>
+              <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:rest'))}>
+                Ruhemodus starten
+              </button>
+              <button role="menuitem" onClick={disconnect}>
+                Jellyfin trennen ({status.userName})
+              </button>
+            </Menu>
+          </>
+        )}
       </header>
 
       <nav className="bottom-nav" aria-label="Bereiche">
@@ -1363,13 +1470,15 @@ export default function Music() {
       {pane(
         'library',
         <>
-          <div className="tabs shelf" role="group" aria-label="Bibliothek">
-            {SHELVES.map(([id, label]) => (
-              <button key={id} aria-pressed={shelf === id} onClick={() => chooseShelf(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
+          {narrow && (
+            <div className="tabs shelf" role="group" aria-label="Bibliothek">
+              {SHELVES.map(([id, label]) => (
+                <button key={id} aria-pressed={shelf === id} onClick={() => chooseShelf(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {shelfPane('albums', <Albums open={open} />)}
           {shelfPane('artists', <Artists open={open} />)}
           {shelfPane('playlists', <Playlists open={open} />)}

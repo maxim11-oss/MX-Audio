@@ -146,6 +146,19 @@ export default function PlayerBar() {
   const p = usePlayer();
   const [queueOpen, setQueueOpen] = useState(false);
   const [nowOpen, setNowOpen] = useState(false);
+  const [nowView, setNowView] = useState('lyrics');
+  const openNow = (view = 'lyrics') => {
+    setNowView(view);
+    setNowOpen(true);
+  };
+  // Menüleiste: großer Player und Klangregler
+  useEffect(() => {
+    const onCommand = (e) => {
+      if (e.detail.name === 'now') openNow(e.detail.arg || 'lyrics');
+    };
+    window.addEventListener('app:command', onCommand);
+    return () => window.removeEventListener('app:command', onCommand);
+  }, []);
   const [lyricsOpen, setLyricsOpen] = useState(() => remembered('hub.lyrics'));
   useEffect(() => {
     try {
@@ -168,7 +181,7 @@ export default function PlayerBar() {
   return (
     <>
       {queueOpen && <Queue onClose={closeQueue} />}
-      {nowOpen && <NowPlaying onClose={() => setNowOpen(false)} />}
+      {nowOpen && <NowPlaying key={nowView} view={nowView} onClose={() => setNowOpen(false)} />}
       {lyricsOpen && !nowOpen && <LyricsDock track={track} onClose={() => setLyricsOpen(false)} />}
       <footer className="player">
         <span className="sr-only" aria-live="polite">
@@ -176,7 +189,7 @@ export default function PlayerBar() {
         </span>
         <ProgressLine />
         <div className="player-left">
-          <button className="player-now" onClick={() => setNowOpen(true)} aria-label={`${track.name} von ${track.artist} groß anzeigen`}>
+          <button className="player-now" onClick={() => openNow()} aria-label={`${track.name} von ${track.artist} groß anzeigen`}>
             <Cover id={track.imageId} size={120} />
             <span>
               <strong>{track.name}</strong>
@@ -194,7 +207,7 @@ export default function PlayerBar() {
           </button>
         </div>
 
-        <button className="icon-btn narrow-only" onClick={() => setNowOpen(true)} aria-label="Songtext anzeigen">
+        <button className="icon-btn narrow-only" onClick={() => openNow()} aria-label="Songtext anzeigen">
           <Icon name="lyrics" />
         </button>
 

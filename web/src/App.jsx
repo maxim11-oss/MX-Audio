@@ -82,6 +82,8 @@ export default function App() {
     <PlayerProvider>
       <WindowTitle />
       <div className="shell solo">
+        {/* Die Seitenleiste füllt der Musikbereich, sobald Jellyfin verbunden ist */}
+        <div className="side" id="side" />
         <main className="stage">
           <div className="aurora" aria-hidden="true">
             <i />
