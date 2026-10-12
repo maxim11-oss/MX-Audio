@@ -20,7 +20,8 @@ async function github(url, { method = 'GET', body, type, raw = false } = {}) {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
-      Accept: raw ? 'application/octet-stream' : 'application/vnd.github+json',
+      // Auch das ZIP eines Artifacts verlangt diesen Accept-Wert; GitHub leitet dann zur Datei weiter
+      Accept: 'application/vnd.github+json',
       ...(type ? { 'Content-Type': type } : body && !Buffer.isBuffer(body) ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body && !Buffer.isBuffer(body) ? JSON.stringify(body) : body,
