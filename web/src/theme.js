@@ -7,7 +7,7 @@ export const THEMES = [
 
 export function currentTheme() {
   try {
-    const saved = localStorage.getItem('hub.theme');
+    const saved = localStorage.getItem('musikapp.theme');
     return THEMES.some(([id]) => id === saved) ? saved : 'abendlicht';
   } catch {
     return 'abendlicht';
@@ -18,14 +18,14 @@ export function applyTheme(id) {
   if (id === 'abendlicht') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = id;
   try {
-    localStorage.setItem('hub.theme', id);
+    localStorage.setItem('musikapp.theme', id);
   } catch {
     // Ohne Speicher gilt die Wahl bis zum Neuladen
   }
 }
 
 // Während Musik läuft, übernimmt die Akzentfarbe die Farbe des Covers (abschaltbar unter Darstellung)
-const COVER_COLOR = 'hub.cover-color';
+const COVER_COLOR = 'musikapp.cover-color';
 export function followsCover() {
   try {
     return localStorage.getItem(COVER_COLOR) !== 'off';
@@ -39,5 +39,5 @@ export function setFollowsCover(on) {
   } catch {
     // Ohne Speicher gilt die Wahl bis zum Neuladen
   }
-  window.dispatchEvent(new Event('hub:cover-color'));
+  window.dispatchEvent(new Event('app:cover-color'));
 }

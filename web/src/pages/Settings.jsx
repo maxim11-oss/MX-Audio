@@ -120,7 +120,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
   const [coverColor, setCoverColor] = useState(followsCover);
   const [rest, setRest] = useState(() => {
     try {
-      return localStorage.getItem('hub.rest') !== 'off';
+      return localStorage.getItem('musikapp.rest') !== 'off';
     } catch {
       return true;
     }
@@ -145,7 +145,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
   const chooseRest = (on) => {
     setRest(on);
     try {
-      localStorage.setItem('hub.rest', on ? 'on' : 'off');
+      localStorage.setItem('musikapp.rest', on ? 'on' : 'off');
     } catch {
       // Ohne Speicher gilt die Wahl nur bis zum Neustart
     }

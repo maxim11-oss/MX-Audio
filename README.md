@@ -1,7 +1,6 @@
 # Musikapp
 
-Desktop-Musikplayer für deinen Jellyfin-Server. Es ist der Musikbereich des Ultimate Hub als eigenes Programm:
-dieselbe Oberfläche, derselbe Server-Teil, aber ohne Hub-Passwort und ohne Browser.
+Desktop-Musikplayer für deinen Jellyfin-Server: ein eigenes Programm mit eingebautem Server-Teil, ohne Browser.
 
 ## Starten
 

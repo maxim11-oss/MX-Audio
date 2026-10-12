@@ -159,10 +159,10 @@ export default function PlayerBar() {
     window.addEventListener('app:command', onCommand);
     return () => window.removeEventListener('app:command', onCommand);
   }, []);
-  const [lyricsOpen, setLyricsOpen] = useState(() => remembered('hub.lyrics'));
+  const [lyricsOpen, setLyricsOpen] = useState(() => remembered('musikapp.lyrics'));
   useEffect(() => {
     try {
-      localStorage.setItem('hub.lyrics', String(lyricsOpen));
+      localStorage.setItem('musikapp.lyrics', String(lyricsOpen));
     } catch {
       // Ohne Speicher bleibt die Wahl nur bis zum Neuladen
     }

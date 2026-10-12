@@ -35,7 +35,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   }
   const { status, data } = res;
   if (status < 200 || status > 299) {
-    if (status === 401) window.dispatchEvent(new Event(path.startsWith('/music') ? 'hub:jellyfin-rejected' : 'hub:signed-out'));
+    if (status === 401) window.dispatchEvent(new Event(path.startsWith('/music') ? 'app:jellyfin-rejected' : 'app:signed-out'));
     throw new ApiError(data?.error || `Fehler ${status}`, status);
   }
   return data;

@@ -4,7 +4,7 @@ let pending = null;
 
 export function openInMusic(view) {
   pending = view;
-  window.dispatchEvent(new Event('hub:music-open'));
+  window.dispatchEvent(new Event('app:music-open'));
 }
 
 export function takeMusicView() {

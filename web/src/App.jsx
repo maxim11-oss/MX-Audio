@@ -30,10 +30,10 @@ export default function App() {
     };
     const onOpen = () => setPaletteOpen(true);
     window.addEventListener('keydown', onKey);
-    window.addEventListener('hub:palette', onOpen);
+    window.addEventListener('app:palette', onOpen);
     return () => {
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('hub:palette', onOpen);
+      window.removeEventListener('app:palette', onOpen);
     };
   }, []);
 
@@ -57,7 +57,7 @@ export default function App() {
       timer = setTimeout(() => {
         let enabled = true;
         try {
-          enabled = localStorage.getItem('hub.rest') !== 'off';
+          enabled = localStorage.getItem('musikapp.rest') !== 'off';
         } catch {
           // Ohne Speicher gilt die Voreinstellung
         }
@@ -74,14 +74,14 @@ export default function App() {
   }, [resting]);
   useEffect(() => {
     const start = () => setResting(true);
-    window.addEventListener('hub:rest', start);
-    return () => window.removeEventListener('hub:rest', start);
+    window.addEventListener('app:rest', start);
+    return () => window.removeEventListener('app:rest', start);
   }, []);
 
   return (
     <PlayerProvider>
       <WindowTitle />
-      <div className="shell solo">
+      <div className="shell">
         {/* Die Seitenleiste füllt der Musikbereich, sobald Jellyfin verbunden ist */}
         <div className="side" id="side" />
         <main className="stage">

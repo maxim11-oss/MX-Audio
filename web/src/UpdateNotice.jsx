@@ -3,7 +3,7 @@ import { isNative } from './api.js';
 
 // Nur in der Android-App: Hinweis, wenn im Download-Repo eine neuere Version liegt. Die App sucht beim Start
 // und alle sechs Stunden; „Später" blendet den Hinweis für diese Version aus.
-const LATER = 'hub.update-later';
+const LATER = 'musikapp.update-later';
 const skipped = (version) => {
   try {
     return localStorage.getItem(LATER) === version;

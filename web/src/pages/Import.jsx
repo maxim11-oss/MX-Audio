@@ -4,7 +4,7 @@ import Dialog from '../Dialog.jsx';
 import { matchAll, tracksFromText } from '../importLib.js';
 import { openInMusic } from '../musicNav.js';
 
-export const openImport = () => window.dispatchEvent(new Event('hub:import-open'));
+export const openImport = () => window.dispatchEvent(new Event('app:import-open'));
 
 // Jellyfin nimmt die Ids in der Adresse entgegen – in Portionen bleibt sie kurz genug
 const PORTION = 200;
@@ -58,8 +58,8 @@ export default function Import() {
         })
         .catch(() => {});
     };
-    window.addEventListener('hub:import-open', onOpen);
-    return () => window.removeEventListener('hub:import-open', onOpen);
+    window.addEventListener('app:import-open', onOpen);
+    return () => window.removeEventListener('app:import-open', onOpen);
   }, []);
 
   // Eine Playlist-Datei, die jemand auf das Fenster zieht, geht direkt in den Abgleich
@@ -148,7 +148,7 @@ export default function Import() {
       // Fehlt etwas, merkt sich die App die ganze Liste: so stehen die fehlenden Titel später an ihrem Platz
       const list = items.map((item, i) => ({ title: item.title, artist: item.artist, id: item.found && picked.has(i) ? item.found.id : null }));
       if (list.some((entry) => !entry.id)) await api(`/import/lists/${created.id}`, { method: 'PUT', body: { items: list } });
-      window.dispatchEvent(new Event('hub:playlists-changed'));
+      window.dispatchEvent(new Event('app:playlists-changed'));
       setBusy(null);
       setDone(`„${name}“ ist angelegt, mit ${ids.length} Titeln.`);
       setTimeout(() => {

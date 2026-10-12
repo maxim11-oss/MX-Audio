@@ -1,10 +1,5 @@
-/* Gerüst: links die Seitenleiste mit den Bereichen, rechts auf Wunsch der Songtext */
-.shell.solo,
-.shell.solo:has(.lyrics-dock) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'side stage lyrics' 'player player player';
-}
-.shell.solo .lyrics-dock {
+/* Gerüst (siehe styles.css): links die Seitenleiste mit den Bereichen, rechts auf Wunsch der Songtext */
+.shell .lyrics-dock {
   width: clamp(18rem, 26vw, 24rem);
 }
 .side {
@@ -546,7 +541,7 @@ dialog.settings {
   display: none;
 }
 @media (max-width: 760px) {
-  .shell.solo:has(.bottom-nav) {
+  .shell:has(.bottom-nav) {
     padding-bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px));
   }
   .bottom-nav {
@@ -568,7 +563,7 @@ dialog.settings {
     gap: 3px;
     min-height: 3.75rem;
     color: var(--dim);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 600;
   }
   .bottom-nav button[aria-pressed='true'] {

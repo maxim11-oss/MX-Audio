@@ -174,7 +174,7 @@ function AlbumGrid({ albums, open }) {
 }
 
 // Öffnet die Auswahl "Zur Playlist hinzufügen" für einen oder mehrere Titel
-const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('hub:add-to-playlist', { detail: tracks }));
+const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: tracks }));
 
 function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove }) {
   const player = usePlayer();
@@ -523,8 +523,8 @@ function Playlists({ open }) {
   // Neu laden, wenn anderswo eine Playlist entstanden ist oder Titel dazukamen
   useEffect(() => {
     const refresh = () => setVersion((v) => v + 1);
-    window.addEventListener('hub:playlists-changed', refresh);
-    return () => window.removeEventListener('hub:playlists-changed', refresh);
+    window.addEventListener('app:playlists-changed', refresh);
+    return () => window.removeEventListener('app:playlists-changed', refresh);
   }, []);
 
   const create = async (e) => {
@@ -587,8 +587,8 @@ function PlaylistPicker() {
         .then((data) => setLists(data.Items))
         .catch((err) => setNote({ error: err.message }));
     };
-    window.addEventListener('hub:add-to-playlist', onOpen);
-    return () => window.removeEventListener('hub:add-to-playlist', onOpen);
+    window.addEventListener('app:add-to-playlist', onOpen);
+    return () => window.removeEventListener('app:add-to-playlist', onOpen);
   }, []);
 
   if (!tracks) return null;
@@ -598,7 +598,7 @@ function PlaylistPicker() {
 
   const done = (listName) => {
     setNote({ ok: `${what} steht jetzt in „${listName}“.` });
-    window.dispatchEvent(new Event('hub:playlists-changed'));
+    window.dispatchEvent(new Event('app:playlists-changed'));
     setTimeout(close, 1400);
   };
   const add = async (list) => {
@@ -923,14 +923,14 @@ function PlaylistEdit({ id, name, mode, onRenamed, onDeleted, onClose }) {
     e.preventDefault();
     run(async () => {
       const result = await api(`/music/playlists/${id}/rename`, { method: 'POST', body: { name: value } });
-      window.dispatchEvent(new Event('hub:playlists-changed'));
+      window.dispatchEvent(new Event('app:playlists-changed'));
       onRenamed(result.name);
     });
   };
   const remove = () =>
     run(async () => {
       await api(`/music/playlists/${id}`, { method: 'DELETE' });
-      window.dispatchEvent(new Event('hub:playlists-changed'));
+      window.dispatchEvent(new Event('app:playlists-changed'));
       onDeleted();
     });
 
@@ -1005,7 +1005,7 @@ function PlaylistDetail({ id, name: initialName }) {
         for (let i = 0; i < ids.length; i += 200) await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: ids.slice(i, i + 200) } });
         await api(`/import/lists/${id}`, { method: 'PUT', body: { items: wanted } });
         setVersion((v) => v + 1);
-        window.dispatchEvent(new Event('hub:playlists-changed'));
+        window.dispatchEvent(new Event('app:playlists-changed'));
       }
       setNote(ids.length ? (ids.length === 1 ? '1 Titel ist jetzt da und wurde ergänzt.' : `${ids.length} Titel sind jetzt da und wurden ergänzt.`) : 'Von den fehlenden Titeln ist noch keiner in der Bibliothek.');
     } catch (err) {
@@ -1018,7 +1018,7 @@ function PlaylistDetail({ id, name: initialName }) {
     try {
       await api(`/music/playlists/${id}/items`, { method: 'DELETE', body: { entryIds: [item.PlaylistItemId] } });
       setVersion((v) => v + 1);
-      window.dispatchEvent(new Event('hub:playlists-changed'));
+      window.dispatchEvent(new Event('app:playlists-changed'));
     } catch (err) {
       setProblem(err.message);
     }
@@ -1154,12 +1154,12 @@ function remember(key, value) {
 export default function Music() {
   const [status, setStatus] = useState(null);
   // Reiter und Regal vom letzten Mal
-  const [tab, setTab] = useState(() => remembered('hub.tab', TABS, 'discover'));
-  const [shelf, setShelf] = useState(() => remembered('hub.shelf', SHELVES, 'albums'));
+  const [tab, setTab] = useState(() => remembered('musikapp.tab', TABS, 'discover'));
+  const [shelf, setShelf] = useState(() => remembered('musikapp.shelf', SHELVES, 'albums'));
   // Auf dem Handy kürzere Texte, wo der Platz knapp ist
   const narrow = useNarrow();
-  useEffect(() => remember('hub.tab', tab), [tab]);
-  useEffect(() => remember('hub.shelf', shelf), [shelf]);
+  useEffect(() => remember('musikapp.tab', tab), [tab]);
+  useEffect(() => remember('musikapp.shelf', shelf), [shelf]);
   // Einmal geöffnete Ansichten bleiben geladen: beim Zurückkommen stehen Liste und Sortierung noch da
   const [seen, setSeen] = useState(() => new Set([tab, shelf]));
   const [stack, setStack] = useState([]);
@@ -1167,8 +1167,8 @@ export default function Music() {
   const [term, setTerm] = useState('');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [sidebar, setSidebar] = useState(() => remembered('hub.sidebar', SIDEBAR, 'shown'));
-  useEffect(() => remember('hub.sidebar', sidebar), [sidebar]);
+  const [sidebar, setSidebar] = useState(() => remembered('musikapp.sidebar', SIDEBAR, 'shown'));
+  useEffect(() => remember('musikapp.sidebar', sidebar), [sidebar]);
   const [side, setSide] = useState(null);
   useEffect(() => setSide(document.getElementById('side')), []);
   // Was Menüleiste und Tastenkürzel auslösen können; ohne Verbindung zu Jellyfin bleibt die Liste leer
@@ -1185,8 +1185,8 @@ export default function Music() {
   useEffect(loadStatus, [loadStatus]);
   // Lehnt Jellyfin den gespeicherten Zugang ab, zeigt der Bereich wieder das Anmeldeformular
   useEffect(() => {
-    window.addEventListener('hub:jellyfin-rejected', loadStatus);
-    return () => window.removeEventListener('hub:jellyfin-rejected', loadStatus);
+    window.addEventListener('app:jellyfin-rejected', loadStatus);
+    return () => window.removeEventListener('app:jellyfin-rejected', loadStatus);
   }, [loadStatus]);
 
   const scroller = () => root.current?.closest('.page-wrap');
@@ -1231,8 +1231,8 @@ export default function Music() {
       if (next) open(next);
     };
     onOpen();
-    window.addEventListener('hub:music-open', onOpen);
-    return () => window.removeEventListener('hub:music-open', onOpen);
+    window.addEventListener('app:music-open', onOpen);
+    return () => window.removeEventListener('app:music-open', onOpen);
   }, [open]);
 
   useEffect(() => {
@@ -1336,8 +1336,8 @@ export default function Music() {
     settings: () => setSettingsOpen(true),
     shortcuts: () => setShortcutsOpen(true),
     import: openImport,
-    palette: () => window.dispatchEvent(new Event('hub:palette')),
-    rest: () => window.dispatchEvent(new Event('hub:rest')),
+    palette: () => window.dispatchEvent(new Event('app:palette')),
+    rest: () => window.dispatchEvent(new Event('app:rest')),
     disconnect,
   };
 
@@ -1378,13 +1378,13 @@ export default function Music() {
                 <span>Einstellungen</span>
               </button>
               <Menu label="Weitere Aktionen">
-                <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:palette'))}>
+                <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:palette'))}>
                   Schnellsuche (Strg+K)
                 </button>
                 <button role="menuitem" onClick={openImport}>
                   Playlist importieren
                 </button>
-                <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:rest'))}>
+                <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:rest'))}>
                   Ruhemodus starten
                 </button>
                 <button role="menuitem" onClick={() => setShortcutsOpen(true)}>
@@ -1439,13 +1439,13 @@ export default function Music() {
               <Icon name="settings" size={18} />
             </button>
             <Menu label="Weitere Aktionen">
-              <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:palette'))}>
+              <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:palette'))}>
                 Schnellsuche
               </button>
               <button role="menuitem" onClick={openImport}>
                 Playlist importieren
               </button>
-              <button role="menuitem" onClick={() => window.dispatchEvent(new Event('hub:rest'))}>
+              <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:rest'))}>
                 Ruhemodus starten
               </button>
               <button role="menuitem" onClick={disconnect}>

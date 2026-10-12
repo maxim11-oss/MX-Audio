@@ -15,7 +15,7 @@ export const REPEAT_LABEL = { off: 'Wiederholen: aus', all: 'Wiederholen: alle',
 // In der Android-App: Zurück-Taste, Benachrichtigung mit Knöpfen, Sperrbildschirm
 const android = isNative ? import('./native/android.js').catch(() => null) : null;
 
-const SESSION_KEY = 'hub.session';
+const SESSION_KEY = 'musikapp.session';
 const SESSION_LIMIT = 500;
 
 const stored = (key, fallback) => {
@@ -92,7 +92,7 @@ function shuffled(list) {
   return out;
 }
 
-// Mittlere Farbe des Covers, auf eine feste Helligkeit gebracht – färbt den Hintergrund des Hubs
+// Mittlere Farbe des Covers, auf eine feste Helligkeit gebracht – färbt den Hintergrund der App
 function ambientFrom(image) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 24;
@@ -146,15 +146,15 @@ export function PlayerProvider({ children }) {
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(() => stored('hub.volume', 0.8));
-  const [repeat, setRepeat] = useState(() => stored('hub.repeat', 'off'));
-  const [shuffle, setShuffle] = useState(() => stored('hub.shuffle', false));
-  const [normalize, setNormalize] = useState(() => stored('hub.normalize', false));
+  const [volume, setVolume] = useState(() => stored('musikapp.volume', 0.8));
+  const [repeat, setRepeat] = useState(() => stored('musikapp.repeat', 'off'));
+  const [shuffle, setShuffle] = useState(() => stored('musikapp.shuffle', false));
+  const [normalize, setNormalize] = useState(() => stored('musikapp.normalize', false));
   const [favorites, setFavorites] = useState({});
   const [sleep, setSleep] = useState(null);
   const [error, setError] = useState(null);
   const [eq, setEqState] = useState(() => {
-    const saved = stored('hub.eq', null);
+    const saved = stored('musikapp.eq', null);
     return Array.isArray(saved) && saved.length === EQ_BANDS.length ? saved : EQ_BANDS.map(() => 0);
   });
   const eqRef = useRef(eq);
@@ -266,8 +266,8 @@ export function PlayerProvider({ children }) {
     else root.style.removeProperty('--amber');
   }, []);
   useEffect(() => {
-    window.addEventListener('hub:cover-color', applyAccent);
-    return () => window.removeEventListener('hub:cover-color', applyAccent);
+    window.addEventListener('app:cover-color', applyAccent);
+    return () => window.removeEventListener('app:cover-color', applyAccent);
   }, [applyAccent]);
 
   useEffect(() => {
@@ -305,14 +305,14 @@ export function PlayerProvider({ children }) {
     if (volume > 0) lastVolume.current = volume;
     if (gainRef.current) gainRef.current.gain.value = volume;
     else audioRef.current.volume = volume;
-    store('hub.volume', volume);
+    store('musikapp.volume', volume);
   }, [volume]);
-  useEffect(() => store('hub.repeat', repeat), [repeat]);
+  useEffect(() => store('musikapp.repeat', repeat), [repeat]);
   // Beim Titelwechsel gilt der neue Pegel sofort, damit der Anfang nicht zu laut kommt
   useEffect(() => {
     levelValue.current = levelFactor(track, normalize);
     if (levelRef.current) levelRef.current.gain.value = levelValue.current;
-    store('hub.normalize', normalize);
+    store('musikapp.normalize', normalize);
   }, [track, normalize]);
   const setEq = useCallback((values) => {
     eqRef.current = values;
@@ -322,9 +322,9 @@ export function PlayerProvider({ children }) {
     const context = contextRef.current;
     if (headroomRef.current) headroomRef.current.gain.setTargetAtTime(eqHeadroom(values, context.sampleRate), context.currentTime, 0.03);
     setEqState(values);
-    store('hub.eq', values);
+    store('musikapp.eq', values);
   }, []);
-  useEffect(() => store('hub.shuffle', shuffle), [shuffle]);
+  useEffect(() => store('musikapp.shuffle', shuffle), [shuffle]);
   // Das Programmfenster steuert die Wiedergabe über das Symbol im Infobereich und über die Menüleiste.
   // Befehle, die nicht zur Wiedergabe gehören, reicht es als Ereignis an die Oberfläche weiter.
   const remote = useRef({});

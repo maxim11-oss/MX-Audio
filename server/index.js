@@ -9,8 +9,8 @@ import { createLastfm } from './lastfm.js';
 import { createCredits } from './credits.js';
 import { createSpotify } from './spotify.js';
 
-// Der eingebaute Server der Musikapp: derselbe Musik-Teil wie im Ultimate Hub, aber nur für das eigene
-// Fenster. Er lauscht ausschließlich auf 127.0.0.1 und kommt deshalb ohne Hub-Passwort aus.
+// Der eingebaute Server der Musikapp, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
+// und kommt deshalb ohne eigenes Passwort aus.
 // openExternal öffnet eine Adresse im Browser des Rechners (für den Spotify-Login beim Playlist-Import)
 // desktop: liest und setzt die Einstellungen des Programmfensters (im Hintergrund weiterspielen, Autostart)
 export function startServer({ dataDir, port, openExternal, desktop }) {

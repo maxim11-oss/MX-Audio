@@ -61,16 +61,16 @@ export default function Palette({ onClose }) {
     }
     let auto = true;
     try {
-      auto = localStorage.getItem('hub.rest') !== 'off';
+      auto = localStorage.getItem('musikapp.rest') !== 'off';
     } catch {
       // Voreinstellung
     }
-    commands.push({ key: 'c-rest', icon: 'moon', title: 'Ruhemodus starten', run: () => window.dispatchEvent(new Event('hub:rest')) });
+    commands.push({ key: 'c-rest', icon: 'moon', title: 'Ruhemodus starten', run: () => window.dispatchEvent(new Event('app:rest')) });
     commands.push({
       key: 'c-rest-auto',
       icon: 'moon',
       title: auto ? 'Ruhemodus nach 10 Minuten: ausschalten' : 'Ruhemodus nach 10 Minuten: einschalten',
-      run: () => localStorage.setItem('hub.rest', auto ? 'off' : 'on'),
+      run: () => localStorage.setItem('musikapp.rest', auto ? 'off' : 'on'),
     });
     const theme = currentTheme();
     for (const [id, name] of THEMES) {
