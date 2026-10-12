@@ -244,8 +244,6 @@ input[type='range']::-moz-range-thumb {
   scrollbar-color: var(--line) transparent;
 }
 .page {
-  max-width: 82rem;
-  margin: 0 auto;
   padding: clamp(1.25rem, 3vw, 3rem);
 }
 
@@ -353,7 +351,8 @@ input[type='range']::-moz-range-thumb {
   --channel: var(--amber);
 }
 .connect h1,
-.detail h1 {
+.detail h1,
+.detail h2 {
   font: 400 clamp(2rem, 4.5vw, 3.4rem) / 1.05 var(--display);
   font-variation-settings: 'opsz' 144;
   letter-spacing: -0.015em;
@@ -1867,8 +1866,7 @@ dialog::backdrop {
   opacity: 1;
   translate: 0 0;
 }
-.mix strong,
-.mix small {
+.mix strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

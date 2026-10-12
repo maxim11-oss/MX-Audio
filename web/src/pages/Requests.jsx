@@ -183,7 +183,7 @@ function LidarrConnect({ suggested, onConnected }) {
   );
 }
 
-export default function Requests({ term }) {
+export default function Requests({ term, onReady }) {
   const [status, setStatus] = useState(null);
   const [results, setResults] = useState(null);
   const [error, setError] = useState(null);
@@ -195,6 +195,9 @@ export default function Requests({ term }) {
     api('/requests/status').then(setStatus).catch((err) => setStatus({ configured: true, ready: false, error: err.message }));
   };
   useEffect(loadStatus, []);
+  // Erst mit eingerichtetem Lidarr sucht das Feld oben nach Musik zum Anfragen
+  const ready = Boolean(status?.ready);
+  useEffect(() => onReady?.(ready), [ready, onReady]);
   const disconnect = async () => {
     await api('/requests/disconnect', { method: 'POST' }).catch(() => {});
     loadStatus();

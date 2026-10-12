@@ -294,6 +294,21 @@ function PlayButtons({ items, radioId, extra }) {
   );
 }
 
+// Bild für Playlists und Favoriten: vier Cover aus der Liste, bei weniger Alben eines
+const artOf = (items) => {
+  const ids = [...new Set((items || []).filter((t) => t.AlbumPrimaryImageTag).map((t) => t.AlbumId))];
+  return ids.length >= 4 ? ids.slice(0, 4) : ids.slice(0, 1);
+};
+function ListArt({ ids }) {
+  return (
+    <span className="mix-art list-art">
+      {ids.map((id) => (
+        <img key={id} src={cover(id, 260)} alt="" />
+      ))}
+    </span>
+  );
+}
+
 // Aus den zuletzt gehörten Titeln die Alben ableiten, jedes nur einmal
 function albumsOf(tracks) {
   const seen = new Set();
@@ -310,7 +325,7 @@ const AUDIO = { includeItemTypes: 'Audio', recursive: true };
 const MIXES = [
   { id: 'favorites', name: 'Favoriten-Mix', blurb: 'Alles mit Herz, gemischt', query: { ...AUDIO, isFavorite: true, sortBy: 'Random' } },
   { id: 'top', name: 'Dauerbrenner', blurb: 'Was du am meisten hörst', query: { ...AUDIO, filters: 'IsPlayed', sortBy: 'PlayCount', sortOrder: 'Descending' }, shuffle: true },
-  { id: 'unplayed', name: 'Noch nie gehört', blurb: 'Aus deiner Bibliothek, bisher ungespielt', query: { ...AUDIO, filters: 'IsUnplayed', sortBy: 'Random' } },
+  { id: 'unplayed', name: 'Noch nie gehört', blurb: 'Bisher ungespielt', query: { ...AUDIO, filters: 'IsUnplayed', sortBy: 'Random' } },
   { id: 'new', name: 'Neu dabei', blurb: 'Zuletzt hinzugefügte Titel', query: { ...AUDIO, sortBy: 'DateCreated', sortOrder: 'Descending' }, shuffle: true },
   { id: 'random', name: 'Quer durch', blurb: 'Zufällig aus allem', query: { ...AUDIO, sortBy: 'Random' } },
 ];
@@ -477,7 +492,14 @@ function Artists({ open }) {
   const { data, error } = useLoad(() => jf('Artists/AlbumArtists', { sortBy: 'SortName', limit: 1000 }), []);
   if (!data) return <Status error={error} />;
   if (!data.Items.length) return <Status empty="Keine Künstler gefunden." />;
-  return <ArtistGrid artists={data.Items} open={open} />;
+  return (
+    <>
+      <div className="toolbar">
+        <span className="mono dim">{data.Items.length} Künstler</span>
+      </div>
+      <ArtistGrid artists={data.Items} open={open} />
+    </>
+  );
 }
 
 function ArtistGrid({ artists, open }) {
@@ -499,13 +521,17 @@ function ArtistGrid({ artists, open }) {
 
 function Favorites() {
   const { data, error } = useLoad(() => jf('Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, sortBy: 'SortName', limit: 2000 }), []);
+  const art = artOf(data?.Items);
+  const tint = useTint(art[0]);
   if (!data) return <Status error={error} />;
   if (!data.Items.length) return <Status empty="Noch keine Favoriten. Das Herz neben einem Titel merkt ihn hier vor." />;
   return (
     <>
-      <header className="detail plain">
+      <header className={art.length ? 'detail tinted' : 'detail plain'} style={tint}>
+        {art.length > 0 && <ListArt ids={art} />}
         <div>
-          <h2 className="section-title">{data.Items.length} Favoriten</h2>
+          <h2>Favoriten</h2>
+          <p className="detail-meta">{data.Items.length} Titel</p>
           <PlayButtons items={data.Items} />
         </div>
       </header>
@@ -984,6 +1010,8 @@ function PlaylistDetail({ id, name: initialName }) {
   if (data) last.current = data;
   // Beim Neuladen nach einer Änderung bleibt die bisherige Liste stehen, statt kurz zu verschwinden
   const shown = data || last.current;
+  const art = artOf(shown?.Items);
+  const tint = useTint(art[0]);
   if (!shown) return <Status error={error} />;
   const rows = withMissing(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted);
   const tracks = rows.filter((item) => !item.Missing);
@@ -1025,7 +1053,8 @@ function PlaylistDetail({ id, name: initialName }) {
   };
   return (
     <>
-      <header className="detail plain">
+      <header className={art.length ? 'detail tinted' : 'detail plain'} style={tint}>
+        {art.length > 0 && <ListArt ids={art} />}
         <div>
           <h1>{name}</h1>
           <p className="detail-meta">
@@ -1167,6 +1196,7 @@ export default function Music() {
   const [term, setTerm] = useState('');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [lidarrReady, setLidarrReady] = useState(false);
   const [sidebar, setSidebar] = useState(() => remembered('musikapp.sidebar', SIDEBAR, 'shown'));
   useEffect(() => remember('musikapp.sidebar', sidebar), [sidebar]);
   const [side, setSide] = useState(null);
@@ -1203,6 +1233,11 @@ export default function Music() {
     setQuery('');
     setTerm('');
     setStack((current) => [...current, view]);
+  }, []);
+
+  // Nach dem Neuladen mit geöffnetem Album steht dessen Ebene noch im Verlauf, obwohl die App wieder oben beginnt
+  useEffect(() => {
+    if (window.history.state?.musicDepth) window.history.replaceState(null, '');
   }, []);
 
   useEffect(() => {
@@ -1342,7 +1377,7 @@ export default function Music() {
   };
 
   const here = tab === 'library' ? shelf : tab;
-  const requesting = tab === 'requests' && !view;
+  const requesting = tab === 'requests' && !view && lidarrReady;
   const searching = Boolean(term) && !requesting;
   // Was über der Reiteransicht liegt: Suche oder eine geöffnete Ebene
   let top = null;
@@ -1486,7 +1521,7 @@ export default function Music() {
         </>
       )}
       {pane('stats', <Stats open={open} TrackList={TrackList} onSearch={setQuery} />)}
-      {tab === 'requests' && !top && <Requests term={term} />}
+      {tab === 'requests' && !top && <Requests term={term} onReady={setLidarrReady} />}
       <PlaylistPicker />
       <Import />
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}

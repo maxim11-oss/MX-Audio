@@ -72,6 +72,23 @@
     display: none;
   }
 }
+/* Breites Fenster: Der Inhalt schließt links an die Seitenleiste an. Raster nutzen die ganze Breite,
+   Titellisten, Köpfe und Text bleiben auf Lesebreite. */
+.music {
+  --measure: 76rem;
+}
+.music-head .search {
+  max-width: 40rem;
+}
+.music :is(.tracks, .detail, .toolbar, .stats, .request-list, .request-lead, .widget-note, .playlist-new) {
+  max-width: var(--measure);
+}
+/* Bild im Kopf von Playlists und Favoriten */
+.list-art {
+  margin: 0;
+  box-shadow: 0 24px 48px -20px #000;
+}
+
 /* Handy: Dort führt die Leiste unten durch die Bereiche (siehe "Handy" weiter unten) */
 @media (max-width: 760px) {
   .side,
