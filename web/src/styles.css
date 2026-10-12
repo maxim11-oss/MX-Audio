@@ -192,7 +192,7 @@ select:focus {
 }
 input[type='range'] {
   appearance: none;
-  height: 16px;
+  height: 20px;
   background: none;
   cursor: pointer;
   min-width: 0;
@@ -209,15 +209,15 @@ input[type='range']::-moz-range-track {
 }
 input[type='range']::-webkit-slider-thumb {
   appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -4px;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
   border-radius: 50%;
   background: var(--ink);
 }
 input[type='range']::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border: 0;
   border-radius: 50%;
   background: var(--ink);
@@ -423,7 +423,8 @@ input[type='range']::-moz-range-thumb {
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  /* Im breiten Fenster wachsen die Cover mit, statt nur mehr zu werden */
+  grid-template-columns: repeat(auto-fill, minmax(clamp(9.5rem, 9vw, 13rem), 1fr));
   gap: 1.4rem 1.1rem;
 }
 .grid.round .cover {

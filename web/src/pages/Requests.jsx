@@ -14,9 +14,36 @@ function Art({ src, round }) {
   );
 }
 
-export function RequestButton({ inLibrary, state, label, onClick }) {
+// confirm: Rückfrage vor Anfragen, die viel auf einmal bestellen (alle Alben eines Künstlers)
+export function RequestButton({ inLibrary, state, label, onClick, confirm }) {
+  const [asking, setAsking] = useState(false);
   if (inLibrary) return <span className="request-state">Schon da</span>;
   if (state === 'done') return <span className="request-state good">Angefragt</span>;
+  if (confirm && asking && state !== 'busy') {
+    return (
+      <span className="set-confirm">
+        <button
+          className="secondary"
+          onClick={() => {
+            setAsking(false);
+            onClick();
+          }}
+        >
+          {confirm}
+        </button>
+        <button className="ghost" onClick={() => setAsking(false)}>
+          Abbrechen
+        </button>
+      </span>
+    );
+  }
+  if (confirm) {
+    return (
+      <button className="secondary" onClick={() => setAsking(true)} disabled={state === 'busy'}>
+        {state === 'busy' ? 'Wird angefragt …' : label}
+      </button>
+    );
+  }
   return (
     <button className="secondary" onClick={onClick} disabled={state === 'busy'}>
       {state === 'busy' ? 'Wird angefragt …' : label}
@@ -306,7 +333,7 @@ export default function Requests({ term, onReady }) {
                   <strong>{artist.name}</strong>
                   <small>{artist.note || 'Künstler'}</small>
                 </div>
-                <RequestButton inLibrary={artist.inLibrary} state={sent[artist.id]} label="Alle Alben anfragen" onClick={() => request('artist', artist)} />
+                <RequestButton inLibrary={artist.inLibrary} state={sent[artist.id]} label="Alle Alben anfragen" confirm="Wirklich alle anfragen" onClick={() => request('artist', artist)} />
               </li>
             ))}
           </ul>

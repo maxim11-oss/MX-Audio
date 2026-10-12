@@ -194,7 +194,7 @@ function Upcoming() {
 const hz = (value) => (value >= 1000 ? `${value / 1000} kHz` : `${value} Hz`);
 
 // Woraus der Titel besteht: Format, Abtastrate, Datenrate
-function sourceLine(item) {
+export function sourceLine(item, withBitrate = true) {
   const source = item.MediaSources?.[0];
   const stream = source?.MediaStreams?.find((s) => s.Type === 'Audio');
   if (!source || !stream) return null;
@@ -202,26 +202,30 @@ function sourceLine(item) {
     (stream.Codec || source.Container || '').toUpperCase(),
     stream.SampleRate && `${(stream.SampleRate / 1000).toLocaleString('de')} kHz`,
     stream.BitDepth && `${stream.BitDepth} Bit`,
-    source.Bitrate && `${Math.round(source.Bitrate / 1000)} kbit/s`,
+    withBitrate && source.Bitrate && `${Math.round(source.Bitrate / 1000)} kbit/s`,
   ]
     .filter(Boolean)
     .join(' · ');
 }
 
-function Sound({ track }) {
-  const { eq, setEq } = usePlayer();
+// Format der Datei, die gerade läuft
+function useSource(trackId) {
   const [source, setSource] = useState(null);
-
   useEffect(() => {
     let alive = true;
     setSource(null);
-    jf(`Items/${track.id}`)
+    jf(`Items/${trackId}`)
       .then((item) => alive && setSource(sourceLine(item)))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [track.id]);
+  }, [trackId]);
+  return source;
+}
+
+function Sound({ track, source }) {
+  const { eq, setEq } = usePlayer();
 
   const preset = EQ_PRESETS.find(([, values]) => values.every((v, i) => v === eq[i]))?.[0];
 
@@ -304,6 +308,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const [view, setView] = useState(initialView);
   // Beim Öffnen wächst das Cover aus der Player-Leiste; erst der nächste Titel steigt wieder von selbst auf
   const opened = useRef(track?.id);
+  const source = useSource(track?.id);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(false);
@@ -395,6 +400,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                   </>
                 )}
               </p>
+              {source && <p className="np-format mono">Originaldatei · {source}</p>}
             </div>
             <button
               className={favorite ? 'icon-btn np-heart lit' : 'icon-btn np-heart'}
@@ -481,7 +487,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               Klang
             </button>
           </div>
-          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} /> : view === 'queue' ? <Upcoming /> : <Sound track={track} />)}
+          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} /> : view === 'queue' ? <Upcoming /> : <Sound track={track} source={source} />)}
           {sheet && narrow && (
             <div className="np-sheet-controls">
               <button className="icon-btn" onClick={p.previous} aria-label="Zurück">

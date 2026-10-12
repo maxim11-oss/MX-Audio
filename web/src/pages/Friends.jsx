@@ -10,6 +10,47 @@ const Avatar = ({ name }) => (
   </span>
 );
 
+// Was bei den anderen gerade läuft oder zuletzt lief
+function Listening({ users, open }) {
+  return (
+    <div className="listening">
+      {users.map((user) => (
+        <button key={user.id} onClick={() => user.now.item.albumId && open({ type: 'album', id: user.now.item.albumId })} title="Album öffnen">
+          <Cover id={user.now.item.hasImage ? user.now.item.albumId : null} size={160} />
+          <span className="track-title">
+            <small className={user.now.playing && !user.now.paused ? 'live' : ''}>
+              {user.name} · {user.now.playing ? (user.now.paused ? 'pausiert' : 'hört gerade') : ago(Date.now() - user.now.secondsAgo * 1000)}
+            </small>
+            <strong>{user.now.item.name}</strong>
+            <small>{user.now.item.artist}</small>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Dieselbe Zeile auf „Entdecken“: erscheint nur, wenn bei jemand anderem etwas läuft oder lief
+export function NowListening({ open }) {
+  const [users, setUsers] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    api('/music/friends?range=30')
+      .then((data) => alive && setUsers((data.users || []).filter((user) => !user.me && user.now)))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!users.length) return null;
+  return (
+    <>
+      <h2 className="section-title">Bei den anderen läuft</h2>
+      <Listening users={users} open={open} />
+    </>
+  );
+}
+
 // Alle Konten dieses Jellyfin-Servers nebeneinander: was gerade läuft, wer am meisten hört und wie ähnlich
 // der Geschmack ist. Was läuft, wird alle halbe Minute neu geholt, solange die Ansicht zu sehen ist.
 export default function Friends({ range, period, open }) {
@@ -70,20 +111,7 @@ export default function Friends({ range, period, open }) {
               <header>
                 <h2 className="section-title">Bei deinen Freunden</h2>
               </header>
-              <div className="listening">
-                {listening.map((user) => (
-                  <button key={user.id} onClick={() => user.now.item.albumId && open({ type: 'album', id: user.now.item.albumId })} title="Album öffnen">
-                    <Cover id={user.now.item.hasImage ? user.now.item.albumId : null} size={160} />
-                    <span className="track-title">
-                      <small className={user.now.playing && !user.now.paused ? 'live' : ''}>
-                        {user.name} · {user.now.playing ? (user.now.paused ? 'pausiert' : 'hört gerade') : ago(Date.now() - user.now.secondsAgo * 1000)}
-                      </small>
-                      <strong>{user.now.item.name}</strong>
-                      <small>{user.now.item.artist}</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <Listening users={listening} open={open} />
             </section>
           )}
 

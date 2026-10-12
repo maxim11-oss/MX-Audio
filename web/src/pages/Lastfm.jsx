@@ -106,7 +106,7 @@ function useDirectRequest(kind, term, pick, onRequest) {
   return { state, error, request };
 }
 
-function Suggestion({ artist, onRequest }) {
+function Suggestion({ artist, onRequest, ready }) {
   const { state, error, request } = useDirectRequest(
     'album',
     `${artist.name} ${artist.album.name}`,
@@ -123,14 +123,14 @@ function Suggestion({ artist, onRequest }) {
       <strong>{artist.name}</strong>
       <small>{artist.album.name}</small>
       <small>wie {artist.because.slice(0, 2).join(' und ')}</small>
-      <RequestButton inLibrary={state === 'present'} state={state} label="Album anfragen" onClick={request} />
+      {ready && <RequestButton inLibrary={state === 'present'} state={state} label="Album anfragen" onClick={request} />}
       {error && <small className="error" role="alert">{error}</small>}
     </div>
   );
 }
 
 // Künstler ohne Albumvorschlag: fragt alle Alben an. Gibt es den Namen bei Lidarr mehrfach, entscheidet die Suche.
-function ArtistRow({ artist, note, onRequest }) {
+function ArtistRow({ artist, note, onRequest, ready }) {
   const { state, error, request } = useDirectRequest(
     'artist',
     artist.name,
@@ -148,7 +148,7 @@ function ArtistRow({ artist, note, onRequest }) {
         <small>{note}</small>
         {error && <small className="error" role="alert">{error}</small>}
       </div>
-      <RequestButton inLibrary={state === 'present'} state={state} label="Alle Alben anfragen" onClick={request} />
+      {ready && <RequestButton inLibrary={state === 'present'} state={state} label="Alle Alben anfragen" confirm="Wirklich alle anfragen" onClick={request} />}
     </li>
   );
 }
@@ -158,6 +158,17 @@ export function Recommendations({ open, onRequest }) {
   const { status, reload } = useLastfm();
   const [state, setState] = useState({ data: null, error: null });
   const [connecting, setConnecting] = useState(false);
+  // Ohne eingerichtetes Lidarr gibt es nichts anzufragen: Dann stehen die Vorschläge ohne Knöpfe da
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api('/requests/status')
+      .then((lidarr) => alive && setReady(Boolean(lidarr.ready)))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!status?.connected) return undefined;
@@ -202,6 +213,14 @@ export function Recommendations({ open, onRequest }) {
     <div className="foryou">
       {nothing && <p className="widget-note">Last.fm hat noch zu wenig Hörverlauf für Empfehlungen.</p>}
       {data.seeds.length > 0 && <p className="request-lead">Ausgehend von {data.seeds.slice(0, 4).join(', ')} und dem, was du sonst viel hörst.</p>}
+      {!ready && !nothing && (
+        <p className="widget-note">
+          Fehlendes lässt sich anfragen, sobald Lidarr eingerichtet ist.{' '}
+          <button className="link" onClick={() => onRequest('')}>
+            Zum Bereich „Anfragen“
+          </button>
+        </p>
+      )}
 
       {withAlbum.length > 0 && (
         <section className="stat-block">
@@ -211,7 +230,7 @@ export function Recommendations({ open, onRequest }) {
           </header>
           <div className="grid">
             {withAlbum.map((artist) => (
-              <Suggestion key={artist.name} artist={artist} onRequest={onRequest} />
+              <Suggestion key={artist.name} artist={artist} onRequest={onRequest} ready={ready} />
             ))}
           </div>
         </section>
@@ -226,7 +245,7 @@ export function Recommendations({ open, onRequest }) {
             {data.fresh
               .filter((a) => !a.album)
               .map((artist) => (
-                <ArtistRow key={artist.name} artist={artist} note={`wie ${artist.because.slice(0, 3).join(', ')}`} onRequest={onRequest} />
+                <ArtistRow key={artist.name} artist={artist} note={`wie ${artist.because.slice(0, 3).join(', ')}`} onRequest={onRequest} ready={ready} />
               ))}
           </ul>
         </section>
@@ -239,7 +258,7 @@ export function Recommendations({ open, onRequest }) {
           </header>
           <ul className="request-list no-art">
             {data.missing.map((artist) => (
-              <ArtistRow key={artist.name} artist={artist} note={`${number.format(artist.plays)} Scrobbles`} onRequest={onRequest} />
+              <ArtistRow key={artist.name} artist={artist} note={`${number.format(artist.plays)} Scrobbles`} onRequest={onRequest} ready={ready} />
             ))}
           </ul>
         </section>

@@ -13,6 +13,8 @@ import Settings from './Settings.jsx';
 import { matcher } from '../importLib.js';
 import { useNarrow } from '../narrow.js';
 import { Recommendations } from './Lastfm.jsx';
+import { NowListening } from './Friends.jsx';
+import { sourceLine } from '../NowPlaying.jsx';
 import { ambientFrom, toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
@@ -422,6 +424,7 @@ function Discover({ open, onRequest }) {
   return (
     <>
       <Mixes />
+      <NowListening open={open} />
       {recentAlbums.length > 0 && (
         <>
           <h2 className="section-title">Zuletzt gehört</h2>
@@ -794,7 +797,7 @@ function useTint(imageId) {
 
 function AlbumDetail({ id, open, preview }) {
   const { data, error } = useLoad(
-    () => Promise.all([jf(`Items/${id}`), jf('Items', { parentId: id, includeItemTypes: 'Audio', sortBy: TRACK_SORT })]),
+    () => Promise.all([jf(`Items/${id}`), jf('Items', { parentId: id, includeItemTypes: 'Audio', sortBy: TRACK_SORT, fields: 'MediaSources' })]),
     [id]
   );
   const artistId = data?.[0].AlbumArtists?.[0]?.Id;
@@ -810,6 +813,8 @@ function AlbumDetail({ id, open, preview }) {
   const artist = album.AlbumArtists?.[0];
   const discs = [...new Set(tracks.map((t) => t.ParentIndexNumber ?? 1))];
   const others = (more.data?.Items || []).filter((a) => a.Id !== id).slice(0, 12);
+  // Abgespielt wird die Datei, wie sie auf dem Server liegt; haben alle Titel dasselbe Format, steht es im Kopf
+  const formats = [...new Set(tracks.map((t) => sourceLine(t, false)).filter(Boolean))];
   return (
     <>
       <header className="detail tinted" style={tint}>
@@ -827,6 +832,7 @@ function AlbumDetail({ id, open, preview }) {
             )}
             {data && [album.ProductionYear, `${tracks.length} Titel`, `${minutes} Min.`].filter(Boolean).map((part) => ` · ${part}`)}
           </p>
+          {formats.length === 1 && <p className="detail-source mono">Originaldatei · {formats[0]}</p>}
           <PlayButtons items={tracks} radioId={id} />
         </div>
       </header>
@@ -1267,9 +1273,14 @@ export default function Music() {
   // from: das angeklickte Cover; es wandert in den Kopf der neuen Seite und beim Zurückgehen wieder an seinen Platz
   const origins = useRef([]);
   const plain = useRef(false);
+  // Suchbegriff je Ebene: Wer einen Treffer öffnet und zurückgeht, steht wieder in seiner Suche
+  const terms = useRef([]);
+  const termNow = useRef('');
+  termNow.current = term;
   const open = useCallback((view, from) => {
     scrolls.current[depth.current] = scroller()?.scrollTop || 0;
     origins.current[depth.current] = from || null;
+    terms.current[depth.current] = termNow.current;
     window.history.pushState({ musicDepth: depth.current + 1 }, '');
     restore.current = 0;
     depth.current += 1;
@@ -1293,7 +1304,14 @@ export default function Music() {
       const target = e.state?.musicDepth || 0;
       if (target >= depth.current) return;
       restore.current = scrolls.current[target] || 0;
-      const update = () => setStack((current) => current.slice(0, target));
+      const searched = plain.current ? '' : terms.current[target];
+      const update = () => {
+        setStack((current) => current.slice(0, target));
+        if (searched) {
+          setQuery(searched);
+          setTerm(searched);
+        }
+      };
       // Beim Wechsel des Bereichs blendet schon die neue Ansicht ein; nur der Weg zurück führt das Cover heim
       if (plain.current) update();
       else morph(update, { name: 'cover', to: () => origins.current[target], target: HEAD_COVER });
@@ -1430,7 +1448,6 @@ export default function Music() {
     import: openImport,
     palette: () => window.dispatchEvent(new Event('app:palette')),
     rest: () => window.dispatchEvent(new Event('app:rest')),
-    disconnect,
   };
 
   const here = tab === 'library' ? shelf : tab;
@@ -1484,9 +1501,6 @@ export default function Music() {
                 </button>
                 <button role="menuitem" onClick={() => setShortcutsOpen(true)}>
                   Tastenkürzel
-                </button>
-                <button role="menuitem" onClick={disconnect}>
-                  Jellyfin trennen ({status.userName})
                 </button>
               </Menu>
             </div>
@@ -1543,9 +1557,6 @@ export default function Music() {
               <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:rest'))}>
                 Ruhemodus starten
               </button>
-              <button role="menuitem" onClick={disconnect}>
-                Jellyfin trennen ({status.userName})
-              </button>
             </Menu>
           </>
         )}
@@ -1561,7 +1572,7 @@ export default function Music() {
       </nav>
 
       {top && (
-        <div className={searching ? 'pane' : undefined} key={searching ? 'search' : `${view.type}-${view.id}`}>
+        <div className={searching ? 'pane' : `view-${view.type}`} key={searching ? 'search' : `${view.type}-${view.id}`}>
           {top}
         </div>
       )}

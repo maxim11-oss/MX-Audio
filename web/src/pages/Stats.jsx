@@ -255,7 +255,9 @@ export default function Stats({ open, TrackList, onSearch }) {
   const plays = useMemo(() => Object.fromEntries(playable.map((t) => [t.item.Id, t.plays])), [playable]);
   const maxArtist = Math.max(1, ...artists.map((a) => a.plays));
 
+  const [leaving, setLeaving] = useState(false);
   const disconnect = async () => {
+    setLeaving(false);
     await api('/lastfm/disconnect', { method: 'POST' });
     reloadLastfm();
   };
@@ -400,9 +402,20 @@ export default function Stats({ open, TrackList, onSearch }) {
           {lastfmStatus.connected ? (
             <p>
               Quellen: dieser Server (Jellyfin) und Last.fm als {lastfmStatus.username}. Je Eintrag gilt die höhere der beiden Zahlen.{' '}
-              <button className="link" onClick={disconnect}>
-                Last.fm trennen
-              </button>
+              {leaving ? (
+                <span className="set-confirm">
+                  <button className="secondary danger" onClick={disconnect}>
+                    Wirklich trennen
+                  </button>
+                  <button className="ghost" onClick={() => setLeaving(false)}>
+                    Abbrechen
+                  </button>
+                </span>
+              ) : (
+                <button className="link" onClick={() => setLeaving(true)}>
+                  Last.fm trennen
+                </button>
+              )}
             </p>
           ) : connecting ? (
             <LastfmConnect status={lastfmStatus} onConnected={reloadLastfm} purpose="Last.fm kennt auch, was du unterwegs und über andere Apps hörst." />

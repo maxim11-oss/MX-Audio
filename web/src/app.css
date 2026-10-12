@@ -135,6 +135,10 @@
   object-fit: cover;
   animation-duration: 0.3s;
 }
+/* Während des Wechsels bleibt die Seite bedienbar: Klicks gehen durch das Bild des Übergangs hindurch */
+::view-transition {
+  pointer-events: none;
+}
 ::view-transition-old(root) {
   animation-duration: 0.16s;
 }
@@ -181,8 +185,41 @@
 .music-head .search {
   max-width: 40rem;
 }
-.music :is(.tracks, .detail, .toolbar, .stats, .request-list, .request-lead, .widget-note, .playlist-new) {
+.music :is(.tracks, .detail, .stats, .request-list, .request-lead, .widget-note, .playlist-new) {
   max-width: var(--measure);
+}
+/* Format der Datei: im Albumkopf und im großen Player */
+.detail-source,
+.np-format {
+  margin-top: 0.35rem;
+  color: var(--dim);
+}
+/* Albumseite im breiten Fenster: links das Cover mit allem zur Platte, rechts die Titel */
+@media (min-width: 1500px) {
+  .view-album {
+    display: grid;
+    grid-template-columns: clamp(20rem, 24vw, 34rem) minmax(0, 60rem);
+    column-gap: clamp(2rem, 3vw, 3.5rem);
+    align-items: start;
+  }
+  .view-album > .detail {
+    grid-column: 1;
+    grid-row: 1 / span 30;
+    position: sticky;
+    top: 0;
+    grid-template-columns: 1fr;
+    align-items: start;
+    margin-bottom: 0;
+  }
+  .view-album > :is(.tracks, section, .widget-note) {
+    grid-column: 2;
+  }
+  .view-album > :is(.section-title, .grid) {
+    grid-column: 1 / -1;
+  }
+  .view-album > .section-title {
+    margin-top: 3rem;
+  }
 }
 /* Bild im Kopf von Playlists und Favoriten */
 .list-art {

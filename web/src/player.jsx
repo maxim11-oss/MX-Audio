@@ -92,6 +92,17 @@ function shuffled(list) {
   return out;
 }
 
+// Wie hell eine Farbe wirkt (relative Leuchtdichte, 0 bis 1)
+function luminance(h, s, l) {
+  const a = s * Math.min(l, 1 - l);
+  const channel = (n) => {
+    const k = (n + h / 30) % 12;
+    const value = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(8) + 0.0722 * channel(4);
+}
+
 // Mittlere Farbe des Covers, auf eine feste Helligkeit gebracht – färbt den Hintergrund der App
 function ambientFrom(image) {
   const canvas = document.createElement('canvas');
@@ -123,8 +134,14 @@ function ambientFrom(image) {
   }
   const l = (max + min) / 2;
   const s = d < 0.001 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  const hue = Math.round(h * 60 + 360) % 360;
+  const saturation = Math.round(Math.min(90, Math.max(35, s * 100)));
+  // Blau und Violett wirken bei gleicher Helligkeit dunkler als Gelb: so weit aufhellen, dass die dunkle Schrift
+  // auf Knöpfen in dieser Farbe lesbar bleibt (Kontrast mindestens 4,5:1)
+  let light = 58;
+  while (light < 84 && luminance(hue, saturation / 100, light / 100) < 0.21) light += 2;
   // Fast graue Cover geben keine Akzentfarbe her; dann bleibt die des Farbschemas
-  return { color: `hsl(${Math.round(h * 60 + 360) % 360} ${Math.round(Math.min(90, Math.max(35, s * 100)))}% 58%)`, colorful: s >= 0.18 };
+  return { color: `hsl(${hue} ${saturation}% ${light}%)`, colorful: s >= 0.18 };
 }
 
 export function PlayerProvider({ children }) {
@@ -140,6 +157,7 @@ export function PlayerProvider({ children }) {
   // Was beim letzten Mal lief, steht nach dem Neuladen wieder bereit – pausiert an derselben Stelle
   const saved = useRef(stored(SESSION_KEY, null)).current;
   const restoring = useRef(Boolean(saved?.queue?.length));
+  const restored = useRef(null);
 
   const [queue, setQueue] = useState(() => (restoring.current ? saved.queue : []));
   const [index, setIndex] = useState(() => (restoring.current ? Math.min(saved.index ?? 0, saved.queue.length - 1) : -1));
@@ -193,12 +211,16 @@ export function PlayerProvider({ children }) {
     setError(null);
     setDuration(track.durationMs / 1000);
     audio.src = streamUrl(track.id);
-    if (restoring.current) {
+    // Der wiederhergestellte Titel startet nicht von selbst – auch nicht, wenn React diesen Effekt beim
+    // Entwickeln zweimal ausführt
+    if (restoring.current || restored.current === track.id) {
       restoring.current = false;
+      restored.current = track.id;
       const at = Math.max(0, Math.min(saved.position || 0, track.durationMs / 1000 - 5));
       audio.currentTime = at;
       setPosition(at);
     } else {
+      restored.current = null;
       setPosition(0);
       audio.play().catch(() => {});
     }
@@ -597,7 +619,9 @@ export function PlayerProvider({ children }) {
       if (typing) return;
       const key = e.key.toLowerCase();
       if (e.code === 'Space') {
-        if (e.target.closest?.('button, a')) return;
+        // Auf einem Knopf drückt die Leertaste diesen Knopf – außer auf einer Titelzeile: Dort stünde der Fokus
+        // nach jedem Klick, und die Leertaste würde den Titel neu starten, statt zu pausieren
+        if (e.target.closest?.('button, a') && !e.target.closest('.track')) return;
         toggle();
       } else if (key === 'arrowright') seek(audioRef.current.currentTime + 10);
       else if (key === 'arrowleft') seek(audioRef.current.currentTime - 10);
@@ -608,8 +632,16 @@ export function PlayerProvider({ children }) {
       else return;
       e.preventDefault();
     };
+    // Knöpfe lösen bei der Leertaste erst beim Loslassen aus; auf Titelzeilen bleibt es beim Pausieren
+    const onKeyUp = (e) => {
+      if (e.code === 'Space' && e.target.closest?.('.track')) e.preventDefault();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [track, toggle, seek, next, previous, toggleMute, toggleFavorite]);
 
   const audioEvents = {

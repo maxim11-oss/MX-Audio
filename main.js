@@ -73,7 +73,6 @@ function buildMenu() {
           { label: 'Playlist importieren …', click: command('import') },
           { label: 'Einstellungen …', click: command('settings'), ...hint('CommandOrControl+,') },
           { type: 'separator' },
-          { label: 'Jellyfin trennen', click: command('disconnect') },
           {
             label: 'Beenden',
             accelerator: 'CommandOrControl+Q',
