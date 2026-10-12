@@ -505,6 +505,22 @@ input[type='range']::-moz-range-thumb {
   color: var(--dim);
   font-size: 0.82rem;
 }
+.tracks li.selected {
+  background: var(--panel-2);
+}
+/* Mit der Maus wird die Titelnummer beim Überfahren zum Abspielknopf */
+.track-go {
+  display: none;
+}
+@media (hover: hover) {
+  .tracks li:hover .track-index {
+    display: none;
+  }
+  .tracks li:hover .track-go {
+    display: inline-grid;
+    color: var(--ink);
+  }
+}
 .tracks li.on strong,
 .tracks li.on .track-no {
   color: var(--amber);

@@ -178,11 +178,12 @@ const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-
 
 function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove }) {
   const player = usePlayer();
+  const [selected, setSelected] = useState(null);
   // Einträge mit Missing stehen nur als Platzhalter in der Liste (fehlende Titel einer importierten Playlist)
   const tracks = items.map((item) => (item.Missing ? null : toTrack(item)));
   const playable = items.filter((item) => !item.Missing);
   const place = new Map(playable.map((item, i) => [item, i]));
-  // Gehört die Liste zu einer größeren Reihenfolge, spielt ein Klick diese ab und beginnt beim gewählten Titel
+  // Gehört die Liste zu einer größeren Reihenfolge, spielt die Liste diese ab und beginnt beim gewählten Titel
   const queue = context ? context.map(toTrack) : playable.map(toTrack);
   const offset = context ? Math.max(0, context.indexOf(items[0])) : 0;
   const { shown, more } = useChunked(items);
@@ -206,18 +207,32 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
           );
         }
         const current = player.track?.id === item.Id;
+        const play = () => player.playTracks(queue, offset + place.get(item));
         return (
           <li
             key={`${item.Id}-${i}`}
-            className={current ? 'on' : ''}
+            className={[current && 'on', selected === `${item.Id}-${i}` && 'selected'].filter(Boolean).join(' ')}
             onContextMenu={(e) => {
               e.preventDefault();
               e.currentTarget.querySelector('.menu')?.showPopover();
             }}
           >
-            <button className={['track', showAlbum && 'with-cover', showPlays && 'with-plays'].filter(Boolean).join(' ')} onClick={() => player.playTracks(queue, offset + place.get(item))}>
-              <span className="track-no mono">
-                {current && player.playing ? <span className="eq" role="img" aria-label="läuft"><i /><i /><i /></span> : numbered ? (item.IndexNumber ?? i + 1) : i + 1}
+            <button className={['track', showAlbum && 'with-cover', showPlays && 'with-plays'].filter(Boolean).join(' ')}
+              onClick={(e) => {
+                // Mit der Maus wählt ein Klick die Zeile nur aus; Doppelklick oder die Titelnummer spielt ab.
+                // Finger und Tastatur spielen wie gewohnt sofort.
+                if (e.nativeEvent.pointerType !== 'mouse' || e.target.closest('.track-no')) play();
+                else setSelected(`${item.Id}-${i}`);
+              }}
+              onDoubleClick={play}
+            >
+              <span className="track-no mono" title="Abspielen">
+                <span className="track-index">
+                  {current && player.playing ? <span className="eq" role="img" aria-label="läuft"><i /><i /><i /></span> : numbered ? (item.IndexNumber ?? i + 1) : i + 1}
+                </span>
+                <span className="track-go">
+                  <Icon name="play" size={14} />
+                </span>
               </span>
               {showAlbum && <Cover id={tracks[i].imageId} size={96} />}
               <span className="track-title">
@@ -1102,6 +1117,7 @@ function PlaylistDetail({ id, name: initialName }) {
 }
 
 const SHORTCUTS = [
+  ['Doppelklick', 'Titel abspielen (ein Klick wählt ihn aus)'],
   ['Leertaste', 'Wiedergabe / Pause'],
   ['← / →', '10 Sekunden zurück / vor'],
   ['N / P', 'Nächster / vorheriger Titel'],
