@@ -259,33 +259,56 @@ export function SpotifyHome({ open, ui }) {
   return <Library open={open} ui={ui} />;
 }
 
-// Treffer aus dem ganzen Katalog, unter denen aus der eigenen Bibliothek
-function Found({ term, open, ui }) {
+// Treffer aus dem ganzen Katalog. Spotify gibt höchstens zehn je Abfrage heraus; weitere Titel lädt ein Knopf nach.
+const FOUND = 10;
+function Found({ term, open, ui, first }) {
   const [found, setFound] = useState(null);
+  const [loading, setLoading] = useState(false);
   useEffect(() => {
     let alive = true;
     setFound(null);
-    sp('/search', { query: { q: term, type: 'track,album', limit: 10 } })
+    sp('/search', { query: { q: term, type: 'track,album', limit: FOUND } })
       .then(async (data) => {
         const albums = (data?.albums?.items || []).filter(Boolean);
         const tracks = (data?.tracks?.items || []).map((track) => toItem(track)).filter(Boolean);
-        if (alive) setFound({ tracks, albums });
+        const more = Boolean(data?.tracks?.next);
+        if (alive) setFound({ term, tracks, albums, more, offset: FOUND });
         if (!tracks.length) return;
         const marked = await markSaved(tracks);
-        if (alive) setFound({ tracks: marked, albums });
+        if (alive) setFound((current) => (current?.term === term && current.offset === FOUND ? { ...current, tracks: marked } : current));
       })
-      .catch(() => alive && setFound({ tracks: [], albums: [] }));
+      .catch((err) => alive && setFound({ term, tracks: [], albums: [], more: false, offset: 0, error: err.message }));
     return () => {
       alive = false;
     };
   }, [term]);
-  if (!found || (!found.tracks.length && !found.albums.length)) return null;
+
+  const loadMore = async () => {
+    if (loading) return;
+    setLoading(true);
+    try {
+      const data = await sp('/search', { query: { q: term, type: 'track', limit: FOUND, offset: found.offset } });
+      const tracks = await markSaved((data?.tracks?.items || []).map((track) => toItem(track)).filter(Boolean));
+      setFound((current) => (current?.term === term ? { ...current, tracks: [...current.tracks, ...tracks], more: Boolean(data?.tracks?.next), offset: current.offset + FOUND } : current));
+    } catch {
+      setFound((current) => (current?.term === term ? { ...current, more: false } : current));
+    }
+    setLoading(false);
+  };
+
+  if (!found) return first ? <ui.Status /> : null;
+  if (!found.tracks.length && !found.albums.length) return first ? <ui.Status error={found.error} empty={`Bei Spotify gibt es nichts zu „${term}“.`} /> : null;
   return (
     <>
       {found.tracks.length > 0 && (
         <>
           <h2 className="section-title">Titel bei Spotify</h2>
           <ui.TrackList items={found.tracks} showAlbum />
+          {found.more && (
+            <button className="secondary more" onClick={loadMore} disabled={loading}>
+              {loading ? 'Lädt …' : 'Mehr Titel von Spotify'}
+            </button>
+          )}
         </>
       )}
       {found.albums.length > 0 && (
@@ -309,7 +332,8 @@ function Found({ term, open, ui }) {
   );
 }
 
-export function SpotifySearch({ term, open, ui }) {
+// first: Die Treffer von Spotify stehen oben (im Bereich Spotify) und zeigen dann auch, wenn nichts gefunden wurde
+export function SpotifySearch({ term, open, ui, first }) {
   const status = useSpotify();
-  return status?.connected ? <Found term={term} open={open} ui={ui} /> : null;
+  return status?.connected ? <Found term={term} open={open} ui={ui} first={first} /> : null;
 }

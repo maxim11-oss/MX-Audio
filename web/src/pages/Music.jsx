@@ -811,7 +811,8 @@ function RequestHint({ onRequest }) {
 // Was die Spotify-Ansichten aus diesem Bereich mitbenutzen
 const SPOTIFY_UI = { TrackList, PlayButtons, Status };
 
-function Search({ term, open, onRequest }) {
+// spotifyFirst: aus dem Bereich Spotify heraus gesucht, stehen dessen Treffer vor denen der eigenen Bibliothek
+function Search({ term, open, onRequest, spotifyFirst }) {
   const { data, error } = useLoad(
     () =>
       Promise.all([
@@ -821,19 +822,30 @@ function Search({ term, open, onRequest }) {
       ]),
     [term]
   );
-  if (!data) return <Status error={error} />;
+  const fromSpotify = <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} first={spotifyFirst} />;
+  if (!data) {
+    return (
+      <>
+        {spotifyFirst && fromSpotify}
+        <Status error={error} />
+      </>
+    );
+  }
   const [albums, songs, artists] = data.map((d) => d.Items);
   if (!albums.length && !songs.length && !artists.length) {
     return (
       <>
+        {spotifyFirst && fromSpotify}
         <Status empty={`In deiner Bibliothek gibt es nichts zu „${term}“.`} />
-        <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} />
+        {!spotifyFirst && fromSpotify}
         <RequestHint onRequest={onRequest} />
       </>
     );
   }
   return (
     <>
+      {spotifyFirst && fromSpotify}
+      {spotifyFirst && <h2 className="section-title">In deiner Bibliothek</h2>}
       {artists.length > 0 && (
         <>
           <h2 className="section-title">Künstler</h2>
@@ -859,7 +871,7 @@ function Search({ term, open, onRequest }) {
           <TrackList items={songs} showAlbum />
         </>
       )}
-      <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} />
+      {!spotifyFirst && fromSpotify}
       <RequestHint onRequest={onRequest} />
     </>
   );
@@ -1540,7 +1552,7 @@ export default function Music() {
   const searching = Boolean(term) && !requesting;
   // Was über der Reiteransicht liegt: Suche oder eine geöffnete Ebene
   let top = null;
-  if (searching) top = <Search term={term} open={open} onRequest={() => request(term)} />;
+  if (searching) top = <Search term={term} open={open} onRequest={() => request(term)} spotifyFirst={tab === 'spotify'} />;
   else if (view?.type === 'album') top = <AlbumDetail key={view.id} id={view.id} open={open} preview={view} />;
   else if (view?.type === 'artist') top = <ArtistDetail key={view.id} id={view.id} name={view.name} open={open} preview={view} />;
   else if (view?.type === 'playlist') top = <PlaylistDetail key={view.id} id={view.id} name={view.name} />;
@@ -1624,7 +1636,7 @@ export default function Music() {
                 e.currentTarget.blur();
               }
             }}
-            placeholder={narrow ? (requesting ? 'Zum Anfragen suchen' : 'Suchen') : requesting ? 'Künstler oder Album zum Anfragen suchen' : 'Alben, Künstler, Titel suchen'}
+            placeholder={narrow ? (requesting ? 'Zum Anfragen suchen' : 'Suchen') : requesting ? 'Künstler oder Album zum Anfragen suchen' : tab === 'spotify' ? 'Bei Spotify suchen' : 'Alben, Künstler, Titel suchen'}
             aria-label={requesting ? 'Musik zum Anfragen suchen' : 'Musik durchsuchen'}
           />
           <kbd className="wide-only">/</kbd>
