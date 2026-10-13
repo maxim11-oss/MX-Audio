@@ -28,6 +28,7 @@ const imageOf = (item) => (item.ImageTags?.Primary ? item.Id : null);
 
 function useLoad(loader, deps) {
   const [state, setState] = useState({ data: null, error: null });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     setState({ data: null, error: null });
@@ -37,9 +38,18 @@ function useLoad(loader, deps) {
     return () => {
       alive = false;
     };
-  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [...deps, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Erneut versuchen" unter einer Fehlermeldung lädt alles neu, was gerade gescheitert ist
+  const failed = Boolean(state.error);
+  useEffect(() => {
+    if (!failed) return undefined;
+    const retry = () => setAttempt((n) => n + 1);
+    window.addEventListener(RETRY, retry);
+    return () => window.removeEventListener(RETRY, retry);
+  }, [failed]);
   return state;
 }
+const RETRY = 'app:retry';
 
 // Lange Listen wachsen beim Scrollen stückweise, statt tausend Einträge auf einmal aufzubauen
 const CHUNK = 150;
@@ -61,7 +71,18 @@ function useChunked(items) {
   return { shown: count >= total ? items : items.slice(0, count), more: count < total ? <div ref={sentinel} className="list-more" /> : null };
 }
 
-const Status = ({ error, empty }) => <p className="widget-note">{error || empty || 'Lädt …'}</p>;
+// Ladehinweis, Leertext oder Fehler. Ein Fehler sagt, was los ist, und bietet den nächsten Versuch an.
+function Status({ error, empty }) {
+  if (!error) return <p className="widget-note">{empty || 'Lädt …'}</p>;
+  return (
+    <p className="widget-note failure" role="alert">
+      {error}{' '}
+      <button className="link" onClick={() => window.dispatchEvent(new Event(RETRY))}>
+        Erneut versuchen
+      </button>
+    </p>
+  );
+}
 
 function Connect({ server: suggested, onConnected }) {
   const [server, setServer] = useState(suggested || '');
@@ -144,12 +165,17 @@ function Connect({ server: suggested, onConnected }) {
 
 function AlbumGrid({ albums, open }) {
   const { track, playing, playTracks } = usePlayer();
+  // Welcher Abspielknopf gerade arbeitet oder zuletzt gescheitert ist
+  const [playState, setPlayState] = useState(null);
   const playAlbum = async (album) => {
+    setPlayState({ id: album.Id });
     try {
       const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: 'ParentIndexNumber,IndexNumber,SortName' });
       playTracks(data.Items.map(toTrack));
+      setPlayState(null);
     } catch {
       // Ohne Antwort bleibt alles, wie es war; das Album lässt sich weiter öffnen
+      setPlayState({ id: album.Id, failed: true });
     }
   };
   return (
@@ -170,7 +196,12 @@ function AlbumGrid({ albums, open }) {
           <strong>{album.Name}</strong>
           <small>{[album.AlbumArtist, album.ProductionYear].filter(Boolean).join(' · ')}</small>
         </button>
-        <button className="card-play" onClick={() => playAlbum(album)} aria-label={`${album.Name} abspielen`}>
+        <button
+          className={playState?.id === album.Id ? (playState.failed ? 'card-play failed' : 'card-play busy') : 'card-play'}
+          onClick={() => playAlbum(album)}
+          disabled={playState?.id === album.Id && !playState.failed}
+          aria-label={playState?.id === album.Id && playState.failed ? `${album.Name}: Abspielen hat nicht geklappt, erneut versuchen` : `${album.Name} abspielen`}
+        >
           <Icon name="play" size={18} />
         </button>
         </div>
@@ -356,6 +387,7 @@ function Mixes() {
   const player = usePlayer();
   const [covers, setCovers] = useState({});
   const [busy, setBusy] = useState(null);
+  const [problem, setProblem] = useState(null);
 
   useEffect(() => {
     let alive = true;
@@ -380,6 +412,9 @@ function Mixes() {
       const tracks = data.Items.map(toTrack);
       if (mix.shuffle) tracks.sort(() => Math.random() - 0.5);
       player.playTracks(tracks, 0, { shuffle: false });
+      setProblem(null);
+    } catch (err) {
+      setProblem(err.message);
     } finally {
       setBusy(null);
     }
@@ -406,6 +441,7 @@ function Mixes() {
           </button>
         ))}
       </div>
+      {problem && <p className="error" role="alert">{problem}</p>}
     </>
   );
 }
@@ -482,9 +518,30 @@ function Albums({ open }) {
   useEffect(() => {
     load(0);
   }, [load]);
+  // Kommt das Ende der Liste in Sicht, lädt die nächste Seite von selbst; der Knopf bleibt für die Tastatur
+  const sentinel = useRef(null);
+  const more = total !== null && items.length < total;
+  useEffect(() => {
+    const node = sentinel.current;
+    if (!node || !more || busy) return undefined;
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && load(items.length), { rootMargin: '800px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [more, busy, items.length, load]);
+  // Nach einem Fehler: "Erneut versuchen" lädt von vorn
+  useEffect(() => {
+    if (!error) return undefined;
+    const retry = () => {
+      setError(null);
+      load(0);
+    };
+    window.addEventListener(RETRY, retry);
+    return () => window.removeEventListener(RETRY, retry);
+  }, [error, load]);
 
   if (error) return <Status error={error} />;
   if (total === null) return <Status />;
+  if (total === 0) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
   return (
     <>
       <div className="toolbar">
@@ -502,9 +559,12 @@ function Albums({ open }) {
       </div>
       <AlbumGrid albums={items} open={open} />
       {items.length < total && (
-        <button className="secondary more" onClick={() => load(items.length)} disabled={busy}>
-          Mehr laden
-        </button>
+        <>
+          <div ref={sentinel} className="list-more" />
+          <button className="secondary more" onClick={() => load(items.length)} disabled={busy}>
+            {busy ? 'Lädt …' : 'Mehr laden'}
+          </button>
+        </>
       )}
     </>
   );
@@ -574,9 +634,12 @@ function Playlists({ open }) {
     return () => window.removeEventListener('app:playlists-changed', refresh);
   }, []);
 
+  const [creating, setCreating] = useState(false);
   const create = async (e) => {
     e.preventDefault();
+    if (creating) return;
     setProblem(null);
+    setCreating(true);
     try {
       await api('/music/playlists', { method: 'POST', body: { name } });
       setName('');
@@ -584,6 +647,7 @@ function Playlists({ open }) {
     } catch (err) {
       setProblem(err.message);
     }
+    setCreating(false);
   };
 
   if (!data) return <Status error={error} />;
@@ -594,7 +658,7 @@ function Playlists({ open }) {
           Neue Playlist
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Name" required />
         </label>
-        <button className="secondary">Anlegen</button>
+        <button className="secondary" disabled={creating}>{creating ? 'Wird angelegt …' : 'Anlegen'}</button>
         <button type="button" className="ghost" onClick={openImport}>
           Aus Spotify oder CSV importieren
         </button>
@@ -846,9 +910,15 @@ function ArtistDetail({ id, name, open, preview }) {
   );
   // Ohne eigenes Bild steht das Cover des neuesten Albums im Kopf
   const art = data ? (imageOf(data[0]) ? { id: data[0].Id, round: true } : { id: data[2].Items.map(imageOf).find(Boolean) || null, round: false }) : { id: preview?.imageId || null, round: true };
+  const [problem, setProblem] = useState(null);
   const playAll = async (shuffle) => {
-    const songs = await jf('Items', { albumArtistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT, limit: 500 });
-    player.playTracks(songs.Items.map(toTrack), 0, { shuffle });
+    setProblem(null);
+    try {
+      const songs = await jf('Items', { albumArtistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT, limit: 500 });
+      player.playTracks(songs.Items.map(toTrack), 0, { shuffle });
+    } catch (err) {
+      setProblem(err.message);
+    }
   };
   if (!data && (error || !preview?.name)) return <Status error={error} />;
   const [artist, top, albumData, similar] = data || [{ Name: preview.name }, { Items: [] }, { Items: [] }, { Items: [] }];
@@ -879,6 +949,7 @@ function ArtistDetail({ id, name, open, preview }) {
               <Icon name="radio" size={16} /> Radio
             </button>
           </div>
+          {problem && <p className="error" role="alert">{problem}</p>}
         </div>
       </header>
       {!data && <Status />}
@@ -1287,7 +1358,14 @@ export default function Music() {
       };
       // Beim Wechsel des Bereichs blendet schon die neue Ansicht ein; nur der Weg zurück führt das Cover heim
       if (plain.current) update();
-      else morph(update, { name: 'cover', to: () => origins.current[target], target: HEAD_COVER });
+      else {
+        morph(update, { name: 'cover', to: () => origins.current[target], target: HEAD_COVER });
+        // Der Fokus kehrt auf die Karte zurück, von der man kam (sonst fiele er auf die Seite)
+        setTimeout(() => {
+          const from = origins.current[target]?.closest('button, a');
+          if (from?.offsetParent && (!document.activeElement || document.activeElement === document.body)) from.focus({ preventScroll: true });
+        }, 80);
+      }
       plain.current = false;
     };
     window.addEventListener('popstate', onPop);
@@ -1440,7 +1518,7 @@ export default function Music() {
 
   return (
     <div ref={root} className="page music">
-      {(searching || !view) && <h1 className="sr-only">{requesting ? 'Musik anfragen' : searching ? `Musiksuche: ${term}` : 'Musik'}</h1>}
+      {(searching || !view) && <h1 className="sr-only">{requesting ? 'Musik anfragen' : searching ? `Musiksuche: ${term}` : AREAS.find(([id]) => id === here)?.[1] || 'Musik'}</h1>}
       {side &&
         !narrow &&
         createPortal(

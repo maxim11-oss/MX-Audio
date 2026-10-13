@@ -1168,3 +1168,74 @@ dialog.settings {
   border-radius: 2px;
   background: color-mix(in srgb, var(--ink) 35%, transparent);
 }
+
+/* ── Robustheit ──────────────────────────────────────────────
+   Fehler heben sich vom Lade- und Leertext ab */
+.widget-note.failure {
+  color: var(--bad);
+}
+.widget-note.failure .link {
+  color: var(--ink);
+}
+/* Abspielknopf auf der Albumkarte: arbeitet oder ist gescheitert – dann bleibt er sichtbar */
+.card-play.busy,
+.card-play.failed {
+  opacity: 1;
+  transform: none;
+}
+.card-play.busy svg {
+  animation: blink 0.9s ease-in-out infinite;
+}
+.card-play.failed {
+  background: var(--bad);
+}
+/* Lange Namen ohne Leerzeichen sprengen weder Kopf noch Seitenleiste */
+.detail h1,
+.detail h2,
+.section-title,
+.stat-lead {
+  overflow-wrap: anywhere;
+}
+.side-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Albumseite in zwei Spalten: In einem niedrigen Fenster bleibt der Kopf nicht stehen, sonst wären seine Knöpfe
+   unter dem Rand verschwunden; das Cover wird nie höher als das halbe Fenster */
+@media (min-width: 1500px) {
+  .view-album > .detail > .cover {
+    max-width: min(100%, 52vh);
+  }
+}
+@media (min-width: 1500px) and (max-height: 819px) {
+  .view-album > .detail {
+    position: static;
+  }
+}
+/* Mehr Kontrast auf Wunsch des Systems: kräftigere Linien und Nebentexte, kein Korn und kein Farbschein */
+@media (prefers-contrast: more) {
+  :root {
+    --line: hsl(var(--hue) calc(12% * var(--sat)) 40%);
+    --dim: hsl(var(--hue) calc(14% * var(--sat)) 76%);
+    --faint: hsl(var(--hue) calc(12% * var(--sat)) 72%);
+  }
+  body::after,
+  .aurora {
+    display: none;
+  }
+}
+/* Windows-Kontrastdesigns ersetzen alle Farben: Auswahl und laufender Titel brauchen dann einen Rahmen */
+@media (forced-colors: active) {
+  .side-link[aria-current='page'],
+  .tracks li.selected,
+  .tracks li.on,
+  .tabs button[aria-pressed='true'],
+  .set-nav button[aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .side-pill {
+    display: none;
+  }
+}

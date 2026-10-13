@@ -18,25 +18,38 @@ async function request(path, method, body) {
     const { handle } = await localServer();
     return handle(method, path, body);
   }
+  // Ohne Zeitgrenze bliebe eine Ansicht bei einem hängenden Server für immer auf "Lädt …" stehen
   const res = await fetch(`/api${path}`, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT),
   });
   return { status: res.status, data: await res.json().catch(() => null) };
+}
+
+const TIMEOUT = 45000;
+// Was los ist und was hilft, wenn der Server selbst keinen Text mitliefert
+function describe(status) {
+  if (status === 404) return 'Das gibt es auf dem Server nicht (mehr).';
+  if (status === 429) return 'Zu viele Anfragen auf einmal. Warte kurz und versuch es erneut.';
+  if (status === 502 || status === 503 || status === 504) return 'Jellyfin ist gerade nicht erreichbar. Läuft der Server?';
+  if (status >= 500) return `Der Server meldet einen Fehler (${status}). Versuch es gleich noch einmal.`;
+  return `Das hat nicht geklappt (Fehler ${status}).`;
 }
 
 export async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
     res = await request(path, method, body);
-  } catch {
-    throw new ApiError('Die App antwortet nicht.', 0);
+  } catch (err) {
+    if (err?.name === 'TimeoutError') throw new ApiError('Der Server braucht zu lange für eine Antwort.', 0);
+    throw new ApiError(navigator.onLine === false ? 'Keine Verbindung zum Netzwerk.' : 'Die App antwortet nicht.', 0);
   }
   const { status, data } = res;
   if (status < 200 || status > 299) {
     if (status === 401) window.dispatchEvent(new Event(path.startsWith('/music') ? 'app:jellyfin-rejected' : 'app:signed-out'));
-    throw new ApiError(data?.error || `Fehler ${status}`, status);
+    throw new ApiError(data?.error || describe(status), status);
   }
   return data;
 }
