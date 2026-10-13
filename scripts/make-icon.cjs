@@ -1,5 +1,7 @@
 // Erzeugt aus build/icon.svg die Dateien build/icon.png (512 px) und build/icon.ico (16 bis 256 px),
-// außerdem die Knopf-Symbole für die Taskleisten-Vorschau (build/thumb-*.png).
+// die Symbole der Android-App für ältere Geräte (mipmap-*/ic_launcher*.png)
+// und die Knopf-Symbole für die Taskleisten-Vorschau (build/thumb-*.png).
+// Die Vorlage liegt in branding/app-icon.svg; neuere Android-Geräte zeichnen das Symbol aus res/drawable.
 // Aufruf: npm run icon
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
@@ -7,6 +9,8 @@ const path = require('path');
 
 const dir = path.join(__dirname, '..', 'build');
 const SIZES = [16, 24, 32, 48, 64, 128, 256];
+const MIPMAPS = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
+const res = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'res');
 // Weiße Zeichen auf durchsichtigem Grund, wie Windows sie in der Vorschau erwartet
 const THUMBS = {
   prev: '<path d="M6 5h2.4v14H6zM19 5.6v12.8a.8.8 0 0 1-1.25.66L9.1 12.66a.8.8 0 0 1 0-1.32l8.65-6.4A.8.8 0 0 1 19 5.6z"/>',
@@ -45,6 +49,15 @@ app.whenReady().then(async () => {
   if (image.getSize().width !== 512) image = image.resize({ width: 512, height: 512, quality: 'best' });
   fs.writeFileSync(path.join(dir, 'icon.png'), image.toPNG());
   fs.writeFileSync(path.join(dir, 'icon.ico'), ico(SIZES.map((size) => image.resize({ width: size, height: size, quality: 'best' }).toPNG())));
+  // Android: einmal mit den runden Ecken der Vorlage, einmal als Kreis
+  await win.loadURL('data:text/html,' + encodeURIComponent(`<body style="margin:0;background:transparent;overflow:hidden"><div style="width:512px;height:512px;border-radius:50%;overflow:hidden">${svg}</div></body>`));
+  await new Promise((done) => setTimeout(done, 500));
+  let round = await win.webContents.capturePage();
+  if (round.getSize().width !== 512) round = round.resize({ width: 512, height: 512, quality: 'best' });
+  for (const [density, size] of Object.entries(MIPMAPS)) {
+    fs.writeFileSync(path.join(res, `mipmap-${density}`, 'ic_launcher.png'), image.resize({ width: size, height: size, quality: 'best' }).toPNG());
+    fs.writeFileSync(path.join(res, `mipmap-${density}`, 'ic_launcher_round.png'), round.resize({ width: size, height: size, quality: 'best' }).toPNG());
+  }
   for (const [name, shape] of Object.entries(THUMBS)) {
     const glyph = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="#fff" style="display:block">${shape}</svg>`;
     await win.loadURL('data:text/html,' + encodeURIComponent(`<body style="margin:0;background:transparent;overflow:hidden">${glyph}</body>`));
@@ -52,6 +65,6 @@ app.whenReady().then(async () => {
     const shot = await win.webContents.capturePage({ x: 0, y: 0, width: 64, height: 64 });
     fs.writeFileSync(path.join(dir, `thumb-${name}.png`), shot.resize({ width: 32, height: 32, quality: 'best' }).toPNG());
   }
-  console.log('build/icon.png, build/icon.ico und build/thumb-*.png geschrieben.');
+  console.log('build/icon.png, build/icon.ico, die Android-Symbole und build/thumb-*.png geschrieben.');
   app.quit();
 });

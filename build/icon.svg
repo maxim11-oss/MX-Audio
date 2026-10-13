@@ -1,19 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2a211a"/>
-      <stop offset="1" stop-color="#13100e"/>
-    </linearGradient>
-    <linearGradient id="disc" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffc369"/>
-      <stop offset="1" stop-color="#ee9426"/>
-    </linearGradient>
-  </defs>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
-  <rect x="17.5" y="17.5" width="477" height="477" rx="110.5" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="3"/>
-  <circle cx="256" cy="256" r="168" fill="url(#disc)"/>
-  <circle cx="256" cy="256" r="132" fill="none" stroke="#13100e" stroke-opacity=".22" stroke-width="5"/>
-  <circle cx="256" cy="256" r="108" fill="none" stroke="#13100e" stroke-opacity=".22" stroke-width="5"/>
-  <circle cx="256" cy="256" r="70" fill="#13100e"/>
-  <circle cx="256" cy="256" r="22" fill="url(#disc)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+<rect width="400" height="400" rx="90" fill="#161B22"/>
+<rect x="1.5" y="1.5" width="397" height="397" rx="88.5" fill="none" stroke="#252D38" stroke-width="3"/>
+<g transform="translate(200 200) scale(1.45) translate(-200 -200)">
+<g fill="#F2A33A">
+<rect x="120.5" y="125" width="9" height="150" rx="4.5"/>
+<rect x="135.5" y="135.9" width="9" height="38" rx="4.5"/>
+<rect x="150.5" y="152.1" width="9" height="38" rx="4.5"/>
+<rect x="165.5" y="169.9" width="9" height="38" rx="4.5"/>
+<rect x="180.5" y="186.1" width="9" height="38" rx="4.5"/>
+<rect x="195.5" y="197" width="9" height="38" rx="4.5"/>
+<rect x="210.5" y="186.1" width="9" height="38" rx="4.5"/>
+<rect x="225.5" y="169.9" width="9" height="38" rx="4.5"/>
+<rect x="240.5" y="152.1" width="9" height="38" rx="4.5"/>
+<rect x="255.5" y="135.9" width="9" height="38" rx="4.5"/>
+<rect x="270.5" y="125" width="9" height="150" rx="4.5"/>
+</g>
+<g fill="#161B22" stroke="#F2A33A" stroke-width="4">
+<circle cx="125" cy="125" r="7.5"/>
+<circle cx="275" cy="125" r="7.5"/>
+<circle cx="200" cy="235" r="7.5"/>
+</g>
+</g>
 </svg>
