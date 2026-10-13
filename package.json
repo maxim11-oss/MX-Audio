@@ -32,7 +32,7 @@
     "@fontsource-variable/instrument-sans": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@vitejs/plugin-react": "^6.1.2",
-    "electron": "github:castlabs/electron-releases#v33.4.11+wvcus",
+    "electron": "github:castlabs/electron-releases#v44.5.1+wvcus",
     "electron-builder": "^25.1.8",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
