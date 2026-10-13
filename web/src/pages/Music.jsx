@@ -694,7 +694,7 @@ function Playlists({ open }) {
       ) : (
         <div className="grid">
           {data.Items.map((list) => (
-            <button key={list.Id} className="card" onClick={() => open({ type: 'playlist', id: list.Id, name: list.Name })}>
+            <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
               <Cover id={imageOf(list)} size={360} />
               <strong>{list.Name}</strong>
               {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
@@ -1111,7 +1111,8 @@ function PlaylistEdit({ id, name, mode, onRenamed, onDeleted, onClose }) {
   );
 }
 
-function PlaylistDetail({ id, name: initialName }) {
+// imageId: das eigene Bild der Playlist aus dem Raster; ohne eines setzt sich der Kopf aus Covern der Titel zusammen
+function PlaylistDetail({ id, name: initialName, imageId }) {
   const [name, setName] = useState(initialName);
   const [editing, setEditing] = useState(null); // 'rename' | 'delete'
   const [version, setVersion] = useState(0);
@@ -1169,8 +1170,8 @@ function PlaylistDetail({ id, name: initialName }) {
   };
   return (
     <>
-      <header className={art.length ? 'detail tinted' : 'detail plain'}>
-        {art.length > 0 && <ListArt ids={art} />}
+      <header className={imageId || art.length ? 'detail tinted' : 'detail plain'}>
+        {imageId ? <Cover id={imageId} size={520} /> : art.length > 0 && <ListArt ids={art} />}
         <div>
           <h1>{name}</h1>
           <p className="detail-meta">
@@ -1555,7 +1556,7 @@ export default function Music() {
   if (searching) top = <Search term={term} open={open} onRequest={() => request(term)} spotifyFirst={tab === 'spotify'} />;
   else if (view?.type === 'album') top = <AlbumDetail key={view.id} id={view.id} open={open} preview={view} />;
   else if (view?.type === 'artist') top = <ArtistDetail key={view.id} id={view.id} name={view.name} open={open} preview={view} />;
-  else if (view?.type === 'playlist') top = <PlaylistDetail key={view.id} id={view.id} name={view.name} />;
+  else if (view?.type === 'playlist') top = <PlaylistDetail key={view.id} id={view.id} name={view.name} imageId={view.imageId} />;
   else if (view?.type === 'spotify-playlist') top = <SpotifyPlaylist key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
   else if (view?.type === 'spotify-album') top = <SpotifyAlbum key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
   else if (view?.type === 'spotify-liked') top = <SpotifyLiked ui={SPOTIFY_UI} />;
