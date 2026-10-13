@@ -15,7 +15,7 @@ import { useNarrow } from '../narrow.js';
 import { Recommendations } from './Lastfm.jsx';
 import { NowListening } from './Friends.jsx';
 import { sourceLine } from '../NowPlaying.jsx';
-import { ambientFrom, toTrack, usePlayer } from '../player.jsx';
+import { toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
 
@@ -544,12 +544,11 @@ function ArtistGrid({ artists, open }) {
 function Favorites() {
   const { data, error } = useLoad(() => jf('Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, sortBy: 'SortName', limit: 2000 }), []);
   const art = artOf(data?.Items);
-  const tint = useTint(art[0]);
   if (!data) return <Status error={error} />;
   if (!data.Items.length) return <Status empty="Noch keine Favoriten. Das Herz neben einem Titel merkt ihn hier vor." />;
   return (
     <>
-      <header className={art.length ? 'detail tinted' : 'detail plain'} style={tint}>
+      <header className={art.length ? 'detail tinted' : 'detail plain'}>
         {art.length > 0 && <ListArt ids={art} />}
         <div>
           <h2>Favoriten</h2>
@@ -772,29 +771,6 @@ function Search({ term, open, onRequest }) {
   );
 }
 
-// Färbt den Kopf einer Seite in der Farbe ihres Covers
-function useTint(imageId) {
-  const [tint, setTint] = useState(null);
-  useEffect(() => {
-    setTint(null);
-    if (!imageId) return undefined;
-    let alive = true;
-    const image = new Image();
-    image.onload = () => {
-      try {
-        if (alive) setTint(ambientFrom(image).color);
-      } catch {
-        // Ohne lesbares Bild bleibt der Kopf neutral
-      }
-    };
-    image.src = cover(imageId, 64);
-    return () => {
-      alive = false;
-    };
-  }, [imageId]);
-  return tint ? { '--tint': tint } : undefined;
-}
-
 function AlbumDetail({ id, open, preview }) {
   const { data, error } = useLoad(
     () => Promise.all([jf(`Items/${id}`), jf('Items', { parentId: id, includeItemTypes: 'Audio', sortBy: TRACK_SORT, fields: 'MediaSources' })]),
@@ -805,7 +781,6 @@ function AlbumDetail({ id, open, preview }) {
     () => (artistId ? jf('Items', { albumArtistIds: artistId, includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'ProductionYear,SortName', sortOrder: 'Descending', limit: 13 }) : Promise.resolve({ Items: [] })),
     [artistId]
   );
-  const tint = useTint(data ? imageOf(data[0]) : preview?.imageId);
   // Aus dem Raster geöffnet sind Bild und Name schon bekannt: Der Kopf steht sofort, der Rest lädt nach
   if (!data && (error || !preview?.name)) return <Status error={error} />;
   const [album, tracks] = data ? [data[0], data[1].Items] : [{ Name: preview.name }, []];
@@ -817,7 +792,7 @@ function AlbumDetail({ id, open, preview }) {
   const formats = [...new Set(tracks.map((t) => sourceLine(t, false)).filter(Boolean))];
   return (
     <>
-      <header className="detail tinted" style={tint}>
+      <header className="detail tinted">
         <Cover id={data ? imageOf(album) : preview.imageId} size={data ? 520 : 360} />
         <div>
           <h1>{album.Name}</h1>
@@ -871,7 +846,6 @@ function ArtistDetail({ id, name, open, preview }) {
   );
   // Ohne eigenes Bild steht das Cover des neuesten Albums im Kopf
   const art = data ? (imageOf(data[0]) ? { id: data[0].Id, round: true } : { id: data[2].Items.map(imageOf).find(Boolean) || null, round: false }) : { id: preview?.imageId || null, round: true };
-  const tint = useTint(art.id);
   const playAll = async (shuffle) => {
     const songs = await jf('Items', { albumArtistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT, limit: 500 });
     player.playTracks(songs.Items.map(toTrack), 0, { shuffle });
@@ -886,7 +860,7 @@ function ArtistDetail({ id, name, open, preview }) {
   const others = similar.Items.filter((a) => a.Id !== id && a.Name !== artist.Name);
   return (
     <>
-      <header className={art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain'} style={tint}>
+      <header className={art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain'}>
         {art.id && <Cover id={art.id} size={data ? 520 : 360} />}
         <div>
           <h1>{artist.Name || name}</h1>
@@ -1039,7 +1013,6 @@ function PlaylistDetail({ id, name: initialName }) {
   // Beim Neuladen nach einer Änderung bleibt die bisherige Liste stehen, statt kurz zu verschwinden
   const shown = data || last.current;
   const art = artOf(shown?.Items);
-  const tint = useTint(art[0]);
   if (!shown) return <Status error={error} />;
   const rows = withMissing(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted);
   const tracks = rows.filter((item) => !item.Missing);
@@ -1081,7 +1054,7 @@ function PlaylistDetail({ id, name: initialName }) {
   };
   return (
     <>
-      <header className={art.length ? 'detail tinted' : 'detail plain'} style={tint}>
+      <header className={art.length ? 'detail tinted' : 'detail plain'}>
         {art.length > 0 && <ListArt ids={art} />}
         <div>
           <h1>{name}</h1>

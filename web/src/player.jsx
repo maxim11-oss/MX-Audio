@@ -80,7 +80,6 @@ const LEVEL_OFFSET_DB = 6;
 const levelFactor = (track, enabled) =>
   enabled && typeof track?.gainDb === 'number' ? Math.pow(10, Math.min(0, track.gainDb + LEVEL_OFFSET_DB) / 20) : 1;
 
-export { ambientFrom };
 
 function shuffled(list) {
   const out = [...list];

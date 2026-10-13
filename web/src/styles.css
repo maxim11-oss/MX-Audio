@@ -1792,13 +1792,13 @@ dialog::backdrop {
   }
 }
 
-/* ── Musik: Kopf in der Farbe des Covers ─────────────────── */
+/* ── Musik: Kopf mit Cover ───────────────────────────────── */
 .detail.tinted {
   position: relative;
   padding: clamp(1rem, 2.5vw, 2rem);
   border-radius: 20px;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--tint, var(--line)) 34%, transparent), color-mix(in srgb, var(--tint, var(--line)) 6%, transparent) 70%);
-  transition: background 0.6s;
+  /* Neutral: Die Farbe der Oberfläche kommt vom laufenden Titel, nicht vom Cover dieser Seite */
+  background: linear-gradient(160deg, rgb(255 255 255 / 7%), rgb(255 255 255 / 2%) 70%);
 }
 .detail.artist .cover {
   border-radius: 50%;
