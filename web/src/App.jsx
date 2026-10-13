@@ -85,11 +85,6 @@ export default function App() {
         {/* Die Seitenleiste füllt der Musikbereich, sobald Jellyfin verbunden ist */}
         <div className="side" id="side" />
         <main className="stage">
-          <div className="aurora" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </div>
           <div className="page-wrap">
             <Music />
           </div>

@@ -65,11 +65,6 @@ export default function Rest({ onWake }) {
 
   return (
     <div className="rest" role="dialog" aria-label="Ruhemodus. Eine Taste oder Mausbewegung beendet ihn.">
-      <div className="aurora" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </div>
       <div className="rest-body">
         <time className="rest-clock" dateTime={now.toISOString()}>
           {hours}

@@ -284,7 +284,6 @@
 /* Bild im Kopf von Playlists und Favoriten */
 .list-art {
   margin: 0;
-  box-shadow: 0 24px 48px -20px #000;
 }
 
 /* Handy: Dort führt die Leiste unten durch die Bereiche (siehe "Handy" weiter unten) */
@@ -477,7 +476,7 @@ dialog.settings {
   margin: 10vh auto auto;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 12px;
   box-shadow: 0 40px 100px -20px #000;
   overflow: hidden;
   animation: rise 0.25s var(--ease-out) both;
@@ -632,7 +631,7 @@ dialog.settings {
   gap: 0.5rem;
   padding: 0.5rem 0.5rem 0.6rem;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 500;
   text-align: center;
@@ -891,7 +890,7 @@ dialog.settings {
   padding: 0.9rem 1rem;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 8px;
   box-shadow: 0 18px 40px -14px #000;
   animation: rise 0.4s var(--ease-out) both;
 }
@@ -1098,7 +1097,7 @@ dialog.settings {
     margin: 0 0.5rem 0.45rem;
     padding: 0.4rem 0.5rem 0.4rem 0.4rem;
     border: 0;
-    border-radius: 14px;
+    border-radius: 8px;
     overflow: hidden;
     background: color-mix(in srgb, var(--ambient) 34%, var(--deep));
     box-shadow: 0 14px 32px -16px #000;
@@ -1220,8 +1219,7 @@ dialog.settings {
     --dim: hsl(var(--hue) calc(14% * var(--sat)) 76%);
     --faint: hsl(var(--hue) calc(12% * var(--sat)) 72%);
   }
-  body::after,
-  .aurora {
+  body::after {
     display: none;
   }
 }
@@ -1237,5 +1235,68 @@ dialog.settings {
   }
   .side-pill {
     display: none;
+  }
+}
+
+/* ── Platzhalter beim Laden: die Form dessen, was gleich erscheint ── */
+.skeleton {
+  pointer-events: none;
+  animation: skeleton 1.4s ease-in-out infinite alternate;
+}
+.skeleton i,
+.skeleton b {
+  display: block;
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+.skeleton.grid i {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  margin-bottom: 0.6rem;
+}
+.skeleton.grid b {
+  height: 0.8rem;
+  width: 75%;
+  margin-bottom: 0.4rem;
+}
+.skeleton.grid b + b {
+  width: 45%;
+}
+.skeleton.rows {
+  display: grid;
+  gap: 0.35rem;
+  max-width: var(--measure);
+}
+.skeleton.rows span {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 0.75rem;
+  row-gap: 0.4rem;
+  align-items: center;
+  padding: 0.55rem 0.75rem;
+}
+.skeleton.rows i {
+  grid-row: 1 / span 2;
+  aspect-ratio: 1;
+}
+.skeleton.rows b {
+  height: 0.75rem;
+  width: 38%;
+}
+.skeleton.rows b + b {
+  width: 22%;
+}
+@keyframes skeleton {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
   }
 }

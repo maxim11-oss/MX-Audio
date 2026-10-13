@@ -17,7 +17,7 @@
   --display: 'Fraunces Variable', Georgia, serif;
   --body: 'Instrument Sans Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-  --radius: 14px;
+  --radius: 10px;
   color-scheme: dark;
   --ambient: #8a7a66;
   --deep: hsl(var(--hue) calc(20% * var(--sat)) 5%);
@@ -108,7 +108,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  border-radius: 999px;
+  border-radius: 8px;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -120,7 +120,6 @@ button:disabled {
   padding: 0.6rem 1.25rem;
 }
 .primary:hover:not(:disabled) {
-  transform: translateY(-1px);
   filter: brightness(1.08);
 }
 .secondary {
@@ -329,8 +328,7 @@ input[type='range']::-moz-range-thumb {
 }
 .shelf button:hover .cover,
 .card:hover .cover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 24px -10px #000;
+  filter: brightness(1.1);
 }
 
 /* ── Musik ───────────────────────────────────────────────── */
@@ -375,11 +373,11 @@ input[type='range']::-moz-range-thumb {
   padding: 3px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 8px;
 }
 .tabs button {
   padding: 0.4rem 0.95rem;
-  border-radius: 999px;
+  border-radius: 6px;
   color: var(--dim);
   font-weight: 600;
   font-size: 0.9rem;
@@ -396,7 +394,7 @@ input[type='range']::-moz-range-thumb {
   padding: 0 0.9rem;
   background: var(--panel);
   border: 1px solid var(--field-line);
-  border-radius: 999px;
+  border-radius: 8px;
 }
 .search:focus-within {
   border-color: var(--accent);
@@ -450,9 +448,6 @@ input[type='range']::-moz-range-thumb {
 }
 .detail.plain {
   grid-template-columns: 1fr;
-}
-.detail .cover {
-  box-shadow: 0 24px 48px -20px #000;
 }
 .detail-meta {
   color: var(--dim);
@@ -594,7 +589,7 @@ input[type='range']::-moz-range-thumb {
   transition: transform 0.15s;
 }
 .play-btn:hover {
-  transform: scale(1.06);
+  filter: brightness(1.1);
 }
 .player-seek {
   width: 100%;
@@ -701,43 +696,6 @@ input[type='range']::-moz-range-thumb {
 }
 
 /* ── Stimmung: Farbe des laufenden Covers ────────────────── */
-.aurora {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-}
-.aurora i {
-  position: absolute;
-  width: 46rem;
-  height: 46rem;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--ambient), transparent);
-  opacity: 0.2;
-  transition: background 1.2s;
-  animation: drift 38s ease-in-out infinite alternate;
-}
-.aurora i:nth-child(1) {
-  left: -14rem;
-  top: -22rem;
-}
-.aurora i:nth-child(2) {
-  right: -20rem;
-  top: 10%;
-  opacity: 0.1;
-  animation-duration: 52s;
-  animation-direction: alternate-reverse;
-}
-.aurora i:nth-child(3) {
-  left: 30%;
-  bottom: -30rem;
-  opacity: 0.09;
-  animation-duration: 64s;
-}
-@keyframes drift {
-  to { transform: translate(9rem, 6rem) scale(1.15); }
-}
 .frame,
 .page-wrap {
   animation: appear 0.35s both;
@@ -812,7 +770,7 @@ input[type='range']::-moz-range-thumb {
   transition: background 1.2s;
 }
 .player-now:hover .cover {
-  transform: scale(1.08);
+  filter: brightness(1.1);
 }
 
 /* ── Vollbild-Player ─────────────────────────────────────── */
@@ -827,7 +785,7 @@ input[type='range']::-moz-range-thumb {
   width: min(38rem, calc(100vw - 2rem));
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 12px;
   box-shadow: 0 40px 100px -20px #000, 0 0 0 1px color-mix(in srgb, var(--ink) 3%, transparent) inset;
   overflow: hidden;
   animation: rise 0.25s var(--ease-out) both;
@@ -932,7 +890,6 @@ dialog {
 }
 dialog::backdrop {
   background: color-mix(in srgb, var(--deep) 70%, transparent);
-  backdrop-filter: blur(6px);
 }
 .palette-body {
   display: grid;
@@ -1076,8 +1033,8 @@ dialog::backdrop {
   animation: rise 0.6s var(--ease-out) both;
 }
 .np-cover .cover {
-  border-radius: 16px;
-  box-shadow: 0 40px 80px -30px #000, 0 40px 120px -40px var(--ambient);
+  border-radius: 8px;
+  box-shadow: 0 30px 60px -30px #000;
   transform: scale(0.94);
   transition: transform 0.6s var(--ease-out);
 }
@@ -1298,7 +1255,7 @@ dialog::backdrop {
   gap: 0.4rem;
   padding: 0.4rem 0.8rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--dim);
   font-size: 0.85rem;
   font-weight: 600;
@@ -1611,7 +1568,7 @@ dialog::backdrop {
   width: 6rem;
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(to right, var(--panel-2), var(--accent));
+  background: var(--accent);
 }
 .rank {
   list-style: none;
@@ -1777,7 +1734,7 @@ dialog::backdrop {
 }
 .chips button {
   padding: 0.3rem 0.8rem;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--panel-2);
   border: 1px solid var(--line);
   font-size: 0.9rem;
@@ -1796,9 +1753,9 @@ dialog::backdrop {
 .detail.tinted {
   position: relative;
   padding: clamp(1rem, 2.5vw, 2rem);
-  border-radius: 20px;
+  border-radius: 12px;
   /* Neutral: Die Farbe der Oberfläche kommt vom laufenden Titel, nicht vom Cover dieser Seite */
-  background: linear-gradient(160deg, rgb(255 255 255 / 7%), rgb(255 255 255 / 2%) 70%);
+  background: rgb(255 255 255 / 4%);
 }
 .detail.artist .cover {
   border-radius: 50%;
@@ -1829,7 +1786,7 @@ dialog::backdrop {
   grid-template-columns: 1fr 1fr;
   aspect-ratio: 1;
   margin-bottom: 0.45rem;
-  border-radius: 14px;
+  border-radius: 8px;
   overflow: hidden;
   background: var(--panel-2);
   transition: transform 0.25s var(--ease-out), box-shadow 0.25s;
@@ -1862,8 +1819,7 @@ dialog::backdrop {
 }
 .mix:hover .mix-art,
 .mix:focus-visible .mix-art {
-  transform: translateY(-3px);
-  box-shadow: 0 14px 28px -12px #000;
+  filter: brightness(1.1);
 }
 .mix:hover .mix-play,
 .mix:focus-visible .mix-play {
@@ -1952,7 +1908,7 @@ dialog::backdrop {
   gap: 0.45rem;
   padding: 0.4rem 0.9rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--panel);
   text-decoration: none;
   font-weight: 600;
@@ -1977,9 +1933,6 @@ dialog::backdrop {
   cursor: none;
   overflow: hidden;
   animation: appear 1.2s both;
-}
-.rest .aurora i {
-  opacity: 0.28;
 }
 .rest-body {
   position: relative;
@@ -2016,7 +1969,6 @@ dialog::backdrop {
 .rest-music .cover {
   width: 72px;
   border-radius: 10px;
-  box-shadow: 0 20px 40px -18px #000;
 }
 .rest-music div {
   display: grid;
@@ -2168,7 +2120,7 @@ dialog::backdrop {
   margin: 14vh auto auto;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 12px;
   box-shadow: 0 40px 100px -20px #000;
   animation: rise 0.25s var(--ease-out) both;
 }
@@ -2222,7 +2174,7 @@ dialog::backdrop {
   }
   .mix:hover .mix-art,
   .mix:focus-visible .mix-art {
-    transform: none;
+    filter: brightness(1.1);
   }
   .mix-play {
     translate: 0 0;
@@ -2234,7 +2186,6 @@ dialog::backdrop {
   .np-lyrics.synced button[aria-current='true'] {
     transform: none;
   }
-  .aurora i,
   .eq i,
   .clock b {
     animation: none;
@@ -2252,7 +2203,7 @@ dialog::backdrop {
   .card:hover .cover,
   .shelf button:hover .cover,
   .player-now:hover .cover {
-    transform: none;
+    filter: brightness(1.1);
   }
 }
 

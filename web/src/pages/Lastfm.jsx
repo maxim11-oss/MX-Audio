@@ -190,10 +190,10 @@ export function Recommendations({ open, onRequest }) {
           <h2 className="section-title">Für dich</h2>
         </header>
         {connecting ? (
-          <LastfmConnect status={status} onConnected={reload} purpose="Aus deinem Hörverlauf bei Last.fm schlägt die App Musik vor – auch solche, die noch nicht auf dem Server liegt." />
+          <LastfmConnect status={status} onConnected={reload} purpose="Aus deinem Hörverlauf bei Last.fm schlägt die App Musik vor, auch solche, die noch nicht auf dem Server liegt." />
         ) : (
           <p className="widget-note">
-            Mit Last.fm schlägt die App Musik vor, die zu deinem Hörverlauf passt – auch solche, die noch nicht auf dem Server liegt.{' '}
+            Mit Last.fm schlägt die App Musik vor, die zu deinem Hörverlauf passt, auch solche, die noch nicht auf dem Server liegt.{' '}
             <button className="link" onClick={() => setConnecting(true)}>
               Last.fm verbinden
             </button>

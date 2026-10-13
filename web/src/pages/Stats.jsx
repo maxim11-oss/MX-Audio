@@ -358,7 +358,7 @@ export default function Stats({ open, TrackList, onSearch }) {
                 <ol className="plain-tracks">
                   {elsewhere.map((track) => (
                     <li key={`${track.artist}-${track.name}`}>
-                      <button onClick={() => onSearch(track.name)} title="Bei Last.fm gezählt – in der Bibliothek suchen">
+                      <button onClick={() => onSearch(track.name)} title="Bei Last.fm gezählt. In der Bibliothek suchen">
                         <span className="mono rank-no" />
                         <span className="track-title">
                           <strong>{track.name}</strong>

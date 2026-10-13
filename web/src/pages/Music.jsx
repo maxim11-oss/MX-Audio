@@ -72,8 +72,28 @@ function useChunked(items) {
 }
 
 // Ladehinweis, Leertext oder Fehler. Ein Fehler sagt, was los ist, und bietet den nächsten Versuch an.
-function Status({ error, empty }) {
-  if (!error) return <p className="widget-note">{empty || 'Lädt …'}</p>;
+function Status({ error, empty, shape = 'rows' }) {
+  if (!error && empty) return <p className="widget-note">{empty}</p>;
+  if (!error) {
+    // Beim Laden steht schon die Form dessen da, was gleich erscheint: ein Raster oder eine Liste
+    const count = shape === 'grid' ? 12 : 6;
+    return (
+      <>
+        <p className="sr-only" role="status">
+          Lädt …
+        </p>
+        <div className={shape === 'grid' ? 'grid skeleton' : 'skeleton rows'} aria-hidden="true">
+          {Array.from({ length: count }, (_, i) => (
+            <span key={i}>
+              <i />
+              <b />
+              <b />
+            </span>
+          ))}
+        </div>
+      </>
+    );
+  }
   return (
     <p className="widget-note failure" role="alert">
       {error}{' '}
@@ -454,7 +474,7 @@ function Discover({ open, onRequest }) {
   const recent = useLoad(() => jf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 80 }), []);
   const top = useLoad(() => jf('Items', { ...PLAYED, sortBy: 'PlayCount', limit: 8 }), []);
   if (latest.error) return <Status error={latest.error} />;
-  if (!latest.data) return <Status />;
+  if (!latest.data) return <Status shape="grid" />;
   if (!latest.data.Items.length) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
   const recentAlbums = recent.data ? albumsOf(recent.data.Items).slice(0, 12) : [];
   return (
@@ -540,7 +560,7 @@ function Albums({ open }) {
   }, [error, load]);
 
   if (error) return <Status error={error} />;
-  if (total === null) return <Status />;
+  if (total === null) return <Status shape="grid" />;
   if (total === 0) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
   return (
     <>
@@ -572,7 +592,7 @@ function Albums({ open }) {
 
 function Artists({ open }) {
   const { data, error } = useLoad(() => jf('Artists/AlbumArtists', { sortBy: 'SortName', limit: 1000 }), []);
-  if (!data) return <Status error={error} />;
+  if (!data) return <Status error={error} shape="grid" />;
   if (!data.Items.length) return <Status empty="Keine Künstler gefunden." />;
   return (
     <>

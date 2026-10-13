@@ -286,7 +286,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
                 title="Lidarr"
                 hint={
                   lidarr?.configured
-                    ? `${lidarr.shared ? 'Über deinen Server eingerichtet' : 'Eingerichtet'}${lidarr.error ? ` – ${lidarr.error}` : ''}`
+                    ? `${lidarr.shared ? 'Über deinen Server eingerichtet' : 'Eingerichtet'}${lidarr.error ? `. ${lidarr.error}` : ''}`
                     : 'Nicht eingerichtet. Das geht im Bereich „Anfragen“.'
                 }
               >
