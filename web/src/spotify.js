@@ -180,16 +180,29 @@ function connect() {
   return connecting;
 }
 
-// Spielt einen Titel auf dem Gerät "Musikapp". Kurz nach dem Anmelden kennt Spotify das Gerät manchmal
-// noch nicht; dann hilft ein zweiter Versuch.
+// Spielt einen Titel auf dem Gerät "Musikapp". Kurz nach dem Anmelden kennt Spotify das Gerät oft noch nicht
+// (Fehler 404): dann ein paar Versuche mit wachsendem Abstand, zuletzt mit frisch angemeldetem Gerät.
+let wanted = 0;
 export async function play(uri, positionMs = 0) {
+  const mine = ++wanted;
   const start = async () => sp('/me/player/play', { method: 'PUT', query: { device_id: await connect() }, body: { uris: [uri], position_ms: Math.max(0, Math.round(positionMs)) } });
-  try {
-    await start();
-  } catch (err) {
-    if (err.status !== 404 && err.status !== 502) throw err.status === 403 ? fail(PROBLEMS.account_error, 403) : err;
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    await start();
+  const waits = [800, 1500, 2500, 0];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await start();
+    } catch (err) {
+      // Inzwischen ist ein anderer Titel gewünscht: Dieser Versuch zählt nicht mehr
+      if (mine !== wanted) return undefined;
+      if (err.status === 403) throw fail(PROBLEMS.account_error, 403);
+      if ((err.status !== 404 && err.status !== 502) || attempt >= waits.length) throw err.status === 404 ? fail('Spotify findet die Musikapp nicht als Abspielgerät. Versuch es gleich noch einmal.', 404) : err;
+      if (waits[attempt]) await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
+      else {
+        player?.disconnect();
+        player = null;
+        device = null;
+      }
+      if (mine !== wanted) return undefined;
+    }
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "musikapp",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Desktop-Musikplayer fuer den eigenen Jellyfin-Server",
   "author": "Maxim",
   "private": true,
