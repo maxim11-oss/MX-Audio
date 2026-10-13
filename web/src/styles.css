@@ -6,22 +6,22 @@
   --ink: #f3ebde;
   --dim: #ab9f8e;
   --faint: #9a8e7e;
-  --amber: #f5a742;
+  --accent: #e9dcc6;
   --good: #8fce5d;
   --bad: #ff7a66;
-  --channel: var(--amber);
+  --channel: var(--accent);
   --display: 'Fraunces Variable', Georgia, serif;
   --body: 'Instrument Sans Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --radius: 14px;
   color-scheme: dark;
-  --ambient: #c9772a;
+  --ambient: #8a7a66;
   --deep: #100d0b;
   --on-accent: #1a1206;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --field-line: #7f7366;
-  accent-color: var(--amber);
-  caret-color: var(--amber);
+  accent-color: var(--accent);
+  caret-color: var(--accent);
   scrollbar-color: var(--line) transparent;
 }
 * {
@@ -161,7 +161,7 @@ button:disabled {
   background: var(--panel-2);
 }
 .icon-btn.lit {
-  color: var(--amber);
+  color: var(--accent);
 }
 .badge {
   position: absolute;
@@ -200,12 +200,12 @@ input[type='range'] {
 input[type='range']::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(to right, var(--amber) var(--fill, 0%), var(--line) var(--fill, 0%));
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--line) var(--fill, 0%));
 }
 input[type='range']::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(to right, var(--amber) var(--fill, 0%), var(--line) var(--fill, 0%));
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--line) var(--fill, 0%));
 }
 input[type='range']::-webkit-slider-thumb {
   appearance: none;
@@ -256,7 +256,7 @@ input[type='range']::-moz-range-thumb {
 
 /* ── Startseite ──────────────────────────────────────────── */
 .connect em {
-  color: var(--amber);
+  color: var(--accent);
   font-variation-settings: 'WONK' 1;
 }
 .widget-note {
@@ -348,7 +348,7 @@ input[type='range']::-moz-range-thumb {
   margin: 8vh auto 0;
   display: grid;
   gap: 1.1rem;
-  --channel: var(--amber);
+  --channel: var(--accent);
 }
 .connect h1,
 .detail h1,
@@ -395,8 +395,8 @@ input[type='range']::-moz-range-thumb {
   border-radius: 999px;
 }
 .search:focus-within {
-  border-color: var(--amber);
-  outline: 2px solid var(--amber);
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .toolbar {
@@ -507,7 +507,7 @@ input[type='range']::-moz-range-thumb {
   font-size: 0.82rem;
 }
 .tracks li.selected {
-  background: var(--panel-2);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
 }
 /* Mit der Maus wird die Titelnummer beim Überfahren zum Abspielknopf */
 .track-go {
@@ -524,7 +524,7 @@ input[type='range']::-moz-range-thumb {
 }
 .tracks li.on strong,
 .tracks li.on .track-no {
-  color: var(--amber);
+  color: var(--accent);
 }
 
 /* ── Player ──────────────────────────────────────────────── */
@@ -585,7 +585,7 @@ input[type='range']::-moz-range-thumb {
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: var(--amber);
+  background: var(--accent);
   color: var(--on-accent);
   transition: transform 0.15s;
 }
@@ -660,7 +660,7 @@ input[type='range']::-moz-range-thumb {
   opacity: 0.5;
 }
 .queue li.on strong {
-  color: var(--amber);
+  color: var(--accent);
 }
 .queue-track {
   flex: 1;
@@ -772,7 +772,7 @@ input[type='range']::-moz-range-thumb {
   align-items: flex-end;
   gap: 2px;
   height: 12px;
-  color: var(--amber);
+  color: var(--accent);
 }
 .eq i {
   width: 3px;
@@ -950,7 +950,7 @@ dialog::backdrop {
   opacity: 1;
 }
 .tabs button[aria-pressed='true'] {
-  background: var(--amber);
+  background: var(--accent);
   color: var(--on-accent);
 }
 ::selection {
@@ -1307,8 +1307,8 @@ dialog::backdrop {
 }
 .lyrics-toggle.on {
   color: var(--on-accent);
-  background: var(--amber);
-  border-color: var(--amber);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 /* ── Zwei Apps nebeneinander ─────────────────────────────── */
@@ -1434,7 +1434,7 @@ dialog::backdrop {
 .download-bar i {
   display: block;
   height: 100%;
-  background: var(--amber);
+  background: var(--accent);
   transform-origin: left;
   transition: transform 0.6s var(--ease-out);
 }
@@ -1442,7 +1442,7 @@ dialog::backdrop {
   background: var(--bad);
 }
 
-/* ── Farbschemata: dieselben Tokens, andere Werte (--amber ist die Akzentfarbe) ── */
+/* ── Farbschemata: dieselben Tokens, andere Werte (--accent ist die Akzentfarbe) ── */
 :root[data-theme='mitternacht'] {
   --bg: #0d1014;
   --panel: #151a21;
@@ -1453,7 +1453,7 @@ dialog::backdrop {
   --dim: #9aa7b6;
   --faint: #8794a4;
   --field-line: #66758a;
-  --amber: #7fc4ff;
+  --accent: #7fc4ff;
   --on-accent: #06131f;
   --ambient: #3b78b8;
 }
@@ -1467,7 +1467,7 @@ dialog::backdrop {
   --dim: #9fae9c;
   --faint: #8b9b89;
   --field-line: #6a7c69;
-  --amber: #b9e06a;
+  --accent: #b9e06a;
   --on-accent: #10190a;
   --ambient: #4f8a4a;
 }
@@ -1486,7 +1486,7 @@ dialog::backdrop {
   text-wrap: balance;
 }
 .stat-lead em {
-  color: var(--amber);
+  color: var(--accent);
   font-variation-settings: 'WONK' 1;
 }
 .stat-sub {
@@ -1542,11 +1542,11 @@ dialog::backdrop {
   width: 100%;
   min-height: 1px;
   border-radius: 4px 4px 0 0;
-  background: color-mix(in srgb, var(--amber) 62%, var(--panel));
+  background: color-mix(in srgb, var(--accent) 62%, var(--panel));
 }
 .bars button.on i,
 .bars button:focus-visible i {
-  background: var(--amber);
+  background: var(--accent);
 }
 .bars button:focus-visible {
   outline-offset: 0;
@@ -1602,7 +1602,7 @@ dialog::backdrop {
 .heat-row i {
   aspect-ratio: 1.6;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--amber) calc(var(--level) * 100%), var(--panel-2));
+  background: color-mix(in srgb, var(--accent) calc(var(--level) * 100%), var(--panel-2));
 }
 .heat-row i.on {
   outline: 2px solid var(--ink);
@@ -1624,7 +1624,7 @@ dialog::backdrop {
   width: 6rem;
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(to right, var(--panel-2), var(--amber));
+  background: linear-gradient(to right, var(--panel-2), var(--accent));
 }
 .rank {
   list-style: none;
@@ -1668,7 +1668,7 @@ dialog::backdrop {
   display: block;
   height: 100%;
   border-radius: 2px;
-  background: var(--amber);
+  background: var(--accent);
   transform-origin: left;
 }
 .rank-value {
@@ -1761,7 +1761,7 @@ dialog::backdrop {
   display: grid;
   align-content: start;
   gap: 0.3rem;
-  color: var(--amber);
+  color: var(--accent);
   font: 400 3rem / 1 var(--display);
   font-variant-numeric: tabular-nums;
 }
@@ -1796,7 +1796,7 @@ dialog::backdrop {
   font-size: 0.9rem;
 }
 .chips button:hover {
-  border-color: var(--amber);
+  border-color: var(--accent);
 }
 @media (max-width: 640px) {
   .taste {
@@ -1866,7 +1866,7 @@ dialog::backdrop {
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: var(--amber);
+  background: var(--accent);
   color: var(--on-accent);
   box-shadow: 0 8px 18px -6px #000;
   opacity: 0;
@@ -1973,7 +1973,7 @@ dialog::backdrop {
   transition: border-color 0.15s, color 0.15s;
 }
 .links a:hover {
-  border-color: var(--amber);
+  border-color: var(--accent);
 }
 .links a svg {
   color: var(--dim);
@@ -2139,7 +2139,7 @@ dialog::backdrop {
   border: 1px solid var(--line);
 }
 .tabs.shelf button[aria-pressed='true'] {
-  border-color: var(--amber);
+  border-color: var(--accent);
 }
 .card-art {
   position: relative;

@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, cover, isNative, jf, streamUrl } from './api.js';
 import { eqPeakDb } from './eqMath.js';
-import { followsCover } from './theme.js';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -140,8 +139,8 @@ function ambientFrom(image) {
   // auf Knöpfen in dieser Farbe lesbar bleibt (Kontrast mindestens 4,5:1)
   let light = 58;
   while (light < 84 && luminance(hue, saturation / 100, light / 100) < 0.21) light += 2;
-  // Fast graue Cover geben keine Akzentfarbe her; dann bleibt die des Farbschemas
-  return { color: `hsl(${hue} ${saturation}% ${light}%)`, colorful: s >= 0.18 };
+  // Fast graue Cover haben keinen eigenen Farbton: Ihre Akzentfarbe ist ein helles Grau
+  return { color: `hsl(${hue} ${saturation}% ${light}%)`, accent: s >= 0.18 ? `hsl(${hue} ${saturation}% ${light}%)` : `hsl(${hue} 6% 80%)` };
 }
 
 export function PlayerProvider({ children }) {
@@ -280,24 +279,16 @@ export function PlayerProvider({ children }) {
     }
   }, []);
 
-  // Die Akzentfarbe folgt dem Cover des laufenden Titels, solange das eingeschaltet ist
-  const accent = useRef(null);
-  const applyAccent = useCallback(() => {
-    const root = document.documentElement;
-    if (accent.current && followsCover()) root.style.setProperty('--amber', accent.current);
-    else root.style.removeProperty('--amber');
-  }, []);
-  useEffect(() => {
-    window.addEventListener('app:cover-color', applyAccent);
-    return () => window.removeEventListener('app:cover-color', applyAccent);
-  }, [applyAccent]);
-
+  // Die ganze App trägt die Farbe des geladenen Titels: Akzent (Knöpfe, Markierungen, Regler) und Stimmung
+  // (Hintergrund, Leisten). Ohne Titel oder ohne Cover bleibt das neutrale Hell des Farbschemas.
   useEffect(() => {
     const root = document.documentElement;
-    if (!track?.imageId) {
+    const neutral = () => {
       root.style.removeProperty('--ambient');
-      accent.current = null;
-      applyAccent();
+      root.style.removeProperty('--accent');
+    };
+    if (!track?.imageId) {
+      neutral();
       return undefined;
     }
     let alive = true;
@@ -307,20 +298,18 @@ export function PlayerProvider({ children }) {
     image.onload = () => {
       if (!alive) return;
       try {
-        const { color, colorful } = ambientFrom(image);
+        const { color, accent } = ambientFrom(image);
         root.style.setProperty('--ambient', color);
-        accent.current = colorful ? color : null;
+        root.style.setProperty('--accent', accent);
       } catch {
-        root.style.removeProperty('--ambient');
-        accent.current = null;
+        neutral();
       }
-      applyAccent();
     };
     image.src = cover(track.imageId, 64);
     return () => {
       alive = false;
     };
-  }, [track?.imageId, applyAccent]);
+  }, [track?.imageId]);
 
   useEffect(() => {
     volumeRef.current = volume;

@@ -782,7 +782,7 @@ function useTint(imageId) {
     const image = new Image();
     image.onload = () => {
       try {
-        if (alive) setTint(ambientFrom(image));
+        if (alive) setTint(ambientFrom(image).color);
       } catch {
         // Ohne lesbares Bild bleibt der Kopf neutral
       }
