@@ -4,6 +4,7 @@ import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { usePlayer } from '../player.jsx';
 import { THEMES, applyTheme, currentTheme } from '../theme.js';
+import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 
 const SECTIONS = [
   ['playback', 'Wiedergabe'],
@@ -127,6 +128,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
   const [desktop, setDesktop] = useState(null);
   const [lidarr, setLidarr] = useState(null);
   const [lastfm, setLastfm] = useState(null);
+  const spotify = useSpotify();
 
   const loadAccounts = () => {
     api('/requests/status').then(setLidarr).catch(() => setLidarr(null));
@@ -295,6 +297,11 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
               <Row title="Last.fm" hint={lastfm?.connected ? `Verbunden als ${lastfm.username}` : 'Nicht verbunden. Das geht im Bereich „Statistik“.'}>
                 {lastfm?.connected && <Disconnect onConfirm={() => disconnectFrom('/lastfm/disconnect')} />}
               </Row>
+              {spotify?.available && (
+                <Row title="Spotify" hint={spotify.connected ? `Verbunden${spotify.name ? ` als ${spotify.name}` : ''}` : 'Nicht verbunden. Das geht im Bereich „Spotify“.'}>
+                  {spotify.connected && <Disconnect onConfirm={disconnectSpotify} />}
+                </Row>
+              )}
             </>
           )}
         </div>

@@ -11,7 +11,7 @@ import { createSpotify } from './spotify.js';
 
 // Der eingebaute Server der Musikapp, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
 // und kommt deshalb ohne eigenes Passwort aus.
-// openExternal öffnet eine Adresse im Browser des Rechners (für den Spotify-Login beim Playlist-Import)
+// openExternal öffnet eine Adresse im Browser des Rechners (für den Spotify-Login)
 // desktop: liest und setzt die Einstellungen des Programmfensters (im Hintergrund weiterspielen, Autostart)
 export function startServer({ dataDir, port, openExternal, desktop }) {
   const config = loadConfig(dataDir);
@@ -47,6 +47,7 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   app.use('/api/requests', requests.router);
   app.use('/api/lastfm', lastfm.router);
   app.use('/api/import', spotify.router);
+  app.use('/api/spotify', spotify.account);
   app.get('/api/desktop', (req, res) => res.json(desktop ? { available: true, ...desktop.get() } : { available: false }));
   app.put('/api/desktop', (req, res) => {
     if (!desktop) return res.status(409).json({ error: 'Das geht nur im Programmfenster.' });

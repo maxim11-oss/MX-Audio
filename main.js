@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, Menu, Tray, dialog, nativeImage, nativeTheme, screen, shell } from 'electron';
+import electron, { app, BrowserWindow, Menu, Tray, dialog, nativeImage, nativeTheme, screen, shell } from 'electron';
 import updater from 'electron-updater';
 import { startServer } from './server/index.js';
 
@@ -60,8 +60,8 @@ const command = (name, arg = null) => () => {
 // Diese Kürzel wertet die Oberfläche selbst aus; das Menü zeigt sie nur an
 const hint = (accelerator) => ({ accelerator, registerAccelerator: false });
 
-const AREAS = ['Entdecken', 'Alben', 'Künstler', 'Playlists', 'Favoriten', 'Statistik', 'Anfragen'];
-const AREA_IDS = ['discover', 'albums', 'artists', 'playlists', 'favorites', 'stats', 'requests'];
+const AREAS = ['Entdecken', 'Alben', 'Künstler', 'Playlists', 'Favoriten', 'Statistik', 'Anfragen', 'Spotify'];
+const AREA_IDS = ['discover', 'albums', 'artists', 'playlists', 'favorites', 'stats', 'requests', 'spotify'];
 
 // Die Menüleiste bleibt verborgen (Alt blendet sie ein); sie führt jeden Befehl der App und zeigt die Tastenkürzel
 function buildMenu() {
@@ -304,6 +304,9 @@ function buildTray() {
 }
 
 async function createWindow() {
+  // Spotify spielt nur mit Widevine; der Baustein dafür kommt mit dem Electron von castLabs und lädt sich
+  // beim ersten Start selbst nach. Ohne ihn läuft alles außer Spotify.
+  await electron.components?.whenReady().catch(() => {});
   const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop });
   const home = `http://127.0.0.1:${port}`;
   loadState();

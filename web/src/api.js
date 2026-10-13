@@ -57,8 +57,13 @@ export async function api(path, { method = 'GET', body } = {}) {
 // Jellyfin-Abfragen laufen über den eingebauten Server; userId=me setzt der Server ein
 export const jf = (path, params = {}) => api(`/music/jf/${path}?${new URLSearchParams({ userId: 'me', ...params })}`);
 
+// Spotify liefert Albumcover in drei Größen (64, 300 und 640 Pixel); die Kennung in der Adresse wählt sie aus
+const spotifyCover = (url, size) => url.replace(/(\/image\/ab67616d0000)(?:b273|1e02|4851)/, (all, head) => head + (size <= 64 ? '4851' : size <= 300 ? '1e02' : 'b273'));
+
 export const cover = (id, size = 300) => {
   if (!id) return null;
+  // Bei Spotify-Titeln ist die Kennung des Bildes schon seine Adresse
+  if (id.startsWith('https://')) return spotifyCover(id, size);
   const query = `fillWidth=${size}&fillHeight=${size}&quality=90`;
   if (!isNative) return `/api/music/jf/Items/${id}/Images/Primary?${query}`;
   const session = jellyfinSession();

@@ -281,9 +281,9 @@ export function createMusic(store, defaultUrl, credits) {
     if (found?.plainLyrics) return found.plainLyrics.split('\n').map((Text) => ({ Text }));
     return [];
   }
+  const timed = (lines) => lines.length > 0 && lines.every((line) => line.Start != null);
   async function findLyrics(id) {
     const own = await jellyfin(`/Audio/${id}/Lyrics`, 'GET').catch(() => null);
-    const timed = (lines) => lines.length > 0 && lines.every((line) => line.Start != null);
     // Ein Text ohne Zeiten läuft nicht mit – dann weitersuchen und ihn nur behalten, wenn sich nichts Besseres findet
     let plain = [];
     if (own?.Lyrics?.length) {
@@ -292,21 +292,40 @@ export function createMusic(store, defaultUrl, credits) {
     }
     const item = await jellyfin(`/Items/${id}?userId=${store.data.jellyfin.userId}`, 'GET').catch(() => null);
     const artist = item?.Artists?.[0] || item?.AlbumArtist || '';
-    const seconds = Math.round((item?.RunTimeTicks || 0) / 1e7);
     if (!item?.Name || !artist) return plain;
-    const exact = await lrclib('get', { track_name: item.Name, artist_name: artist, album_name: item.Album || '', duration: seconds }).catch(() => null);
+    return lookupLyrics({ name: item.Name, artist, album: item.Album || '', seconds: Math.round((item.RunTimeTicks || 0) / 1e7) }, plain);
+  }
+  // Nachschlagen bei LrcLib nach Titel, Künstler, Album und Länge
+  async function lookupLyrics({ name, artist, album, seconds }, plain = []) {
+    const exact = await lrclib('get', { track_name: name, artist_name: artist, album_name: album, duration: seconds }).catch(() => null);
     if (exact && !exact.instrumental) {
       const lines = fromLrc(exact);
       if (timed(lines)) return lines;
       if (!plain.length) plain = lines;
     }
     // Ohne Album und mit etwas Spielraum bei der Länge: andere Ausgaben desselben Titels
-    const candidates = ((await lrclib('search', { track_name: item.Name, artist_name: artist }).catch(() => null)) || [])
+    const candidates = ((await lrclib('search', { track_name: name, artist_name: artist }).catch(() => null)) || [])
       .filter((entry) => !entry.instrumental && Math.abs((entry.duration || 0) - seconds) <= 3)
       .sort((a, b) => Boolean(b.syncedLyrics) - Boolean(a.syncedLyrics) || Math.abs(a.duration - seconds) - Math.abs(b.duration - seconds));
     const other = fromLrc(candidates[0]);
     return timed(other) || !plain.length ? other : plain;
   }
+  // Titel, die nicht aus Jellyfin kommen (Spotify), kennt die App nur mit Namen
+  router.get('/lyrics', async (req, res) => {
+    const text = (value) => String(value || '').slice(0, 300);
+    const wanted = { name: text(req.query.name), artist: text(req.query.artist), album: text(req.query.album), seconds: Math.round(Number(req.query.seconds)) || 0 };
+    if (!wanted.name || !wanted.artist) return res.json({ Lyrics: [] });
+    const key = `name:${JSON.stringify(wanted)}`;
+    try {
+      if (!lyricsCache.has(key)) {
+        if (lyricsCache.size >= 400) lyricsCache.delete(lyricsCache.keys().next().value);
+        lyricsCache.set(key, await lookupLyrics(wanted));
+      }
+      res.json({ Lyrics: lyricsCache.get(key) });
+    } catch {
+      res.json({ Lyrics: [] });
+    }
+  });
   router.get('/lyrics/:id', requireJellyfin, async (req, res) => {
     const { id } = req.params;
     if (!ID.test(id)) return res.status(400).json({ error: 'Ungültiger Eintrag.' });

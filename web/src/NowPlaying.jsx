@@ -115,7 +115,9 @@ export function Lyrics({ track }) {
   useEffect(() => {
     let alive = true;
     setState({ status: 'loading', lines: [], synced: false });
-    api(`/music/lyrics/${track.id}`)
+    // Titel von Spotify kennt Jellyfin nicht: Ihr Text wird nach Name und Künstler nachgeschlagen
+    const byName = new URLSearchParams({ name: track.name, artist: track.artist.split(', ')[0], album: track.album, seconds: Math.round(track.durationMs / 1000) });
+    api(track.spotify ? `/music/lyrics?${byName}` : `/music/lyrics/${track.id}`)
       .then((data) => {
         if (!alive) return;
         const lines = (data.Lyrics || []).map((line) => ({ at: line.Start == null ? null : line.Start / 1e7, text: line.Text }));
@@ -147,7 +149,7 @@ export function Lyrics({ track }) {
   }, [active, state.status]);
 
   if (state.status === 'loading') return <p className="np-empty">Songtext wird geladen …</p>;
-  if (state.status === 'none') return <p className="np-empty">Für diesen Titel hat Jellyfin keinen Songtext.</p>;
+  if (state.status === 'none') return <p className="np-empty">{track.spotify ? 'Zu diesem Titel gibt es keinen Songtext.' : 'Für diesen Titel hat Jellyfin keinen Songtext.'}</p>;
 
   return (
     <div ref={boxRef} className={state.synced ? 'np-lyrics synced' : 'np-lyrics'} tabIndex={0} aria-label="Songtext">
@@ -214,6 +216,7 @@ function useSource(trackId) {
   useEffect(() => {
     let alive = true;
     setSource(null);
+    if (!trackId) return undefined;
     jf(`Items/${trackId}`)
       .then((item) => alive && setSource(sourceLine(item)))
       .catch(() => {});
@@ -261,7 +264,7 @@ function Sound({ track, source }) {
           </label>
         ))}
       </div>
-      <p className="np-source">{source ? `Quelle: ${source}` : '\u00a0'}</p>
+      <p className="np-source">{source ? `Quelle: ${source}` : track.spotify ? 'Der Klangregler wirkt nur auf Titel aus deiner Bibliothek, nicht auf Spotify.' : '\u00a0'}</p>
     </div>
   );
 }
@@ -308,7 +311,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const [view, setView] = useState(initialView);
   // Beim Öffnen wächst das Cover aus der Player-Leiste; erst der nächste Titel steigt wieder von selbst auf
   const opened = useRef(track?.id);
-  const source = useSource(track?.id);
+  const source = useSource(track?.spotify ? null : track?.id);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(false);
@@ -401,6 +404,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 )}
               </p>
               {source && <p className="np-format mono">Originaldatei · {source}</p>}
+              {track.spotify && <p className="np-format mono">Von Spotify</p>}
             </div>
             <button
               className={favorite ? 'icon-btn np-heart lit' : 'icon-btn np-heart'}
@@ -446,9 +450,11 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 <Icon name="queue" size={20} /> Als Nächstes
               </button>
             )}
-            <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen" aria-label="Radio starten">
-              <Icon name="radio" size={18} /> Radio starten
-            </button>
+            {!track.spotify && (
+              <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen" aria-label="Radio starten">
+                <Icon name="radio" size={18} /> Radio starten
+              </button>
+            )}
             <SleepButton />
             {narrow && (
               <button className="ghost" onClick={() => show('sound')} aria-label="Klang">

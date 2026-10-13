@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api, cover, jf } from '../api.js';
+import { api, cover, isNative, jf } from '../api.js';
 import { clock } from '../format.js';
 import { Icon } from '../icons.jsx';
 import { Cover } from '../Cover.jsx';
@@ -13,6 +13,7 @@ import Settings from './Settings.jsx';
 import { matcher } from '../importLib.js';
 import { useNarrow } from '../narrow.js';
 import { Recommendations } from './Lastfm.jsx';
+import { SpotifyAlbum, SpotifyHome, SpotifyLiked, SpotifyPlaylist, SpotifySearch } from './Spotify.jsx';
 import { NowListening } from './Friends.jsx';
 import { sourceLine } from '../NowPlaying.jsx';
 import { toTrack, usePlayer } from '../player.jsx';
@@ -317,9 +318,13 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
             <Menu label={`Mehr zu ${item.Name}`}>
               <button role="menuitem" onClick={() => player.playNext([tracks[i]])}>Als Nächstes spielen</button>
               <button role="menuitem" onClick={() => player.addToQueue([tracks[i]])}>Ans Ende der Warteschlange</button>
-              <button role="menuitem" onClick={() => addToPlaylist([{ id: item.Id, name: item.Name }])}>Zur Playlist hinzufügen …</button>
+              {/* Playlists und Radio stellt Jellyfin zusammen; Titel von Spotify kennt es nicht */}
+              {!item.spotify && <button role="menuitem" onClick={() => addToPlaylist([{ id: item.Id, name: item.Name }])}>Zur Playlist hinzufügen …</button>}
               {onRemove && <button role="menuitem" onClick={() => onRemove(item)}>Aus dieser Playlist entfernen</button>}
-              <button role="menuitem" onClick={() => player.startRadio(item.Id)}>Radio zu diesem Titel</button>
+              {!item.spotify && <button role="menuitem" onClick={() => player.startRadio(item.Id)}>Radio zu diesem Titel</button>}
+              {item.spotifyAlbum && (
+                <button role="menuitem" onClick={() => openInMusic({ type: 'spotify-album', id: item.spotifyAlbum, name: item.Album, imageId: item.imageId })}>Zum Album</button>
+              )}
               {tracks[i].albumId && (
                 <button role="menuitem" onClick={() => openInMusic({ type: 'album', id: tracks[i].albumId })}>Zum Album</button>
               )}
@@ -358,7 +363,7 @@ function PlayButtons({ items, radioId, extra }) {
         <Menu label="Alle Titel einreihen oder in eine Playlist legen">
           <button role="menuitem" onClick={() => player.playNext(tracks)}>Alle als Nächstes spielen</button>
           <button role="menuitem" onClick={() => player.addToQueue(tracks)}>Alle ans Ende der Warteschlange</button>
-          <button role="menuitem" onClick={() => addToPlaylist(items.map((item) => ({ id: item.Id, name: item.Name })))}>Alle zur Playlist hinzufügen …</button>
+          {!items[0].spotify && <button role="menuitem" onClick={() => addToPlaylist(items.map((item) => ({ id: item.Id, name: item.Name })))}>Alle zur Playlist hinzufügen …</button>}
         </Menu>
       )}
       {extra}
@@ -803,6 +808,9 @@ function RequestHint({ onRequest }) {
   );
 }
 
+// Was die Spotify-Ansichten aus diesem Bereich mitbenutzen
+const SPOTIFY_UI = { TrackList, PlayButtons, Status };
+
 function Search({ term, open, onRequest }) {
   const { data, error } = useLoad(
     () =>
@@ -819,6 +827,7 @@ function Search({ term, open, onRequest }) {
     return (
       <>
         <Status empty={`In deiner Bibliothek gibt es nichts zu „${term}“.`} />
+        <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} />
         <RequestHint onRequest={onRequest} />
       </>
     );
@@ -850,6 +859,7 @@ function Search({ term, open, onRequest }) {
           <TrackList items={songs} showAlbum />
         </>
       )}
+      <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} />
       <RequestHint onRequest={onRequest} />
     </>
   );
@@ -1205,7 +1215,7 @@ const SHORTCUTS = [
   ['Alt + ←', 'Eine Ebene zurück (auch die Zurück-Taste der Maus)'],
   ['Strg + K', 'Schnellsuche'],
   ['Strg + ,', 'Einstellungen'],
-  ['Strg + 1 … 7', 'Bereich wechseln (Entdecken bis Anfragen)'],
+  ['Strg + 1 … 8', 'Bereich wechseln (Entdecken bis Spotify)'],
   ['Strg + F', 'Suche'],
   ['Strg + B', 'Seitenleiste ein- und ausblenden'],
   ['Strg + Plus / Minus / 0', 'Größer / kleiner / Originalgröße'],
@@ -1248,11 +1258,13 @@ const SHELVES = [
   ['playlists', 'Playlists'],
   ['favorites', 'Favoriten'],
 ];
-// Seitenleiste am PC: Reiter und Regale als eine Liste, in der Reihenfolge von Strg+1 bis Strg+7
+// Seitenleiste am PC: Reiter und Regale als eine Liste, in der Reihenfolge von Strg+1 bis Strg+8.
+// Spotify spielt nur das Programm am PC ab (siehe spotify.js).
 const NAV = [
   [null, [['discover', 'Entdecken', 'compass']]],
   ['Bibliothek', [['albums', 'Alben', 'album'], ['artists', 'Künstler', 'artist'], ['playlists', 'Playlists', 'queue'], ['favorites', 'Favoriten', 'heart']]],
   ['Gemeinsam', [['stats', 'Statistik', 'stats'], ['requests', 'Anfragen', 'rdt']]],
+  ...(isNative ? [] : [['Streaming', [['spotify', 'Spotify', 'stream']]]]),
 ];
 const AREAS = NAV.flatMap(([, areas]) => areas);
 
@@ -1292,7 +1304,7 @@ function remember(key, value) {
 export default function Music() {
   const [status, setStatus] = useState(null);
   // Reiter und Regal vom letzten Mal
-  const [tab, setTab] = useState(() => remembered('musikapp.tab', TABS, 'discover'));
+  const [tab, setTab] = useState(() => remembered('musikapp.tab', isNative ? TABS : [...TABS, ['spotify']], 'discover'));
   const [shelf, setShelf] = useState(() => remembered('musikapp.shelf', SHELVES, 'albums'));
   // Auf dem Handy kürzere Texte, wo der Platz knapp ist
   const narrow = useNarrow();
@@ -1530,6 +1542,9 @@ export default function Music() {
   else if (view?.type === 'album') top = <AlbumDetail key={view.id} id={view.id} open={open} preview={view} />;
   else if (view?.type === 'artist') top = <ArtistDetail key={view.id} id={view.id} name={view.name} open={open} preview={view} />;
   else if (view?.type === 'playlist') top = <PlaylistDetail key={view.id} id={view.id} name={view.name} />;
+  else if (view?.type === 'spotify-playlist') top = <SpotifyPlaylist key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
+  else if (view?.type === 'spotify-album') top = <SpotifyAlbum key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
+  else if (view?.type === 'spotify-liked') top = <SpotifyLiked ui={SPOTIFY_UI} />;
 
   // Die Klasse "pane" blendet eine Ansicht beim Erscheinen sanft ein. Die Bibliothek trägt sie nicht selbst,
   // weil dort schon das gewählte Regal einblendet.
@@ -1643,7 +1658,7 @@ export default function Music() {
       </nav>
 
       {top && (
-        <div className={searching ? 'pane' : `view-${view.type}`} key={searching ? 'search' : `${view.type}-${view.id}`}>
+        <div className={searching ? 'pane' : `view-${view.type.replace('spotify-', '')}`} key={searching ? 'search' : `${view.type}-${view.id}`}>
           {top}
         </div>
       )}
@@ -1667,6 +1682,7 @@ export default function Music() {
         </>
       )}
       {pane('stats', <Stats open={open} TrackList={TrackList} onSearch={setQuery} />)}
+      {pane('spotify', <SpotifyHome open={open} ui={SPOTIFY_UI} />)}
       {tab === 'requests' && !top && (
         <div className="pane">
           <Requests term={term} onReady={setLidarrReady} />

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, cover, isNative, jf, streamUrl } from './api.js';
 import { eqPeakDb } from './eqMath.js';
+import * as spotify from './spotify.js';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -35,6 +36,8 @@ const store = (key, value) => {
 
 // Jellyfin-Eintrag → das, was der Player braucht
 export function toTrack(item) {
+  // Spotify-Titel bringen die Felder des Players schon mit (siehe toItem in spotify.js)
+  if (item.spotify) return item;
   return {
     id: item.Id,
     name: item.Name,
@@ -157,6 +160,13 @@ export function PlayerProvider({ children }) {
   const headroomRef = useRef(null);
   const levelRef = useRef(null);
   const levelValue = useRef(1);
+  // Spotify-Titel spielt Spotifys eigener Player, nicht das <audio> unten. uri: der geladene Titel; loaded:
+  // ob er dort schon angefordert ist; started/first: ab wann und mit welchem Titel er läuft; at/stamp: die
+  // zuletzt gemeldete Stelle, von der aus die Anzeige weiterzählt
+  const sp = useRef({ uri: null, loaded: false, started: false, first: null, stale: null, paused: true, wantPause: false, at: 0, stamp: 0 });
+  const positionRef = useRef(0);
+  const trackRef = useRef(null);
+  const endedRef = useRef(() => {});
 
   // Was beim letzten Mal lief, steht nach dem Neuladen wieder bereit – pausiert an derselben Stelle
   const saved = useRef(stored(SESSION_KEY, null)).current;
@@ -188,8 +198,24 @@ export function PlayerProvider({ children }) {
   const reported = useRef(null);
 
   const track = queue[index] || null;
+  trackRef.current = track;
 
+  const startSpotify = useCallback((item, ms = 0) => {
+    const state = sp.current;
+    // Was vom vorigen Titel noch nachkommt, zählt nicht als Stand des neuen
+    Object.assign(state, { stale: state.uri === item.id ? null : state.first, uri: item.id, loaded: true, started: false, first: null, paused: true, wantPause: false, at: ms, stamp: performance.now() });
+    setError(null);
+    spotify.play(item.id, ms).catch((err) => {
+      if (sp.current.uri !== item.id) return;
+      sp.current.loaded = false;
+      setPlaying(false);
+      setError(err.message);
+    });
+  }, []);
+
+  // Jellyfin erfährt nur von Titeln aus der eigenen Bibliothek
   const report = useCallback((event, item, paused = false) => {
+    if (item.spotify) return;
     const audio = audioRef.current;
     api(`/music/report/${event}`, {
       method: 'POST',
@@ -204,37 +230,107 @@ export function PlayerProvider({ children }) {
       report('stop', reported.current);
       reported.current = null;
     }
+    if (sp.current.uri && sp.current.uri !== track?.id) {
+      spotify.pause();
+      Object.assign(sp.current, { stale: sp.current.first, uri: null, loaded: false, started: false });
+    }
     if (!track) {
       audio.removeAttribute('src');
       audio.load();
       setPlaying(false);
       setPosition(0);
+      positionRef.current = 0;
       setDuration(0);
       return;
     }
     setError(null);
     setDuration(track.durationMs / 1000);
-    audio.src = streamUrl(track.id);
     // Der wiederhergestellte Titel startet nicht von selbst – auch nicht, wenn React diesen Effekt beim
     // Entwickeln zweimal ausführt
-    if (restoring.current || restored.current === track.id) {
-      restoring.current = false;
-      restored.current = track.id;
-      const at = Math.max(0, Math.min(saved.position || 0, track.durationMs / 1000 - 5));
-      audio.currentTime = at;
-      setPosition(at);
-    } else {
-      restored.current = null;
-      setPosition(0);
-      audio.play().catch(() => {});
+    const resumed = restoring.current || restored.current === track.id;
+    const at = resumed ? Math.max(0, Math.min(saved.position || 0, track.durationMs / 1000 - 5)) : 0;
+    restoring.current = false;
+    restored.current = resumed ? track.id : null;
+    setPosition(at);
+    positionRef.current = at;
+    if (track.spotify) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      setPlaying(false);
+      if (resumed) Object.assign(sp.current, { uri: track.id, loaded: false, started: false, paused: true });
+      else startSpotify(track);
+      return;
     }
-  }, [track?.id, report]); // eslint-disable-line react-hooks/exhaustive-deps
+    audio.src = streamUrl(track.id);
+    if (resumed) audio.currentTime = at;
+    else audio.play().catch(() => {});
+  }, [track?.id, report, startSpotify]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Was Spotifys Player meldet: Stelle, Pause, Ende des Titels, Fehler
+  useEffect(
+    () =>
+      spotify.onState(({ state, error: problem }) => {
+        const now = sp.current;
+        if (!now.uri) return;
+        if (problem) {
+          now.loaded = false;
+          setPlaying(false);
+          setError(problem);
+          return;
+        }
+        // Ohne Stand spielt ein anderes Gerät weiter; der nächste Druck auf Wiedergabe holt die Musik zurück
+        if (!state) {
+          Object.assign(now, { loaded: false, started: false, paused: true });
+          setPlaying(false);
+          return;
+        }
+        const uri = state.track_window?.current_track?.uri || null;
+        if (!now.started) {
+          if (state.paused || state.loading || (uri && uri === now.stale)) return;
+          now.started = true;
+          now.first = uri;
+        } else if (uri && uri !== now.first) {
+          // Spotify ist von sich aus zum nächsten Titel gegangen: Die Reihenfolge bestimmt die Musikapp
+          now.started = false;
+          endedRef.current();
+          return;
+        }
+        // Wo der Titel nach der letzten Meldung inzwischen sein müsste
+        const reached = now.paused ? now.at : now.at + performance.now() - now.stamp;
+        const length = state.duration || trackRef.current?.durationMs || 0;
+        Object.assign(now, { paused: state.paused, at: state.position, stamp: performance.now() });
+        positionRef.current = state.position / 1000;
+        setPosition(positionRef.current);
+        if (state.duration) setDuration(state.duration / 1000);
+        setPlaying(!state.paused);
+        // Am Ende eines Titels hält Spotify an und springt auf den Anfang zurück. Dasselbe mitten im Titel
+        // ist nur ein Stocken der Verbindung.
+        if (state.paused && state.position === 0 && !now.wantPause && reached >= length - 5000) {
+          now.started = false;
+          now.loaded = false;
+          endedRef.current();
+        }
+      }),
+    []
+  );
+  // Spotify meldet die Stelle nur bei Änderungen; dazwischen zählt die Anzeige selbst weiter
+  useEffect(() => {
+    if (!playing || !track?.spotify) return undefined;
+    const timer = setInterval(() => {
+      const now = sp.current;
+      if (now.paused || !now.started) return;
+      positionRef.current = Math.min((now.at + performance.now() - now.stamp) / 1000, track.durationMs / 1000 || Infinity);
+      setPosition(positionRef.current);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [playing, track]);
 
   // Warteschlange und Stelle merken
   useEffect(() => {
     const start = Math.max(0, index - 50);
     const slice = queue.slice(start, start + SESSION_LIMIT);
-    const save = () => store(SESSION_KEY, { queue: slice, index: index - start, position: audioRef.current?.currentTime || 0 });
+    const save = () => store(SESSION_KEY, { queue: slice, index: index - start, position: positionRef.current });
     save();
     const timer = setInterval(save, 5000);
     window.addEventListener('pagehide', save);
@@ -297,8 +393,9 @@ export function PlayerProvider({ children }) {
     }
     let alive = true;
     const image = new Image();
-    // In der App kommt das Bild direkt von Jellyfin; ohne CORS bliebe die Leinwand für ambientFrom gesperrt
-    if (isNative) image.crossOrigin = 'anonymous';
+    // In der App kommt das Bild direkt von Jellyfin, bei Spotify-Titeln von Spotify; ohne CORS bliebe die
+    // Leinwand für ambientFrom gesperrt
+    if (isNative || track.spotify) image.crossOrigin = 'anonymous';
     image.onload = () => {
       if (!alive) return;
       try {
@@ -322,6 +419,7 @@ export function PlayerProvider({ children }) {
     if (volume > 0) lastVolume.current = volume;
     if (gainRef.current) gainRef.current.gain.value = volume;
     else audioRef.current.volume = volume;
+    spotify.setVolume(volume);
     store('musikapp.volume', volume);
   }, [volume]);
   useEffect(() => store('musikapp.repeat', repeat), [repeat]);
@@ -363,43 +461,71 @@ export function PlayerProvider({ children }) {
     };
   }, []);
 
-  const next = useCallback(
-    (auto = false) => {
-      if (auto && repeat === 'one') {
-        audioRef.current.currentTime = 0;
-        audioRef.current.play().catch(() => {});
-        return;
-      }
-      if (index + 1 < queue.length) setIndex(index + 1);
-      else if (repeat === 'all' && queue.length > 1) setIndex(0);
-      else if (repeat === 'all' && queue.length === 1) {
-        audioRef.current.currentTime = 0;
-        audioRef.current.play().catch(() => {});
-      }
+  // Den geladenen Titel von vorn abspielen
+  const restart = useCallback(
+    (item) => {
+      if (item.spotify) return startSpotify(item);
+      audioRef.current.currentTime = 0;
+      audioRef.current.play().catch(() => {});
     },
-    [index, queue.length, repeat]
+    [startSpotify]
   );
 
-  const previous = useCallback(() => {
-    const audio = audioRef.current;
-    if (audio.currentTime > 4 || index <= 0) audio.currentTime = 0;
-    else setIndex(index - 1);
-  }, [index]);
-
-  const toggle = useCallback(() => {
-    const audio = audioRef.current;
-    if (!track) return;
-    if (audio.paused) audio.play().catch(() => {});
-    else audio.pause();
-  }, [track]);
-  remote.current = { toggle, next, previous, playing };
+  const next = useCallback(
+    (auto = false) => {
+      if (auto && repeat === 'one') return restart(trackRef.current);
+      if (index + 1 < queue.length) setIndex(index + 1);
+      else if (repeat === 'all' && queue.length > 1) setIndex(0);
+      else if (repeat === 'all' && queue.length === 1) restart(trackRef.current);
+    },
+    [index, queue.length, repeat, restart]
+  );
 
   const seek = useCallback((seconds) => {
     const audio = audioRef.current;
+    const item = trackRef.current;
+    if (item?.spotify) {
+      const target = Math.max(0, Math.min(seconds, item.durationMs / 1000 - 0.25));
+      Object.assign(sp.current, { at: target * 1000, stamp: performance.now() });
+      // Vor dem ersten Abspielen (nach dem Neustart der App) merkt sich nur die Anzeige die Stelle
+      if (sp.current.loaded) spotify.seek(target * 1000);
+      positionRef.current = target;
+      setPosition(target);
+      return;
+    }
     const target = Math.max(0, Math.min(seconds, (audio.duration || seconds) - 0.25));
     audio.currentTime = target;
     setPosition(target);
   }, []);
+
+  const previous = useCallback(() => {
+    if (positionRef.current > 4 || index <= 0) seek(0);
+    else setIndex(index - 1);
+  }, [index, seek]);
+
+  // Anhalten, egal welcher Player gerade spielt
+  const pauseNow = useCallback(() => {
+    if (!trackRef.current?.spotify) return audioRef.current.pause();
+    sp.current.wantPause = true;
+    spotify.pause();
+  }, []);
+
+  const toggle = useCallback(() => {
+    const audio = audioRef.current;
+    if (!track) return;
+    if (track.spotify) {
+      const now = sp.current;
+      if (!now.loaded) startSpotify(track, positionRef.current * 1000);
+      else if (now.paused) {
+        now.wantPause = false;
+        spotify.resume();
+      } else pauseNow();
+      return;
+    }
+    if (audio.paused) audio.play().catch(() => {});
+    else audio.pause();
+  }, [track, startSpotify, pauseNow]);
+  remote.current = { toggle, next, previous, playing };
 
   const playTracks = useCallback(
     (tracks, startAt = 0, options = {}) => {
@@ -419,13 +545,9 @@ export function PlayerProvider({ children }) {
       setQueue(list);
       setIndex(at);
       // Ist genau dieser Titel schon geladen (etwa pausiert nach dem Start), wechselt nichts – dann von vorn abspielen
-      const audio = audioRef.current;
-      if (audio.src.includes(`/Audio/${list[at].id}/`)) {
-        audio.currentTime = 0;
-        audio.play().catch(() => {});
-      }
+      if (trackRef.current?.id === list[at].id) restart(list[at]);
     },
-    [shuffle]
+    [shuffle, restart]
   );
 
   const toggleShuffle = useCallback(() => {
@@ -516,7 +638,8 @@ export function PlayerProvider({ children }) {
       const wanted = !(favorites[item.id] ?? item.favorite ?? false);
       setFavorites((f) => ({ ...f, [item.id]: wanted }));
       try {
-        await api(`/music/favorite/${item.id}`, { method: 'POST', body: { favorite: wanted } });
+        if (item.spotify) await spotify.setSaved(item.id, wanted);
+        else await api(`/music/favorite/${item.id}`, { method: 'POST', body: { favorite: wanted } });
       } catch {
         setFavorites((f) => ({ ...f, [item.id]: !wanted }));
       }
@@ -529,11 +652,11 @@ export function PlayerProvider({ children }) {
     sleepRef.current = sleep;
     if (!sleep?.until) return undefined;
     const timer = setTimeout(() => {
-      audioRef.current.pause();
+      pauseNow();
       setSleep(null);
     }, Math.max(0, sleep.until - Date.now()));
     return () => clearTimeout(timer);
-  }, [sleep]);
+  }, [sleep, pauseNow]);
   const sleepIn = useCallback((minutes) => {
     if (minutes === null) setSleep(null);
     else if (minutes === 'track') setSleep({ endOfTrack: true });
@@ -549,7 +672,7 @@ export function PlayerProvider({ children }) {
     repeat: () => setRepeat((mode) => REPEAT_NEXT[mode]),
     mute: toggleMute,
     volume: (step) => setVolume((v) => Math.max(0, Math.min(1, Math.round((v + step) * 100) / 100))),
-    radio: () => track && startRadio(track.id),
+    radio: () => track && !track.spotify && startRadio(track.id),
     sleep: sleepIn,
   };
 
@@ -566,8 +689,8 @@ export function PlayerProvider({ children }) {
       if (!native) return;
       native.setTrack(track, track?.imageId ? cover(track.imageId, 512) : null);
       native.setActions({
-        play: () => audioRef.current.paused && toggle(),
-        pause: () => !audioRef.current.paused && toggle(),
+        play: () => !remote.current.playing && toggle(),
+        pause: () => remote.current.playing && toggle(),
         previoustrack: previous,
         nexttrack: () => next(),
         seekto: (details) => Number.isFinite(details?.seekTime) && seek(details.seekTime),
@@ -587,8 +710,8 @@ export function PlayerProvider({ children }) {
     session.setActionHandler('pause', toggle);
     session.setActionHandler('previoustrack', previous);
     session.setActionHandler('nexttrack', () => next());
-    session.setActionHandler('seekbackward', () => seek(audioRef.current.currentTime - 10));
-    session.setActionHandler('seekforward', () => seek(audioRef.current.currentTime + 10));
+    session.setActionHandler('seekbackward', () => seek(positionRef.current - 10));
+    session.setActionHandler('seekforward', () => seek(positionRef.current + 10));
   }, [track, toggle, previous, next, seek]);
 
   // Die Benachrichtigung der Android-App zeigt Stand und Fortschritt; gespult wird dort selbst weiter
@@ -618,8 +741,8 @@ export function PlayerProvider({ children }) {
         // nach jedem Klick, und die Leertaste würde den Titel neu starten, statt zu pausieren
         if (e.target.closest?.('button, a') && !e.target.closest('.track')) return;
         toggle();
-      } else if (key === 'arrowright') seek(audioRef.current.currentTime + 10);
-      else if (key === 'arrowleft') seek(audioRef.current.currentTime - 10);
+      } else if (key === 'arrowright') seek(positionRef.current + 10);
+      else if (key === 'arrowleft') seek(positionRef.current - 10);
       else if (key === 'n') next();
       else if (key === 'p') previous();
       else if (key === 'm') toggleMute();
@@ -639,6 +762,11 @@ export function PlayerProvider({ children }) {
     };
   }, [track, toggle, seek, next, previous, toggleMute, toggleFavorite]);
 
+  endedRef.current = () => {
+    if (sleepRef.current?.endOfTrack) return setSleep(null);
+    next(true);
+  };
+
   const audioEvents = {
     onPlay: () => {
       ensureAnalyser();
@@ -654,17 +782,17 @@ export function PlayerProvider({ children }) {
       setPlaying(false);
       if (track && reported.current?.id === track.id && !audioRef.current.ended) report('progress', track, true);
     },
-    onTimeUpdate: (e) => setPosition(e.currentTarget.currentTime),
+    onTimeUpdate: (e) => {
+      positionRef.current = e.currentTarget.currentTime;
+      setPosition(positionRef.current);
+    },
     onSeeked: reportNative,
     onDurationChange: (e) => {
       if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
     },
-    onEnded: () => {
-      if (sleepRef.current?.endOfTrack) return setSleep(null);
-      next(true);
-    },
+    onEnded: () => endedRef.current(),
     onError: () => {
-      if (!track || !audioRef.current.getAttribute('src')) return;
+      if (!track || track.spotify || !audioRef.current.getAttribute('src')) return;
       setPlaying(false);
       setError(`„${track.name}“ lässt sich nicht abspielen.`);
     },

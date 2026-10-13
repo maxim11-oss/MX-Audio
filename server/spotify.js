@@ -12,8 +12,24 @@ function playlistIdFromLink(link) {
   return m ? m[1] : null;
 }
 
-// Playlist-Import aus Spotify (PKCE, kein Client-Secret nötig). Gelesen werden nur Titel, Künstler und
-// Album; abgespielt wird danach aus der eigenen Jellyfin-Bibliothek.
+// Was die Wiedergabe im eigenen Fenster braucht: Spotifys Player (streaming), die eigenen Playlists und
+// Lieblingssongs lesen, Lieblingssongs setzen
+const PLAY_SCOPE = [
+  'streaming',
+  'user-read-email',
+  'user-read-private',
+  'user-read-playback-state',
+  'user-modify-playback-state',
+  'playlist-read-private',
+  'playlist-read-collaborative',
+  'user-library-read',
+  'user-library-modify',
+  'user-follow-read',
+].join(' ');
+const CLIENT_ID = /^[0-9a-f]{32}$/i;
+
+// Spotify in der Musikapp (PKCE, kein Client-Secret nötig): der Playlist-Import, der nur Titel, Künstler und
+// Album liest, und die Anmeldung, mit der die App Musik direkt von Spotify abspielt.
 export function createSpotify(store, openExternal) {
   function waitForCode(authUrl, state) {
     return new Promise((resolve, reject) => {
@@ -44,10 +60,8 @@ export function createSpotify(store, openExternal) {
     });
   }
 
-  async function load(clientId, link) {
-    const id = playlistIdFromLink(link);
-    if (!id) throw new Error('Das sieht nicht nach einem Spotify-Playlist-Link aus.');
-
+  // Öffnet den Spotify-Login im Browser und tauscht die Antwort gegen die Schlüssel
+  async function authorize(clientId, scope) {
     const verifier = b64url(crypto.randomBytes(64));
     const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
     const state = b64url(crypto.randomBytes(12));
@@ -59,7 +73,7 @@ export function createSpotify(store, openExternal) {
         redirect_uri: REDIRECT,
         code_challenge_method: 'S256',
         code_challenge: challenge,
-        scope: 'playlist-read-private playlist-read-collaborative',
+        scope,
         state,
       });
 
@@ -71,7 +85,14 @@ export function createSpotify(store, openExternal) {
       body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, client_id: clientId, code_verifier: verifier }),
     });
     if (!tokenRes.ok) throw new Error('Spotify hat den Login nicht akzeptiert (Client-ID prüfen).');
-    const { access_token: token } = await tokenRes.json();
+    return tokenRes.json();
+  }
+
+  async function load(clientId, link) {
+    const id = playlistIdFromLink(link);
+    if (!id) throw new Error('Das sieht nicht nach einem Spotify-Playlist-Link aus.');
+
+    const { access_token: token } = await authorize(clientId, 'playlist-read-private playlist-read-collaborative');
     const headers = { Authorization: `Bearer ${token}` };
 
     const infoRes = await fetch(`https://api.spotify.com/v1/playlists/${id}?fields=name`, { headers });
@@ -134,7 +155,7 @@ export function createSpotify(store, openExternal) {
   router.post('/spotify', async (req, res) => {
     const clientId = String(req.body?.clientId || '').trim();
     if (!openExternal) return res.status(409).json({ error: 'Der Spotify-Login geht nur in der Musikapp am PC. Nimm hier eine Datei oder Text.' });
-    if (!/^[0-9a-f]{32}$/i.test(clientId)) return res.status(400).json({ error: 'Die Client-ID besteht aus 32 Zeichen (Ziffern und a–f).' });
+    if (!CLIENT_ID.test(clientId)) return res.status(400).json({ error: 'Die Client-ID besteht aus 32 Zeichen (Ziffern und a–f).' });
     if (busy) return res.status(409).json({ error: 'Es läuft schon ein Spotify-Login. Schließe ihn im Browser ab oder warte zwei Minuten.' });
     if (clientId !== store.data.spotifyClientId) {
       store.data.spotifyClientId = clientId;
@@ -150,5 +171,83 @@ export function createSpotify(store, openExternal) {
     }
   });
 
-  return { router };
+  // Die Anmeldung für die Wiedergabe bleibt bestehen: Gespeichert wird nur der Schlüssel, mit dem sich die
+  // App bei Spotify einen neuen, eine Stunde gültigen Zugang holt.
+  const account = express.Router();
+  let access = null;
+  let refreshing = null;
+  const forget = () => {
+    access = null;
+    store.data.spotify = null;
+    store.save();
+  };
+  async function refresh() {
+    const saved = store.data.spotify;
+    const res = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: saved.refreshToken, client_id: saved.clientId }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (res.status === 400 || res.status === 401) {
+      forget();
+      throw Object.assign(new Error('Die Spotify-Anmeldung ist abgelaufen. Verbinde Spotify neu.'), { status: 409 });
+    }
+    if (!res.ok) throw Object.assign(new Error('Spotify ist nicht erreichbar.'), { status: 502 });
+    const data = await res.json();
+    // Spotify tauscht den Schlüssel dabei gelegentlich aus; der alte gilt dann nicht mehr
+    if (data.refresh_token && data.refresh_token !== saved.refreshToken) {
+      store.data.spotify = { ...saved, refreshToken: data.refresh_token };
+      store.save();
+    }
+    access = { token: data.access_token, until: Date.now() + data.expires_in * 1000 };
+    return access;
+  }
+
+  account.get('/status', (req, res) => {
+    const saved = store.data.spotify;
+    res.json({ available: Boolean(openExternal), clientId: store.data.spotifyClientId || '', connected: Boolean(saved?.refreshToken), name: saved?.name || '' });
+  });
+
+  account.post('/login', async (req, res) => {
+    const clientId = String(req.body?.clientId || '').trim();
+    if (!openExternal) return res.status(409).json({ error: 'Spotify läuft nur in der Musikapp am PC.' });
+    if (!CLIENT_ID.test(clientId)) return res.status(400).json({ error: 'Die Client-ID besteht aus 32 Zeichen (Ziffern und a–f).' });
+    if (busy) return res.status(409).json({ error: 'Es läuft schon ein Spotify-Login. Schließe ihn im Browser ab oder warte zwei Minuten.' });
+    busy = true;
+    try {
+      const tokens = await authorize(clientId, PLAY_SCOPE);
+      if (!tokens.refresh_token) throw new Error('Spotify hat keinen dauerhaften Zugang ausgestellt.');
+      const me = await fetch('https://api.spotify.com/v1/me', { headers: { Authorization: `Bearer ${tokens.access_token}` } })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      store.data.spotifyClientId = clientId;
+      store.data.spotify = { clientId, refreshToken: tokens.refresh_token, name: me?.display_name || me?.id || '' };
+      store.save();
+      access = { token: tokens.access_token, until: Date.now() + tokens.expires_in * 1000 };
+      res.json({ connected: true, name: store.data.spotify.name });
+    } catch (err) {
+      res.status(502).json({ error: err.cause ? 'Spotify ist nicht erreichbar.' : err.message });
+    } finally {
+      busy = false;
+    }
+  });
+
+  account.post('/disconnect', (req, res) => {
+    forget();
+    res.json({ ok: true });
+  });
+
+  // Der Zugang für Spotifys Player und die Abfragen der Oberfläche; kurz vor dem Ablauf gibt es einen neuen
+  account.get('/token', async (req, res) => {
+    if (!store.data.spotify?.refreshToken) return res.status(409).json({ error: 'Spotify ist nicht verbunden.' });
+    try {
+      if (!access || access.until - Date.now() < 5 * 60 * 1000) access = await (refreshing ??= refresh().finally(() => (refreshing = null)));
+      res.json({ token: access.token, expiresIn: Math.round((access.until - Date.now()) / 1000) });
+    } catch (err) {
+      res.status(err.status || 502).json({ error: err.status ? err.message : 'Spotify ist nicht erreichbar.' });
+    }
+  });
+
+  return { router, account };
 }
