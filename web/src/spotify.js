@@ -162,6 +162,8 @@ function connect() {
       }
       setTimeout(() => reject(new Error('Spotifys Player meldet sich nicht.')), 20000);
     });
+    // Scheitert schon das Verbinden, wartet niemand mehr auf diese Meldung
+    ready.catch(() => {});
     created.addListener('player_state_changed', (state) => emit({ state }));
     player = created;
     try {

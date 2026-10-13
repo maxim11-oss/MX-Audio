@@ -43,6 +43,8 @@ Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Instal
 - Klangregler, der den Pegel automatisch absenkt, damit angehobene Bänder nicht übersteuern
 - Lautstärke angleichen (in den Einstellungen, von Haus aus aus): senkt laute Titel ab, damit alle ähnlich laut
   klingen; nutzt Jellyfins Messwerte
+- **Spotify** (nur am PC, braucht Premium): eigene Playlists, Lieblingssongs und die Suche im ganzen Katalog,
+  abgespielt direkt in der App und in derselben Warteschlange wie die eigene Musik. Einrichten: siehe unten.
 - **Playlist-Import**: aus Spotify-Link, Datei (CSV, M3U, Text) oder eingefügtem Text
 - Bedienung wie gewohnt: Rechtsklick auf einen Titel öffnet sein Menü, der Play-Knopf auf einem Albumcover spielt
   es direkt ab, die Zurück-Taste der Maus und Alt+Pfeil links gehen eine Ebene zurück, und eine Playlist-Datei
@@ -87,6 +89,7 @@ Download-Repo (Vorabversion „android"; die Windows-Updates bemerken sie nicht)
 - Die Zurück-Taste des Handys schließt offene Fenster und geht eine Ebene zurück. Ganz oben legt sie die App
   in den Hintergrund, ohne die Musik zu stoppen.
 - Den Jellyfin-Server findet die App nicht selbst; seine Adresse trägst du beim ersten Start ein.
+- Spotify-Wiedergabe gibt es nur am PC.
 - Der Spotify-Link-Import geht nur am PC. Datei und Text gehen auch auf dem Handy.
 - Unten stehen die Bereiche Entdecken, Bibliothek, Statistik und Anfragen in einer Leiste.
 - Jellyfin muss Anfragen von anderen Adressen erlauben (CORS). Das ist die Voreinstellung von Jellyfin.
@@ -140,6 +143,27 @@ Spotify ändert seine Schnittstelle manchmal. Wenn der Link-Import nicht klappt,
 
 Tests für das Einlesen und den Abgleich: `npm test`
 
+## Spotify
+
+Im Bereich „Spotify“ der Seitenleiste steht, wie man verbindet: im
+[Spotify-Dashboard](https://developer.spotify.com/dashboard) eine App anlegen, als Redirect URI
+`http://127.0.0.1:8888/callback` eintragen, „Web API“ und „Web Playback SDK“ ankreuzen und die Client-ID einfügen.
+Spotify erlaubt solchen Apps nur wenige eingetragene Konten und die Wiedergabe nur mit Premium.
+
+Was Spotify nicht hergibt: Die Titel fremder Playlists (nur eigene und gemeinsame), mehr als zehn Suchtreffer je
+Art und den Ton selbst. Klangregler, Anzeige und „Lautstärke angleichen“ wirken deshalb nur auf die eigene Musik, und
+in der Jellyfin-Statistik tauchen Spotify-Titel nicht auf.
+
+**Technik:** Spotify spielt nur in einem Programm mit Widevine. Deshalb läuft die Musikapp auf dem Electron von
+[castLabs](https://github.com/castlabs/electron-releases), und der Installer wird beim Bauen bei castLabs
+unterschrieben (`scripts/vmp-sign.cjs`). Einmal einrichten (kostenlos, braucht Python):
+
+    python -m pip install --upgrade castlabs-evs
+    python -m castlabs_evs.account signup
+
+Die Anmeldung läuft etwa monatlich ab; dann `python -m castlabs_evs.account reauth`. Zum Entwickeln mit `npm start`
+unterschreibt man einmal das Electron im Projekt: `python -m castlabs_evs.vmp sign-pkg node_modules/electron/dist`.
+
 ## Aufbau
 
 ```
@@ -149,7 +173,7 @@ server/        Express-Server, lauscht nur auf 127.0.0.1 (Port 4310)
   credits.js   Gastkünstler aus MusicBrainz
   lastfm.js    Statistik und Empfehlungen aus Last.fm
   requests.js  Musik bei Lidarr anfragen
-  spotify.js   Playlist-Import aus Spotify
+  spotify.js   Spotify: Anmeldung für die Wiedergabe und Playlist-Import
 web/           Oberfläche (React + Vite), fertiger Build in web/dist
   src/native/  nur für Android: der Server-Teil in der App, Zurück-Taste, Benachrichtigung
 android/       Android-Projekt (Capacitor); die Oberfläche kopiert `npm run android:sync` hinein

@@ -42,6 +42,7 @@
     "appId": "local.musikapp",
     "productName": "Musikapp",
     "electronDist": "node_modules/electron/dist",
+    "afterSign": "scripts/vmp-sign.cjs",
     "files": [
       "main.js",
       "server/**/*",
