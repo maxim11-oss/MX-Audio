@@ -886,6 +886,7 @@ function AlbumDetail({ id, open, preview }) {
   const formats = [...new Set(tracks.map((t) => sourceLine(t, false)).filter(Boolean))];
   return (
     <>
+      <div className="album-main">
       <header className="detail tinted">
         <Cover id={data ? imageOf(album) : preview.imageId} size={data ? 520 : 360} />
         <div>
@@ -916,6 +917,7 @@ function AlbumDetail({ id, open, preview }) {
       ) : (
         data && <TrackList items={tracks} numbered />
       )}
+      </div>
       {others.length > 0 && (
         <>
           <h2 className="section-title">Mehr von {artist.Name}</h2>

@@ -137,7 +137,7 @@ function TrackPage({ ui, title, kind, imageId, state, numbered }) {
   const { items, done, error } = state;
   const count = items ? `${items.length}${done ? '' : ' +'} Titel` : null;
   return (
-    <>
+    <div className="album-main">
       <header className={imageId ? 'detail tinted' : 'detail plain'}>
         {imageId && <Cover id={imageId} size={520} />}
         <div>
@@ -147,7 +147,7 @@ function TrackPage({ ui, title, kind, imageId, state, numbered }) {
         </div>
       </header>
       {error ? <ui.Status error={error} /> : !items ? <ui.Status /> : items.length === 0 && done ? <ui.Status empty="Hier ist noch nichts." /> : <ui.TrackList items={items} showAlbum={!numbered} numbered={numbered} />}
-    </>
+    </div>
   );
 }
 

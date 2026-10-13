@@ -254,15 +254,16 @@
   margin-top: 0.35rem;
   color: var(--dim);
 }
-/* Albumseite im breiten Fenster: links das Cover mit allem zur Platte, rechts die Titel */
+/* Albumseite im breiten Fenster: links das Cover mit allem zur Platte, rechts die Titel. Der Kopf bleibt nur
+   neben der Titelliste stehen (.album-main); was darunter folgt, schiebt ihn mit hinaus statt sich darüberzulegen */
 @media (min-width: 1500px) {
-  .view-album {
+  .view-album > .album-main {
     display: grid;
     grid-template-columns: clamp(20rem, 24vw, 34rem) minmax(0, 60rem);
     column-gap: clamp(2rem, 3vw, 3.5rem);
     align-items: start;
   }
-  .view-album > .detail {
+  .view-album > .album-main > .detail {
     grid-column: 1;
     grid-row: 1 / span 30;
     position: sticky;
@@ -271,11 +272,8 @@
     align-items: start;
     margin-bottom: 0;
   }
-  .view-album > :is(.tracks, section, .widget-note) {
+  .view-album > .album-main > :not(.detail) {
     grid-column: 2;
-  }
-  .view-album > :is(.section-title, .grid) {
-    grid-column: 1 / -1;
   }
   .view-album > .section-title {
     margin-top: 3rem;
@@ -1203,12 +1201,12 @@ dialog.settings {
 /* Albumseite in zwei Spalten: In einem niedrigen Fenster bleibt der Kopf nicht stehen, sonst wären seine Knöpfe
    unter dem Rand verschwunden; das Cover wird nie höher als das halbe Fenster */
 @media (min-width: 1500px) {
-  .view-album > .detail > .cover {
+  .view-album > .album-main > .detail > .cover {
     max-width: min(100%, 52vh);
   }
 }
 @media (min-width: 1500px) and (max-height: 819px) {
-  .view-album > .detail {
+  .view-album > .album-main > .detail {
     position: static;
   }
 }
