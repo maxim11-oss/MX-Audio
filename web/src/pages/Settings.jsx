@@ -228,7 +228,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
                   );
                 })}
               </div>
-              <p className="set-note">Die Farbe von Knöpfen und Markierungen kommt vom Cover des Titels, der gerade geladen ist.</p>
+              <p className="set-note">Sobald ein Titel geladen ist, trägt die ganze App die Farbe seines Covers. Das Farbschema gilt, solange nichts geladen ist.</p>
               <Row title="Ruhemodus nach 10 Minuten" hint="Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.">
                 <Switch checked={rest} onChange={chooseRest} label="Ruhemodus nach 10 Minuten" />
               </Row>

@@ -140,7 +140,13 @@ function ambientFrom(image) {
   let light = 58;
   while (light < 84 && luminance(hue, saturation / 100, light / 100) < 0.21) light += 2;
   // Fast graue Cover haben keinen eigenen Farbton: Ihre Akzentfarbe ist ein helles Grau
-  return { color: `hsl(${hue} ${saturation}% ${light}%)`, accent: s >= 0.18 ? `hsl(${hue} ${saturation}% ${light}%)` : `hsl(${hue} 6% 80%)` };
+  // hue und tone färben die Flächen der Oberfläche (siehe :root in styles.css); tone 0 heißt grau
+  return {
+    color: `hsl(${hue} ${saturation}% ${light}%)`,
+    accent: s >= 0.18 ? `hsl(${hue} ${saturation}% ${light}%)` : `hsl(${hue} 6% 80%)`,
+    hue,
+    tone: s >= 0.18 ? 1 : Math.round((s / 0.18) * 100) / 100,
+  };
 }
 
 export function PlayerProvider({ children }) {
@@ -279,13 +285,12 @@ export function PlayerProvider({ children }) {
     }
   }, []);
 
-  // Die ganze App trägt die Farbe des geladenen Titels: Akzent (Knöpfe, Markierungen, Regler) und Stimmung
-  // (Hintergrund, Leisten). Ohne Titel oder ohne Cover bleibt das neutrale Hell des Farbschemas.
+  // Die ganze App trägt die Farbe des geladenen Titels: Flächen und Schrift (Farbton), Akzent (Knöpfe,
+  // Markierungen, Regler) und Stimmung (Schein im Hintergrund). Ohne Titel oder Cover gilt das Farbschema.
   useEffect(() => {
     const root = document.documentElement;
     const neutral = () => {
-      root.style.removeProperty('--ambient');
-      root.style.removeProperty('--accent');
+      for (const name of ['--ambient', '--accent', '--hue', '--sat']) root.style.removeProperty(name);
     };
     if (!track?.imageId) {
       neutral();
@@ -298,9 +303,11 @@ export function PlayerProvider({ children }) {
     image.onload = () => {
       if (!alive) return;
       try {
-        const { color, accent } = ambientFrom(image);
+        const { color, accent, hue, tone } = ambientFrom(image);
         root.style.setProperty('--ambient', color);
         root.style.setProperty('--accent', accent);
+        root.style.setProperty('--hue', hue);
+        root.style.setProperty('--sat', tone);
       } catch {
         neutral();
       }

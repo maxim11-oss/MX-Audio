@@ -1,11 +1,15 @@
 :root {
-  --bg: #13100e;
-  --panel: #1c1815;
-  --panel-2: #26201b;
-  --line: #352d26;
-  --ink: #f3ebde;
-  --dim: #ab9f8e;
-  --faint: #9a8e7e;
+  /* Alle Flächen und Schriften leiten sich aus einem Farbton ab. Läuft ein Titel, kommt er von dessen Cover
+     (player.jsx); sonst gilt der Farbton des Farbschemas. --sat nimmt bei grauen Covern die Farbe heraus. */
+  --hue: 28;
+  --sat: 1;
+  --bg: hsl(var(--hue) calc(18% * var(--sat)) 6.5%);
+  --panel: hsl(var(--hue) calc(16% * var(--sat)) 9.5%);
+  --panel-2: hsl(var(--hue) calc(16% * var(--sat)) 12.5%);
+  --line: hsl(var(--hue) calc(15% * var(--sat)) 17.5%);
+  --ink: hsl(var(--hue) calc(40% * var(--sat)) 91%);
+  --dim: hsl(var(--hue) calc(14% * var(--sat)) 61%);
+  --faint: hsl(var(--hue) calc(12% * var(--sat)) 55%);
   --accent: #e9dcc6;
   --good: #8fce5d;
   --bad: #ff7a66;
@@ -16,10 +20,10 @@
   --radius: 14px;
   color-scheme: dark;
   --ambient: #8a7a66;
-  --deep: #100d0b;
-  --on-accent: #1a1206;
+  --deep: hsl(var(--hue) calc(20% * var(--sat)) 5%);
+  --on-accent: hsl(var(--hue) calc(50% * var(--sat)) 6%);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --field-line: #7f7366;
+  --field-line: hsl(var(--hue) calc(10% * var(--sat)) 45%);
   accent-color: var(--accent);
   caret-color: var(--accent);
   scrollbar-color: var(--line) transparent;
@@ -1443,32 +1447,15 @@ dialog::backdrop {
 }
 
 /* ── Farbschemata: dieselben Tokens, andere Werte (--accent ist die Akzentfarbe) ── */
+/* Ein Farbschema ist der Farbton, den die App trägt, solange kein Titel geladen ist */
 :root[data-theme='mitternacht'] {
-  --bg: #0d1014;
-  --panel: #151a21;
-  --panel-2: #1d242d;
-  --line: #2a323d;
-  --deep: #090b0e;
-  --ink: #e9eef5;
-  --dim: #9aa7b6;
-  --faint: #8794a4;
-  --field-line: #66758a;
+  --hue: 213;
   --accent: #7fc4ff;
-  --on-accent: #06131f;
   --ambient: #3b78b8;
 }
 :root[data-theme='wald'] {
-  --bg: #0e120f;
-  --panel: #161c17;
-  --panel-2: #1f2720;
-  --line: #2c372e;
-  --deep: #0a0d0b;
-  --ink: #eaf1e6;
-  --dim: #9fae9c;
-  --faint: #8b9b89;
-  --field-line: #6a7c69;
+  --hue: 130;
   --accent: #b9e06a;
-  --on-accent: #10190a;
   --ambient: #4f8a4a;
 }
 

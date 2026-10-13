@@ -9,8 +9,48 @@
   inherits: true;
   initial-value: #8a7a66;
 }
+@property --bg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #13100e;
+}
+@property --panel {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1c1815;
+}
+@property --panel-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #26201b;
+}
+@property --line {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #352d26;
+}
+@property --deep {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #100d0b;
+}
+@property --ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f3ebde;
+}
+@property --dim {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ab9f8e;
+}
+@property --faint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #9a8e7e;
+}
 :root {
-  transition: --accent 0.9s, --ambient 1.2s;
+  transition: --accent 0.9s, --ambient 1.2s, --bg 0.9s, --panel 0.9s, --panel-2 0.9s, --line 0.9s, --deep 0.9s, --ink 0.9s, --dim 0.9s, --faint 0.9s;
 }
 @media (prefers-reduced-motion: reduce) {
   :root {
