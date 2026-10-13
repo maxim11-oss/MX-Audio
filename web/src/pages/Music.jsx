@@ -4,6 +4,7 @@ import { api, cover, isNative, jf } from '../api.js';
 import { clock } from '../format.js';
 import { Icon } from '../icons.jsx';
 import { Cover } from '../Cover.jsx';
+import { MixArt } from '../MixArt.jsx';
 import Menu from '../Menu.jsx';
 import Dialog from '../Dialog.jsx';
 import Requests, { MissingAlbums } from './Requests.jsx';
@@ -407,22 +408,19 @@ const MIXES = [
   { id: 'random', name: 'Quer durch', blurb: 'Zufällig aus allem', query: { ...AUDIO, sortBy: 'Random' } },
 ];
 
-// Fertige Mischungen zum Sofort-Abspielen; das Bild setzt sich aus vier Covern der Mischung zusammen
+// Fertige Mischungen zum Sofort-Abspielen, jede mit ihrem eigenen Zeichen (MixArt.jsx)
 function Mixes() {
   const player = usePlayer();
-  const [covers, setCovers] = useState({});
+  // Leere Mischungen (etwa ohne einen einzigen Favoriten) bleiben weg: false heißt leer
+  const [filled, setFilled] = useState({});
   const [busy, setBusy] = useState(null);
   const [problem, setProblem] = useState(null);
 
   useEffect(() => {
     let alive = true;
     for (const mix of MIXES) {
-      jf('Items', { ...mix.query, limit: 24 })
-        .then((data) => {
-          if (!alive) return;
-          const ids = [...new Set(data.Items.filter((t) => t.AlbumPrimaryImageTag).map((t) => t.AlbumId))].slice(0, 4);
-          setCovers((c) => ({ ...c, [mix.id]: data.Items.length ? ids : null }));
-        })
+      jf('Items', { ...mix.query, limit: 1 })
+        .then((data) => alive && setFilled((current) => ({ ...current, [mix.id]: data.Items.length > 0 })))
         .catch(() => {});
     }
     return () => {
@@ -445,7 +443,7 @@ function Mixes() {
     }
   };
 
-  const shown = MIXES.filter((mix) => covers[mix.id] !== null);
+  const shown = MIXES.filter((mix) => filled[mix.id] !== false);
   if (!shown.length) return null;
   return (
     <>
@@ -454,9 +452,7 @@ function Mixes() {
         {shown.map((mix) => (
           <button key={mix.id} className="mix" onClick={() => play(mix)} disabled={busy === mix.id}>
             <span className="mix-art">
-              {(covers[mix.id] || []).map((id) => (
-                <img key={id} src={cover(id, 220)} alt="" loading="lazy" />
-              ))}
+              <MixArt id={mix.id} />
               <span className="mix-play">
                 <Icon name="play" size={20} />
               </span>
