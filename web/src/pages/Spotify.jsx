@@ -133,16 +133,32 @@ function useTracks(load, pick, deps, saved = false) {
   return state;
 }
 
-function TrackPage({ ui, title, kind, imageId, state, numbered }) {
+// byline: Bei einem Album der Künstler; dann trägt der Kopf dieselbe Plattenhülle wie die Alben aus der
+// eigenen Bibliothek (.album-head), mit Fakten in einer Zeile und der Quelle darunter
+function TrackPage({ ui, title, kind, imageId, state, numbered, byline, source }) {
   const { items, done, error } = state;
   const count = items ? `${items.length}${done ? '' : ' +'} Titel` : null;
+  const album = byline !== undefined;
+  const minutes = album && done && items?.length ? `${Math.round(items.reduce((sum, item) => sum + item.durationMs, 0) / 60000)} Min.` : null;
   return (
     <div className="album-main">
-      <header className={imageId ? 'detail tinted' : 'detail plain'}>
-        {imageId && <Cover id={imageId} size={520} />}
+      <header className={album ? 'detail album-head' : imageId ? 'detail tinted' : 'detail plain'}>
+        {(imageId || album) && <Cover id={imageId} size={album ? 640 : 520} />}
         <div>
-          <h1>{title}</h1>
-          <p className="detail-meta">{[kind, count].filter(Boolean).join(' · ')}</p>
+          <h1 className={album && title?.length > 34 ? 'long' : undefined}>{title}</h1>
+          {album ? (
+            <>
+              {byline && (
+                <p className="album-by">
+                  von <em>{byline}</em>
+                </p>
+              )}
+              <p className="album-facts mono">{[kind, count, minutes].filter(Boolean).join(' · ')}</p>
+              {source && <p className="detail-source mono">{source}</p>}
+            </>
+          ) : (
+            <p className="detail-meta">{[kind, count].filter(Boolean).join(' · ')}</p>
+          )}
           <ui.PlayButtons items={items || []} />
         </div>
       </header>
@@ -196,7 +212,9 @@ export function SpotifyAlbum({ id, name, imageId, ui }) {
     <TrackPage
       ui={ui}
       title={album?.name || name}
-      kind={['Album bei Spotify', artists, year].filter(Boolean).join(' · ')}
+      kind={['Album', year].filter(Boolean).join(' · ')}
+      byline={artists}
+      source="Von Spotify"
       imageId={album?.images?.[0]?.url || imageId}
       state={state}
       numbered={discs.size <= 1}

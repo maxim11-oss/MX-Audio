@@ -1065,7 +1065,7 @@ function AlbumDetail({ id, open, preview }) {
       <header className="detail album-head">
         <Cover id={data ? imageOf(album) : preview.imageId} size={data ? 640 : 360} />
         <div>
-          <h1>{album.Name}</h1>
+          <h1 className={album.Name?.length > 34 ? 'long' : undefined}>{album.Name}</h1>
           {(artist || album.AlbumArtist) && (
             <p className="album-by">
               von{' '}
