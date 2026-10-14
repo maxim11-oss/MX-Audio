@@ -15,6 +15,7 @@ const ALLOWED = new RegExp(
       'Items/[0-9a-f]{32}',
       'Items/[0-9a-f]{32}/Images/[A-Za-z]+',
       'Artists/AlbumArtists',
+      'MusicGenres',
       'Artists/[0-9a-f]{32}/Similar',
       'UserItems/Resume',
       'Playlists/[0-9a-f]{32}/Items',

@@ -416,6 +416,46 @@ input[type='range']::-moz-range-thumb {
   padding: 0.35rem 0.6rem;
   font-size: 0.9rem;
 }
+.toolbar-filters select {
+  max-width: 13rem;
+}
+.toolbar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.6rem 1.25rem;
+}
+/* ── Musik: Genres ───────────────────────────────────────── */
+.genres {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.8rem;
+}
+.genre {
+  display: grid;
+  gap: 0.3rem;
+  align-content: start;
+  min-width: 0;
+  padding: 1rem 1.1rem 1.1rem;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  text-align: left;
+  transition: background 0.15s;
+}
+.genre:hover,
+.genre:focus-visible {
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel-2));
+}
+.genre strong {
+  font: 500 1.15rem/1.2 var(--display);
+  overflow-wrap: anywhere;
+}
+.genre small {
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
 .section-title {
   font: 500 1.5rem/1.2 var(--display);
   margin: 2rem 0 1rem;
@@ -1858,7 +1898,8 @@ dialog::backdrop {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   border-color: transparent;
 }
-.np-presets .secondary[aria-pressed='true'] {
+.np-presets .secondary[aria-pressed='true'],
+.toolbar-filters .secondary[aria-pressed='true'] {
   background: var(--ink);
   color: var(--on-accent);
 }

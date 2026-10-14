@@ -60,8 +60,8 @@ const command = (name, arg = null) => () => {
 // Diese Kürzel wertet die Oberfläche selbst aus; das Menü zeigt sie nur an
 const hint = (accelerator) => ({ accelerator, registerAccelerator: false });
 
-const AREAS = ['Entdecken', 'Alben', 'Künstler', 'Playlists', 'Favoriten', 'Statistik', 'Anfragen', 'Spotify'];
-const AREA_IDS = ['discover', 'albums', 'artists', 'playlists', 'favorites', 'stats', 'requests', 'spotify'];
+const AREAS = ['Entdecken', 'Alben', 'Künstler', 'Playlists', 'Favoriten', 'Genres', 'Statistik', 'Anfragen', 'Spotify'];
+const AREA_IDS = ['discover', 'albums', 'artists', 'playlists', 'favorites', 'genres', 'stats', 'requests', 'spotify'];
 
 // Die Menüleiste bleibt verborgen (Alt blendet sie ein); sie führt jeden Befehl der App und zeigt die Tastenkürzel
 function buildMenu() {

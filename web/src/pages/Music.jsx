@@ -514,8 +514,25 @@ const ALBUM_SORTS = {
   year: { label: 'Jahr', sortBy: 'ProductionYear,SortName', sortOrder: 'Descending' },
 };
 
+// Jahrzehnte für den Filter über den Alben, das neueste zuerst
+const DECADES = Array.from({ length: 8 }, (_, i) => 2020 - i * 10);
+
+// Welche Alben die Filter über der Liste durchlassen, als Zusatz zur Abfrage an Jellyfin.
+// filter: { genre: Id eines Genres oder '', decade: erstes Jahr eines Jahrzehnts (etwa 1990) oder '',
+// favorites: true, wenn nur Alben mit Herz }. Jellyfin versteht genreIds, years (Jahre durch Kommas
+// getrennt) und isFavorite.
+function albumFilterQuery(filter) {
+  const query = {};
+  if (filter.genre) query.genreIds = filter.genre;
+  if (filter.decade) query.years = Array.from({ length: 10 }, (_, i) => filter.decade + i).join(',');
+  if (filter.favorites) query.isFavorite = true;
+  return query;
+}
+
 function Albums({ open }) {
   const [sort, setSort] = useState('name');
+  const [filter, setFilter] = useState({ genre: '', decade: '', favorites: false });
+  const genres = useLoad(() => jf('MusicGenres', { sortBy: 'SortName' }), []);
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(null);
   const [error, setError] = useState(null);
@@ -526,7 +543,7 @@ function Albums({ open }) {
       setBusy(true);
       try {
         const { sortBy, sortOrder } = ALBUM_SORTS[sort];
-        const data = await jf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy, sortOrder, startIndex, limit: PAGE });
+        const data = await jf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy, sortOrder, startIndex, limit: PAGE, ...albumFilterQuery(filter) });
         setItems((prev) => (startIndex ? [...prev, ...data.Items] : data.Items));
         setTotal(data.TotalRecordCount);
       } catch (err) {
@@ -534,11 +551,13 @@ function Albums({ open }) {
       }
       setBusy(false);
     },
-    [sort]
+    [sort, filter]
   );
   useEffect(() => {
     load(0);
   }, [load]);
+  const filtered = Boolean(filter.genre || filter.decade || filter.favorites);
+  const choose = (patch) => setFilter((current) => ({ ...current, ...patch }));
   // Kommt das Ende der Liste in Sicht, lädt die nächste Seite von selbst; der Knopf bleibt für die Tastatur
   const sentinel = useRef(null);
   const more = total !== null && items.length < total;
@@ -562,23 +581,61 @@ function Albums({ open }) {
 
   if (error) return <Status error={error} />;
   if (total === null) return <Status shape="grid" />;
-  if (total === 0) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
+  if (total === 0 && !filtered) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
   return (
     <>
       <div className="toolbar">
-        <span className="mono dim">{total} Alben</span>
-        <label className="select">
-          Sortieren
-          <select value={sort} onChange={(e) => setSort(e.target.value)}>
-            {Object.entries(ALBUM_SORTS).map(([key, s]) => (
-              <option key={key} value={key}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <span className="mono dim">{total === 1 ? '1 Album' : `${total} Alben`}</span>
+        <div className="toolbar-filters">
+          {genres.data?.Items.length > 0 && (
+            <label className="select">
+              Genre
+              <select value={filter.genre} onChange={(e) => choose({ genre: e.target.value })}>
+                <option value="">Alle</option>
+                {genres.data.Items.map((genre) => (
+                  <option key={genre.Id} value={genre.Id}>
+                    {genre.Name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="select">
+            Jahrzehnt
+            <select value={filter.decade} onChange={(e) => choose({ decade: e.target.value && Number(e.target.value) })}>
+              <option value="">Alle</option>
+              {DECADES.map((decade) => (
+                <option key={decade} value={decade}>
+                  {decade}er
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="secondary" aria-pressed={filter.favorites} onClick={() => choose({ favorites: !filter.favorites })}>
+            <Icon name={filter.favorites ? 'heart-full' : 'heart'} size={16} /> Nur Favoriten
+          </button>
+          <label className="select">
+            Sortieren
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              {Object.entries(ALBUM_SORTS).map(([key, s]) => (
+                <option key={key} value={key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
-      <AlbumGrid albums={items} open={open} />
+      {total === 0 ? (
+        <p className="widget-note">
+          Keine Alben passen zu diesen Filtern.{' '}
+          <button className="link" onClick={() => setFilter({ genre: '', decade: '', favorites: false })}>
+            Filter zurücksetzen
+          </button>
+        </p>
+      ) : (
+        <AlbumGrid albums={items} open={open} />
+      )}
       {items.length < total && (
         <>
           <div ref={sentinel} className="list-more" />
@@ -587,6 +644,52 @@ function Albums({ open }) {
           </button>
         </>
       )}
+    </>
+  );
+}
+
+function Genres({ open }) {
+  const { data, error } = useLoad(() => jf('MusicGenres', { sortBy: 'SortName' }), []);
+  if (!data) return <Status error={error} shape="grid" />;
+  if (!data.Items.length) return <Status empty="Jellyfin kennt in deiner Bibliothek keine Genres." />;
+  return (
+    <>
+      <div className="toolbar">
+        <span className="mono dim">{data.Items.length} Genres</span>
+      </div>
+      <div className="genres">
+        {data.Items.map((genre) => (
+          <button key={genre.Id} className="genre" onClick={() => open({ type: 'genre', id: genre.Id, name: genre.Name })}>
+            <strong>{genre.Name}</strong>
+            {genre.AlbumCount > 0 && <small>{genre.AlbumCount === 1 ? '1 Album' : `${genre.AlbumCount} Alben`}</small>}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+// Ein Genre: seine Alben, das neueste zuerst; Abspielen nimmt bis zu 300 Titel daraus
+function GenreDetail({ id, name, open }) {
+  const { data, error } = useLoad(
+    () =>
+      Promise.all([
+        jf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, genreIds: id, sortBy: 'ProductionYear,SortName', sortOrder: 'Descending', limit: 300 }),
+        jf('Items', { includeItemTypes: 'Audio', recursive: true, genreIds: id, sortBy: 'Random', limit: 300 }),
+      ]),
+    [id]
+  );
+  const [albums, tracks] = data ? [data[0], data[1]] : [null, null];
+  return (
+    <>
+      <header className="detail plain">
+        <div>
+          <h1>{name}</h1>
+          <p className="detail-meta">{data ? `Genre · ${albums.TotalRecordCount === 1 ? '1 Album' : `${albums.TotalRecordCount} Alben`} · ${tracks.TotalRecordCount} Titel` : 'Genre'}</p>
+          <PlayButtons items={tracks?.Items || []} />
+        </div>
+      </header>
+      {data ? albums.Items.length ? <AlbumGrid albums={albums.Items} open={open} /> : <Status empty="Zu diesem Genre gibt es keine Alben." /> : <Status error={error} shape="grid" />}
     </>
   );
 }
@@ -1226,7 +1329,7 @@ const SHORTCUTS = [
   ['Alt + ←', 'Eine Ebene zurück (auch die Zurück-Taste der Maus)'],
   ['Strg + K', 'Schnellsuche'],
   ['Strg + ,', 'Einstellungen'],
-  ['Strg + 1 … 8', 'Bereich wechseln (Entdecken bis Spotify)'],
+  ['Strg + 1 … 9', 'Bereich wechseln (Entdecken bis Spotify)'],
   ['Strg + F', 'Suche'],
   ['Strg + B', 'Seitenleiste ein- und ausblenden'],
   ['Strg + Plus / Minus / 0', 'Größer / kleiner / Originalgröße'],
@@ -1268,12 +1371,13 @@ const SHELVES = [
   ['artists', 'Künstler'],
   ['playlists', 'Playlists'],
   ['favorites', 'Favoriten'],
+  ['genres', 'Genres'],
 ];
-// Seitenleiste am PC: Reiter und Regale als eine Liste, in der Reihenfolge von Strg+1 bis Strg+8.
+// Seitenleiste am PC: Reiter und Regale als eine Liste, in der Reihenfolge von Strg+1 bis Strg+9.
 // Spotify spielt nur das Programm am PC ab (siehe spotify.js).
 const NAV = [
   [null, [['discover', 'Entdecken', 'compass']]],
-  ['Bibliothek', [['albums', 'Alben', 'album'], ['artists', 'Künstler', 'artist'], ['playlists', 'Playlists', 'queue'], ['favorites', 'Favoriten', 'heart']]],
+  ['Bibliothek', [['albums', 'Alben', 'album'], ['artists', 'Künstler', 'artist'], ['playlists', 'Playlists', 'queue'], ['favorites', 'Favoriten', 'heart'], ['genres', 'Genres', 'tag']]],
   ['Gemeinsam', [['stats', 'Statistik', 'stats'], ['requests', 'Anfragen', 'rdt']]],
   ...(isNative ? [] : [['Streaming', [['spotify', 'Spotify', 'stream']]]]),
 ];
@@ -1552,6 +1656,7 @@ export default function Music() {
   if (searching) top = <Search term={term} open={open} onRequest={() => request(term)} spotifyFirst={tab === 'spotify'} />;
   else if (view?.type === 'album') top = <AlbumDetail key={view.id} id={view.id} open={open} preview={view} />;
   else if (view?.type === 'artist') top = <ArtistDetail key={view.id} id={view.id} name={view.name} open={open} preview={view} />;
+  else if (view?.type === 'genre') top = <GenreDetail key={view.id} id={view.id} name={view.name} open={open} />;
   else if (view?.type === 'playlist') top = <PlaylistDetail key={view.id} id={view.id} name={view.name} imageId={view.imageId} />;
   else if (view?.type === 'spotify-playlist') top = <SpotifyPlaylist key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
   else if (view?.type === 'spotify-album') top = <SpotifyAlbum key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
@@ -1690,6 +1795,7 @@ export default function Music() {
           {shelfPane('artists', <Artists open={open} />)}
           {shelfPane('playlists', <Playlists open={open} />)}
           {shelfPane('favorites', <Favorites />)}
+          {shelfPane('genres', <Genres open={open} />)}
         </>
       )}
       {pane('stats', <Stats open={open} TrackList={TrackList} onSearch={setQuery} />)}
