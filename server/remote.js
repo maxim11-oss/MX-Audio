@@ -153,7 +153,7 @@ const PAGE = `<!doctype html>
 </head>
 <body>
 <main>
-  <div class="cover"><img id="cover" alt="" hidden></div>
+  <div class="cover" id="art"></div>
   <div><h1 id="title">Verbinde …</h1><p id="artist"></p></div>
   <div><div class="bar"><i id="fill"></i></div><div class="times"><span id="at">0:00</span><span id="length">0:00</span></div></div>
   <div class="buttons">
@@ -182,8 +182,16 @@ const PAGE = `<!doctype html>
       $('title').textContent = track ? track.name : 'Gerade läuft nichts';
       $('artist').textContent = track ? track.artist : 'Starte Musik am PC, dann lässt sie sich hier steuern.';
       const art = track?.cover && (track.cover.startsWith('https://') ? track.cover : base + track.cover);
-      if (art && $('cover').dataset.src !== art) { $('cover').src = art; $('cover').dataset.src = art; }
-      $('cover').hidden = !track?.cover;
+      // Das Bild entsteht erst, wenn es ein Cover gibt; bis dahin bleibt die leere Fläche stehen
+      const shown = $('art').querySelector('img');
+      if (!art) shown?.remove();
+      else if (shown?.dataset.src !== art) {
+        const image = new Image();
+        image.alt = '';
+        image.src = art;
+        image.dataset.src = art;
+        $('art').replaceChildren(image);
+      }
       $('show-play').hidden = Boolean(state.playing);
       $('show-pause').hidden = !state.playing;
       $('fill').style.width = state.duration ? (state.position / state.duration) * 100 + '%' : '0';
