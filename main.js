@@ -349,7 +349,11 @@ function buildTray() {
 async function createWindow() {
   // Spotify spielt nur mit Widevine; der Baustein dafür kommt mit dem Electron von castLabs und lädt sich
   // beim ersten Start selbst nach. Ohne ihn läuft alles außer Spotify.
-  await electron.components?.whenReady().catch((err) => console.warn('Widevine fehlt, Spotify bleibt stumm:', err?.message || err));
+  // Höchstens drei Sekunden: Ist der Baustein schon da, dauert es 2 ms; ohne Netz soll der Start nicht hängen
+  await Promise.race([
+    electron.components?.whenReady().catch((err) => console.warn('Widevine fehlt, Spotify bleibt stumm:', err?.message || err)),
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]);
   const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop });
   serverPort = port;
   const home = `http://127.0.0.1:${port}`;
