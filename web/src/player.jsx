@@ -151,8 +151,27 @@ function ambientFrom(image) {
   };
 }
 
+// Überblenden: so viele Sekunden laufen zwei Titel ineinander (0: lückenlos aneinander)
+export const CROSSFADE_CHOICES = [0, 2, 4, 6, 8, 12];
+// So früh vor dem Ende lädt das zweite Deck den nächsten Titel vor
+const PRELOAD_SECONDS = 20;
+// Lückenlos: so knapp vor dem Ende startet der nächste Titel, damit zwischen beiden keine Stille entsteht
+const GAPLESS_LEAD = 0.04;
+
+// Gleiche Lautheit beim Überblenden: Der alte Titel wird mit dem Kosinus leiser, der neue mit dem Sinus lauter
+const fadeCurve = (rising) => Float32Array.from({ length: 64 }, (_, i) => (rising ? Math.sin : Math.cos)((i / 63) * (Math.PI / 2)));
+
 export function PlayerProvider({ children }) {
+  // Zwei <audio>-Decks: Eines spielt (audioRef zeigt darauf), das andere lädt den nächsten Titel vor und
+  // übernimmt am Ende des laufenden, beim Überblenden für ein paar Sekunden gleichzeitig
   const audioRef = useRef(null);
+  const deckA = useRef(null);
+  const deckB = useRef(null);
+  const deckGains = useRef(new Map());
+  // handoff: Id des Titels, den das andere Deck schon übernommen hat; fading: das Deck, das gerade ausklingt
+  const handoff = useRef(null);
+  const fading = useRef(null);
+  const fadeTimer = useRef(null);
   const analyserRef = useRef(null);
   const contextRef = useRef(null);
   const gainRef = useRef(null);
@@ -182,6 +201,7 @@ export function PlayerProvider({ children }) {
   const [repeat, setRepeat] = useState(() => stored('musikapp.repeat', 'off'));
   const [shuffle, setShuffle] = useState(() => stored('musikapp.shuffle', false));
   const [normalize, setNormalize] = useState(() => stored('musikapp.normalize', false));
+  const [crossfade, setCrossfade] = useState(() => (CROSSFADE_CHOICES.includes(stored('musikapp.crossfade', 0)) ? stored('musikapp.crossfade', 0) : 0));
   const [favorites, setFavorites] = useState({});
   const [sleep, setSleep] = useState(null);
   const [error, setError] = useState(null);
@@ -213,6 +233,45 @@ export function PlayerProvider({ children }) {
     });
   }, []);
 
+  const spareDeck = () => (audioRef.current === deckA.current ? deckB.current : deckA.current);
+  // Ein Deck leeren, damit es nichts mehr lädt oder spielt
+  const emptyDeck = (deck) => {
+    deck.pause();
+    deck.removeAttribute('src');
+    deck.load();
+    delete deck.dataset.track;
+  };
+  // Die Lautstärke der beiden Decks: von from nach to überblenden, über seconds Sekunden (0: sofort umschalten)
+  const fadeDecks = useCallback((from, to, seconds) => {
+    const context = contextRef.current;
+    const out = deckGains.current.get(from)?.gain;
+    const into = deckGains.current.get(to)?.gain;
+    if (!context || !out || !into) return;
+    const now = context.currentTime;
+    out.cancelScheduledValues(now);
+    into.cancelScheduledValues(now);
+    if (seconds > 0) {
+      out.setValueCurveAtTime(fadeCurve(false), now, seconds);
+      into.setValueCurveAtTime(fadeCurve(true), now, seconds);
+    } else {
+      into.setValueAtTime(1, now);
+    }
+  }, []);
+  // Ein Wechsel von Hand (Klick, Weiter, Zurück) beendet ein laufendes Überblenden sofort
+  const stopFading = useCallback(() => {
+    clearTimeout(fadeTimer.current);
+    const old = fading.current;
+    fading.current = null;
+    if (old) emptyDeck(old);
+    const spare = spareDeck();
+    if (spare && !spare.paused) emptyDeck(spare);
+    const context = contextRef.current;
+    for (const [deck, gain] of deckGains.current) {
+      gain.gain.cancelScheduledValues(context.currentTime);
+      gain.gain.setValueAtTime(deck === audioRef.current ? 1 : 0, context.currentTime);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Jellyfin erfährt nur von Titeln aus der eigenen Bibliothek
   const report = useCallback((event, item, paused = false) => {
     if (item.spotify) return;
@@ -234,6 +293,17 @@ export function PlayerProvider({ children }) {
       spotify.pause();
       Object.assign(sp.current, { stale: sp.current.first, uri: null, loaded: false, started: false });
     }
+    // Das andere Deck spielt diesen Titel schon (Überblenden oder lückenloser Übergang): nur noch melden
+    if (track && handoff.current === track.id) {
+      handoff.current = null;
+      setError(null);
+      setDuration(track.durationMs / 1000);
+      reported.current = track;
+      report('start', track);
+      return;
+    }
+    handoff.current = null;
+    stopFading();
     if (!track) {
       audio.removeAttribute('src');
       audio.load();
@@ -265,7 +335,7 @@ export function PlayerProvider({ children }) {
     audio.src = streamUrl(track.id);
     if (resumed) audio.currentTime = at;
     else audio.play().catch(() => {});
-  }, [track?.id, report, startSpotify]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [track?.id, report, startSpotify, stopFading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Was Spotifys Player meldet: Stelle, Pause, Ende des Titels, Fehler
   useEffect(
@@ -363,13 +433,20 @@ export function PlayerProvider({ children }) {
         const level = context.createGain();
         level.gain.value = levelValue.current;
         levelRef.current = level;
-        // Quelle → Angleichen → Pegelabsenkung → Klangregler → Anzeige → Lautstärke
-        [context.createMediaElementSource(audioRef.current), level, headroom, ...filters, analyser].reduce((from, to) => (from.connect(to), to));
+        // Jedes Deck → eigener Regler fürs Überblenden → Angleichen → Pegelabsenkung → Klangregler → Anzeige → Lautstärke
+        for (const deck of [deckA.current, deckB.current]) {
+          const fade = context.createGain();
+          fade.gain.value = deck === audioRef.current ? 1 : 0;
+          context.createMediaElementSource(deck).connect(fade);
+          fade.connect(level);
+          deckGains.current.set(deck, fade);
+          deck.volume = 1;
+        }
+        [level, headroom, ...filters, analyser].reduce((from, to) => (from.connect(to), to));
         filtersRef.current = filters;
         headroomRef.current = headroom;
         analyser.connect(gain);
         gain.connect(context.destination);
-        audioRef.current.volume = 1;
         contextRef.current = context;
         analyserRef.current = analyser;
         gainRef.current = gain;
@@ -418,11 +495,12 @@ export function PlayerProvider({ children }) {
     volumeRef.current = volume;
     if (volume > 0) lastVolume.current = volume;
     if (gainRef.current) gainRef.current.gain.value = volume;
-    else audioRef.current.volume = volume;
+    else for (const deck of [deckA.current, deckB.current]) deck.volume = volume;
     spotify.setVolume(volume);
     store('musikapp.volume', volume);
   }, [volume]);
   useEffect(() => store('musikapp.repeat', repeat), [repeat]);
+  useEffect(() => store('musikapp.crossfade', crossfade), [crossfade]);
   // Beim Titelwechsel gilt der neue Pegel sofort, damit der Anfang nicht zu laut kommt
   useEffect(() => {
     levelValue.current = levelFactor(track, normalize);
@@ -505,7 +583,10 @@ export function PlayerProvider({ children }) {
 
   // Anhalten, egal welcher Player gerade spielt
   const pauseNow = useCallback(() => {
-    if (!trackRef.current?.spotify) return audioRef.current.pause();
+    if (!trackRef.current?.spotify) {
+      if (fading.current) stopFading();
+      return audioRef.current.pause();
+    }
     sp.current.wantPause = true;
     spotify.pause();
   }, []);
@@ -523,7 +604,7 @@ export function PlayerProvider({ children }) {
       return;
     }
     if (audio.paused) audio.play().catch(() => {});
-    else audio.pause();
+    else pauseNow();
   }, [track, startSpotify, pauseNow]);
   remote.current = { toggle, next, previous, playing };
 
@@ -762,37 +843,95 @@ export function PlayerProvider({ children }) {
     };
   }, [track, toggle, seek, next, previous, toggleMute, toggleFavorite]);
 
+  // Gegen Ende eines Titels aus der eigenen Bibliothek: den nächsten im zweiten Deck vorladen und rechtzeitig
+  // starten. Titel desselben Albums laufen immer lückenlos ineinander, sonst gilt die eingestellte Überblendzeit.
+  // Spotify-Titel, "diesen Titel wiederholen" und "Schlummern bis Titelende" enden wie gewohnt.
+  useEffect(() => {
+    if (!playing || !track || track.spotify) return undefined;
+    const following = index + 1 < queue.length ? queue[index + 1] : repeat === 'all' && queue.length > 1 ? queue[0] : null;
+    if (!following || following.spotify || repeat === 'one' || sleep?.endOfTrack) return undefined;
+    const together = Boolean(following.albumId) && following.albumId === track.albumId;
+    const seconds = together || !contextRef.current ? 0 : crossfade;
+    const lead = Math.max(seconds, GAPLESS_LEAD);
+    let timer;
+    const check = () => {
+      const audio = audioRef.current;
+      const spare = spareDeck();
+      if (!Number.isFinite(audio.duration) || audio.paused) {
+        timer = setTimeout(check, 250);
+        return;
+      }
+      const left = audio.duration - audio.currentTime;
+      if (left <= seconds + PRELOAD_SECONDS && spare.dataset.track !== following.id) {
+        spare.dataset.track = following.id;
+        spare.src = streamUrl(following.id);
+        spare.preload = 'auto';
+        spare.load();
+      }
+      if (left > lead) {
+        timer = setTimeout(check, left - lead < 1.5 ? 15 : 250);
+        return;
+      }
+      // Übergabe: das andere Deck startet, das laufende klingt aus. Jellyfin erfährt das Ende des alten Titels
+      // jetzt, solange audioRef noch auf ihn zeigt; sonst ginge die Stelle des neuen (0:00) mit, und Last.fm
+      // zählte ihn nicht
+      if (reported.current) report('stop', reported.current);
+      reported.current = null;
+      spare.currentTime = 0;
+      fadeDecks(audio, spare, seconds);
+      handoff.current = following.id;
+      audioRef.current = spare;
+      fading.current = audio;
+      spare.play().catch(() => {});
+      clearTimeout(fadeTimer.current);
+      fadeTimer.current = setTimeout(() => {
+        if (fading.current !== audio) return;
+        fading.current = null;
+        emptyDeck(audio);
+      }, seconds * 1000 + 500);
+      setIndex(index + 1 < queue.length ? index + 1 : 0);
+    };
+    check();
+    return () => clearTimeout(timer);
+  }, [playing, track, index, queue, repeat, sleep, crossfade, fadeDecks]); // eslint-disable-line react-hooks/exhaustive-deps
+
   endedRef.current = () => {
     if (sleepRef.current?.endOfTrack) return setSleep(null);
     next(true);
   };
 
+  // Beide Decks melden ihre Ereignisse; zählen tut nur das, das gerade spielt (nicht das ausklingende)
+  const mine = (e) => e.currentTarget === audioRef.current;
   const audioEvents = {
-    onPlay: () => {
+    onPlay: (e) => {
       ensureAnalyser();
+      if (!mine(e)) return;
       setPlaying(true);
-      if (!track) return;
+      // Nach einer Übergabe meldet der Titelwechsel selbst den neuen Titel an
+      if (!track || handoff.current) return;
       if (reported.current?.id === track.id) report('progress', track, false);
       else {
         reported.current = track;
         report('start', track);
       }
     },
-    onPause: () => {
+    onPause: (e) => {
+      if (!mine(e)) return;
       setPlaying(false);
       if (track && reported.current?.id === track.id && !audioRef.current.ended) report('progress', track, true);
     },
     onTimeUpdate: (e) => {
+      if (!mine(e)) return;
       positionRef.current = e.currentTarget.currentTime;
       setPosition(positionRef.current);
     },
-    onSeeked: reportNative,
+    onSeeked: (e) => mine(e) && reportNative(),
     onDurationChange: (e) => {
-      if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
+      if (mine(e) && Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
     },
-    onEnded: () => endedRef.current(),
-    onError: () => {
-      if (!track || track.spotify || !audioRef.current.getAttribute('src')) return;
+    onEnded: (e) => mine(e) && endedRef.current(),
+    onError: (e) => {
+      if (!mine(e) || !track || track.spotify || !audioRef.current.getAttribute('src')) return;
       setPlaying(false);
       setError(`„${track.name}“ lässt sich nicht abspielen.`);
     },
@@ -800,12 +939,12 @@ export function PlayerProvider({ children }) {
 
   const value = useMemo(
     () => ({
-      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize,
+      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize, crossfade, setCrossfade,
       setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
     }),
     [
-      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize,
+      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize, crossfade,
       toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
     ]
@@ -816,7 +955,16 @@ export function PlayerProvider({ children }) {
     <PlayerContext.Provider value={value}>
       <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
       {/* In der App kommt die Musik direkt von Jellyfin; der Klangregler braucht dafür CORS */}
-      <audio ref={audioRef} preload="metadata" crossOrigin={isNative ? 'anonymous' : undefined} {...audioEvents} />
+      <audio
+        ref={(deck) => {
+          deckA.current = deck;
+          if (deck && !audioRef.current) audioRef.current = deck;
+        }}
+        preload="metadata"
+        crossOrigin={isNative ? 'anonymous' : undefined}
+        {...audioEvents}
+      />
+      <audio ref={deckB} preload="none" crossOrigin={isNative ? 'anonymous' : undefined} {...audioEvents} />
     </PlayerContext.Provider>
   );
 }

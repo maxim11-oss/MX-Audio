@@ -322,7 +322,9 @@ async function createWindow() {
     autoHideMenuBar: true,
     icon: iconFile,
     show: !process.argv.includes(HIDDEN),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false },
+    // backgroundThrottling: Auch mit verborgenem Fenster (Musik im Hintergrund) muss der Player pünktlich
+    // zum nächsten Titel überblenden; sonst bremst Chromium seine Zeitgeber auf einmal pro Minute
+    webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
   });
   if (state.maximized && !process.argv.includes(HIDDEN)) win.maximize();
   // Links nach außen (Last.fm, MusicBrainz) öffnet der normale Browser; das Fenster bleibt bei der App

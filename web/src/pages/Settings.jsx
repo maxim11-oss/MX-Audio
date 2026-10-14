@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
-import { usePlayer } from '../player.jsx';
+import { CROSSFADE_CHOICES, usePlayer } from '../player.jsx';
 import { THEMES, applyTheme, currentTheme } from '../theme.js';
 import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 
@@ -115,7 +115,7 @@ function NativeProgram() {
 }
 
 export default function Settings({ account, onDisconnect, onShortcuts, onClose }) {
-  const { normalize, setNormalize } = usePlayer();
+  const { normalize, setNormalize, crossfade, setCrossfade } = usePlayer();
   const [section, setSection] = useState('playback');
   const [theme, setTheme] = useState(currentTheme);
   const [rest, setRest] = useState(() => {
@@ -191,6 +191,17 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
           {section === 'playback' && (
             <>
               <h3>Wiedergabe</h3>
+              <Row title="Überblenden" hint="Lässt das Ende eines Titels in den Anfang des nächsten laufen. Aus heißt lückenlos: ohne Pause dazwischen. Titel eines Albums laufen immer lückenlos ineinander; Spotify-Titel nie.">
+                <label className="select">
+                  <select value={crossfade} onChange={(e) => setCrossfade(Number(e.target.value))} aria-label="Überblenden">
+                    {CROSSFADE_CHOICES.map((seconds) => (
+                      <option key={seconds} value={seconds}>
+                        {seconds ? `${seconds} Sekunden` : 'Aus (lückenlos)'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </Row>
               <Row title="Lautstärke angleichen" hint="Senkt laute Titel ab, damit alle ähnlich laut klingen. Nutzt die Messwerte aus Jellyfin; angehoben wird nie.">
                 <Switch checked={normalize} onChange={setNormalize} label="Lautstärke angleichen" />
               </Row>
