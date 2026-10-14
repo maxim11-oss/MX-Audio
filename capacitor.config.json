@@ -1,6 +1,6 @@
 {
   "appId": "local.musikapp",
-  "appName": "Musikapp",
+  "appName": "MX Audio",
   "webDir": "web/dist",
   "server": {
     "androidScheme": "http"

@@ -75,7 +75,7 @@ async function main() {
         tag_name: TAG,
         name: `Android-App ${version}`,
         prerelease: true,
-        body: 'Die Musikapp fürs Handy. Musikapp.apk aufs Handy laden und öffnen; danach holt sich die App neue Versionen selbst.',
+        body: 'MX Audio fürs Handy. Musikapp.apk aufs Handy laden und öffnen; danach holt sich die App neue Versionen selbst.',
       },
     });
   }

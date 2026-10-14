@@ -43,7 +43,7 @@ export function createSpotify(store, openExternal) {
         const code = u.searchParams.get('code');
         const ok = code && u.searchParams.get('state') === state;
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.end(`<html><body style="font-family:sans-serif;background:#13100e;color:#f3ebde;padding:48px"><h2>${ok ? 'Fertig' : 'Abgebrochen'}</h2><p>Du kannst dieses Fenster schließen und zur Musikapp zurückgehen.</p></body></html>`);
+        res.end(`<html><body style="font-family:sans-serif;background:#13100e;color:#f3ebde;padding:48px"><h2>${ok ? 'Fertig' : 'Abgebrochen'}</h2><p>Du kannst dieses Fenster schließen und zu MX Audio zurückgehen.</p></body></html>`);
         clearTimeout(timer);
         srv.close();
         ok ? resolve(code) : reject(new Error('Der Spotify-Login wurde abgebrochen.'));
@@ -154,7 +154,7 @@ export function createSpotify(store, openExternal) {
 
   router.post('/spotify', async (req, res) => {
     const clientId = String(req.body?.clientId || '').trim();
-    if (!openExternal) return res.status(409).json({ error: 'Der Spotify-Login geht nur in der Musikapp am PC. Nimm hier eine Datei oder Text.' });
+    if (!openExternal) return res.status(409).json({ error: 'Der Spotify-Login geht nur in MX Audio am PC. Nimm hier eine Datei oder Text.' });
     if (!CLIENT_ID.test(clientId)) return res.status(400).json({ error: 'Die Client-ID besteht aus 32 Zeichen (Ziffern und a–f).' });
     if (busy) return res.status(409).json({ error: 'Es läuft schon ein Spotify-Login. Schließe ihn im Browser ab oder warte zwei Minuten.' });
     if (clientId !== store.data.spotifyClientId) {
@@ -211,7 +211,7 @@ export function createSpotify(store, openExternal) {
 
   account.post('/login', async (req, res) => {
     const clientId = String(req.body?.clientId || '').trim();
-    if (!openExternal) return res.status(409).json({ error: 'Spotify läuft nur in der Musikapp am PC.' });
+    if (!openExternal) return res.status(409).json({ error: 'Spotify läuft nur in MX Audio am PC.' });
     if (!CLIENT_ID.test(clientId)) return res.status(400).json({ error: 'Die Client-ID besteht aus 32 Zeichen (Ziffern und a–f).' });
     if (busy) return res.status(409).json({ error: 'Es läuft schon ein Spotify-Login. Schließe ihn im Browser ab oder warte zwei Minuten.' });
     busy = true;

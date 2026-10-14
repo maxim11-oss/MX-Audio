@@ -60,9 +60,9 @@ function Discord({ discord, onChange }) {
               <a className="link" href="https://discord.com/developers/applications" target="_blank" rel="noreferrer">
                 discord.com/developers/applications
               </a>{' '}
-              öffnen und mit „New Application“ eine Anwendung anlegen. Ihr Name steht später im Profil, also etwa „Musikapp“.
+              öffnen und mit „New Application“ eine Anwendung anlegen. Ihr Name steht später im Profil, also etwa „MX Audio“.
             </li>
-            <li>Wahlweise unter „Rich Presence“ → „Art Assets“ das App-Symbol mit dem Namen „musikapp“ hochladen. Es erscheint bei Titeln ohne Cover.</li>
+            <li>Wahlweise unter „General Information“ ein „App Icon“ hochladen. Es erscheint, wenn sich zu einem Titel kein Cover findet.</li>
             <li>Die „Application ID“ von der Seite „General Information“ hier einfügen.</li>
           </ol>
           <label>
@@ -268,7 +268,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
               {name}
             </button>
           ))}
-          <span className="set-version">{desktop?.version ? `Musikapp ${desktop.version}` : 'Musikapp'}</span>
+          <span className="set-version">{desktop?.version ? `MX Audio ${desktop.version}` : 'MX Audio'}</span>
         </nav>
 
         <div className="set-body">
@@ -341,7 +341,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
             <>
               <h3>Programm</h3>
               {desktop?.canAutostart ? (
-                <Row title="Mit Windows starten" hint="Öffnet die Musikapp nach der Anmeldung an Windows, ohne Fenster im Hintergrund.">
+                <Row title="Mit Windows starten" hint="Öffnet MX Audio nach der Anmeldung an Windows, ohne Fenster im Hintergrund.">
                   <Switch checked={desktop.autostart} onChange={(on) => chooseDesktop({ autostart: on })} label="Mit Windows starten" />
                 </Row>
               ) : (

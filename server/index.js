@@ -99,5 +99,5 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
 // Ohne Fenster starten (für die Arbeit an der Oberfläche): node server/index.js
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const { port } = await startServer({ dataDir: path.resolve(process.env.DATA_DIR || 'data') });
-  console.log(`Musikapp-Server läuft auf http://127.0.0.1:${port}`);
+  console.log(`Server von MX Audio läuft auf http://127.0.0.1:${port}`);
 }

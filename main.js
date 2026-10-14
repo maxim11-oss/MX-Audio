@@ -10,6 +10,12 @@ import { createRemote } from './server/remote.js';
 
 const { autoUpdater } = updater;
 
+// Der Name ist MX Audio; Datenordner, Programmdatei und Kennung heißen weiter "musikapp", damit Anmeldungen,
+// Einstellungen, Updates, angeheftete Symbole und der Autostart beim Umbenennen erhalten bleiben
+app.setPath('userData', path.join(app.getPath('appData'), 'musikapp'));
+app.setName('MX Audio');
+const NAME = 'MX Audio';
+
 let win = null;
 // Discord-Status: an und aus und die Application-ID stehen in window.json (state.discord)
 const presence = createPresence();
@@ -243,7 +249,7 @@ function setupUpdates() {
     update.state = 'ready';
     update.version = info.version;
     refreshTray();
-    tray?.displayBalloon({ title: `Musikapp ${info.version} ist bereit`, content: 'Das Update wird beim nächsten Beenden eingespielt.', iconType: 'info' });
+    tray?.displayBalloon({ title: `${NAME} ${info.version} ist bereit`, content: 'Das Update wird beim nächsten Beenden eingespielt.', iconType: 'info' });
   });
   checkForUpdates();
   setInterval(checkForUpdates, 4 * 60 * 60 * 1000).unref();
@@ -297,11 +303,11 @@ const desktop = {
 
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(iconFile).resize({ width: 32, height: 32, quality: 'best' }));
-  tray.setToolTip('Musikapp');
+  tray.setToolTip(NAME);
   tray.on('click', showWindow);
   const menu = () =>
     Menu.buildFromTemplate([
-      { label: 'Musikapp öffnen', click: showWindow },
+      { label: `${NAME} öffnen`, click: showWindow },
       { type: 'separator' },
       { label: 'Wiedergabe / Pause', click: () => player('toggle') },
       { label: 'Nächster Titel', click: () => player('next') },
@@ -403,18 +409,18 @@ async function createWindow() {
       if (!state.hinted) {
         state.hinted = true;
         saveState();
-        tray.displayBalloon({ title: 'Musikapp spielt weiter', content: 'Über dieses Symbol öffnest oder beendest du die App.', iconType: 'info' });
+        tray.displayBalloon({ title: `${NAME} spielt weiter`, content: 'Über dieses Symbol öffnest oder beendest du die App.', iconType: 'info' });
       }
     });
   });
   win.on('closed', () => {
     win = null;
   });
-  // Die Oberfläche schreibt den laufenden Titel in den Fenstertitel; ohne Wiedergabe steht dort nur "Musikapp"
+  // Die Oberfläche schreibt den laufenden Titel in den Fenstertitel; ohne Wiedergabe steht dort nur der Name
   win.on('page-title-updated', (event, title) => {
-    const playing = title !== 'Musikapp';
+    const playing = title !== NAME;
     setThumbar(playing);
-    tray?.setToolTip(playing ? title.slice(0, 120) : 'Musikapp');
+    tray?.setToolTip(playing ? title.slice(0, 120) : NAME);
   });
   win.once('ready-to-show', () => setThumbar(false));
   // Die Zurück- und Vor-Tasten der Maus blättern wie im Browser
@@ -442,7 +448,7 @@ if (!app.requestSingleInstanceLock()) {
     .whenReady()
     .then(createWindow)
     .catch((err) => {
-      dialog.showErrorBox('Musikapp konnte nicht starten', `${err?.message || err}
+      dialog.showErrorBox(`${NAME} konnte nicht starten`, `${err?.message || err}
 
 Die Einstellungen liegen in:
 ${app.getPath('userData')}`);

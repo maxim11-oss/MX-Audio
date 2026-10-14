@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 
-// Discord-Status ("Hört Musikapp"): spricht mit der laufenden Discord-App über ihre lokale Schnittstelle
+// Discord-Status ("Hört MX Audio"): spricht mit der laufenden Discord-App über ihre lokale Schnittstelle
 // (eine Named Pipe unter Windows). Jedes Paket: Art (4 Byte), Länge (4 Byte), dann JSON.
 // Nötig ist die Application-ID einer eigenen Discord-Anwendung; ihr Name steht dann im Profil.
 const HANDSHAKE = 0;

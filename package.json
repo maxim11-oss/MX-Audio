@@ -1,6 +1,6 @@
 {
   "name": "musikapp",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Desktop-Musikplayer fuer den eigenen Jellyfin-Server",
   "author": "Maxim",
   "private": true,
@@ -41,7 +41,8 @@
   },
   "build": {
     "appId": "local.musikapp",
-    "productName": "Musikapp",
+    "productName": "MX Audio",
+    "executableName": "Musikapp",
     "electronDist": "node_modules/electron/dist",
     "afterSign": "scripts/vmp-sign.cjs",
     "files": [
@@ -57,7 +58,7 @@
       "icon": "build/icon.ico"
     },
     "nsis": {
-      "artifactName": "Musikapp-Setup-${version}.${ext}"
+      "artifactName": "MX-Audio-Setup-${version}.${ext}"
     },
     "publish": {
       "provider": "github",

@@ -398,7 +398,7 @@ export function createMusic(store, defaultUrl, credits) {
       const data = shared || { ...(await stats.compare(store.data.jellyfin.userId, range)), sharing: null };
       res.json(data);
     } catch (err) {
-      if (err.status === 403) return res.status(409).json({ error: 'Für den Vergleich mit Freunden muss am Jellyfin-Server der Vergleichsdienst der Musikapp laufen.' });
+      if (err.status === 403) return res.status(409).json({ error: 'Für den Vergleich mit Freunden muss am Jellyfin-Server der Vergleichsdienst von MX Audio laufen.' });
       statsFail(res, err);
     }
   });

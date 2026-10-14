@@ -1,4 +1,7 @@
-# Musikapp
+# MX Audio
+
+Früher „Musikapp“. Datenordner, Programmdatei, Kennung und Repos heißen weiter `musikapp`, damit Updates und
+Anmeldungen beim Umbenennen erhalten bleiben.
 
 Desktop-Musikplayer für deinen Jellyfin-Server: ein eigenes Programm mit eingebautem Server-Teil, ohne Browser.
 

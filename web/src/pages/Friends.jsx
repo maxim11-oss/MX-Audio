@@ -204,7 +204,7 @@ export default function Friends({ range, period, open }) {
       {data && (
         <footer className="stats-sources">
           {data.sharing === null ? (
-            <p>Diesen Vergleich siehst gerade nur du: Jellyfin gibt Hördaten nur an Admin-Konten heraus. Damit ihn auch deine Freunde sehen, muss auf dem Server der Vergleichsdienst der Musikapp laufen.</p>
+            <p>Diesen Vergleich siehst gerade nur du: Jellyfin gibt Hördaten nur an Admin-Konten heraus. Damit ihn auch deine Freunde sehen, muss auf dem Server der Vergleichsdienst von MX Audio laufen.</p>
           ) : data.sharing ? (
             <p>
               Die anderen Konten dieses Servers sehen deine Hördaten ebenso.{' '}

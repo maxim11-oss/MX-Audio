@@ -10,7 +10,7 @@ import Music from './pages/Music.jsx';
 function WindowTitle() {
   const { track, playing } = usePlayer();
   useEffect(() => {
-    document.title = track && playing ? `${track.name} · ${track.artist}` : 'Musikapp';
+    document.title = track && playing ? `${track.name} · ${track.artist}` : 'MX Audio';
   }, [track, playing]);
   return null;
 }

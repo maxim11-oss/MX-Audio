@@ -128,7 +128,7 @@ const PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#13100e">
-<title>Musikapp</title>
+<title>MX Audio</title>
 <style>
   :root { color-scheme: dark; --bg: #13100e; --panel: #221d19; --ink: #f3ebde; --dim: #a89c8c; --accent: #f2a33a; }
   * { box-sizing: border-box; }
@@ -200,7 +200,7 @@ const PAGE = `<!doctype html>
       if (!sliding) $('volume').value = state.volume ?? 0;
     } catch {
       $('title').textContent = 'Keine Verbindung';
-      $('artist').textContent = 'Läuft Musikapp am PC, und ist das Handy im selben WLAN?';
+      $('artist').textContent = 'Läuft MX Audio am PC, und ist das Handy im selben WLAN?';
     }
   }
   load();

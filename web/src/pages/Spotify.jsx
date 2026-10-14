@@ -75,7 +75,7 @@ function Connect({ status }) {
     <form className="connect lastfm-connect" onSubmit={submit}>
       <h2 className="section-title">Mit Spotify verbinden</h2>
       <p className="dim">
-        Die Musikapp spielt dann auch Musik von Spotify ab, mit deinen Playlists und Lieblingssongs. Das geht nur mit Spotify Premium und braucht eine eigene Client-ID, die Spotify kostenlos ausstellt:
+        MX Audio spielt dann auch Musik von Spotify ab, mit deinen Playlists und Lieblingssongs. Das geht nur mit Spotify Premium und braucht eine eigene Client-ID, die Spotify kostenlos ausstellt:
       </p>
       <ol className="steps">
         <li>
@@ -254,7 +254,7 @@ function Library({ open, ui }) {
 export function SpotifyHome({ open, ui }) {
   const status = useSpotify();
   if (!status) return <ui.Status shape="grid" />;
-  if (!status.available) return <ui.Status empty="Spotify läuft nur in der Musikapp am PC." />;
+  if (!status.available) return <ui.Status empty="Spotify läuft nur in MX Audio am PC." />;
   if (!status.connected) return <Connect status={status} />;
   return <Library open={open} ui={ui} />;
 }

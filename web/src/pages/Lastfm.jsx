@@ -59,7 +59,7 @@ export function LastfmConnect({ status, onConnected, purpose }) {
           </a>{' '}
           öffnen und anmelden.
         </li>
-        <li>Bei „Application name“ etwas wie „Musikapp“ eintragen, den Rest leer lassen und absenden.</li>
+        <li>Bei „Application name“ etwas wie „MX Audio“ eintragen, den Rest leer lassen und absenden.</li>
         <li>Den angezeigten „API key“ hier einfügen. Das „Shared secret“ wird nicht gebraucht.</li>
       </ol>
       <label>
