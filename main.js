@@ -3,13 +3,30 @@ import path from 'node:path';
 import electron, { app, BrowserWindow, Menu, Tray, dialog, nativeImage, nativeTheme, screen, shell } from 'electron';
 import updater from 'electron-updater';
 import { startServer } from './server/index.js';
+import crypto from 'node:crypto';
+import QRCode from 'qrcode';
 import { createPresence } from './server/discord.js';
+import { createRemote } from './server/remote.js';
 
 const { autoUpdater } = updater;
 
 let win = null;
 // Discord-Status: an und aus und die Application-ID stehen in window.json (state.discord)
 const presence = createPresence();
+// Fernbedienung vom Handy: an und aus und der geheime Schlüssel im Link stehen in window.json (state.remote)
+let serverPort = null;
+const remote = createRemote({
+  getState: () => player('state'),
+  command: (name, arg) => command(name, arg)(),
+  cover: (id) => `http://127.0.0.1:${serverPort}/api/music/jf/Items/${id}/Images/Primary?fillWidth=500&fillHeight=500&quality=90`,
+});
+let remoteQr = null;
+// Startet oder stoppt die Fernbedienung nach state.remote und erzeugt den QR-Code zum Link
+async function applyRemote() {
+  await remote.set(state.remote?.enabled ? state.remote.token : null);
+  const link = remote.link();
+  remoteQr = link ? await QRCode.toDataURL(link, { margin: 1, width: 360 }).catch(() => null) : null;
+}
 let tray = null;
 let quitting = false;
 
@@ -249,12 +266,21 @@ const desktop = {
     autostart: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin,
     canAutostart: app.isPackaged,
     discord: { enabled: Boolean(state.discord?.enabled), clientId: state.discord?.clientId || '', status: presence.status() },
+    remote: { enabled: Boolean(state.remote?.enabled), link: remote.link(), qr: remoteQr },
   }),
   set: (patch) => {
     if (patch.discord && typeof patch.discord === 'object') {
       state.discord = { enabled: Boolean(patch.discord.enabled), clientId: String(patch.discord.clientId || '').trim().slice(0, 30) };
       saveState();
       presence.configure(state.discord);
+    }
+    // remote: { enabled } schaltet, { renew: true } macht den alten Link ungültig
+    if (patch.remote && typeof patch.remote === 'object') {
+      const enabled = typeof patch.remote.enabled === 'boolean' ? patch.remote.enabled : Boolean(state.remote?.enabled);
+      const token = patch.remote.renew || !state.remote?.token ? crypto.randomBytes(18).toString('base64url') : state.remote.token;
+      state.remote = { enabled, token };
+      saveState();
+      applyRemote().catch(() => {});
     }
     if (typeof patch.background === 'boolean') {
       state.background = patch.background;
@@ -325,9 +351,11 @@ async function createWindow() {
   // beim ersten Start selbst nach. Ohne ihn läuft alles außer Spotify.
   await electron.components?.whenReady().catch((err) => console.warn('Widevine fehlt, Spotify bleibt stumm:', err?.message || err));
   const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop });
+  serverPort = port;
   const home = `http://127.0.0.1:${port}`;
   loadState();
   presence.configure(state.discord);
+  applyRemote().catch(() => {});
   // Dunkle Titelleiste passend zur Oberfläche
   nativeTheme.themeSource = 'dark';
   win = new BrowserWindow({

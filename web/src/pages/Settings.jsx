@@ -86,6 +86,38 @@ function Discord({ discord, onChange }) {
   );
 }
 
+// Fernbedienung vom Handy: an, aus, Link und QR-Code zum Abfotografieren
+function Remote({ remote, onChange }) {
+  return (
+    <>
+      <Row title="Fernbedienung vom Handy" hint="Steuert die Wiedergabe aus dem Browser des Handys: Pause, Weiter, Lautstärke. Das Handy muss im selben WLAN sein.">
+        <Switch checked={remote.enabled} onChange={(on) => onChange({ enabled: on })} label="Fernbedienung vom Handy" />
+      </Row>
+      {remote.enabled && (
+        <div className="set-remote">
+          {remote.link ? (
+            <>
+              {remote.qr && <img className="set-qr" src={remote.qr} alt="QR-Code zur Fernbedienung" />}
+              <div>
+                <p>Mit der Kamera des Handys den Code fotografieren oder diese Adresse im Browser öffnen:</p>
+                <p className="mono set-link">{remote.link}</p>
+                <p className="set-note">
+                  Wer den Link hat, kann die Musik steuern. Fragt Windows beim ersten Mal nach der Firewall, „Private Netzwerke“ erlauben.
+                </p>
+                <button className="secondary" onClick={() => onChange({ renew: true })}>
+                  Neuen Link erstellen
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="set-note" role="status">Wird gestartet … Ist der PC mit einem Netzwerk verbunden?</p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 // Trennen fragt einmal nach, statt beim ersten Klick die Anmeldung zu verwerfen
 function Disconnect({ onConfirm }) {
   const [asking, setAsking] = useState(false);
@@ -189,10 +221,15 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
   }, []);
 
   const chooseDesktop = (patch) => {
-    setDesktop((current) => ({ ...current, ...patch, discord: patch.discord ? { ...current.discord, ...patch.discord } : current.discord }));
+    setDesktop((current) => ({
+      ...current,
+      ...patch,
+      discord: patch.discord ? { ...current.discord, ...patch.discord } : current.discord,
+      remote: patch.remote ? { ...current.remote, ...patch.remote } : current.remote,
+    }));
     api('/desktop', { method: 'PUT', body: patch }).then(setDesktop).catch(() => {});
-    // Die Verbindung zu Discord steht erst einen Moment später
-    if (patch.discord) setTimeout(() => api('/desktop').then(setDesktop).catch(() => {}), 1500);
+    // Die Verbindung zu Discord und der Link der Fernbedienung stehen erst einen Moment später
+    if (patch.discord || patch.remote) setTimeout(() => api('/desktop').then(setDesktop).catch(() => {}), 1500);
   };
   const chooseRest = (on) => {
     setRest(on);
@@ -333,6 +370,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
                 </Row>
               )}
               {desktop?.discord && <Discord discord={desktop.discord} onChange={(discord) => chooseDesktop({ discord })} />}
+              {desktop?.remote && <Remote remote={desktop.remote} onChange={(change) => chooseDesktop({ remote: change })} />}
               <Row title="Tastenkürzel" hint="Wiedergabe, Lautstärke, Suche und mehr.">
                 <button className="secondary" onClick={onShortcuts}>
                   Anzeigen

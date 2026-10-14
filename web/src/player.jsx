@@ -530,6 +530,8 @@ export function PlayerProvider({ children }) {
       next: () => remote.current.next?.(),
       previous: () => remote.current.previous?.(),
       playing: () => Boolean(remote.current.playing),
+      // Für die Fernbedienung vom Handy (server/remote.js)
+      state: () => remote.current.state?.() ?? null,
       command: (name, arg) => {
         const run = commands.current[name];
         if (run) run(arg);
@@ -609,7 +611,19 @@ export function PlayerProvider({ children }) {
     if (audio.paused) audio.play().catch(() => {});
     else pauseNow();
   }, [track, startSpotify, pauseNow]);
-  remote.current = { toggle, next, previous, playing };
+  remote.current = {
+    toggle,
+    next,
+    previous,
+    playing,
+    state: () => ({
+      track: track ? { name: track.name, artist: track.artist, album: track.album, imageId: track.imageId } : null,
+      playing,
+      position: positionRef.current,
+      duration,
+      volume,
+    }),
+  };
 
   const playTracks = useCallback(
     (tracks, startAt = 0, options = {}) => {
@@ -758,6 +772,8 @@ export function PlayerProvider({ children }) {
     volume: (step) => setVolume((v) => Math.max(0, Math.min(1, Math.round((v + step) * 100) / 100))),
     radio: () => track && !track.spotify && startRadio(track.id),
     sleep: sleepIn,
+    setVolume: (value) => setVolume(Math.max(0, Math.min(1, Math.round(value * 100) / 100))),
+    seek: (seconds) => seek(seconds),
   };
 
   // Fortschritt alle 10 Sekunden melden, solange etwas läuft
