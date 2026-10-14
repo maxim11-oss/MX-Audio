@@ -548,6 +548,25 @@ input[type='range']::-moz-range-thumb {
 .tracks li.selected {
   background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
 }
+/* Mehrere Titel ausgewählt: die Leiste bleibt beim Scrollen unten im Blick */
+.selection-bar {
+  position: sticky;
+  bottom: 1rem;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 0.55rem 0.6rem 0.55rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.selection-bar > strong {
+  margin-right: auto;
+  font-weight: 600;
+}
 /* Mit der Maus wird die Titelnummer beim Überfahren zum Abspielknopf */
 .track-go {
   display: none;

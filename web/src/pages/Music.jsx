@@ -237,7 +237,14 @@ const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-
 
 function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove }) {
   const player = usePlayer();
-  const [selected, setSelected] = useState(null);
+  // Ausgewählte Zeilen (Stellen in items). Ein Klick wählt eine, Strg+Klick nimmt dazu oder weg,
+  // Umschalt+Klick wählt alles bis zur zuletzt angeklickten Zeile.
+  const [selected, setSelected] = useState(() => new Set());
+  const anchor = useRef(null);
+  useEffect(() => {
+    setSelected(new Set());
+    anchor.current = null;
+  }, [items.length]);
   // Einträge mit Missing stehen nur als Platzhalter in der Liste (fehlende Titel einer importierten Playlist)
   const tracks = items.map((item) => (item.Missing ? null : toTrack(item)));
   const playable = items.filter((item) => !item.Missing);
@@ -246,9 +253,43 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
   const queue = context ? context.map(toTrack) : playable.map(toTrack);
   const offset = context ? Math.max(0, context.indexOf(items[0])) : 0;
   const { shown, more } = useChunked(items);
+
+  const select = (i, e) => {
+    const add = e.ctrlKey || e.metaKey;
+    if (e.shiftKey && anchor.current !== null) {
+      const next = add ? new Set(selected) : new Set();
+      for (let n = Math.min(anchor.current, i); n <= Math.max(anchor.current, i); n++) if (!items[n].Missing) next.add(n);
+      setSelected(next);
+      return;
+    }
+    anchor.current = i;
+    if (!add) return setSelected(new Set([i]));
+    const next = new Set(selected);
+    if (next.has(i)) next.delete(i);
+    else next.add(i);
+    setSelected(next);
+  };
+  const clear = () => {
+    setSelected(new Set());
+    anchor.current = null;
+  };
+  // Strg+A wählt die ganze Liste, Esc hebt die Auswahl auf
+  const onKeyDown = (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      setSelected(new Set(items.flatMap((item, n) => (item.Missing ? [] : [n]))));
+    } else if (e.key === 'Escape' && selected.size) {
+      e.stopPropagation();
+      clear();
+    }
+  };
+  const chosen = [...selected].sort((a, b) => a - b).filter((n) => tracks[n]);
+  const chosenTracks = chosen.map((n) => tracks[n]);
+  const forPlaylist = chosen.map((n) => items[n]).filter((item) => !item.spotify);
+
   return (
     <>
-    <ol className="tracks">
+    <ol className="tracks" onKeyDown={onKeyDown}>
       {shown.map((item, i) => {
         if (item.Missing) {
           return (
@@ -270,7 +311,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
         return (
           <li
             key={`${item.Id}-${i}`}
-            className={[current && 'on', selected === `${item.Id}-${i}` && 'selected'].filter(Boolean).join(' ')}
+            className={[current && 'on', selected.has(i) && 'selected'].filter(Boolean).join(' ')}
             onContextMenu={(e) => {
               e.preventDefault();
               e.currentTarget.querySelector('.menu')?.showPopover();
@@ -281,7 +322,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
                 // Mit der Maus wählt ein Klick die Zeile nur aus; Doppelklick oder die Titelnummer spielt ab.
                 // Finger und Tastatur spielen wie gewohnt sofort.
                 if (e.nativeEvent.pointerType !== 'mouse' || e.target.closest('.track-no')) play();
-                else setSelected(`${item.Id}-${i}`);
+                else select(i, e);
               }}
               onDoubleClick={play}
             >
@@ -340,6 +381,27 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
       })}
     </ol>
     {more}
+    {chosen.length > 1 && (
+      <div className="selection-bar" role="toolbar" aria-label="Ausgewählte Titel">
+        <strong>{chosen.length} Titel ausgewählt</strong>
+        <button className="secondary" onClick={() => player.playTracks(chosenTracks, 0, { shuffle: false })}>
+          <Icon name="play" size={14} /> Abspielen
+        </button>
+        <button className="secondary" onClick={() => player.playNext(chosenTracks)}>Als Nächstes</button>
+        <button className="secondary" onClick={() => player.addToQueue(chosenTracks)}>Ans Ende</button>
+        {forPlaylist.length > 0 && (
+          <button className="secondary" onClick={() => addToPlaylist(forPlaylist.map((item) => ({ id: item.Id, name: item.Name })))}>
+            Zur Playlist …
+          </button>
+        )}
+        <button className="secondary" onClick={() => chosenTracks.forEach((track) => player.toggleFavorite(track, true))}>
+          <Icon name="heart" size={14} /> Zu den Favoriten
+        </button>
+        <button className="icon-btn" onClick={clear} aria-label="Auswahl aufheben" title="Auswahl aufheben (Esc)">
+          <Icon name="close" size={16} />
+        </button>
+      </div>
+    )}
     </>
   );
 }
@@ -1319,6 +1381,8 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
 
 const SHORTCUTS = [
   ['Doppelklick', 'Titel abspielen (ein Klick wählt ihn aus)'],
+  ['Strg / Umschalt + Klick', 'Mehrere Titel auswählen'],
+  ['Strg + A', 'Alle Titel der Liste auswählen (Esc hebt die Auswahl auf)'],
   ['Leertaste', 'Wiedergabe / Pause'],
   ['← / →', '10 Sekunden zurück / vor'],
   ['N / P', 'Nächster / vorheriger Titel'],

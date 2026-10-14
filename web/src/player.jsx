@@ -633,9 +633,9 @@ export function PlayerProvider({ children }) {
 
   // Favoriten: sofort anzeigen, bei einem Fehler zurücknehmen
   const isFavorite = useCallback((item) => favorites[item.id] ?? item.favorite ?? false, [favorites]);
+  // wanted: fest setzen statt umschalten (die Auswahl mehrerer Titel legt alle zu den Favoriten)
   const toggleFavorite = useCallback(
-    async (item) => {
-      const wanted = !(favorites[item.id] ?? item.favorite ?? false);
+    async (item, wanted = !(favorites[item.id] ?? item.favorite ?? false)) => {
       setFavorites((f) => ({ ...f, [item.id]: wanted }));
       try {
         if (item.spotify) await spotify.setSaved(item.id, wanted);
