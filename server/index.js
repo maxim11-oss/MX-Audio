@@ -8,6 +8,7 @@ import { createRequests } from './requests.js';
 import { createLastfm } from './lastfm.js';
 import { createCredits } from './credits.js';
 import { createSpotify } from './spotify.js';
+import { createCovers } from './covers.js';
 
 // Der eingebaute Server der Musikapp, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
 // und kommt deshalb ohne eigenes Passwort aus.
@@ -22,6 +23,7 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   const requests = createRequests(store, config.lidarr, music.social);
   requests.start();
   const spotify = createSpotify(store, openExternal);
+  const covers = createCovers(spotify.token);
   const lastfm = createLastfm(store, { suggestedUser: config.lastfmUser, libraryArtists: music.libraryArtists });
 
   const app = express();
@@ -54,17 +56,21 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
     desktop.set(req.body || {});
     res.json({ available: true, ...desktop.get() });
   });
-  // Was läuft, für den Discord-Status des Programmfensters
-  app.put('/api/desktop/presence', (req, res) => {
+  // Was läuft, für den Discord-Status des Programmfensters. Cover aus Jellyfin sind außerhalb des Heimnetzes
+  // nicht zu sehen; für sie sucht covers.js dasselbe Album in öffentlichen Katalogen.
+  let presenceTurn = 0;
+  app.put('/api/desktop/presence', async (req, res) => {
+    res.json({ ok: true });
+    if (!desktop?.presence) return;
+    const turn = ++presenceTurn;
     const track = req.body?.track;
+    if (!track || typeof track !== 'object') return desktop.presence(null);
     const clean = (value) => String(value || '').slice(0, 200);
     const time = (value) => (Number.isFinite(value) ? value : null);
-    desktop?.presence?.(
-      track && typeof track === 'object'
-        ? { title: clean(track.title), artist: clean(track.artist), album: clean(track.album), image: /^https:\/\/i\.scdn\.co\//.test(track.image || '') ? track.image : null, start: time(track.start), end: time(track.end) }
-        : null
-    );
-    res.json({ ok: true });
+    const shown = { title: clean(track.title), artist: clean(track.artist), album: clean(track.album), start: time(track.start), end: time(track.end) };
+    const image = covers.isPublic(track.image) ? track.image : await covers.find(shown);
+    // Inzwischen läuft schon etwas anderes: diese Antwort kommt zu spät
+    if (turn === presenceTurn) desktop.presence({ ...shown, image });
   });
   app.use('/api', (req, res) => res.status(404).json({ error: 'Unbekannte Anfrage.' }));
 

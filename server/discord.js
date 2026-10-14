@@ -122,7 +122,8 @@ export function createPresence() {
             details: text(track.title),
             state: text(track.artist),
             timestamps: track.start && track.end ? { start: Math.round(track.start), end: Math.round(track.end) } : undefined,
-            assets: { large_image: track.image || 'musikapp', large_text: text(track.album) },
+            // Ohne Cover zeigt Discord das Symbol der eigenen Discord-Anwendung
+            assets: track.image ? { large_image: track.image, large_text: text(track.album) } : undefined,
             instance: false,
           }
         : null;

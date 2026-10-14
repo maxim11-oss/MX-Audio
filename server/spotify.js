@@ -238,16 +238,23 @@ export function createSpotify(store, openExternal) {
     res.json({ ok: true });
   });
 
-  // Der Zugang für Spotifys Player und die Abfragen der Oberfläche; kurz vor dem Ablauf gibt es einen neuen
+  // Ein gültiger Zugang, kurz vor dem Ablauf ein neuer; null ohne Verbindung
+  async function token() {
+    if (!store.data.spotify?.refreshToken) return null;
+    if (!access || access.until - Date.now() < 5 * 60 * 1000) access = await (refreshing ??= refresh().finally(() => (refreshing = null)));
+    return access.token;
+  }
+
+  // Der Zugang für Spotifys Player und die Abfragen der Oberfläche
   account.get('/token', async (req, res) => {
     if (!store.data.spotify?.refreshToken) return res.status(409).json({ error: 'Spotify ist nicht verbunden.' });
     try {
-      if (!access || access.until - Date.now() < 5 * 60 * 1000) access = await (refreshing ??= refresh().finally(() => (refreshing = null)));
+      await token();
       res.json({ token: access.token, expiresIn: Math.round((access.until - Date.now()) / 1000) });
     } catch (err) {
       res.status(err.status || 502).json({ error: err.status ? err.message : 'Spotify ist nicht erreichbar.' });
     }
   });
 
-  return { router, account };
+  return { router, account, token };
 }
