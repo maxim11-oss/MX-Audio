@@ -3,10 +3,13 @@ import path from 'node:path';
 import electron, { app, BrowserWindow, Menu, Tray, dialog, nativeImage, nativeTheme, screen, shell } from 'electron';
 import updater from 'electron-updater';
 import { startServer } from './server/index.js';
+import { createPresence } from './server/discord.js';
 
 const { autoUpdater } = updater;
 
 let win = null;
+// Discord-Status: an und aus und die Application-ID stehen in window.json (state.discord)
+const presence = createPresence();
 let tray = null;
 let quitting = false;
 
@@ -239,8 +242,20 @@ const HIDDEN = '--hidden';
 
 // Was sonst nur im Menü des Symbols neben der Uhr steht, zeigt auch das Einstellungsfenster der Oberfläche
 const desktop = {
-  get: () => ({ update: { ...update }, version: app.getVersion(), background: keepsRunning(), autostart: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin, canAutostart: app.isPackaged }),
+  get: () => ({
+    update: { ...update },
+    version: app.getVersion(),
+    background: keepsRunning(),
+    autostart: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin,
+    canAutostart: app.isPackaged,
+    discord: { enabled: Boolean(state.discord?.enabled), clientId: state.discord?.clientId || '', status: presence.status() },
+  }),
   set: (patch) => {
+    if (patch.discord && typeof patch.discord === 'object') {
+      state.discord = { enabled: Boolean(patch.discord.enabled), clientId: String(patch.discord.clientId || '').trim().slice(0, 30) };
+      saveState();
+      presence.configure(state.discord);
+    }
     if (typeof patch.background === 'boolean') {
       state.background = patch.background;
       saveState();
@@ -250,6 +265,8 @@ const desktop = {
     if (typeof patch.autostart === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: patch.autostart, args: [HIDDEN] });
     refreshTray();
   },
+  // Was gerade läuft, für den Discord-Status (null: nichts oder pausiert)
+  presence: (track) => presence.update(track),
 };
 
 function buildTray() {
@@ -310,6 +327,7 @@ async function createWindow() {
   const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop });
   const home = `http://127.0.0.1:${port}`;
   loadState();
+  presence.configure(state.discord);
   // Dunkle Titelleiste passend zur Oberfläche
   nativeTheme.themeSource = 'dark';
   win = new BrowserWindow({

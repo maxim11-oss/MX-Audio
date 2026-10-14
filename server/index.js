@@ -54,6 +54,18 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
     desktop.set(req.body || {});
     res.json({ available: true, ...desktop.get() });
   });
+  // Was läuft, für den Discord-Status des Programmfensters
+  app.put('/api/desktop/presence', (req, res) => {
+    const track = req.body?.track;
+    const clean = (value) => String(value || '').slice(0, 200);
+    const time = (value) => (Number.isFinite(value) ? value : null);
+    desktop?.presence?.(
+      track && typeof track === 'object'
+        ? { title: clean(track.title), artist: clean(track.artist), album: clean(track.album), image: /^https:\/\/i\.scdn\.co\//.test(track.image || '') ? track.image : null, start: time(track.start), end: time(track.end) }
+        : null
+    );
+    res.json({ ok: true });
+  });
   app.use('/api', (req, res) => res.status(404).json({ error: 'Unbekannte Anfrage.' }));
 
   if (fs.existsSync(config.webDir)) {

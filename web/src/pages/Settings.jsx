@@ -37,6 +37,55 @@ function Switch({ checked, onChange, label }) {
   return <input className="bare switch" type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} />;
 }
 
+const DISCORD_STATUS = {
+  connected: 'Verbunden. Dein Discord-Profil zeigt, was läuft.',
+  waiting: 'Wartet auf Discord. Läuft die Discord-App auf diesem PC?',
+  invalid: 'Discord kennt diese Application-ID nicht. Prüf die Nummer.',
+  off: 'Trag die Application-ID ein.',
+};
+
+// Discord-Status: an, aus und die Application-ID der eigenen Discord-Anwendung
+function Discord({ discord, onChange }) {
+  const [clientId, setClientId] = useState(discord.clientId);
+  const save = () => clientId.trim() !== discord.clientId && onChange({ enabled: true, clientId: clientId.trim() });
+  return (
+    <>
+      <Row title="Discord-Status" hint="Dein Discord-Profil zeigt, was du gerade hörst, mit Restzeit. Bei Spotify-Titeln auch das Cover.">
+        <Switch checked={discord.enabled} onChange={(on) => onChange({ enabled: on, clientId: clientId.trim() })} label="Discord-Status" />
+      </Row>
+      {discord.enabled && (
+        <div className="set-discord">
+          <ol className="steps">
+            <li>
+              <a className="link" href="https://discord.com/developers/applications" target="_blank" rel="noreferrer">
+                discord.com/developers/applications
+              </a>{' '}
+              öffnen und mit „New Application“ eine Anwendung anlegen. Ihr Name steht später im Profil, also etwa „Musikapp“.
+            </li>
+            <li>Wahlweise unter „Rich Presence“ → „Art Assets“ das App-Symbol mit dem Namen „musikapp“ hochladen. Es erscheint bei Titeln ohne Cover.</li>
+            <li>Die „Application ID“ von der Seite „General Information“ hier einfügen.</li>
+          </ol>
+          <label>
+            Application-ID
+            <input
+              className="mono"
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              onBlur={save}
+              onKeyDown={(e) => e.key === 'Enter' && save()}
+              inputMode="numeric"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="18 bis 20 Ziffern"
+            />
+          </label>
+          <p className="set-note" role="status">{DISCORD_STATUS[discord.clientId ? discord.status : 'off']}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
 // Trennen fragt einmal nach, statt beim ersten Klick die Anmeldung zu verwerfen
 function Disconnect({ onConfirm }) {
   const [asking, setAsking] = useState(false);
@@ -140,8 +189,10 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
   }, []);
 
   const chooseDesktop = (patch) => {
-    setDesktop((current) => ({ ...current, ...patch }));
+    setDesktop((current) => ({ ...current, ...patch, discord: patch.discord ? { ...current.discord, ...patch.discord } : current.discord }));
     api('/desktop', { method: 'PUT', body: patch }).then(setDesktop).catch(() => {});
+    // Die Verbindung zu Discord steht erst einen Moment später
+    if (patch.discord) setTimeout(() => api('/desktop').then(setDesktop).catch(() => {}), 1500);
   };
   const chooseRest = (on) => {
     setRest(on);
@@ -281,6 +332,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
                   )}
                 </Row>
               )}
+              {desktop?.discord && <Discord discord={desktop.discord} onChange={(discord) => chooseDesktop({ discord })} />}
               <Row title="Tastenkürzel" hint="Wiedergabe, Lautstärke, Suche und mehr.">
                 <button className="secondary" onClick={onShortcuts}>
                   Anzeigen

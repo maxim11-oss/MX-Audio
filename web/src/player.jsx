@@ -201,6 +201,8 @@ export function PlayerProvider({ children }) {
   const [repeat, setRepeat] = useState(() => stored('musikapp.repeat', 'off'));
   const [shuffle, setShuffle] = useState(() => stored('musikapp.shuffle', false));
   const [normalize, setNormalize] = useState(() => stored('musikapp.normalize', false));
+  // Zählt Sprünge im Titel, damit der Discord-Status die Restzeit neu setzt
+  const [jumps, setJumps] = useState(0);
   const [crossfade, setCrossfade] = useState(() => (CROSSFADE_CHOICES.includes(stored('musikapp.crossfade', 0)) ? stored('musikapp.crossfade', 0) : 0));
   const [favorites, setFavorites] = useState({});
   const [sleep, setSleep] = useState(null);
@@ -562,6 +564,7 @@ export function PlayerProvider({ children }) {
   const seek = useCallback((seconds) => {
     const audio = audioRef.current;
     const item = trackRef.current;
+    setJumps((n) => n + 1);
     if (item?.spotify) {
       const target = Math.max(0, Math.min(seconds, item.durationMs / 1000 - 0.25));
       Object.assign(sp.current, { at: target * 1000, stamp: performance.now() });
@@ -894,6 +897,29 @@ export function PlayerProvider({ children }) {
     check();
     return () => clearTimeout(timer);
   }, [playing, track, index, queue, repeat, sleep, crossfade, fadeDecks]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Discord-Status (nur im Programm am PC): Titel, Künstler und Restzeit. Das Cover geht nur bei Spotify-Titeln
+  // mit, denn Bilder aus Jellyfin sind außerhalb des Heimnetzes nicht zu sehen.
+  useEffect(() => {
+    if (isNative) return undefined;
+    const timer = setTimeout(() => {
+      const now = Date.now();
+      const length = duration || (track?.durationMs || 0) / 1000;
+      const body =
+        track && playing
+          ? {
+              title: track.name,
+              artist: track.artist,
+              album: track.album,
+              image: track.spotify ? cover(track.imageId, 300) : null,
+              start: now - positionRef.current * 1000,
+              end: length ? now + (length - positionRef.current) * 1000 : null,
+            }
+          : null;
+      api('/desktop/presence', { method: 'PUT', body: { track: body } }).catch(() => {});
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [track, playing, jumps, duration]);
 
   endedRef.current = () => {
     if (sleepRef.current?.endOfTrack) return setSleep(null);
