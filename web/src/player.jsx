@@ -222,6 +222,20 @@ export function PlayerProvider({ children }) {
   const track = queue[index] || null;
   trackRef.current = track;
 
+  // Hat ein Titel aus Jellyfin kein Cover, sucht der eingebaute Server dasselbe Album in öffentlichen Katalogen
+  // (Spotify, Apple Music). Gezeigt wird es überall, wo der laufende Titel erscheint; die Warteschlange behält
+  // den Titel, wie er war.
+  const [publicCovers, setPublicCovers] = useState({});
+  const coverKey = track && !track.imageId && !track.spotify && !isNative ? `${track.artist}|${track.album || track.name}` : null;
+  useEffect(() => {
+    if (!coverKey || coverKey in publicCovers) return;
+    const query = new URLSearchParams({ artist: track.artist, album: track.album, title: track.name });
+    api(`/covers/find?${query}`)
+      .then((data) => setPublicCovers((known) => ({ ...known, [coverKey]: data?.url || null })))
+      .catch(() => setPublicCovers((known) => ({ ...known, [coverKey]: null })));
+  }, [coverKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => (coverKey && publicCovers[coverKey] ? { ...track, imageId: publicCovers[coverKey] } : track), [track, coverKey, publicCovers]);
+
   const startSpotify = useCallback((item, ms = 0) => {
     const state = sp.current;
     // Was vom vorigen Titel noch nachkommt, zählt nicht als Stand des neuen
@@ -466,7 +480,7 @@ export function PlayerProvider({ children }) {
     const neutral = () => {
       for (const name of ['--ambient', '--accent', '--hue', '--sat']) root.style.removeProperty(name);
     };
-    if (!track?.imageId) {
+    if (!shown?.imageId) {
       neutral();
       return undefined;
     }
@@ -474,7 +488,7 @@ export function PlayerProvider({ children }) {
     const image = new Image();
     // In der App kommt das Bild direkt von Jellyfin, bei Spotify-Titeln von Spotify; ohne CORS bliebe die
     // Leinwand für ambientFrom gesperrt
-    if (isNative || track.spotify) image.crossOrigin = 'anonymous';
+    if (isNative || shown.imageId.startsWith('https://')) image.crossOrigin = 'anonymous';
     image.onload = () => {
       if (!alive) return;
       try {
@@ -487,11 +501,11 @@ export function PlayerProvider({ children }) {
         neutral();
       }
     };
-    image.src = cover(track.imageId, 64);
+    image.src = cover(shown.imageId, 64);
     return () => {
       alive = false;
     };
-  }, [track?.imageId]);
+  }, [shown?.imageId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     volumeRef.current = volume;
@@ -617,7 +631,7 @@ export function PlayerProvider({ children }) {
     previous,
     playing,
     state: () => ({
-      track: track ? { name: track.name, artist: track.artist, album: track.album, imageId: track.imageId } : null,
+      track: shown ? { name: shown.name, artist: shown.artist, album: shown.album, imageId: shown.imageId } : null,
       playing,
       position: positionRef.current,
       duration,
@@ -787,7 +801,7 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     android?.then((native) => {
       if (!native) return;
-      native.setTrack(track, track?.imageId ? cover(track.imageId, 512) : null);
+      native.setTrack(shown, shown?.imageId ? cover(shown.imageId, 512) : null);
       native.setActions({
         play: () => !remote.current.playing && toggle(),
         pause: () => remote.current.playing && toggle(),
@@ -798,12 +812,12 @@ export function PlayerProvider({ children }) {
     });
     if (!('mediaSession' in navigator)) return;
     const session = navigator.mediaSession;
-    session.metadata = track
+    session.metadata = shown
       ? new MediaMetadata({
-          title: track.name,
-          artist: track.artist,
-          album: track.album,
-          artwork: track.imageId ? [{ src: cover(track.imageId, 512), sizes: '512x512' }] : [],
+          title: shown.name,
+          artist: shown.artist,
+          album: shown.album,
+          artwork: shown.imageId ? [{ src: cover(shown.imageId, 512), sizes: '512x512' }] : [],
         })
       : null;
     session.setActionHandler('play', toggle);
@@ -812,7 +826,7 @@ export function PlayerProvider({ children }) {
     session.setActionHandler('nexttrack', () => next());
     session.setActionHandler('seekbackward', () => seek(positionRef.current - 10));
     session.setActionHandler('seekforward', () => seek(positionRef.current + 10));
-  }, [track, toggle, previous, next, seek]);
+  }, [shown, toggle, previous, next, seek]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Die Benachrichtigung der Android-App zeigt Stand und Fortschritt; gespult wird dort selbst weiter
   const reportNative = useCallback(() => {
@@ -927,7 +941,7 @@ export function PlayerProvider({ children }) {
               title: track.name,
               artist: track.artist,
               album: track.album,
-              image: track.spotify ? cover(track.imageId, 300) : null,
+              image: shown.imageId?.startsWith('https://') ? cover(shown.imageId, 300) : null,
               start: now - positionRef.current * 1000,
               end: length ? now + (length - positionRef.current) * 1000 : null,
             }
@@ -935,7 +949,7 @@ export function PlayerProvider({ children }) {
       api('/desktop/presence', { method: 'PUT', body: { track: body } }).catch(() => {});
     }, 700);
     return () => clearTimeout(timer);
-  }, [track, playing, jumps, duration]);
+  }, [shown, playing, jumps, duration]); // eslint-disable-line react-hooks/exhaustive-deps
 
   endedRef.current = () => {
     if (sleepRef.current?.endOfTrack) return setSleep(null);
@@ -981,12 +995,12 @@ export function PlayerProvider({ children }) {
 
   const value = useMemo(
     () => ({
-      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize, crossfade, setCrossfade,
+      queue, index, track: shown, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize, crossfade, setCrossfade,
       setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
     }),
     [
-      queue, index, track, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize, crossfade,
+      queue, index, shown, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize, crossfade,
       toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
     ]

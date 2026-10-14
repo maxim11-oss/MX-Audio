@@ -56,6 +56,12 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
     desktop.set(req.body || {});
     res.json({ available: true, ...desktop.get() });
   });
+  // Ein öffentliches Cover für Alben, die in Jellyfin keins haben (dieselbe Suche wie für Discord)
+  app.get('/api/covers/find', async (req, res) => {
+    const text = (value) => String(value || '').slice(0, 200);
+    const url = await covers.find({ artist: text(req.query.artist), album: text(req.query.album), title: text(req.query.title) }).catch(() => null);
+    res.json({ url });
+  });
   // Was läuft, für den Discord-Status des Programmfensters. Cover aus Jellyfin sind außerhalb des Heimnetzes
   // nicht zu sehen; für sie sucht covers.js dasselbe Album in öffentlichen Katalogen.
   let presenceTurn = 0;

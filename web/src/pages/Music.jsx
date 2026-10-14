@@ -1038,6 +1038,23 @@ function Search({ term, open, onRequest, spotifyFirst }) {
   );
 }
 
+// Ein öffentliches Cover (Spotify, Apple Music) für ein Album, das in Jellyfin keins hat
+function usePublicCover(artist, album, wanted) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    setUrl(null);
+    if (!wanted || isNative || !artist || !album) return undefined;
+    let alive = true;
+    api(`/covers/find?${new URLSearchParams({ artist, album, title: '' })}`)
+      .then((data) => alive && setUrl(data?.url || null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [artist, album, wanted]);
+  return url;
+}
+
 function AlbumDetail({ id, open, preview }) {
   const { data, error } = useLoad(
     () => Promise.all([jf(`Items/${id}`), jf('Items', { parentId: id, includeItemTypes: 'Audio', sortBy: TRACK_SORT, fields: 'MediaSources' })]),
@@ -1048,6 +1065,9 @@ function AlbumDetail({ id, open, preview }) {
     () => (artistId ? jf('Items', { albumArtistIds: artistId, includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'ProductionYear,SortName', sortOrder: 'Descending', limit: 13 }) : Promise.resolve({ Items: [] })),
     [artistId]
   );
+  // Vor jedem frühen return: Hooks laufen bei jedem Aufruf in derselben Reihenfolge
+  const head = data?.[0];
+  const publicCover = usePublicCover(head?.AlbumArtists?.[0]?.Name || head?.AlbumArtist, head?.Name, Boolean(head) && !imageOf(head));
   // Aus dem Raster geöffnet sind Bild und Name schon bekannt: Der Kopf steht sofort, der Rest lädt nach
   if (!data && (error || !preview?.name)) return <Status error={error} />;
   const [album, tracks] = data ? [data[0], data[1].Items] : [{ Name: preview.name }, []];
@@ -1063,7 +1083,7 @@ function AlbumDetail({ id, open, preview }) {
       {/* Der Kopf als Plattenhülle: großes Cover, der Titel in voller Display-Größe, der Künstler kursiv darunter
           und die Fakten in der Schrift für Daten (siehe .album-head in app.css) */}
       <header className="detail album-head">
-        <Cover id={data ? imageOf(album) : preview.imageId} size={data ? 640 : 360} />
+        <Cover id={data ? imageOf(album) || publicCover : preview.imageId} size={data ? 640 : 360} />
         <div>
           <h1 className={album.Name?.length > 34 ? 'long' : undefined}>{album.Name}</h1>
           {(artist || album.AlbumArtist) && (
