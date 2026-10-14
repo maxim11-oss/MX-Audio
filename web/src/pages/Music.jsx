@@ -1060,21 +1060,25 @@ function AlbumDetail({ id, open, preview }) {
   return (
     <>
       <div className="album-main">
-      <header className="detail tinted">
-        <Cover id={data ? imageOf(album) : preview.imageId} size={data ? 520 : 360} />
+      {/* Der Kopf als Plattenhülle: großes Cover, der Titel in voller Display-Größe, der Künstler kursiv darunter
+          und die Fakten in der Schrift für Daten (siehe .album-head in app.css) */}
+      <header className="detail album-head">
+        <Cover id={data ? imageOf(album) : preview.imageId} size={data ? 640 : 360} />
         <div>
           <h1>{album.Name}</h1>
-          <p className="detail-meta">
-            {data ? 'Album von ' : 'Album'}
-            {artist ? (
-              <button className="link" onClick={() => open({ type: 'artist', id: artist.Id, name: artist.Name })}>
-                {artist.Name}
-              </button>
-            ) : (
-              album.AlbumArtist
-            )}
-            {data && [album.ProductionYear, `${tracks.length} Titel`, `${minutes} Min.`].filter(Boolean).map((part) => ` · ${part}`)}
-          </p>
+          {(artist || album.AlbumArtist) && (
+            <p className="album-by">
+              von{' '}
+              {artist ? (
+                <button className="link" onClick={() => open({ type: 'artist', id: artist.Id, name: artist.Name })}>
+                  <em>{artist.Name}</em>
+                </button>
+              ) : (
+                <em>{album.AlbumArtist}</em>
+              )}
+            </p>
+          )}
+          <p className="album-facts mono">{['Album', data && album.ProductionYear, data && `${tracks.length} Titel`, data && `${minutes} Min.`].filter(Boolean).join(' · ')}</p>
           {formats.length === 1 && <p className="detail-source mono">Originaldatei · {formats[0]}</p>}
           <PlayButtons items={tracks} radioId={id} />
         </div>
