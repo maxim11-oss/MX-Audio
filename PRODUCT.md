@@ -22,7 +22,8 @@ Playlists und Mixe von Hand zu pflegen steht nicht im Vordergrund.
 
 ## Product Purpose
 
-Musikapp ist ein Desktop-Musikplayer für den eigenen Jellyfin-Server. Sie soll die selbst gehostete Bibliothek so
+MX Audio (bis Oktober 2026 „Musikapp“) ist ein Desktop-Musikplayer für den eigenen Jellyfin-Server, auf Wunsch
+ergänzt um Spotify. Sie soll die selbst gehostete Bibliothek so
 angenehm nutzbar machen wie einen Streamingdienst, sodass niemand aus dem Kreis dafür die Jellyfin-Weboberfläche
 oder einen fremden Dienst braucht. Gelungen ist sie, wenn sie der Ort ist, an dem diese Gruppe täglich Musik hört.
 
@@ -44,35 +45,44 @@ Spotify und Apple Music sind nicht das Vorbild.
 ## Operating Context
 
 - Electron-Fenster unter Windows (mindestens 980 × 640), installiert per NSIS-Installer, mit automatischen Updates
-  aus `maxim11-oss/musikapp-releases`.
+  aus `maxim11-oss/musikapp-releases`. Das Electron stammt von castLabs (mit Widevine, für Spotify) und wird beim
+  Bauen bei castLabs unterschrieben (VMP).
 - Läuft im Hintergrund weiter: Symbol neben der Uhr, Wiedergabeknöpfe in der Taskleisten-Vorschau, Medientasten,
   wahlweise Start mit Windows.
 - Ein eingebauter Express-Server auf 127.0.0.1:4310 reicht Anfragen an Jellyfin, Last.fm, Lidarr, MusicBrainz,
-  LrcLib und Spotify durch.
+  LrcLib, Spotify und Apple Music (nur für fehlende Cover) durch. Auf Wunsch lauscht ein zweiter kleiner Server im
+  Heimnetz (Port 4311) für die Fernbedienung vom Handy, nur mit geheimem Schlüssel im Link.
 - Der Vergleich mit Freunden braucht ein Admin-Konto oder den kleinen Vergleichsdienst am Server (`social/`); die
   Hörstatistik braucht das Jellyfin-Plugin „Playback Reporting".
 - Bedienung über Maus und Tastatur: Rechtsklick-Menüs, Ziehen und Ablegen, Tastenkürzel, Schnellsuche (Strg+K),
-  Zoom mit Strg+Plus/Minus.
+  Pfeiltasten und Mehrfachauswahl in Titellisten, Zoom mit Strg+Plus/Minus.
+- Discord zeigt auf Wunsch, was läuft (über die lokale Discord-App und eine eigene Discord-Anwendung).
 
 ## Capabilities and Constraints
 
-- Bereiche: Entdecken, Bibliothek (Alben, Künstler, Playlists, Favoriten), Statistik mit Freunden und Last.fm,
-  Anfragen (Lidarr).
+- Bereiche: Entdecken, Bibliothek (Alben, Künstler, Playlists, Favoriten, Genres), Statistik mit Freunden und
+  Last.fm, Anfragen (Lidarr), Spotify (nur am PC, mit Premium: eigene Playlists, Lieblingssongs, Alben, Suche).
 - Wiedergabe: Warteschlange mit Umsortieren, Radio, Zufall, Wiederholen, Schlaf-Timer, Klangregler, Lautstärke
-  angleichen, mitlaufender Songtext, großer Player, Ruhemodus.
+  angleichen, Überblenden und lückenlose Übergänge, mitlaufender Songtext, großer Player, Ruhemodus. Spotify-Titel
+  laufen in derselben Warteschlange, aber an Klangregler und Überblenden vorbei.
+- Alben filtern nach Genre, Jahrzehnt und Favoriten; mehrere Titel auswählen und gemeinsam einreihen, ablegen oder
+  favorisieren.
 - Playlist-Import aus Spotify-Link, Datei (CSV, M3U, Text) oder eingefügtem Text; fehlende Titel bleiben als
   Platzhalter sichtbar.
-- Einstellungen: Wiedergabe, Darstellung (drei Farbschemata), Programm, Konten.
-- Die App speichert nur den Zugangsschlüssel von Jellyfin, nie das Passwort. Daten liegen in `%APPDATA%\musikapp`.
+- Einstellungen: Wiedergabe, Darstellung (drei Farbschemata), Programm (Autostart, Updates, Discord-Status,
+  Fernbedienung vom Handy), Konten (Jellyfin, Lidarr, Last.fm, Spotify).
+- Die App speichert nur den Zugangsschlüssel von Jellyfin, nie das Passwort. Daten liegen in `%APPDATA%\musikapp`;
+  Datenordner, Programmdatei und Kennung heißen nach der Umbenennung bewusst weiter „musikapp“, damit Updates und
+  Anmeldungen erhalten bleiben.
 - Der Quellcode ist privat; öffentlich sind nur die Installer.
-- **Herkunft:** `server/` und `web/src/` stammen aus dem Ultimate Hub. Musikapp ist inzwischen ein eigenes Produkt
+- **Herkunft:** `server/` und `web/src/` stammen aus dem Ultimate Hub. MX Audio ist inzwischen ein eigenes Produkt
   und darf vom Hub abweichen; Überbleibsel des Hubs dürfen entfernt werden.
 - **Stand heute, nicht festgeschrieben:** Die Oberfläche ist durchgehend deutsch. Gebaut wird für Windows und
   Android (Capacitor-App, siehe README).
 
 ## Direction
 
-Stand der Wünsche vom 9. Oktober 2026.
+Stand der Wünsche vom 9. Oktober 2026, ergänzt am 16. Oktober 2026 um das inzwischen Gebaute.
 
 **Was heute stört:**
 
@@ -97,21 +107,26 @@ Brand Commitments).
 **Android:** Es gibt eine eigene App (Capacitor) mit derselben Oberfläche. Der Umbau darf einen schmalen
 Bildschirm deshalb nicht verbauen. Andere Geräte (iPhone, Browser, Mac, Linux) sind nicht gewünscht.
 
-**Nicht gefragt und deshalb nicht geplant:** mehr gemeinsame Funktionen über das Vorhandene hinaus, lückenlose
-Wiedergabe und Überblenden, Offline-Titel, Wahl des Ausgabegeräts.
+**Seitdem gewünscht und gebaut (Oktober 2026):** Spotify als zweite Quelle, Überblenden und lückenlose Übergänge,
+Genres und Filter, Mehrfachauswahl, Discord-Status und Fernbedienung vom Handy (die letzten fünf nach dem Vorbild
+von Feishin).
+
+**Nicht gefragt und deshalb nicht geplant:** mehr gemeinsame Funktionen über das Vorhandene hinaus, Offline-Titel,
+Wahl des Ausgabegeräts.
 
 ## Brand Commitments
 
-- Name: Musikapp.
+- Name: MX Audio (früher Musikapp).
 - Stimme: deutsch, per Du, schlicht und sachlich; Fehlermeldungen sagen, was los ist und was hilft.
-- Zeichen: die bernsteinfarbene Scheibe (`build/icon.svg`).
+- Zeichen: das M aus elf Klangbalken in Bernstein auf dunklem Grund (`branding/app-icon.svg`, gebaut aus
+  `build/icon.svg`). Dasselbe Klangbalken-Motiv tragen die Zeichen der Mixe.
 - Aussehen: Farben, Schriften und Stimmung bleiben beim Umbau grob erhalten. Die App soll dabei als eigenes
   Programm erkennbar werden und nicht mehr wie ein Teil des Hubs wirken.
 
 ## Evidence on Hand
 
 - Die laufende App und ihre Oberfläche in `web/src/`; Funktionsbeschreibung in `README.md`.
-- Icon-Vorlagen in `build/`.
+- Icon-Vorlagen in `branding/` (Quelle) und `build/` (erzeugt mit `npm run icon`).
 - Tests für Import und Abgleich: `npm test`.
 - Es gibt keine Nutzerzahlen, Rückmeldungen Dritter, Presse oder Vergleichsmessungen. Künftige Arbeit darf
   nichts davon erfinden.
