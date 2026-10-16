@@ -262,13 +262,39 @@ export function createMusic(store, defaultUrl, credits) {
   });
 
   // Songtext: zuerst der aus Jellyfin, sonst direkt bei LrcLib nachgeschlagen. Antwort in Jellyfins Form.
+  // Gemerkt wird nur, was sicher feststeht: ein gefundener Text für die ganze Sitzung, "keiner gefunden" eine
+  // halbe Stunde. Ging unterwegs eine Anfrage schief (LrcLib zu langsam, Netz weg), merkt sich die App nichts;
+  // sonst bliebe der Songtext bis zum Neustart verschwunden.
   const lyricsCache = new Map();
-  async function lrclib(path, params) {
-    const upstream = await fetch(`https://lrclib.net/api/${path}?${new URLSearchParams(params)}`, {
-      headers: { 'User-Agent': 'Musikapp (Heimnetz)' },
-      signal: AbortSignal.timeout(8000),
-    });
-    return upstream.ok ? upstream.json() : null;
+  const MISSING_MS = 30 * 60 * 1000;
+  // trouble.failed wird gesetzt, wenn LrcLib auch beim zweiten Versuch nicht antwortet
+  async function lrclib(path, params, trouble) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const upstream = await fetch(`https://lrclib.net/api/${path}?${new URLSearchParams(params)}`, {
+          headers: { 'User-Agent': 'Musikapp (Heimnetz)' },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (upstream.ok) return await upstream.json();
+        if (upstream.status === 404) return null;
+      } catch {
+        // zweiter Versuch
+      }
+    }
+    trouble.failed = true;
+    return null;
+  }
+  async function cachedLyrics(key, fresh, load) {
+    const hit = lyricsCache.get(key);
+    if (hit && !fresh && (hit.lines.length || Date.now() - hit.at < MISSING_MS)) return hit.lines;
+    const trouble = { failed: false };
+    const lines = await load(trouble);
+    if (lines.length || !trouble.failed) {
+      lyricsCache.delete(key);
+      if (lyricsCache.size >= 400) lyricsCache.delete(lyricsCache.keys().next().value);
+      lyricsCache.set(key, { lines, at: Date.now() });
+    }
+    return lines;
   }
   function fromLrc(found) {
     if (found?.syncedLyrics) {
@@ -283,7 +309,7 @@ export function createMusic(store, defaultUrl, credits) {
     return [];
   }
   const timed = (lines) => lines.length > 0 && lines.every((line) => line.Start != null);
-  async function findLyrics(id) {
+  async function findLyrics(id, trouble) {
     const own = await jellyfin(`/Audio/${id}/Lyrics`, 'GET').catch(() => null);
     // Ein Text ohne Zeiten läuft nicht mit – dann weitersuchen und ihn nur behalten, wenn sich nichts Besseres findet
     let plain = [];
@@ -291,21 +317,24 @@ export function createMusic(store, defaultUrl, credits) {
       if (timed(own.Lyrics)) return own.Lyrics;
       plain = own.Lyrics;
     }
-    const item = await jellyfin(`/Items/${id}?userId=${store.data.jellyfin.userId}`, 'GET').catch(() => null);
+    const item = await jellyfin(`/Items/${id}?userId=${store.data.jellyfin.userId}`, 'GET').catch(() => {
+      trouble.failed = true;
+      return null;
+    });
     const artist = item?.Artists?.[0] || item?.AlbumArtist || '';
     if (!item?.Name || !artist) return plain;
-    return lookupLyrics({ name: item.Name, artist, album: item.Album || '', seconds: Math.round((item.RunTimeTicks || 0) / 1e7) }, plain);
+    return lookupLyrics({ name: item.Name, artist, album: item.Album || '', seconds: Math.round((item.RunTimeTicks || 0) / 1e7) }, plain, trouble);
   }
   // Nachschlagen bei LrcLib nach Titel, Künstler, Album und Länge
-  async function lookupLyrics({ name, artist, album, seconds }, plain = []) {
-    const exact = await lrclib('get', { track_name: name, artist_name: artist, album_name: album, duration: seconds }).catch(() => null);
+  async function lookupLyrics({ name, artist, album, seconds }, plain, trouble) {
+    const exact = await lrclib('get', { track_name: name, artist_name: artist, album_name: album, duration: seconds }, trouble);
     if (exact && !exact.instrumental) {
       const lines = fromLrc(exact);
       if (timed(lines)) return lines;
       if (!plain.length) plain = lines;
     }
     // Ohne Album und mit etwas Spielraum bei der Länge: andere Ausgaben desselben Titels
-    const candidates = ((await lrclib('search', { track_name: name, artist_name: artist }).catch(() => null)) || [])
+    const candidates = ((await lrclib('search', { track_name: name, artist_name: artist }, trouble)) || [])
       .filter((entry) => !entry.instrumental && Math.abs((entry.duration || 0) - seconds) <= 3)
       .sort((a, b) => Boolean(b.syncedLyrics) - Boolean(a.syncedLyrics) || Math.abs(a.duration - seconds) - Math.abs(b.duration - seconds));
     const other = fromLrc(candidates[0]);
@@ -318,11 +347,7 @@ export function createMusic(store, defaultUrl, credits) {
     if (!wanted.name || !wanted.artist) return res.json({ Lyrics: [] });
     const key = `name:${JSON.stringify(wanted)}`;
     try {
-      if (!lyricsCache.has(key)) {
-        if (lyricsCache.size >= 400) lyricsCache.delete(lyricsCache.keys().next().value);
-        lyricsCache.set(key, await lookupLyrics(wanted));
-      }
-      res.json({ Lyrics: lyricsCache.get(key) });
+      res.json({ Lyrics: await cachedLyrics(key, Boolean(req.query.fresh), (trouble) => lookupLyrics(wanted, [], trouble)) });
     } catch {
       res.json({ Lyrics: [] });
     }
@@ -331,11 +356,7 @@ export function createMusic(store, defaultUrl, credits) {
     const { id } = req.params;
     if (!ID.test(id)) return res.status(400).json({ error: 'Ungültiger Eintrag.' });
     try {
-      if (!lyricsCache.has(id)) {
-        if (lyricsCache.size >= 400) lyricsCache.delete(lyricsCache.keys().next().value);
-        lyricsCache.set(id, await findLyrics(id));
-      }
-      res.json({ Lyrics: lyricsCache.get(id) });
+      res.json({ Lyrics: await cachedLyrics(id, Boolean(req.query.fresh), (trouble) => findLyrics(id, trouble)) });
     } catch {
       res.json({ Lyrics: [] });
     }

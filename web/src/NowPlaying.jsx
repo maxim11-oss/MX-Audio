@@ -110,6 +110,8 @@ export function Lyrics({ track }) {
   const { seek } = usePlayer();
   const { position } = useProgress();
   const [state, setState] = useState({ status: 'loading', lines: [], synced: false });
+  // Erneut suchen: fragt an der Ablage des Servers vorbei noch einmal bei Jellyfin und LrcLib nach
+  const [attempt, setAttempt] = useState(0);
   const boxRef = useRef(null);
 
   useEffect(() => {
@@ -117,7 +119,8 @@ export function Lyrics({ track }) {
     setState({ status: 'loading', lines: [], synced: false });
     // Titel von Spotify kennt Jellyfin nicht: Ihr Text wird nach Name und Künstler nachgeschlagen
     const byName = new URLSearchParams({ name: track.name, artist: track.artist.split(', ')[0], album: track.album, seconds: Math.round(track.durationMs / 1000) });
-    api(track.spotify ? `/music/lyrics?${byName}` : `/music/lyrics/${track.id}`)
+    if (attempt) byName.set('fresh', '1');
+    api(track.spotify ? `/music/lyrics?${byName}` : `/music/lyrics/${track.id}${attempt ? '?fresh=1' : ''}`)
       .then((data) => {
         if (!alive) return;
         const lines = (data.Lyrics || []).map((line) => ({ at: line.Start == null ? null : line.Start / 1e7, text: line.Text }));
@@ -128,7 +131,7 @@ export function Lyrics({ track }) {
     return () => {
       alive = false;
     };
-  }, [track.id]);
+  }, [track.id, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const active = useMemo(() => {
     if (!state.synced) return -1;
@@ -149,7 +152,16 @@ export function Lyrics({ track }) {
   }, [active, state.status]);
 
   if (state.status === 'loading') return <p className="np-empty">Songtext wird geladen …</p>;
-  if (state.status === 'none') return <p className="np-empty">{track.spotify ? 'Zu diesem Titel gibt es keinen Songtext.' : 'Für diesen Titel hat Jellyfin keinen Songtext.'}</p>;
+  if (state.status === 'none') {
+    return (
+      <p className="np-empty">
+        Zu diesem Titel gibt es keinen Songtext, weder in Jellyfin noch bei LrcLib.{' '}
+        <button className="link" onClick={() => setAttempt((n) => n + 1)}>
+          Erneut suchen
+        </button>
+      </p>
+    );
+  }
 
   return (
     <div ref={boxRef} className={state.synced ? 'np-lyrics synced' : 'np-lyrics'} tabIndex={0} aria-label="Songtext">
