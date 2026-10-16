@@ -1,4 +1,7 @@
-:root {
+/* .set-swatch: Die Farbmuster in den Einstellungen rechnen mit denselben Formeln, jedes mit dem Farbton
+   seines Schemas (data-swatch); so gibt es die Farben der Schemata nur an dieser einen Stelle */
+:root,
+.set-swatch {
   /* Alle Flächen und Schriften leiten sich aus einem Farbton ab. Läuft ein Titel, kommt er von dessen Cover
      (player.jsx); sonst gilt der Farbton des Farbschemas. --sat nimmt bei grauen Covern die Farbe heraus. */
   --hue: 28;
@@ -1230,8 +1233,14 @@ dialog::backdrop {
   overflow-y: auto;
   scrollbar-color: color-mix(in srgb, var(--ink) 25%, transparent) transparent;
 }
-.np-queue button {
-  width: 100%;
+.np-queue li {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+.np-queue .np-row {
+  flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
@@ -1240,7 +1249,7 @@ dialog::backdrop {
   border-radius: 10px;
   text-align: left;
 }
-.np-queue button:hover {
+.np-queue .np-row:hover {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .np-queue .cover {
@@ -1464,12 +1473,14 @@ dialog::backdrop {
 
 /* ── Farbschemata: dieselben Tokens, andere Werte (--accent ist die Akzentfarbe) ── */
 /* Ein Farbschema ist der Farbton, den die App trägt, solange kein Titel geladen ist */
-:root[data-theme='mitternacht'] {
+:root[data-theme='mitternacht'],
+.set-swatch[data-swatch='mitternacht'] {
   --hue: 213;
   --accent: #7fc4ff;
   --ambient: #3b78b8;
 }
-:root[data-theme='wald'] {
+:root[data-theme='wald'],
+.set-swatch[data-swatch='wald'] {
   --hue: 130;
   --accent: #b9e06a;
   --ambient: #4f8a4a;
@@ -1521,6 +1532,8 @@ dialog::backdrop {
   display: flex;
   align-items: stretch;
   gap: 2px;
+  /* Waagerecht wischen wählt einen Tag, senkrecht scrollt die Seite weiter */
+  touch-action: pan-y;
   height: 11rem;
   margin-top: 0.75rem;
   border-top: 1px dashed var(--line);

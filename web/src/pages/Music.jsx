@@ -273,8 +273,23 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
     setSelected(new Set());
     anchor.current = null;
   };
-  // Strg+A wählt die ganze Liste, Esc hebt die Auswahl auf
+  // Strg+A wählt die ganze Liste, Esc hebt die Auswahl auf. Pfeil hoch/runter, Pos1 und Ende wandern von Titel
+  // zu Titel (statt dreimal Tab je Zeile); mit Umschalt wächst dabei die Auswahl.
   const onKeyDown = (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[e.key];
+    if (step && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const rows = [...e.currentTarget.children].filter((row) => row.querySelector('button.track'));
+      const from = rows.indexOf(e.target.closest('li'));
+      if (from === -1) return;
+      const to = Math.max(0, Math.min(rows.length - 1, Number.isFinite(step) ? from + step : step > 0 ? rows.length - 1 : 0));
+      e.preventDefault();
+      rows[to].querySelector('button.track').focus();
+      if (e.shiftKey) {
+        if (anchor.current === null) anchor.current = Number(rows[from].dataset.row);
+        select(Number(rows[to].dataset.row), { shiftKey: true });
+      }
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
       e.preventDefault();
       setSelected(new Set(items.flatMap((item, n) => (item.Missing ? [] : [n]))));
@@ -311,6 +326,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
         return (
           <li
             key={`${item.Id}-${i}`}
+            data-row={i}
             className={[current && 'on', selected.has(i) && 'selected'].filter(Boolean).join(' ')}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -1407,6 +1423,7 @@ const SHORTCUTS = [
   ['Doppelklick', 'Titel abspielen (ein Klick wählt ihn aus)'],
   ['Strg / Umschalt + Klick', 'Mehrere Titel auswählen'],
   ['Strg + A', 'Alle Titel der Liste auswählen (Esc hebt die Auswahl auf)'],
+  ['↑ / ↓ in einer Titelliste', 'Zum vorigen / nächsten Titel (mit Umschalt: Auswahl erweitern)'],
   ['Leertaste', 'Wiedergabe / Pause'],
   ['← / →', '10 Sekunden zurück / vor'],
   ['N / P', 'Nächster / vorheriger Titel'],

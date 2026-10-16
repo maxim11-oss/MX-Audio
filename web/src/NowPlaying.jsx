@@ -191,7 +191,7 @@ function Upcoming() {
     <ol className="np-queue">
       {upcoming.map((t, i) => (
         <li key={`${t.id}-${i}`}>
-          <button onClick={() => p.jumpTo(p.index + 1 + i)}>
+          <button className="np-row" onClick={() => p.jumpTo(p.index + 1 + i)}>
             <Cover id={t.imageId} size={80} />
             <span>
               <strong>{t.name}</strong>
@@ -199,6 +199,27 @@ function Upcoming() {
             </span>
             <span className="mono">{clock(t.durationMs / 1000)}</span>
           </button>
+          {/* Ziehen geht nur mit der Maus; hier lässt sich die Reihenfolge auch mit Finger und Tastatur ändern */}
+          <Menu label={`${t.name} verschieben oder entfernen`}>
+            {i > 0 && (
+              <button role="menuitem" onClick={() => p.moveInQueue(p.index + 1 + i, p.index + 1)}>
+                Als Nächstes
+              </button>
+            )}
+            {i > 0 && (
+              <button role="menuitem" onClick={() => p.moveInQueue(p.index + 1 + i, p.index + i)}>
+                Nach oben
+              </button>
+            )}
+            {i < upcoming.length - 1 && (
+              <button role="menuitem" onClick={() => p.moveInQueue(p.index + 1 + i, p.index + 2 + i)}>
+                Nach unten
+              </button>
+            )}
+            <button role="menuitem" onClick={() => p.removeFromQueue(p.index + 1 + i)}>
+              Aus der Warteschlange
+            </button>
+          </Menu>
         </li>
       ))}
     </ol>

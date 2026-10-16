@@ -51,6 +51,14 @@ function TimeChart({ stats }) {
   const max = Math.max(1, ...bars.map((b) => b.seconds));
   const best = bars.reduce((a, b) => (b.seconds > a.seconds ? b : a), bars[0]);
   const shown = active ?? best;
+  // Auf dem Handy sind die Säulen nur ein paar Pixel breit: Finger und Stift wählen den Tag unter sich,
+  // egal wo sie die Fläche berühren oder hinwischen
+  const scrub = (e) => {
+    if (e.pointerType === 'mouse') return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const at = Math.floor(((e.clientX - box.left) / box.width) * bars.length);
+    setActive(bars[Math.max(0, Math.min(bars.length - 1, at))]);
+  };
 
   return (
     <section className="stat-block">
@@ -87,7 +95,7 @@ function TimeChart({ stats }) {
             <strong>{shown.label}</strong> {span(shown.seconds)} · {number.format(shown.plays)} Wiedergaben
             {!active && <span> (Spitzenwert)</span>}
           </p>
-          <div className="bars" onMouseLeave={() => setActive(null)}>
+          <div className="bars" onMouseLeave={() => setActive(null)} onPointerDown={scrub} onPointerMove={scrub}>
             <span className="bars-max mono">{span(max)}</span>
             {bars.map((b) => (
               <button

@@ -13,13 +13,6 @@ const SECTIONS = [
   ['accounts', 'Konten'],
 ];
 
-// Die drei Farben, an denen man ein Farbschema erkennt (wie in styles.css)
-const THEME_COLORS = {
-  abendlicht: ['#13100e', '#26201b', '#e9dcc6'],
-  mitternacht: ['#0d1014', '#1d242d', '#7fc4ff'],
-  wald: ['#0e120f', '#1f2720', '#b9e06a'],
-};
-
 // Eine Zeile: links, worum es geht, rechts der Schalter oder Knopf
 function Row({ title, hint, children }) {
   return (
@@ -307,7 +300,6 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
               <h3>Darstellung</h3>
               <div className="set-themes" role="radiogroup" aria-label="Farbschema">
                 {THEMES.map(([id, name]) => {
-                  const [bg, panel, accent] = THEME_COLORS[id] || THEME_COLORS.abendlicht;
                   return (
                     <button
                       key={id}
@@ -319,10 +311,11 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
                         setTheme(id);
                       }}
                     >
-                      <span className="set-swatch" style={{ background: bg }} aria-hidden="true">
-                        <i style={{ background: panel }} />
-                        <i style={{ background: panel }} />
-                        <b style={{ background: accent }} />
+                      {/* Die Farben kommen aus styles.css (.set-swatch[data-swatch]) */}
+                      <span className="set-swatch" data-swatch={id} aria-hidden="true">
+                        <i />
+                        <i />
+                        <b />
                       </span>
                       {name}
                     </button>
