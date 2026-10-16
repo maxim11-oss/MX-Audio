@@ -41,7 +41,7 @@ export function setTrack(track, artwork) {
   quiet(
     MediaSession.setMetadata({
       title: track.name || '',
-      artist: track.artist || '',
+      artist: track.mainArtist || track.artist || '',
       album: track.album || '',
       artwork: artwork ? [{ src: artwork, sizes: '512x512' }] : [],
     })

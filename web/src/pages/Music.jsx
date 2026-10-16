@@ -387,7 +387,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
                 <button role="menuitem" onClick={() => openInMusic({ type: 'album', id: tracks[i].albumId })}>Zum Album</button>
               )}
               {tracks[i].artistId && (
-                <button role="menuitem" onClick={() => openInMusic({ type: 'artist', id: tracks[i].artistId, name: tracks[i].artist.split(', ')[0] })}>
+                <button role="menuitem" onClick={() => openInMusic({ type: 'artist', id: tracks[i].artistId, name: (tracks[i].mainArtist || tracks[i].artist.split(', ')[0]) })}>
                   Zum Künstler
                 </button>
               )}

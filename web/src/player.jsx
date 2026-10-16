@@ -42,6 +42,8 @@ export function toTrack(item) {
     id: item.Id,
     name: item.Name,
     artist: item.Artists?.join(', ') || item.AlbumArtist || '',
+    // Nur der erste Name: Windows, Android und damit Scrobbler sehen sonst "A, B" als einen einzigen Künstler
+    mainArtist: item.Artists?.[0] || item.AlbumArtist || '',
     album: item.Album || '',
     albumId: item.AlbumId || null,
     artistId: item.ArtistItems?.[0]?.Id || item.AlbumArtists?.[0]?.Id || null,
@@ -815,7 +817,7 @@ export function PlayerProvider({ children }) {
     session.metadata = shown
       ? new MediaMetadata({
           title: shown.name,
-          artist: shown.artist,
+          artist: shown.mainArtist || shown.artist,
           album: shown.album,
           artwork: shown.imageId ? [{ src: cover(shown.imageId, 512), sizes: '512x512' }] : [],
         })

@@ -118,7 +118,7 @@ export function Lyrics({ track }) {
     let alive = true;
     setState({ status: 'loading', lines: [], synced: false });
     // Titel von Spotify kennt Jellyfin nicht: Ihr Text wird nach Name und Künstler nachgeschlagen
-    const byName = new URLSearchParams({ name: track.name, artist: track.artist.split(', ')[0], album: track.album, seconds: Math.round(track.durationMs / 1000) });
+    const byName = new URLSearchParams({ name: track.name, artist: (track.mainArtist || track.artist.split(', ')[0]), album: track.album, seconds: Math.round(track.durationMs / 1000) });
     if (attempt) byName.set('fresh', '1');
     api(track.spotify ? `/music/lyrics?${byName}` : `/music/lyrics/${track.id}${attempt ? '?fresh=1' : ''}`)
       .then((data) => {
@@ -421,7 +421,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               <h1>{track.name}</h1>
               <p>
                 {track.artistId ? (
-                  <button className="link" onClick={() => go({ type: 'artist', id: track.artistId, name: track.artist.split(', ')[0] })}>
+                  <button className="link" onClick={() => go({ type: 'artist', id: track.artistId, name: (track.mainArtist || track.artist.split(', ')[0]) })}>
                     {track.artist}
                   </button>
                 ) : (

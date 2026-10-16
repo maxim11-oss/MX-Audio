@@ -76,6 +76,7 @@ export function toItem(track, album = track?.album) {
     id: track.uri,
     name: track.name,
     artist,
+    mainArtist: track.artists?.[0]?.name || '',
     album: album?.name || '',
     albumId: null,
     artistId: null,
