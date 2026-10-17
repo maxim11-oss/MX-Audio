@@ -3,6 +3,7 @@ import { Cover } from './Cover.jsx';
 import NowPlaying, { Lyrics } from './NowPlaying.jsx';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';
+import { swipe } from './swipe.js';
 import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 
@@ -198,7 +199,13 @@ export default function PlayerBar() {
         </span>
         <ProgressLine />
         <div className="player-left">
-          <button className="player-now" onClick={() => openNow()} aria-label={`${track.name} von ${track.artist} groß anzeigen`}>
+          {/* Auf dem Handy: nach links wischen springt weiter, nach rechts zurück */}
+          <button
+            className="player-now"
+            onClick={() => openNow()}
+            aria-label={`${track.name} von ${track.artist} groß anzeigen`}
+            {...swipe({ onLeft: () => p.next(), onRight: p.previous })}
+          >
             <Cover key={track.id} id={track.imageId} size={120} />
             <span>
               <strong>{track.name}</strong>

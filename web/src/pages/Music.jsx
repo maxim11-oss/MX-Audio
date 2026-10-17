@@ -20,6 +20,7 @@ import { sourceLine } from '../NowPlaying.jsx';
 import { toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
+import { swipe } from '../swipe.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
 const HEAD_COVER = '.detail > .cover';
@@ -186,7 +187,8 @@ function Connect({ server: suggested, onConnected }) {
 }
 
 // swipe: auf dem Handy eine Reihe zum Wischen statt eines Rasters (Startseite, "Mehr von …")
-function AlbumGrid({ albums, open, swipe }) {
+// rows: als Liste mit kleinem Cover (Bibliothek auf dem Handy, wenn so gewählt)
+function AlbumGrid({ albums, open, swipe, rows }) {
   const { track, playing, playTracks } = usePlayer();
   // Welcher Abspielknopf gerade arbeitet oder zuletzt gescheitert ist
   const [playState, setPlayState] = useState(null);
@@ -202,7 +204,7 @@ function AlbumGrid({ albums, open, swipe }) {
     }
   };
   return (
-    <div className={swipe ? 'grid swipe' : 'grid'}>
+    <div className={swipe ? 'grid swipe' : rows ? 'grid rows' : 'grid'}>
       {albums.map((album) => (
         <div key={album.Id} className="card-wrap">
         <button className="card" onClick={(e) => open({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) }, e.currentTarget.querySelector('.cover'))}>
@@ -254,6 +256,13 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
   const queue = context ? context.map(toTrack) : playable.map(toTrack);
   const offset = context ? Math.max(0, context.indexOf(items[0])) : 0;
   const { shown, more } = useChunked(items);
+  // Nach rechts gewischt: Der Titel kommt als Nächstes, die Zeile leuchtet kurz zur Bestätigung
+  const [queued, setQueued] = useState(null);
+  useEffect(() => {
+    if (queued === null) return undefined;
+    const timer = setTimeout(() => setQueued(null), 1400);
+    return () => clearTimeout(timer);
+  }, [queued]);
 
   const select = (i, e) => {
     const add = e.ctrlKey || e.metaKey;
@@ -328,11 +337,17 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
           <li
             key={`${item.Id}-${i}`}
             data-row={i}
-            className={[current && 'on', selected.has(i) && 'selected'].filter(Boolean).join(' ')}
+            className={[current && 'on', selected.has(i) && 'selected', queued === i && 'queued'].filter(Boolean).join(' ')}
             onContextMenu={(e) => {
               e.preventDefault();
               e.currentTarget.querySelector('.menu')?.showPopover();
             }}
+            {...swipe({
+              onRight: () => {
+                player.playNext([tracks[i]]);
+                setQueued(i);
+              },
+            })}
           >
             <button className={['track', showAlbum && 'with-cover', showPlays && 'with-plays'].filter(Boolean).join(' ')}
               onClick={(e) => {
@@ -375,6 +390,10 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
               <Icon name={player.isFavorite(tracks[i]) ? 'heart-full' : 'heart'} size={18} />
             </button>
             <Menu label={`Mehr zu ${item.Name}`}>
+              {/* Auf dem Handy steht das Herz nicht in der Zeile, sondern hier */}
+              <button role="menuitem" className="narrow-only" onClick={() => player.toggleFavorite(tracks[i])}>
+                {player.isFavorite(tracks[i]) ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
+              </button>
               <button role="menuitem" onClick={() => player.playNext([tracks[i]])}>Als Nächstes spielen</button>
               <button role="menuitem" onClick={() => player.addToQueue([tracks[i]])}>Ans Ende der Warteschlange</button>
               {/* Playlists und Radio stellt Jellyfin zusammen; Titel von Spotify kennt es nicht */}
@@ -555,17 +574,42 @@ function Mixes() {
 
 const PLAYED = { includeItemTypes: 'Audio', recursive: true, filters: 'IsPlayed', sortOrder: 'Descending' };
 
+// Schnellzugriff oben auf der Startseite (Handy), wie bei Spotify: kleine Kacheln in zwei Spalten mit den
+// Playlists und den zuletzt gehörten Alben
+function QuickAccess({ albums, open }) {
+  const lists = useLoad(() => jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'DatePlayed,SortName', sortOrder: 'Descending', limit: 3 }), []);
+  const tiles = [
+    ...(lists.data?.Items || []).map((list) => ({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) })),
+    ...albums.map((album) => ({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) })),
+  ];
+  // Immer volle Reihen: 8, 6, 4 oder 2 Kacheln
+  const shown = tiles.slice(0, Math.min(8, tiles.length - (tiles.length % 2)));
+  if (!shown.length) return null;
+  return (
+    <div className="quick">
+      {shown.map((tile) => (
+        <button key={`${tile.type}-${tile.id}`} className="quick-tile" onClick={(e) => open(tile, e.currentTarget.querySelector('.cover'))}>
+          <Cover id={tile.imageId} size={120} />
+          <span>{tile.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Discover({ open, onRequest }) {
   const latest = useLoad(() => jf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'DateCreated', sortOrder: 'Descending', limit: 12 }), []);
   const random = useLoad(() => jf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'Random', limit: 12 }), []);
   const recent = useLoad(() => jf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 80 }), []);
   const top = useLoad(() => jf('Items', { ...PLAYED, sortBy: 'PlayCount', limit: 8 }), []);
+  const narrow = useNarrow();
   if (latest.error) return <Status error={latest.error} />;
   if (!latest.data) return <Status shape="grid" />;
   if (!latest.data.Items.length) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
   const recentAlbums = recent.data ? albumsOf(recent.data.Items).slice(0, 12) : [];
   return (
     <>
+      {narrow && recent.data && <QuickAccess albums={recentAlbums} open={open} />}
       <Mixes />
       <NowListening open={open} />
       {recentAlbums.length > 0 && (
@@ -593,6 +637,7 @@ function Discover({ open, onRequest }) {
   );
 }
 
+const ALBUM_LAYOUTS = [['grid'], ['list']];
 const ALBUM_SORTS = {
   name: { label: 'Name', sortBy: 'SortName', sortOrder: 'Ascending' },
   artist: { label: 'Künstler', sortBy: 'AlbumArtist,SortName', sortOrder: 'Ascending' },
@@ -621,6 +666,8 @@ function Albums({ open }) {
   // Auf dem Handy stehen Sortieren und Filter in einer schmalen Zeile; die Filter klappen erst auf Wunsch auf
   const narrow = useNarrow();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [layout, setLayout] = useState(() => remembered('musikapp.albumLayout', ALBUM_LAYOUTS, 'grid'));
+  useEffect(() => remember('musikapp.albumLayout', layout), [layout]);
   const genres = useLoad(() => jf('MusicGenres', { sortBy: 'SortName' }), []);
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(null);
@@ -735,6 +782,13 @@ function Albums({ open }) {
               <Icon name="filter" size={18} />
               {active > 0 && <span className="badge">{active}</span>}
             </button>
+            <button
+              className="icon-btn"
+              onClick={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
+              aria-label={layout === 'grid' ? 'Als Liste zeigen' : 'Als Raster zeigen'}
+            >
+              <Icon name={layout === 'grid' ? 'list' : 'grid'} size={18} />
+            </button>
           </div>
           {filtersOpen && <div className="lib-filters">{filters}</div>}
         </>
@@ -755,7 +809,7 @@ function Albums({ open }) {
           </button>
         </p>
       ) : (
-        <AlbumGrid albums={items} open={open} />
+        <AlbumGrid albums={items} open={open} rows={narrow && layout === 'list'} />
       )}
       {items.length < total && (
         <>
@@ -1054,6 +1108,104 @@ function RequestHint({ onRequest }) {
 const SPOTIFY_UI = { TrackList, PlayButtons, Status };
 
 // spotifyFirst: aus dem Bereich Spotify heraus gesucht, stehen dessen Treffer vor denen der eigenen Bibliothek
+// Zuletzt gesucht: was aus einer Suche heraus geöffnet wurde (Album, Künstler, Playlist), sonst der Suchbegriff.
+// Höchstens zehn Einträge, der neueste zuerst; liegt nur im Speicher dieses Geräts.
+const RECENT_KEY = 'musikapp.recentSearch';
+const RECENT_TYPES = { album: 'Album', artist: 'Künstler', playlist: 'Playlist', genre: 'Genre' };
+function readRecent() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+function writeRecent(list) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    // Ohne Speicher gibt es keine Liste der letzten Suchen
+  }
+}
+function rememberSearch(term, view) {
+  const entry = RECENT_TYPES[view?.type] ? { type: view.type, id: view.id, name: view.name, imageId: view.imageId || null } : { term };
+  const same = (e) => (entry.term ? e.term?.toLowerCase() === entry.term.toLowerCase() : e.id === entry.id);
+  writeRecent([entry, ...readRecent().filter((e) => !same(e))].slice(0, 10));
+}
+
+// Der Bereich Suche auf dem Handy, bevor etwas eingetippt ist: oben die letzten Suchen, darunter alle Genres
+function SearchHome({ open, onTerm }) {
+  const [recent, setRecent] = useState(readRecent);
+  const genres = useLoad(() => jf('MusicGenres', { sortBy: 'SortName' }), []);
+  // Beim Zurückkommen in die Suche steht der eben geöffnete Treffer schon oben
+  useEffect(() => {
+    const refresh = () => setRecent(readRecent());
+    window.addEventListener('popstate', refresh);
+    return () => window.removeEventListener('popstate', refresh);
+  }, []);
+  const drop = (entry) => {
+    const next = recent.filter((e) => e !== entry);
+    setRecent(next);
+    writeRecent(next);
+  };
+  const clearAll = () => {
+    setRecent([]);
+    writeRecent([]);
+  };
+  return (
+    <>
+      {recent.length > 0 && (
+        <>
+          <div className="search-recent-head">
+            <h2 className="section-title">Zuletzt gesucht</h2>
+            <button className="ghost" onClick={clearAll}>
+              Alle löschen
+            </button>
+          </div>
+          <ul className="search-recent">
+            {recent.map((entry) => (
+              <li key={entry.term ? `t-${entry.term}` : `${entry.type}-${entry.id}`}>
+                <button
+                  className={entry.type === 'artist' ? 'search-recent-item round' : 'search-recent-item'}
+                  onClick={() => (entry.term ? onTerm(entry.term) : open({ type: entry.type, id: entry.id, name: entry.name, imageId: entry.imageId }))}
+                >
+                  {entry.term ? (
+                    <span className="search-recent-icon">
+                      <Icon name="search" size={18} />
+                    </span>
+                  ) : (
+                    <Cover id={entry.imageId} size={120} />
+                  )}
+                  <span className="track-title">
+                    <strong>{entry.term || entry.name}</strong>
+                    <small>{entry.term ? 'Suche' : RECENT_TYPES[entry.type]}</small>
+                  </span>
+                </button>
+                <button className="icon-btn" onClick={() => drop(entry)} aria-label={`${entry.term || entry.name} aus der Liste entfernen`}>
+                  <Icon name="close" size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h2 className="section-title">Alle durchsuchen</h2>
+      {genres.data ? (
+        <div className="genres">
+          {genres.data.Items.map((genre) => (
+            <button key={genre.Id} className="genre" onClick={() => open({ type: 'genre', id: genre.Id, name: genre.Name })}>
+              <strong>{genre.Name}</strong>
+              {genre.AlbumCount > 0 && <small>{genre.AlbumCount === 1 ? '1 Album' : `${genre.AlbumCount} Alben`}</small>}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Status error={genres.error} shape="grid" />
+      )}
+    </>
+  );
+}
+
 function Search({ term, open, onRequest, spotifyFirst }) {
   const { data, error } = useLoad(
     () =>
@@ -1093,7 +1245,7 @@ function Search({ term, open, onRequest, spotifyFirst }) {
           <h2 className="section-title">Künstler</h2>
           <div className="grid round">
             {artists.map((artist) => (
-              <button key={artist.Id} className="card" onClick={() => open({ type: 'artist', id: artist.Id, name: artist.Name })}>
+              <button key={artist.Id} className="card" onClick={(e) => open({ type: 'artist', id: artist.Id, name: artist.Name, imageId: imageOf(artist) }, e.currentTarget.querySelector('.cover'))}>
                 <Cover id={imageOf(artist)} size={360} />
                 <strong>{artist.Name}</strong>
               </button>
@@ -1534,8 +1686,14 @@ const TABS = [
   ['stats', 'Statistik'],
   ['requests', 'Anfragen'],
 ];
-// Symbole für die Leiste unten auf dem Handy
-const TAB_ICONS = { discover: 'start', library: 'musik', stats: 'stats', requests: 'rdt' };
+// Die Leiste unten auf dem Handy, wie bei Spotify mit drei Bereichen; Statistik und Anfragen stehen im Menü oben
+const PHONE_TABS = [
+  ['discover', 'Start', 'start'],
+  ['search', 'Suche', 'search'],
+  ['library', 'Bibliothek', 'musik'],
+];
+// Überschrift oben auf dem Handy, solange keine Ebene geöffnet ist
+const PHONE_TITLES = { discover: 'Start', library: 'Bibliothek', stats: 'Statistik', requests: 'Anfragen' };
 const SHELVES = [
   ['albums', 'Alben'],
   ['artists', 'Künstler'],
@@ -1589,11 +1747,15 @@ function remember(key, value) {
 export default function Music() {
   const [status, setStatus] = useState(null);
   // Reiter und Regal vom letzten Mal
-  const [tab, setTab] = useState(() => remembered('musikapp.tab', isNative ? TABS : [...TABS, ['spotify']], 'discover'));
+  const [tab, setTab] = useState(() => remembered('musikapp.tab', isNative ? [...TABS, ['search']] : [...TABS, ['spotify'], ['search']], 'discover'));
   const [shelf, setShelf] = useState(() => remembered('musikapp.shelf', SHELVES, 'albums'));
   // Auf dem Handy kürzere Texte, wo der Platz knapp ist
   const narrow = useNarrow();
   useEffect(() => remember('musikapp.tab', tab), [tab]);
+  // Den Bereich Suche gibt es nur auf dem Handy; am PC steht das Suchfeld immer oben
+  useEffect(() => {
+    if (!narrow && tab === 'search') setTab('discover');
+  }, [narrow, tab]);
   useEffect(() => remember('musikapp.shelf', shelf), [shelf]);
   // Einmal geöffnete Ansichten bleiben geladen: beim Zurückkommen stehen Liste und Sortierung noch da
   const [seen, setSeen] = useState(() => new Set([tab, shelf]));
@@ -1639,6 +1801,7 @@ export default function Music() {
   const termNow = useRef('');
   termNow.current = term;
   const open = useCallback((view, from) => {
+    if (termNow.current) rememberSearch(termNow.current, view);
     scrolls.current[depth.current] = scroller()?.scrollTop || 0;
     origins.current[depth.current] = from || null;
     terms.current[depth.current] = termNow.current;
@@ -1821,6 +1984,10 @@ export default function Music() {
   const here = tab === 'library' ? shelf : tab;
   const requesting = tab === 'requests' && !view && lidarrReady;
   const searching = Boolean(term) && !requesting;
+  // Auf dem Handy: Suchfeld oben nur in der Suche und bei den Anfragen
+  const phoneSearch = tab === 'search' || tab === 'requests';
+  // In einer geöffneten Ebene steht dort nur der Zurück-Knopf, wie bei Spotify
+  const showSearch = !narrow || (phoneSearch && (!view || searching));
   // Was über der Reiteransicht liegt: Suche oder eine geöffnete Ebene
   let top = null;
   if (searching) top = <Search term={term} open={open} onRequest={() => request(term)} spotifyFirst={tab === 'spotify'} />;
@@ -1894,6 +2061,9 @@ export default function Music() {
             <Icon name="back" size={16} /> <span className="back-label">Zurück</span>
           </button>
         )}
+        {/* Auf dem Handy steht das Suchfeld nur in der Suche und bei den Anfragen, sonst der Name des Bereichs */}
+        {narrow && !showSearch && (view && !searching ? <span className="head-space" /> : <span className="head-title" aria-hidden="true">{PHONE_TITLES[tab]}</span>)}
+        {showSearch && (
         <label className="search">
           <Icon name="search" size={18} />
           <input
@@ -1913,6 +2083,7 @@ export default function Music() {
           />
           <kbd className="wide-only">/</kbd>
         </label>
+        )}
         {/* Auf dem Handy gibt es keine Seitenleiste: Einstellungen und Menü stehen neben der Suche */}
         {narrow && (
           <>
@@ -1920,6 +2091,12 @@ export default function Music() {
               <Icon name="settings" size={18} />
             </button>
             <Menu label="Weitere Aktionen">
+              <button role="menuitem" onClick={() => chooseFromNav('stats')}>
+                Statistik
+              </button>
+              <button role="menuitem" onClick={() => chooseFromNav('requests')}>
+                Musik anfragen
+              </button>
               <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:palette'))}>
                 Schnellsuche
               </button>
@@ -1935,9 +2112,9 @@ export default function Music() {
       </header>
 
       <nav className="bottom-nav" aria-label="Bereiche">
-        {TABS.map(([id, label]) => (
-          <button key={id} aria-pressed={tab === id && !view && !searching} onClick={() => chooseFromNav(id)}>
-            <Icon name={TAB_ICONS[id]} size={22} />
+        {PHONE_TABS.map(([id, label, icon]) => (
+          <button key={id} aria-pressed={tab === id && !view && (id === 'search' || !searching)} onClick={() => chooseFromNav(id)}>
+            <Icon name={icon} size={22} />
             <span>{label}</span>
           </button>
         ))}
@@ -1949,6 +2126,7 @@ export default function Music() {
         </div>
       )}
       {pane('discover', <Discover open={open} onRequest={request} />)}
+      {narrow && pane('search', <SearchHome open={open} onTerm={(text) => { setQuery(text); setTerm(text); }} />)}
       {pane(
         'library',
         <>

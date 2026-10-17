@@ -356,20 +356,35 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const close = sheet ? () => setSheet(false) : onClose;
 
   // Wischen auf dem Handy: nach oben öffnet die Warteschlange, nach unten schließt die Seite oder den
-  // Player. Im Songtext und auf dem Regler bleibt das Wischen beim Scrollen und Spulen.
+  // Player. Der Player folgt dabei dem Finger nach unten und federt zurück, wenn es nicht weit genug war.
+  // Im Songtext und auf dem Regler bleibt das Wischen beim Scrollen und Spulen.
   const swipe = useRef(null);
+  const dialog = (e) => e.currentTarget.closest('.np');
   const swipeStart = (e) => {
     swipe.current = narrow && !e.target.closest('.np-lyrics, input, .np-queue, .np-sound, [role="menu"]') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  };
+  const swipeMove = (e) => {
+    const start = swipe.current;
+    if (!start || sheet) return;
+    const dx = e.touches[0].clientX - start.x;
+    const dy = e.touches[0].clientY - start.y;
+    if (dy <= 0 || Math.abs(dx) > dy) return;
+    const element = dialog(e);
+    element.style.transition = 'none';
+    element.style.transform = `translateY(${dy}px)`;
   };
   const swipeEnd = (e) => {
     const start = swipe.current;
     swipe.current = null;
     if (!start) return;
+    const element = dialog(e);
+    element.style.transition = 'transform 0.22s var(--ease-out)';
+    element.style.transform = '';
     const dx = e.changedTouches[0].clientX - start.x;
     const dy = e.changedTouches[0].clientY - start.y;
     if (Math.abs(dy) < 60 || Math.abs(dx) > Math.abs(dy)) return;
     if (dy < 0 && !sheet) show('queue');
-    else if (dy > 0) close();
+    else if (dy > 0 && (sheet || dy > 140)) close();
   };
 
   useEffect(() => {
@@ -392,7 +407,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       </button>
 
       <div className="np-main">
-        <section className="np-stage" onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
+        <section className="np-stage" onTouchStart={swipeStart} onTouchMove={swipeMove} onTouchEnd={swipeEnd}>
           {narrow && (
             <header className="np-top">
               <button className="icon-btn" onClick={onClose} aria-label="Schließen">
@@ -409,12 +424,6 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived'].filter(Boolean).join(' ')} key={track.id}>
             <Cover id={track.imageId} size={700} />
           </div>
-          {/* Auf dem Handy steht der Songtext direkt unter dem Cover */}
-          {narrow && (
-            <div className="np-inline-lyrics">
-              <Lyrics track={track} key={track.id} />
-            </div>
-          )}
 
           <div className="np-title">
             <div>
@@ -477,7 +486,14 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             </button>
           </div>
 
+          {/* Auf dem Handy wie bei Finamp: unten eine Reihe Symbole für Songtext, Warteschlange, Radio,
+              Schlummern und Klang */}
           <div className="np-extras">
+            {narrow && (
+              <button className="ghost" onClick={() => show('lyrics')} aria-label="Songtext">
+                <Icon name="lyrics" size={20} /> Songtext
+              </button>
+            )}
             {narrow && (
               <button className="ghost" onClick={() => show('queue')} aria-label="Als Nächstes">
                 <Icon name="queue" size={20} /> Als Nächstes
