@@ -3,7 +3,7 @@ import { api, isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { CROSSFADE_CHOICES, usePlayer } from '../player.jsx';
-import { THEMES, applyTheme, currentTheme } from '../theme.js';
+import { THEMES, applyTheme, coverColorsOn, currentTheme, setCoverColors } from '../theme.js';
 import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 
 const SECTIONS = [
@@ -192,6 +192,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
   const { normalize, setNormalize, crossfade, setCrossfade } = usePlayer();
   const [section, setSection] = useState('playback');
   const [theme, setTheme] = useState(currentTheme);
+  const [coverColors, setCoverColorsState] = useState(coverColorsOn);
   const [rest, setRest] = useState(() => {
     try {
       return localStorage.getItem('musikapp.rest') !== 'off';
@@ -322,7 +323,23 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
                   );
                 })}
               </div>
-              <p className="set-note">Sobald ein Titel geladen ist, trägt die ganze App die Farbe seines Covers. Das Farbschema gilt, solange nichts geladen ist.</p>
+              <Row
+                title="Farbe vom Cover"
+                hint={
+                  coverColors
+                    ? 'Die ganze App trägt die Farbe des laufenden Covers. Das Farbschema gilt, solange nichts geladen ist.'
+                    : 'Die App bleibt immer beim gewählten Farbschema, egal was läuft.'
+                }
+              >
+                <Switch
+                  checked={coverColors}
+                  onChange={(on) => {
+                    setCoverColors(on);
+                    setCoverColorsState(on);
+                  }}
+                  label="Farbe vom Cover"
+                />
+              </Row>
               <Row title="Ruhemodus nach 10 Minuten" hint="Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.">
                 <Switch checked={rest} onChange={chooseRest} label="Ruhemodus nach 10 Minuten" />
               </Row>

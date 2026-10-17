@@ -5,7 +5,7 @@ import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
 import { openInMusic } from './musicNav.js';
 import { toTrack, usePlayer } from './player.jsx';
-import { THEMES, applyTheme, currentTheme } from './theme.js';
+import { THEMES, applyTheme, coverColorsOn, currentTheme, setCoverColors } from './theme.js';
 
 const matches = (text, query) => text.toLowerCase().includes(query.toLowerCase());
 const NO_MUSIC = { albums: [], artists: [], songs: [] };
@@ -71,6 +71,13 @@ export default function Palette({ onClose }) {
       icon: 'moon',
       title: auto ? 'Ruhemodus nach 10 Minuten: ausschalten' : 'Ruhemodus nach 10 Minuten: einschalten',
       run: () => localStorage.setItem('musikapp.rest', auto ? 'off' : 'on'),
+    });
+    const fromCover = coverColorsOn();
+    commands.push({
+      key: 'c-cover-colors',
+      icon: 'theme',
+      title: fromCover ? 'Farbe vom Cover: ausschalten' : 'Farbe vom Cover: einschalten',
+      run: () => setCoverColors(!fromCover),
     });
     const theme = currentTheme();
     for (const [id, name] of THEMES) {

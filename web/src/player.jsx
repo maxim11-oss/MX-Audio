@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, cover, isNative, jf, streamUrl } from './api.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
+import { coverColorsOn } from './theme.js';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -476,13 +477,20 @@ export function PlayerProvider({ children }) {
   }, []);
 
   // Die ganze App trägt die Farbe des geladenen Titels: Flächen und Schrift (Farbton), Akzent (Knöpfe,
-  // Markierungen, Regler) und Stimmung (Schein im Hintergrund). Ohne Titel oder Cover gilt das Farbschema.
+  // Markierungen, Regler) und Stimmung (Schein im Hintergrund). Ohne Titel oder Cover gilt das Farbschema,
+  // ebenso wenn die Cover-Farben in den Einstellungen ausgeschaltet sind.
+  const [coverColors, setCoverColors] = useState(coverColorsOn);
+  useEffect(() => {
+    const changed = (event) => setCoverColors(event.detail);
+    window.addEventListener('app:cover-colors', changed);
+    return () => window.removeEventListener('app:cover-colors', changed);
+  }, []);
   useEffect(() => {
     const root = document.documentElement;
     const neutral = () => {
       for (const name of ['--ambient', '--accent', '--hue', '--sat']) root.style.removeProperty(name);
     };
-    if (!shown?.imageId) {
+    if (!coverColors || !shown?.imageId) {
       neutral();
       return undefined;
     }
@@ -507,7 +515,7 @@ export function PlayerProvider({ children }) {
     return () => {
       alive = false;
     };
-  }, [shown?.imageId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown?.imageId, coverColors]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     volumeRef.current = volume;
