@@ -11,6 +11,7 @@ import Requests, { MissingAlbums } from './Requests.jsx';
 import Stats from './Stats.jsx';
 import Import, { loadLibrary, openImport } from './Import.jsx';
 import Settings from './Settings.jsx';
+import PhoneMenu, { ProfileButton } from './PhoneMenu.jsx';
 import { matcher } from '../importLib.js';
 import { useNarrow } from '../narrow.js';
 import { Recommendations } from './Lastfm.jsx';
@@ -1304,6 +1305,37 @@ function SearchHome({ open, onTerm }) {
   );
 }
 
+// Zuletzt gehört (aus dem Seitenmenü am Handy): die letzten Titel, der neueste zuerst
+function History() {
+  const { data, error } = useLoad(() => jf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 150 }), []);
+  return (
+    <>
+      <header className="detail plain">
+        <div>
+          <h1>Zuletzt gehört</h1>
+          <p className="detail-meta">{data ? `${data.Items.length} Titel` : 'Titel'}</p>
+          <PlayButtons items={data?.Items || []} />
+        </div>
+      </header>
+      {data ? data.Items.length ? <TrackList items={data.Items} showAlbum /> : <Status empty="Du hast noch nichts gehört." /> : <Status error={error} />}
+    </>
+  );
+}
+
+// Deine Neuigkeiten (aus dem Seitenmenü am Handy): die Empfehlungen von Last.fm
+function News({ open, onRequest }) {
+  return (
+    <>
+      <header className="detail plain">
+        <div>
+          <h1>Deine Neuigkeiten</h1>
+        </div>
+      </header>
+      <Recommendations open={open} onRequest={onRequest} />
+    </>
+  );
+}
+
 function Search({ term, open, onRequest, spotifyFirst }) {
   const { data, error } = useLoad(
     () =>
@@ -1869,6 +1901,9 @@ export default function Music() {
   const [term, setTerm] = useState('');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState('playback');
+  // Das Seitenmenü am Handy (Profilzeichen oben links)
+  const [menuOpen, setMenuOpen] = useState(false);
   const [lidarrReady, setLidarrReady] = useState(false);
   const [sidebar, setSidebar] = useState(() => remembered('musikapp.sidebar', SIDEBAR, 'shown'));
   useEffect(() => remember('musikapp.sidebar', sidebar), [sidebar]);
@@ -2105,6 +2140,8 @@ export default function Music() {
   else if (view?.type === 'spotify-playlist') top = <SpotifyPlaylist key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
   else if (view?.type === 'spotify-album') top = <SpotifyAlbum key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
   else if (view?.type === 'spotify-liked') top = <SpotifyLiked ui={SPOTIFY_UI} />;
+  else if (view?.type === 'history') top = <History />;
+  else if (view?.type === 'news') top = <News open={open} onRequest={request} />;
 
   // Die Klasse "pane" blendet eine Ansicht beim Erscheinen sanft ein. Die Bibliothek trägt sie nicht selbst,
   // weil dort schon das gewählte Regal einblendet.
@@ -2163,6 +2200,7 @@ export default function Music() {
         >
           <Icon name="sidebar" size={18} />
         </button>
+        {narrow && !(view && !searching) && <ProfileButton name={status.userName} onClick={() => setMenuOpen(true)} />}
         {view && !searching && (
           <button className="secondary" onClick={back}>
             <Icon name="back" size={16} /> <span className="back-label">Zurück</span>
@@ -2210,26 +2248,11 @@ export default function Music() {
                 </button>
               </Menu>
             )}
-            <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Einstellungen">
-              <Icon name="settings" size={18} />
-            </button>
-            <Menu label="Weitere Aktionen">
-              <button role="menuitem" onClick={() => chooseFromNav('stats')}>
-                Statistik
+            {!showSearch && !(view && !searching) && (
+              <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('app:palette'))} aria-label="Schnellsuche">
+                <Icon name="search" size={22} />
               </button>
-              <button role="menuitem" onClick={() => chooseFromNav('requests')}>
-                Musik anfragen
-              </button>
-              <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:palette'))}>
-                Schnellsuche
-              </button>
-              <button role="menuitem" onClick={openImport}>
-                Playlist importieren
-              </button>
-              <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:rest'))}>
-                Ruhemodus starten
-              </button>
-            </Menu>
+            )}
           </>
         )}
       </header>
@@ -2285,10 +2308,28 @@ export default function Music() {
       <PlaylistPicker />
       <Import />
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
+      {menuOpen && (
+        <PhoneMenu
+          account={status}
+          onClose={() => setMenuOpen(false)}
+          go={(target) => (target === 'history' || target === 'news' ? open({ type: target, id: target }) : chooseFromNav(target))}
+          settings={(section = 'playback') => {
+            setSettingsSection(section);
+            setSettingsOpen(true);
+          }}
+          importList={openImport}
+          rest={() => window.dispatchEvent(new Event('app:rest'))}
+          open={open}
+        />
+      )}
       {settingsOpen && (
         <Settings
+          initialSection={settingsSection}
           account={status}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => {
+            setSettingsOpen(false);
+            setSettingsSection('playback');
+          }}
           onDisconnect={() => {
             setSettingsOpen(false);
             disconnect();

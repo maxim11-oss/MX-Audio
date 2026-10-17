@@ -189,9 +189,10 @@ function NativeProgram() {
   );
 }
 
-export default function Settings({ account, onDisconnect, onShortcuts, onClose }) {
+// initialSection: der Bereich, der beim Öffnen gewählt ist (etwa 'accounts' aus dem Seitenmenü am Handy)
+export default function Settings({ account, onDisconnect, onShortcuts, onClose, initialSection = 'playback' }) {
   const { normalize, setNormalize, crossfade, setCrossfade } = usePlayer();
-  const [section, setSection] = useState('playback');
+  const [section, setSection] = useState(initialSection);
   const [theme, setTheme] = useState(currentTheme);
   const [coverColors, setCoverColorsState] = useState(coverColorsOn);
   const narrow = useNarrow();
