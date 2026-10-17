@@ -13,6 +13,13 @@ const SECTIONS = [
   ['app', 'Programm'],
   ['accounts', 'Konten'],
 ];
+// Auf dem Handy stehen die Bereiche wie bei Spotify als Liste mit Symbol und dem, was drin steckt
+const SECTION_LIST = {
+  playback: ['volume', 'Überblenden · Lautstärke angleichen'],
+  look: ['theme', 'Farbschema · Farbe vom Cover · Ruhemodus'],
+  app: ['settings', 'Updates · Version'],
+  accounts: ['artist', 'Jellyfin · Spotify · Last.fm · Lidarr'],
+};
 
 // Eine Zeile: links, worum es geht, rechts der Schalter oder Knopf
 function Row({ title, hint, children }) {
@@ -190,9 +197,10 @@ function NativeProgram() {
 }
 
 // initialSection: der Bereich, der beim Öffnen gewählt ist (etwa 'accounts' aus dem Seitenmenü am Handy)
-export default function Settings({ account, onDisconnect, onShortcuts, onClose, initialSection = 'playback' }) {
+export default function Settings({ account, onDisconnect, onShortcuts, onClose, initialSection }) {
   const { normalize, setNormalize, crossfade, setCrossfade } = usePlayer();
-  const [section, setSection] = useState(initialSection);
+  // Auf dem Handy beginnt es bei der Liste der Bereiche (null), außer ein Bereich ist ausdrücklich gewünscht
+  const [section, setSection] = useState(() => initialSection || (window.matchMedia('(max-width: 760px)').matches ? null : 'playback'));
   const [theme, setTheme] = useState(currentTheme);
   const [coverColors, setCoverColorsState] = useState(coverColorsOn);
   const narrow = useNarrow();
@@ -256,8 +264,33 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const disconnectFrom = (path) => api(path, { method: 'POST' }).catch(() => {}).then(loadAccounts);
 
   return (
-    <Dialog className="settings" label="Einstellungen" onClose={onClose} closeOnBackdrop>
-      <div className="set-shell">
+    <Dialog className="settings" label="Einstellungen" onClose={narrow && section ? () => setSection(null) : onClose} closeOnBackdrop>
+      {/* Handy: oben Zurück und der Titel in der Mitte; Zurück führt aus einem Bereich erst in die Liste */}
+      {narrow && (
+        <header className="set-phone-head">
+          <button className="icon-btn" onClick={section ? () => setSection(null) : onClose} aria-label={section ? 'Zurück zu den Einstellungen' : 'Einstellungen schließen'}>
+            <Icon name="back" size={24} />
+          </button>
+          <h2>{section ? SECTIONS.find(([id]) => id === section)?.[1] : 'Einstellungen'}</h2>
+          <span />
+        </header>
+      )}
+      {narrow && !section && (
+        <ul className="set-phone-list">
+          {SECTIONS.map(([id, name]) => (
+            <li key={id}>
+              <button onClick={() => setSection(id)}>
+                <Icon name={SECTION_LIST[id][0]} size={26} />
+                <span>
+                  <strong>{name}</strong>
+                  <small>{id === 'app' && desktop?.version ? `Updates · Version ${desktop.version}` : SECTION_LIST[id][1]}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="set-shell" hidden={narrow && !section}>
         <nav className="set-nav" aria-label="Bereiche der Einstellungen">
           <h2>Einstellungen</h2>
           {SECTIONS.map(([id, name]) => (

@@ -2233,3 +2233,110 @@ html {
     transform: none;
   }
 }
+
+/* ── Anheften (Handy) ────────────────────────────────────────
+   Der Knopf für das Menü einer Zeile liegt unsichtbar am rechten Rand: Das Menü öffnet lange drücken, und es
+   geht dort auf, wo der Finger ist. Angeheftetes trägt vor der Zeile mit den Angaben einen Pin. */
+.lib-row {
+  position: relative;
+}
+.lib-row > .lib-row-menu {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.lib-row > .card {
+  width: 100%;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.pin-mark {
+  display: inline-grid;
+  vertical-align: -2px;
+  margin-right: 0.35rem;
+  color: var(--accent);
+}
+
+/* ── Einstellungen auf dem Handy, wie bei Spotify ────────────
+   Oben Zurück und der Titel in der Mitte, darunter die Bereiche als Liste mit Symbol und dem, was drin steckt.
+   Ein Bereich öffnet sich als eigene Seite; die Reiter oben fallen weg. */
+.set-phone-head,
+.set-phone-list {
+  display: none;
+}
+@media (max-width: 760px) {
+  dialog.settings[open] {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  .set-phone-head {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    flex: none;
+    padding: calc(0.4rem + env(safe-area-inset-top, 0px)) 0.5rem 0.4rem;
+    background: var(--panel);
+  }
+  .set-phone-head h2 {
+    margin: 0;
+    text-align: center;
+    font: 700 1.1rem var(--body);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .set-phone-list {
+    display: block;
+    flex: 1;
+    overflow-y: auto;
+    list-style: none;
+    margin: 0;
+    padding: 0.75rem 0;
+  }
+  .set-phone-list button {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.85rem;
+    width: 100%;
+    padding: 0.85rem 1.1rem;
+    text-align: left;
+  }
+  .set-phone-list button:active {
+    background: var(--panel);
+  }
+  .set-phone-list svg {
+    justify-self: center;
+  }
+  .set-phone-list span {
+    display: grid;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+  .set-phone-list strong {
+    font-size: 1.08rem;
+    font-weight: 500;
+  }
+  .set-phone-list small {
+    color: var(--dim);
+    font-size: 0.9rem;
+  }
+  .set-shell {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .set-nav,
+  .set-close,
+  .set-body > h3 {
+    display: none;
+  }
+}

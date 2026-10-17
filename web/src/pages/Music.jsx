@@ -22,6 +22,7 @@ import { toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
 import { swipe } from '../swipe.js';
+import { isPinned, togglePin, usePins } from '../pins.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
 const HEAD_COVER = '.detail > .cover';
@@ -444,7 +445,9 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
 }
 
 // more: weitere Einträge für das Menü der Knopfzeile (etwa Umbenennen und Löschen einer Playlist)
-function PlayButtons({ items, radioId, extra, more }) {
+// pin: Eintrag für "Anheften" im Menü (nur auf dem Handy, dort stehen Pins oben in der Bibliothek)
+function PlayButtons({ items, radioId, extra, more, pin }) {
+  const pins = usePins();
   const player = usePlayer();
   const tracks = items.map(toTrack);
   return (
@@ -461,8 +464,13 @@ function PlayButtons({ items, radioId, extra, more }) {
           <Icon name="radio" size={16} /> <span className="btn-text">Radio</span>
         </button>
       )}
-      {(tracks.length > 0 || more) && (
-        <Menu label={more ? 'Weitere Aktionen' : 'Alle Titel einreihen oder in eine Playlist legen'}>
+      {(tracks.length > 0 || more || pin) && (
+        <Menu label={more || pin ? 'Weitere Aktionen' : 'Alle Titel einreihen oder in eine Playlist legen'}>
+          {pin && (
+            <button role="menuitem" className="narrow-only" onClick={() => togglePin(pin)}>
+              {isPinned(pins, pin.id) ? 'Lösen' : 'Anheften'}
+            </button>
+          )}
           {tracks.length > 0 && (
             <>
               <button role="menuitem" onClick={() => player.playNext(tracks)}>Alle als Nächstes spielen</button>
@@ -921,6 +929,50 @@ function Favorites() {
   );
 }
 
+// Eine Zeile der Bibliothek auf dem Handy. Lange drücken öffnet wie bei Spotify ein kleines Menü zum Anheften;
+// der Knopf dafür liegt unsichtbar am rechten Rand, damit das Menü dort aufgeht.
+function LibRow({ entry, open, pinned, onClick, art, coverSize = 240 }) {
+  return (
+    <div
+      className="card-wrap lib-row"
+      onContextMenu={(e) => {
+        if (!entry.type) return;
+        e.preventDefault();
+        e.currentTarget.querySelector('.menu')?.showPopover();
+      }}
+    >
+      <button className="card" onClick={onClick || ((e) => open(entry, e.currentTarget.querySelector('.cover')))}>
+        {art || <Cover id={entry.imageId} size={coverSize} />}
+        <strong>{entry.name}</strong>
+        <small>
+          {pinned && (
+            <span className="pin-mark" role="img" aria-label="Angeheftet">
+              <Icon name="pin" size={13} />
+            </span>
+          )}
+          {entry.sub}
+        </small>
+      </button>
+      {entry.type && (
+        <Menu label={`Mehr zu ${entry.name}`} className="icon-btn lib-row-menu">
+          <button role="menuitem" onClick={() => togglePin(entry)}>
+            {pinned ? 'Lösen' : 'Anheften'}
+          </button>
+          <button role="menuitem" onClick={() => open(entry)}>
+            Öffnen
+          </button>
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+// Angeheftetes zuerst (in der Reihenfolge der Pins), dann der Rest in seiner Sortierung
+function pinnedFirst(entries, pins) {
+  const pinned = pins.map((pin) => entries.find((e) => e.id === pin.id) || pin);
+  return [...pinned, ...entries.filter((e) => !isPinned(pins, e.id))];
+}
+
 const LIB_SORTS = [['recent'], ['name']];
 const LIB_SORT_LABELS = { recent: 'Zuletzt', name: 'Alphabetisch' };
 
@@ -953,6 +1005,7 @@ function LibraryBar({ sort, onSort, layout, onLayout }) {
 // Die Bibliothek auf dem Handy ohne gewählten Chip, wie bei Spotify: oben die Favoriten, dann Playlists und
 // zuletzt gehörte Alben gemischt, nach dem letzten Hören oder nach Namen sortiert
 function LibraryAll({ open, onFavorites }) {
+  const pins = usePins();
   const [sort, setSort] = useState(() => remembered('musikapp.libSort', LIB_SORTS, 'recent'));
   useEffect(() => remember('musikapp.libSort', sort), [sort]);
   const [layout, setLayout] = useState(() => remembered('musikapp.libLayout', ALBUM_LAYOUTS, 'list'));
@@ -990,21 +1043,21 @@ function LibraryAll({ open, onFavorites }) {
     <>
       <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={setLayout} />
       <div className={layout === 'grid' ? 'grid' : 'grid rows'}>
+        {/* Die Favoriten sind wie die Lieblingssongs bei Spotify immer angeheftet */}
         {favorites.TotalRecordCount > 0 && (
-          <button className="card" onClick={onFavorites}>
-            <span className="liked-art">
-              <Icon name="heart-full" size={26} />
-            </span>
-            <strong>Favoriten</strong>
-            <small>Playlist · {favorites.TotalRecordCount} Titel</small>
-          </button>
+          <LibRow
+            entry={{ name: 'Favoriten', sub: `Playlist · ${favorites.TotalRecordCount} Titel` }}
+            pinned
+            onClick={onFavorites}
+            art={
+              <span className="liked-art">
+                <Icon name="heart-full" size={26} />
+              </span>
+            }
+          />
         )}
-        {entries.map((entry) => (
-          <button key={`${entry.type}-${entry.id}`} className="card" onClick={(e) => open(entry, e.currentTarget.querySelector('.cover'))}>
-            <Cover id={entry.imageId} size={240} />
-            <strong>{entry.name}</strong>
-            <small>{entry.sub}</small>
-          </button>
+        {pinnedFirst(entries, pins).map((entry) => (
+          <LibRow key={`${entry.type}-${entry.id}`} entry={entry} open={open} pinned={isPinned(pins, entry.id)} />
         ))}
       </div>
     </>
@@ -1019,6 +1072,7 @@ function Playlists({ open }) {
   const [layout, setLayout] = useState(() => remembered('musikapp.libLayout', ALBUM_LAYOUTS, 'list'));
   useEffect(() => remember('musikapp.libLayout', layout), [layout]);
   const byRecent = useNarrow() && sort === 'recent';
+  const pins = usePins();
   const { data, error } = useLoad(
     () => jf('Items', { includeItemTypes: 'Playlist', recursive: true, ...(byRecent ? { sortBy: 'DatePlayed,SortName', sortOrder: 'Descending' } : { sortBy: 'SortName' }) }),
     [version, byRecent]
@@ -1088,13 +1142,18 @@ function Playlists({ open }) {
         <Status empty="Noch keine Playlists. Leg oben eine an, importiere eine oder nimm im Menü eines Titels „Zur Playlist hinzufügen“." />
       ) : (
         <div className={narrow && layout === 'list' ? 'grid rows' : 'grid'}>
-          {data.Items.map((list) => (
-            <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
-              <Cover id={imageOf(list)} size={360} />
-              <strong>{list.Name}</strong>
-              {list.ChildCount != null && <small>{narrow ? `Playlist · ${list.ChildCount} Titel` : `${list.ChildCount} Titel`}</small>}
-            </button>
-          ))}
+          {narrow
+            ? pinnedFirst(
+                data.Items.map((list) => ({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list), sub: `Playlist · ${list.ChildCount ?? 0} Titel` })),
+                pins.filter((pin) => pin.type === 'playlist')
+              ).map((entry) => <LibRow key={entry.id} entry={entry} open={open} pinned={isPinned(pins, entry.id)} coverSize={360} />)
+            : data.Items.map((list) => (
+                <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
+                  <Cover id={imageOf(list)} size={360} />
+                  <strong>{list.Name}</strong>
+                  {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
+                </button>
+              ))}
         </div>
       )}
     </>
@@ -1463,7 +1522,11 @@ function AlbumDetail({ id, open, preview }) {
           )}
           <p className="album-facts mono">{['Album', data && album.ProductionYear, data && `${tracks.length} Titel`, data && `${minutes} Min.`].filter(Boolean).join(' · ')}</p>
           {formats.length === 1 && <p className="detail-source mono">Originaldatei · {formats[0]}</p>}
-          <PlayButtons items={tracks} radioId={id} />
+          <PlayButtons
+            items={tracks}
+            radioId={id}
+            pin={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: ['Album', artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
+          />
         </div>
       </header>
       {!data && <Status />}
@@ -1727,6 +1790,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
           </p>
           <PlayButtons
             items={tracks}
+            pin={{ type: 'playlist', id, name, imageId: imageId || null, sub: `Playlist · ${tracks.length} Titel` }}
             more={
               <>
                 <button role="menuitem" onClick={() => setEditing('rename')}>Playlist umbenennen</button>
@@ -1901,7 +1965,7 @@ export default function Music() {
   const [term, setTerm] = useState('');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState('playback');
+  const [settingsSection, setSettingsSection] = useState(null);
   // Das Seitenmenü am Handy (Profilzeichen oben links)
   const [menuOpen, setMenuOpen] = useState(false);
   const [lidarrReady, setLidarrReady] = useState(false);
@@ -2313,7 +2377,7 @@ export default function Music() {
           account={status}
           onClose={() => setMenuOpen(false)}
           go={(target) => (target === 'history' || target === 'news' ? open({ type: target, id: target }) : chooseFromNav(target))}
-          settings={(section = 'playback') => {
+          settings={(section = null) => {
             setSettingsSection(section);
             setSettingsOpen(true);
           }}
@@ -2328,7 +2392,7 @@ export default function Music() {
           account={status}
           onClose={() => {
             setSettingsOpen(false);
-            setSettingsSection('playback');
+            setSettingsSection(null);
           }}
           onDisconnect={() => {
             setSettingsOpen(false);
