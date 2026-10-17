@@ -199,6 +199,56 @@ export function createMusic(store, defaultUrl, credits) {
   }
   const playlistFail = (res, err) => res.status(502).json({ error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
 
+  // Playlists, die es gleich benannt auch bei Spotify gibt, bekommen deren Bild als Cover in Jellyfin (statt der
+  // Collage, die Jellyfin selbst baut). So zeigt es jedes Gerät, auch das Handy ohne Spotify. Ein Bild wird nur
+  // einmal hochgeladen; ändert es sich bei Spotify, kommt das neue beim nächsten Abgleich.
+  const SPOTIFY_IMAGE = /^https:\/\/([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)\//;
+  const sameName = (name) => String(name).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
+  async function syncPlaylistCovers(spotifyToken) {
+    if (!store.data.jellyfin?.token) return { updated: 0 };
+    const token = await spotifyToken().catch(() => null);
+    if (!token) return { updated: 0 };
+    const lists = [];
+    let next = 'https://api.spotify.com/v1/me/playlists?limit=50';
+    while (next && lists.length < 1000) {
+      const page = await fetch(next, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+      if (!page.ok) break;
+      const data = await page.json();
+      lists.push(...(data.items || []).filter(Boolean));
+      next = data.next;
+    }
+    const mine = await jellyfin(`/Items?userId=${store.data.jellyfin.userId}&includeItemTypes=Playlist&recursive=true`, 'GET');
+    const done = store.data.playlistCovers || {};
+    let updated = 0;
+    for (const playlist of mine?.Items || []) {
+      const image = lists.find((list) => sameName(list.name) === sameName(playlist.Name))?.images?.[0]?.url;
+      if (!image || !SPOTIFY_IMAGE.test(image) || done[playlist.Id] === image) continue;
+      try {
+        const picture = await fetch(image, { signal: AbortSignal.timeout(15000) });
+        const type = picture.headers.get('content-type')?.split(';')[0] || '';
+        if (!picture.ok || !/^image\/(jpeg|png|webp)$/.test(type)) continue;
+        // Jellyfin nimmt das Bild als Base64 im Rumpf
+        const upload = await fetch(`${base()}/Items/${playlist.Id}/Images/Primary`, {
+          method: 'POST',
+          headers: { Authorization: authHeader(), 'Content-Type': type },
+          body: Buffer.from(await picture.arrayBuffer()).toString('base64'),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (upload.status === 403) return { updated, error: 'Jellyfin erlaubt diesem Konto keine Bilder.' };
+        if (!upload.ok) continue;
+        done[playlist.Id] = image;
+        updated++;
+      } catch {
+        // Ein einzelnes Bild, das nicht klappt, hält die übrigen nicht auf
+      }
+    }
+    if (updated) {
+      store.data.playlistCovers = done;
+      store.save();
+    }
+    return { updated };
+  }
+
   router.post('/playlists', requireJellyfin, async (req, res) => {
     const name = String(req.body?.name || '').trim().slice(0, 80);
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((id) => ID.test(id)).slice(0, 500) : [];
@@ -507,5 +557,5 @@ export function createMusic(store, defaultUrl, credits) {
     return upstream.json();
   }
 
-  return { router, libraryArtists, library, social };
+  return { router, libraryArtists, library, social, syncPlaylistCovers };
 }

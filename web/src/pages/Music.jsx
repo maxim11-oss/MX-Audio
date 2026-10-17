@@ -772,7 +772,7 @@ function Albums({ open }) {
               <Icon name="sort" size={16} />
               {sorting}
             </span>
-            {count}
+            <span className="lib-gap" />
             <button
               className={active ? 'icon-btn lit' : 'icon-btn'}
               onClick={() => setFiltersOpen((current) => !current)}
@@ -920,14 +920,120 @@ function Favorites() {
   );
 }
 
+const LIB_SORTS = [['recent'], ['name']];
+const LIB_SORT_LABELS = { recent: 'Zuletzt', name: 'Alphabetisch' };
+
+// Die Zeile über den Listen der Bibliothek auf dem Handy, wie bei Spotify: links die Sortierung, rechts Raster
+// oder Liste
+function LibraryBar({ sort, onSort, layout, onLayout }) {
+  return (
+    <div className="toolbar lib-bar">
+      <span className="lib-sort">
+        <Icon name="sort" size={16} />
+        <label className="select">
+          Sortieren
+          <select value={sort} onChange={(e) => onSort(e.target.value)}>
+            {LIB_SORTS.map(([id]) => (
+              <option key={id} value={id}>
+                {LIB_SORT_LABELS[id]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </span>
+      <span className="lib-gap" />
+      <button className="icon-btn" onClick={() => onLayout(layout === 'grid' ? 'list' : 'grid')} aria-label={layout === 'grid' ? 'Als Liste zeigen' : 'Als Raster zeigen'}>
+        <Icon name={layout === 'grid' ? 'list' : 'grid'} size={18} />
+      </button>
+    </div>
+  );
+}
+
+// Die Bibliothek auf dem Handy ohne gewählten Chip, wie bei Spotify: oben die Favoriten, dann Playlists und
+// zuletzt gehörte Alben gemischt, nach dem letzten Hören oder nach Namen sortiert
+function LibraryAll({ open, onFavorites }) {
+  const [sort, setSort] = useState(() => remembered('musikapp.libSort', LIB_SORTS, 'recent'));
+  useEffect(() => remember('musikapp.libSort', sort), [sort]);
+  const [layout, setLayout] = useState(() => remembered('musikapp.libLayout', ALBUM_LAYOUTS, 'list'));
+  useEffect(() => remember('musikapp.libLayout', layout), [layout]);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const refresh = () => setVersion((v) => v + 1);
+    window.addEventListener('app:playlists-changed', refresh);
+    return () => window.removeEventListener('app:playlists-changed', refresh);
+  }, []);
+  const { data, error } = useLoad(
+    () =>
+      Promise.all([
+        jf('Items', { includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount,DateCreated' }),
+        jf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 300 }),
+        jf('Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, limit: 1 }),
+      ]),
+    [version]
+  );
+  if (!data) return <Status error={error} />;
+  const [lists, played, favorites] = data;
+  const seen = new Set();
+  const albums = [];
+  for (const t of played.Items) {
+    if (!t.AlbumId || seen.has(t.AlbumId)) continue;
+    seen.add(t.AlbumId);
+    albums.push({ type: 'album', id: t.AlbumId, name: t.Album, imageId: t.AlbumPrimaryImageTag ? t.AlbumId : null, sub: ['Album', t.AlbumArtist].filter(Boolean).join(' · '), date: t.UserData?.LastPlayedDate || '' });
+  }
+  const entries = [
+    ...lists.Items.map((list) => ({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list), sub: `Playlist · ${list.ChildCount ?? 0} Titel`, date: list.UserData?.LastPlayedDate || list.DateCreated || '' })),
+    ...albums.slice(0, 40),
+  ];
+  entries.sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name, 'de') : (a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+  return (
+    <>
+      <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={setLayout} />
+      <div className={layout === 'grid' ? 'grid' : 'grid rows'}>
+        {favorites.TotalRecordCount > 0 && (
+          <button className="card" onClick={onFavorites}>
+            <span className="liked-art">
+              <Icon name="heart-full" size={26} />
+            </span>
+            <strong>Favoriten</strong>
+            <small>Playlist · {favorites.TotalRecordCount} Titel</small>
+          </button>
+        )}
+        {entries.map((entry) => (
+          <button key={`${entry.type}-${entry.id}`} className="card" onClick={(e) => open(entry, e.currentTarget.querySelector('.cover'))}>
+            <Cover id={entry.imageId} size={240} />
+            <strong>{entry.name}</strong>
+            <small>{entry.sub}</small>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function Playlists({ open }) {
   const [version, setVersion] = useState(0);
-  const { data, error } = useLoad(() => jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName' }), [version]);
+  // Auf dem Handy wie bei Spotify zuerst die zuletzt gehörten, am PC nach Namen
+  const [sort, setSort] = useState(() => remembered('musikapp.libSort', LIB_SORTS, 'recent'));
+  useEffect(() => remember('musikapp.libSort', sort), [sort]);
+  const [layout, setLayout] = useState(() => remembered('musikapp.libLayout', ALBUM_LAYOUTS, 'list'));
+  useEffect(() => remember('musikapp.libLayout', layout), [layout]);
+  const byRecent = useNarrow() && sort === 'recent';
+  const { data, error } = useLoad(
+    () => jf('Items', { includeItemTypes: 'Playlist', recursive: true, ...(byRecent ? { sortBy: 'DatePlayed,SortName', sortOrder: 'Descending' } : { sortBy: 'SortName' }) }),
+    [version, byRecent]
+  );
   const [name, setName] = useState('');
   const [problem, setProblem] = useState(null);
   // Auf dem Handy stehen die Playlists als Liste; das Formular für eine neue öffnet erst ein Knopf
   const narrow = useNarrow();
   const [adding, setAdding] = useState(false);
+
+  // "+" oben im Kopf (Handy) öffnet hier das Formular für eine neue Playlist
+  useEffect(() => {
+    const onNew = () => setAdding(true);
+    window.addEventListener('app:playlist-new', onNew);
+    return () => window.removeEventListener('app:playlist-new', onNew);
+  }, []);
 
   // Neu laden, wenn anderswo eine Playlist entstanden ist oder Titel dazukamen
   useEffect(() => {
@@ -957,15 +1063,7 @@ function Playlists({ open }) {
   return (
     <>
       {narrow && !adding ? (
-        <div className="lib-bar">
-          <span className="mono dim">{data.Items.length === 1 ? '1 Playlist' : `${data.Items.length} Playlists`}</span>
-          <button className="ghost" onClick={openImport}>
-            Importieren
-          </button>
-          <button className="secondary" onClick={() => setAdding(true)}>
-            <Icon name="plus" size={16} /> Neu
-          </button>
-        </div>
+        <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={setLayout} />
       ) : (
       <form className="playlist-new" onSubmit={create}>
         <label>
@@ -988,7 +1086,7 @@ function Playlists({ open }) {
       {data.Items.length === 0 ? (
         <Status empty="Noch keine Playlists. Leg oben eine an, importiere eine oder nimm im Menü eines Titels „Zur Playlist hinzufügen“." />
       ) : (
-        <div className={narrow ? 'grid rows' : 'grid'}>
+        <div className={narrow && layout === 'list' ? 'grid rows' : 'grid'}>
           {data.Items.map((list) => (
             <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
               <Cover id={imageOf(list)} size={360} />
@@ -1748,7 +1846,8 @@ export default function Music() {
   const [status, setStatus] = useState(null);
   // Reiter und Regal vom letzten Mal
   const [tab, setTab] = useState(() => remembered('musikapp.tab', isNative ? [...TABS, ['search']] : [...TABS, ['spotify'], ['search']], 'discover'));
-  const [shelf, setShelf] = useState(() => remembered('musikapp.shelf', SHELVES, 'albums'));
+  // Auf dem Handy beginnt die Bibliothek wie bei Spotify ohne gewählten Chip ("all"); am PC beim letzten Regal
+  const [shelf, setShelf] = useState(() => (window.matchMedia('(max-width: 760px)').matches ? 'all' : remembered('musikapp.shelf', SHELVES, 'albums')));
   // Auf dem Handy kürzere Texte, wo der Platz knapp ist
   const narrow = useNarrow();
   useEffect(() => remember('musikapp.tab', tab), [tab]);
@@ -1756,7 +1855,13 @@ export default function Music() {
   useEffect(() => {
     if (!narrow && tab === 'search') setTab('discover');
   }, [narrow, tab]);
-  useEffect(() => remember('musikapp.shelf', shelf), [shelf]);
+  useEffect(() => {
+    if (shelf !== 'all') remember('musikapp.shelf', shelf);
+  }, [shelf]);
+  // Die gemischte Ansicht gibt es nur auf dem Handy
+  useEffect(() => {
+    if (!narrow && shelf === 'all') setShelf(remembered('musikapp.shelf', SHELVES, 'albums'));
+  }, [narrow, shelf]);
   // Einmal geöffnete Ansichten bleiben geladen: beim Zurückkommen stehen Liste und Sortierung noch da
   const [seen, setSeen] = useState(() => new Set([tab, shelf]));
   const [stack, setStack] = useState([]);
@@ -1936,7 +2041,9 @@ export default function Music() {
     setQuery('');
     setTerm('');
   };
+  // Auf dem Handy hebt ein zweites Antippen des gewählten Chips die Auswahl wieder auf
   const chooseShelf = (id) => {
+    if (narrow && id === shelf) id = 'all';
     setShelf(id);
     setSeen((current) => (current.has(id) ? current : new Set(current).add(id)));
   };
@@ -2087,6 +2194,22 @@ export default function Music() {
         {/* Auf dem Handy gibt es keine Seitenleiste: Einstellungen und Menü stehen neben der Suche */}
         {narrow && (
           <>
+            {tab === 'library' && !view && !searching && (
+              <Menu label="Neu" icon="plus">
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    if (shelf !== 'playlists') chooseShelf('playlists');
+                    setTimeout(() => window.dispatchEvent(new Event('app:playlist-new')), 0);
+                  }}
+                >
+                  Neue Playlist
+                </button>
+                <button role="menuitem" onClick={openImport}>
+                  Playlist importieren
+                </button>
+              </Menu>
+            )}
             <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Einstellungen">
               <Icon name="settings" size={18} />
             </button>
@@ -2132,6 +2255,11 @@ export default function Music() {
         <>
           {narrow && (
             <div className="tabs shelf" role="group" aria-label="Bibliothek">
+              {shelf !== 'all' && (
+                <button className="shelf-clear" onClick={() => chooseShelf(shelf)} aria-label="Auswahl aufheben">
+                  <Icon name="close" size={16} />
+                </button>
+              )}
               {SHELVES.map(([id, label]) => (
                 <button key={id} aria-pressed={shelf === id} onClick={() => chooseShelf(id)}>
                   {label}
@@ -2139,6 +2267,7 @@ export default function Music() {
               ))}
             </div>
           )}
+          {narrow && shelfPane('all', <LibraryAll open={open} onFavorites={() => chooseShelf('favorites')} />)}
           {shelfPane('albums', <Albums open={open} />)}
           {shelfPane('artists', <Artists open={open} />)}
           {shelfPane('playlists', <Playlists open={open} />)}

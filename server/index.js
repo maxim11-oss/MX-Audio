@@ -45,6 +45,12 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   // Großzügig genug für die Wunschliste einer langen importierten Playlist
   app.use(express.json({ limit: '2mb' }));
 
+  // Cover der Playlists von Spotify (siehe syncPlaylistCovers): kurz nach dem Start, dann alle sechs Stunden und
+  // gleich nach einem Import
+  const syncCovers = () => music.syncPlaylistCovers(spotify.token).catch(() => ({ updated: 0 }));
+  setTimeout(syncCovers, 20000).unref();
+  setInterval(syncCovers, 6 * 60 * 60 * 1000).unref();
+  app.post('/api/music/playlist-covers', async (req, res) => res.json(await syncCovers()));
   app.use('/api/music', music.router);
   app.use('/api/requests', requests.router);
   app.use('/api/lastfm', lastfm.router);

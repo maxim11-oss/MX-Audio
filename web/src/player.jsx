@@ -3,6 +3,7 @@ import { api, cover, isNative, jf, streamUrl } from './api.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import { coverColorsOn } from './theme.js';
+import { useNarrow } from './narrow.js';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -476,19 +477,25 @@ export function PlayerProvider({ children }) {
     }
   }, []);
 
-  // Die ganze App trägt die Farbe des geladenen Titels: Flächen und Schrift (Farbton), Akzent (Knöpfe,
-  // Markierungen, Regler) und Stimmung (Schein im Hintergrund). Ohne Titel oder Cover gilt das Farbschema,
-  // ebenso wenn die Cover-Farben in den Einstellungen ausgeschaltet sind.
+  // Die Farbe des geladenen Titels: Flächen und Schrift (Farbton), Akzent (Knöpfe, Markierungen, Regler) und
+  // Stimmung (Schein im Hintergrund). Am PC trägt sie die ganze App, auf dem Handy nur der große Player (er liest
+  // die Werte als --cover-…, siehe app.css); dort bleibt die übrige App schwarz. Ohne Titel oder Cover und wenn
+  // die Cover-Farben in den Einstellungen aus sind, gilt das Farbschema.
   const [coverColors, setCoverColors] = useState(coverColorsOn);
   useEffect(() => {
     const changed = (event) => setCoverColors(event.detail);
     window.addEventListener('app:cover-colors', changed);
     return () => window.removeEventListener('app:cover-colors', changed);
   }, []);
+  const narrow = useNarrow();
   useEffect(() => {
     const root = document.documentElement;
+    const names = ['ambient', 'accent', 'hue', 'sat'];
     const neutral = () => {
-      for (const name of ['--ambient', '--accent', '--hue', '--sat']) root.style.removeProperty(name);
+      for (const name of names) {
+        root.style.removeProperty(`--${name}`);
+        root.style.removeProperty(`--cover-${name}`);
+      }
     };
     if (!coverColors || !shown?.imageId) {
       neutral();
@@ -503,10 +510,12 @@ export function PlayerProvider({ children }) {
       if (!alive) return;
       try {
         const { color, accent, hue, tone } = ambientFrom(image);
-        root.style.setProperty('--ambient', color);
-        root.style.setProperty('--accent', accent);
-        root.style.setProperty('--hue', hue);
-        root.style.setProperty('--sat', tone);
+        const values = { ambient: color, accent, hue, sat: tone };
+        for (const name of names) {
+          root.style.setProperty(`--cover-${name}`, values[name]);
+          if (narrow) root.style.removeProperty(`--${name}`);
+          else root.style.setProperty(`--${name}`, values[name]);
+        }
       } catch {
         neutral();
       }
@@ -515,7 +524,7 @@ export function PlayerProvider({ children }) {
     return () => {
       alive = false;
     };
-  }, [shown?.imageId, coverColors]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown?.imageId, coverColors, narrow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     volumeRef.current = volume;

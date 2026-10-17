@@ -3,6 +3,7 @@ import { api, isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { CROSSFADE_CHOICES, usePlayer } from '../player.jsx';
+import { useNarrow } from '../narrow.js';
 import { THEMES, applyTheme, coverColorsOn, currentTheme, setCoverColors } from '../theme.js';
 import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 
@@ -193,6 +194,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
   const [section, setSection] = useState('playback');
   const [theme, setTheme] = useState(currentTheme);
   const [coverColors, setCoverColorsState] = useState(coverColorsOn);
+  const narrow = useNarrow();
   const [rest, setRest] = useState(() => {
     try {
       return localStorage.getItem('musikapp.rest') !== 'off';
@@ -326,9 +328,13 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose }
               <Row
                 title="Farbe vom Cover"
                 hint={
-                  coverColors
-                    ? 'Die ganze App trägt die Farbe des laufenden Covers. Das Farbschema gilt, solange nichts geladen ist.'
-                    : 'Die App bleibt immer beim gewählten Farbschema, egal was läuft.'
+                  narrow
+                    ? coverColors
+                      ? 'Der große Player trägt die Farbe des laufenden Covers. Die übrige App bleibt schwarz.'
+                      : 'Auch der große Player bleibt dunkel, egal was läuft.'
+                    : coverColors
+                      ? 'Die ganze App trägt die Farbe des laufenden Covers. Das Farbschema gilt, solange nichts geladen ist.'
+                      : 'Die App bleibt immer beim gewählten Farbschema, egal was läuft.'
                 }
               >
                 <Switch

@@ -1920,3 +1920,147 @@ dialog.settings {
     background: color-mix(in srgb, var(--accent) 22%, transparent);
   }
 }
+
+/* ── Farben: auf dem Handy schwarz, der große Player in der Farbe des Covers ──
+   player.jsx legt die Werte des Covers als --cover-… ab (am PC zusätzlich für die ganze App). Der große Player
+   rechnet seine Flächen daraus selbst neu; ohne Cover gilt das Farbschema. */
+:root {
+  --theme-hue: var(--hue);
+  --theme-sat: var(--sat);
+  --theme-accent: var(--accent);
+  --theme-ambient: var(--ambient);
+}
+@media (max-width: 760px) {
+  :root {
+    --sat: 0;
+  }
+}
+.np {
+  --hue: var(--cover-hue, var(--theme-hue));
+  --sat: var(--cover-sat, var(--theme-sat));
+  --accent: var(--cover-accent, var(--theme-accent));
+  --ambient: var(--cover-ambient, var(--theme-ambient));
+  --bg: hsl(var(--hue) calc(18% * var(--sat)) 6.5%);
+  --panel: hsl(var(--hue) calc(16% * var(--sat)) 9.5%);
+  --panel-2: hsl(var(--hue) calc(16% * var(--sat)) 12.5%);
+  --line: hsl(var(--hue) calc(15% * var(--sat)) 17.5%);
+  --ink: hsl(var(--hue) calc(40% * var(--sat)) 91%);
+  --dim: hsl(var(--hue) calc(14% * var(--sat)) 61%);
+  --faint: hsl(var(--hue) calc(12% * var(--sat)) 55%);
+  --deep: hsl(var(--hue) calc(20% * var(--sat)) 5%);
+  --on-accent: hsl(var(--hue) calc(50% * var(--sat)) 6%);
+  --field-line: hsl(var(--hue) calc(10% * var(--sat)) 45%);
+  --channel: var(--accent);
+}
+
+/* ── Handy, dritte Runde: näher an Spotify ───────────────────
+   Überschriften fett und schlicht statt in der Serifenschrift, Chips flach und grau (der gewählte in der
+   Akzentfarbe, ohne gewählten zeigt die Bibliothek alles), Listen mit größeren Covern und mehr Luft. */
+@media (max-width: 760px) {
+  .head-title,
+  .section-title,
+  .detail:not(.plain) h1,
+  .detail:not(.plain) h2,
+  .detail.plain h1,
+  .view-album .detail.album-head h1,
+  .view-artist .detail:not(.plain) h1,
+  .np-title h1 {
+    font-family: var(--body);
+    font-weight: 700;
+    font-variation-settings: normal;
+    letter-spacing: -0.02em;
+  }
+  .head-title {
+    font-size: 1.6rem;
+  }
+  .section-title {
+    font-size: 1.3rem;
+  }
+  .detail:not(.plain) h1,
+  .detail:not(.plain) h2,
+  .detail.plain h1,
+  .view-album .detail.album-head h1 {
+    font-size: clamp(1.6rem, 7vw, 2.1rem);
+    line-height: 1.12;
+  }
+  .view-artist .detail:not(.plain) h1 {
+    font-size: clamp(2.2rem, 11vw, 3rem);
+  }
+  .np-title h1 {
+    font-size: 1.35rem;
+  }
+  .album-by em {
+    font: 600 1rem var(--body);
+    color: var(--ink);
+  }
+
+  .tabs.shelf {
+    gap: 0.5rem;
+  }
+  .tabs.shelf button {
+    min-height: 32px;
+    padding: 0 0.95rem;
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+    color: var(--ink);
+    font-size: 0.88rem;
+    font-weight: 500;
+  }
+  .tabs.shelf button::after {
+    inset: -6px 0;
+  }
+
+  /* Größere Cover und mehr Luft in den Listen der Bibliothek */
+  .grid.rows {
+    gap: 0.35rem;
+  }
+  .grid.rows .card {
+    grid-template-columns: 4.25rem minmax(0, 1fr);
+    column-gap: 0.9rem;
+    padding: 0.35rem 0;
+  }
+  .grid.rows .card .cover,
+  .grid.rows .card-art {
+    width: 4.25rem;
+  }
+  .grid.rows .card strong {
+    font-size: 1.02rem;
+    font-weight: 500;
+  }
+  .grid.rows .card small {
+    font-size: 0.86rem;
+  }
+  /* Die Favoriten als Kachel mit Herz, wie „Lieblingssongs“ bei Spotify */
+  .liked-art {
+    display: grid;
+    place-items: center;
+    width: 4.25rem;
+    aspect-ratio: 1;
+    grid-row: 1 / span 2;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+}
+@media (max-width: 760px) {
+  .lib-gap {
+    flex: 1;
+  }
+  /* × vor dem gewählten Chip hebt die Auswahl auf */
+  .tabs.shelf .shelf-clear {
+    flex: none;
+    justify-content: center;
+    width: 32px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .grid:not(.rows) .liked-art {
+    width: 100%;
+    margin-bottom: 0.45rem;
+  }
+}
+@media (max-width: 760px) {
+  /* Der Mini-Player behält die Farbe des Covers, auch wenn die übrige App schwarz bleibt */
+  .player {
+    background: color-mix(in srgb, var(--cover-ambient, var(--ambient)) 34%, var(--deep));
+  }
+}
