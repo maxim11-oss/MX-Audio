@@ -2340,3 +2340,68 @@ html {
     display: none;
   }
 }
+
+/* ── Großer Player auf dem Handy, wie bei Finamp ─────────────
+   Oben woher die Musik kommt, das Cover groß, oder klein mit dem Songtext darunter (Knopf "Songtext"). Darunter
+   der Titel mittig, Künstler und Album als kleine Knöpfe, links das Menü (Radio, Playlist, Schlummern) und
+   rechts das Herz. Abspielen ist ein abgerundetes Quadrat, unten drei Knöpfe mit Text. */
+.np-title-phone {
+  display: none;
+}
+@media (max-width: 760px) {
+  .np-cover.small {
+    width: min(52vw, 25dvh);
+    margin: 0.5rem auto 0;
+  }
+  .np-title-phone {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    row-gap: 0.55rem;
+    margin-top: auto;
+  }
+  .np-title-phone h1 {
+    grid-column: 1 / -1;
+    margin: 0;
+    text-align: center;
+    font: 700 1.4rem/1.2 var(--body);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .np-chips {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+  .np-chips > * {
+    max-width: 100%;
+    padding: 0.25rem 0.65rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+    color: var(--ink);
+    font-size: 0.98rem;
+  }
+  .np-chips button:active {
+    background: color-mix(in srgb, var(--ink) 20%, transparent);
+  }
+  .np .np-buttons .play-btn.big {
+    width: 68px;
+    height: 68px;
+    border-radius: 20px;
+  }
+  .np-extras-phone {
+    justify-content: space-around;
+  }
+  .np-extras-phone .ghost {
+    min-height: 44px;
+    padding: 0 0.4rem;
+    gap: 0.45rem;
+    color: var(--ink);
+    font-size: 0.92rem;
+  }
+}

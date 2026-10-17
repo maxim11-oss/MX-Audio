@@ -30,6 +30,7 @@ const paths = {
   filter: <path d="M4 5.500h16l-6.200 7.300v5.400l-3.600 1.800v-7.200z" />,
   sort: <><path d="M8 5v14M4.500 15.500L8 19l3.500-3.500" /><path d="M16 19V5M12.500 8.500L16 5l3.500 3.500" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  menu: <path d="M4.500 7h15M4.500 12h15M4.500 17h15" />,
   clock: <><circle cx="12" cy="12" r="8.500" /><path d="M12 7.500V12l3 2" /></>,
   list: <path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.010M4.500 12h.010M4.500 17.500h.010" />,
   grid: <><rect x="4" y="4" width="6.500" height="6.500" rx="1.500" /><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500" /><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500" /><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.500" /></>,

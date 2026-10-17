@@ -198,7 +198,7 @@ function AlbumGrid({ albums, open, swipe, rows }) {
     setPlayState({ id: album.Id });
     try {
       const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: 'ParentIndexNumber,IndexNumber,SortName' });
-      playTracks(data.Items.map(toTrack));
+      playTracks(data.Items.map(toTrack), 0, { from: { label: 'Aus dem Album', name: album.Name } });
       setPlayState(null);
     } catch {
       // Ohne Antwort bleibt alles, wie es war; das Album lässt sich weiter öffnen
@@ -240,7 +240,8 @@ function AlbumGrid({ albums, open, swipe, rows }) {
 // Öffnet die Auswahl "Zur Playlist hinzufügen" für einen oder mehrere Titel
 const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: tracks }));
 
-function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove }) {
+// from: Herkunft für den großen Player ({ label, name }), etwa die Playlist, aus der abgespielt wird
+function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove, from }) {
   const player = usePlayer();
   // Ausgewählte Zeilen (Stellen in items). Ein Klick wählt eine, Strg+Klick nimmt dazu oder weg,
   // Umschalt+Klick wählt alles bis zur zuletzt angeklickten Zeile.
@@ -334,7 +335,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
           );
         }
         const current = player.track?.id === item.Id;
-        const play = () => player.playTracks(queue, offset + place.get(item));
+        const play = () => player.playTracks(queue, offset + place.get(item), { from });
         return (
           <li
             key={`${item.Id}-${i}`}
@@ -422,7 +423,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
     {chosen.length > 1 && (
       <div className="selection-bar" role="toolbar" aria-label="Ausgewählte Titel">
         <strong>{chosen.length} Titel ausgewählt</strong>
-        <button className="secondary" onClick={() => player.playTracks(chosenTracks, 0, { shuffle: false })}>
+        <button className="secondary" onClick={() => player.playTracks(chosenTracks, 0, { shuffle: false, from })}>
           <Icon name="play" size={14} /> Abspielen
         </button>
         <button className="secondary" onClick={() => player.playNext(chosenTracks)}>Als Nächstes</button>
@@ -446,17 +447,17 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
 
 // more: weitere Einträge für das Menü der Knopfzeile (etwa Umbenennen und Löschen einer Playlist)
 // pin: Eintrag für "Anheften" im Menü (nur auf dem Handy, dort stehen Pins oben in der Bibliothek)
-function PlayButtons({ items, radioId, extra, more, pin }) {
+function PlayButtons({ items, radioId, extra, more, pin, from }) {
   const pins = usePins();
   const player = usePlayer();
   const tracks = items.map(toTrack);
   return (
     <div className="actions">
       {/* Auf dem Handy werden daraus runde Symbolknöpfe, Abspielen groß am rechten Rand (wie bei Spotify) */}
-      <button className="primary" onClick={() => player.playTracks(tracks)} disabled={!tracks.length} aria-label="Abspielen">
+      <button className="primary" onClick={() => player.playTracks(tracks, 0, { from })} disabled={!tracks.length} aria-label="Abspielen">
         <Icon name="play" size={16} /> <span className="btn-text">Abspielen</span>
       </button>
-      <button className="secondary" onClick={() => player.playTracks(tracks, 0, { shuffle: true })} disabled={!tracks.length} aria-label="Zufällig">
+      <button className="secondary" onClick={() => player.playTracks(tracks, 0, { shuffle: true, from })} disabled={!tracks.length} aria-label="Zufällig">
         <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
       </button>
       {radioId && (
@@ -548,7 +549,7 @@ function Mixes() {
       const data = await jf('Items', { ...mix.query, limit: 80 });
       const tracks = data.Items.map(toTrack);
       if (mix.shuffle) tracks.sort(() => Math.random() - 0.5);
-      player.playTracks(tracks, 0, { shuffle: false });
+      player.playTracks(tracks, 0, { shuffle: false, from: { label: 'Aus dem Mix', name: mix.name } });
       setProblem(null);
     } catch (err) {
       setProblem(err.message);
@@ -630,7 +631,7 @@ function Discover({ open, onRequest }) {
       {top.data?.Items.length > 0 && (
         <>
           <h2 className="section-title">Am häufigsten gehört</h2>
-          <TrackList items={top.data.Items} showAlbum showPlays />
+          <TrackList items={top.data.Items} showAlbum showPlays from={{ label: 'Von der Startseite', name: 'Am häufigsten gehört' }} />
         </>
       )}
       <h2 className="section-title">Neu hinzugefügt</h2>
@@ -870,7 +871,7 @@ function GenreDetail({ id, name, open }) {
         <div>
           <h1>{name}</h1>
           <p className="detail-meta">{data ? `Genre · ${albums.TotalRecordCount === 1 ? '1 Album' : `${albums.TotalRecordCount} Alben`} · ${tracks.TotalRecordCount} Titel` : 'Genre'}</p>
-          <PlayButtons items={tracks?.Items || []} />
+          <PlayButtons items={tracks?.Items || []} from={{ label: 'Aus dem Genre', name }} />
         </div>
       </header>
       {data ? albums.Items.length ? <AlbumGrid albums={albums.Items} open={open} /> : <Status empty="Zu diesem Genre gibt es keine Alben." /> : <Status error={error} shape="grid" />}
@@ -921,10 +922,10 @@ function Favorites() {
         <div>
           <h2>Favoriten</h2>
           <p className="detail-meta">{data.Items.length} Titel</p>
-          <PlayButtons items={data.Items} />
+          <PlayButtons items={data.Items} from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} />
         </div>
       </header>
-      <TrackList items={data.Items} showAlbum />
+      <TrackList items={data.Items} showAlbum from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} />
     </>
   );
 }
@@ -1373,10 +1374,10 @@ function History() {
         <div>
           <h1>Zuletzt gehört</h1>
           <p className="detail-meta">{data ? `${data.Items.length} Titel` : 'Titel'}</p>
-          <PlayButtons items={data?.Items || []} />
+          <PlayButtons items={data?.Items || []} from={{ label: 'Aus deinem Verlauf', name: 'Zuletzt gehört' }} />
         </div>
       </header>
-      {data ? data.Items.length ? <TrackList items={data.Items} showAlbum /> : <Status empty="Du hast noch nichts gehört." /> : <Status error={error} />}
+      {data ? data.Items.length ? <TrackList items={data.Items} showAlbum from={{ label: 'Aus deinem Verlauf', name: 'Zuletzt gehört' }} /> : <Status empty="Du hast noch nichts gehört." /> : <Status error={error} />}
     </>
   );
 }
@@ -1451,7 +1452,7 @@ function Search({ term, open, onRequest, spotifyFirst }) {
       {songs.length > 0 && (
         <>
           <h2 className="section-title">Titel</h2>
-          <TrackList items={songs} showAlbum />
+          <TrackList items={songs} showAlbum from={{ label: 'Aus der Suche', name: term }} />
         </>
       )}
       {!spotifyFirst && fromSpotify}
@@ -1525,6 +1526,7 @@ function AlbumDetail({ id, open, preview }) {
           <PlayButtons
             items={tracks}
             radioId={id}
+            from={{ label: 'Aus dem Album', name: album.Name }}
             pin={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: ['Album', artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
           />
         </div>
@@ -1534,11 +1536,11 @@ function AlbumDetail({ id, open, preview }) {
         discs.map((disc) => (
           <section key={disc}>
             <h2 className="disc-title">CD {disc}</h2>
-            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered />
+            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered from={{ label: 'Aus dem Album', name: album.Name }} />
           </section>
         ))
       ) : (
-        data && <TrackList items={tracks} numbered />
+        data && <TrackList items={tracks} numbered from={{ label: 'Aus dem Album', name: album.Name }} />
       )}
       </div>
       {others.length > 0 && (
@@ -1570,7 +1572,7 @@ function ArtistDetail({ id, name, open, preview }) {
     setProblem(null);
     try {
       const songs = await jf('Items', { albumArtistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT, limit: 500 });
-      player.playTracks(songs.Items.map(toTrack), 0, { shuffle });
+      player.playTracks(songs.Items.map(toTrack), 0, { shuffle, from: { label: 'Vom Künstler', name: artist.Name || name } });
     } catch (err) {
       setProblem(err.message);
     }
@@ -1611,7 +1613,7 @@ function ArtistDetail({ id, name, open, preview }) {
       {played.length > 0 && (
         <>
           <h2 className="section-title">Von dir am meisten gehört</h2>
-          <TrackList items={played} showAlbum showPlays />
+          <TrackList items={played} showAlbum showPlays from={{ label: 'Vom Künstler', name: artist.Name || name }} />
         </>
       )}
       {albums.length > 0 && (
@@ -1790,6 +1792,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
           </p>
           <PlayButtons
             items={tracks}
+            from={{ label: 'Aus der Playlist', name }}
             pin={{ type: 'playlist', id, name, imageId: imageId || null, sub: `Playlist · ${tracks.length} Titel` }}
             more={
               <>
@@ -1825,7 +1828,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
           {problem && <p className="error" role="alert">{problem}</p>}
         </div>
       </header>
-      {rows.length === 0 ? <Status empty="Diese Playlist ist noch leer. Im Menü eines Titels steht „Zur Playlist hinzufügen“." /> : <TrackList items={rows} showAlbum onRemove={remove} />}
+      {rows.length === 0 ? <Status empty="Diese Playlist ist noch leer. Im Menü eines Titels steht „Zur Playlist hinzufügen“." /> : <TrackList items={rows} showAlbum onRemove={remove} from={{ label: 'Aus der Playlist', name }} />}
     </>
   );
 }

@@ -658,10 +658,14 @@ export function PlayerProvider({ children }) {
     }),
   };
 
+  // Woher die laufende Reihe kommt, für den Kopf des großen Players ("Aus der Playlist · Liked Songs");
+  // options.from = { label, name } beim Abspielen, sonst null
+  const [origin, setOrigin] = useState(null);
   const playTracks = useCallback(
     (tracks, startAt = 0, options = {}) => {
       if (!tracks.length) return;
       orderRef.current = tracks;
+      setOrigin(options.from || null);
       let list = tracks;
       let at = startAt;
       if (options.shuffle) {
@@ -754,7 +758,7 @@ export function PlayerProvider({ children }) {
       try {
         const mix = await jf(`Items/${itemId}/InstantMix`, { limit: 80 });
         if (!mix.Items.length) return setError('Dazu findet Jellyfin keine passenden Titel.');
-        playTracks(mix.Items.map(toTrack), 0, { shuffle: false });
+        playTracks(mix.Items.map(toTrack), 0, { shuffle: false, from: { label: 'Radio', name: mix.Items[0]?.Name || '' } });
       } catch (err) {
         setError(err.message);
       }
@@ -1016,12 +1020,12 @@ export function PlayerProvider({ children }) {
     () => ({
       queue, index, track: shown, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize, crossfade, setCrossfade,
       setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
-      clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
+      clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute, origin,
     }),
     [
       queue, index, shown, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize, crossfade,
       toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
-      clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute,
+      clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute, origin,
     ]
   );
   const progress = useMemo(() => ({ position, duration }), [position, duration]);

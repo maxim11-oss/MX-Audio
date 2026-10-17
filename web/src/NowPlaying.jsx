@@ -348,6 +348,25 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(false);
+  // Handy, wie bei Finamp: "Songtext" schaltet im Player selbst zwischen großem Cover und kleinem Cover mit dem
+  // mitlaufenden Songtext darunter um; die Wahl bleibt gemerkt
+  const [inlineLyrics, setInlineLyrics] = useState(() => {
+    try {
+      return localStorage.getItem('musikapp.npLyrics') === 'on';
+    } catch {
+      return false;
+    }
+  });
+  const toggleLyrics = () => {
+    setInlineLyrics((on) => {
+      try {
+        localStorage.setItem('musikapp.npLyrics', on ? 'off' : 'on');
+      } catch {
+        // Ohne Speicher gilt die Wahl bis zum Schließen
+      }
+      return !on;
+    });
+  };
   const show = (next) => {
     setView(next);
     if (narrow) setSheet(true);
@@ -413,18 +432,66 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               <button className="icon-btn" onClick={onClose} aria-label="Schließen">
                 <Icon name="back" size={24} />
               </button>
-              {track.album && (
+              {(p.origin || track.album) && (
                 <p>
-                  <small>Aus dem Album</small>
-                  <strong>{track.album}</strong>
+                  <small>{p.origin ? p.origin.label : 'Aus dem Album'}</small>
+                  <strong>{p.origin ? p.origin.name : track.album}</strong>
                 </p>
               )}
             </header>
           )}
-          <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived'].filter(Boolean).join(' ')} key={track.id}>
+          <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small'].filter(Boolean).join(' ')} key={track.id}>
             <Cover id={track.imageId} size={700} />
           </div>
+          {narrow && inlineLyrics && (
+            <div className="np-inline-lyrics">
+              <Lyrics track={track} key={track.id} />
+            </div>
+          )}
 
+          {narrow ? (
+            <div className="np-title-phone">
+              <h1>{track.name}</h1>
+              <Menu label="Mehr zum Titel" icon="menu">
+                {!track.spotify && (
+                  <button role="menuitem" onClick={() => p.startRadio(track.id)}>
+                    Radio starten
+                  </button>
+                )}
+                {!track.spotify && (
+                  <button role="menuitem" onClick={() => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: [{ id: track.id, name: track.name }] }))}>
+                    Zur Playlist hinzufügen …
+                  </button>
+                )}
+                {SLEEP_CHOICES.map(([value, label]) => (
+                  <button key={value} role="menuitem" onClick={() => p.sleepIn(value)}>
+                    Schlummern: {label}
+                  </button>
+                ))}
+                {p.sleep && (
+                  <button role="menuitem" onClick={() => p.sleepIn(null)}>
+                    Schlummern ausschalten
+                  </button>
+                )}
+              </Menu>
+              <span className="np-chips">
+                {track.artistId ? (
+                  <button onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>{track.artist}</button>
+                ) : (
+                  <span>{track.artist}</span>
+                )}
+                {track.albumId && <button onClick={() => go({ type: 'album', id: track.albumId })}>{track.album}</button>}
+              </span>
+              <button
+                className={favorite ? 'icon-btn np-heart lit' : 'icon-btn np-heart'}
+                onClick={() => p.toggleFavorite(track)}
+                aria-pressed={favorite}
+                aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
+              >
+                <Icon name={favorite ? 'heart-full' : 'heart'} size={24} />
+              </button>
+            </div>
+          ) : (
           <div className="np-title">
             <div>
               <h1>{track.name}</h1>
@@ -458,6 +525,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               <Icon name={favorite ? 'heart-full' : 'heart'} size={24} />
             </button>
           </div>
+          )}
 
           <Visualizer />
           <Seek />
@@ -486,31 +554,30 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             </button>
           </div>
 
-          {/* Auf dem Handy wie bei Finamp: unten eine Reihe Symbole für Songtext, Warteschlange, Radio,
-              Schlummern und Klang */}
-          <div className="np-extras">
-            {narrow && (
-              <button className="ghost" onClick={() => show('lyrics')} aria-label="Songtext">
-                <Icon name="lyrics" size={20} /> Songtext
-              </button>
-            )}
-            {narrow && (
-              <button className="ghost" onClick={() => show('queue')} aria-label="Als Nächstes">
-                <Icon name="queue" size={20} /> Als Nächstes
-              </button>
-            )}
-            {!track.spotify && (
-              <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen" aria-label="Radio starten">
-                <Icon name="radio" size={18} /> Radio starten
-              </button>
-            )}
-            <SleepButton />
-            {narrow && (
-              <button className="ghost" onClick={() => show('sound')} aria-label="Klang">
+          {/* Auf dem Handy wie bei Finamp: unten drei Knöpfe mit Text. Radio und Schlummern stehen dort im Menü
+              neben dem Titel. */}
+          {narrow ? (
+            <div className="np-extras np-extras-phone">
+              <button className="ghost" onClick={() => show('sound')}>
                 <Icon name="volume" size={20} /> Klang
               </button>
-            )}
-          </div>
+              <button className="ghost" onClick={() => show('queue')}>
+                <Icon name="queue" size={20} /> Warteschlange
+              </button>
+              <button className={inlineLyrics ? 'ghost lit' : 'ghost'} onClick={toggleLyrics} aria-pressed={inlineLyrics}>
+                <Icon name="lyrics" size={20} /> Songtext
+              </button>
+            </div>
+          ) : (
+            <div className="np-extras">
+              {!track.spotify && (
+                <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen" aria-label="Radio starten">
+                  <Icon name="radio" size={18} /> Radio starten
+                </button>
+              )}
+              <SleepButton />
+            </div>
+          )}
           {narrow && (
             <button className="np-grab" onClick={() => show('queue')} aria-label="Warteschlange öffnen">
               <i />
