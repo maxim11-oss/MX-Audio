@@ -2216,3 +2216,20 @@ dialog.phone-menu::backdrop {
     animation: appear 0.2s both;
   }
 }
+
+/* Android malt beim Antippen ein blaues Rechteck über Knöpfe und Links (zu sehen beim Wechsel der Reiter
+   unten). Das fällt weg; Rückmeldung geben die Knöpfe selbst, die Leiste unten mit einem kurzen Nachgeben. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+.bottom-nav button svg {
+  transition: transform 0.12s;
+}
+.bottom-nav button:active svg {
+  transform: scale(0.86);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bottom-nav button:active svg {
+    transform: none;
+  }
+}
