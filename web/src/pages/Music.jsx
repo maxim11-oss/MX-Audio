@@ -185,7 +185,8 @@ function Connect({ server: suggested, onConnected }) {
   );
 }
 
-function AlbumGrid({ albums, open }) {
+// swipe: auf dem Handy eine Reihe zum Wischen statt eines Rasters (Startseite, "Mehr von …")
+function AlbumGrid({ albums, open, swipe }) {
   const { track, playing, playTracks } = usePlayer();
   // Welcher Abspielknopf gerade arbeitet oder zuletzt gescheitert ist
   const [playState, setPlayState] = useState(null);
@@ -201,7 +202,7 @@ function AlbumGrid({ albums, open }) {
     }
   };
   return (
-    <div className="grid">
+    <div className={swipe ? 'grid swipe' : 'grid'}>
       {albums.map((album) => (
         <div key={album.Id} className="card-wrap">
         <button className="card" onClick={(e) => open({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) }, e.currentTarget.querySelector('.cover'))}>
@@ -422,27 +423,34 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
   );
 }
 
-function PlayButtons({ items, radioId, extra }) {
+// more: weitere Einträge für das Menü der Knopfzeile (etwa Umbenennen und Löschen einer Playlist)
+function PlayButtons({ items, radioId, extra, more }) {
   const player = usePlayer();
   const tracks = items.map(toTrack);
   return (
     <div className="actions">
-      <button className="primary" onClick={() => player.playTracks(tracks)} disabled={!tracks.length}>
-        <Icon name="play" size={16} /> Abspielen
+      {/* Auf dem Handy werden daraus runde Symbolknöpfe, Abspielen groß am rechten Rand (wie bei Spotify) */}
+      <button className="primary" onClick={() => player.playTracks(tracks)} disabled={!tracks.length} aria-label="Abspielen">
+        <Icon name="play" size={16} /> <span className="btn-text">Abspielen</span>
       </button>
-      <button className="secondary" onClick={() => player.playTracks(tracks, 0, { shuffle: true })} disabled={!tracks.length}>
-        <Icon name="shuffle" size={16} /> Zufällig
+      <button className="secondary" onClick={() => player.playTracks(tracks, 0, { shuffle: true })} disabled={!tracks.length} aria-label="Zufällig">
+        <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
       </button>
       {radioId && (
-        <button className="secondary" onClick={() => player.startRadio(radioId)} title="Ähnliche Titel abspielen">
-          <Icon name="radio" size={16} /> Radio
+        <button className="secondary" onClick={() => player.startRadio(radioId)} title="Ähnliche Titel abspielen" aria-label="Radio">
+          <Icon name="radio" size={16} /> <span className="btn-text">Radio</span>
         </button>
       )}
-      {tracks.length > 0 && (
-        <Menu label="Alle Titel einreihen oder in eine Playlist legen">
-          <button role="menuitem" onClick={() => player.playNext(tracks)}>Alle als Nächstes spielen</button>
-          <button role="menuitem" onClick={() => player.addToQueue(tracks)}>Alle ans Ende der Warteschlange</button>
-          {!items[0].spotify && <button role="menuitem" onClick={() => addToPlaylist(items.map((item) => ({ id: item.Id, name: item.Name })))}>Alle zur Playlist hinzufügen …</button>}
+      {(tracks.length > 0 || more) && (
+        <Menu label={more ? 'Weitere Aktionen' : 'Alle Titel einreihen oder in eine Playlist legen'}>
+          {tracks.length > 0 && (
+            <>
+              <button role="menuitem" onClick={() => player.playNext(tracks)}>Alle als Nächstes spielen</button>
+              <button role="menuitem" onClick={() => player.addToQueue(tracks)}>Alle ans Ende der Warteschlange</button>
+              {!items[0].spotify && <button role="menuitem" onClick={() => addToPlaylist(items.map((item) => ({ id: item.Id, name: item.Name })))}>Alle zur Playlist hinzufügen …</button>}
+            </>
+          )}
+          {more}
         </Menu>
       )}
       {extra}
@@ -563,7 +571,7 @@ function Discover({ open, onRequest }) {
       {recentAlbums.length > 0 && (
         <>
           <h2 className="section-title">Zuletzt gehört</h2>
-          <AlbumGrid albums={recentAlbums} open={open} />
+          <AlbumGrid albums={recentAlbums} open={open} swipe />
         </>
       )}
       {top.data?.Items.length > 0 && (
@@ -573,11 +581,11 @@ function Discover({ open, onRequest }) {
         </>
       )}
       <h2 className="section-title">Neu hinzugefügt</h2>
-      <AlbumGrid albums={latest.data.Items} open={open} />
+      <AlbumGrid albums={latest.data.Items} open={open} swipe />
       {random.data?.Items.length > 0 && (
         <>
           <h2 className="section-title">Mal wieder hören</h2>
-          <AlbumGrid albums={random.data.Items} open={open} />
+          <AlbumGrid albums={random.data.Items} open={open} swipe />
         </>
       )}
       <Recommendations open={open} onRequest={onRequest} />
@@ -610,6 +618,9 @@ function albumFilterQuery(filter) {
 function Albums({ open }) {
   const [sort, setSort] = useState('name');
   const [filter, setFilter] = useState({ genre: '', decade: '', favorites: false });
+  // Auf dem Handy stehen Sortieren und Filter in einer schmalen Zeile; die Filter klappen erst auf Wunsch auf
+  const narrow = useNarrow();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const genres = useLoad(() => jf('MusicGenres', { sortBy: 'SortName' }), []);
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(null);
@@ -660,11 +671,22 @@ function Albums({ open }) {
   if (error) return <Status error={error} />;
   if (total === null) return <Status shape="grid" />;
   if (total === 0 && !filtered) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
-  return (
+  const count = <span className="mono dim">{total === 1 ? '1 Album' : `${total} Alben`}</span>;
+  const sorting = (
+    <label className="select">
+      Sortieren
+      <select value={sort} onChange={(e) => setSort(e.target.value)}>
+        {Object.entries(ALBUM_SORTS).map(([key, s]) => (
+          <option key={key} value={key}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const active = [filter.genre, filter.decade, filter.favorites].filter(Boolean).length;
+  const filters = (
     <>
-      <div className="toolbar">
-        <span className="mono dim">{total === 1 ? '1 Album' : `${total} Alben`}</span>
-        <div className="toolbar-filters">
           {genres.data?.Items.length > 0 && (
             <label className="select">
               Genre
@@ -692,18 +714,39 @@ function Albums({ open }) {
           <button className="secondary" aria-pressed={filter.favorites} onClick={() => choose({ favorites: !filter.favorites })}>
             <Icon name={filter.favorites ? 'heart-full' : 'heart'} size={16} /> Nur Favoriten
           </button>
-          <label className="select">
-            Sortieren
-            <select value={sort} onChange={(e) => setSort(e.target.value)}>
-              {Object.entries(ALBUM_SORTS).map(([key, s]) => (
-                <option key={key} value={key}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
+    </>
+  );
+  return (
+    <>
+      {narrow ? (
+        <>
+          <div className="toolbar lib-bar">
+            <span className="lib-sort">
+              <Icon name="sort" size={16} />
+              {sorting}
+            </span>
+            {count}
+            <button
+              className={active ? 'icon-btn lit' : 'icon-btn'}
+              onClick={() => setFiltersOpen((current) => !current)}
+              aria-expanded={filtersOpen}
+              aria-label={active ? `Filter (${active} aktiv)` : 'Filter'}
+            >
+              <Icon name="filter" size={18} />
+              {active > 0 && <span className="badge">{active}</span>}
+            </button>
+          </div>
+          {filtersOpen && <div className="lib-filters">{filters}</div>}
+        </>
+      ) : (
+        <div className="toolbar">
+          {count}
+          <div className="toolbar-filters">
+            {filters}
+            {sorting}
+          </div>
         </div>
-      </div>
+      )}
       {total === 0 ? (
         <p className="widget-note">
           Keine Alben passen zu diesen Filtern.{' '}
@@ -828,6 +871,9 @@ function Playlists({ open }) {
   const { data, error } = useLoad(() => jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName' }), [version]);
   const [name, setName] = useState('');
   const [problem, setProblem] = useState(null);
+  // Auf dem Handy stehen die Playlists als Liste; das Formular für eine neue öffnet erst ein Knopf
+  const narrow = useNarrow();
+  const [adding, setAdding] = useState(false);
 
   // Neu laden, wenn anderswo eine Playlist entstanden ist oder Titel dazukamen
   useEffect(() => {
@@ -845,6 +891,7 @@ function Playlists({ open }) {
     try {
       await api('/music/playlists', { method: 'POST', body: { name } });
       setName('');
+      setAdding(false);
       setVersion((v) => v + 1);
     } catch (err) {
       setProblem(err.message);
@@ -855,26 +902,44 @@ function Playlists({ open }) {
   if (!data) return <Status error={error} />;
   return (
     <>
+      {narrow && !adding ? (
+        <div className="lib-bar">
+          <span className="mono dim">{data.Items.length === 1 ? '1 Playlist' : `${data.Items.length} Playlists`}</span>
+          <button className="ghost" onClick={openImport}>
+            Importieren
+          </button>
+          <button className="secondary" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={16} /> Neu
+          </button>
+        </div>
+      ) : (
       <form className="playlist-new" onSubmit={create}>
         <label>
           Neue Playlist
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Name" required />
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Name" required autoFocus={narrow} />
         </label>
         <button className="secondary" disabled={creating}>{creating ? 'Wird angelegt …' : 'Anlegen'}</button>
-        <button type="button" className="ghost" onClick={openImport}>
-          Aus Spotify oder CSV importieren
-        </button>
+        {narrow ? (
+          <button type="button" className="ghost" onClick={() => setAdding(false)}>
+            Abbrechen
+          </button>
+        ) : (
+          <button type="button" className="ghost" onClick={openImport}>
+            Aus Spotify oder CSV importieren
+          </button>
+        )}
         {problem && <p className="error" role="alert">{problem}</p>}
       </form>
+      )}
       {data.Items.length === 0 ? (
         <Status empty="Noch keine Playlists. Leg oben eine an, importiere eine oder nimm im Menü eines Titels „Zur Playlist hinzufügen“." />
       ) : (
-        <div className="grid">
+        <div className={narrow ? 'grid rows' : 'grid'}>
           {data.Items.map((list) => (
             <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
               <Cover id={imageOf(list)} size={360} />
               <strong>{list.Name}</strong>
-              {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
+              {list.ChildCount != null && <small>{narrow ? `Playlist · ${list.ChildCount} Titel` : `${list.ChildCount} Titel`}</small>}
             </button>
           ))}
         </div>
@@ -1134,7 +1199,7 @@ function AlbumDetail({ id, open, preview }) {
       {others.length > 0 && (
         <>
           <h2 className="section-title">Mehr von {artist.Name}</h2>
-          <AlbumGrid albums={others} open={open} />
+          <AlbumGrid albums={others} open={open} swipe />
         </>
       )}
     </>
@@ -1184,14 +1249,14 @@ function ArtistDetail({ id, name, open, preview }) {
             {singles.length > 0 && ` · ${singles.length} Singles und EPs`}
           </p>
           <div className="actions">
-            <button className="primary" onClick={() => playAll(false)}>
-              <Icon name="play" size={16} /> Alles abspielen
+            <button className="primary" onClick={() => playAll(false)} aria-label="Alles abspielen">
+              <Icon name="play" size={16} /> <span className="btn-text">Alles abspielen</span>
             </button>
-            <button className="secondary" onClick={() => playAll(true)}>
-              <Icon name="shuffle" size={16} /> Zufällig
+            <button className="secondary" onClick={() => playAll(true)} aria-label="Zufällig">
+              <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
             </button>
-            <button className="secondary" onClick={() => player.startRadio(id)} title="Ähnliche Titel abspielen">
-              <Icon name="radio" size={16} /> Radio
+            <button className="secondary" onClick={() => player.startRadio(id)} title="Ähnliche Titel abspielen" aria-label="Radio">
+              <Icon name="radio" size={16} /> <span className="btn-text">Radio</span>
             </button>
           </div>
           {problem && <p className="error" role="alert">{problem}</p>}
@@ -1380,11 +1445,11 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
           </p>
           <PlayButtons
             items={tracks}
-            extra={
-              <Menu label="Playlist umbenennen oder löschen" icon="settings">
-                <button role="menuitem" onClick={() => setEditing('rename')}>Umbenennen</button>
+            more={
+              <>
+                <button role="menuitem" onClick={() => setEditing('rename')}>Playlist umbenennen</button>
                 <button role="menuitem" onClick={() => setEditing('delete')}>Playlist löschen</button>
-              </Menu>
+              </>
             }
           />
           {editing && (

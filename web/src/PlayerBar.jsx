@@ -225,7 +225,7 @@ export default function PlayerBar() {
             <button className={p.shuffle ? 'icon-btn lit wide-only' : 'icon-btn wide-only'} onClick={p.toggleShuffle} aria-pressed={p.shuffle} aria-label="Zufällige Reihenfolge" title="Zufällige Reihenfolge">
               <Icon name="shuffle" />
             </button>
-            <button className="icon-btn" onClick={p.previous} aria-label="Zurück" title="Zurück (P)">
+            <button className="icon-btn player-prev" onClick={p.previous} aria-label="Zurück" title="Zurück (P)">
               <Icon name="previous" />
             </button>
             <button className="play-btn" onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
