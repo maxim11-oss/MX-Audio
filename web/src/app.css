@@ -2467,3 +2467,33 @@ html {
     animation-duration: 0.18s;
   }
 }
+
+/* ── Großer Player auf dem Handy: Titelblock kompakter, Cover größer ──
+   Titel, Chips und Fortschritt nehmen weniger Platz; das gewonnene Stück geht ans Cover. */
+@media (max-width: 760px) {
+  .np-cover {
+    width: min(90vw, 46dvh);
+  }
+  .np-cover.small {
+    width: min(60vw, 29dvh);
+  }
+  .np-stage {
+    gap: 0.45rem;
+  }
+  .np-title-phone {
+    row-gap: 0.35rem;
+  }
+  .np-title-phone h1 {
+    font-size: 1.2rem;
+  }
+  .np-chips {
+    gap: 0.3rem;
+  }
+  .np-chips > * {
+    padding: 0.15rem 0.55rem;
+    font-size: 0.85rem;
+  }
+  .np-seek {
+    font-size: 0.78rem;
+  }
+}
