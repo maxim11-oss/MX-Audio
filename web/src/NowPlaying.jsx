@@ -462,7 +462,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small'].filter(Boolean).join(' ')} key={track.id}
             {...(narrow ? { onClick: () => p.toggle(), ...fingerSwipe({ onLeft: () => p.next(), onRight: p.previous }) } : {})}
           >
-            <Cover id={track.imageId} size={700} />
+            <Cover id={track.imageId} size={700} eager />
           </div>
           {narrow && inlineLyrics && (
             <div className="np-inline-lyrics">

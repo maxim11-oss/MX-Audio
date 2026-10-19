@@ -165,6 +165,9 @@ const GAPLESS_LEAD = 0.04;
 // Gleiche Lautheit beim Überblenden: Der alte Titel wird mit dem Kosinus leiser, der neue mit dem Sinus lauter
 const fadeCurve = (rising) => Float32Array.from({ length: 64 }, (_, i) => (rising ? Math.sin : Math.cos)((i / 63) * (Math.PI / 2)));
 
+// Bilder, die schon im Hintergrund angefordert wurden
+const warmed = new Set();
+
 export function PlayerProvider({ children }) {
   // Zwei <audio>-Decks: Eines spielt (audioRef zeigt darauf), das andere lädt den nächsten Titel vor und
   // übernimmt am Ende des laufenden, beim Überblenden für ein paar Sekunden gleichzeitig
@@ -525,6 +528,22 @@ export function PlayerProvider({ children }) {
       alive = false;
     };
   }, [shown?.imageId, coverColors, narrow]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Das große Cover (und das des nächsten Titels) lädt schon beim Titelwechsel im Hintergrund: Der große Player
+  // fordert es in 700 Pixeln an, ein anderes Bild als das kleine der Leiste, und stünde sonst erst nach dem Öffnen da
+  const upcomingImage = queue[index + 1]?.imageId;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      for (const id of [shown?.imageId, upcomingImage]) {
+        const src = id && cover(id, 700);
+        if (src && !warmed.has(src)) {
+          warmed.add(src);
+          new Image().src = src;
+        }
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [shown?.imageId, upcomingImage]);
 
   useEffect(() => {
     volumeRef.current = volume;
