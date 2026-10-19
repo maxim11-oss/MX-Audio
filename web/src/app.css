@@ -2411,8 +2411,8 @@ html {
 }
 
 /* ── Handy: flüssiger ────────────────────────────────────────
-   Weniger, was der Browser pro Bild neu zeichnen muss: kein Korn über dem Bildschirm, kein Überblenden der ganzen
-   Seite beim Öffnen, kürzere Einblendungen. Nur das Cover wandert noch, und es wandert schneller. */
+   Weniger, was der Browser pro Bild neu zeichnen muss: kein Korn über dem Bildschirm, kürzeres Überblenden beim
+   Öffnen, kürzere Einblendungen. Das Cover wandert schneller. */
 html {
   /* Kein Warten auf einen zweiten Tipp: Tippen löst sofort aus */
   touch-action: manipulation;
@@ -2431,13 +2431,12 @@ html {
   body::after {
     display: none;
   }
-  /* Die Seite blendet nicht mehr als Ganzes über (zwei Bilder in Bildschirmgröße): Der neue Stand steht sofort,
-     die Ansicht blendet selbst kurz ein, und das Cover wandert dazwischen */
+  /* Die Seite blendet beim Öffnen kürzer über; das Cover wandert dazwischen */
   ::view-transition-old(root) {
-    display: none;
+    animation-duration: 0.1s;
   }
   ::view-transition-new(root) {
-    animation: none;
+    animation-duration: 0.18s;
   }
   ::view-transition-group(cover),
   ::view-transition-group(np) {
