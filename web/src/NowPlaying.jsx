@@ -6,7 +6,7 @@ import { clock } from './format.js';
 import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
 import { openInMusic } from './musicNav.js';
-import { swipe } from './swipe.js';
+import { swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
 import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 
@@ -460,7 +460,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             </header>
           )}
           <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small'].filter(Boolean).join(' ')} key={track.id}
-            {...(narrow ? { onClick: () => p.toggle(), ...swipe({ onLeft: () => p.next(), onRight: p.previous }) } : {})}
+            {...(narrow ? { onClick: () => p.toggle(), ...fingerSwipe({ onLeft: () => p.next(), onRight: p.previous }) } : {})}
           >
             <Cover id={track.imageId} size={700} />
           </div>
