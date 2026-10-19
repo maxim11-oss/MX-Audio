@@ -6,6 +6,7 @@ import { clock } from './format.js';
 import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
 import { openInMusic } from './musicNav.js';
+import { swipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
 import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 
@@ -370,6 +371,21 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       return !on;
     });
   };
+  // Wischen neben dem Cover (Titelblock, Songtext): nach rechts zeigt den Songtext, nach links wieder das große Cover
+  const area = useRef(null);
+  const areaStart = (e) => {
+    area.current = narrow && !e.target.closest('.np-cover, input, [role="menu"], .np-queue, .np-sound') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  };
+  const areaEnd = (e) => {
+    const start = area.current;
+    area.current = null;
+    if (!start || sheet) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx > 0 && !inlineLyrics) toggleLyrics();
+    else if (dx < 0 && inlineLyrics) toggleLyrics();
+  };
   const show = (next) => {
     setView(next);
     if (narrow) setSheet(true);
@@ -429,7 +445,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       </button>
 
       <div className="np-main">
-        <section className="np-stage" onTouchStart={swipeStart} onTouchMove={swipeMove} onTouchEnd={swipeEnd}>
+        <section className="np-stage" onTouchStart={(e) => { swipeStart(e); areaStart(e); }} onTouchMove={swipeMove} onTouchEnd={(e) => { swipeEnd(e); areaEnd(e); }}>
           {narrow && (
             <header className="np-top">
               <button className="icon-btn" onClick={onClose} aria-label="Schließen">
@@ -443,7 +459,9 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               )}
             </header>
           )}
-          <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small'].filter(Boolean).join(' ')} key={track.id}>
+          <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small'].filter(Boolean).join(' ')} key={track.id}
+            {...(narrow ? { onClick: () => p.toggle(), ...swipe({ onLeft: () => p.next(), onRight: p.previous }) } : {})}
+          >
             <Cover id={track.imageId} size={700} />
           </div>
           {narrow && inlineLyrics && (

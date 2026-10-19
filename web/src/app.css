@@ -2497,3 +2497,12 @@ html {
     font-size: 0.78rem;
   }
 }
+
+/* Cover im großen Player auf dem Handy: Antippen spielt oder pausiert, Wischen springt weiter oder zurück */
+@media (max-width: 760px) {
+  .np-cover {
+    touch-action: pan-y;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
