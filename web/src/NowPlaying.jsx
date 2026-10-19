@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { api, cover, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
@@ -105,6 +105,16 @@ function Seek() {
   );
 }
 
+// Eine Zeile des Songtexts: gemerkt, damit beim Weiterrücken nur die beiden Zeilen neu entstehen, die sich ändern,
+// statt alle vier Mal pro Sekunde
+const LyricLine = memo(function LyricLine({ line, past, current, seek }) {
+  return (
+    <button className={past ? 'past' : ''} aria-current={current ? 'true' : undefined} onClick={() => seek(line.at)}>
+      {line.text || <Icon name="musik" size={22} />}
+    </button>
+  );
+});
+
 // Songtext, der mit der Musik mitläuft. Ein Klick auf eine Zeile springt dorthin.
 export function Lyrics({ track }) {
   const { seek } = usePlayer();
@@ -167,14 +177,7 @@ export function Lyrics({ track }) {
     <div ref={boxRef} className={state.synced ? 'np-lyrics synced' : 'np-lyrics'} tabIndex={0} aria-label="Songtext">
       {state.lines.map((line, i) =>
         state.synced ? (
-          <button
-            key={i}
-            className={i < active ? 'past' : ''}
-            aria-current={i === active ? 'true' : undefined}
-            onClick={() => seek(line.at)}
-          >
-            {line.text || <Icon name="musik" size={22} />}
-          </button>
+          <LyricLine key={i} line={line} past={i < active} current={i === active} seek={seek} />
         ) : (
           <p key={i}>{line.text || ' '}</p>
         )
@@ -420,7 +423,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
 
   return (
     <Dialog className="np" label="Aktueller Titel" onClose={close}>
-      {backdrop && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} />}
+      {backdrop && !narrow && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} />}
       <button className="icon-btn np-close" onClick={onClose} aria-label="Schließen">
         <Icon name="close" size={22} />
       </button>
@@ -527,7 +530,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           </div>
           )}
 
-          <Visualizer />
+          {/* Auf dem Handy ist die Anzeige ausgeblendet; sie liefe sonst unsichtbar mit 60 Bildern pro Sekunde */}
+          {!narrow && <Visualizer />}
           <Seek />
 
           <div className="np-buttons">

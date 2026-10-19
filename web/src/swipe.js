@@ -1,7 +1,8 @@
 // Wischen mit dem Finger: Das Element folgt dem Finger auf einer Achse; über der Schwelle löst es beim Loslassen
 // aus, sonst federt es zurück. Nur für Touch (mit der Maus wird nicht gewischt). Senkrechtes Scrollen bleibt
 // beim Browser, solange das Element touch-action: pan-y (bzw. pan-x für die y-Achse) trägt.
-// Der Abstand steht während des Wischens als --swipe (in px) am Element, für Hinweise per CSS.
+// Während des Wischens trägt das Element die Klasse swiping (für Hinweise per CSS) und wird nur über transform bewegt,
+// damit der Browser es auf eigener Ebene verschiebt, ohne die Seite neu zu berechnen.
 //
 // axis: 'x' oder 'y'. onLeft/onRight (x) bzw. onDown (y) werden beim Loslassen über der Schwelle aufgerufen.
 // Der Zustand hängt am Element, nicht an den Handlern: Listen rendern beim Abspielen oft neu, und ein Wischen
@@ -11,7 +12,7 @@ const states = new WeakMap();
 const reset = (element) => {
   element.style.transition = 'transform 0.2s var(--ease-out)';
   element.style.transform = '';
-  element.style.removeProperty('--swipe');
+  element.style.willChange = '';
   element.classList.remove('swiping');
   states.delete(element);
 };
@@ -44,9 +45,9 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72 }) {
       const allowed = axis === 'x' ? (along > 0 ? onRight : onLeft) : along > 0 && onDown;
       state.moved = allowed ? along : along / 6;
       element.style.transition = 'none';
-      element.style.transform = axis === 'x' ? `translateX(${state.moved}px)` : `translateY(${Math.max(0, state.moved)}px)`;
-      element.style.setProperty('--swipe', `${Math.abs(state.moved)}px`);
-      element.classList.add('swiping');
+      element.style.willChange = 'transform';
+      element.style.transform = axis === 'x' ? `translate3d(${state.moved}px, 0, 0)` : `translate3d(0, ${Math.max(0, state.moved)}px, 0)`;
+      if (!element.classList.contains('swiping')) element.classList.add('swiping');
     },
     onPointerUp(e) {
       const element = e.currentTarget;

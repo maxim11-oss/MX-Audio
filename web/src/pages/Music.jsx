@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, cover, isNative, jf } from '../api.js';
 import { clock } from '../format.js';
@@ -56,13 +56,16 @@ function useLoad(loader, deps) {
 }
 const RETRY = 'app:retry';
 
-// Lange Listen wachsen beim Scrollen stückweise, statt tausend Einträge auf einmal aufzubauen
-const CHUNK = 150;
+// Lange Listen wachsen beim Scrollen stückweise, statt tausend Einträge auf einmal aufzubauen. Der erste Schwung
+// ist klein: So steht eine geöffnete Seite sofort, und die Animation beim Öffnen läuft nicht in einen
+// blockierten Hauptthread hinein.
+const FIRST = 40;
+const CHUNK = 100;
 function useChunked(items) {
-  const [count, setCount] = useState(CHUNK);
+  const [count, setCount] = useState(FIRST);
   const sentinel = useRef(null);
   const total = items.length;
-  useEffect(() => setCount(CHUNK), [total]);
+  useEffect(() => setCount(FIRST), [total]);
   useEffect(() => {
     const node = sentinel.current;
     if (!node || count >= total) return undefined;
@@ -190,55 +193,154 @@ function Connect({ server: suggested, onConnected }) {
 
 // swipe: auf dem Handy eine Reihe zum Wischen statt eines Rasters (Startseite, "Mehr von …")
 // rows: als Liste mit kleinem Cover (Bibliothek auf dem Handy, wenn so gewählt)
+// Jede Karte ist für sich gemerkt: Wechselt der Titel oder wird pausiert, zeichnet sich nur die Karte neu, deren
+// Anzeige sich ändert (state: 'busy' oder 'failed' beim Abspielknopf). Die Handler holt sie bei Bedarf aus host.
+const AlbumCard = memo(function AlbumCard({ album, current, playing, state, host }) {
+  return (
+    <div className="card-wrap">
+      <button className="card" onClick={(e) => host.current.open({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) }, e.currentTarget.querySelector('.cover'))}>
+        <span className="card-art">
+          <Cover id={imageOf(album)} size={360} />
+          {current && (
+            <span className={playing ? 'eq card-eq' : 'eq card-eq still'} role="img" aria-label="läuft gerade">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
+        </span>
+        <strong>{album.Name}</strong>
+        <small>{[album.AlbumArtist, album.ProductionYear].filter(Boolean).join(' · ')}</small>
+      </button>
+      <button
+        className={state ? `card-play ${state}` : 'card-play'}
+        onClick={() => host.current.play(album)}
+        disabled={state === 'busy'}
+        aria-label={state === 'failed' ? `${album.Name}: Abspielen hat nicht geklappt, erneut versuchen` : `${album.Name} abspielen`}
+      >
+        <Icon name="play" size={18} />
+      </button>
+    </div>
+  );
+});
+
 function AlbumGrid({ albums, open, swipe, rows }) {
   const { track, playing, playTracks } = usePlayer();
   // Welcher Abspielknopf gerade arbeitet oder zuletzt gescheitert ist
   const [playState, setPlayState] = useState(null);
-  const playAlbum = async (album) => {
-    setPlayState({ id: album.Id });
-    try {
-      const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: 'ParentIndexNumber,IndexNumber,SortName' });
-      playTracks(data.Items.map(toTrack), 0, { from: { label: 'Aus dem Album', name: album.Name } });
-      setPlayState(null);
-    } catch {
-      // Ohne Antwort bleibt alles, wie es war; das Album lässt sich weiter öffnen
-      setPlayState({ id: album.Id, failed: true });
-    }
+  const host = useRef(null);
+  host.current = {
+    open,
+    play: async (album) => {
+      setPlayState({ id: album.Id });
+      try {
+        const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: 'ParentIndexNumber,IndexNumber,SortName' });
+        playTracks(data.Items.map(toTrack), 0, { from: { label: 'Aus dem Album', name: album.Name } });
+        setPlayState(null);
+      } catch {
+        // Ohne Antwort bleibt alles, wie es war; das Album lässt sich weiter öffnen
+        setPlayState({ id: album.Id, failed: true });
+      }
+    },
   };
   return (
     <div className={swipe ? 'grid swipe' : rows ? 'grid rows' : 'grid'}>
-      {albums.map((album) => (
-        <div key={album.Id} className="card-wrap">
-        <button className="card" onClick={(e) => open({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) }, e.currentTarget.querySelector('.cover'))}>
-          <span className="card-art">
-            <Cover id={imageOf(album)} size={360} />
-            {track?.albumId === album.Id && (
-              <span className={playing ? 'eq card-eq' : 'eq card-eq still'} role="img" aria-label="läuft gerade">
-                <i />
-                <i />
-                <i />
-              </span>
-            )}
-          </span>
-          <strong>{album.Name}</strong>
-          <small>{[album.AlbumArtist, album.ProductionYear].filter(Boolean).join(' · ')}</small>
-        </button>
-        <button
-          className={playState?.id === album.Id ? (playState.failed ? 'card-play failed' : 'card-play busy') : 'card-play'}
-          onClick={() => playAlbum(album)}
-          disabled={playState?.id === album.Id && !playState.failed}
-          aria-label={playState?.id === album.Id && playState.failed ? `${album.Name}: Abspielen hat nicht geklappt, erneut versuchen` : `${album.Name} abspielen`}
-        >
-          <Icon name="play" size={18} />
-        </button>
-        </div>
-      ))}
+      {albums.map((album) => {
+        const current = track?.albumId === album.Id;
+        const state = playState?.id === album.Id ? (playState.failed ? 'failed' : 'busy') : null;
+        return <AlbumCard key={album.Id} album={album} current={current} playing={current && playing} state={state} host={host} />;
+      })}
     </div>
   );
 }
 
 // Öffnet die Auswahl "Zur Playlist hinzufügen" für einen oder mehrere Titel
 const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: tracks }));
+
+// Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
+// (läuft gerade, Favorit, ausgewählt, gerade eingereiht); ihre Handler holt sie beim Antippen aus host.
+const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, selected, queued, showAlbum, showPlays, count, removable, host }) {
+  return (
+    <li
+      data-row={i}
+      className={[current && 'on', selected && 'selected', queued && 'queued'].filter(Boolean).join(' ')}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.currentTarget.querySelector('.menu')?.showPopover();
+      }}
+      {...swipe({
+        onRight: () => {
+          host.current.player.playNext([track]);
+          host.current.queued(i);
+        },
+      })}
+    >
+      <button className={['track', showAlbum && 'with-cover', showPlays && 'with-plays'].filter(Boolean).join(' ')}
+        onClick={(e) => {
+          // Mit der Maus wählt ein Klick die Zeile nur aus; Doppelklick oder die Titelnummer spielt ab.
+          // Finger und Tastatur spielen wie gewohnt sofort.
+          if (e.nativeEvent.pointerType !== 'mouse' || e.target.closest('.track-no')) host.current.play(item);
+          else host.current.select(i, e);
+        }}
+        onDoubleClick={() => host.current.play(item)}
+      >
+        <span className="track-no mono" title="Abspielen">
+          <span className="track-index">
+            {current && playing ? <span className="eq" role="img" aria-label="läuft"><i /><i /><i /></span> : number}
+          </span>
+          <span className="track-go">
+            <Icon name="play" size={14} />
+          </span>
+        </span>
+        {showAlbum && <Cover id={track.imageId} size={96} />}
+        <span className="track-title">
+          <strong>{item.Name}</strong>
+          <small>{[track.artist, showAlbum && item.Album].filter(Boolean).join(' · ')}</small>
+        </span>
+        {showPlays && (
+          <span className="track-plays mono" title={`${count}-mal gehört`}>
+            {count}
+            <span className="wide-only"> {count === 1 ? 'Wiedergabe' : 'Wiedergaben'}</span>
+            <span className="narrow-only">×</span>
+          </span>
+        )}
+        <span className="mono dim">{clock(track.durationMs / 1000)}</span>
+      </button>
+      <button
+        className={favorite ? 'icon-btn lit' : 'icon-btn'}
+        onClick={() => host.current.player.toggleFavorite(track)}
+        aria-pressed={favorite}
+        aria-label={`${item.Name}: Favorit`}
+        title="Favorit"
+      >
+        <Icon name={favorite ? 'heart-full' : 'heart'} size={18} />
+      </button>
+      <Menu label={`Mehr zu ${item.Name}`}>
+        {/* Auf dem Handy steht das Herz nicht in der Zeile, sondern hier */}
+        <button role="menuitem" className="narrow-only" onClick={() => host.current.player.toggleFavorite(track)}>
+          {favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
+        </button>
+        <button role="menuitem" onClick={() => host.current.player.playNext([track])}>Als Nächstes spielen</button>
+        <button role="menuitem" onClick={() => host.current.player.addToQueue([track])}>Ans Ende der Warteschlange</button>
+        {/* Playlists und Radio stellt Jellyfin zusammen; Titel von Spotify kennt es nicht */}
+        {!item.spotify && <button role="menuitem" onClick={() => addToPlaylist([{ id: item.Id, name: item.Name }])}>Zur Playlist hinzufügen …</button>}
+        {removable && <button role="menuitem" onClick={() => host.current.onRemove(item)}>Aus dieser Playlist entfernen</button>}
+        {!item.spotify && <button role="menuitem" onClick={() => host.current.player.startRadio(item.Id)}>Radio zu diesem Titel</button>}
+        {item.spotifyAlbum && (
+          <button role="menuitem" onClick={() => openInMusic({ type: 'spotify-album', id: item.spotifyAlbum, name: item.Album, imageId: item.imageId })}>Zum Album</button>
+        )}
+        {track.albumId && (
+          <button role="menuitem" onClick={() => openInMusic({ type: 'album', id: track.albumId })}>Zum Album</button>
+        )}
+        {track.artistId && (
+          <button role="menuitem" onClick={() => openInMusic({ type: 'artist', id: track.artistId, name: (track.mainArtist || track.artist.split(', ')[0]) })}>
+            Zum Künstler
+          </button>
+        )}
+      </Menu>
+    </li>
+  );
+});
 
 // from: Herkunft für den großen Player ({ label, name }), etwa die Playlist, aus der abgespielt wird
 function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove, from }) {
@@ -252,13 +354,18 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
     anchor.current = null;
   }, [items.length]);
   // Einträge mit Missing stehen nur als Platzhalter in der Liste (fehlende Titel einer importierten Playlist)
-  const tracks = items.map((item) => (item.Missing ? null : toTrack(item)));
-  const playable = items.filter((item) => !item.Missing);
-  const place = new Map(playable.map((item, i) => [item, i]));
-  // Gehört die Liste zu einer größeren Reihenfolge, spielt die Liste diese ab und beginnt beim gewählten Titel
-  const queue = context ? context.map(toTrack) : playable.map(toTrack);
-  const offset = context ? Math.max(0, context.indexOf(items[0])) : 0;
+  const tracks = useMemo(() => items.map((item) => (item.Missing ? null : toTrack(item))), [items]);
   const { shown, more } = useChunked(items);
+  // Die Zeilen sind einzeln gemerkt und holen ihre Handler erst beim Antippen von hier: So bleibt eine Zeile
+  // unberührt, wenn sich nur der laufende Titel ändert
+  const host = useRef(null);
+  // Gehört die Liste zu einer größeren Reihenfolge, spielt die Liste diese ab und beginnt beim gewählten Titel
+  const play = (item) => {
+    const playable = items.filter((entry) => !entry.Missing);
+    const queue = context ? context.map(toTrack) : playable.map(toTrack);
+    const offset = context ? Math.max(0, context.indexOf(items[0])) : 0;
+    player.playTracks(queue, offset + playable.indexOf(item), { from });
+  };
   // Nach rechts gewischt: Der Titel kommt als Nächstes, die Zeile leuchtet kurz zur Bestätigung
   const [queued, setQueued] = useState(null);
   useEffect(() => {
@@ -314,6 +421,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
   const chosen = [...selected].sort((a, b) => a - b).filter((n) => tracks[n]);
   const chosenTracks = chosen.map((n) => tracks[n]);
   const forPlaylist = chosen.map((n) => items[n]).filter((item) => !item.spotify);
+  host.current = { player, play, select, onRemove, queued: setQueued };
 
   return (
     <>
@@ -335,87 +443,24 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
           );
         }
         const current = player.track?.id === item.Id;
-        const play = () => player.playTracks(queue, offset + place.get(item), { from });
         return (
-          <li
+          <TrackRow
             key={`${item.Id}-${i}`}
-            data-row={i}
-            className={[current && 'on', selected.has(i) && 'selected', queued === i && 'queued'].filter(Boolean).join(' ')}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.currentTarget.querySelector('.menu')?.showPopover();
-            }}
-            {...swipe({
-              onRight: () => {
-                player.playNext([tracks[i]]);
-                setQueued(i);
-              },
-            })}
-          >
-            <button className={['track', showAlbum && 'with-cover', showPlays && 'with-plays'].filter(Boolean).join(' ')}
-              onClick={(e) => {
-                // Mit der Maus wählt ein Klick die Zeile nur aus; Doppelklick oder die Titelnummer spielt ab.
-                // Finger und Tastatur spielen wie gewohnt sofort.
-                if (e.nativeEvent.pointerType !== 'mouse' || e.target.closest('.track-no')) play();
-                else select(i, e);
-              }}
-              onDoubleClick={play}
-            >
-              <span className="track-no mono" title="Abspielen">
-                <span className="track-index">
-                  {current && player.playing ? <span className="eq" role="img" aria-label="läuft"><i /><i /><i /></span> : numbered ? (item.IndexNumber ?? i + 1) : i + 1}
-                </span>
-                <span className="track-go">
-                  <Icon name="play" size={14} />
-                </span>
-              </span>
-              {showAlbum && <Cover id={tracks[i].imageId} size={96} />}
-              <span className="track-title">
-                <strong>{item.Name}</strong>
-                <small>{[tracks[i].artist, showAlbum && item.Album].filter(Boolean).join(' · ')}</small>
-              </span>
-              {showPlays && (
-                <span className="track-plays mono" title={`${plays?.[item.Id] ?? item.UserData?.PlayCount ?? 0}-mal gehört`}>
-                  {plays?.[item.Id] ?? item.UserData?.PlayCount ?? 0}
-                  <span className="wide-only"> {(plays?.[item.Id] ?? item.UserData?.PlayCount ?? 0) === 1 ? 'Wiedergabe' : 'Wiedergaben'}</span>
-                  <span className="narrow-only">×</span>
-                </span>
-              )}
-              <span className="mono dim">{clock(tracks[i].durationMs / 1000)}</span>
-            </button>
-            <button
-              className={player.isFavorite(tracks[i]) ? 'icon-btn lit' : 'icon-btn'}
-              onClick={() => player.toggleFavorite(tracks[i])}
-              aria-pressed={player.isFavorite(tracks[i])}
-              aria-label={`${item.Name}: Favorit`}
-              title="Favorit"
-            >
-              <Icon name={player.isFavorite(tracks[i]) ? 'heart-full' : 'heart'} size={18} />
-            </button>
-            <Menu label={`Mehr zu ${item.Name}`}>
-              {/* Auf dem Handy steht das Herz nicht in der Zeile, sondern hier */}
-              <button role="menuitem" className="narrow-only" onClick={() => player.toggleFavorite(tracks[i])}>
-                {player.isFavorite(tracks[i]) ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
-              </button>
-              <button role="menuitem" onClick={() => player.playNext([tracks[i]])}>Als Nächstes spielen</button>
-              <button role="menuitem" onClick={() => player.addToQueue([tracks[i]])}>Ans Ende der Warteschlange</button>
-              {/* Playlists und Radio stellt Jellyfin zusammen; Titel von Spotify kennt es nicht */}
-              {!item.spotify && <button role="menuitem" onClick={() => addToPlaylist([{ id: item.Id, name: item.Name }])}>Zur Playlist hinzufügen …</button>}
-              {onRemove && <button role="menuitem" onClick={() => onRemove(item)}>Aus dieser Playlist entfernen</button>}
-              {!item.spotify && <button role="menuitem" onClick={() => player.startRadio(item.Id)}>Radio zu diesem Titel</button>}
-              {item.spotifyAlbum && (
-                <button role="menuitem" onClick={() => openInMusic({ type: 'spotify-album', id: item.spotifyAlbum, name: item.Album, imageId: item.imageId })}>Zum Album</button>
-              )}
-              {tracks[i].albumId && (
-                <button role="menuitem" onClick={() => openInMusic({ type: 'album', id: tracks[i].albumId })}>Zum Album</button>
-              )}
-              {tracks[i].artistId && (
-                <button role="menuitem" onClick={() => openInMusic({ type: 'artist', id: tracks[i].artistId, name: (tracks[i].mainArtist || tracks[i].artist.split(', ')[0]) })}>
-                  Zum Künstler
-                </button>
-              )}
-            </Menu>
-          </li>
+            item={item}
+            track={tracks[i]}
+            i={i}
+            number={numbered ? (item.IndexNumber ?? i + 1) : i + 1}
+            current={current}
+            playing={current && player.playing}
+            favorite={player.isFavorite(tracks[i])}
+            selected={selected.has(i)}
+            queued={queued === i}
+            showAlbum={showAlbum}
+            showPlays={showPlays}
+            count={plays?.[item.Id] ?? item.UserData?.PlayCount ?? 0}
+            removable={Boolean(onRemove)}
+            host={host}
+          />
         );
       })}
     </ol>

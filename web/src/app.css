@@ -49,8 +49,12 @@
   inherits: true;
   initial-value: #9a8e7e;
 }
-:root {
-  transition: --accent 0.9s, --ambient 1.2s, --bg 0.9s, --panel 0.9s, --panel-2 0.9s, --line 0.9s, --deep 0.9s, --ink 0.9s, --dim 0.9s, --faint 0.9s;
+/* Nur am PC: Dort färbt sich die ganze App mit dem Cover um. Jede Zeile hier lässt den Browser 0,9 s lang bei jedem
+   Bild alle Elemente neu berechnen; auf dem Handy trägt das Cover nur den großen Player, dort springt die Farbe. */
+@media (min-width: 761px) {
+  :root {
+    transition: --accent 0.9s, --ambient 1.2s, --bg 0.9s, --panel 0.9s, --panel-2 0.9s, --line 0.9s, --deep 0.9s, --ink 0.9s, --dim 0.9s, --faint 0.9s;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   :root {
@@ -2403,5 +2407,63 @@ html {
     gap: 0.45rem;
     color: var(--ink);
     font-size: 0.92rem;
+  }
+}
+
+/* ── Handy: flüssiger ────────────────────────────────────────
+   Weniger, was der Browser pro Bild neu zeichnen muss: kein Korn über dem Bildschirm, kein Überblenden der ganzen
+   Seite beim Öffnen, kürzere Einblendungen. Nur das Cover wandert noch, und es wandert schneller. */
+html {
+  /* Kein Warten auf einen zweiten Tipp: Tippen löst sofort aus */
+  touch-action: manipulation;
+}
+@media (pointer: coarse) {
+  /* Sofortige Rückmeldung beim Antippen, noch bevor die Seite reagiert hat */
+  .card:active,
+  .track:active,
+  .lib-row .card:active {
+    opacity: 0.65;
+  }
+}
+@media (max-width: 760px) {
+  /* Das Korn ist eine halbdurchsichtige Ebene über dem ganzen Bildschirm, die der Browser bei jedem Bild neu
+     mit der Seite mischt. Auf dem schwarzen Grund fällt sie nicht auf. */
+  body::after {
+    display: none;
+  }
+  /* Die Seite blendet nicht mehr als Ganzes über (zwei Bilder in Bildschirmgröße): Der neue Stand steht sofort,
+     die Ansicht blendet selbst kurz ein, und das Cover wandert dazwischen */
+  ::view-transition-old(root) {
+    display: none;
+  }
+  ::view-transition-new(root) {
+    animation: none;
+  }
+  ::view-transition-group(cover),
+  ::view-transition-group(np) {
+    animation-duration: 0.3s;
+  }
+  ::view-transition-old(cover),
+  ::view-transition-new(cover),
+  ::view-transition-old(np),
+  ::view-transition-new(np) {
+    animation-duration: 0.2s;
+  }
+  /* Nur Einblenden, ohne die ganze Liste dabei zu verschieben */
+  .pane:not([hidden]) {
+    animation: appear 0.16s backwards;
+  }
+  .np {
+    animation-duration: 0.18s;
+  }
+  .np-cover {
+    animation: none;
+  }
+  .np-cover .cover {
+    transform: none;
+    transition: none;
+  }
+  .np-side.open {
+    animation-duration: 0.18s;
   }
 }
