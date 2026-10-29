@@ -25,6 +25,8 @@ function write(list) {
 }
 
 export const isPinned = (list, id) => list.some((e) => e.id === id);
+// Die Liste ohne React (für offline.js)
+export const readPins = read;
 
 export function togglePin(entry) {
   const list = read();

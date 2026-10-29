@@ -168,7 +168,16 @@ export default function PlayerBar() {
       { name: 'np', from: barCover() }
     );
   };
-  const closeNow = () => morph(() => setNowOpen(false), { name: 'np', to: barCover });
+  const closeNow = () => {
+    // Am Handy gleitet der große Player nach unten hinaus (phone.css), erst danach schließt er
+    const sheet = window.matchMedia('(max-width: 760px)').matches && document.querySelector('dialog.np[open]');
+    if (sheet && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      sheet.classList.add('closing');
+      setTimeout(() => setNowOpen(false), 230);
+      return;
+    }
+    morph(() => setNowOpen(false), { name: 'np', to: barCover });
+  };
   // Menüleiste: großer Player und Klangregler
   useEffect(() => {
     const onCommand = (e) => {

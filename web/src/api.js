@@ -38,24 +38,144 @@ function describe(status) {
   return `Das hat nicht geklappt (Fehler ${status}).`;
 }
 
+// ── Erreichbarkeit von Jellyfin und Zwischenspeicher ─────────
+// Jellyfin steht im Heimnetz; unterwegs ist der Server oft gar nicht zu erreichen. Dann soll die App nicht bei
+// jeder Ansicht bis zu einer Minute warten: Ein kurzer Blick (pingJellyfin, offline.js) setzt reachable, und
+// solange Jellyfin weg ist, antworten Abfragen sofort aus dem Zwischenspeicher, mit dem Stand vom letzten Laden.
+// Jede erfolgreiche Jellyfin-Abfrage landet dort (Cache Storage der Oberfläche), höchstens API_LIMIT Stück;
+// was offline heruntergeladen ist, frischt offline.js beim Abgleich auf.
+let reachable = null;
+let onTrouble = () => {};
+export const reachability = () => reachable;
+export function setReachable(value) {
+  if (value === reachable) return;
+  reachable = value;
+  window.dispatchEvent(new CustomEvent('app:reachability', { detail: value }));
+}
+// offline.js meldet sich hier an: Scheitert eine Abfrage, prüft es gleich, ob Jellyfin noch da ist
+export const whenTroubled = (check) => {
+  onTrouble = check;
+};
+
+const API_CACHE = 'mx-api-v1';
+const API_KEYS = 'musikapp.apiCache';
+const API_LIMIT = 800;
+const hasCaches = typeof caches !== 'undefined';
+const cacheKey = (path) => `https://cache.mx-audio.local${path}`;
+let recent = null;
+function touch(path) {
+  if (!recent) {
+    try {
+      recent = JSON.parse(localStorage.getItem(API_KEYS) || '[]');
+    } catch {
+      recent = [];
+    }
+  }
+  recent = [path, ...recent.filter((p) => p !== path)];
+  const dropped = recent.splice(API_LIMIT);
+  // Gesammelt schreiben: viele Abfragen kurz hintereinander kosten so nur einen Schreibvorgang
+  clearTimeout(touch.timer);
+  touch.timer = setTimeout(() => {
+    try {
+      localStorage.setItem(API_KEYS, JSON.stringify(recent));
+    } catch {
+      // Ohne Speicher wächst nur die Liste nicht mit
+    }
+  }, 1500);
+  return dropped;
+}
+async function remember(path, data) {
+  if (!hasCaches) return;
+  try {
+    const cache = await caches.open(API_CACHE);
+    await cache.put(cacheKey(path), new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } }));
+    for (const old of touch(path)) cache.delete(cacheKey(old));
+  } catch {
+    // Kein Platz: dann eben ohne Zwischenstand
+  }
+}
+export async function remembered(path) {
+  if (!hasCaches) return undefined;
+  try {
+    const hit = await (await caches.open(API_CACHE)).match(cacheKey(path));
+    return hit ? await hit.json() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+// Jellyfin-Listen und -Einträge (keine Bilder, keine Musik, keine Meldungen)
+const cacheable = (path, method) => method === 'GET' && path.startsWith('/music/jf/') && !/^\/music\/jf\/(Audio|System)\//.test(path) && !path.includes('/Images/');
+// Was ohne Jellyfin nicht geht: lieber gleich absagen, als eine Minute zu warten
+const needsJellyfin = (path) => (path.startsWith('/music/') && !path.startsWith('/music/status')) || path.startsWith('/videos/');
+const OFFLINE = 'Offline: Jellyfin ist gerade nicht erreichbar. Heruntergeladenes spielt trotzdem.';
+const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), ms))]);
+
+// Ein kurzer Blick, ob Jellyfin antwortet (für offline.js); true oder false
+export async function pingJellyfin(ms = 2500) {
+  try {
+    const res = await withTimeout(request('/music/jf/System/Info/Public?userId=me', 'GET'), ms);
+    return res.status >= 200 && res.status < 300;
+  } catch {
+    return false;
+  }
+}
+
+// Beim Start ist noch offen, ob Jellyfin da ist: kurz auf die erste Prüfung warten, statt jede Ansicht in eine
+// lange Wartezeit laufen zu lassen
+function firstCheck(ms) {
+  if (reachable !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener('app:reachability', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    window.addEventListener('app:reachability', done);
+  });
+}
+
 export async function api(path, { method = 'GET', body } = {}) {
+  const keep = cacheable(path, method);
+  if (keep && reachable === null) await firstCheck(4000);
+  if (reachable === false && needsJellyfin(path)) {
+    const hit = keep ? await remembered(path) : undefined;
+    if (hit !== undefined) return hit;
+    throw new ApiError(OFFLINE, 0);
+  }
   let res;
   try {
-    res = await request(path, method, body);
+    // Jellyfin-Listen warten höchstens 12 Sekunden; danach zählt der letzte bekannte Stand
+    res = await (keep ? withTimeout(request(path, method, body), 12000) : request(path, method, body));
   } catch (err) {
+    if (keep) {
+      onTrouble();
+      const hit = await remembered(path);
+      if (hit !== undefined) return hit;
+    }
     if (err?.name === 'TimeoutError') throw new ApiError('Der Server braucht zu lange für eine Antwort.', 0);
     throw new ApiError(navigator.onLine === false ? 'Keine Verbindung zum Netzwerk.' : 'Die App antwortet nicht.', 0);
   }
   const { status, data } = res;
   if (status < 200 || status > 299) {
     if (status === 401) window.dispatchEvent(new Event(path.startsWith('/music') ? 'app:jellyfin-rejected' : 'app:signed-out'));
+    // Jellyfin nicht erreichbar (der eingebaute Server meldet 502): letzter bekannter Stand
+    if (keep && status === 502) {
+      onTrouble();
+      const hit = await remembered(path);
+      if (hit !== undefined) return hit;
+    }
     throw new ApiError(data?.error || describe(status), status);
   }
+  if (keep) remember(path, data);
   return data;
 }
 
 // Jellyfin-Abfragen laufen über den eingebauten Server; userId=me setzt der Server ein
-export const jf = (path, params = {}) => api(`/music/jf/${path}?${new URLSearchParams({ userId: 'me', ...params })}`);
+export const jfPath = (path, params = {}) => `/music/jf/${path}?${new URLSearchParams({ userId: 'me', ...params })}`;
+export const jf = (path, params = {}) => api(jfPath(path, params));
+// Der zuletzt gespeicherte Stand einer Jellyfin-Abfrage, ohne zu laden (undefined, wenn keiner da ist)
+export const jfRemembered = (path, params = {}) => remembered(jfPath(path, params));
 
 // Spotify liefert Albumcover in drei Größen (64, 300 und 640 Pixel); die Kennung in der Adresse wählt sie aus
 const spotifyCover = (url, size) => url.replace(/(\/image\/ab67616d0000)(?:b273|1e02|4851)/, (all, head) => head + (size <= 64 ? '4851' : size <= 300 ? '1e02' : 'b273'));

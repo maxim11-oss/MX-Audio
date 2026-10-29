@@ -5,6 +5,7 @@ import Palette from './Palette.jsx';
 import Rest from './Rest.jsx';
 import UpdateNotice from './UpdateNotice.jsx';
 import VideoLayer from './VideoLayer.jsx';
+import { checkServer, startOffline, useOffline } from './offline.js';
 import Music from './pages/Music.jsx';
 
 // Im Fenstertitel steht der laufende Titel
@@ -16,10 +17,25 @@ function WindowTitle() {
   return null;
 }
 
+// Schmale Leiste oben, solange Jellyfin nicht erreichbar ist (unterwegs ohne Heimnetz)
+function OfflineBar() {
+  const { reachable } = useOffline();
+  if (reachable !== false) return null;
+  return (
+    <div className="offline-bar" role="status">
+      Offline · Heruntergeladenes spielt weiter
+      <button className="link" onClick={() => checkServer()}>
+        Erneut prüfen
+      </button>
+    </div>
+  );
+}
+
 export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [resting, setResting] = useState(false);
   const wake = useCallback(() => setResting(false), []);
+  useEffect(() => startOffline(), []);
 
   // Strg+K öffnet die Schnellsuche, ebenso der Eintrag im Menü
   useEffect(() => {
@@ -82,6 +98,7 @@ export default function App() {
   return (
     <PlayerProvider>
       <WindowTitle />
+      <OfflineBar />
       <div className="shell">
         {/* Die Seitenleiste füllt der Musikbereich, sobald Jellyfin verbunden ist */}
         <div className="side" id="side" />

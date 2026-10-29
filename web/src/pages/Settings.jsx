@@ -6,9 +6,50 @@ import { CROSSFADE_CHOICES, usePlayer } from '../player.jsx';
 import { useNarrow } from '../narrow.js';
 import { THEMES, applyTheme, coverColorsOn, currentTheme, setCoverColors } from '../theme.js';
 import { disconnectSpotify, useSpotify } from './Spotify.jsx';
+import { clearAll, offlineAvailable, setOfflineSetting, sizeText, usage, useOffline } from '../offline.js';
+
+// Offline hören: Qualität, was von selbst geladen wird, Speicher
+function OfflineSettings() {
+  const { settings, progress, reachable } = useOffline();
+  const { count, bytes } = usage();
+  const [free, setFree] = useState(null);
+  useEffect(() => {
+    navigator.storage?.estimate?.().then((e) => setFree(e.quota && e.usage != null ? e.quota - e.usage : null)).catch(() => {});
+  }, [count]);
+  const left = progress.total - progress.done;
+  return (
+    <>
+      <h3>Offline</h3>
+      <Row title="Qualität beim Herunterladen" hint="Klein: MP3 mit 256 kbit/s, rund 2 MB pro Minute, am Handy kaum zu unterscheiden. Original: die Datei wie auf dem Server (oft FLAC), etwa viermal so groß. Gilt für neue Downloads.">
+        <label className="select">
+          <select value={settings.quality} onChange={(e) => setOfflineSetting('quality', e.target.value)} aria-label="Qualität beim Herunterladen">
+            <option value="small">Klein (256 kbit/s)</option>
+            <option value="original">Original</option>
+          </select>
+        </label>
+      </Row>
+      <Row title="Favoriten und Angeheftetes automatisch" hint="Lädt alle Favoriten und angeheftete Alben und Playlists von selbst aufs Handy und hält sie aktuell.">
+        <Switch checked={settings.auto} onChange={(on) => setOfflineSetting('auto', on)} label="Favoriten und Angeheftetes automatisch" />
+      </Row>
+      <Row title="Automatisch nur im WLAN" hint="Ohne WLAN lädt nur, was du selbst mit dem Pfeil herunterlädst.">
+        <Switch checked={settings.wifiOnly} onChange={(on) => setOfflineSetting('wifiOnly', on)} label="Automatisch nur im WLAN" />
+      </Row>
+      <Row
+        title="Auf dem Handy"
+        hint={[`${count} Titel, ${sizeText(bytes)}`, free != null && `noch ${sizeText(free)} frei`, left > 0 && `lädt gerade ${left} weitere`, reachable === false && 'Jellyfin ist gerade nicht erreichbar'].filter(Boolean).join(' · ')}
+      >
+        <button className="secondary" disabled={!count && !left} onClick={() => window.confirm('Alle Downloads vom Handy löschen?') && clearAll()}>
+          Alle löschen
+        </button>
+      </Row>
+    </>
+  );
+}
 
 const SECTIONS = [
   ['playback', 'Wiedergabe'],
+  // Offline gibt es nur am Handy (und beim Entwickeln im Browser)
+  ...(offlineAvailable ? [['offline', 'Offline']] : []),
   ['look', 'Darstellung'],
   ['app', 'Programm'],
   ['accounts', 'Konten'],
@@ -16,6 +57,7 @@ const SECTIONS = [
 // Auf dem Handy stehen die Bereiche wie bei Spotify als Liste mit Symbol und dem, was drin steckt
 const SECTION_LIST = {
   playback: ['volume', 'Überblenden · Lautstärke angleichen'],
+  offline: ['download', 'Downloads · Qualität · Automatisch'],
   look: ['theme', 'Farbschema · Farbe vom Cover · Ruhemodus'],
   app: ['settings', 'Updates · Version'],
   accounts: ['artist', 'Jellyfin · Spotify · Last.fm · Lidarr'],
@@ -331,6 +373,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
               <p className="set-note">Den Klangregler findest du im großen Player unter „Klang“.</p>
             </>
           )}
+
+          {section === 'offline' && <OfflineSettings />}
 
           {section === 'look' && (
             <>

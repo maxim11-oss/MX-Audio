@@ -9,6 +9,8 @@ import './styles.css';
 import './app.css';
 import './desktop.css';
 import './video.css';
+import './offline.css';
+import './phone.css';
 import App from './App.jsx';
 import { applyTheme, currentTheme } from './theme.js';
 

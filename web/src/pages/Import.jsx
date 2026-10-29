@@ -146,7 +146,7 @@ export default function Import() {
         await api(`/music/playlists/${created.id}/items`, { method: 'POST', body: { ids: ids.slice(i, i + PORTION) } });
       }
       // Fehlt etwas, merkt sich die App die ganze Liste: so stehen die fehlenden Titel später an ihrem Platz
-      const list = items.map((item, i) => ({ title: item.title, artist: item.artist, id: item.found && picked.has(i) ? item.found.id : null }));
+      const list = items.map((item, i) => ({ title: item.title, artist: item.artist, album: item.album || undefined, id: item.found && picked.has(i) ? item.found.id : null }));
       if (list.some((entry) => !entry.id)) await api(`/import/lists/${created.id}`, { method: 'PUT', body: { items: list } });
       // Gibt es die Playlist bei Spotify, holt der Server ihr Bild (am Handy gibt es das nicht, dann bleibt die Collage)
       api('/music/playlist-covers', { method: 'POST' })

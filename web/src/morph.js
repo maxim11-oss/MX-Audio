@@ -8,10 +8,14 @@ import { flushSync } from 'react-dom';
 //   target – Auswahl des Ziels, das seinen Namen aus dem Stylesheet hat; es gibt ihn ab, solange ein anderes
 //            Element ihn trägt, denn jeder Name darf nur einmal auf der Seite stehen
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+// Am Handy keine View Transitions: Der Browser fotografiert dafür die ganze Seite ab, das ruckelt auf dem Telefon
+// und klappt mit dem großen Player (Vollbild-Dialog) nicht. Dort tragen leichte CSS-Animationen den Wechsel
+// (Ansichten blenden ein, der große Player gleitet von unten herein, siehe phone.css).
+const phone = window.matchMedia('(max-width: 760px)');
 const visible = (selector) => selector && [...document.querySelectorAll(selector)].find((element) => element.offsetParent);
 
 export function morph(update, { name, from, to, target } = {}) {
-  if (!document.startViewTransition || calm.matches) {
+  if (!document.startViewTransition || calm.matches || phone.matches) {
     update();
     return;
   }

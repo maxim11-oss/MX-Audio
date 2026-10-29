@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api, cover, isNative, jf, streamUrl } from './api.js';
+import { api, cover, isNative, jf, reachability, streamUrl } from './api.js';
+import { isDownloaded, localAudio } from './offline.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import * as youtube from './youtube.js';
@@ -16,6 +17,18 @@ export const REPEAT_LABEL = { off: 'Wiederholen: aus', all: 'Wiederholen: alle',
 
 // In der Android-App: Zurück-Taste, Benachrichtigung mit Knöpfen, Sperrbildschirm
 const android = isNative ? import('./native/android.js').catch(() => null) : null;
+
+// Was offline zu Ende gehört wurde und noch an Jellyfin (und damit Last.fm) muss
+const LATER_KEY = 'musikapp.laterReports';
+function laterReport(body) {
+  try {
+    const list = JSON.parse(localStorage.getItem(LATER_KEY) || '[]');
+    list.push(body);
+    localStorage.setItem(LATER_KEY, JSON.stringify(list.slice(-300)));
+  } catch {
+    // Ohne Speicher geht diese Meldung verloren
+  }
+}
 
 const SESSION_KEY = 'musikapp.session';
 const SESSION_LIMIT = 500;
@@ -193,6 +206,10 @@ export function PlayerProvider({ children }) {
   // Musikvideo von YouTube statt der Datei (youtube.js). owns: das Video spielt gerade diesen Titel, die
   // Datei ruht; trackId/videoId: was geladen ist; at/length: Stelle und Länge im Video; paused: ob es steht
   const vid = useRef({ owns: false, trackId: null, videoId: null, at: 0, length: 0, paused: true });
+  // Ob der zuletzt geladene Titel gleich spielen soll, und welche Ladung die neueste ist (heruntergeladene
+  // Titel kommen einen Augenblick später, siehe Titelwechsel)
+  const startWanted = useRef(false);
+  const srcTurn = useRef(0);
   const positionRef = useRef(0);
   const trackRef = useRef(null);
   const endedRef = useRef(() => {});
@@ -337,10 +354,36 @@ export function PlayerProvider({ children }) {
     const audio = audioRef.current;
     const v = vid.current;
     const seconds = v.owns && v.trackId === item.id && v.length ? (Math.min(v.at, v.length) / v.length) * ((item.durationMs || 0) / 1000) : audio?.currentTime || 0;
-    api(`/music/report/${event}`, {
-      method: 'POST',
-      body: { itemId: item.id, positionMs: Math.round(seconds * 1000), paused },
-    }).catch(() => {});
+    const body = { itemId: item.id, positionMs: Math.round(seconds * 1000), paused };
+    // Offline gehört: Das Ende merkt sich die App und meldet es nach, sobald Jellyfin wieder da ist (dann scrobbelt
+    // es auch). Zwischenstände offline zählen nicht.
+    if (reachability() === false) {
+      if (event === 'stop') laterReport(body);
+      return;
+    }
+    api(`/music/report/${event}`, { method: 'POST', body }).catch((err) => {
+      if (event === 'stop' && err?.status === 0) laterReport(body);
+    });
+  }, []);
+  // Nachgemeldet wird je Titel Start und Ende, damit Jellyfin eine ganze Wiedergabe sieht
+  useEffect(() => {
+    const flush = async () => {
+      if (reachability() === false) return;
+      const pending = stored(LATER_KEY, []);
+      if (!pending.length) return;
+      store(LATER_KEY, []);
+      for (const body of pending) {
+        try {
+          await api('/music/report/start', { method: 'POST', body: { ...body, positionMs: 0 } });
+          await api('/music/report/stop', { method: 'POST', body });
+        } catch {
+          laterReport(body);
+        }
+      }
+    };
+    flush();
+    window.addEventListener('app:reachability', flush);
+    return () => window.removeEventListener('app:reachability', flush);
   }, []);
 
   // Neuer Titel: laden, abspielen, den alten bei Jellyfin abmelden
@@ -393,9 +436,18 @@ export function PlayerProvider({ children }) {
       else startSpotify(track);
       return;
     }
-    audio.src = streamUrl(track.id);
-    if (resumed) audio.currentTime = at;
-    else audio.play().catch(() => {});
+    // Heruntergeladen: die Kopie auf dem Handy (offline.js), sonst von Jellyfin. Die Kopie kommt einen Augenblick
+    // später; bis dahin merkt sich startWanted, ob der Titel gleich spielen soll (das Musikvideo fragt danach).
+    startWanted.current = !resumed;
+    const turn = (srcTurn.current += 1);
+    const begin = (src) => {
+      if (turn !== srcTurn.current) return;
+      audio.src = src;
+      if (resumed) audio.currentTime = at;
+      else if (!vid.current.owns) audio.play().catch(() => {});
+    };
+    if (isDownloaded(track.id)) localAudio(track.id).then((url) => begin(url || streamUrl(track.id)));
+    else begin(streamUrl(track.id));
   }, [track?.id, report, startSpotify, stopFading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Was Spotifys Player meldet: Stelle, Pause, Ende des Titels, Fehler
@@ -459,7 +511,7 @@ export function PlayerProvider({ children }) {
       let autoplay;
       if (v.owns && v.trackId === item.id) autoplay = v.intent;
       else {
-        autoplay = !audio.paused;
+        autoplay = !audio.paused || startWanted.current;
         // Mitten im Titel eingeschaltet: im Video an der entsprechenden Stelle weiter
         if (!v.owns && audio.currentTime > 5 && fileLength) start = (audio.currentTime / fileLength) * videoWanted.seconds;
       }
@@ -1097,9 +1149,14 @@ export function PlayerProvider({ children }) {
       const left = audio.duration - audio.currentTime;
       if (left <= seconds + PRELOAD_SECONDS && spare.dataset.track !== following.id) {
         spare.dataset.track = following.id;
-        spare.src = streamUrl(following.id);
-        spare.preload = 'auto';
-        spare.load();
+        const fill = (src) => {
+          if (spare.dataset.track !== following.id) return;
+          spare.src = src;
+          spare.preload = 'auto';
+          spare.load();
+        };
+        if (isDownloaded(following.id)) localAudio(following.id).then((url) => fill(url || streamUrl(following.id)));
+        else fill(streamUrl(following.id));
       }
       if (left > lead) {
         timer = setTimeout(check, left - lead < 1.5 ? 15 : 250);
@@ -1190,6 +1247,12 @@ export function PlayerProvider({ children }) {
     onError: (e) => {
       if (!mine(e) || !track || track.spotify || !audioRef.current.getAttribute('src')) return;
       setPlaying(false);
+      // Offline und nicht heruntergeladen: weiter zum nächsten Titel, statt stehen zu bleiben
+      if (reachability() === false && !isDownloaded(track.id)) {
+        setError(`„${track.name}“ ist nicht heruntergeladen.`);
+        if (startWanted.current) setTimeout(() => endedRef.current(), 600);
+        return;
+      }
       setError(`„${track.name}“ lässt sich nicht abspielen.`);
     },
   };

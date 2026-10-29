@@ -78,6 +78,23 @@ ListenBrainz-Plugins wie gewohnt mitschreiben.
 Die Musikapp gibt es auch fürs Handy. Es ist dieselbe Oberfläche, verpackt mit [Capacitor](https://capacitorjs.com).
 Der Server-Teil läuft dort in der App selbst mit (`web/src/native/`), Bilder und Musik kommen direkt von Jellyfin.
 
+### Offline (nur Handy, `web/src/offline.js`)
+
+- **Herunterladen**: Pfeil-Knopf auf Alben, Playlists und Favoriten. Dazu lädt die App Favoriten und angeheftete
+  Alben und Playlists von selbst (abschaltbar, wahlweise nur im WLAN). Qualität in den Einstellungen unter
+  „Offline“: Klein (MP3 256 kbit/s, Jellyfin rechnet beim Laden um) oder Original.
+- Musik und Cover liegen im Cache Storage der Oberfläche, die Liste dazu in localStorage. Abgespielt wird immer die
+  lokale Kopie, wenn es eine gibt. „Heruntergeladen“ steht in der Bibliothek ganz oben.
+- **Ohne Heimnetz**: Ein kurzer Blick (2,5 Sekunden) prüft, ob Jellyfin erreichbar ist. Wenn nicht, zeigt die App
+  oben „Offline“, Listen und Seiten kommen sofort aus dem Zwischenspeicher (jede Jellyfin-Antwort wird gemerkt,
+  `api.js`), und nur Heruntergeladenes spielt. Offline zu Ende Gehörtes meldet die App nach, sobald Jellyfin wieder
+  da ist; dann scrobbeln die Jellyfin-Plugins es.
+- Auch online stehen besuchte Seiten sofort mit dem gespeicherten Stand da und werden dann aufgefrischt.
+- In Playlists mit fehlenden Titeln fragt „Alle fehlenden anfragen“ die Alben dazu bei Lidarr an (Album über die
+  öffentliche Suche von Apple Music, siehe `server/requests.js`, Route `/track`).
+- Am Handy keine View Transitions (zu teuer): Seiten blenden schlicht ein, der große Player gleitet von unten
+  herein (`web/src/phone.css`).
+
 **App bekommen:** Im Download-Repo [musikapp-releases](https://github.com/maxim11-oss/musikapp-releases/releases)
 unter „Android-App" die Datei `Musikapp.apk` aufs Handy laden und öffnen. Android fragt einmal, ob Apps aus
 dieser Quelle installiert werden dürfen. Zum Testen liegt jede gebaute APK auch unter Actions → „Android-App" →

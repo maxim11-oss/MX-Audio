@@ -184,46 +184,100 @@ export function createRequests(store, preset, social) {
     }
   });
 
+  // Ein Album anfragen: beobachten und suchen lassen. Liefert den Titel; null, wenn Lidarr es nicht (mehr) findet.
+  async function requestAlbum(id) {
+    const d = await loadDefaults();
+    // Kennt Lidarr das Album schon (weil der Künstler angelegt ist), reicht beobachten und suchen
+    const known = await lidarr(`album?foreignAlbumId=${id}`);
+    if (known.length) {
+      const albumIds = known.map((album) => album.id);
+      await lidarr('album/monitor', { method: 'PUT', body: { albumIds, monitored: true } });
+      await lidarr('command', { method: 'POST', body: { name: 'AlbumSearch', albumIds } });
+      return known[0].title;
+    }
+    const [found] = await lidarr(`album/lookup?term=${encodeURIComponent(`lidarr:${id}`)}`, { timeout: 30000 });
+    if (!found) return null;
+    await addAlbum(found, d);
+    return found.title;
+  }
+
   router.post('/album', async (req, res) => {
     const id = String(req.body?.id || '');
     if (!MBID.test(id)) return res.status(400).json({ error: 'Ungültiges Album.' });
     try {
-      const d = await loadDefaults();
-      // Kennt Lidarr das Album schon (weil der Künstler angelegt ist), reicht beobachten und suchen
-      const known = await lidarr(`album?foreignAlbumId=${id}`);
-      if (known.length) {
-        const albumIds = known.map((album) => album.id);
-        await lidarr('album/monitor', { method: 'PUT', body: { albumIds, monitored: true } });
-        await lidarr('command', { method: 'POST', body: { name: 'AlbumSearch', albumIds } });
-        return res.json({ ok: true, title: known[0].title });
-      }
-      const [found] = await lidarr(`album/lookup?term=${encodeURIComponent(`lidarr:${id}`)}`, { timeout: 30000 });
-      if (!found) return res.status(404).json({ error: 'Lidarr findet dieses Album nicht mehr.' });
-      await lidarr('album', {
-        method: 'POST',
-        timeout: 60000,
-        body: {
-          ...found,
-          monitored: true,
-          addOptions: { searchForNewAlbum: true },
-          artist: {
-            ...found.artist,
-            qualityProfileId: d.qualityProfileId,
-            metadataProfileId: d.metadataProfileId,
-            rootFolderPath: d.rootFolderPath,
-            monitored: true,
-            // Nur das gewünschte Album, nicht gleich alles vom Künstler
-            monitorNewItems: 'none',
-            addOptions: { monitor: 'none', searchForMissingAlbums: false },
-          },
-        },
-      });
-      defaults = null;
-      res.json({ ok: true, title: found.title });
+      const title = await requestAlbum(id);
+      if (!title) return res.status(404).json({ error: 'Lidarr findet dieses Album nicht mehr.' });
+      res.json({ ok: true, title });
     } catch (err) {
       fail(res, err);
     }
   });
+
+  // Ein fehlender Titel (etwa aus einer importierten Playlist): das Album dazu finden und anfragen.
+  // Ohne bekanntes Album schlägt die öffentliche Suche von Apple Music nach, auf welchem Album der Titel ist.
+  // Jedes Album nur einmal je Lauf der App; die Antwort sagt, was angefragt wurde oder warum nicht.
+  const asked = new Map();
+  const firstArtist = (text) => String(text || '').split(/\s*[,;/]\s*|\s+(?:feat\.?|ft\.?|x)\s+|\s+&\s+/i)[0].trim();
+  const bare = (text) => String(text || '').replace(/\s*[([].*?[)\]]/g, '').replace(/\s+-\s+(single|ep)$/i, '').trim();
+  async function albumOfTrack(artist, title) {
+    try {
+      const url = `https://itunes.apple.com/search?${new URLSearchParams({ term: `${artist} ${bare(title)}`, entity: 'song', limit: '10', country: 'DE' })}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (!res.ok) return null;
+      const songs = (await res.json()).results || [];
+      const hit = songs.find((s) => plain(s.artistName).includes(plain(artist)) && plain(s.trackName).startsWith(plain(bare(title))));
+      return hit ? bare(hit.collectionName) : null;
+    } catch {
+      return null;
+    }
+  }
+  router.post('/track', async (req, res) => {
+    const artist = firstArtist(req.body?.artist);
+    const title = String(req.body?.title || '').trim();
+    if (!artist || !title) return res.status(400).json({ error: 'Künstler und Titel fehlen.' });
+    try {
+      const album = bare(req.body?.album) || (await albumOfTrack(artist, title)) || bare(title);
+      const key = `${plain(artist)}|${plain(album)}`;
+      if (asked.has(key)) return res.json({ ...asked.get(key), again: true });
+      const results = await lidarr(`search?term=${encodeURIComponent(`${artist} ${album}`)}`, { timeout: 30000 });
+      const albums = results.map((r) => r.album).filter((b) => b && plain(b.artist?.artistName) === plain(artist));
+      const pick = albums.find((b) => plain(b.title) === plain(album)) || albums.find((b) => plain(b.title).startsWith(plain(album)) || plain(album).startsWith(plain(b.title)));
+      let answer;
+      if (!pick) answer = { ok: false, album, reason: 'Lidarr kennt das Album nicht' };
+      else {
+        const done = await requestAlbum(pick.foreignAlbumId);
+        answer = done ? { ok: true, album: done } : { ok: false, album, reason: 'Lidarr findet das Album nicht mehr' };
+      }
+      asked.set(key, answer);
+      res.json(answer);
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // Ein Album samt Künstler neu bei Lidarr anlegen, ohne gleich alles vom Künstler zu beobachten
+  async function addAlbum(found, d) {
+    await lidarr('album', {
+      method: 'POST',
+      timeout: 60000,
+      body: {
+        ...found,
+        monitored: true,
+        addOptions: { searchForNewAlbum: true },
+        artist: {
+          ...found.artist,
+          qualityProfileId: d.qualityProfileId,
+          metadataProfileId: d.metadataProfileId,
+          rootFolderPath: d.rootFolderPath,
+          monitored: true,
+          // Nur das gewünschte Album, nicht gleich alles vom Künstler
+          monitorNewItems: 'none',
+          addOptions: { monitor: 'none', searchForMissingAlbums: false },
+        },
+      },
+    });
+    defaults = null;
+  }
 
   router.post('/artist', async (req, res) => {
     const id = String(req.body?.id || '');

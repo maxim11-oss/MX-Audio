@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api, cover, isNative, jf } from '../api.js';
+import { api, cover, isNative, jf, jfRemembered } from '../api.js';
 import { clock } from '../format.js';
 import { Icon } from '../icons.jsx';
 import { Cover } from '../Cover.jsx';
@@ -23,6 +23,7 @@ import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
 import { swipe } from '../swipe.js';
 import { isPinned, togglePin, usePins } from '../pins.js';
+import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
 const HEAD_COVER = '.detail > .cover';
@@ -31,15 +32,27 @@ const PAGE = 60;
 const TRACK_SORT = 'ParentIndexNumber,IndexNumber,SortName';
 const imageOf = (item) => (item.ImageTags?.Primary ? item.Id : null);
 
-function useLoad(loader, deps) {
+// peek (wahlweise): liefert sofort den zuletzt gespeicherten Stand (api.js). Dann steht die Seite gleich, und der
+// frische Stand ersetzt ihn, sobald er da ist; scheitert das Laden, bleibt der gespeicherte stehen.
+function useLoad(loader, deps, peek) {
   const [state, setState] = useState({ data: null, error: null });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
+    let fresh = false;
     setState({ data: null, error: null });
+    peek?.()
+      .then((cached) => alive && !fresh && cached !== undefined && setState({ data: cached, error: null }))
+      .catch(() => {});
     loader()
-      .then((data) => alive && setState({ data, error: null }))
-      .catch((err) => alive && setState({ data: null, error: err.message }));
+      .then((data) => {
+        fresh = true;
+        if (alive) setState({ data, error: null });
+      })
+      .catch((err) => {
+        fresh = true;
+        if (alive) setState((now) => (now.data ? now : { data: null, error: err.message }));
+      });
     return () => {
       alive = false;
     };
@@ -55,6 +68,12 @@ function useLoad(loader, deps) {
   return state;
 }
 const RETRY = 'app:retry';
+// Eine Jellyfin-Abfrage für eine Ansicht: zuerst der gespeicherte Stand, dann der frische
+function useJf(path, params, deps = []) {
+  return useLoad(() => jf(path, params), deps, () => jfRemembered(path, params));
+}
+// Gespeicherter Stand mehrerer Jellyfin-Abfragen, nur wenn alle da sind
+const peekAll = (queries) => Promise.all(queries.map(([path, params]) => jfRemembered(path, params))).then((parts) => (parts.every((part) => part !== undefined) ? parts : undefined));
 
 // Lange Listen wachsen beim Scrollen stückweise, statt tausend Einträge auf einmal aufzubauen. Der erste Schwung
 // ist klein: So steht eine geöffnete Seite sofort, und die Animation beim Öffnen läuft nicht in einen
@@ -492,7 +511,40 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
 
 // more: weitere Einträge für das Menü der Knopfzeile (etwa Umbenennen und Löschen einer Playlist)
 // pin: Eintrag für "Anheften" im Menü (Handy: Pins oben in der Bibliothek, PC: in der Seitenleiste)
-function PlayButtons({ items, radioId, extra, more, pin, from }) {
+// download: was der Download-Knopf festhält (offline.js), { type, id, name, imageId, sub }
+// Herunterladen fürs Offline-Hören (nur am Handy): leer, lädt (mit Fortschritt) oder fertig. Fertig öffnet ein
+// Menü zum Entfernen; was automatisch geladen ist (Favoriten, Angeheftetes), sagt das dort.
+function DownloadButton({ desc }) {
+  useOffline();
+  if (!offlineAvailable || !desc) return null;
+  const state = setState(desc.type, desc.id);
+  if (state.state === 'none') {
+    return (
+      <button className="secondary dl-btn" onClick={() => downloadSet(desc).catch(() => {})} aria-label="Herunterladen" title="Herunterladen">
+        <Icon name="download" size={18} /> <span className="btn-text">Herunterladen</span>
+      </button>
+    );
+  }
+  const busy = state.state !== 'done';
+  const label = busy ? `Lädt ${state.have} von ${state.total}` : 'Heruntergeladen';
+  return (
+    <span className={busy ? 'dl-wrap busy' : 'dl-wrap'} style={busy && state.total ? { '--dl': `${Math.round((state.have / state.total) * 100)}%` } : undefined}>
+      <Menu label={label} icon={busy ? 'download' : 'downloaded'} className={busy ? 'secondary dl-btn busy' : 'secondary dl-btn done'}>
+        {state.manual ? (
+          <button role="menuitem" onClick={() => removeSet(desc.type, desc.id)}>
+            {busy ? 'Download abbrechen' : 'Download entfernen'}
+          </button>
+        ) : (
+          <button role="menuitem" disabled>
+            Automatisch geladen (Favoriten oder angeheftet)
+          </button>
+        )}
+      </Menu>
+    </span>
+  );
+}
+
+function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
   const pins = usePins();
   const player = usePlayer();
   const tracks = items.map(toTrack);
@@ -505,6 +557,7 @@ function PlayButtons({ items, radioId, extra, more, pin, from }) {
       <button className="secondary" onClick={() => player.playTracks(tracks, 0, { shuffle: true, from })} disabled={!tracks.length} aria-label="Zufällig">
         <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
       </button>
+      <DownloadButton desc={download} />
       {radioId && (
         <button className="secondary" onClick={() => player.startRadio(radioId)} title="Ähnliche Titel abspielen" aria-label="Radio">
           <Icon name="radio" size={16} /> <span className="btn-text">Radio</span>
@@ -653,10 +706,10 @@ function QuickAccess({ albums, open }) {
 }
 
 function Discover({ open, onRequest }) {
-  const latest = useLoad(() => jf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'DateCreated', sortOrder: 'Descending', limit: 12 }), []);
-  const random = useLoad(() => jf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'Random', limit: 12 }), []);
-  const recent = useLoad(() => jf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 80 }), []);
-  const top = useLoad(() => jf('Items', { ...PLAYED, sortBy: 'PlayCount', limit: 8 }), []);
+  const latest = useJf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'DateCreated', sortOrder: 'Descending', limit: 12 });
+  const random = useJf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'Random', limit: 12 });
+  const recent = useJf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 80 });
+  const top = useJf('Items', { ...PLAYED, sortBy: 'PlayCount', limit: 8 });
   const narrow = useNarrow();
   if (latest.error) return <Status error={latest.error} />;
   if (!latest.data) return <Status shape="grid" />;
@@ -956,7 +1009,7 @@ function ArtistGrid({ artists, open }) {
 }
 
 function Favorites() {
-  const { data, error } = useLoad(() => jf('Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, sortBy: 'SortName', limit: 2000 }), []);
+  const { data, error } = useLoad(loadFavorites, [], peekFavorites);
   const art = artOf(data?.Items);
   if (!data) return <Status error={error} />;
   if (!data.Items.length) return <Status empty="Noch keine Favoriten. Das Herz neben einem Titel merkt ihn hier vor." />;
@@ -967,7 +1020,7 @@ function Favorites() {
         <div>
           <h2>Favoriten</h2>
           <p className="detail-meta">{data.Items.length} Titel</p>
-          <PlayButtons items={data.Items} from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} />
+          <PlayButtons items={data.Items} from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} download={{ type: 'favorites', id: null, name: 'Favoriten', sub: 'Favoriten' }} />
         </div>
       </header>
       <TrackList items={data.Items} showAlbum from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} />
@@ -1050,6 +1103,59 @@ function LibraryBar({ sort, onSort, layout, onLayout }) {
 
 // Die Bibliothek auf dem Handy ohne gewählten Chip, wie bei Spotify: oben die Favoriten, dann Playlists und
 // zuletzt gehörte Alben gemischt, nach dem letzten Hören oder nach Namen sortiert
+// Was offline da ist (Handy): Sammlungen, ganz oder teilweise heruntergeladen, und alle Titel zum Abspielen
+function Downloads({ open, onFavorites }) {
+  const { index, progress } = useOffline();
+  const player = usePlayer();
+  const sets = Object.values(index.sets);
+  const tracks = Object.values(index.tracks).map((entry) => entry.track);
+  const { count, bytes } = usage();
+  const left = progress.total - progress.done;
+  return (
+    <>
+      <header className="detail plain">
+        <div>
+          <h1>Heruntergeladen</h1>
+          <p className="detail-meta">
+            {count} Titel · {sizeText(bytes)}
+            {left > 0 && ` · lädt noch ${left}`}
+          </p>
+          <div className="actions">
+            <button className="primary" onClick={() => player.playTracks(tracks, 0, { shuffle: true, from: { label: 'Offline', name: 'Heruntergeladen' } })} disabled={!tracks.length} aria-label="Alle zufällig">
+              <Icon name="shuffle" size={16} /> <span className="btn-text">Alle zufällig</span>
+            </button>
+          </div>
+        </div>
+      </header>
+      {sets.length ? (
+        <div className="grid rows">
+          {sets.map((set) => {
+            const have = set.ids.filter((id) => index.tracks[id]).length;
+            const how = set.manual ? 'Heruntergeladen' : 'Automatisch';
+            return (
+              <LibRow
+                key={set.key}
+                entry={{ type: set.type === 'favorites' ? undefined : set.type, id: set.id, name: set.name, imageId: set.imageId, sub: `${how} · ${have === set.ids.length ? `${have} Titel` : `${have} von ${set.ids.length} Titeln`}` }}
+                open={open}
+                onClick={set.type === 'favorites' ? onFavorites : undefined}
+                art={
+                  set.type === 'favorites' ? (
+                    <span className="liked-art">
+                      <Icon name="heart-full" size={26} />
+                    </span>
+                  ) : undefined
+                }
+              />
+            );
+          })}
+        </div>
+      ) : (
+        <Status empty="Noch nichts heruntergeladen. Der Pfeil auf Alben und Playlists lädt sie aufs Handy; Favoriten und Angeheftetes kommen im WLAN von selbst." />
+      )}
+    </>
+  );
+}
+
 function LibraryAll({ open, onFavorites }) {
   const pins = usePins();
   const [sort, setSort] = useState(() => remembered('musikapp.libSort', LIB_SORTS, 'recent'));
@@ -1062,16 +1168,38 @@ function LibraryAll({ open, onFavorites }) {
     window.addEventListener('app:playlists-changed', refresh);
     return () => window.removeEventListener('app:playlists-changed', refresh);
   }, []);
+  const queries = [
+    ['Items', { includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount,DateCreated' }],
+    ['Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 300 }],
+    ['Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, limit: 1 }],
+  ];
   const { data, error } = useLoad(
-    () =>
-      Promise.all([
-        jf('Items', { includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount,DateCreated' }),
-        jf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 300 }),
-        jf('Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, limit: 1 }),
-      ]),
-    [version]
+    () => Promise.all(queries.map(([path, params]) => jf(path, params))),
+    [version],
+    () => peekAll(queries)
   );
-  if (!data) return <Status error={error} />;
+  // "Heruntergeladen" bleibt immer erreichbar, auch wenn die Liste offline nicht lädt
+  const downloads = offlineAvailable && (
+    <LibRow
+      entry={{ name: 'Heruntergeladen', sub: `${usage().count} Titel auf dem Handy` }}
+      pinned
+      onClick={() => open({ type: 'downloads' })}
+      art={
+        <span className="liked-art dl-art">
+          <Icon name="downloaded" size={26} />
+        </span>
+      }
+    />
+  );
+  if (!data) {
+    if (!error || !downloads) return <Status error={error} />;
+    return (
+      <>
+        <div className="grid rows">{downloads}</div>
+        <Status error={error} />
+      </>
+    );
+  }
   const [lists, played, favorites] = data;
   const seen = new Set();
   const albums = [];
@@ -1102,6 +1230,7 @@ function LibraryAll({ open, onFavorites }) {
             }
           />
         )}
+        {downloads}
         {pinnedFirst(entries, pins).map((entry) => (
           <LibRow key={`${entry.type}-${entry.id}`} entry={entry} open={open} pinned={isPinned(pins, entry.id)} />
         ))}
@@ -1525,8 +1654,9 @@ function usePublicCover(artist, album, wanted) {
 
 function AlbumDetail({ id, open, preview }) {
   const { data, error } = useLoad(
-    () => Promise.all([jf(`Items/${id}`), jf('Items', { parentId: id, includeItemTypes: 'Audio', sortBy: TRACK_SORT, fields: 'MediaSources' })]),
-    [id]
+    () => loadAlbum(id),
+    [id],
+    () => peekAlbum(id)
   );
   const artistId = data?.[0].AlbumArtists?.[0]?.Id;
   const more = useLoad(
@@ -1573,6 +1703,7 @@ function AlbumDetail({ id, open, preview }) {
             radioId={id}
             from={{ label: 'Aus dem Album', name: album.Name }}
             pin={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: ['Album', artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
+            download={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: ['Album', artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
           />
         </div>
       </header>
@@ -1777,10 +1908,14 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   const [problem, setProblem] = useState(null);
   const [note, setNote] = useState(null);
   const [searching, setSearching] = useState(false);
+  // Anfragen bei Lidarr: wie weit (done von total), null wenn nichts läuft
+  const [asking, setAsking] = useState(null);
   const { data, error } = useLoad(
     () =>
-      Promise.all([jf(`Playlists/${id}/Items`, { limit: 5000 }), api(`/import/lists/${id}`).catch(() => ({ items: [] }))]).then(([list, wanted]) => ({ ...list, wanted: wanted.items })),
-    [id, version]
+      Promise.all([loadPlaylist(id), api(`/import/lists/${id}`).catch(() => ({ items: [] }))]).then(([list, wanted]) => ({ ...list, wanted: wanted.items })),
+    [id, version],
+    () =>
+      peekPlaylist(id).then((list) => list && api(`/import/lists/${id}`).catch(() => ({ items: [] })).then((wanted) => ({ ...list, wanted: wanted.items })))
   );
   const last = useRef(null);
   if (data) last.current = data;
@@ -1816,6 +1951,34 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
     }
     setSearching(false);
   };
+  // Alle fehlenden Titel bei Lidarr anfragen: Der Server findet je Titel das Album und fragt es an (requests.js);
+  // dasselbe Album nur einmal. Was Lidarr lädt, kommt nach und nach; dann ergänzt "Fehlende erneut suchen".
+  const requestMissing = async () => {
+    setProblem(null);
+    setNote(null);
+    const list = shown.wanted.filter((entry) => !entry.id);
+    const albums = new Set();
+    let missed = 0;
+    setAsking({ done: 0, total: list.length });
+    for (let i = 0; i < list.length; i++) {
+      const entry = list[i];
+      try {
+        const answer = await api('/requests/track', { method: 'POST', body: { artist: entry.artist, title: entry.title, album: entry.album || '' } });
+        if (answer.ok) albums.add(answer.album);
+        else missed += 1;
+      } catch (err) {
+        if (err.status === 409) {
+          setProblem('Lidarr ist nicht eingerichtet. Verbinden geht unter Anfragen.');
+          break;
+        }
+        missed += 1;
+      }
+      setAsking({ done: i + 1, total: list.length });
+    }
+    setAsking(null);
+    const asked = albums.size === 1 ? '1 Album bei Lidarr angefragt' : `${albums.size} Alben bei Lidarr angefragt`;
+    setNote(`${asked}${missed ? `, zu ${missed} Titeln kennt Lidarr kein Album` : ''}. Was geladen ist, holt „Fehlende erneut suchen“ in die Playlist.`);
+  };
   const remove = async (item) => {
     setProblem(null);
     try {
@@ -1839,6 +2002,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
             items={tracks}
             from={{ label: 'Aus der Playlist', name }}
             pin={{ type: 'playlist', id, name, imageId: imageId || null, sub: `Playlist · ${tracks.length} Titel` }}
+            download={{ type: 'playlist', id, name, imageId: imageId || null, sub: `Playlist · ${tracks.length} Titel` }}
             more={
               <>
                 <button role="menuitem" onClick={() => setEditing('rename')}>Playlist umbenennen</button>
@@ -1864,8 +2028,11 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
           )}
           {missing > 0 && (
             <p className="playlist-missing">
-              <button className="ghost" onClick={retry} disabled={searching}>
+              <button className="ghost" onClick={retry} disabled={searching || Boolean(asking)}>
                 {searching ? 'Suche …' : 'Fehlende erneut suchen'}
+              </button>
+              <button className="ghost" onClick={requestMissing} disabled={searching || Boolean(asking)}>
+                <Icon name="rdt" size={16} /> {asking ? `Frage an … ${asking.done} von ${asking.total}` : 'Alle fehlenden anfragen'}
               </button>
               {note && <span className="dim" role="status">{note}</span>}
             </p>
@@ -2314,6 +2481,16 @@ export default function Music() {
   else if (view?.type === 'spotify-liked') top = <SpotifyLiked ui={SPOTIFY_UI} />;
   else if (view?.type === 'history') top = <History />;
   else if (view?.type === 'news') top = <News open={open} onRequest={request} />;
+  else if (view?.type === 'downloads')
+    top = (
+      <Downloads
+        open={open}
+        onFavorites={() => {
+          leave();
+          chooseShelf('favorites');
+        }}
+      />
+    );
 
   // Die Klasse "pane" blendet eine Ansicht beim Erscheinen sanft ein. Die Bibliothek trägt sie nicht selbst,
   // weil dort schon das gewählte Regal einblendet.

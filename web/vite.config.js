@@ -24,6 +24,7 @@ export default defineConfig({
   build: { outDir: 'dist', emptyOutDir: true },
   server: {
     port: 5174,
-    proxy: { '/api': 'http://127.0.0.1:4310' },
+    // MX_API: anderer Server-Teil, etwa ein zweiter zum Testen, während die installierte App 4310 belegt
+    proxy: { '/api': process.env.MX_API || 'http://127.0.0.1:4310' },
   },
 });

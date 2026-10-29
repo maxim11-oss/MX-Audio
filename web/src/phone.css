@@ -1,0 +1,52 @@
+/* ── Handy: lange Listen ─────────────────────────────────────
+   Zeilen außerhalb des Bildschirms zeichnet der Browser erst, wenn sie hereinscrollen; die geschätzte Höhe
+   hält die Bildlaufleiste ruhig. Das nimmt beim Scrollen durch Playlists und Bibliothek viel Arbeit weg. */
+@media (max-width: 760px) {
+  .tracks li {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 60px;
+  }
+  .grid.rows > .lib-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 76px;
+  }
+}
+
+/* ── Handy: Bewegung ohne View Transitions (siehe morph.js) ──
+   Statt die ganze Seite abzufotografieren, bewegt sich nur, was neu kommt: Geöffnete Seiten blenden mit einem
+   kleinen Ruck ein, der große Player gleitet wie bei Spotify von unten herein und beim Schließen wieder hinaus.
+   Nur transform und opacity, damit das Handy es auf der Grafikkarte erledigt. */
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .music [class^='view-'] {
+    animation: phone-view-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  @keyframes phone-view-in {
+    from {
+      opacity: 0;
+      transform: translateX(18px);
+    }
+  }
+
+  .np {
+    animation: phone-sheet-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+    will-change: transform;
+  }
+  /* Der Hintergrund des Dialogs bliebe sonst schon schwarz stehen, bevor der Player oben ist */
+  .np::backdrop {
+    background: transparent;
+  }
+  .np.closing {
+    transform: translateY(100%) !important;
+    transition: transform 0.23s cubic-bezier(0.4, 0, 1, 1) !important;
+    pointer-events: none;
+  }
+  @keyframes phone-sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  /* Im hereingleitenden Player springt das Cover nicht zusätzlich */
+  .np .np-cover {
+    animation: none;
+  }
+}

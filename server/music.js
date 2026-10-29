@@ -21,7 +21,11 @@ const ALLOWED = new RegExp(
       'Playlists/[0-9a-f]{32}/Items',
       'Items/[0-9a-f]{32}/InstantMix',
       'Audio/[0-9a-f]{32}/stream',
+      // Kleinere Fassung zum Herunterladen fürs Handy (offline.js)
+      'Audio/[0-9a-f]{32}/stream\\.mp3',
       'Audio/[0-9a-f]{32}/Lyrics',
+      // Kurzer Blick, ob Jellyfin erreichbar ist (offline.js)
+      'System/Info/Public',
     ].join('|') +
     ')$'
 );

@@ -37,6 +37,8 @@ const paths = {
   sidebar: <><rect x="3.500" y="5" width="17" height="14" rx="2.500" /><path d="M9.500 5v14" /></>,
   video: <><rect x="3" y="6" width="18" height="12" rx="2.500" /><path d="M10 9.300v5.400l4.500-2.700z" fill="currentColor" stroke="none" /></>,
   now: <><rect x="3.500" y="5" width="17" height="14" rx="2.500" /><path d="M14.500 5v14" /><path d="M7 9.200v5.600l4.300-2.800z" fill="currentColor" stroke="none" /></>,
+  download: <><circle cx="12" cy="12" r="8.500" /><path d="M12 7.500v8M8.500 12.500L12 16l3.500-3.500" /></>,
+  offline: <><path d="M3 9.500a13 13 0 0118 0M6 12.800a8.500 8.500 0 0112 0M9.200 16a4 4 0 015.600 0" /><path d="M4 4l16 16" /></>,
 };
 
 const solids = {
@@ -46,6 +48,8 @@ const solids = {
   pause: <><rect x="5.500" y="4" width="4.500" height="16" rx="1.200" /><rect x="14" y="4" width="4.500" height="16" rx="1.200" /></>,
   next: <><path d="M5 5.500v13a1 1 0 001.600.800l8.400-6.500a1 1 0 000-1.600L6.600 4.700A1 1 0 005 5.500z" /><rect x="16.500" y="4.500" width="2.800" height="15" rx="1" /></>,
   previous: <><path d="M19 5.500v13a1 1 0 01-1.600.800L9 12.800a1 1 0 010-1.600l8.400-6.500a1 1 0 011.600.800z" /><rect x="4.700" y="4.500" width="2.800" height="15" rx="1" /></>,
+  // Heruntergeladen: volle Scheibe mit ausgespartem Pfeil
+  downloaded: <path fillRule="evenodd" d="M12 2a10 10 0 110 20 10 10 0 010-20zm-.9 5.300v6.300l-2.600-2.600-1.300 1.300L12 17.100l4.800-4.800-1.300-1.300-2.600 2.600V7.300z" />,
 };
 
 export function Icon({ name, size = 20 }) {

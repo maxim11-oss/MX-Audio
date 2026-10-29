@@ -1,0 +1,432 @@
+import { useEffect, useState } from 'react';
+import { cover, isNative, jf, jfRemembered, pingJellyfin, reachability, setReachable, whenTroubled } from './api.js';
+import { jellyfinSession } from './native/files.js';
+import { toTrack } from './player.jsx';
+import { readPins } from './pins.js';
+
+// ── Offline hören (vor allem am Handy) ───────────────────────
+// Heruntergeladen wird über einen Knopf auf Alben und Playlists und von selbst für Favoriten und Angeheftetes
+// (im WLAN). Musik und Cover liegen im Cache Storage der Oberfläche, die Liste dazu in localStorage:
+//   tracks: { [Id]: { track, bytes, quality } }   – jeder Titel einmal, egal wie oft er vorkommt
+//   sets:   { [Schlüssel]: { type, id, name, imageId, sub, ids, manual, auto } }
+// Ein Titel bleibt, solange ihn noch eine Sammlung braucht. Abgespielt wird immer die lokale Kopie, wenn es
+// eine gibt (schneller, spart Daten); ist Jellyfin nicht erreichbar, antworten Listen aus dem Zwischenspeicher
+// (siehe api.js), und nur Heruntergeladenes spielt.
+
+// Am PC gibt es Offline nicht (der Server steht nebenan); beim Entwickeln im Browser läuft es zum Testen mit
+export const offlineAvailable = isNative || import.meta.env.DEV;
+
+const AUDIO = 'mx-audio-v1';
+const IMAGES = 'mx-images-v1';
+const INDEX = 'musikapp.offline';
+const SETTINGS = 'musikapp.offlineSettings';
+const CHANGED = 'app:offline';
+const TRACK_SORT = 'ParentIndexNumber,IndexNumber,SortName';
+const hasCaches = typeof caches !== 'undefined';
+const key = (kind, id) => `https://offline.mx-audio.local/${kind}/${id}`;
+
+// ── Dieselben Abfragen wie die Ansichten in Music.jsx: So liegen deren Antworten offline im Zwischenspeicher ──
+// load… lädt, peek… liefert sofort den zuletzt gespeicherten Stand (oder undefined), damit eine Seite schon steht,
+// während der frische Stand noch kommt
+const ALBUM = (id) => [[`Items/${id}`], ['Items', { parentId: id, includeItemTypes: 'Audio', sortBy: TRACK_SORT, fields: 'MediaSources' }]];
+const PLAYLIST = (id) => [`Playlists/${id}/Items`, { limit: 5000 }];
+const FAVORITES = ['Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, sortBy: 'SortName', limit: 2000 }];
+export const loadAlbum = (id) => Promise.all(ALBUM(id).map(([path, params]) => jf(path, params)));
+export const loadPlaylist = (id) => jf(...PLAYLIST(id));
+export const loadFavorites = () => jf(...FAVORITES);
+export async function peekAlbum(id) {
+  const parts = await Promise.all(ALBUM(id).map(([path, params]) => jfRemembered(path, params)));
+  return parts.every((part) => part !== undefined) ? parts : undefined;
+}
+export const peekPlaylist = (id) => jfRemembered(...PLAYLIST(id));
+export const peekFavorites = () => jfRemembered(...FAVORITES);
+
+// ── Einstellungen ──
+const DEFAULTS = { quality: 'small', auto: true, wifiOnly: true };
+export function offlineSettings() {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+export function setOfflineSetting(name, value) {
+  const next = { ...offlineSettings(), [name]: value };
+  try {
+    localStorage.setItem(SETTINGS, JSON.stringify(next));
+  } catch {
+    // Ohne Speicher gilt die Wahl bis zum Neuladen nicht
+  }
+  changed();
+  if (name === 'auto' || name === 'wifiOnly') scheduleSync(500);
+}
+
+// ── Liste der Downloads ──
+let index = null;
+function load() {
+  if (index) return index;
+  try {
+    index = JSON.parse(localStorage.getItem(INDEX) || 'null');
+  } catch {
+    index = null;
+  }
+  index ??= { tracks: {}, sets: {} };
+  return index;
+}
+function save() {
+  try {
+    localStorage.setItem(INDEX, JSON.stringify(index));
+  } catch {
+    // Kein Platz mehr für die Liste: Die Dateien bleiben, gehen aber beim nächsten Start verloren
+  }
+}
+// Was die Ansichten neu zeichnen lässt: Fortschritt, fertige Titel, Einstellungen
+let progress = { active: null, done: 0, total: 0 };
+let version = 0;
+function changed() {
+  version += 1;
+  window.dispatchEvent(new CustomEvent(CHANGED, { detail: version }));
+}
+
+export const isDownloaded = (id) => Boolean(load().tracks[id]);
+export const setKey = (type, id) => (type === 'favorites' ? 'favorites' : `${type}:${id}`);
+
+// Stand einer Sammlung: 'none' | 'waiting' | 'loading' | 'done', dazu wie viele Titel schon da sind
+export function setState(type, id) {
+  const set = load().sets[setKey(type, id)];
+  if (!set) return { state: 'none', have: 0, total: 0 };
+  const have = set.ids.filter((t) => index.tracks[t]).length;
+  const total = set.ids.length;
+  if (have >= total && !queue.some((job) => job.sets.has(set.key))) return { state: 'done', have, total, manual: set.manual };
+  return { state: progress.active && queue.some((job) => job.sets.has(set.key)) ? 'loading' : 'waiting', have, total, manual: set.manual };
+}
+
+// Für Ansichten: zeichnet neu, sobald sich an Downloads oder Erreichbarkeit etwas ändert
+export function useOffline() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const update = () => tick((n) => n + 1);
+    window.addEventListener(CHANGED, update);
+    window.addEventListener('app:reachability', update);
+    return () => {
+      window.removeEventListener(CHANGED, update);
+      window.removeEventListener('app:reachability', update);
+    };
+  }, []);
+  return { index: load(), progress, reachable: reachability(), settings: offlineSettings() };
+}
+
+// ── Lokale Kopien abspielen und zeigen ──
+const urls = new Map();
+// Adresse der lokalen Kopie eines Titels (oder null). Die letzten paar bleiben offen, ältere gibt die App frei.
+export async function localAudio(id) {
+  if (!hasCaches || !isDownloaded(id)) return null;
+  if (urls.has(id)) return urls.get(id);
+  try {
+    const hit = await (await caches.open(AUDIO)).match(key('audio', id));
+    if (!hit) return null;
+    const url = URL.createObjectURL(await hit.blob());
+    urls.set(id, url);
+    while (urls.size > 6) {
+      const [old, oldUrl] = urls.entries().next().value;
+      URL.revokeObjectURL(oldUrl);
+      urls.delete(old);
+    }
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+// Cover: Ist ein Bild heruntergeladen, zeigt die App die lokale Kopie, sobald Jellyfin nicht erreichbar ist,
+// und für kleine Bilder immer (sie kommen so ohne Wartezeit)
+// Nur das Cover, das auf sein Bild wartet, zeichnet neu (nicht jede Liste): localImage sofort, sonst
+// imageReady als Versprechen.
+const imageUrls = new Map();
+const imageJobs = new Map();
+const wantsLocal = (id, size) => Boolean(id) && offlineAvailable && Boolean(load().images?.[id]) && (size <= 320 || reachability() === false);
+export function localImage(id, size) {
+  return wantsLocal(id, size) ? imageUrls.get(id) || null : null;
+}
+export function imageReady(id, size) {
+  if (!wantsLocal(id, size) || !hasCaches) return null;
+  if (!imageJobs.has(id)) {
+    imageJobs.set(
+      id,
+      caches
+        .open(IMAGES)
+        .then((cache) => cache.match(key('image', id)))
+        .then((hit) => hit?.blob())
+        .then((blob) => {
+          if (!blob) return null;
+          const url = URL.createObjectURL(blob);
+          imageUrls.set(id, url);
+          return url;
+        })
+        .catch(() => null)
+    );
+  }
+  return imageJobs.get(id);
+}
+
+// ── Herunterladen ──
+// Die Musik kommt direkt von Jellyfin am Netz der Oberfläche vorbei (am Handy nicht über Capacitors
+// eigenes HTTP, das große Dateien als Text durchreichen würde)
+const webFetch = (...args) => (window.CapacitorWebFetch || window.fetch)(...args);
+function audioUrl(id, quality) {
+  const small = 'stream.mp3?audioCodec=mp3&audioBitRate=256000&audioChannels=2&static=false';
+  const original = 'stream?static=true';
+  const tail = quality === 'original' ? original : small;
+  if (!isNative) return `/api/music/jf/Audio/${id}/${tail}`;
+  const session = jellyfinSession();
+  if (!session) return null;
+  return `${session.server}/Audio/${id}/${tail}&api_key=${encodeURIComponent(session.token)}`;
+}
+
+// Warteschlange: je Titel ein Auftrag; sets merkt sich, für welche Sammlungen er geladen wird
+let queue = [];
+let running = 0;
+const PARALLEL = 2;
+
+function cellular() {
+  const type = navigator.connection?.type;
+  return type === 'cellular';
+}
+
+async function fetchTrack(job) {
+  const { track } = job;
+  const quality = offlineSettings().quality;
+  const url = audioUrl(track.id, quality);
+  if (!url) throw new Error('Nicht bei Jellyfin angemeldet.');
+  const res = await webFetch(url, { signal: AbortSignal.timeout(10 * 60 * 1000) });
+  if (!res.ok) throw new Error(`Jellyfin meldet ${res.status}`);
+  const type = res.headers.get('content-type') || (quality === 'original' ? 'audio/flac' : 'audio/mpeg');
+  const blob = await res.blob();
+  const cache = await caches.open(AUDIO);
+  await cache.put(key('audio', track.id), new Response(blob, { headers: { 'Content-Type': type } }));
+  return blob.size;
+}
+
+async function fetchImage(id) {
+  const data = load();
+  data.images ??= {};
+  if (!id || data.images[id]) return;
+  const url = cover(id, 300);
+  if (!url) return;
+  try {
+    const res = await webFetch(url, { signal: AbortSignal.timeout(60000) });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    await (await caches.open(IMAGES)).put(key('image', id), new Response(blob, { headers: { 'Content-Type': res.headers.get('content-type') || 'image/jpeg' } }));
+    data.images[id] = true;
+  } catch {
+    // Ohne Cover spielt die Musik trotzdem
+  }
+}
+
+function pump() {
+  while (running < PARALLEL && queue.length) {
+    if (reachability() === false) return;
+    const job = queue.find((j) => !j.busy);
+    if (!job) return;
+    // Von selbst geladen wird im Mobilfunk nur, wenn es erlaubt ist; Knopfdruck lädt immer
+    if (!job.manual && offlineSettings().wifiOnly && cellular()) return;
+    job.busy = true;
+    running += 1;
+    progress = { ...progress, active: job.track.name };
+    changed();
+    fetchTrack(job)
+      .then(async (bytes) => {
+        const data = load();
+        data.tracks[job.track.id] = { track: job.track, bytes, quality: offlineSettings().quality };
+        await fetchImage(job.track.imageId);
+        save();
+        progress = { ...progress, done: progress.done + 1 };
+      })
+      .catch(() => {
+        // Nicht geklappt (Server weg, kein Platz): beim nächsten Abgleich neu versuchen
+        job.failed = true;
+        checkServer();
+      })
+      .finally(() => {
+        queue = queue.filter((j) => j !== job);
+        running -= 1;
+        if (!queue.length) progress = { active: null, done: 0, total: 0 };
+        changed();
+        pump();
+      });
+  }
+}
+
+function enqueue(set, tracks, manual) {
+  for (const track of tracks) {
+    if (index.tracks[track.id]) continue;
+    const existing = queue.find((j) => j.track.id === track.id);
+    if (existing) {
+      existing.sets.add(set.key);
+      existing.manual ||= manual;
+    } else {
+      queue.push({ track, sets: new Set([set.key]), manual });
+      progress = { ...progress, total: progress.total + 1 };
+    }
+  }
+}
+
+// Eine Sammlung festhalten und ihre Titel laden. desc: { type: 'album' | 'playlist' | 'favorites', id, name, imageId, sub }
+async function keepSet(desc, { manual = false, auto = false } = {}) {
+  const data = load();
+  const k = setKey(desc.type, desc.id);
+  let items;
+  if (desc.type === 'album') items = (await loadAlbum(desc.id))[1].Items;
+  else if (desc.type === 'playlist') items = (await loadPlaylist(desc.id)).Items;
+  else items = (await loadFavorites()).Items;
+  const tracks = items.filter((item) => item.MediaType === 'Audio' || item.Type === 'Audio').map(toTrack);
+  const before = data.sets[k];
+  data.sets[k] = {
+    key: k,
+    type: desc.type,
+    id: desc.id || null,
+    name: desc.name || before?.name || '',
+    imageId: desc.imageId ?? before?.imageId ?? null,
+    sub: desc.sub || before?.sub || '',
+    ids: tracks.map((t) => t.id),
+    manual: manual || Boolean(before?.manual),
+    auto: auto || Boolean(before?.auto),
+  };
+  save();
+  fetchImage(data.sets[k].imageId).then(save);
+  enqueue(data.sets[k], tracks, manual);
+  // Neu sortiert oder Titel entfernt: was keine Sammlung mehr braucht, fliegt raus
+  prune();
+  changed();
+  pump();
+}
+
+// Titel löschen, die keine Sammlung mehr braucht
+async function prune() {
+  const data = load();
+  const used = new Set(Object.values(data.sets).flatMap((s) => s.ids));
+  const gone = Object.keys(data.tracks).filter((id) => !used.has(id));
+  if (!gone.length) return;
+  for (const id of gone) delete data.tracks[id];
+  save();
+  queue = queue.filter((j) => used.has(j.track.id));
+  if (!hasCaches) return;
+  const cache = await caches.open(AUDIO);
+  await Promise.all(gone.map((id) => cache.delete(key('audio', id))));
+}
+
+// ── Für die Knöpfe ──
+export async function downloadSet(desc) {
+  try {
+    await navigator.storage?.persist?.();
+  } catch {
+    // Ohne dauerhafte Ablage darf das Handy bei Platzmangel aufräumen
+  }
+  return keepSet(desc, { manual: true });
+}
+
+export async function removeSet(type, id) {
+  const data = load();
+  const k = setKey(type, id);
+  const set = data.sets[k];
+  if (!set) return;
+  if (set.auto) set.manual = false;
+  else delete data.sets[k];
+  save();
+  await prune();
+  changed();
+}
+
+export async function clearAll() {
+  index = { tracks: {}, sets: {} };
+  queue = [];
+  progress = { active: null, done: 0, total: 0 };
+  save();
+  for (const url of urls.values()) URL.revokeObjectURL(url);
+  urls.clear();
+  if (hasCaches) await Promise.all([caches.delete(AUDIO), caches.delete(IMAGES)]);
+  changed();
+}
+
+export function usage() {
+  const data = load();
+  const tracks = Object.values(data.tracks);
+  return { count: tracks.length, bytes: tracks.reduce((sum, t) => sum + (t.bytes || 0), 0) };
+}
+
+// ── Von selbst: Favoriten und Angeheftetes ──
+let syncTimer = null;
+function scheduleSync(ms = 15000) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncAuto, ms);
+}
+async function syncAuto() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncAuto, 30 * 60 * 1000);
+  if (!offlineAvailable || reachability() === false) return;
+  const data = load();
+  const settings = offlineSettings();
+  const wanted = settings.auto ? [{ type: 'favorites', id: null, name: 'Favoriten', sub: 'Automatisch' }, ...readPins().map((pin) => ({ type: pin.type, id: pin.id, name: pin.name, imageId: pin.imageId, sub: pin.sub }))] : [];
+  const wantedKeys = new Set(wanted.map((w) => setKey(w.type, w.id)));
+  // Nicht mehr Gewolltes: automatisch geladene Sammlungen ohne Knopfdruck verschwinden
+  for (const set of Object.values(data.sets)) {
+    if (!set.auto || wantedKeys.has(set.key)) continue;
+    if (set.manual) set.auto = false;
+    else delete data.sets[set.key];
+  }
+  save();
+  await prune();
+  // Auch Sammlungen per Knopf werden aufgefrischt (neue Titel in der Playlist)
+  const manual = Object.values(data.sets).filter((s) => s.manual && !wantedKeys.has(s.key));
+  for (const desc of wanted) await keepSet(desc, { auto: true }).catch(() => {});
+  for (const set of manual) await keepSet(set, { manual: true }).catch(() => {});
+  changed();
+}
+
+// ── Ist Jellyfin erreichbar? ──
+let checking = null;
+export function checkServer() {
+  checking ??= pingJellyfin()
+    .then((ok) => {
+      const was = reachability();
+      setReachable(ok);
+      if (ok && was === false) {
+        pump();
+        scheduleSync(3000);
+      }
+      return ok;
+    })
+    .finally(() => {
+      checking = null;
+    });
+  return checking;
+}
+
+let started = false;
+export function startOffline() {
+  if (started) return;
+  started = true;
+  whenTroubled(() => checkServer());
+  checkServer();
+  window.addEventListener('online', () => checkServer());
+  window.addEventListener('offline', () => setReachable(false));
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkServer());
+  // Solange Jellyfin fehlt, alle 30 Sekunden nachsehen, sonst alle 5 Minuten
+  setInterval(() => reachability() === false && checkServer(), 30000);
+  setInterval(() => reachability() !== false && checkServer(), 5 * 60 * 1000);
+  if (offlineAvailable) {
+    scheduleSync(10000);
+    window.addEventListener('app:pins-changed', () => scheduleSync(2000));
+    navigator.connection?.addEventListener?.('change', () => {
+      checkServer();
+      pump();
+    });
+  }
+}
+
+// Bytes lesbar: "7,1 MB", "1,2 GB"
+export function sizeText(bytes) {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toLocaleString('de', { maximumFractionDigits: 1 })} GB`;
+  return `${Math.round(bytes / 1e6).toLocaleString('de')} MB`;
+}
