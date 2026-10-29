@@ -439,7 +439,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   };
 
   return (
-    <Dialog className="np" label="Aktueller Titel" onClose={close}>
+    // Läuft am PC ein Musikvideo: Kino-Ansicht, das Video so groß wie möglich (siehe video.css)
+    <Dialog className={p.videoActive && !narrow ? 'np np-kino' : 'np'} label="Aktueller Titel" onClose={close}>
       {backdrop && !narrow && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} />}
       <button className="icon-btn np-close" onClick={onClose} aria-label="Schließen">
         <Icon name="close" size={22} />
