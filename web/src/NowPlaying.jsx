@@ -248,7 +248,7 @@ export function sourceLine(item, withBitrate = true) {
 }
 
 // Format der Datei, die gerade läuft
-function useSource(trackId) {
+export function useSource(trackId) {
   const [source, setSource] = useState(null);
   useEffect(() => {
     let alive = true;

@@ -49,19 +49,6 @@
   inherits: true;
   initial-value: #9a8e7e;
 }
-/* Nur am PC: Dort färbt sich die ganze App mit dem Cover um. Jede Zeile hier lässt den Browser 0,9 s lang bei jedem
-   Bild alle Elemente neu berechnen; auf dem Handy trägt das Cover nur den großen Player, dort springt die Farbe. */
-@media (min-width: 761px) {
-  :root {
-    transition: --accent 0.9s, --ambient 1.2s, --bg 0.9s, --panel 0.9s, --panel-2 0.9s, --line 0.9s, --deep 0.9s, --ink 0.9s, --dim 0.9s, --faint 0.9s;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    transition: none;
-  }
-}
-
 /* Gerüst (siehe styles.css): links die Seitenleiste mit den Bereichen, rechts auf Wunsch der Songtext */
 .shell .lyrics-dock {
   width: clamp(18rem, 26vw, 24rem);
@@ -1925,19 +1912,15 @@ dialog.settings {
   }
 }
 
-/* ── Farben: auf dem Handy schwarz, der große Player in der Farbe des Covers ──
-   player.jsx legt die Werte des Covers als --cover-… ab (am PC zusätzlich für die ganze App). Der große Player
-   rechnet seine Flächen daraus selbst neu; ohne Cover gilt das Farbschema. */
+/* ── Farben: wie bei Spotify schwarz, der große Player in der Farbe des Covers ──
+   player.jsx legt die Werte des Covers als --cover-… ab. Der große Player rechnet seine Flächen daraus selbst
+   neu, am PC färbt sich zusätzlich der obere Rand des Inhalts; ohne Cover gilt das Farbschema. */
 :root {
   --theme-hue: var(--hue);
   --theme-sat: var(--sat);
   --theme-accent: var(--accent);
   --theme-ambient: var(--ambient);
-}
-@media (max-width: 760px) {
-  :root {
-    --sat: 0;
-  }
+  --sat: 0;
 }
 .np {
   --hue: var(--cover-hue, var(--theme-hue));

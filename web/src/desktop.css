@@ -1,0 +1,419 @@
+/* ── PC wie Spotify ──────────────────────────────────────────
+   Schwarzer Grund mit drei abgerundeten Flächen: links die Seitenleiste (Bereiche und Angeheftetes), in der Mitte
+   der Inhalt, rechts „Läuft gerade“, Songtext oder Warteschlange. Die Player-Leiste liegt direkt auf dem Schwarz.
+   Die Farbe des laufenden Covers zeigt sich nur noch als Verlauf oben im Inhalt und im großen Player.
+   Lädt nach app.css und gilt nur im breiten Fenster; das Handy bleibt unberührt. */
+@media (min-width: 761px) {
+  body,
+  .shell {
+    background: #000;
+  }
+  .shell {
+    column-gap: 8px;
+    padding: 8px 8px 0;
+  }
+  .side,
+  .stage,
+  .shell .lyrics-dock,
+  .now-panel,
+  .queue.docked {
+    border: 0;
+    border-radius: 8px;
+    background: var(--bg);
+  }
+  .stage {
+    overflow: hidden;
+  }
+  .page-wrap {
+    background: linear-gradient(color-mix(in srgb, var(--cover-ambient, #3a3a3a) 32%, transparent), transparent 20rem) no-repeat local;
+  }
+
+  /* Suche oben im Inhalt: rund und flächig wie bei Spotify */
+  .music-head .search {
+    min-height: 46px;
+    border-radius: 999px;
+    border-color: transparent;
+    background: var(--panel-2);
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .music-head .search:hover {
+    background: color-mix(in srgb, var(--ink) 6%, var(--panel-2));
+    border-color: var(--line);
+  }
+  .music-head .search:focus-within {
+    border-color: var(--ink);
+    outline: 1px solid var(--ink);
+    outline-offset: 0;
+  }
+
+  /* Seitenleiste: breit mit Namen oder schmal nur mit Symbolen und Covern (Strg+B) */
+  .side {
+    width: clamp(15.5rem, 19vw, 19rem);
+  }
+  .side-nav {
+    width: 100%;
+    padding: 0.75rem 0.5rem;
+  }
+  .side-pill {
+    left: 0.5rem;
+    right: 0.5rem;
+    border-radius: 6px;
+    background: var(--panel-2);
+  }
+  .side-link {
+    border-radius: 6px;
+    font-weight: 600;
+  }
+  .side-link:hover {
+    background: var(--panel);
+  }
+  .side-group h2 {
+    padding: 1.1rem 0.65rem 0.4rem;
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+  }
+  .side:has(.side-nav.collapsed) {
+    width: 4.75rem;
+    visibility: visible;
+    transition: width 0.28s var(--ease-out);
+  }
+  .side-nav.collapsed .side-link span,
+  .side-nav.collapsed .side-pin span,
+  .side-nav.collapsed .side-pins-hint,
+  .side-nav.collapsed .side-foot > .icon-btn {
+    display: none;
+  }
+  .side-nav.collapsed .side-link {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  /* Eingeklappt trennt eine feine Linie die Gruppen statt ihrer Überschrift */
+  .side-nav.collapsed .side-group h2 {
+    height: 1px;
+    margin: 0.6rem 0.75rem;
+    padding: 0;
+    overflow: hidden;
+    color: transparent;
+    background: var(--line);
+  }
+  .side-nav.collapsed .side-pin {
+    justify-content: center;
+    padding: 0.3rem;
+  }
+
+  /* Angeheftete Alben und Playlists */
+  .side-pins {
+    margin-bottom: 0.5rem;
+  }
+  .side-pin-wrap {
+    position: relative;
+  }
+  .side-pin {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0.4rem 2.25rem 0.4rem 0.4rem;
+    border-radius: 6px;
+    text-align: left;
+    transition: background 0.15s;
+  }
+  .side-pin:hover {
+    background: var(--panel);
+  }
+  .side-pin[aria-current='page'] {
+    background: var(--panel-2);
+  }
+  .side-pin .cover {
+    width: 48px;
+    flex: none;
+    border-radius: 4px;
+  }
+  .side-pin > span {
+    display: grid;
+    min-width: 0;
+  }
+  .side-pin strong,
+  .side-pin small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .side-pin strong {
+    font-weight: 500;
+  }
+  .side-pin.playing strong {
+    color: var(--accent);
+  }
+  .side-pin small {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--dim);
+    font-size: 0.82rem;
+  }
+  .side-pin small svg {
+    flex: none;
+    color: var(--accent);
+  }
+  .side-pin-menu {
+    position: absolute;
+    right: 0.25rem;
+    top: 50%;
+    translate: 0 -50%;
+    opacity: 0;
+  }
+  .side-pin-wrap:hover .side-pin-menu,
+  .side-pin-menu:focus-visible {
+    opacity: 1;
+  }
+  .side-nav.collapsed .side-pin-menu {
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .side-pins-hint {
+    margin: 0;
+    padding: 0 0.65rem;
+    color: var(--faint);
+    font-size: 0.82rem;
+  }
+
+  /* Rechte Spalte: „Läuft gerade“, Songtext oder Warteschlange an derselben Stelle */
+  .shell .lyrics-dock,
+  .now-panel,
+  .queue.docked {
+    grid-area: lyrics;
+    width: clamp(18rem, 24vw, 24rem);
+    min-height: 0;
+    animation: appear 0.3s both;
+  }
+  .queue.docked {
+    position: static;
+    max-height: none;
+    box-shadow: none;
+  }
+  .queue.docked header {
+    padding: 0.9rem 0.75rem 0.5rem 1rem;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.9rem 0.75rem 0.5rem 1rem;
+  }
+  .panel-head h2,
+  .queue.docked h2 {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 700 1rem/1.3 var(--body);
+  }
+  .lyrics-dock .panel-head {
+    align-items: flex-start;
+  }
+  /* minmax(0, 1fr): Lange Titel kürzen sich mit „…“, statt die Spalte über ihren Platz hinaus zu dehnen */
+  .now-panel,
+  .shell .lyrics-dock,
+  .queue.docked {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .now-panel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .now-panel-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 1rem;
+    overflow-y: auto;
+    padding: 0.25rem 1rem 1rem;
+    scrollbar-width: thin;
+  }
+  .now-panel-cover {
+    display: block;
+    width: 100%;
+    border-radius: 8px;
+  }
+  .now-panel-cover .cover {
+    box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.9);
+  }
+  .now-panel-title {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .now-panel-title > div {
+    min-width: 0;
+  }
+  .now-panel-title h3 {
+    margin: 0;
+    font: 700 1.45rem/1.2 var(--body);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  .now-panel-title p {
+    margin: 0.2rem 0 0;
+    color: var(--dim);
+  }
+  .now-panel-title .link {
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    text-decoration: none;
+  }
+  .now-panel-title .link:hover {
+    text-decoration: underline;
+  }
+  .now-panel-source {
+    margin: -0.65rem 0 0;
+    color: var(--faint);
+    font-size: 0.78rem;
+  }
+  .now-panel-card {
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+  .now-panel-artist {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0 0 1rem;
+    text-align: left;
+    transition: background 0.15s;
+  }
+  .now-panel-artist:hover {
+    background: color-mix(in srgb, var(--ink) 7%, var(--panel-2));
+  }
+  .now-panel-artist img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    object-position: center 25%;
+  }
+  .now-panel-artist > span,
+  .now-panel-artist > strong {
+    padding-inline: 1rem;
+  }
+  .now-panel-label {
+    padding-top: 0.85rem;
+    color: var(--dim);
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .now-panel-artist strong {
+    font-size: 1.05rem;
+  }
+  .now-panel-about {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    color: var(--dim);
+    font-size: 0.88rem;
+  }
+  .now-panel-next {
+    display: grid;
+    gap: 0.6rem;
+    padding: 1rem;
+  }
+  .now-panel-next header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .now-panel-next h4 {
+    margin: 0;
+    font: 700 1rem var(--body);
+  }
+  .now-panel-next .link {
+    color: var(--dim);
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .now-panel-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    margin: -0.4rem;
+    padding: 0.4rem;
+    border-radius: 6px;
+    text-align: left;
+  }
+  .now-panel-row:hover {
+    background: color-mix(in srgb, var(--ink) 7%, var(--panel-2));
+  }
+  .now-panel-row .cover {
+    width: 44px;
+    flex: none;
+    border-radius: 4px;
+  }
+  .now-panel-row > span {
+    display: grid;
+    min-width: 0;
+  }
+  .now-panel-row strong,
+  .now-panel-row small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .now-panel-row small,
+  .now-panel-empty {
+    color: var(--dim);
+  }
+  .now-panel-empty {
+    margin: 0;
+    font-size: 0.88rem;
+  }
+
+  /* Player-Leiste direkt auf Schwarz, ohne Linie darüber */
+  .player {
+    border-top: 0;
+    background: #000;
+  }
+  .player-progress {
+    display: none;
+  }
+
+  /* Schrift wie auf dem Handy und bei Spotify: Überschriften fett in der Textschrift statt in der Serifenschrift */
+  :root {
+    --display: var(--body);
+  }
+  :is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .stat-lead, .music .connect h2, .set-body h3, .set-nav h2, .picker h2, .genre strong) {
+    font-weight: 700;
+    font-variation-settings: normal;
+    letter-spacing: -0.02em;
+  }
+  /* Die fette Grotesk läuft breiter als die Fraunces: kleinere Stufen, damit Wörter nicht mitten drin umbrechen */
+  .detail h1,
+  .detail h2 {
+    hyphens: auto;
+  }
+  .view-album .album-head h1 {
+    font-size: clamp(2rem, 3.2vw, 4rem);
+    line-height: 1;
+    letter-spacing: -0.035em;
+  }
+  .view-album .album-head h1.long {
+    font-size: clamp(1.8rem, 2.6vw, 2.8rem);
+    line-height: 1.05;
+  }
+  .album-by {
+    font-weight: 500;
+  }
+  .album-by em {
+    font-style: normal;
+    font-weight: 700;
+    font-variation-settings: normal;
+    color: var(--ink);
+  }
+}

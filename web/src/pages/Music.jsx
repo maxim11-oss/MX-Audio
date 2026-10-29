@@ -491,7 +491,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
 }
 
 // more: weitere Einträge für das Menü der Knopfzeile (etwa Umbenennen und Löschen einer Playlist)
-// pin: Eintrag für "Anheften" im Menü (nur auf dem Handy, dort stehen Pins oben in der Bibliothek)
+// pin: Eintrag für "Anheften" im Menü (Handy: Pins oben in der Bibliothek, PC: in der Seitenleiste)
 function PlayButtons({ items, radioId, extra, more, pin, from }) {
   const pins = usePins();
   const player = usePlayer();
@@ -513,7 +513,7 @@ function PlayButtons({ items, radioId, extra, more, pin, from }) {
       {(tracks.length > 0 || more || pin) && (
         <Menu label={more || pin ? 'Weitere Aktionen' : 'Alle Titel einreihen oder in eine Playlist legen'}>
           {pin && (
-            <button role="menuitem" className="narrow-only" onClick={() => togglePin(pin)}>
+            <button role="menuitem" onClick={() => togglePin(pin)}>
               {isPinned(pins, pin.id) ? 'Lösen' : 'Anheften'}
             </button>
           )}
@@ -1954,7 +1954,7 @@ const NAV = [
 const AREAS = NAV.flatMap(([, areas]) => areas);
 
 // Die Markierung des gewählten Bereichs gleitet in der Seitenleiste von Eintrag zu Eintrag
-function SidePill({ at }) {
+function SidePill({ at, layout }) {
   const pill = useRef(null);
   const [box, setBox] = useState(null);
   useLayoutEffect(() => {
@@ -1963,12 +1963,72 @@ function SidePill({ at }) {
       setBox(link ? { top: link.offsetTop, height: link.offsetHeight } : null);
     };
     measure();
+    // Beim Ein- und Ausklappen ändern sich die Zeilenhöhen erst im Lauf der Bewegung; danach noch einmal messen
+    const settle = setTimeout(measure, 320);
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [at]);
+    return () => {
+      clearTimeout(settle);
+      window.removeEventListener('resize', measure);
+    };
+  }, [at, layout]);
   return <span ref={pill} className="side-pill" aria-hidden="true" style={box ? { transform: `translateY(${box.top}px)`, height: box.height } : { opacity: 0 }} />;
 }
+// Seitenleiste am PC: "shown" breit mit Namen, "hidden" schmal wie die eingeklappte Bibliothek bei Spotify
+// (nur Symbole und Cover). Der alte Name "hidden" bleibt, damit die gespeicherte Wahl gilt.
 const SIDEBAR = [['shown'], ['hidden']];
+
+// Angeheftete Alben und Playlists in der Seitenleiste, wie die Bibliothek bei Spotify. Was gerade läuft, steht
+// in der Akzentfarbe; ein Rechtsklick öffnet das Menü zum Lösen.
+function SidePins({ open, current }) {
+  const pins = usePins();
+  const { track, origin } = usePlayer();
+  if (!pins.length) {
+    return (
+      <div className="side-group side-pins" role="group" aria-label="Angeheftet">
+        <h2>Angeheftet</h2>
+        <p className="side-pins-hint">Alben und Playlists über „…“ und „Anheften“ hier ablegen.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="side-group side-pins" role="group" aria-label="Angeheftet">
+      <h2>Angeheftet</h2>
+      {pins.map((pin) => {
+        const playing = track && (track.albumId === pin.id || (pin.type === 'playlist' && origin?.name === pin.name));
+        return (
+          <div
+            key={`${pin.type}-${pin.id}`}
+            className="side-pin-wrap"
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.currentTarget.querySelector('.menu')?.showPopover();
+            }}
+          >
+            <button
+              className={playing ? 'side-pin playing' : 'side-pin'}
+              aria-current={current === pin.id ? 'page' : undefined}
+              onClick={(e) => current !== pin.id && open({ type: pin.type, id: pin.id, name: pin.name, imageId: pin.imageId }, e.currentTarget.querySelector('.cover'))}
+              title={pin.name}
+            >
+              <Cover id={pin.imageId} size={96} />
+              <span>
+                <strong>{pin.name}</strong>
+                <small>
+                  <Icon name="pin" size={11} /> {pin.sub || (pin.type === 'album' ? 'Album' : 'Playlist')}
+                </small>
+              </span>
+            </button>
+            <Menu label={`Mehr zu ${pin.name}`} className="icon-btn side-pin-menu">
+              <button role="menuitem" onClick={() => togglePin(pin)}>
+                Lösen
+              </button>
+            </Menu>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function remembered(key, choices, fallback) {
   try {
@@ -2267,18 +2327,19 @@ export default function Music() {
         !narrow &&
         createPortal(
           <nav className={sidebar === 'hidden' ? 'side-nav collapsed' : 'side-nav'} aria-label="Bereiche">
-            <SidePill at={searching ? null : here} />
+            <SidePill at={searching ? null : here} layout={sidebar} />
             {NAV.map(([group, areas]) => (
               <div key={group || 'start'} className="side-group" role="group" aria-label={group || undefined}>
                 {group && <h2>{group}</h2>}
                 {areas.map(([id, label, icon]) => (
-                  <button key={id} className="side-link" aria-current={here === id && !searching ? 'page' : undefined} onClick={() => go(id)}>
+                  <button key={id} className="side-link" aria-current={here === id && !searching ? 'page' : undefined} onClick={() => go(id)} title={sidebar === 'hidden' ? label : undefined}>
                     <Icon name={icon} size={18} />
                     <span>{label}</span>
                   </button>
                 ))}
               </div>
             ))}
+            <SidePins open={open} current={view?.id} />
             <div className="side-foot">
               <button className="side-link" onClick={() => setSettingsOpen(true)} title="Einstellungen (Strg+,)">
                 <Icon name="settings" size={18} />
@@ -2308,7 +2369,7 @@ export default function Music() {
           onClick={toggleSidebar}
           aria-pressed={sidebar === 'shown'}
           aria-label="Seitenleiste"
-          title={sidebar === 'shown' ? 'Seitenleiste ausblenden (Strg+B)' : 'Seitenleiste einblenden (Strg+B)'}
+          title={sidebar === 'shown' ? 'Seitenleiste einklappen (Strg+B)' : 'Seitenleiste ausklappen (Strg+B)'}
         >
           <Icon name="sidebar" size={18} />
         </button>

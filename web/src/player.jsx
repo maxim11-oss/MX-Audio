@@ -3,7 +3,6 @@ import { api, cover, isNative, jf, streamUrl } from './api.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import { coverColorsOn } from './theme.js';
-import { useNarrow } from './narrow.js';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -481,16 +480,15 @@ export function PlayerProvider({ children }) {
   }, []);
 
   // Die Farbe des geladenen Titels: Flächen und Schrift (Farbton), Akzent (Knöpfe, Markierungen, Regler) und
-  // Stimmung (Schein im Hintergrund). Am PC trägt sie die ganze App, auf dem Handy nur der große Player (er liest
-  // die Werte als --cover-…, siehe app.css); dort bleibt die übrige App schwarz. Ohne Titel oder Cover und wenn
-  // die Cover-Farben in den Einstellungen aus sind, gilt das Farbschema.
+  // Stimmung (Schein im Hintergrund). Wie bei Spotify bleibt die App schwarz: Die Werte liegen nur als --cover-…
+  // bereit (siehe app.css). Der große Player rechnet daraus seine Flächen, am PC färbt sich außerdem der obere Rand
+  // des Inhalts. Ohne Titel oder Cover und wenn die Cover-Farben in den Einstellungen aus sind, gilt das Farbschema.
   const [coverColors, setCoverColors] = useState(coverColorsOn);
   useEffect(() => {
     const changed = (event) => setCoverColors(event.detail);
     window.addEventListener('app:cover-colors', changed);
     return () => window.removeEventListener('app:cover-colors', changed);
   }, []);
-  const narrow = useNarrow();
   useEffect(() => {
     const root = document.documentElement;
     const names = ['ambient', 'accent', 'hue', 'sat'];
@@ -516,8 +514,7 @@ export function PlayerProvider({ children }) {
         const values = { ambient: color, accent, hue, sat: tone };
         for (const name of names) {
           root.style.setProperty(`--cover-${name}`, values[name]);
-          if (narrow) root.style.removeProperty(`--${name}`);
-          else root.style.setProperty(`--${name}`, values[name]);
+          root.style.removeProperty(`--${name}`);
         }
       } catch {
         neutral();
@@ -527,7 +524,7 @@ export function PlayerProvider({ children }) {
     return () => {
       alive = false;
     };
-  }, [shown?.imageId, coverColors, narrow]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown?.imageId, coverColors]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Das große Cover (und das des nächsten Titels) lädt schon beim Titelwechsel im Hintergrund: Der große Player
   // fordert es in 700 Pixeln an, ein anderes Bild als das kleine der Leiste, und stünde sonst erst nach dem Öffnen da

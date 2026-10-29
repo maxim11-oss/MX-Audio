@@ -1,0 +1,118 @@
+import { useEffect, useState } from 'react';
+import { cover, jf } from './api.js';
+import { Cover } from './Cover.jsx';
+import { Icon } from './icons.jsx';
+import { openInMusic } from './musicNav.js';
+import { useSource } from './NowPlaying.jsx';
+import { usePlayer } from './player.jsx';
+
+// Kurzinfo zum Künstler aus Jellyfin (Name und Beschreibung); Bild kommt über die normale Cover-Adresse
+function useArtist(id) {
+  const [artist, setArtist] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    setArtist(null);
+    if (!id) return undefined;
+    jf(`Items/${id}`)
+      .then((item) => alive && setArtist({ id, name: item.Name, about: item.Overview || '', hasImage: Boolean(item.ImageTags?.Primary) }))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  return artist;
+}
+
+// Text aus Jellyfin kann HTML enthalten (Absätze, Links aus MusicBrainz); hier zählt nur der reine Text
+const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Rechte Spalte am PC, wie „Läuft gerade“ bei Spotify: großes Cover, Titel, Künstler, was als Nächstes kommt
+export default function NowPanel({ onBig, onQueue, onClose }) {
+  const p = usePlayer();
+  const { track } = p;
+  const source = useSource(track?.spotify ? null : track?.id);
+  const artist = useArtist(track?.spotify ? null : track?.artistId);
+  if (!track) return null;
+
+  const favorite = p.isFavorite(track);
+  const artistName = track.mainArtist || track.artist.split(', ')[0];
+  const next = p.queue[p.index + 1];
+  const about = artist?.about ? plain(artist.about) : '';
+
+  return (
+    <aside className="now-panel" aria-label="Läuft gerade">
+      <header className="panel-head">
+        <h2>{p.origin?.name || track.album || 'Läuft gerade'}</h2>
+        <button className="icon-btn" onClick={onClose} aria-label="Spalte schließen">
+          <Icon name="close" size={18} />
+        </button>
+      </header>
+      <div className="now-panel-body">
+        <button className="now-panel-cover" onClick={onBig} aria-label="Großen Player öffnen">
+          <Cover key={track.id} id={track.imageId} size={700} eager />
+        </button>
+
+        <div className="now-panel-title">
+          <div>
+            <h3>
+              {track.albumId ? (
+                <button className="link" onClick={() => openInMusic({ type: 'album', id: track.albumId })}>
+                  {track.name}
+                </button>
+              ) : (
+                track.name
+              )}
+            </h3>
+            <p>
+              {track.artistId ? (
+                <button className="link" onClick={() => openInMusic({ type: 'artist', id: track.artistId, name: artistName })}>
+                  {track.artist}
+                </button>
+              ) : (
+                track.artist
+              )}
+            </p>
+          </div>
+          <button
+            className={favorite ? 'icon-btn lit' : 'icon-btn'}
+            onClick={() => p.toggleFavorite(track)}
+            aria-pressed={favorite}
+            aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
+          >
+            <Icon name={favorite ? 'heart-full' : 'heart'} />
+          </button>
+        </div>
+        {source && <p className="now-panel-source mono">{source}</p>}
+
+        {artist && (
+          <button className="now-panel-card now-panel-artist" onClick={() => openInMusic({ type: 'artist', id: artist.id, name: artist.name })}>
+            {artist.hasImage && <img src={cover(artist.id, 500)} alt="" loading="lazy" decoding="async" />}
+            <span className="now-panel-label">Über den Künstler</span>
+            <strong>{artist.name}</strong>
+            {about && <span className="now-panel-about">{about}</span>}
+          </button>
+        )}
+
+        <section className="now-panel-card now-panel-next" aria-label="Als Nächstes">
+          <header>
+            <h4>Als Nächstes</h4>
+            <button className="link" onClick={onQueue}>
+              Warteschlange öffnen
+            </button>
+          </header>
+          {next ? (
+            <button className="now-panel-row" onClick={() => p.jumpTo(p.index + 1)}>
+              <Cover id={next.imageId} size={80} />
+              <span>
+                <strong>{next.name}</strong>
+                <small>{next.artist}</small>
+              </span>
+            </button>
+          ) : (
+            <p className="now-panel-empty">Danach ist die Warteschlange zu Ende.</p>
+          )}
+        </section>
+      </div>
+    </aside>
+  );
+}

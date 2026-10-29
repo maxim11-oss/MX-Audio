@@ -367,8 +367,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                       ? 'Der große Player trägt die Farbe des laufenden Covers. Die übrige App bleibt schwarz.'
                       : 'Auch der große Player bleibt dunkel, egal was läuft.'
                     : coverColors
-                      ? 'Die ganze App trägt die Farbe des laufenden Covers. Das Farbschema gilt, solange nichts geladen ist.'
-                      : 'Die App bleibt immer beim gewählten Farbschema, egal was läuft.'
+                      ? 'Der große Player und der obere Rand des Inhalts tragen die Farbe des laufenden Covers. Die übrige App bleibt schwarz.'
+                      : 'Auch der große Player und der Inhalt bleiben dunkel, egal was läuft.'
                 }
               >
                 <Switch

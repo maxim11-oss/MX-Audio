@@ -6,8 +6,11 @@ import { Icon } from './icons.jsx';
 import { swipe } from './swipe.js';
 import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
+import NowPanel from './NowPanel.jsx';
+import { useNarrow } from './narrow.js';
 
-function Queue({ onClose }) {
+// docked: als rechte Spalte neben dem Inhalt (PC) statt als schwebendes Fenster
+function Queue({ onClose, docked = false }) {
   const { queue, index, jumpTo, removeFromQueue, clearUpcoming, moveInQueue } = usePlayer();
   const ref = useRef(null);
   // Ziehen zum Umsortieren: welcher Titel gezogen wird und vor welchem er gerade schwebt
@@ -19,14 +22,14 @@ function Queue({ onClose }) {
   };
 
   useEffect(() => {
-    ref.current.focus();
+    if (!docked) ref.current.focus();
     ref.current.querySelector('.on')?.scrollIntoView({ block: 'start' });
-  }, []);
+  }, [docked]);
 
   return (
     <aside
       ref={ref}
-      className="queue"
+      className={docked ? 'queue docked' : 'queue'}
       aria-label="Warteschlange"
       tabIndex={-1}
       onKeyDown={(e) => {
@@ -116,19 +119,24 @@ function Seek() {
   );
 }
 
-const remembered = (key) => {
+// Was in der rechten Spalte am PC steht: „Läuft gerade“, Songtext, Warteschlange oder nichts.
+// Ohne gespeicherte Wahl gilt die alte Einstellung des Songtexts, sonst wie bei Spotify „Läuft gerade“.
+const PANELS = ['now', 'lyrics', 'queue', 'none'];
+function rememberedPanel() {
   try {
-    return localStorage.getItem(key) === 'true';
+    const saved = localStorage.getItem('musikapp.panel');
+    if (PANELS.includes(saved)) return saved;
+    return localStorage.getItem('musikapp.lyrics') === 'true' ? 'lyrics' : 'now';
   } catch {
-    return false;
+    return 'now';
   }
-};
+}
 
 // Songtext als Spalte neben dem Inhalt: bleibt offen, während man in der App unterwegs ist
 function LyricsDock({ track, onClose }) {
   return (
     <aside className="lyrics-dock" aria-label="Songtext">
-      <header>
+      <header className="panel-head">
         <div>
           <h2>Songtext</h2>
           <p>
@@ -169,14 +177,17 @@ export default function PlayerBar() {
     window.addEventListener('app:command', onCommand);
     return () => window.removeEventListener('app:command', onCommand);
   }, []);
-  const [lyricsOpen, setLyricsOpen] = useState(() => remembered('musikapp.lyrics'));
+  const narrow = useNarrow();
+  const [panel, setPanel] = useState(rememberedPanel);
   useEffect(() => {
     try {
-      localStorage.setItem('musikapp.lyrics', String(lyricsOpen));
+      localStorage.setItem('musikapp.panel', panel);
     } catch {
       // Ohne Speicher bleibt die Wahl nur bis zum Neuladen
     }
-  }, [lyricsOpen]);
+  }, [panel]);
+  // Ein Knopf der Leiste zeigt seine Ansicht rechts an; nochmal drücken schließt die Spalte
+  const togglePanel = (name) => setPanel((current) => (current === name ? 'none' : name));
   const queueButton = useRef(null);
   const { track } = p;
 
@@ -186,13 +197,18 @@ export default function PlayerBar() {
     setQueueOpen(false);
     queueButton.current?.focus();
   };
+  const closePanel = () => setPanel('none');
   const favorite = p.isFavorite(track);
+  // Die rechte Spalte gibt es nur am PC; solange der große Player offen ist, tritt sie zurück
+  const docked = !narrow && !nowOpen ? panel : 'none';
 
   return (
     <>
-      {queueOpen && <Queue onClose={closeQueue} />}
+      {queueOpen && narrow && <Queue onClose={closeQueue} />}
       {nowOpen && <NowPlaying key={nowView} view={nowView} onClose={closeNow} />}
-      {lyricsOpen && !nowOpen && <LyricsDock track={track} onClose={() => setLyricsOpen(false)} />}
+      {docked === 'now' && <NowPanel onBig={() => openNow()} onQueue={() => setPanel('queue')} onClose={closePanel} />}
+      {docked === 'lyrics' && <LyricsDock track={track} onClose={closePanel} />}
+      {docked === 'queue' && <Queue docked onClose={closePanel} />}
       <footer className="player">
         <span className="sr-only" aria-live="polite">
           {p.playing ? `Jetzt läuft ${track.name} von ${track.artist}` : ''}
@@ -255,15 +271,18 @@ export default function PlayerBar() {
         </div>
 
         <div className="player-side">
-          <button className={lyricsOpen ? 'lyrics-toggle on' : 'lyrics-toggle'} onClick={() => setLyricsOpen(!lyricsOpen)} aria-pressed={lyricsOpen} title="Songtext neben dem Inhalt anzeigen">
-            <Icon name="lyrics" size={18} /> Songtext
+          <button className={panel === 'now' ? 'icon-btn lit' : 'icon-btn'} onClick={() => togglePanel('now')} aria-pressed={panel === 'now'} aria-label="Läuft gerade" title="Läuft gerade (rechte Spalte)">
+            <Icon name="now" />
+          </button>
+          <button className={panel === 'lyrics' ? 'icon-btn lit' : 'icon-btn'} onClick={() => togglePanel('lyrics')} aria-pressed={panel === 'lyrics'} aria-label="Songtext" title="Songtext neben dem Inhalt anzeigen">
+            <Icon name="lyrics" />
           </button>
           <button
             ref={queueButton}
-            className={queueOpen ? 'icon-btn lit' : 'icon-btn'}
-            onClick={() => (queueOpen ? closeQueue() : setQueueOpen(true))}
+            className={(narrow ? queueOpen : panel === 'queue') ? 'icon-btn lit' : 'icon-btn'}
+            onClick={() => (narrow ? (queueOpen ? closeQueue() : setQueueOpen(true)) : togglePanel('queue'))}
             aria-label="Warteschlange"
-            aria-expanded={queueOpen}
+            aria-pressed={narrow ? queueOpen : panel === 'queue'}
             title="Warteschlange"
           >
             <Icon name="queue" />

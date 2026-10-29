@@ -35,6 +35,7 @@ const paths = {
   list: <path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.010M4.500 12h.010M4.500 17.500h.010" />,
   grid: <><rect x="4" y="4" width="6.500" height="6.500" rx="1.500" /><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500" /><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500" /><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.500" /></>,
   sidebar: <><rect x="3.500" y="5" width="17" height="14" rx="2.500" /><path d="M9.500 5v14" /></>,
+  now: <><rect x="3.500" y="5" width="17" height="14" rx="2.500" /><path d="M14.500 5v14" /><path d="M7 9.200v5.600l4.300-2.800z" fill="currentColor" stroke="none" /></>,
 };
 
 const solids = {

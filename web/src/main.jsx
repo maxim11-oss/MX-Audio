@@ -7,6 +7,7 @@ import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
 import './app.css';
+import './desktop.css';
 import App from './App.jsx';
 import { applyTheme, currentTheme } from './theme.js';
 

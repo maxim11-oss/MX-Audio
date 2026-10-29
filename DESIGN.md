@@ -111,6 +111,13 @@ components:
 
 # Design System: MX Audio
 
+> **Stand 29.10.2026: PC wie Spotify.** Wie schon auf dem Handy ist die App jetzt auch am PC schwarz: Seitenleiste,
+> Inhalt und rechte Spalte sind abgerundete Flächen (8 px Abstand, 8 px Radius) auf `#000`. Die Cover-Farbe färbt
+> nicht mehr die ganze App, nur noch einen Verlauf oben im Inhalt und den großen Player (`--cover-…`). Überschriften
+> stehen fett in Instrument Sans statt in Fraunces. Links: Bereiche plus angeheftete Alben und Playlists, mit
+> Strg+B schmal (nur Symbole und Cover) oder breit. Rechts: „Läuft gerade“, Songtext oder Warteschlange.
+> Umgesetzt in `web/src/desktop.css` und `web/src/NowPanel.jsx`. Wo der Text unten davon abweicht, gilt das hier.
+
 ## Overview
 
 **Creative North Star: "Die Plattenhülle"**
