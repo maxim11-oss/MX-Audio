@@ -11,8 +11,9 @@ import express from 'express';
 const OFFICIAL = /\bofficial\b.*\bvideo\b|\bmusic video\b|[([]\s*video\s*[)\]]|\bofficial (hd|4k)\b/i;
 const SECOND = /\blyrics?\b|\bvisuali[sz]er\b/i;
 // Was nie zählt (außer der Titel selbst trägt das Wort, etwa ein Remix oder eine Live-Aufnahme in der Bibliothek)
-const NEVER = ['live', 'concert', 'performance', 'session', 'tour', 'festival', 'karaoke', 'cover', 'reaction', 'remix', 'sped', 'slowed', 'nightcore', '8d', 'instrumental', 'piano', 'tutorial', 'fan made', 'fanmade', 'unofficial', 'teaser', 'trailer', 'behind the scenes', 'making of', 'interview', 'acoustic', 'extended', 'loop', '1 hour', 'español', 'espanol', 'traducida', 'traducción', 'legendado', 'tradução', 'subtitulado', 'sub español'];
+const NEVER = ['live', 'concert', 'performance', 'session', 'tour', 'festival', 'karaoke', 'cover', 'reaction', 'remix', 'sped', 'slowed', 'nightcore', '8d', 'instrumental', 'piano', 'tutorial', 'fan made', 'fanmade', 'unofficial', 'teaser', 'trailer', 'literal', 'parody', 'parodie', 'reaktion', 'behind the scenes', 'making of', 'interview', 'acoustic', 'extended', 'loop', '1 hour', 'español', 'espanol', 'traducida', 'traducción', 'legendado', 'tradução', 'subtitulado', 'sub español'];
 const FORGET_MISS = 14 * 24 * 3600 * 1000;
+const RULES = 2;
 const LIMIT = 4000;
 
 // "Travi$ Scott" und "Travis Scott" sind derselbe Name
@@ -52,6 +53,8 @@ async function searchOnce(query) {
         channel: v.ownerText?.runs?.[0]?.text || '',
         seconds: seconds(v.lengthText?.simpleText),
         artistBadge: (v.ownerBadges || []).some((badge) => /ARTIST/.test(badge.metadataBadgeRenderer?.style || '')),
+        // Bestätigter Kanal (Künstler, Label wie CrhymeTV, Sender): dort laufen auch offizielle Videos ohne "Video" im Titel
+        verified: (v.ownerBadges || []).some((badge) => /VERIFIED/.test(badge.metadataBadgeRenderer?.style || '')),
       });
       return;
     }
@@ -61,9 +64,29 @@ async function searchOnce(query) {
   return found.filter((v) => /^[\w-]{11}$/.test(v.id) && v.seconds > 0);
 }
 
-// Wie gut ein Treffer passt: 1 ausdrücklich offizielles Video, 2 "Künstler - Song" vom Kanal des Künstlers
-// (ältere Videos wie "Bad (Shortened Version)" tragen kein "Video" im Namen; ein bloßer Songtitel dort ist
-// dagegen meist nur das Standbild mit Cover), 3 Lyric-Video oder Visualizer, 0 passt nicht
+// Alle Namen, unter denen die Künstler eines Titels im Video-Titel oder als Kanal auftauchen können.
+// Jellyfin liefert mehrere Künstler oft als einen Namen ("Bonez MC; Lucry & Suena"); im Video-Titel steht
+// dann vielleicht nur "Bonez". Duos wie "Lucry & Suena" bleiben auch als Ganzes erhalten.
+export function artistNames(artist) {
+  const names = new Set();
+  const add = (name) => {
+    const key = loose(name);
+    // Auch kurze Namen wie "LX" zählen; der Songtitel muss ohnehin passen
+    if (key.length >= 2) names.add(key);
+  };
+  for (const part of String(artist || '').split(/\s*[;,/]\s*|\s+(?:feat\.?|ft\.?|featuring|x)\s+/i)) {
+    add(part);
+    for (const piece of part.split(/\s+&\s+|\s+and\s+|\s+und\s+/i)) add(piece);
+    // "Bonez MC" heißt im Video oft nur "Bonez", "MC Fitti" nur "Fitti"
+    add(part.replace(/^mc\s+|\s+mc$/i, ''));
+  }
+  return [...names];
+}
+
+// Wie gut ein Treffer passt: 1 ausdrücklich offizielles Video, 2 "Künstler - Song" von einem Kanal, dem man
+// trauen kann (Künstler, VEVO oder bestätigt, etwa ein Label wie CrhymeTV; ältere Videos wie "Bad (Shortened
+// Version)" tragen kein "Video" im Namen; ein bloßer Songtitel ohne Künstler ist dagegen meist nur das
+// Standbild mit Cover), 3 Lyric-Video oder Visualizer, 0 passt nicht
 function rank(video, { artist, title, length }) {
   const name = loose(video.title);
   const wanted = loose(core(title));
@@ -71,16 +94,20 @@ function rank(video, { artist, title, length }) {
   const own = loose(title);
   const words = video.title.toLowerCase();
   if (NEVER.some((word) => new RegExp(`\\b${word}\\b`).test(words) && !own.includes(loose(word)))) return 0;
-  const who = loose(artist);
+  const names = artistNames(artist);
+  if (!names.length) return 0;
   const channel = loose(video.channel);
-  const ownChannel = Boolean(who) && (channel === who || channel === `${who}vevo` || channel === `${who}official` || (video.artistBadge && channel.includes(who)));
-  const named = Boolean(who) && (name.includes(who) || ownChannel);
-  if (!named) return 0;
+  const ownChannel = names.some((who) => channel === who || channel === `${who}vevo` || channel === `${who}official` || ((video.artistBadge || channel.endsWith('vevo')) && channel.includes(who)));
+  const inTitle = names.some((who) => name.includes(who));
+  if (!inTitle && !ownChannel) return 0;
+  // Ein bestätigter fremder Kanal (Label) zählt nur mit "Künstler - Song" vorn im Titel, nicht etwa ein
+  // Fernsehbeitrag, der den Song nur erwähnt
+  const trusted = ownChannel || (video.verified && names.some((who) => name.startsWith(who)));
   const diff = length ? video.seconds - length : 0;
   const audio = /\b(official )?audio\b/i.test(video.title);
   const fits = diff > -20 && diff < 180;
-  if (OFFICIAL.test(video.title) && !audio && ownChannel && fits) return 1;
-  if (ownChannel && !audio && !SECOND.test(video.title) && name.includes(who) && fits) return 2;
+  if (OFFICIAL.test(video.title) && !audio && trusted && fits) return 1;
+  if (trusted && inTitle && !audio && !SECOND.test(video.title) && fits) return 2;
   if (SECOND.test(video.title) && Math.abs(diff) <= 25) return 3;
   return 0;
 }
@@ -110,15 +137,18 @@ export function createVideos(dataDir) {
 
   // track: { artist, title, length (Sekunden) }; liefert bis zu drei Videos, das beste zuerst
   async function find(track) {
-    const artist = track.artist.split(', ')[0];
-    const key = `${loose(artist)}|${loose(track.title)}`;
+    // Gesucht wird mit dem ersten Künstler, geprüft gegen alle (siehe artistNames)
+    const first = String(track.artist).split(/\s*[;,/]\s*/)[0];
+    // Die Zahl vorn ist die Fassung der Regeln: Nach einer Änderung wird neu gesucht, was vorher nichts fand
+    const key = `${RULES}|${loose(first)}|${loose(track.title)}`;
     const entry = known[key];
     if (entry && (entry.videos.length || Date.now() - entry.at < FORGET_MISS)) return entry.videos;
     if (running.has(key)) return running.get(key);
     const job = (async () => {
-      const wanted = { artist, title: track.title, length: track.length };
+      const wanted = { artist: track.artist, title: track.title, length: track.length };
+      const song = core(track.title).replace(/[^\p{L}\p{N}\s'&.-]/gu, '').trim();
       const picks = new Map();
-      for (const query of [`${artist} ${core(track.title)} official video`, `${artist} ${core(track.title)} lyrics`]) {
+      for (const query of [`${first} ${song} official video`, `${first} ${song} lyrics`]) {
         for (const video of await search(query)) {
           const level = rank(video, wanted);
           if (level && !picks.has(video.id)) picks.set(video.id, { id: video.id, kind: level < 3 ? 'official' : 'lyrics', title: video.title, channel: video.channel, seconds: video.seconds, level });
