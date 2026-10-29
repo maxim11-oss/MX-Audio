@@ -7,6 +7,7 @@ import { createRequests } from '../../../server/requests.js';
 import { createLastfm } from '../../../server/lastfm.js';
 import { createCredits } from '../../../server/credits.js';
 import { createSpotify } from '../../../server/spotify.js';
+import { createVideos } from '../../../server/videos.js';
 import { createResponse } from './node/express.js';
 import { DATA_DIR } from './files.js';
 
@@ -19,8 +20,10 @@ requests.start();
 // Ohne openExternal melden Import und Wiedergabe, dass Spotify nur am PC geht
 const spotify = createSpotify(store, null);
 const lastfm = createLastfm(store, { suggestedUser: '', libraryArtists: music.libraryArtists });
+const videos = createVideos(DATA_DIR);
 
 const mounts = [
+  ['/videos', videos.router],
   ['/music', music.router],
   ['/requests', requests.router],
   ['/lastfm', lastfm.router],

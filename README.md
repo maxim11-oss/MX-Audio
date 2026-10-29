@@ -43,6 +43,13 @@ Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Instal
 - **Anfragen**: fehlende Musik bei Lidarr bestellen. Adresse und API-Schlüssel trägt man einmal im Reiter ein –
   oder einmal für alle Konten im Vergleichsdienst am Server ([social/README.md](social/README.md)).
 - Mitlaufender Songtext (aus Jellyfin, sonst von LrcLib), Radio, Warteschlange, Schlaf-Timer
+- **Musikvideos** (PC und Handy): Gibt es zum Titel ein Video auf YouTube, erscheint in „Läuft gerade“ und im
+  großen Player der Umschalter „Song / Video“. Eingeschaltet spielt das Video mit seinem eigenen Ton über den
+  eingebetteten YouTube-Player (nichts wird heruntergeladen); der Titel wird trotzdem an Jellyfin gemeldet und
+  damit gescrobbelt. Gesucht wird zuerst das offizielle Video, sonst ein Lyric-Video oder Visualizer, nie ein
+  Live-Auftritt (`server/videos.js`, ohne API-Schlüssel über die YouTube-Suchseite; Ergebnisse in `videos.json`).
+  Am PC läuft die App unter 127.0.0.1, von dort verweigert YouTube Einbettungen; der Player steckt deshalb in
+  `web/public/video.html`, die unter „localhost“ geladen wird. Klangregler und Überblenden wirken auf Videos nicht.
 - Klangregler, der den Pegel automatisch absenkt, damit angehobene Bänder nicht übersteuern
 - Lautstärke angleichen (in den Einstellungen, von Haus aus aus): senkt laute Titel ab, damit alle ähnlich laut
   klingen; nutzt Jellyfins Messwerte

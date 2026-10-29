@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <!-- YouTube spielt eingebettete Videos nur ab, wenn die Seite ihre Herkunft mitschickt -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Musikvideo</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+      }
+      #player,
+      iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="player"></div>
+    <script>
+      // Der Player für Musikvideos (siehe web/src/youtube.js). Die App läuft am PC unter 127.0.0.1; von einer
+      // reinen IP-Adresse aus verweigert YouTube eingebettete Videos. Diese Seite lädt die App deshalb unter
+      // "localhost" in einen Rahmen; sie hält den YouTube-Player und tauscht mit der App nur Nachrichten aus.
+      (function () {
+        var parent = new URLSearchParams(location.search).get('parent') || '';
+        // Nur das eigene Fenster der App darf steuern
+        if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(parent)) return;
+        var player = null;
+        var poll = null;
+        var waiting = null;
+        var STATES = { 0: 'ended', 1: 'playing', 2: 'paused', 3: 'buffering', 5: 'cued' };
+
+        function send(event) {
+          window.parent.postMessage({ mx: 'video', event: event }, parent);
+        }
+        function report() {
+          if (player && player.getCurrentTime) send({ time: player.getCurrentTime(), duration: player.getDuration() || 0 });
+        }
+
+        function create(command) {
+          var frame = document.createElement('iframe');
+          frame.referrerPolicy = 'strict-origin-when-cross-origin';
+          frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+          frame.title = 'Musikvideo';
+          frame.src =
+            'https://www.youtube-nocookie.com/embed/' +
+            encodeURIComponent(command.videoId) +
+            '?' +
+            new URLSearchParams({
+              enablejsapi: '1',
+              autoplay: command.autoplay ? '1' : '0',
+              controls: '0',
+              rel: '0',
+              playsinline: '1',
+              iv_load_policy: '3',
+              disablekb: '1',
+              fs: '0',
+              start: String(Math.floor(command.start || 0)),
+              origin: location.origin,
+            });
+          document.getElementById('player').replaceWith(frame);
+          player = new YT.Player(frame, {
+            events: {
+              onReady: function () {
+                player.setVolume(Math.round((command.volume == null ? 1 : command.volume) * 100));
+                report();
+                // Was kam, während der Player noch lud
+                if (waiting) {
+                  var next = waiting;
+                  waiting = null;
+                  run(next);
+                }
+              },
+              onStateChange: function (e) {
+                var state = STATES[e.data];
+                if (!state) return;
+                clearInterval(poll);
+                if (state === 'playing') poll = setInterval(report, 500);
+                report();
+                send({ state: state });
+              },
+              onError: function (e) {
+                send({ error: e.data });
+              },
+            },
+          });
+        }
+
+        function run(command) {
+          if (command.cmd === 'load') {
+            if (!window.YT || !YT.Player) {
+              waiting = command;
+              return;
+            }
+            if (!player) return create(command);
+            if (!player.loadVideoById) {
+              waiting = command;
+              return;
+            }
+            player.setVolume(Math.round((command.volume == null ? 1 : command.volume) * 100));
+            var at = { videoId: command.videoId, startSeconds: Math.floor(command.start || 0) };
+            if (command.autoplay) player.loadVideoById(at);
+            else player.cueVideoById(at);
+            return;
+          }
+          if (!player || !player.playVideo) return;
+          if (command.cmd === 'play') player.playVideo();
+          else if (command.cmd === 'pause') player.pauseVideo();
+          else if (command.cmd === 'seek') player.seekTo(Math.max(0, command.seconds), true);
+          else if (command.cmd === 'volume') player.setVolume(Math.round(command.value * 100));
+          else if (command.cmd === 'stop') {
+            clearInterval(poll);
+            player.stopVideo();
+          }
+        }
+
+        window.addEventListener('message', function (e) {
+          if (e.origin !== parent || !e.data || e.data.mx !== 'video') return;
+          run(e.data);
+        });
+        window.onYouTubeIframeAPIReady = function () {
+          send({ ready: true });
+          if (waiting) {
+            var next = waiting;
+            waiting = null;
+            run(next);
+          }
+        };
+        var script = document.createElement('script');
+        script.src = 'https://www.youtube.com/iframe_api';
+        document.head.appendChild(script);
+      })();
+    </script>
+  </body>
+</html>

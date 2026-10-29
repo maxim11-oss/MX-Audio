@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, cover, isNative, jf, streamUrl } from './api.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
+import * as youtube from './youtube.js';
 import { coverColorsOn } from './theme.js';
 
 const PlayerContext = createContext(null);
@@ -189,6 +190,9 @@ export function PlayerProvider({ children }) {
   // ob er dort schon angefordert ist; started/first: ab wann und mit welchem Titel er läuft; at/stamp: die
   // zuletzt gemeldete Stelle, von der aus die Anzeige weiterzählt
   const sp = useRef({ uri: null, loaded: false, started: false, first: null, stale: null, paused: true, wantPause: false, at: 0, stamp: 0 });
+  // Musikvideo von YouTube statt der Datei (youtube.js). owns: das Video spielt gerade diesen Titel, die
+  // Datei ruht; trackId/videoId: was geladen ist; at/length: Stelle und Länge im Video; paused: ob es steht
+  const vid = useRef({ owns: false, trackId: null, videoId: null, at: 0, length: 0, paused: true });
   const positionRef = useRef(0);
   const trackRef = useRef(null);
   const endedRef = useRef(() => {});
@@ -242,6 +246,37 @@ export function PlayerProvider({ children }) {
   }, [coverKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = useMemo(() => (coverKey && publicCovers[coverKey] ? { ...track, imageId: publicCovers[coverKey] } : track), [track, coverKey, publicCovers]);
 
+  // Musikvideos: Ist der Schalter an und gibt es zum Titel ein Video, spielt das Video mit seinem eigenen Ton
+  // statt der Datei. Gesucht wird für den laufenden und schon für den nächsten Titel (server/videos.js);
+  // videos[Titel-Id] ist eine Liste (leer: keins gefunden), fehlt der Eintrag, läuft die Suche noch.
+  // Lässt YouTube ein Video nicht eingebettet zu, kommt das nächste der Liste dran (videoSkips).
+  const [videoMode, setVideoModeState] = useState(() => stored('musikapp.video', false));
+  const setVideoMode = useCallback((on) => {
+    setVideoModeState(on);
+    store('musikapp.video', on);
+  }, []);
+  const [videos, setVideos] = useState({});
+  const [videoSkips, setVideoSkips] = useState({});
+  const asked = useRef(new Set());
+  const upcoming = queue[index + 1] || null;
+  useEffect(() => {
+    // Den nächsten Titel nur vorab suchen, wenn Videos an sind; sonst nur den laufenden (für den Umschalter)
+    for (const item of videoMode ? [track, upcoming] : [track]) {
+      if (!item || item.spotify || asked.current.has(item.id)) continue;
+      asked.current.add(item.id);
+      const query = new URLSearchParams({ artist: item.mainArtist || item.artist, title: item.name, length: String(Math.round((item.durationMs || 0) / 1000)) });
+      api(`/videos/find?${query}`)
+        .then((data) => setVideos((known) => ({ ...known, [item.id]: data?.videos || [] })))
+        .catch(() => {
+          // Beim nächsten Mal neu versuchen (YouTube nicht erreichbar)
+          asked.current.delete(item.id);
+          setVideos((known) => ({ ...known, [item.id]: [] }));
+        });
+    }
+  }, [track?.id, upcoming?.id, videoMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const videoFor = track && !track.spotify ? videos[track.id]?.[videoSkips[track.id] || 0] || null : null;
+  const videoWanted = videoMode ? videoFor : null;
+
   const startSpotify = useCallback((item, ms = 0) => {
     const state = sp.current;
     // Was vom vorigen Titel noch nachkommt, zählt nicht als Stand des neuen
@@ -294,13 +329,17 @@ export function PlayerProvider({ children }) {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Jellyfin erfährt nur von Titeln aus der eigenen Bibliothek
+  // Jellyfin erfährt nur von Titeln aus der eigenen Bibliothek. Läuft das Video, zählt die Stelle im Video,
+  // umgerechnet auf die Länge der Datei: Am Ende des Videos steht der Titel am Ende, und die Last.fm- und
+  // ListenBrainz-Plugins von Jellyfin scrobbeln ihn wie sonst auch.
   const report = useCallback((event, item, paused = false) => {
     if (item.spotify) return;
     const audio = audioRef.current;
+    const v = vid.current;
+    const seconds = v.owns && v.trackId === item.id && v.length ? (Math.min(v.at, v.length) / v.length) * ((item.durationMs || 0) / 1000) : audio?.currentTime || 0;
     api(`/music/report/${event}`, {
       method: 'POST',
-      body: { itemId: item.id, positionMs: Math.round((audio?.currentTime || 0) * 1000), paused },
+      body: { itemId: item.id, positionMs: Math.round(seconds * 1000), paused },
     }).catch(() => {});
   }, []);
 
@@ -406,6 +445,96 @@ export function PlayerProvider({ children }) {
       }),
     []
   );
+  // Video an oder aus: Das Video übernimmt den Titel von der Datei (an der entsprechenden Stelle) oder gibt ihn
+  // zurück. Läuft dieser Effekt nach einem Titelwechsel, hat der Wechsel die Datei schon gestartet oder bewusst
+  // nicht (nach dem Neustart der App); daran erkennt das Video, ob es gleich abspielen soll.
+  useEffect(() => {
+    const audio = audioRef.current;
+    const v = vid.current;
+    const item = trackRef.current;
+    const fileLength = (item?.durationMs || 0) / 1000;
+    if (videoWanted && item && !item.spotify) {
+      if (v.owns && v.trackId === item.id && v.videoId === videoWanted.id) return;
+      let start = 0;
+      let autoplay;
+      if (v.owns && v.trackId === item.id) autoplay = v.intent;
+      else {
+        autoplay = !audio.paused;
+        // Mitten im Titel eingeschaltet: im Video an der entsprechenden Stelle weiter
+        if (!v.owns && audio.currentTime > 5 && fileLength) start = (audio.currentTime / fileLength) * videoWanted.seconds;
+      }
+      Object.assign(v, { owns: true, trackId: item.id, videoId: videoWanted.id, at: start, length: videoWanted.seconds, paused: !autoplay, intent: autoplay });
+      stopFading();
+      audio.pause();
+      positionRef.current = start;
+      setPosition(start);
+      setDuration(videoWanted.seconds);
+      setPlaying(autoplay);
+      youtube.load(videoWanted.id, start, autoplay, volumeRef.current);
+      return;
+    }
+    if (!v.owns) return;
+    const back = Boolean(item && !item.spotify && v.trackId === item.id);
+    const at = back && v.length ? (Math.min(v.at, v.length) / v.length) * fileLength : 0;
+    const resume = back && v.intent;
+    Object.assign(v, { owns: false, trackId: null, videoId: null, paused: true, intent: false });
+    youtube.stop();
+    // Ein neuer Titel ohne Video läuft schon über die Datei; derselbe Titel geht dort weiter, wo das Video war
+    if (!back) return;
+    audio.currentTime = at;
+    positionRef.current = at;
+    setPosition(at);
+    setDuration(fileLength);
+    if (resume) audio.play().catch(() => {});
+    else setPlaying(false);
+  }, [track?.id, videoWanted?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Was der Player von YouTube meldet: Stelle, Länge, Abspielen, Pause, Ende, Fehler
+  useEffect(
+    () =>
+      youtube.onState(({ state, time, duration: length, error: problem }) => {
+        const v = vid.current;
+        if (!v.owns) return;
+        const item = trackRef.current;
+        if (problem !== undefined) {
+          // Dieses Video darf nicht eingebettet werden oder ist weg: das nächste zum Titel, sonst wieder die Datei
+          const id = v.trackId;
+          setVideoSkips((skips) => ({ ...skips, [id]: (skips[id] || 0) + 1 }));
+          return;
+        }
+        if (Number.isFinite(time)) {
+          v.at = time;
+          positionRef.current = time;
+          setPosition(time);
+        }
+        if (length) {
+          v.length = length;
+          setDuration(length);
+        }
+        if (state === 'playing') {
+          Object.assign(v, { paused: false, intent: true });
+          setPlaying(true);
+          setError(null);
+          if (!item) return;
+          if (reported.current?.id === item.id) report('progress', item, false);
+          else {
+            if (reported.current) report('stop', reported.current);
+            reported.current = item;
+            report('start', item);
+          }
+        } else if (state === 'paused') {
+          v.paused = true;
+          setPlaying(false);
+          if (item && reported.current?.id === item.id) report('progress', item, true);
+        } else if (state === 'ended') {
+          v.paused = true;
+          v.at = v.length;
+          endedRef.current();
+        }
+      }),
+    [report]
+  );
+
   // Spotify meldet die Stelle nur bei Änderungen; dazwischen zählt die Anzeige selbst weiter
   useEffect(() => {
     if (!playing || !track?.spotify) return undefined;
@@ -547,6 +676,7 @@ export function PlayerProvider({ children }) {
     if (volume > 0) lastVolume.current = volume;
     if (gainRef.current) gainRef.current.gain.value = volume;
     else for (const deck of [deckA.current, deckB.current]) deck.volume = volume;
+    youtube.setVolume(volume);
     spotify.setVolume(volume);
     store('musikapp.volume', volume);
   }, [volume]);
@@ -596,6 +726,11 @@ export function PlayerProvider({ children }) {
   const restart = useCallback(
     (item) => {
       if (item.spotify) return startSpotify(item);
+      if (vid.current.owns) {
+        vid.current.intent = true;
+        youtube.seek(0);
+        return youtube.play();
+      }
       audioRef.current.currentTime = 0;
       audioRef.current.play().catch(() => {});
     },
@@ -616,6 +751,15 @@ export function PlayerProvider({ children }) {
     const audio = audioRef.current;
     const item = trackRef.current;
     setJumps((n) => n + 1);
+    const v = vid.current;
+    if (v.owns) {
+      const target = Math.max(0, Math.min(seconds, (v.length || seconds) - 0.5));
+      v.at = target;
+      youtube.seek(target);
+      positionRef.current = target;
+      setPosition(target);
+      return;
+    }
     if (item?.spotify) {
       const target = Math.max(0, Math.min(seconds, item.durationMs / 1000 - 0.25));
       Object.assign(sp.current, { at: target * 1000, stamp: performance.now() });
@@ -637,6 +781,10 @@ export function PlayerProvider({ children }) {
 
   // Anhalten, egal welcher Player gerade spielt
   const pauseNow = useCallback(() => {
+    if (vid.current.owns) {
+      vid.current.intent = false;
+      return youtube.pause();
+    }
     if (!trackRef.current?.spotify) {
       if (fading.current) stopFading();
       return audioRef.current.pause();
@@ -648,6 +796,12 @@ export function PlayerProvider({ children }) {
   const toggle = useCallback(() => {
     const audio = audioRef.current;
     if (!track) return;
+    const v = vid.current;
+    if (v.owns) {
+      if (!v.paused) return pauseNow();
+      v.intent = true;
+      return youtube.play();
+    }
     if (track.spotify) {
       const now = sp.current;
       if (!now.loaded) startSpotify(track, positionRef.current * 1000);
@@ -870,6 +1024,11 @@ export function PlayerProvider({ children }) {
   // Die Benachrichtigung der Android-App zeigt Stand und Fortschritt; gespult wird dort selbst weiter
   const reportNative = useCallback(() => {
     const audio = audioRef.current;
+    const v = vid.current;
+    if (v.owns) {
+      android?.then((native) => native?.setState({ track, playing: !v.paused, position: v.at, duration: v.length }));
+      return;
+    }
     android?.then((native) => native?.setState({ track, playing: !audio.paused, position: audio.currentTime, duration: Number.isFinite(audio.duration) ? audio.duration : (track?.durationMs || 0) / 1000 }));
   }, [track]);
   useEffect(reportNative, [reportNative, playing, duration]);
@@ -918,8 +1077,10 @@ export function PlayerProvider({ children }) {
   // Gegen Ende eines Titels aus der eigenen Bibliothek: den nächsten im zweiten Deck vorladen und rechtzeitig
   // starten. Titel desselben Albums laufen immer lückenlos ineinander, sonst gilt die eingestellte Überblendzeit.
   // Spotify-Titel, "diesen Titel wiederholen" und "Schlummern bis Titelende" enden wie gewohnt.
+  // Läuft ein Musikvideo, endet der Titel mit dem Video; dann gibt es nichts vorzuladen.
+  const videoActive = Boolean(videoWanted);
   useEffect(() => {
-    if (!playing || !track || track.spotify) return undefined;
+    if (!playing || !track || track.spotify || videoActive) return undefined;
     const following = index + 1 < queue.length ? queue[index + 1] : repeat === 'all' && queue.length > 1 ? queue[0] : null;
     if (!following || following.spotify || repeat === 'one' || sleep?.endOfTrack) return undefined;
     const together = Boolean(following.albumId) && following.albumId === track.albumId;
@@ -965,7 +1126,7 @@ export function PlayerProvider({ children }) {
     };
     check();
     return () => clearTimeout(timer);
-  }, [playing, track, index, queue, repeat, sleep, crossfade, fadeDecks]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [playing, track, index, queue, repeat, sleep, crossfade, fadeDecks, videoActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Discord-Status (nur im Programm am PC): Titel, Künstler und Restzeit. Das Cover geht nur bei Spotify-Titeln
   // mit, denn Bilder aus Jellyfin sind außerhalb des Heimnetzes nicht zu sehen.
@@ -995,8 +1156,9 @@ export function PlayerProvider({ children }) {
     next(true);
   };
 
-  // Beide Decks melden ihre Ereignisse; zählen tut nur das, das gerade spielt (nicht das ausklingende)
-  const mine = (e) => e.currentTarget === audioRef.current;
+  // Beide Decks melden ihre Ereignisse; zählen tut nur das, das gerade spielt (nicht das ausklingende).
+  // Spielt das Musikvideo, ruht die Datei, und was sie meldet, zählt nicht.
+  const mine = (e) => e.currentTarget === audioRef.current && !vid.current.owns;
   const audioEvents = {
     onPlay: (e) => {
       ensureAnalyser();
@@ -1037,11 +1199,14 @@ export function PlayerProvider({ children }) {
       queue, index, track: shown, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize, crossfade, setCrossfade,
       setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute, origin,
+      // Musikvideo: video ist das gefundene Video zum Titel (oder null), videoActive ob es gerade statt der Datei läuft
+      video: videoFor, videoActive, videoMode, setVideoMode,
     }),
     [
       queue, index, shown, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize, crossfade,
       toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute, origin,
+      videoFor, videoActive, videoMode, setVideoMode,
     ]
   );
   const progress = useMemo(() => ({ position, duration }), [position, duration]);

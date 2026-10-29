@@ -8,6 +8,7 @@ import Menu from './Menu.jsx';
 import { openInMusic } from './musicNav.js';
 import { swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
+import VideoSwitch from './VideoSwitch.jsx';
 import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 
 const BARS = 48;
@@ -459,11 +460,13 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               )}
             </header>
           )}
-          <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small'].filter(Boolean).join(' ')} key={track.id}
+          <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small', p.videoActive && 'np-video'].filter(Boolean).join(' ')} key={track.id}
             {...(narrow ? { onClick: () => p.toggle(), ...fingerSwipe({ onLeft: () => p.next(), onRight: p.previous }) } : {})}
           >
-            <Cover id={track.imageId} size={700} eager />
+            {/* Läuft das Musikvideo, liegt es über diesem Platz (VideoLayer.jsx) */}
+            {p.videoActive ? <div className="video-slot" data-video-slot /> : <Cover id={track.imageId} size={700} eager />}
           </div>
+          {p.video && <VideoSwitch className="video-switch np-video-switch" />}
           {narrow && inlineLyrics && (
             <div className="np-inline-lyrics">
               <Lyrics track={track} key={track.id} />

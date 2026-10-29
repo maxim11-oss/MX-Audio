@@ -5,6 +5,7 @@ import { Icon } from './icons.jsx';
 import { openInMusic } from './musicNav.js';
 import { useSource } from './NowPlaying.jsx';
 import { usePlayer } from './player.jsx';
+import VideoSwitch from './VideoSwitch.jsx';
 
 // Kurzinfo zum Künstler aus Jellyfin (Name und Beschreibung); Bild kommt über die normale Cover-Adresse
 function useArtist(id) {
@@ -48,9 +49,15 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
         </button>
       </header>
       <div className="now-panel-body">
-        <button className="now-panel-cover" onClick={onBig} aria-label="Großen Player öffnen">
-          <Cover key={track.id} id={track.imageId} size={700} eager />
-        </button>
+        {/* Läuft das Musikvideo, liegt es über diesem Platz (VideoLayer.jsx) */}
+        {p.videoActive ? (
+          <div className="video-slot" data-video-slot />
+        ) : (
+          <button className="now-panel-cover" onClick={onBig} aria-label="Großen Player öffnen">
+            <Cover key={track.id} id={track.imageId} size={700} eager />
+          </button>
+        )}
+        {p.video && <VideoSwitch />}
 
         <div className="now-panel-title">
           <div>

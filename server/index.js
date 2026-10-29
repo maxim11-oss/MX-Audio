@@ -9,6 +9,7 @@ import { createLastfm } from './lastfm.js';
 import { createCredits } from './credits.js';
 import { createSpotify } from './spotify.js';
 import { createCovers } from './covers.js';
+import { createVideos } from './videos.js';
 
 // Der eingebaute Server der Musikapp, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
 // und kommt deshalb ohne eigenes Passwort aus.
@@ -25,11 +26,15 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   const spotify = createSpotify(store, openExternal);
   const covers = createCovers(spotify.token);
   const lastfm = createLastfm(store, { suggestedUser: config.lastfmUser, libraryArtists: music.libraryArtists });
+  const videos = createVideos(config.dataDir);
 
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => {
-    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin' });
+    res.set('X-Content-Type-Options', 'nosniff');
+    // Die Seite mit dem Musikvideo (web/public/video.html) lädt das eigene Fenster unter "localhost" in einen
+    // Rahmen, und sie muss YouTube ihre Herkunft nennen (siehe youtube.js); alle anderen bleiben streng
+    if (req.path !== '/video.html') res.set({ 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin' });
     next();
   });
 
@@ -56,6 +61,7 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   app.use('/api/lastfm', lastfm.router);
   app.use('/api/import', spotify.router);
   app.use('/api/spotify', spotify.account);
+  app.use('/api/videos', videos.router);
   app.get('/api/desktop', (req, res) => res.json(desktop ? { available: true, ...desktop.get() } : { available: false }));
   app.put('/api/desktop', (req, res) => {
     if (!desktop) return res.status(409).json({ error: 'Das geht nur im Programmfenster.' });

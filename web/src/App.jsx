@@ -4,6 +4,7 @@ import PlayerBar from './PlayerBar.jsx';
 import Palette from './Palette.jsx';
 import Rest from './Rest.jsx';
 import UpdateNotice from './UpdateNotice.jsx';
+import VideoLayer from './VideoLayer.jsx';
 import Music from './pages/Music.jsx';
 
 // Im Fenstertitel steht der laufende Titel
@@ -90,6 +91,7 @@ export default function App() {
           </div>
         </main>
         <PlayerBar />
+        <VideoLayer />
         <UpdateNotice />
         {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} />}
         {resting && <Rest onWake={wake} />}
