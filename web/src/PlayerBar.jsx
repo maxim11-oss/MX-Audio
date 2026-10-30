@@ -95,7 +95,8 @@ function Queue({ onClose, docked = false }) {
 // Eigene Bausteine für alles, was sich mehrmals pro Sekunde ändert – der Rest der Leiste bleibt ruhig
 function ProgressLine() {
   const { position, duration } = useProgress();
-  return <span className="player-progress" style={{ '--fill': `${duration ? (position / duration) * 100 : 0}%` }} />;
+  const ratio = duration ? Math.min(1, position / duration) : 0;
+  return <span className="player-progress" style={{ '--fill': `${ratio * 100}%`, '--fill-ratio': ratio }} />;
 }
 
 function Seek() {
@@ -263,7 +264,7 @@ export default function PlayerBar() {
             <button className="play-btn" onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
               <Icon name={p.playing ? 'pause' : 'play'} size={22} />
             </button>
-            <button className="icon-btn" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">
+            <button className="icon-btn player-next" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">
               <Icon name="next" />
             </button>
             <button

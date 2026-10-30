@@ -50,3 +50,310 @@
     animation: none;
   }
 }
+
+/* ── Handy: Mini-Player wie bei Spotify ──────────────────────
+   Karte in der Farbe des Covers mit kleinem Cover, Titel und Künstler; rechts nur Favorit und Abspielen (ohne
+   Kreis), Vor und Zurück gehen über Wischen auf dem Titel. Unten eine dünne Linie mit dem Fortschritt. */
+@media (max-width: 760px) {
+  .player {
+    border-radius: 6px;
+    padding: 0.4rem 0.35rem 0.5rem 0.4rem;
+  }
+  .player-now .cover {
+    width: 40px;
+    border-radius: 4px;
+  }
+  .player-now strong {
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .player-now small {
+    font-size: 0.8rem;
+  }
+  .player-left .icon-btn {
+    display: inline-grid;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    color: var(--ink);
+  }
+  .player-left .icon-btn.lit {
+    color: var(--accent);
+  }
+  .player .player-prev,
+  .player .player-next {
+    display: none;
+  }
+  .player .play-btn {
+    width: 44px;
+    height: 44px;
+    background: none;
+    color: var(--ink);
+    box-shadow: none;
+  }
+  .player .play-btn svg {
+    width: 26px;
+    height: 26px;
+  }
+  /* Spur und Fortschritt am unteren Rand, mit etwas Abstand zu den Ecken */
+  .player::after {
+    content: '';
+    position: absolute;
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: 0;
+    height: 2px;
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--ink) 22%, transparent);
+  }
+  .player-progress {
+    left: 0.5rem;
+    z-index: 1;
+    width: calc((100% - 1rem) * var(--fill-ratio, 0));
+    max-width: calc(100% - 1rem);
+    border-radius: 1px;
+    background: var(--ink);
+    opacity: 1;
+  }
+}
+@media (max-width: 760px) {
+  /* Kräftiger in der Farbe des Covers, wie Spotify */
+  .player {
+    background: color-mix(in srgb, var(--cover-ambient, var(--ambient)) 58%, #000);
+  }
+}
+
+/* ── Album- und Playlistseite wie bei Spotify ────────────────
+   Oben ein Verlauf in der Farbe des Covers (--head-tint aus tint.js), der bis unter die Zurück-Taste reicht und
+   nach unten ins Schwarz läuft. Darunter eine Reihe runder Knöpfe mit den Aktionen der Playlist. */
+.chip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.chip-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.95rem;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chip-action:disabled {
+  opacity: 0.55;
+}
+.playlist-note {
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+}
+.list-filter {
+  display: none;
+}
+@media (max-width: 760px) {
+  .detail[style*='--head-tint'],
+  .album-main[style*='--head-tint'] {
+    position: relative;
+  }
+  .detail[style*='--head-tint']::before,
+  .album-main[style*='--head-tint']::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: -6rem;
+    left: -1.25rem;
+    right: -1.25rem;
+    height: calc(100vw + 14rem);
+    max-height: 38rem;
+    background: linear-gradient(color-mix(in srgb, var(--head-tint) 92%, #000), color-mix(in srgb, var(--head-tint) 35%, #000) 55%, transparent);
+    pointer-events: none;
+    animation: head-tint-in 0.5s ease-out both;
+  }
+  @keyframes head-tint-in {
+    from {
+      opacity: 0;
+    }
+  }
+  /* Knopfreihe läuft seitlich weiter, statt umzubrechen */
+  .chip-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -1.25rem;
+    padding-inline: 1.25rem;
+    scrollbar-width: none;
+  }
+  .chip-actions:empty {
+    display: none;
+  }
+  /* Suche in der Playlist ganz oben, wie bei Spotify */
+  .list-filter {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 1.1rem;
+    padding: 0 0.75rem;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
+    color: var(--ink);
+  }
+  .list-filter input {
+    flex: 1;
+    min-width: 0;
+    height: 2.4rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  .list-filter input::placeholder {
+    color: color-mix(in srgb, var(--ink) 80%, transparent);
+  }
+}
+@media (max-width: 760px) {
+  /* Zurück als runder, halbdurchsichtiger Knopf über dem Farbverlauf, wie bei Spotify */
+  .music-head > .secondary {
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, #000 35%, transparent);
+    color: var(--ink);
+  }
+  .music-head > .secondary svg {
+    width: 22px;
+    height: 22px;
+  }
+  .list-filter input,
+  .list-filter input:focus {
+    border: 0;
+    outline: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .list-filter:focus-within {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 40%, transparent);
+  }
+}
+
+/* ── Titelzeilen wie bei Spotify ─────────────────────────────
+   Titel in normaler Stärke, der laufende in der Akzentfarbe; vor dem Künstler der Pfeil für „auf dem Handy“;
+   das Menü als drei Punkte übereinander. */
+.track-dl {
+  display: inline-grid;
+  vertical-align: -2px;
+  margin-right: 0.3rem;
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .track-title strong {
+    font-weight: 500;
+  }
+  .tracks li.on .track-title strong {
+    color: var(--accent);
+  }
+  .tracks li .menu-btn svg,
+  .tracks li > button[popovertarget] svg {
+    rotate: 90deg;
+  }
+  .track.with-cover .cover {
+    border-radius: 3px;
+  }
+}
+
+/* ── Bibliothek wie bei Spotify ──────────────────────────────
+   „Favoriten“ als Kachel mit lila Verlauf und weißem Herz (wie „Lieblingssongs“), „Heruntergeladen“ mit grünem
+   Verlauf; Cover mit kleinen Ecken, die Nadel für Angeheftetes in der Akzentfarbe. */
+.liked-art {
+  background: linear-gradient(135deg, #450af5, #8e8ee5 60%, #c4efd9);
+  color: #fff;
+}
+.liked-art.dl-art {
+  background: linear-gradient(135deg, #0b5d45, #1ed760);
+  color: #fff;
+}
+@media (max-width: 760px) {
+  .grid:not(.rows) .card .cover,
+  .grid:not(.rows) .card .mix-art,
+  .grid:not(.rows) .liked-art {
+    border-radius: 4px;
+  }
+  .grid.rows .card .cover,
+  .grid.rows .liked-art {
+    border-radius: 4px;
+  }
+  .card small .icon-pin,
+  .card small svg {
+    color: var(--accent);
+  }
+  .grid:not(.rows) .card strong {
+    font-weight: 500;
+  }
+}
+@media (max-width: 760px) {
+  /* Wie bei Spotify: der gewählte Bereich unten weiß, die anderen grau */
+  .bottom-nav button[aria-pressed='true'] {
+    color: var(--ink);
+  }
+}
+
+/* ── Statistik: Kacheln wie Spotifys Streamingstatistik ──── */
+.stat-tiles {
+  columns: 2;
+  column-gap: 0.75rem;
+  margin: 1.5rem 0 0.5rem;
+}
+.stat-tile {
+  display: grid;
+  gap: 0.45rem;
+  width: 100%;
+  margin-bottom: 0.75rem;
+  padding: 0.95rem;
+  border-radius: 10px;
+  background: var(--panel-2);
+  text-align: left;
+  break-inside: avoid;
+}
+.stat-tile small {
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+.stat-tile strong {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.stat-tile .stat-big {
+  font-size: clamp(2.6rem, 13vw, 3.6rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.stat-tile span {
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+.stat-tile .cover {
+  width: 100%;
+  border-radius: 4px;
+}
+.stat-tile .cover.round {
+  border-radius: 50%;
+}
+@media (min-width: 761px) {
+  .stat-tiles {
+    columns: 4;
+  }
+}
+@media (max-width: 760px) {
+  /* Die Kachel mit den Minuten ersetzt am Handy den großen Satz */
+  .stat-lead {
+    display: none;
+  }
+}

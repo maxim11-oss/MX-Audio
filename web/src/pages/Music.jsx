@@ -22,6 +22,7 @@ import { toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
 import { swipe } from '../swipe.js';
+import { useTint } from '../tint.js';
 import { isPinned, togglePin, usePins } from '../pins.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
 
@@ -278,7 +279,7 @@ const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-
 
 // Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
 // (läuft gerade, Favorit, ausgewählt, gerade eingereiht); ihre Handler holt sie beim Antippen aus host.
-const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, selected, queued, showAlbum, showPlays, count, removable, host }) {
+const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, queued, showAlbum, showPlays, count, removable, host }) {
   return (
     <li
       data-row={i}
@@ -314,7 +315,15 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         {showAlbum && <Cover id={track.imageId} size={96} />}
         <span className="track-title">
           <strong>{item.Name}</strong>
-          <small>{[track.artist, showAlbum && item.Album].filter(Boolean).join(' · ')}</small>
+          <small>
+            {/* Wie bei Spotify: der grüne Pfeil vor dem Künstler, wenn der Titel auf dem Handy liegt */}
+            {downloaded && (
+              <span className="track-dl" title="Heruntergeladen">
+                <Icon name="downloaded" size={14} />
+              </span>
+            )}
+            {[track.artist, showAlbum && item.Album].filter(Boolean).join(' · ')}
+          </small>
         </span>
         {showPlays && (
           <span className="track-plays mono" title={`${count}-mal gehört`}>
@@ -375,6 +384,8 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
   // Einträge mit Missing stehen nur als Platzhalter in der Liste (fehlende Titel einer importierten Playlist)
   const tracks = useMemo(() => items.map((item) => (item.Missing ? null : toTrack(item))), [items]);
   const { shown, more } = useChunked(items);
+  // Zeichnet neu, wenn ein Titel fertig heruntergeladen ist (Abzeichen in der Zeile)
+  const offline = useOffline();
   // Die Zeilen sind einzeln gemerkt und holen ihre Handler erst beim Antippen von hier: So bleibt eine Zeile
   // unberührt, wenn sich nur der laufende Titel ändert
   const host = useRef(null);
@@ -472,6 +483,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
             current={current}
             playing={current && player.playing}
             favorite={player.isFavorite(tracks[i])}
+            downloaded={offlineAvailable && Boolean(offline.index.tracks[item.Id])}
             selected={selected.has(i)}
             queued={queued === i}
             showAlbum={showAlbum}
@@ -585,6 +597,14 @@ function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
     </div>
   );
 }
+
+// Suche in einer Liste: Titel, Künstler oder Album enthalten den Text
+const matchesQuery = (item, query) => {
+  const q = query.trim().toLowerCase();
+  return !q || [item.Name, item.Album, item.Artist, ...(item.Artists || [item.AlbumArtist])].some((text) => String(text || '').toLowerCase().includes(q));
+};
+// Farbe für den Verlauf oben auf Album- und Playlistseiten (phone.css: --head-tint)
+const tintStyle = (tint) => (tint ? { '--head-tint': tint } : undefined);
 
 // Bild für Playlists und Favoriten: vier Cover aus der Liste, bei weniger Alben eines
 const artOf = (items) => {
@@ -1667,6 +1687,8 @@ function AlbumDetail({ id, open, preview }) {
   // Vor jedem frühen return: Hooks laufen bei jedem Aufruf in derselben Reihenfolge
   const head = data?.[0];
   const publicCover = usePublicCover(head?.AlbumArtists?.[0]?.Name || head?.AlbumArtist, head?.Name, Boolean(head) && !imageOf(head));
+  // Farbverlauf oben wie bei Spotify (am Handy, siehe phone.css)
+  const tint = useTint(head ? imageOf(head) : preview?.imageId);
   // Aus dem Raster geöffnet sind Bild und Name schon bekannt: Der Kopf steht sofort, der Rest lädt nach
   if (!data && (error || !preview?.name)) return <Status error={error} />;
   const [album, tracks] = data ? [data[0], data[1].Items] : [{ Name: preview.name }, []];
@@ -1678,7 +1700,7 @@ function AlbumDetail({ id, open, preview }) {
   const formats = [...new Set(tracks.map((t) => sourceLine(t, false)).filter(Boolean))];
   return (
     <>
-      <div className="album-main">
+      <div className="album-main" style={tintStyle(tint)}>
       {/* Der Kopf als Plattenhülle: großes Cover, der Titel in voller Display-Größe, der Künstler kursiv darunter
           und die Fakten in der Schrift für Daten (siehe .album-head in app.css) */}
       <header className="detail album-head">
@@ -1923,6 +1945,8 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   // Beim Neuladen nach einer Änderung bleibt die bisherige Liste stehen, statt kurz zu verschwinden
   const shown = data || last.current;
   const art = artOf(shown?.Items);
+  const tint = useTint(imageId || art[0]);
+  const [query, setQuery] = useState('');
   if (!shown) return <Status error={error} />;
   const rows = withMissing(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted);
   const tracks = rows.filter((item) => !item.Missing);
@@ -1992,7 +2016,14 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   };
   return (
     <>
-      <header className={imageId || art.length ? 'detail tinted' : 'detail plain'}>
+      <header className={imageId || art.length ? 'detail tinted' : 'detail plain'} style={tintStyle(tint)}>
+        {/* Wie bei Spotify: Suche in der Playlist über dem Cover (nur am Handy, siehe phone.css) */}
+        {rows.length > 8 && (
+          <label className="list-filter">
+            <Icon name="search" size={18} />
+            <input className="bare" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="In Playlist suchen" aria-label="In Playlist suchen" />
+          </label>
+        )}
         {imageId ? <Cover id={imageId} size={520} /> : art.length > 0 && <ListArt ids={art} />}
         <div>
           <h1>{name}</h1>
@@ -2027,21 +2058,31 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
               }}
             />
           )}
-          {missing > 0 && (
-            <p className="playlist-missing">
-              <button className="ghost" onClick={retry} disabled={searching || Boolean(asking)}>
-                {searching ? 'Suche …' : 'Fehlende erneut suchen'}
-              </button>
-              <button className="ghost" onClick={requestMissing} disabled={searching || Boolean(asking)}>
-                <Icon name="rdt" size={16} /> {asking ? `Frage an … ${asking.done} von ${asking.total}` : 'Alle fehlenden anfragen'}
-              </button>
-              {note && <span className="dim" role="status">{note}</span>}
-            </p>
-          )}
+          {/* Knopfreihe wie bei Spotify (Hinzufügen, Mixen …), hier mit den Aktionen der Playlist */}
+          <div className="chip-actions">
+            {missing > 0 && (
+              <>
+                <button className="chip-action" onClick={requestMissing} disabled={searching || Boolean(asking)}>
+                  <Icon name="rdt" size={16} /> {asking ? `Frage an … ${asking.done}/${asking.total}` : 'Fehlende anfragen'}
+                </button>
+                <button className="chip-action" onClick={retry} disabled={searching || Boolean(asking)}>
+                  <Icon name="search" size={16} /> {searching ? 'Suche …' : 'Fehlende suchen'}
+                </button>
+              </>
+            )}
+            <button className="chip-action" onClick={() => setEditing('rename')}>
+              <Icon name="edit" size={16} /> Umbenennen
+            </button>
+          </div>
+          {note && <p className="dim playlist-note" role="status">{note}</p>}
           {problem && <p className="error" role="alert">{problem}</p>}
         </div>
       </header>
-      {rows.length === 0 ? <Status empty="Diese Playlist ist noch leer. Im Menü eines Titels steht „Zur Playlist hinzufügen“." /> : <TrackList items={rows} showAlbum onRemove={remove} from={{ label: 'Aus der Playlist', name }} />}
+      {rows.length === 0 ? (
+        <Status empty="Diese Playlist ist noch leer. Im Menü eines Titels steht „Zur Playlist hinzufügen“." />
+      ) : (
+        <TrackList items={query ? rows.filter((item) => matchesQuery(item, query)) : rows} showAlbum onRemove={remove} from={{ label: 'Aus der Playlist', name }} />
+      )}
     </>
   );
 }

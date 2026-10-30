@@ -122,7 +122,7 @@ function luminance(h, s, l) {
 }
 
 // Mittlere Farbe des Covers, auf eine feste Helligkeit gebracht – färbt den Hintergrund der App
-function ambientFrom(image) {
+export function ambientFrom(image) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 24;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });

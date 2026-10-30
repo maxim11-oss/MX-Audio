@@ -41,3 +41,52 @@ export function applyTheme(id) {
     // Ohne Speicher gilt die Wahl bis zum Neuladen
   }
 }
+
+// Akzentfarbe (Play-Knopf, aktiver Zufall, laufender Titel): frei wählbar. Ohne Wahl gilt die des Farbschemas.
+// Der große Player nimmt weiter die Farbe des Covers, solange „Farbe vom Cover“ an ist.
+export const ACCENTS = [
+  ['#1ed760', 'Grün'],
+  ['#e9dcc6', 'Creme'],
+  ['#7fc4ff', 'Blau'],
+  ['#ff6fae', 'Pink'],
+  ['#ff9f43', 'Orange'],
+  ['#b18cff', 'Lila'],
+  ['#ff5a5f', 'Rot'],
+];
+const HEX = /^#[0-9a-f]{6}$/i;
+
+export function currentAccent() {
+  try {
+    const saved = localStorage.getItem('musikapp.accent');
+    return HEX.test(saved || '') ? saved.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+// Auf hellen Farben steht dunkle Schrift, auf dunklen helle
+const isLight = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45;
+};
+
+// Als eigenes Stylesheet statt am Wurzelelement: Dort räumt player.jsx die Farben des Covers bei jedem Titel weg
+export function applyAccent(hex) {
+  let sheet = document.getElementById('mx-accent');
+  if (hex && HEX.test(hex)) {
+    if (!sheet) {
+      sheet = document.createElement('style');
+      sheet.id = 'mx-accent';
+      document.head.append(sheet);
+    }
+    sheet.textContent = `:root, :root[data-theme] { --accent: ${hex}; --on-accent: ${isLight(hex) ? '#0b0b0b' : '#ffffff'}; }`;
+  } else {
+    sheet?.remove();
+  }
+  try {
+    if (hex) localStorage.setItem('musikapp.accent', hex);
+    else localStorage.removeItem('musikapp.accent');
+  } catch {
+    // Ohne Speicher gilt die Wahl bis zum Neuladen
+  }
+}

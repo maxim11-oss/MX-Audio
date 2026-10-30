@@ -767,6 +767,44 @@ dialog.settings {
   height: 1.1rem;
   border-radius: 50%;
 }
+/* Akzentfarbe: runde Farbtupfer, der gewählte mit Ring; der letzte öffnet die Farbauswahl des Systems */
+.set-accents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.set-accent {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: var(--swatch, conic-gradient(#ff5a5f, #ff9f43, #ffe066, #1ed760, #7fc4ff, #b18cff, #ff6fae, #ff5a5f));
+  cursor: pointer;
+}
+.set-accent[aria-checked='true'],
+.set-accent-own:has(input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink);
+}
+.set-accent-auto {
+  width: auto;
+  padding: 0 0.7rem;
+  border-radius: 15px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.set-accent-own input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
 
 /* Album direkt aus dem Raster abspielen */
 .card-wrap {

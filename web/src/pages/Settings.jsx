@@ -4,7 +4,7 @@ import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { CROSSFADE_CHOICES, usePlayer } from '../player.jsx';
 import { useNarrow } from '../narrow.js';
-import { THEMES, applyTheme, coverColorsOn, currentTheme, setCoverColors } from '../theme.js';
+import { ACCENTS, THEMES, applyAccent, applyTheme, coverColorsOn, currentAccent, currentTheme, setCoverColors } from '../theme.js';
 import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 import { clearAll, offlineAvailable, setOfflineSetting, sizeText, usage, useOffline } from '../offline.js';
 
@@ -297,6 +297,11 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const [section, setSection] = useState(() => initialSection || (window.matchMedia('(max-width: 760px)').matches ? null : 'playback'));
   const [theme, setTheme] = useState(currentTheme);
   const [coverColors, setCoverColorsState] = useState(coverColorsOn);
+  const [accent, setAccent] = useState(currentAccent);
+  const chooseAccent = (hex) => {
+    applyAccent(hex);
+    setAccent(hex);
+  };
   const narrow = useNarrow();
   const [rest, setRest] = useState(() => {
     try {
@@ -455,6 +460,19 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                   );
                 })}
               </div>
+              <Row title="Akzentfarbe" hint="Für den Abspielknopf, aktives Zufällig und den laufenden Titel. „Schema“ nimmt die Farbe des Farbschemas.">
+                <span className="set-accents" role="radiogroup" aria-label="Akzentfarbe">
+                  <button role="radio" aria-checked={!accent} className="set-accent set-accent-auto" onClick={() => chooseAccent(null)} title="Wie das Farbschema">
+                    Schema
+                  </button>
+                  {ACCENTS.map(([hex, name]) => (
+                    <button key={hex} role="radio" aria-checked={accent === hex} className="set-accent" style={{ '--swatch': hex }} onClick={() => chooseAccent(hex)} title={name} aria-label={name} />
+                  ))}
+                  <label className="set-accent set-accent-own" title="Eigene Farbe" style={accent && !ACCENTS.some(([hex]) => hex === accent) ? { '--swatch': accent } : undefined}>
+                    <input type="color" value={accent || '#1ed760'} onChange={(e) => chooseAccent(e.target.value)} aria-label="Eigene Farbe" />
+                  </label>
+                </span>
+              </Row>
               <Row
                 title="Farbe vom Cover"
                 hint={

@@ -306,6 +306,43 @@ export default function Stats({ open, TrackList, onSearch }) {
           </p>
           {scrobbles?.error && <p className="widget-note">Last.fm: {scrobbles.error}</p>}
 
+          {/* Kacheln wie Spotifys Streamingstatistik: Minuten, Top-Künstler, Top-Song, Top-Album */}
+          <div className="stat-tiles">
+            <div className="stat-tile">
+              <small>Gehörte Minuten</small>
+              <strong className="stat-big">{number.format(Math.round(data.seconds / 60))}</strong>
+              <span>{period[0].toUpperCase() + period.slice(1)}, an {number.format(data.activeDays)} Tagen</span>
+            </div>
+            {tracks[0] && (
+              <button className="stat-tile" onClick={() => (tracks[0].item ? open({ type: 'album', id: tracks[0].item.AlbumId }) : onSearch(tracks[0].name))}>
+                <small>Top-Song</small>
+                <strong>{tracks[0].name}</strong>
+                {tracks[0].item?.AlbumId && <Cover id={tracks[0].item.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null} size={360} />}
+                <span>
+                  {tracks[0].artist} · {number.format(tracks[0].plays)}×
+                </span>
+              </button>
+            )}
+            {artists[0] && (
+              <button className="stat-tile" onClick={() => (artists[0].id ? open({ type: 'artist', id: artists[0].id, name: artists[0].name }) : onSearch(artists[0].name))}>
+                <small>Top-Künstler</small>
+                <strong>{artists[0].name}</strong>
+                {artists[0].id && <Cover id={artists[0].hasImage ? artists[0].id : null} size={360} className="round" />}
+                <span>{number.format(artists[0].plays)} Wiedergaben</span>
+              </button>
+            )}
+            {albums[0] && (
+              <button className="stat-tile" onClick={() => (albums[0].id ? open({ type: 'album', id: albums[0].id }) : onSearch(albums[0].name))}>
+                <small>Top-Album</small>
+                <strong>{albums[0].name}</strong>
+                {albums[0].id ? <Cover id={albums[0].hasImage ? albums[0].id : null} size={360} /> : <Art src={albums[0].image} />}
+                <span>
+                  {albums[0].artist} · {number.format(albums[0].plays)}×
+                </span>
+              </button>
+            )}
+          </div>
+
           {data.plays > 0 && <TimeChart stats={data} />}
           {data.plays > 0 && <Heatmap stats={data} />}
 

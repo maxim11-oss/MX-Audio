@@ -12,9 +12,10 @@ import './video.css';
 import './offline.css';
 import './phone.css';
 import App from './App.jsx';
-import { applyTheme, currentTheme } from './theme.js';
+import { applyAccent, applyTheme, currentAccent, currentTheme } from './theme.js';
 
 applyTheme(currentTheme());
+applyAccent(currentAccent());
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

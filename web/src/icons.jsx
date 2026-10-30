@@ -16,6 +16,7 @@ const paths = {
   theme: <><circle cx="12" cy="12" r="8.500" /><path d="M12 3.500a8.500 8.500 0 000 17z" fill="currentColor" stroke="none" /></>,
   link: <><path d="M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1" /><path d="M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1" /></>,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
+  edit: <><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></>,
   back: <path d="M14 6l-6 6 6 6" />,
   queue: <><path d="M4 7h11M4 12h11M4 17h7" /><path d="M16 14.5v5l4-2.5z" fill="currentColor" stroke="none" /></>,
   shuffle: <><path d="M4 7h3c4 0 6 10 10 10h3M4 17h3c1.300 0 2.400-1 3.400-2.400M17 7h3M13.600 9.400C14.600 8 15.700 7 17 7" /><path d="M18 4.500L20.500 7 18 9.500M18 14.500l2.500 2.500-2.500 2.500" /></>,
