@@ -139,8 +139,8 @@ export function createMusic(store, defaultUrl, credits) {
   // Titeln mehrere Sekunden; die Liste wird deshalb kurz gemerkt, und wer gleichzeitig fragt, wartet auf dieselbe
   // Antwort. So kann die Oberfläche sie schon holen, während jemand noch seine Datei aussucht.
   let libraryList = null; // { at, tracks: Promise }
-  router.get('/library', requireJellyfin, async (req, res) => {
-    if (req.query.fresh === '1' || !libraryList || Date.now() - libraryList.at > 2 * 60 * 1000) {
+  function libraryTracks(fresh = false) {
+    if (fresh || !libraryList || Date.now() - libraryList.at > 2 * 60 * 1000) {
       const tracks = library('Items', { includeItemTypes: 'Audio', recursive: 'true', enableUserData: 'false', enableImages: 'false', limit: '200000' }).then((data) =>
         credits.enrichAll(data).Items.map((item) => ({
           id: item.Id,
@@ -155,8 +155,11 @@ export function createMusic(store, defaultUrl, credits) {
         if (libraryList === entry) libraryList = null;
       });
     }
+    return libraryList.tracks;
+  }
+  router.get('/library', requireJellyfin, async (req, res) => {
     try {
-      res.json({ tracks: await libraryList.tracks });
+      res.json({ tracks: await libraryTracks(req.query.fresh === '1') });
     } catch {
       res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
     }
@@ -191,12 +194,12 @@ export function createMusic(store, defaultUrl, credits) {
   });
 
   const ID = /^[0-9a-f]{32}$/;
-  async function jellyfin(path, method, body) {
+  async function jellyfin(path, method, body, timeout = 10000) {
     const upstream = await fetch(base() + path, {
       method,
       headers: { Authorization: authHeader(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(timeout),
     });
     if (!upstream.ok) throw new Error(upstream.status === 403 ? 'Jellyfin erlaubt das diesem Konto nicht.' : `Jellyfin meldet Fehler ${upstream.status}.`);
     return upstream.status === 204 ? null : upstream.json().catch(() => null);
@@ -561,5 +564,16 @@ export function createMusic(store, defaultUrl, credits) {
     return upstream.json();
   }
 
-  return { router, libraryArtists, library, social, syncPlaylistCovers };
+  // Für den Spotify-Abgleich (spotifyMirror.js): Bibliothek als Liste und Playlists anlegen, lesen und ändern
+  const playlists = {
+    ready: () => Boolean(store.data.jellyfin),
+    tracks: libraryTracks,
+    all: async () => (await jellyfin(`/Items?userId=${store.data.jellyfin.userId}&includeItemTypes=Playlist&recursive=true`, 'GET', null, 30000))?.Items || [],
+    create: async (name, ids) => (await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio' }, 30000))?.Id,
+    items: async (id) => (await jellyfin(`/Playlists/${id}/Items?userId=${store.data.jellyfin.userId}&limit=10000&enableImages=false&enableUserData=false`, 'GET', null, 60000))?.Items || [],
+    add: (id, ids) => jellyfin(`/Playlists/${id}/Items?ids=${ids.join(',')}&userId=${store.data.jellyfin.userId}`, 'POST', null, 60000),
+    remove: (id, entryIds) => jellyfin(`/Playlists/${id}/Items?entryIds=${entryIds.join(',')}`, 'DELETE', null, 60000),
+  };
+
+  return { router, libraryArtists, library, social, syncPlaylistCovers, playlists };
 }

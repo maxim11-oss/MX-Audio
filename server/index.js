@@ -8,6 +8,7 @@ import { createRequests } from './requests.js';
 import { createLastfm } from './lastfm.js';
 import { createCredits } from './credits.js';
 import { createSpotify } from './spotify.js';
+import { createSpotifyMirror } from './spotifyMirror.js';
 import { createCovers } from './covers.js';
 import { createVideos } from './videos.js';
 
@@ -25,6 +26,8 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   requests.start();
   const spotify = createSpotify(store, openExternal);
   const covers = createCovers(spotify.token);
+  const mirror = createSpotifyMirror({ store, spotify, music, requests, openExternal });
+  mirror.schedule();
   const lastfm = createLastfm(store, { suggestedUser: config.lastfmUser, libraryArtists: music.libraryArtists });
   const videos = createVideos(config.dataDir);
 
@@ -59,6 +62,7 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   app.use('/api/music', music.router);
   app.use('/api/requests', requests.router);
   app.use('/api/lastfm', lastfm.router);
+  app.use('/api/import/mirror', mirror.router);
   app.use('/api/import', spotify.router);
   app.use('/api/spotify', spotify.account);
   app.use('/api/videos', videos.router);

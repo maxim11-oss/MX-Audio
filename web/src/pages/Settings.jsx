@@ -46,6 +46,58 @@ function OfflineSettings() {
   );
 }
 
+// Spotify spiegeln (nur am PC, dort ist Spotify verbunden): Lieblingssongs und alle Playlists als Playlists in
+// Jellyfin, fehlende Titel bei Lidarr angefragt (server/spotifyMirror.js)
+function SpotifyMirror() {
+  const [mirror, setMirror] = useState(null);
+  const [error, setError] = useState(null);
+  const load = () => api('/import/mirror').then(setMirror).catch(() => {});
+  useEffect(() => {
+    load();
+  }, []);
+  // Solange er läuft, alle paar Sekunden den Stand holen
+  useEffect(() => {
+    if (!mirror?.running) return undefined;
+    const timer = setInterval(load, 2500);
+    return () => clearInterval(timer);
+  }, [mirror?.running]);
+  if (!mirror?.available) return null;
+  const act = (work) => {
+    setError(null);
+    work.then(setMirror).catch((err) => setError(err.message));
+  };
+  const last = mirror.last;
+  const when = last?.at ? new Date(last.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : null;
+  const hint = mirror.running
+    ? mirror.progress?.step || 'Gleicht ab …'
+    : last?.error
+      ? `Zuletzt ${when}: ${last.error}`
+      : last
+        ? [
+            `Zuletzt ${when}: ${last.lists} Listen, ${last.found} von ${last.tracks} Titeln in deiner Bibliothek`,
+            last.requested ? `${last.requested} bei Lidarr angefragt` : null,
+            last.waiting ? `${last.waiting} warten auf den nächsten Lauf` : null,
+            last.skipped?.length ? `Spotify gibt fremde Playlists nicht heraus: ${last.skipped.join(', ')}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : 'Legt deine Lieblingssongs und alle deine Playlists als Playlists an und hält sie alle drei Stunden aktuell. Fehlende Titel fragt die App bei Lidarr an.';
+  return (
+    <>
+      <Row title="Spotify spiegeln" hint={hint}>
+        <Switch checked={mirror.on} onChange={(on) => act(api('/import/mirror', { method: 'PUT', body: { on } }))} label="Spotify spiegeln" />
+      </Row>
+      {mirror.on && (
+        <Row title="Jetzt abgleichen" hint={error || 'Sonst läuft der Abgleich von selbst alle drei Stunden, solange MX Audio am PC offen ist.'}>
+          <button className="secondary" disabled={mirror.running} onClick={() => act(api('/import/mirror/run', { method: 'POST' }))}>
+            {mirror.running ? 'Läuft …' : 'Abgleichen'}
+          </button>
+        </Row>
+      )}
+    </>
+  );
+}
+
 const SECTIONS = [
   ['playback', 'Wiedergabe'],
   // Offline gibt es nur am Handy (und beim Entwickeln im Browser)
@@ -497,6 +549,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                   {spotify.connected && <Disconnect onConfirm={disconnectSpotify} />}
                 </Row>
               )}
+              <SpotifyMirror />
             </>
           )}
         </div>

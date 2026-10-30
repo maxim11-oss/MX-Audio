@@ -231,26 +231,30 @@ export function createRequests(store, preset, social) {
       return null;
     }
   }
+  async function requestTrack(input) {
+    const artist = firstArtist(input?.artist);
+    const title = String(input?.title || '').trim();
+    if (!artist || !title) throw Object.assign(new Error('Künstler und Titel fehlen.'), { status: 400 });
+    const album = bare(input?.album) || (await albumOfTrack(artist, title)) || bare(title);
+    const key = `${plain(artist)}|${plain(album)}`;
+    if (asked.has(key)) return { ...asked.get(key), again: true };
+    const results = await lidarr(`search?term=${encodeURIComponent(`${artist} ${album}`)}`, { timeout: 30000 });
+    const albums = results.map((r) => r.album).filter((b) => b && plain(b.artist?.artistName) === plain(artist));
+    const pick = albums.find((b) => plain(b.title) === plain(album)) || albums.find((b) => plain(b.title).startsWith(plain(album)) || plain(album).startsWith(plain(b.title)));
+    let answer;
+    if (!pick) answer = { ok: false, album, reason: 'Lidarr kennt das Album nicht' };
+    else {
+      const done = await requestAlbum(pick.foreignAlbumId);
+      answer = done ? { ok: true, album: done } : { ok: false, album, reason: 'Lidarr findet das Album nicht mehr' };
+    }
+    asked.set(key, answer);
+    return answer;
+  }
   router.post('/track', async (req, res) => {
-    const artist = firstArtist(req.body?.artist);
-    const title = String(req.body?.title || '').trim();
-    if (!artist || !title) return res.status(400).json({ error: 'Künstler und Titel fehlen.' });
     try {
-      const album = bare(req.body?.album) || (await albumOfTrack(artist, title)) || bare(title);
-      const key = `${plain(artist)}|${plain(album)}`;
-      if (asked.has(key)) return res.json({ ...asked.get(key), again: true });
-      const results = await lidarr(`search?term=${encodeURIComponent(`${artist} ${album}`)}`, { timeout: 30000 });
-      const albums = results.map((r) => r.album).filter((b) => b && plain(b.artist?.artistName) === plain(artist));
-      const pick = albums.find((b) => plain(b.title) === plain(album)) || albums.find((b) => plain(b.title).startsWith(plain(album)) || plain(album).startsWith(plain(b.title)));
-      let answer;
-      if (!pick) answer = { ok: false, album, reason: 'Lidarr kennt das Album nicht' };
-      else {
-        const done = await requestAlbum(pick.foreignAlbumId);
-        answer = done ? { ok: true, album: done } : { ok: false, album, reason: 'Lidarr findet das Album nicht mehr' };
-      }
-      asked.set(key, answer);
-      res.json(answer);
+      res.json(await requestTrack(req.body));
     } catch (err) {
+      if (err.status === 400) return res.status(400).json({ error: err.message });
       fail(res, err);
     }
   });
@@ -366,5 +370,8 @@ export function createRequests(store, preset, social) {
     setInterval(sweep, 10 * 60 * 1000).unref?.();
   }
 
-  return { router, start };
+  // Für den Spotify-Abgleich: ob Lidarr bereitsteht, und fehlende Titel anfragen
+  const ready = async () => Boolean(apiKey) || (await sharedLidarr());
+
+  return { router, start, ready, requestTrack };
 }

@@ -306,6 +306,7 @@ export default function Import() {
                 <code>http://127.0.0.1:8888/callback</code> einträgst. Sie ist kein Geheimnis. Beim Import öffnet sich der Browser zum Spotify-Login.
               </p>
               <button className="secondary">Importieren</button>
+              <p className="dim">Alle Playlists und Lieblingssongs auf einmal, und immer aktuell: Einstellungen → Konten → Spotify spiegeln.</p>
             </form>
           ))}
         <button className="ghost" onClick={close}>
