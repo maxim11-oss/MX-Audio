@@ -456,31 +456,25 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               <button className="icon-btn" onClick={onClose} aria-label="Schließen">
                 <Icon name="back" size={24} />
               </button>
-              {(p.origin || track.album) && (
+              {(p.origin || track.album) ? (
                 <p>
                   <small>{p.origin ? p.origin.label : 'Aus dem Album'}</small>
                   <strong>{p.origin ? p.origin.name : track.album}</strong>
                 </p>
+              ) : (
+                <span />
               )}
-            </header>
-          )}
-          <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small', p.videoActive && 'np-video'].filter(Boolean).join(' ')} key={track.id}
-            {...(narrow ? { onClick: () => p.toggle(), ...fingerSwipe({ onLeft: () => p.next(), onRight: p.previous }) } : {})}
-          >
-            {/* Läuft das Musikvideo, liegt es über diesem Platz (VideoLayer.jsx) */}
-            {p.videoActive ? <div className="video-slot" data-video-slot /> : <Cover id={track.imageId} size={700} eager />}
-          </div>
-          {p.video && <VideoSwitch className="video-switch np-video-switch" />}
-          {narrow && inlineLyrics && (
-            <div className="np-inline-lyrics">
-              <Lyrics track={track} key={track.id} />
-            </div>
-          )}
-
-          {narrow ? (
-            <div className="np-title-phone">
-              <h1>{track.name}</h1>
-              <Menu label="Mehr zum Titel" icon="menu">
+              <Menu label="Mehr zum Titel" icon="more">
+                {track.albumId && (
+                  <button role="menuitem" onClick={() => go({ type: 'album', id: track.albumId })}>
+                    Zum Album
+                  </button>
+                )}
+                {track.artistId && (
+                  <button role="menuitem" onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>
+                    Zum Künstler
+                  </button>
+                )}
                 {!track.spotify && (
                   <button role="menuitem" onClick={() => p.startRadio(track.id)}>
                     Radio starten
@@ -502,21 +496,42 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                   </button>
                 )}
               </Menu>
-              <span className="np-chips">
+            </header>
+          )}
+          <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small', p.videoActive && 'np-video'].filter(Boolean).join(' ')} key={track.id}
+            {...(narrow ? { onClick: () => p.toggle(), ...fingerSwipe({ onLeft: () => p.next(), onRight: p.previous }) } : {})}
+          >
+            {/* Läuft das Musikvideo, liegt es über diesem Platz (VideoLayer.jsx) */}
+            {p.videoActive ? <div className="video-slot" data-video-slot /> : <Cover id={track.imageId} size={700} eager />}
+          </div>
+          {/* Am Handy keine Musikvideos, also auch kein Umschalter unter dem Cover */}
+          {p.video && !narrow && <VideoSwitch className="video-switch np-video-switch" />}
+          {narrow && inlineLyrics && (
+            <div className="np-inline-lyrics">
+              <Lyrics track={track} key={track.id} />
+            </div>
+          )}
+
+          {narrow ? (
+            // Wie bei Spotify: Titel und Künstler links, das Herz rechts daneben; der Rest steht im Menü oben
+            <div className="np-title-phone">
+              <div>
+                <h1>{track.name}</h1>
                 {track.artistId ? (
-                  <button onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>{track.artist}</button>
+                  <button className="np-artist" onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>
+                    {track.artist}
+                  </button>
                 ) : (
-                  <span>{track.artist}</span>
+                  <span className="np-artist">{track.artist}</span>
                 )}
-                {track.albumId && <button onClick={() => go({ type: 'album', id: track.albumId })}>{track.album}</button>}
-              </span>
+              </div>
               <button
                 className={favorite ? 'icon-btn np-heart lit' : 'icon-btn np-heart'}
                 onClick={() => p.toggleFavorite(track)}
                 aria-pressed={favorite}
                 aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
               >
-                <Icon name={favorite ? 'heart-full' : 'heart'} size={24} />
+                <Icon name={favorite ? 'heart-full' : 'heart'} size={26} />
               </button>
             </div>
           ) : (
@@ -583,18 +598,19 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             </button>
           </div>
 
-          {/* Auf dem Handy wie bei Finamp: unten drei Knöpfe mit Text. Radio und Schlummern stehen dort im Menü
-              neben dem Titel. */}
+          {/* Auf dem Handy unten nur Symbole; Radio, Schlummern, Album und Künstler stehen im Menü oben rechts */}
           {narrow ? (
+            // Wie bei Spotify nur Symbole: links der Klang, rechts Songtext und Warteschlange
             <div className="np-extras np-extras-phone">
-              <button className="ghost" onClick={() => show('sound')}>
-                <Icon name="volume" size={20} /> Klang
+              <button className="icon-btn" onClick={() => show('sound')} aria-label="Klang">
+                <Icon name="volume" size={22} />
               </button>
-              <button className="ghost" onClick={() => show('queue')}>
-                <Icon name="queue" size={20} /> Warteschlange
+              <span className="np-extras-gap" />
+              <button className={inlineLyrics ? 'icon-btn lit' : 'icon-btn'} onClick={toggleLyrics} aria-pressed={inlineLyrics} aria-label="Songtext">
+                <Icon name="lyrics" size={22} />
               </button>
-              <button className={inlineLyrics ? 'ghost lit' : 'ghost'} onClick={toggleLyrics} aria-pressed={inlineLyrics}>
-                <Icon name="lyrics" size={20} /> Songtext
+              <button className="icon-btn" onClick={() => show('queue')} aria-label="Warteschlange">
+                <Icon name="queue" size={22} />
               </button>
             </div>
           ) : (

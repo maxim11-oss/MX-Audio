@@ -277,6 +277,8 @@ export function PlayerProvider({ children }) {
   const asked = useRef(new Set());
   const upcoming = queue[index + 1] || null;
   useEffect(() => {
+    // In der Handy-App gibt es keine Musikvideos (Maxims Wahl): dort wird gar nicht erst gesucht
+    if (isNative) return;
     // Den nächsten Titel nur vorab suchen, wenn Videos an sind; sonst nur den laufenden (für den Umschalter)
     for (const item of videoMode ? [track, upcoming] : [track]) {
       if (!item || item.spotify || asked.current.has(item.id)) continue;
@@ -291,7 +293,7 @@ export function PlayerProvider({ children }) {
         });
     }
   }, [track?.id, upcoming?.id, videoMode]); // eslint-disable-line react-hooks/exhaustive-deps
-  const videoFor = track && !track.spotify ? videos[track.id]?.[videoSkips[track.id] || 0] || null : null;
+  const videoFor = track && !track.spotify && !isNative ? videos[track.id]?.[videoSkips[track.id] || 0] || null : null;
   const videoWanted = videoMode ? videoFor : null;
 
   const startSpotify = useCallback((item, ms = 0) => {
