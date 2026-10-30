@@ -28,7 +28,7 @@ const list = (value) => (Array.isArray(value) ? value : value ? [value] : []);
 
 // Hörstatistik und Empfehlungen aus Last.fm. Gelesen wird das öffentliche Profil; dafür genügen
 // ein eigener API-Schlüssel und der Benutzername.
-export function createLastfm(store, { suggestedUser, libraryArtists }) {
+export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
   const cache = new Map();
   const cached = async (key, ttl, load) => {
     const hit = cache.get(key);
@@ -85,7 +85,37 @@ export function createLastfm(store, { suggestedUser, libraryArtists }) {
   });
   const fail = (res, err) => res.status(502).json({ error: err.message });
 
-  router.get('/status', (req, res) => {
+  // Last.fm hängt am Jellyfin-Konto: Der Vergleichsdienst am Server (social) merkt sich Benutzername und
+  // Schlüssel je Konto. Ist Last.fm hier eingetragen, legt die App es dort ab; fehlt es hier, holt sie es von
+  // dort. So ist Last.fm auf jedem Gerät da, auf dem man sich mit demselben Jellyfin-Konto anmeldet.
+  let looked = 0;
+  async function sync() {
+    if (!social) return;
+    const own = store.data.lastfm;
+    try {
+      if (own) {
+        if (store.data.lastfmShared === own.username) return;
+        // null: kein Dienst gefunden, dann beim nächsten Mal wieder versuchen
+        if (!(await social.call('/lastfm-account', { method: 'PUT', body: own, timeout: 10000 }))) return;
+        store.data.lastfmShared = own.username;
+        store.save();
+      } else if (Date.now() - looked > 60 * 1000) {
+        looked = Date.now();
+        const found = await social.call('/lastfm-account', { timeout: 10000 });
+        if (found?.username && /^[0-9a-f]{32}$/i.test(found.apiKey || '')) {
+          store.data.lastfm = { apiKey: found.apiKey, username: found.username };
+          store.data.lastfmShared = found.username;
+          store.save();
+          cache.clear();
+        }
+      }
+    } catch {
+      // Kein Dienst oder dort noch nichts: dann eben von Hand verbinden
+    }
+  }
+
+  router.get('/status', async (req, res) => {
+    await sync();
     const account = store.data.lastfm;
     res.json({ connected: Boolean(account), username: account?.username || null, suggestedUser: suggestedUser || '' });
   });
@@ -98,22 +128,28 @@ export function createLastfm(store, { suggestedUser, libraryArtists }) {
     try {
       const info = await call('user.getinfo', { user: username }, { apiKey });
       store.data.lastfm = { apiKey, username: info.user.name };
+      store.data.lastfmShared = null;
       store.save();
       cache.clear();
+      await sync();
       res.json({ connected: true, username: info.user.name });
     } catch (err) {
       res.status(err.code ? 400 : 502).json({ error: err.message });
     }
   });
 
-  router.post('/disconnect', (req, res) => {
+  router.post('/disconnect', async (req, res) => {
     store.data.lastfm = null;
+    store.data.lastfmShared = null;
     store.save();
+    // Auch am Server vergessen, sonst käme es beim nächsten Blick wieder
+    await social?.call('/lastfm-account', { method: 'DELETE', timeout: 10000 }).catch(() => {});
     cache.clear();
     res.json({ connected: false });
   });
 
-  router.use((req, res, next) => {
+  router.use(async (req, res, next) => {
+    if (!store.data.lastfm) await sync();
     if (store.data.lastfm) return next();
     res.status(409).json({ error: 'Last.fm ist nicht verbunden.' });
   });

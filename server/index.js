@@ -28,7 +28,7 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   const covers = createCovers(spotify.token);
   const mirror = createSpotifyMirror({ store, spotify, music, requests, openExternal });
   mirror.schedule();
-  const lastfm = createLastfm(store, { suggestedUser: config.lastfmUser, libraryArtists: music.libraryArtists });
+  const lastfm = createLastfm(store, { suggestedUser: config.lastfmUser, libraryArtists: music.libraryArtists, social: music.social });
   const videos = createVideos(config.dataDir);
 
   const app = express();

@@ -77,6 +77,21 @@ function saveHidden() {
   fs.renameSync(`${file}.tmp`, file);
 }
 
+// Last.fm je Jellyfin-Konto (Benutzername und API-Schlüssel), damit jedes Gerät mit demselben Konto die
+// Hörstatistik von Last.fm hat. Jedes Konto sieht nur seinen eigenen Eintrag.
+const lastfmFile = path.join(DATA_DIR, 'lastfm.json');
+let lastfmAccounts = {};
+try {
+  lastfmAccounts = JSON.parse(fs.readFileSync(lastfmFile, 'utf8'));
+} catch (err) {
+  if (err.code !== 'ENOENT') throw new Error(`${lastfmFile} ist beschädigt: ${err.message}`);
+}
+function saveLastfm() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(`${lastfmFile}.tmp`, JSON.stringify(lastfmAccounts), { mode: 0o600 });
+  fs.renameSync(`${lastfmFile}.tmp`, lastfmFile);
+}
+
 // Jellyfin sagt, wem ein Zugang gehört. Die Antwort gilt ein paar Minuten, eine Ablehnung kurz.
 const sessions = new Map();
 async function whoIs(token) {
@@ -119,7 +134,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
     const route = `${req.method} ${url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 2, lidarr: lidarrOn });
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 3, lidarr: lidarrOn, lastfm: true });
 
     const userId = await whoIs((req.headers.authorization || '').replace(/^Bearer /, ''));
     if (!userId) return send(401, { error: 'Jellyfin kennt diesen Zugang nicht.' });
@@ -141,6 +156,21 @@ const server = http.createServer(async (req, res) => {
         if (err.status) return send(err.status >= 500 ? 502 : err.status, { error: err.message });
         return send(502, { error: err.name === 'TimeoutError' || err.cause ? 'Lidarr antwortet nicht.' : err.message });
       }
+    }
+    if (route === 'GET /lastfm-account') return lastfmAccounts[userId] ? send(200, lastfmAccounts[userId]) : send(404, { error: 'Für dieses Konto ist kein Last.fm eingetragen.' });
+    if (route === 'PUT /lastfm-account') {
+      const body = await readJson(req);
+      const username = String(body?.username || '').trim();
+      const apiKey = String(body?.apiKey || '').trim();
+      if (!/^[A-Za-z0-9_-]{2,32}$/.test(username) || !/^[0-9a-f]{32}$/i.test(apiKey)) return send(400, { error: 'Ungültige Anfrage.' });
+      lastfmAccounts[userId] = { username, apiKey };
+      saveLastfm();
+      return send(200, { ok: true });
+    }
+    if (route === 'DELETE /lastfm-account') {
+      delete lastfmAccounts[userId];
+      saveLastfm();
+      return send(200, { ok: true });
     }
     if (route === 'PUT /sharing') {
       const body = await readJson(req);

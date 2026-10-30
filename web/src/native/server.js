@@ -19,7 +19,7 @@ const requests = createRequests(store, { url: '', apiKey: '' }, music.social);
 requests.start();
 // Ohne openExternal melden Import und Wiedergabe, dass Spotify nur am PC geht
 const spotify = createSpotify(store, null);
-const lastfm = createLastfm(store, { suggestedUser: '', libraryArtists: music.libraryArtists });
+const lastfm = createLastfm(store, { suggestedUser: '', libraryArtists: music.libraryArtists, social: music.social });
 const videos = createVideos(DATA_DIR);
 
 const mounts = [

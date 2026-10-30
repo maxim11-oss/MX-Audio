@@ -56,12 +56,20 @@ Danach ist der Reiter „Anfragen" in jeder App sofort bereit. Wer in seiner App
 weiter direkt dort an. Über den Dienst darf die App nur suchen, Künstler und Alben anfragen und die Warteschlange
 ansehen; gescheiterte Downloads räumt der Dienst selbst auf.
 
+## Last.fm je Konto
+
+Ist in einer App Last.fm verbunden, legt die App Benutzername und API-Schlüssel hier für das angemeldete
+Jellyfin-Konto ab (`data/lastfm.json`, nur für den Dienst lesbar). Jedes andere Gerät, auf dem man sich mit
+demselben Konto anmeldet, übernimmt sie von hier. Jedes Konto sieht nur seinen eigenen Eintrag. Trennen in
+der App löscht den Eintrag auch hier.
+
 ## Was der Dienst herausgibt
 
 - `/stats`: die eigene Statistik des fragenden Kontos
 - `/compare`: alle Konten nebeneinander – Hörzeit, Wiedergaben, meistgehörte Künstler, gemeinsamer Geschmack und
   was gerade läuft
 - `/lidarr/…`: Suchen und Anfragen bei Lidarr, wenn es oben eingetragen ist
+- `/lastfm-account`: Last.fm des fragenden Kontos (lesen, ablegen, löschen)
 - `/sharing`: Wer seine Hördaten nicht teilen will, schaltet das in der App ab (Statistik → Freunde, ganz unten)
   und taucht bei den anderen nicht mehr auf. Gemerkt wird das in `data/sharing.json`.
 
