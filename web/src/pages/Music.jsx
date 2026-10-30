@@ -550,11 +550,12 @@ function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
   const tracks = items.map(toTrack);
   return (
     <div className="actions">
-      {/* Auf dem Handy werden daraus runde Symbolknöpfe, Abspielen groß am rechten Rand (wie bei Spotify) */}
+      {/* Auf dem Handy werden daraus runde Symbolknöpfe, Abspielen groß am rechten Rand (wie bei Spotify).
+          Zufällig steht überall direkt links neben Abspielen (Reihenfolge per CSS, app.css) */}
       <button className="primary" onClick={() => player.playTracks(tracks, 0, { from })} disabled={!tracks.length} aria-label="Abspielen">
         <Icon name="play" size={16} /> <span className="btn-text">Abspielen</span>
       </button>
-      <button className="secondary" onClick={() => player.playTracks(tracks, 0, { shuffle: true, from })} disabled={!tracks.length} aria-label="Zufällig">
+      <button className="secondary shuffle" onClick={() => player.playTracks(tracks, 0, { shuffle: true, from })} disabled={!tracks.length} aria-label="Zufällig">
         <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
       </button>
       <DownloadButton desc={download} />

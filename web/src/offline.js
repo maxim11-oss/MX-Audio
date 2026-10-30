@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { cover, isNative, jf, jfRemembered, pingJellyfin, reachability, setReachable, whenTroubled } from './api.js';
+import { cover, isNative, jf, jfRemembered, pingJellyfin, pixels, reachability, setReachable, whenTroubled } from './api.js';
 import { jellyfinSession } from './native/files.js';
 import { toTrack } from './player.jsx';
 import { readPins } from './pins.js';
@@ -138,35 +138,51 @@ export async function localAudio(id) {
   }
 }
 
-// Cover: Ist ein Bild heruntergeladen, zeigt die App die lokale Kopie, sobald Jellyfin nicht erreichbar ist,
-// und für kleine Bilder immer (sie kommen so ohne Wartezeit)
+// Cover: Jedes heruntergeladene Bild liegt zweimal da. Klein (SMALL Pixel) für Listen, damit beim Scrollen keine
+// großen Bilder entpackt werden, und scharf (HD Pixel) für Albumköpfe und den großen Player. Ist ein Bild
+// heruntergeladen, zeigt die App immer die lokale Kopie (sie kommt ohne Wartezeit).
 // Nur das Cover, das auf sein Bild wartet, zeichnet neu (nicht jede Liste): localImage sofort, sonst
-// imageReady als Versprechen.
+// imageReady als Versprechen. Kommt ein schärferes Bild nach, meldet IMAGE_CHANGED das den Covern.
+const SMALL = 320;
+const HD = 1280;
+export const IMAGE_CHANGED = 'app:offline-image';
 const imageUrls = new Map();
 const imageJobs = new Map();
-const wantsLocal = (id, size) => Boolean(id) && offlineAvailable && Boolean(load().images?.[id]) && (size <= 320 || reachability() === false);
+// images: { [Id]: true (nur klein, aus älteren Versionen) | 2 (klein und scharf) }
+const variantFor = (id, size) => {
+  if (!id || !offlineAvailable) return null;
+  const have = load().images?.[id];
+  if (!have) return null;
+  if (pixels(size) <= SMALL) return 'image';
+  if (have === 2) return 'image-hd';
+  // Noch kein scharfes Bild: das kleine nur, wenn es sonst gar keins gibt
+  return reachability() === false ? 'image' : null;
+};
 export function localImage(id, size) {
-  return wantsLocal(id, size) ? imageUrls.get(id) || null : null;
+  const variant = variantFor(id, size);
+  return variant ? imageUrls.get(`${variant}:${id}`) || null : null;
 }
 export function imageReady(id, size) {
-  if (!wantsLocal(id, size) || !hasCaches) return null;
-  if (!imageJobs.has(id)) {
+  const variant = variantFor(id, size);
+  if (!variant || !hasCaches) return null;
+  const k = `${variant}:${id}`;
+  if (!imageJobs.has(k)) {
     imageJobs.set(
-      id,
+      k,
       caches
         .open(IMAGES)
-        .then((cache) => cache.match(key('image', id)))
+        .then((cache) => cache.match(key(variant, id)))
         .then((hit) => hit?.blob())
         .then((blob) => {
           if (!blob) return null;
           const url = URL.createObjectURL(blob);
-          imageUrls.set(id, url);
+          imageUrls.set(k, url);
           return url;
         })
         .catch(() => null)
     );
   }
-  return imageJobs.get(id);
+  return imageJobs.get(k);
 }
 
 // ── Herunterladen ──
@@ -207,20 +223,53 @@ async function fetchTrack(job) {
   return blob.size;
 }
 
+async function storeImage(id, variant, size) {
+  const url = cover(id, size, true);
+  if (!url) return false;
+  const res = await webFetch(url, { signal: AbortSignal.timeout(60000) });
+  if (!res.ok) return false;
+  const blob = await res.blob();
+  await (await caches.open(IMAGES)).put(key(variant, id), new Response(blob, { headers: { 'Content-Type': res.headers.get('content-type') || 'image/jpeg' } }));
+  return true;
+}
+
+// Lädt beide Fassungen; bei einem Bild aus einer älteren Version nur die scharfe nach
 async function fetchImage(id) {
   const data = load();
   data.images ??= {};
-  if (!id || data.images[id]) return;
-  const url = cover(id, 300);
-  if (!url) return;
+  if (!id || data.images[id] === 2 || id.startsWith('https://')) return;
   try {
-    const res = await webFetch(url, { signal: AbortSignal.timeout(60000) });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    await (await caches.open(IMAGES)).put(key('image', id), new Response(blob, { headers: { 'Content-Type': res.headers.get('content-type') || 'image/jpeg' } }));
+    if (!data.images[id] && !(await storeImage(id, 'image', SMALL))) return;
     data.images[id] = true;
+    if (!(await storeImage(id, 'image-hd', HD))) return;
+    data.images[id] = 2;
+    // Wer das Bild schon zeigt, holt sich die neue Fassung
+    for (const variant of ['image', 'image-hd']) {
+      const k = `${variant}:${id}`;
+      if (imageUrls.has(k)) URL.revokeObjectURL(imageUrls.get(k));
+      imageUrls.delete(k);
+      imageJobs.delete(k);
+    }
+    window.dispatchEvent(new CustomEvent(IMAGE_CHANGED, { detail: id }));
   } catch {
     // Ohne Cover spielt die Musik trotzdem
+  }
+}
+
+// Cover aus älteren Versionen (nur 300 Pixel) scharf nachladen, ebenso fehlende Cover geladener Titel und Sammlungen
+async function upgradeImages() {
+  const data = load();
+  data.images ??= {};
+  const ids = new Set([
+    ...Object.keys(data.images).filter((id) => data.images[id] !== 2),
+    ...Object.values(data.tracks).map((t) => t.track.imageId),
+    ...Object.values(data.sets).map((s) => s.imageId),
+  ]);
+  for (const id of ids) {
+    if (!id || data.images[id] === 2) continue;
+    if (reachability() === false || (offlineSettings().wifiOnly && cellular())) return;
+    await fetchImage(id);
+    save();
   }
 }
 
@@ -382,6 +431,7 @@ async function syncAuto() {
   for (const desc of wanted) await keepSet(desc, { auto: true }).catch(() => {});
   for (const set of manual) await keepSet(set, { manual: true }).catch(() => {});
   changed();
+  await upgradeImages();
 }
 
 // ── Ist Jellyfin erreichbar? ──

@@ -180,11 +180,21 @@ export const jfRemembered = (path, params = {}) => remembered(jfPath(path, param
 // Spotify liefert Albumcover in drei Größen (64, 300 und 640 Pixel); die Kennung in der Adresse wählt sie aus
 const spotifyCover = (url, size) => url.replace(/(\/image\/ab67616d0000)(?:b273|1e02|4851)/, (all, head) => head + (size <= 64 ? '4851' : size <= 300 ? '1e02' : 'b273'));
 
-export const cover = (id, size = 300) => {
+// size ist schon für doppelte Pixeldichte gedacht (ein Listen-Cover von 48 Punkten fragt 96 an). Dichtere
+// Bildschirme (Handys oft dreifach) bekommen anteilig mehr echte Pixel, sonst wirkt das Cover verwaschen.
+// Feste Stufen, damit Jellyfin und der Browser dieselben Bilder wiederverwenden statt jede Größe neu zu rechnen.
+const STEPS = [96, 160, 240, 320, 480, 640, 960, 1280];
+export const pixels = (size) => {
+  const want = size * Math.max(1, Math.min(window.devicePixelRatio || 1, 3) / 2);
+  return STEPS.find((step) => step >= want) || STEPS.at(-1);
+};
+
+export const cover = (id, size = 300, exact = false) => {
   if (!id) return null;
   // Bei Spotify-Titeln ist die Kennung des Bildes schon seine Adresse
   if (id.startsWith('https://')) return spotifyCover(id, size);
-  const query = `fillWidth=${size}&fillHeight=${size}&quality=90`;
+  const px = exact ? size : pixels(size);
+  const query = `fillWidth=${px}&fillHeight=${px}&quality=92`;
   if (!isNative) return `/api/music/jf/Items/${id}/Images/Primary?${query}`;
   const session = jellyfinSession();
   return session ? `${session.server}/Items/${id}/Images/Primary?${query}` : null;

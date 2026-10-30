@@ -6,6 +6,7 @@ import { clock } from './format.js';
 import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
 import { openInMusic } from './musicNav.js';
+import { localImage } from './offline.js';
 import { swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
 import VideoSwitch from './VideoSwitch.jsx';
@@ -431,7 +432,9 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   }, [track, onClose]);
   if (!track) return null;
 
-  const backdrop = cover(track.imageId, 300);
+  // Hintergrund: das Cover, stark verschwommen. Ein kleines Bild reicht dafür und kostet beim Weichzeichnen
+  // kaum etwas; heruntergeladen kommt es aus dem Speicher, sonst von Jellyfin
+  const backdrop = localImage(track.imageId, 96) || cover(track.imageId, 96);
   const favorite = p.isFavorite(track);
   const go = (target) => {
     openInMusic(target);
@@ -441,7 +444,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   return (
     // Läuft am PC ein Musikvideo: Kino-Ansicht, das Video so groß wie möglich (siehe video.css)
     <Dialog className={p.videoActive && !narrow ? 'np np-kino' : 'np'} label="Aktueller Titel" onClose={close}>
-      {backdrop && !narrow && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} />}
+      {backdrop && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} onError={(e) => (e.currentTarget.hidden = true)} />}
       <button className="icon-btn np-close" onClick={onClose} aria-label="Schließen">
         <Icon name="close" size={22} />
       </button>
