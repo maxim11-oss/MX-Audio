@@ -140,6 +140,42 @@ export function createRequests(store, preset, social) {
     }
   });
 
+  // Das Album zu einem Titel, den es in der Bibliothek nicht gibt (Statistik → Titel antippen): Cover, Jahr und
+  // Titelliste aus der öffentlichen Suche von Apple Music. Geht auch ohne Lidarr; angefragt wird über /track.
+  router.get('/lookup', async (req, res) => {
+    const artist = firstArtist(req.query.artist);
+    const title = bare(req.query.title);
+    const albumName = bare(req.query.album);
+    if (!artist || (!title && !albumName)) return res.status(400).json({ error: 'Künstler und Titel fehlen.' });
+    const itunes = async (params) => {
+      const r = await fetch(`https://itunes.apple.com/${params.id ? 'lookup' : 'search'}?${new URLSearchParams({ country: 'DE', ...params })}`, { signal: AbortSignal.timeout(8000) });
+      return r.ok ? (await r.json()).results || [] : [];
+    };
+    try {
+      let collection = null;
+      if (title) {
+        const songs = await itunes({ term: `${artist} ${title}`, entity: 'song', limit: '15' });
+        collection = songs.find((s) => plain(s.artistName).includes(plain(artist)) && plain(s.trackName).startsWith(plain(title)))?.collectionId;
+      }
+      if (!collection && albumName) {
+        const albums = await itunes({ term: `${artist} ${albumName}`, entity: 'album', limit: '10' });
+        collection = albums.find((a) => plain(a.artistName).includes(plain(artist)) && plain(a.collectionName).startsWith(plain(albumName)))?.collectionId;
+      }
+      if (!collection) return res.json({ found: false });
+      const [head, ...songs] = await itunes({ id: String(collection), entity: 'song' });
+      res.json({
+        found: true,
+        album: bare(head.collectionName),
+        artist: head.artistName,
+        year: head.releaseDate ? head.releaseDate.slice(0, 4) : '',
+        cover: head.artworkUrl100 ? head.artworkUrl100.replace(/\/\d+x\d+bb/, '/1000x1000bb') : null,
+        tracks: songs.filter((s) => s.wrapperType === 'track').map((s) => ({ no: s.trackNumber, disc: s.discNumber, name: s.trackName, ms: s.trackTimeMillis || 0 })),
+      });
+    } catch {
+      res.status(502).json({ error: 'Die Suche bei Apple Music antwortet nicht.' });
+    }
+  });
+
   router.use(async (req, res, next) => {
     if (apiKey || (await sharedLidarr())) return next();
     res.status(409).json({ error: 'Lidarr ist nicht eingerichtet.' });

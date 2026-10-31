@@ -599,3 +599,199 @@
   justify-self: start;
   text-align: left;
 }
+
+/* ── Statistik-Seiten wie bei Spotify ────────────────────────
+   Vollbild über der App: Kopf mit Zurück und Titel, der Zeitraum, ein großer Satz mit der Zahl in der
+   Akzentfarbe, eine Linie, dann die Rangliste mit großen Bildern. Grüner Pfeil: gestiegen, roter: gefallen. */
+.stat-page {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0 1.25rem 2rem;
+  overflow-y: auto;
+  border: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+.stat-page::backdrop {
+  background: var(--bg);
+}
+.stat-page-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  margin: 0 -1.25rem;
+  padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 0.75rem 0.5rem;
+  background: var(--bg);
+}
+.stat-page-head h1 {
+  margin: 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 1.1rem var(--body);
+}
+.stat-page-range {
+  margin: 1.75rem 0 0.4rem;
+  font-size: 1rem;
+}
+.stat-page-lead {
+  margin: 0;
+  font: 800 clamp(1.9rem, 8.5vw, 2.8rem) / 1.15 var(--body);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.stat-page-lead em {
+  font-style: normal;
+  color: var(--accent);
+}
+.stat-page hr {
+  margin: 1.5rem 0 0.75rem;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.stat-rank {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stat-page .stat-rank li button {
+  display: grid;
+  grid-template-columns: 1.6rem 6.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  padding: 0.55rem 0;
+  border-radius: 8px;
+  text-align: left;
+}
+.stat-rank-no {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.stat-rank-no i {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+}
+.stat-rank-no i.up {
+  border-bottom: 7px solid var(--good);
+}
+.stat-rank-no i.down {
+  border-top: 7px solid var(--bad);
+}
+.stat-rank-pic .cover {
+  width: 6.5rem;
+  height: 6.5rem;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.stat-rank-pic.round .cover {
+  border-radius: 50%;
+}
+.stat-rank-text {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.stat-rank-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+.stat-rank-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: 0.95rem;
+}
+.stat-rank-text span {
+  font-size: 0.95rem;
+}
+/* Wer zugehört hat: kleine Zeichen in einer Farbe aus dem Namen */
+.stat-listeners {
+  display: flex;
+  align-items: center;
+}
+.stat-avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: -8px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: hsl(calc(150deg + var(--hue-shift, 0deg)) 45% 40%);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.stat-avatar.more {
+  width: auto;
+  padding: 0 0.45rem;
+  border-radius: 15px;
+  background: var(--panel-2);
+}
+.stat-friends {
+  display: flex;
+  gap: 1rem;
+  margin: 0.75rem -1.25rem 0;
+  padding: 0 1.25rem 0.5rem;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+.stat-friends li {
+  display: grid;
+  justify-items: center;
+  flex: none;
+  width: 4.75rem;
+  gap: 0.2rem;
+  text-align: center;
+}
+.stat-friends strong,
+.stat-friends small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stat-friends small {
+  color: var(--dim);
+  font-size: 0.78rem;
+}
+.stat-avatar.big {
+  width: 58px;
+  height: 58px;
+  margin: 0;
+  font-size: 1.4rem;
+}
+.stat-avatar.live {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+@media (min-width: 761px) {
+  .stat-page {
+    padding-inline: max(1.25rem, calc((100vw - 46rem) / 2));
+  }
+  .stat-page-head {
+    margin-inline: calc(-1 * max(1.25rem, calc((100vw - 46rem) / 2)));
+    padding-inline: max(0.75rem, calc((100vw - 46rem) / 2));
+  }
+}

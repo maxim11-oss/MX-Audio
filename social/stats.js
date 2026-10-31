@@ -259,7 +259,25 @@ export function createStats(request) {
         };
       })
       .sort((a, b) => b.seconds - a.seconds || b.plays - a.plays || a.name.localeCompare(b.name));
-    return { range, days: RANGES[range], users: list };
+    // Top-Songs mit Freunden: die Titel aller sichtbaren Konten zusammengezählt, mit wer sie gehört hat
+    const together = new Map();
+    for (const user of list) {
+      for (const [itemId, plays] of (people.get(user.id) || empty).items) {
+        const entry = together.get(itemId) || { plays: 0, listeners: [] };
+        entry.plays += plays;
+        entry.listeners.push({ id: user.id, name: user.name, plays });
+        together.set(itemId, entry);
+      }
+    }
+    const group = {
+      tracks: together.size,
+      top: [...together]
+        .sort((a, b) => b[1].plays - a[1].plays)
+        .slice(0, 10)
+        .map(([id, entry]) => ({ ...track(id), plays: entry.plays, listeners: entry.listeners.sort((a, b) => b.plays - a.plays) }))
+        .filter((entry) => entry.name),
+    };
+    return { range, days: RANGES[range], users: list, group };
   }
 
   return { own, compare };

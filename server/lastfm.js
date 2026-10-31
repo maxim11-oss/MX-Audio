@@ -157,16 +157,23 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
   // Zeitraum in Tagen (Statistik der App). Last.fm kennt nur 7 Tage, 1, 3, 6 und 12 Monate und „alles“;
   // für andere Spannen (2 Wochen, 60 Tage) liefern die Wochenauswertungen mit Anfang und Ende dasselbe.
   const DAY_PERIODS = { 7: '7day', 30: '1month', 90: '3month', 180: '6month', 365: '12month', all: 'overall' };
-  async function tops(user, period, days) {
-    if (period) {
+  // Liefert [Künstler, Alben, Titel, Gesamtzahlen]. offset: so viele Tage weiter zurück (für den Zeitraum davor)
+  async function tops(user, period, days, offset = 0) {
+    if (period && !offset) {
       const [artists, albums, tracks] = await Promise.all([
         call('user.gettopartists', { user, period, limit: 10 }),
         call('user.gettopalbums', { user, period, limit: 12 }),
         call('user.gettoptracks', { user, period, limit: 10 }),
       ]);
-      return [list(artists.topartists?.artist), list(albums.topalbums?.album), list(tracks.toptracks?.track)];
+      const total = (data, key) => Number(data[key]?.['@attr']?.total || 0);
+      return [
+        list(artists.topartists?.artist),
+        list(albums.topalbums?.album),
+        list(tracks.toptracks?.track),
+        { artists: total(artists, 'topartists'), albums: total(albums, 'topalbums'), tracks: total(tracks, 'toptracks') },
+      ];
     }
-    const to = Math.floor(Date.now() / 1000);
+    const to = Math.floor(Date.now() / 1000) - offset * 86400;
     const from = to - days * 86400;
     const [artists, albums, tracks] = await Promise.all([
       call('user.getweeklyartistchart', { user, from, to }),
@@ -175,22 +182,21 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
     ]);
     // Die Wochenauswertung nennt den Künstler als { '#text' } und hat keine Bilder
     const named = (item) => ({ ...item, artist: { name: item.artist?.name || item.artist?.['#text'] || '' } });
-    return [
-      list(artists.weeklyartistchart?.artist).slice(0, 10),
-      list(albums.weeklyalbumchart?.album).slice(0, 12).map(named),
-      list(tracks.weeklytrackchart?.track).slice(0, 10).map(named),
-    ];
+    const all = [list(artists.weeklyartistchart?.artist), list(albums.weeklyalbumchart?.album), list(tracks.weeklytrackchart?.track)];
+    return [all[0].slice(0, 10), all[1].slice(0, 12).map(named), all[2].slice(0, 10).map(named), { artists: all[0].length, albums: all[1].length, tracks: all[2].length }];
   }
 
   router.get('/overview', async (req, res) => {
     const days = Object.hasOwn(DAY_PERIODS, req.query.days) || /^\d{1,4}$/.test(req.query.days || '') ? req.query.days : null;
     const period = days ? DAY_PERIODS[days] || null : PERIODS.includes(req.query.period) ? req.query.period : '1month';
+    // before=1: derselbe Zeitraum direkt davor (für die Pfeile auf und ab in der Rangliste)
+    const before = req.query.before === '1' && days && days !== 'all' ? Number(days) : 0;
     const user = store.data.lastfm.username;
     try {
-      const data = await cached(`overview:${user}:${period || `${days}d`}`, 5 * 60 * 1000, async () => {
-        const [info, [artistList, albumList, trackList], recent] = await Promise.all([
+      const data = await cached(`overview:${user}:${period || `${days}d`}:${before}`, 5 * 60 * 1000, async () => {
+        const [info, [artistList, albumList, trackList, totals], recent] = await Promise.all([
           call('user.getinfo', { user }),
-          tops(user, period, Number(days)),
+          tops(user, period, Number(days === 'all' ? 0 : days), before),
           call('user.getrecenttracks', { user, limit: 15 }),
         ]);
         const artists = { topartists: { artist: artistList } };
@@ -198,6 +204,7 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
         const tracks = { toptracks: { track: trackList } };
         return {
           period: period || `${days}d`,
+          totals,
           username: info.user.name,
           scrobbles: Number(info.user.playcount || 0),
           since: Number(info.user.registered?.unixtime || info.user.registered?.['#text'] || 0) * 1000,
