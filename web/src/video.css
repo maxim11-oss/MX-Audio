@@ -9,7 +9,7 @@
   padding: 0;
   border: 0;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 6px;
   background: #000;
   color: #fff;
   pointer-events: none;
@@ -52,7 +52,7 @@
 .video-slot {
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: 8px;
+  border-radius: 6px;
   background: #000;
 }
 /* Im großen Player: dieselbe Höhe wie das Cover, aber im Breitformat */

@@ -4,7 +4,7 @@ import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { CROSSFADE_CHOICES, usePlayer } from '../player.jsx';
 import { useNarrow } from '../narrow.js';
-import { ACCENTS, THEMES, applyAccent, applyTheme, coverColorsOn, currentAccent, currentTheme, setCoverColors } from '../theme.js';
+import { ACCENTS, THEMES, applyAccent, applyTheme, coverColorsOn, currentAccent, currentTheme, setCoverColors, visibleAccent } from '../theme.js';
 import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 import { clearAll, offlineAvailable, setOfflineSetting, sizeText, usage, useOffline } from '../offline.js';
 
@@ -460,7 +460,14 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                   );
                 })}
               </div>
-              <Row title="Akzentfarbe" hint="Für den Abspielknopf, aktives Zufällig und den laufenden Titel. „Schema“ nimmt die Farbe des Farbschemas.">
+              <Row
+                title="Akzentfarbe"
+                hint={
+                  accent && visibleAccent(accent) !== accent
+                    ? 'Diese Farbe ist auf dem dunklen Grund kaum zu sehen; die App nimmt sie etwas heller.'
+                    : 'Für den Abspielknopf, aktives Zufällig und den laufenden Titel. „Schema“ nimmt die Farbe des Farbschemas.'
+                }
+              >
                 <span className="set-accents" role="radiogroup" aria-label="Akzentfarbe">
                   <button role="radio" aria-checked={!accent} className="set-accent set-accent-auto" onClick={() => chooseAccent(null)} title="Wie das Farbschema">
                     Schema

@@ -70,6 +70,28 @@ const isLight = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45;
 };
 
+// Kontrast nach WCAG gegen den dunklen Grund der App (#111111)
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const BACKGROUND = luminance('#111111');
+const contrast = (hex) => (luminance(hex) + 0.05) / (BACKGROUND + 0.05);
+
+// Aktive Symbole (Zufall, Herz, laufender Titel) brauchen mindestens 3:1. Ist die gewählte Farbe zu dunkel,
+// kommt schrittweise Weiß dazu, bis sie reicht; der Farbton bleibt erkennbar.
+export function visibleAccent(hex) {
+  let [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const toHex = () => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  for (let step = 0; step < 20 && contrast(toHex()) < 3; step++) {
+    [r, g, b] = [r, g, b].map((v) => v + (255 - v) * 0.12);
+  }
+  return toHex();
+}
+
 // Als eigenes Stylesheet statt am Wurzelelement: Dort räumt player.jsx die Farben des Covers bei jedem Titel weg
 export function applyAccent(hex) {
   let sheet = document.getElementById('mx-accent');
@@ -79,7 +101,8 @@ export function applyAccent(hex) {
       sheet.id = 'mx-accent';
       document.head.append(sheet);
     }
-    sheet.textContent = `:root, :root[data-theme] { --accent: ${hex}; --on-accent: ${isLight(hex) ? '#0b0b0b' : '#ffffff'}; }`;
+    const shown = visibleAccent(hex);
+    sheet.textContent = `:root, :root[data-theme] { --accent: ${shown}; --on-accent: ${isLight(shown) ? '#0b0b0b' : '#ffffff'}; }`;
   } else {
     sheet?.remove();
   }

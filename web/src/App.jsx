@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { PlayerProvider, usePlayer } from './player.jsx';
 import PlayerBar from './PlayerBar.jsx';
 import Palette from './Palette.jsx';
@@ -15,6 +15,37 @@ function WindowTitle() {
     document.title = track && playing ? `${track.name} · ${track.artist}` : 'MX Audio';
   }, [track, playing]);
   return null;
+}
+
+// Am Handy wie bei Spotify und Apple Music: beim Herunterscrollen rutscht die Leiste unten weg und der
+// Mini-Player nach unten, beim Hochscrollen oder oben angekommen kommt sie zurück. Kleine Bewegungen zählen
+// nicht, damit nichts flackert. Gibt den Rahmen zurück, an dem die Klasse hängt.
+function useHidingNav() {
+  const wrap = useRef(null);
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const element = wrap.current;
+    if (!element) return undefined;
+    let last = element.scrollTop;
+    let moved = 0;
+    const onScroll = () => {
+      const now = element.scrollTop;
+      const delta = now - last;
+      last = now;
+      if (!window.matchMedia('(max-width: 760px)').matches) return setHidden(false);
+      if (now < 40) {
+        moved = 0;
+        return setHidden(false);
+      }
+      // Erst nach ein paar Pixeln in dieselbe Richtung umschalten
+      moved = Math.sign(delta) === Math.sign(moved) ? moved + delta : delta;
+      if (moved > 24) setHidden(true);
+      else if (moved < -24) setHidden(false);
+    };
+    element.addEventListener('scroll', onScroll, { passive: true });
+    return () => element.removeEventListener('scroll', onScroll);
+  }, []);
+  return [wrap, hidden];
 }
 
 // Schmale Leiste oben, solange Jellyfin nicht erreichbar ist (unterwegs ohne Heimnetz)
@@ -95,15 +126,17 @@ export default function App() {
     return () => window.removeEventListener('app:rest', start);
   }, []);
 
+  const [pageWrap, navHidden] = useHidingNav();
+
   return (
     <PlayerProvider>
       <WindowTitle />
       <OfflineBar />
-      <div className="shell">
+      <div className={navHidden ? 'shell nav-hidden' : 'shell'}>
         {/* Die Seitenleiste füllt der Musikbereich, sobald Jellyfin verbunden ist */}
         <div className="side" id="side" />
         <main className="stage">
-          <div className="page-wrap">
+          <div className="page-wrap" ref={pageWrap}>
             <Music />
           </div>
         </main>
