@@ -252,7 +252,7 @@
 }
 @media (max-width: 760px) {
   .track-title strong {
-    font-weight: 500;
+    font-weight: 400;
   }
   .tracks li.on .track-title strong {
     color: var(--accent);
@@ -860,4 +860,30 @@
   .shell:has(.bottom-nav) {
     transition: none;
   }
+}
+
+/* ── Noch näher an Spotify (Vergleich vom 31.10.2026, OUTPUT/MX Audio vs Spotify Design-Vergleich) ──
+   Titel 32 px für Alben und Playlists, 24 px für Abschnitte; Filter-Chips als Pillen; die Leiste unten als
+   Verlauf ins Schwarze ohne Linie. */
+@media (max-width: 760px) {
+  .detail:not(.plain) h1,
+  .detail:not(.plain) h2,
+  .detail.plain h1,
+  .view-album .detail.album-head h1 {
+    font-size: clamp(1.75rem, 8.5vw, 2rem);
+    line-height: 1.1;
+  }
+  .section-title {
+    font-size: 1.5rem;
+  }
+  .tabs.shelf button {
+    border-radius: 999px;
+  }
+  .bottom-nav {
+    border-top: 0;
+    background: linear-gradient(rgb(0 0 0 / 0.6), #000 60%);
+  }
+}
+.side-chips button {
+  border-radius: 999px;
 }

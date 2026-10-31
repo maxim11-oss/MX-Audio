@@ -10,9 +10,9 @@
   --panel: hsl(var(--hue) calc(16% * var(--sat)) 9.5%);
   --panel-2: hsl(var(--hue) calc(16% * var(--sat)) 12.5%);
   --line: hsl(var(--hue) calc(15% * var(--sat)) 17.5%);
-  --ink: hsl(var(--hue) calc(40% * var(--sat)) 91%);
-  --dim: hsl(var(--hue) calc(14% * var(--sat)) 61%);
-  --faint: hsl(var(--hue) calc(12% * var(--sat)) 55%);
+  --ink: hsl(var(--hue) calc(40% * var(--sat)) 100%);
+  --dim: hsl(var(--hue) calc(14% * var(--sat)) 70%);
+  --faint: hsl(var(--hue) calc(12% * var(--sat)) 65%);
   --accent: #e9dcc6;
   --good: #8fce5d;
   --bad: #ff7a66;

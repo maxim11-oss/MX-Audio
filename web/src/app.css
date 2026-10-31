@@ -1361,8 +1361,8 @@ dialog.settings {
 @media (prefers-contrast: more) {
   :root {
     --line: hsl(var(--hue) calc(12% * var(--sat)) 40%);
-    --dim: hsl(var(--hue) calc(14% * var(--sat)) 76%);
-    --faint: hsl(var(--hue) calc(12% * var(--sat)) 72%);
+    --dim: hsl(var(--hue) calc(14% * var(--sat)) 82%);
+    --faint: hsl(var(--hue) calc(12% * var(--sat)) 78%);
   }
   body::after {
     display: none;
@@ -1996,9 +1996,9 @@ dialog.settings {
   --panel: hsl(var(--hue) calc(16% * var(--sat)) 9.5%);
   --panel-2: hsl(var(--hue) calc(16% * var(--sat)) 12.5%);
   --line: hsl(var(--hue) calc(15% * var(--sat)) 17.5%);
-  --ink: hsl(var(--hue) calc(40% * var(--sat)) 91%);
-  --dim: hsl(var(--hue) calc(14% * var(--sat)) 61%);
-  --faint: hsl(var(--hue) calc(12% * var(--sat)) 55%);
+  --ink: hsl(var(--hue) calc(40% * var(--sat)) 100%);
+  --dim: hsl(var(--hue) calc(14% * var(--sat)) 70%);
+  --faint: hsl(var(--hue) calc(12% * var(--sat)) 65%);
   --deep: hsl(var(--hue) calc(20% * var(--sat)) 5%);
   --on-accent: hsl(var(--hue) calc(50% * var(--sat)) 6%);
   --field-line: hsl(var(--hue) calc(10% * var(--sat)) 45%);
