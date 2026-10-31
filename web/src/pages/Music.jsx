@@ -23,7 +23,7 @@ import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
 import { swipe } from '../swipe.js';
 import { useTint } from '../tint.js';
-import { isPinned, isSpecialPin, setPinOrder, togglePin, usePins } from '../pins.js';
+import { isPinned, isSpecialPin, movePin, setPinOrder, togglePin, usePins } from '../pins.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
@@ -1081,6 +1081,17 @@ function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, d
           <button role="menuitem" onClick={() => togglePin(entry)}>
             {pinned ? 'Lösen' : 'Anheften'}
           </button>
+          {/* Dasselbe wie Ziehen, ohne Geste (für Bedienungshilfen und unruhige Hände) */}
+          {pinned && (
+            <>
+              <button role="menuitem" onClick={() => movePin(entry.id, -1)}>
+                Nach vorne
+              </button>
+              <button role="menuitem" onClick={() => movePin(entry.id, 1)}>
+                Nach hinten
+              </button>
+            </>
+          )}
           <button role="menuitem" onClick={() => open(entry)}>
             Öffnen
           </button>
@@ -2901,7 +2912,7 @@ export default function Music() {
         </button>
         {narrow && !(view && !searching) && <ProfileButton name={status.userName} onClick={() => setMenuOpen(true)} />}
         {view && !searching && (
-          <button className="secondary" onClick={back}>
+          <button className="secondary" onClick={back} aria-label="Zurück">
             <Icon name="back" size={16} /> <span className="back-label">Zurück</span>
           </button>
         )}

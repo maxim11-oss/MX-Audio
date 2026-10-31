@@ -57,3 +57,15 @@ export function setPinOrder(ids) {
   const ordered = ids.map((id) => byId.get(id) || (isSpecialPin(id) ? { type: id, id } : null)).filter(Boolean);
   write([...ordered, ...list.filter((e) => !ids.includes(e.id))]);
 }
+
+// Einen Platz nach vorn (-1) oder hinten (1), wie Ziehen, aber über das Menü. Favoriten und Heruntergeladen
+// zählen mit, auch wenn sie noch keinen eigenen Platz in der Liste haben.
+export function movePin(id, delta) {
+  const ids = read().map((e) => e.id);
+  for (const special of ['downloads', 'favorites']) if (!ids.includes(special)) ids.unshift(special);
+  const at = ids.indexOf(id);
+  const to = at + delta;
+  if (at === -1 || to < 0 || to >= ids.length) return;
+  [ids[at], ids[to]] = [ids[to], ids[at]];
+  setPinOrder(ids);
+}

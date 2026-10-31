@@ -795,3 +795,46 @@
     padding-inline: max(0.75rem, calc((100vw - 46rem) / 2));
   }
 }
+
+/* ── Nach dem Design-Review (Apple HIG, 31.10.2026) ──────────
+   Mindestgrößen für Text (11 pt) und Tippflächen (44 pt), Schrift einheitlich, große Schrift ohne Abschneiden. */
+@media (max-width: 760px) {
+  /* Zeit unter dem Regler: 12 statt 10 Pixel, fast deckend statt 70 % durchsichtig */
+  .np .np-seek {
+    color: color-mix(in srgb, var(--ink) 85%, transparent);
+  }
+  .np .np-seek .mono {
+    font-size: 0.75rem;
+  }
+  /* Künstler im großen Player: 44 Pixel zum Antippen, ohne die Zeile zu verschieben */
+  .np-title-phone .np-artist {
+    min-height: 44px;
+    margin-block: -0.6rem;
+    padding-block: 0.6rem;
+  }
+  /* Griff zur Warteschlange: sichtbar bleibt der kleine Strich, antippen lässt sich ein 32-Pixel-Streifen */
+  .np-grab {
+    height: 32px;
+    margin-block: -0.75rem;
+  }
+  /* Fensterüberschriften in derselben Schrift wie der Rest der App */
+  .picker h2 {
+    font: 700 1.25rem/1.25 var(--body);
+    letter-spacing: -0.01em;
+  }
+  /* Lange Bereichsnamen oben laufen nicht in das Profilzeichen */
+  .music-head .head-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+/* Statistik-Kacheln: zwei Spalten, solange jede mindestens 9,5 rem breit ist; bei großer Schrift eine */
+.stat-tiles {
+  columns: 2 9.5rem;
+}
+@media (min-width: 761px) {
+  .stat-tiles {
+    columns: 4 9.5rem;
+  }
+}
