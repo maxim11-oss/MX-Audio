@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api } from '../api.js';
+import { api, jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
+import Dialog from '../Dialog.jsx';
 import { ago, span } from '../format.js';
 import Friends from './Friends.jsx';
 import { Art, LastfmConnect, useLastfm } from './Lastfm.jsx';
 
+// Wie bei Spotify von der Woche bis zum Jahr (server: social/stats.js, Last.fm: server/lastfm.js)
 const RANGES = [
-  ['30', '30 Tage'],
+  ['7', 'Woche'],
+  ['14', '2 Wochen'],
+  ['30', 'Monat'],
+  ['60', '60 Tage'],
   ['90', '90 Tage'],
-  ['365', '1 Jahr'],
+  ['365', 'Jahr'],
   ['all', 'Alles'],
 ];
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -180,8 +185,148 @@ function Heatmap({ stats }) {
   );
 }
 
-// Zeiträume hier und ihre Entsprechung bei Last.fm
-const LASTFM_PERIOD = { 30: '1month', 90: '3month', 365: '12month', all: 'overall' };
+// Gehörte Minuten je Woche (Montag bis Sonntag), die jüngste zuletzt: für den Vergleich in der Minuten-Kachel
+function weeksOf(perDay, count) {
+  const monday = (date) => {
+    const day = new Date(`${date}T12:00:00`);
+    day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+    return day.toISOString().slice(0, 10);
+  };
+  const today = new Date();
+  const key = (offset) => {
+    const day = new Date(today);
+    day.setDate(day.getDate() - offset * 7);
+    return monday(`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`);
+  };
+  const minutes = new Map();
+  for (const d of perDay) minutes.set(monday(d.date), (minutes.get(monday(d.date)) || 0) + d.seconds / 60);
+  return Array.from({ length: count }, (_, i) => {
+    const start = key(count - 1 - i);
+    return { start, minutes: Math.round(minutes.get(start) || 0) };
+  });
+}
+
+// Was beim Antippen einer Kachel aufgeht: die Top 5 oder bei den Minuten der Vergleich mit den Wochen davor
+function StatSheet({ kind, period, artists, tracks, albums, open, onSearch, onClose }) {
+  const [weeks, setWeeks] = useState(null);
+  // Künstler, die nur Last.fm gezählt hat, haben kein Bild: in der Bibliothek nach dem Namen suchen
+  const [found, setFound] = useState({});
+  useEffect(() => {
+    if (kind !== 'artists') return undefined;
+    let alive = true;
+    for (const artist of artists.slice(0, 5).filter((a) => !a.id)) {
+      jf('Artists/AlbumArtists', { searchTerm: artist.name, limit: 3 })
+        .then((data) => {
+          const hit = data.Items.find((item) => fold(item.Name) === fold(artist.name));
+          if (alive && hit) setFound((known) => ({ ...known, [artist.name]: { id: hit.Id, hasImage: Boolean(hit.ImageTags?.Primary) } }));
+        })
+        .catch(() => {});
+    }
+    return () => {
+      alive = false;
+    };
+  }, [kind, artists]);
+  useEffect(() => {
+    if (kind !== 'minutes') return undefined;
+    let alive = true;
+    api('/music/stats?range=90')
+      .then((data) => alive && setWeeks(weeksOf(data.perDay, 8)))
+      .catch(() => alive && setWeeks([]));
+    return () => {
+      alive = false;
+    };
+  }, [kind]);
+  const go = (action) => {
+    onClose();
+    setTimeout(action, 60);
+  };
+  let title;
+  let body;
+  if (kind === 'minutes') {
+    title = 'Gehörte Minuten';
+    if (!weeks) body = <p className="widget-note">Wird berechnet …</p>;
+    else if (!weeks.length) body = <p className="widget-note">Die Wochen ließen sich gerade nicht laden.</p>;
+    else {
+      const [now, before] = [weeks.at(-1), weeks.at(-2)];
+      const change = before.minutes ? Math.round(((now.minutes - before.minutes) / before.minutes) * 100) : null;
+      const max = Math.max(1, ...weeks.map((w) => w.minutes));
+      body = (
+        <>
+          <p className="stat-sheet-lead">
+            <strong>{number.format(now.minutes)}</strong> Minuten diese Woche
+            {change !== null && (
+              <span className={change >= 0 ? 'up' : 'down'}>
+                {change >= 0 ? '+' : ''}
+                {change} % zur Vorwoche
+              </span>
+            )}
+          </p>
+          <ol className="week-bars" aria-label="Minuten je Woche">
+            {weeks.map((week, i) => (
+              <li key={week.start} className={i === weeks.length - 1 ? 'now' : undefined} title={`Woche ab ${dayLabel(week.start, { day: 'numeric', month: 'long' })}: ${number.format(week.minutes)} Min.`}>
+                <span className="week-value">{number.format(week.minutes)}</span>
+                <i style={{ height: `${Math.max(2, (week.minutes / max) * 100)}%` }} />
+                <small>{i === weeks.length - 1 ? 'Diese' : dayLabel(week.start, { day: 'numeric', month: 'numeric' })}</small>
+              </li>
+            ))}
+          </ol>
+          <p className="dim stat-sheet-note">Gezählt wird, was über deinen Server lief (Jellyfin), Montag bis Sonntag.</p>
+        </>
+      );
+    }
+  } else {
+    const lists = { artists, tracks, albums };
+    title = { artists: 'Top-Künstler', tracks: 'Top-Songs', albums: 'Top-Alben' }[kind];
+    const top = lists[kind].slice(0, 5).map((entry) => (kind === 'artists' && !entry.id && found[entry.name] ? { ...entry, ...found[entry.name] } : entry));
+    body = (
+      <ol className="stat-top">
+        {top.map((entry, i) => {
+          const picture =
+            kind === 'artists' ? (
+              entry.id ? <Cover id={entry.hasImage ? entry.id : null} size={120} className="round" /> : <Art src={entry.image} round />
+            ) : kind === 'albums' ? (
+              entry.id ? <Cover id={entry.hasImage ? entry.id : null} size={120} /> : <Art src={entry.image} />
+            ) : entry.item?.AlbumId ? (
+              <Cover id={entry.item.AlbumPrimaryImageTag ? entry.item.AlbumId : null} size={120} />
+            ) : (
+              <Art src={entry.image} />
+            );
+          const action =
+            kind === 'artists'
+              ? () => (entry.id ? open({ type: 'artist', id: entry.id, name: entry.name }) : onSearch(entry.name))
+              : kind === 'albums'
+                ? () => (entry.id ? open({ type: 'album', id: entry.id }) : onSearch(entry.name))
+                : () => (entry.item?.AlbumId ? open({ type: 'album', id: entry.item.AlbumId }) : onSearch(entry.name));
+          return (
+            <li key={`${entry.artist || ''}-${entry.name}`}>
+              <button onClick={() => go(action)} title={sources(entry)}>
+                <span className="stat-top-no">{i + 1}</span>
+                {picture}
+                <span className="stat-top-name">
+                  <strong>{entry.name}</strong>
+                  {entry.artist && <small>{entry.artist}</small>}
+                </span>
+                <span className="stat-top-plays">{number.format(entry.plays)}×</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    );
+  }
+  return (
+    <Dialog className="picker stat-sheet" label={title} onClose={onClose} closeOnBackdrop>
+      <div className="picker-body">
+        <h2>{title}</h2>
+        {kind !== 'minutes' && <p className="dim">{period[0].toUpperCase() + period.slice(1)}</p>}
+        {body}
+        <button className="ghost" onClick={onClose}>
+          Schließen
+        </button>
+      </div>
+    </Dialog>
+  );
+}
 
 // Namen vergleichbar machen, damit derselbe Künstler aus beiden Quellen zusammenfällt
 const fold = (text) =>
@@ -236,7 +381,7 @@ export default function Stats({ open, TrackList, onSearch }) {
     setScrobbles(null);
     if (!lastfmStatus?.connected) return undefined;
     let alive = true;
-    api(`/lastfm/overview?period=${LASTFM_PERIOD[range]}`)
+    api(`/lastfm/overview?days=${range}`)
       .then((data) => alive && setScrobbles(data))
       .catch((err) => alive && setScrobbles({ error: err.message }));
     return () => {
@@ -246,7 +391,8 @@ export default function Stats({ open, TrackList, onSearch }) {
 
   const { data, error } = state;
   const fm = scrobbles && !scrobbles.error ? scrobbles : null;
-  const period = { 30: 'in den letzten 30 Tagen', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
+  const [sheet, setSheet] = useState(null); // 'minutes' | 'tracks' | 'artists' | 'albums'
+  const period = { 7: 'in den letzten 7 Tagen', 14: 'in den letzten 14 Tagen', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
 
   const artists = useMemo(() => combine((data?.topArtists || []).map((a) => ({ ...a })), (fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays })), (a) => fold(a.name)).slice(0, 10), [data, fm]);
   const albums = useMemo(
@@ -306,15 +452,17 @@ export default function Stats({ open, TrackList, onSearch }) {
           </p>
           {scrobbles?.error && <p className="widget-note">Last.fm: {scrobbles.error}</p>}
 
-          {/* Kacheln wie Spotifys Streamingstatistik: Minuten, Top-Künstler, Top-Song, Top-Album */}
+          {/* Kacheln wie Spotifys Streamingstatistik: Minuten, Top-Künstler, Top-Song, Top-Album. Antippen zeigt
+              die Top 5, bei den Minuten den Vergleich mit den Wochen davor */}
+          {sheet && <StatSheet kind={sheet} period={period} artists={artists} tracks={tracks} albums={albums} open={open} onSearch={onSearch} onClose={() => setSheet(null)} />}
           <div className="stat-tiles">
-            <div className="stat-tile">
+            <button className="stat-tile" onClick={() => setSheet('minutes')}>
               <small>Gehörte Minuten</small>
               <strong className="stat-big">{number.format(Math.round(data.seconds / 60))}</strong>
               <span>{period[0].toUpperCase() + period.slice(1)}, an {number.format(data.activeDays)} Tagen</span>
-            </div>
+            </button>
             {tracks[0] && (
-              <button className="stat-tile" onClick={() => (tracks[0].item ? open({ type: 'album', id: tracks[0].item.AlbumId }) : onSearch(tracks[0].name))}>
+              <button className="stat-tile" onClick={() => setSheet('tracks')}>
                 <small>Top-Song</small>
                 <strong>{tracks[0].name}</strong>
                 {tracks[0].item?.AlbumId && <Cover id={tracks[0].item.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null} size={360} />}
@@ -324,7 +472,7 @@ export default function Stats({ open, TrackList, onSearch }) {
               </button>
             )}
             {artists[0] && (
-              <button className="stat-tile" onClick={() => (artists[0].id ? open({ type: 'artist', id: artists[0].id, name: artists[0].name }) : onSearch(artists[0].name))}>
+              <button className="stat-tile" onClick={() => setSheet('artists')}>
                 <small>Top-Künstler</small>
                 <strong>{artists[0].name}</strong>
                 {artists[0].id && <Cover id={artists[0].hasImage ? artists[0].id : null} size={360} className="round" />}
@@ -332,7 +480,7 @@ export default function Stats({ open, TrackList, onSearch }) {
               </button>
             )}
             {albums[0] && (
-              <button className="stat-tile" onClick={() => (albums[0].id ? open({ type: 'album', id: albums[0].id }) : onSearch(albums[0].name))}>
+              <button className="stat-tile" onClick={() => setSheet('albums')}>
                 <small>Top-Album</small>
                 <strong>{albums[0].name}</strong>
                 {albums[0].id ? <Cover id={albums[0].hasImage ? albums[0].id : null} size={360} /> : <Art src={albums[0].image} />}

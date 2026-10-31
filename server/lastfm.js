@@ -154,20 +154,50 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
     res.status(409).json({ error: 'Last.fm ist nicht verbunden.' });
   });
 
+  // Zeitraum in Tagen (Statistik der App). Last.fm kennt nur 7 Tage, 1, 3, 6 und 12 Monate und „alles“;
+  // für andere Spannen (2 Wochen, 60 Tage) liefern die Wochenauswertungen mit Anfang und Ende dasselbe.
+  const DAY_PERIODS = { 7: '7day', 30: '1month', 90: '3month', 180: '6month', 365: '12month', all: 'overall' };
+  async function tops(user, period, days) {
+    if (period) {
+      const [artists, albums, tracks] = await Promise.all([
+        call('user.gettopartists', { user, period, limit: 10 }),
+        call('user.gettopalbums', { user, period, limit: 12 }),
+        call('user.gettoptracks', { user, period, limit: 10 }),
+      ]);
+      return [list(artists.topartists?.artist), list(albums.topalbums?.album), list(tracks.toptracks?.track)];
+    }
+    const to = Math.floor(Date.now() / 1000);
+    const from = to - days * 86400;
+    const [artists, albums, tracks] = await Promise.all([
+      call('user.getweeklyartistchart', { user, from, to }),
+      call('user.getweeklyalbumchart', { user, from, to }),
+      call('user.getweeklytrackchart', { user, from, to }),
+    ]);
+    // Die Wochenauswertung nennt den Künstler als { '#text' } und hat keine Bilder
+    const named = (item) => ({ ...item, artist: { name: item.artist?.name || item.artist?.['#text'] || '' } });
+    return [
+      list(artists.weeklyartistchart?.artist).slice(0, 10),
+      list(albums.weeklyalbumchart?.album).slice(0, 12).map(named),
+      list(tracks.weeklytrackchart?.track).slice(0, 10).map(named),
+    ];
+  }
+
   router.get('/overview', async (req, res) => {
-    const period = PERIODS.includes(req.query.period) ? req.query.period : '1month';
+    const days = Object.hasOwn(DAY_PERIODS, req.query.days) || /^\d{1,4}$/.test(req.query.days || '') ? req.query.days : null;
+    const period = days ? DAY_PERIODS[days] || null : PERIODS.includes(req.query.period) ? req.query.period : '1month';
     const user = store.data.lastfm.username;
     try {
-      const data = await cached(`overview:${user}:${period}`, 5 * 60 * 1000, async () => {
-        const [info, artists, albums, tracks, recent] = await Promise.all([
+      const data = await cached(`overview:${user}:${period || `${days}d`}`, 5 * 60 * 1000, async () => {
+        const [info, [artistList, albumList, trackList], recent] = await Promise.all([
           call('user.getinfo', { user }),
-          call('user.gettopartists', { user, period, limit: 10 }),
-          call('user.gettopalbums', { user, period, limit: 12 }),
-          call('user.gettoptracks', { user, period, limit: 10 }),
+          tops(user, period, Number(days)),
           call('user.getrecenttracks', { user, limit: 15 }),
         ]);
+        const artists = { topartists: { artist: artistList } };
+        const albums = { topalbums: { album: albumList } };
+        const tracks = { toptracks: { track: trackList } };
         return {
-          period,
+          period: period || `${days}d`,
           username: info.user.name,
           scrobbles: Number(info.user.playcount || 0),
           since: Number(info.user.registered?.unixtime || info.user.registered?.['#text'] || 0) * 1000,

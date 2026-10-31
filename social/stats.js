@@ -2,7 +2,7 @@
 // Läuft an zwei Stellen: in der App (ein Admin-Konto darf direkt fragen) und im Vergleichsdienst neben
 // Jellyfin, der für alle anderen Konten fragt. Deshalb kommt die Datei ohne fremde Pakete aus.
 
-export const RANGES = { 30: 30, 90: 90, 365: 365, all: null };
+export const RANGES = { 7: 7, 14: 14, 30: 30, 60: 60, 90: 90, 365: 365, all: null };
 // Kurz angespielte Titel zählen nicht; kaputte Längen im Protokoll werden auf 10 Minuten begrenzt
 const SECONDS = '(CASE WHEN PlayDuration > 600 THEN 600 ELSE PlayDuration END)';
 const ID = /^[0-9a-f]{32}$/;
