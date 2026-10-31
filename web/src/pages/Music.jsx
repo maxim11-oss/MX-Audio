@@ -23,7 +23,7 @@ import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
 import { swipe } from '../swipe.js';
 import { useTint } from '../tint.js';
-import { isPinned, setPinOrder, togglePin, usePins } from '../pins.js';
+import { isPinned, isSpecialPin, setPinOrder, togglePin, usePins } from '../pins.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
@@ -1051,12 +1051,15 @@ function Favorites() {
 
 // Eine Zeile der Bibliothek auf dem Handy. Lange drücken öffnet wie bei Spotify ein kleines Menü zum Anheften;
 // der Knopf dafür liegt unsichtbar am rechten Rand, damit das Menü dort aufgeht.
-function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current }) {
+// drag: Eigenschaften zum Verschieben angehefteter Kacheln (usePinDrag)
+function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag }) {
   return (
     <div
-      className={current ? 'card-wrap lib-row on' : 'card-wrap lib-row'}
+      {...drag}
+      className={['card-wrap lib-row', current && 'on', drag?.className].filter(Boolean).join(' ')}
       onContextMenu={(e) => {
-        if (!entry.type) return;
+        drag?.onContextMenu?.(e);
+        if (!entry.type || e.defaultPrevented) return;
         e.preventDefault();
         e.currentTarget.querySelector('.menu')?.showPopover();
       }}
@@ -1102,8 +1105,8 @@ const LIB_FILTERS = [
   ['artists', 'Künstler'],
 ];
 
-// Die Zeile über der Bibliothek, wie bei Spotify: links Suchen und Sortieren, rechts Ordnen und Raster/Liste
-function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, canOrder, onOrder }) {
+// Die Zeile über der Bibliothek, wie bei Spotify: links Suchen und Sortieren, rechts Raster oder Liste
+function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery }) {
   const [searching, setSearching] = useState(Boolean(query));
   const field = useRef(null);
   useEffect(() => {
@@ -1155,11 +1158,6 @@ function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, canOrder, 
         </span>
       )}
       <span className="lib-gap" />
-      {canOrder && !searching && (
-        <button className="icon-btn" onClick={onOrder} aria-label="Angeheftetes ordnen" title="Angeheftetes ordnen">
-          <Icon name="pin" size={17} />
-        </button>
-      )}
       {onLayout && !searching && (
         <button className="icon-btn" onClick={() => onLayout(layout === 'grid' ? 'list' : 'grid')} aria-label={layout === 'grid' ? 'Als Liste zeigen' : 'Als Raster zeigen'}>
           <Icon name={layout === 'grid' ? 'list' : 'grid'} size={18} />
@@ -1169,68 +1167,77 @@ function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, canOrder, 
   );
 }
 
-// Angeheftetes in eigener Reihenfolge: am Griff rechts ziehen. Rutscht der Eintrag über die Mitte des
-// Nachbarn, tauschen beide den Platz; losgelassen wird die Reihenfolge gemerkt (pins.js).
-function PinOrder({ pins, onDone }) {
-  const [order, setOrder] = useState(pins);
-  const [drag, setDrag] = useState(null); // { id, y, dy }
-  const list = useRef(null);
-  const start = (e, id) => {
-    e.preventDefault();
-    try {
-      // Der Griff behält den Finger, auch wenn er die Zeile verlässt
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ohne Festhalten zieht es sich trotzdem, solange der Finger auf dem Griff bleibt
-    }
-    setDrag({ id, y: e.clientY, dy: 0 });
-  };
-  const move = (e) => {
-    if (!drag) return;
-    const dy = e.clientY - drag.y;
-    const i = order.findIndex((p) => p.id === drag.id);
-    const height = list.current.children[i]?.offsetHeight || 60;
-    const swap = (j) => {
-      const next = [...order];
-      [next[i], next[j]] = [next[j], next[i]];
-      setOrder(next);
+// Angeheftete Kacheln direkt verschieben: am Handy kurz gedrückt halten, bis die Kachel sich hebt, dann ziehen;
+// mit der Maus einfach ziehen. Die Kachel folgt dem Finger, die Kachel darunter wird markiert; losgelassen
+// rückt die gezogene an deren Platz (onMove). Solange gezogen wird, scrollt die Seite nicht.
+function usePinDrag(onMove) {
+  const [drag, setDrag] = useState(null); // { id, dx, dy, over }
+  const state = useRef(null);
+  const stop = useRef(() => {});
+  useEffect(() => () => stop.current(), []);
+  const begin = (e, id) => {
+    if (e.button > 0) return;
+    stop.current();
+    const s = { id, x: e.clientX, y: e.clientY, active: false, mouse: e.pointerType === 'mouse', over: id };
+    state.current = s;
+    const blockScroll = (ev) => s.active && ev.cancelable && ev.preventDefault();
+    const activate = () => {
+      s.active = true;
+      navigator.vibrate?.(12);
+      setDrag({ id, dx: 0, dy: 0, over: id });
     };
-    if (dy > height / 2 && i < order.length - 1) {
-      swap(i + 1);
-      setDrag({ ...drag, y: drag.y + height, dy: dy - height });
-    } else if (dy < -height / 2 && i > 0) {
-      swap(i - 1);
-      setDrag({ ...drag, y: drag.y - height, dy: dy + height });
-    } else setDrag({ ...drag, dy });
+    const timer = s.mouse ? null : setTimeout(activate, 380);
+    const move = (ev) => {
+      const dx = ev.clientX - s.x;
+      const dy = ev.clientY - s.y;
+      if (!s.active) {
+        if (s.mouse && Math.hypot(dx, dy) > 6) activate();
+        else if (!s.mouse && Math.hypot(dx, dy) > 10) finish(false);
+        return;
+      }
+      const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-pin-id]');
+      s.over = under?.dataset.pinId || s.over;
+      setDrag({ id, dx, dy, over: s.over });
+    };
+    const finish = (done = true) => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      document.removeEventListener('touchmove', blockScroll);
+      stop.current = () => {};
+      if (done && s.active && s.over !== s.id) onMove(s.id, s.over);
+      // Der Klick nach dem Loslassen öffnet nicht die Kachel
+      s.dropped = s.active;
+      setDrag(null);
+    };
+    const up = () => finish(true);
+    const cancel = () => finish(false);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    document.addEventListener('touchmove', blockScroll, { passive: false });
+    stop.current = () => finish(false);
   };
-  const end = () => {
-    setDrag(null);
-    setPinOrder(order.map((p) => p.id));
-  };
-  return (
-    <div className="pin-order">
-      <div className="pin-order-head">
-        <strong>Angeheftetes ordnen</strong>
-        <button className="secondary" onClick={onDone}>
-          Fertig
-        </button>
-      </div>
-      <ol ref={list}>
-        {order.map((pin) => (
-          <li key={pin.id} className={drag?.id === pin.id ? 'dragging' : undefined} style={drag?.id === pin.id ? { transform: `translateY(${drag.dy}px)` } : undefined}>
-            <Cover id={pin.imageId} size={96} className={pin.type === 'artist' ? 'round' : undefined} />
-            <span>
-              <strong>{pin.name}</strong>
-              <small>{pin.sub}</small>
-            </span>
-            <span className="pin-grip" onPointerDown={(e) => start(e, pin.id)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} aria-label={`${pin.name} verschieben`} role="button">
-              <Icon name="menu" size={20} />
-            </span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
+  // Was jede angeheftete Kachel bekommt
+  const props = (id) => ({
+    'data-pin-id': id,
+    className: drag?.id === id ? 'dragging' : drag && drag.over === id ? 'drop-target' : undefined,
+    style: drag?.id === id ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined,
+    onPointerDown: (e) => begin(e, id),
+    onClickCapture: (e) => {
+      if (state.current?.dropped) {
+        state.current.dropped = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    // Langes Drücken öffnet sonst das Menü der Kachel
+    onContextMenu: (e) => {
+      if (state.current && !state.current.mouse) e.preventDefault();
+    },
+  });
+  return { dragging: Boolean(drag), props };
 }
 
 // Die Bibliothek auf dem Handy ohne gewählten Chip, wie bei Spotify: oben die Favoriten, dann Playlists und
@@ -1294,6 +1301,16 @@ function Downloads({ open, onFavorites }) {
 // filter kommt am Handy von den Chips über der Seite, am PC wählt die Seitenleiste selbst.
 function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, current }) {
   const pins = usePins();
+  // Gezogen: an die Stelle der Kachel darunter (in der ganzen gemerkten Reihenfolge, auch was der Chip ausblendet)
+  const drag = usePinDrag((from, to) => {
+    const ids = pins.map((pin) => pin.id);
+    for (const id of ['downloads', 'favorites']) if (!ids.includes(id)) ids.unshift(id);
+    const at = ids.indexOf(to);
+    if (ids.indexOf(from) === -1 || at === -1) return;
+    ids.splice(ids.indexOf(from), 1);
+    ids.splice(at, 0, from);
+    setPinOrder(ids);
+  });
   const [ownFilter, setOwnFilter] = useState(() => (side ? remembered('musikapp.sideFilter', [['all'], ...LIB_FILTERS], 'all') : 'all'));
   useEffect(() => {
     if (side) remember('musikapp.sideFilter', ownFilter);
@@ -1304,7 +1321,6 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   const [layout, setLayout] = useState(() => remembered('musikapp.libLayout', ALBUM_LAYOUTS, 'list'));
   useEffect(() => remember('musikapp.libLayout', layout), [layout]);
   const [query, setQuery] = useState('');
-  const [ordering, setOrdering] = useState(false);
   // "+" oben im Kopf (Handy) öffnet hier das Formular für eine neue Playlist
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
@@ -1386,14 +1402,6 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       }
     />
   );
-  if (ordering) {
-    return (
-      <>
-        {chips}
-        <PinOrder pins={pins} onDone={() => setOrdering(false)} />
-      </>
-    );
-  }
   // Ein Wechsel des Chips lädt neu; bis dahin passt die alte Antwort nicht zu den Chips
   if (!data || data.length !== queries.length) {
     return (
@@ -1471,44 +1479,43 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => (a.creator || a.name).localeCompare(b.creator || b.name, 'de') || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
   const q = query.trim().toLowerCase();
   const hit = (entry) => !q || `${entry.name} ${entry.sub}`.toLowerCase().includes(q);
-  const typeFits = (pin) => filter === 'all' || `${pin.type}s` === filter;
-  const rows = pinnedFirst(entries, pins.filter(typeFits)).filter(hit);
+  const typeFits = (pin) => !isSpecialPin(pin.id) && (filter === 'all' || `${pin.type}s` === filter);
   const showFavorites = favorites.TotalRecordCount > 0 && (filter === 'all' || filter === 'playlists') && hit({ name: 'Favoriten', sub: 'Playlist' });
+  // Favoriten und Heruntergeladen stehen bei den angehefteten Kacheln und lassen sich wie sie verschieben
+  const specials = {
+    favorites: showFavorites && { name: 'Favoriten', sub: `Playlist · ${favorites.TotalRecordCount} Titel`, onClick: onFavorites, art: <span className="liked-art"><Icon name="heart-full" size={side ? 18 : 26} /></span> },
+    downloads: downloads && { special: downloads },
+  };
+  // Reihenfolge aller Angehefteten, wie gemerkt; Favoriten und Heruntergeladen ohne Platz stehen vorn
+  const orderIds = pins.map((pin) => pin.id);
+  for (const id of ['downloads', 'favorites']) if (!orderIds.includes(id)) orderIds.unshift(id);
+  const pinnedShown = orderIds
+    .map((id) => (isSpecialPin(id) ? (specials[id] ? { id, special: specials[id] } : null) : (() => {
+      const pin = pins.find((p) => p.id === id);
+      if (!pin || !typeFits(pin)) return null;
+      const entry = entries.find((e) => e.id === id) || pin;
+      return hit(entry) ? { id, entry } : null;
+    })()))
+    .filter(Boolean);
+  const rest = entries.filter((e) => !isPinned(pins, e.id)).filter(hit);
+  const rows = [...pinnedShown, ...rest];
   const listClass = side ? 'grid rows side-lib' : layout === 'grid' ? 'grid' : 'grid rows';
   return (
     <>
       {chips}
       {newForm}
-      <LibraryBar
-        sort={sort}
-        onSort={setSort}
-        layout={layout}
-        onLayout={side ? null : setLayout}
-        query={query}
-        onQuery={setQuery}
-        canOrder={pins.length > 1}
-        onOrder={() => setOrdering(true)}
-      />
-      <div className={listClass}>
-        {/* Die Favoriten sind wie die Lieblingssongs bei Spotify immer angeheftet */}
-        {showFavorites && (
-          <LibRow
-            entry={{ name: 'Favoriten', sub: `Playlist · ${favorites.TotalRecordCount} Titel` }}
-            pinned
-            onClick={onFavorites}
-            art={
-              <span className="liked-art">
-                <Icon name="heart-full" size={side ? 18 : 26} />
-              </span>
-            }
-          />
-        )}
-        {downloads}
-        {rows.map((entry) => (
-          <LibRow key={`${entry.type}-${entry.id}`} entry={entry} open={open} pinned={isPinned(pins, entry.id)} current={current === entry.id} coverSize={side ? 96 : 240} />
+      <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={side ? null : setLayout} query={query} onQuery={setQuery} />
+      <div className={drag.dragging ? `${listClass} reordering` : listClass}>
+        {pinnedShown.map(({ id, special, entry }) => {
+          if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
+          if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} pinned onClick={special.onClick} art={special.art} drag={drag.props(id)} />;
+          return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={side ? 96 : 240} drag={drag.props(id)} />;
+        })}
+        {rest.map((entry) => (
+          <LibRow key={`${entry.type}-${entry.id}`} entry={entry} open={open} current={current === entry.id} coverSize={side ? 96 : 240} />
         ))}
       </div>
-      {q && !rows.length && !showFavorites && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
+      {q && !rows.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
     </>
   );
 }

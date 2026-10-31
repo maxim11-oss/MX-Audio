@@ -563,65 +563,28 @@
   }
 }
 
-/* ── Angeheftetes ordnen (Handy und PC) ── */
-.pin-order-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.5rem 0.25rem 0.75rem;
+/* ── Angeheftete Kacheln verschieben (Handy und PC, usePinDrag) ──
+   Die gezogene Kachel hebt sich und folgt dem Finger; die Kachel darunter zeigt einen Rahmen in der
+   Akzentfarbe, an ihren Platz rückt die gezogene beim Loslassen. */
+[data-pin-id] {
+  -webkit-touch-callout: none;
+  user-select: none;
 }
-.pin-order ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.pin-order li {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 44px;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.4rem 0.25rem;
-  border-radius: 6px;
-  background: var(--bg);
-}
-.pin-order li.dragging {
+[data-pin-id].dragging {
   position: relative;
-  z-index: 1;
-  background: var(--panel-2);
-  box-shadow: 0 10px 24px -10px #000;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0.92;
+  scale: 1.06;
+  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.55));
+  transition: scale 0.15s var(--ease-out);
 }
-.pin-order li .cover {
-  width: 48px;
-  border-radius: 4px;
+[data-pin-id].drop-target {
+  border-radius: 8px;
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
-.pin-order li .cover.round {
-  border-radius: 50%;
-}
-.pin-order li > span:not(.pin-grip) {
-  display: grid;
-  min-width: 0;
-}
-.pin-order li strong,
-.pin-order li small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pin-order li small {
-  color: var(--dim);
-  font-size: 0.82rem;
-}
-.pin-grip {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  color: var(--dim);
-  cursor: grab;
-  touch-action: none;
-}
-.pin-grip:active {
+.reordering {
   cursor: grabbing;
 }
 /* Suche in der Bibliothek, direkt in der Zeile über der Liste */

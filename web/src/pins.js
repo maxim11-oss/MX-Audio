@@ -45,10 +45,15 @@ export function usePins() {
   return pins;
 }
 
+// Favoriten und Heruntergeladen sind immer angeheftet; als Eintrag in der Liste stehen sie erst, wenn man sie
+// verschoben hat (sonst ganz oben)
+export const SPECIAL_PINS = ['favorites', 'downloads'];
+export const isSpecialPin = (id) => SPECIAL_PINS.includes(id);
+
 // Eigene Reihenfolge (Ziehen in der Bibliothek): ids in der gewünschten Reihenfolge
 export function setPinOrder(ids) {
   const list = read();
   const byId = new Map(list.map((e) => [e.id, e]));
-  const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
+  const ordered = ids.map((id) => byId.get(id) || (isSpecialPin(id) ? { type: id, id } : null)).filter(Boolean);
   write([...ordered, ...list.filter((e) => !ids.includes(e.id))]);
 }
