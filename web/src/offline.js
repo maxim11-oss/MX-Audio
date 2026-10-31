@@ -416,7 +416,7 @@ async function syncAuto() {
   if (!offlineAvailable || reachability() === false) return;
   const data = load();
   const settings = offlineSettings();
-  const wanted = settings.auto ? [{ type: 'favorites', id: null, name: 'Favoriten', sub: 'Automatisch' }, ...readPins().map((pin) => ({ type: pin.type, id: pin.id, name: pin.name, imageId: pin.imageId, sub: pin.sub }))] : [];
+  const wanted = settings.auto ? [{ type: 'favorites', id: null, name: 'Favoriten', sub: 'Automatisch' }, ...readPins().filter((pin) => pin.type === 'album' || pin.type === 'playlist').map((pin) => ({ type: pin.type, id: pin.id, name: pin.name, imageId: pin.imageId, sub: pin.sub }))] : [];
   const wantedKeys = new Set(wanted.map((w) => setKey(w.type, w.id)));
   // Nicht mehr Gewolltes: automatisch geladene Sammlungen ohne Knopfdruck verschwinden
   for (const set of Object.values(data.sets)) {

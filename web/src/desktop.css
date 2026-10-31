@@ -417,3 +417,281 @@
     color: var(--ink);
   }
 }
+
+/* ── Deine Bibliothek in der Seitenleiste, wie bei Spotify ───
+   Oben Start, darunter die Bibliothek mit Chips, Suche, Sortierung und einer Liste aus kleinen Covern. Die Liste
+   scrollt für sich, Kopf und Chips bleiben stehen. Eingeklappt bleiben nur die Cover. */
+@media (min-width: 761px) {
+  .side-nav {
+    height: 100%;
+    min-height: 0;
+  }
+  .side-link[aria-current] {
+    background: var(--panel-2);
+  }
+  .side-library {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    margin-top: 0.5rem;
+    padding-top: 0.25rem;
+    border-top: 1px solid var(--line);
+  }
+  .side-library-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6rem 0.25rem 0.35rem 0.65rem;
+  }
+  .side-library-head h2 {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+  .side-chips {
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+    padding: 0.35rem 0.4rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .side-chips button {
+    padding: 0.3rem 0.75rem;
+    font-size: 0.82rem;
+  }
+  .side-library .lib-bar {
+    margin: 0;
+    padding: 0.15rem 0.25rem;
+    gap: 0.25rem;
+  }
+  .side-library .lib-sort .select {
+    font-size: 0.82rem;
+  }
+  .side-lib {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.1rem 0 0.5rem;
+    scrollbar-width: thin;
+  }
+  .side-lib .lib-row {
+    position: relative;
+  }
+  .side-lib .card {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 0.75rem;
+    align-items: center;
+    width: 100%;
+    padding: 0.4rem 2.25rem 0.4rem 0.4rem;
+    border-radius: 6px;
+    text-align: left;
+  }
+  .side-lib .card:hover {
+    background: var(--panel);
+  }
+  .side-lib .lib-row.on .card {
+    background: var(--panel-2);
+  }
+  .side-lib .card > .cover,
+  .side-lib .card > .liked-art {
+    grid-row: 1 / span 2;
+    width: 48px;
+    margin: 0;
+    border-radius: 4px;
+  }
+  .side-lib .card > .cover.round {
+    border-radius: 50%;
+  }
+  .side-lib .card strong,
+  .side-lib .card small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .side-lib .card strong {
+    align-self: end;
+    font-weight: 500;
+    font-size: 0.95rem;
+  }
+  .side-lib .card small {
+    align-self: start;
+    color: var(--dim);
+    font-size: 0.82rem;
+  }
+  .side-lib .pin-mark {
+    color: var(--accent);
+    margin-right: 0.3rem;
+  }
+  .side-lib .lib-row-menu {
+    position: absolute;
+    right: 0.25rem;
+    top: 50%;
+    translate: 0 -50%;
+    opacity: 0;
+  }
+  .side-lib .lib-row:hover .lib-row-menu,
+  .side-lib .lib-row-menu:focus-visible {
+    opacity: 1;
+  }
+  .side-library .pin-order {
+    overflow-y: auto;
+  }
+  /* Eingeklappt: nur die Cover untereinander */
+  .side-nav.collapsed .side-library-head,
+  .side-nav.collapsed .side-chips,
+  .side-nav.collapsed .side-library .lib-bar,
+  .side-nav.collapsed .side-lib .card strong,
+  .side-nav.collapsed .side-lib .card small,
+  .side-nav.collapsed .side-lib .lib-row-menu {
+    display: none;
+  }
+  .side-nav.collapsed .side-lib .card {
+    grid-template-columns: 48px;
+    justify-content: center;
+    padding: 0.3rem;
+  }
+  /* Menü oben rechts */
+  .music-head .head-menu {
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--panel-2);
+  }
+}
+
+/* ── Angeheftetes ordnen (Handy und PC) ── */
+.pin-order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.25rem 0.75rem;
+}
+.pin-order ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pin-order li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.25rem;
+  border-radius: 6px;
+  background: var(--bg);
+}
+.pin-order li.dragging {
+  position: relative;
+  z-index: 1;
+  background: var(--panel-2);
+  box-shadow: 0 10px 24px -10px #000;
+}
+.pin-order li .cover {
+  width: 48px;
+  border-radius: 4px;
+}
+.pin-order li .cover.round {
+  border-radius: 50%;
+}
+.pin-order li > span:not(.pin-grip) {
+  display: grid;
+  min-width: 0;
+}
+.pin-order li strong,
+.pin-order li small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pin-order li small {
+  color: var(--dim);
+  font-size: 0.82rem;
+}
+.pin-grip {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--dim);
+  cursor: grab;
+  touch-action: none;
+}
+.pin-grip:active {
+  cursor: grabbing;
+}
+/* Suche in der Bibliothek, direkt in der Zeile über der Liste */
+.lib-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  padding-left: 0.6rem;
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+.lib-search input {
+  flex: 1;
+  min-width: 0;
+  height: 2.2rem;
+  border: 0;
+  background: none;
+  font-size: 0.9rem;
+}
+@media (min-width: 761px) {
+  /* Kopf, Chips und Sortierzeile behalten ihre Höhe; nur die Liste darunter scrollt */
+  .side-library-head,
+  .side-chips,
+  .side-library .lib-bar {
+    flex: none;
+  }
+  .side-library .lib-sort .select {
+    font-size: 0;
+  }
+  .side-library .lib-sort select {
+    font-size: 0.82rem;
+  }
+}
+@media (min-width: 761px) {
+  /* Wie am Handy: nur die gewählte Sortierung als Text mit Pfeil */
+  .side-library .lib-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .side-library .lib-sort {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    min-width: 0;
+    color: var(--ink);
+  }
+  .side-library .lib-sort .select {
+    gap: 0;
+  }
+  .side-library .lib-sort select {
+    field-sizing: content;
+    max-width: 10rem;
+    min-height: 32px;
+    padding: 0 0.3rem;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: 600 0.82rem var(--body);
+  }
+  .side-library .lib-gap {
+    flex: 1;
+  }
+}
+@media (min-width: 761px) {
+  /* Lange Listen (alle Alben): Zeilen außerhalb des Blicks zeichnet der Browser erst beim Hereinscrollen */
+  .side-lib .lib-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 56px;
+  }
+}

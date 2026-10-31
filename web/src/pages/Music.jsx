@@ -23,7 +23,7 @@ import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
 import { swipe } from '../swipe.js';
 import { useTint } from '../tint.js';
-import { isPinned, togglePin, usePins } from '../pins.js';
+import { isPinned, setPinOrder, togglePin, usePins } from '../pins.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
@@ -1051,10 +1051,10 @@ function Favorites() {
 
 // Eine Zeile der Bibliothek auf dem Handy. Lange drücken öffnet wie bei Spotify ein kleines Menü zum Anheften;
 // der Knopf dafür liegt unsichtbar am rechten Rand, damit das Menü dort aufgeht.
-function LibRow({ entry, open, pinned, onClick, art, coverSize = 240 }) {
+function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current }) {
   return (
     <div
-      className="card-wrap lib-row"
+      className={current ? 'card-wrap lib-row on' : 'card-wrap lib-row'}
       onContextMenu={(e) => {
         if (!entry.type) return;
         e.preventDefault();
@@ -1062,7 +1062,7 @@ function LibRow({ entry, open, pinned, onClick, art, coverSize = 240 }) {
       }}
     >
       <button className="card" onClick={onClick || ((e) => open(entry, e.currentTarget.querySelector('.cover')))}>
-        {art || <Cover id={entry.imageId} size={coverSize} />}
+        {art || <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />}
         <strong>{entry.name}</strong>
         <small>
           {pinned && (
@@ -1093,31 +1093,142 @@ function pinnedFirst(entries, pins) {
   return [...pinned, ...entries.filter((e) => !isPinned(pins, e.id))];
 }
 
-const LIB_SORTS = [['recent'], ['name']];
-const LIB_SORT_LABELS = { recent: 'Zuletzt', name: 'Alphabetisch' };
+const LIB_SORTS = [['recent'], ['added'], ['name'], ['creator']];
+const LIB_SORT_LABELS = { recent: 'Zuletzt gespielt', added: 'Zuletzt hinzugefügt', name: 'Alphabetisch', creator: 'Ersteller' };
+// Die Chips der Bibliothek in Spotifys Reihenfolge (Genres nur in der großen Ansicht am Handy)
+const LIB_FILTERS = [
+  ['playlists', 'Playlists'],
+  ['albums', 'Alben'],
+  ['artists', 'Künstler'],
+];
 
-// Die Zeile über den Listen der Bibliothek auf dem Handy, wie bei Spotify: links die Sortierung, rechts Raster
-// oder Liste
-function LibraryBar({ sort, onSort, layout, onLayout }) {
+// Die Zeile über der Bibliothek, wie bei Spotify: links Suchen und Sortieren, rechts Ordnen und Raster/Liste
+function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, canOrder, onOrder }) {
+  const [searching, setSearching] = useState(Boolean(query));
+  const field = useRef(null);
+  useEffect(() => {
+    if (searching) field.current?.focus();
+  }, [searching]);
+  const close = () => {
+    onQuery('');
+    setSearching(false);
+  };
   return (
     <div className="toolbar lib-bar">
-      <span className="lib-sort">
-        <Icon name="sort" size={16} />
-        <label className="select">
-          Sortieren
-          <select value={sort} onChange={(e) => onSort(e.target.value)}>
-            {LIB_SORTS.map(([id]) => (
-              <option key={id} value={id}>
-                {LIB_SORT_LABELS[id]}
-              </option>
-            ))}
-          </select>
+      {searching ? (
+        <label className="lib-search">
+          <Icon name="search" size={16} />
+          <input
+            ref={field}
+            className="bare"
+            type="search"
+            value={query}
+            onChange={(e) => onQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && close()}
+            placeholder="In Bibliothek suchen"
+            aria-label="In Bibliothek suchen"
+          />
+          <button className="icon-btn" onClick={close} aria-label="Suche schließen">
+            <Icon name="close" size={16} />
+          </button>
         </label>
-      </span>
+      ) : (
+        onQuery && (
+          <button className="icon-btn" onClick={() => setSearching(true)} aria-label="In Bibliothek suchen" title="In Bibliothek suchen">
+            <Icon name="search" size={18} />
+          </button>
+        )
+      )}
+      {!searching && (
+        <span className="lib-sort">
+          <Icon name="sort" size={16} />
+          <label className="select">
+            Sortieren
+            <select value={sort} onChange={(e) => onSort(e.target.value)} aria-label="Sortieren">
+              {LIB_SORTS.map(([id]) => (
+                <option key={id} value={id}>
+                  {LIB_SORT_LABELS[id]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </span>
+      )}
       <span className="lib-gap" />
-      <button className="icon-btn" onClick={() => onLayout(layout === 'grid' ? 'list' : 'grid')} aria-label={layout === 'grid' ? 'Als Liste zeigen' : 'Als Raster zeigen'}>
-        <Icon name={layout === 'grid' ? 'list' : 'grid'} size={18} />
-      </button>
+      {canOrder && !searching && (
+        <button className="icon-btn" onClick={onOrder} aria-label="Angeheftetes ordnen" title="Angeheftetes ordnen">
+          <Icon name="pin" size={17} />
+        </button>
+      )}
+      {onLayout && !searching && (
+        <button className="icon-btn" onClick={() => onLayout(layout === 'grid' ? 'list' : 'grid')} aria-label={layout === 'grid' ? 'Als Liste zeigen' : 'Als Raster zeigen'}>
+          <Icon name={layout === 'grid' ? 'list' : 'grid'} size={18} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Angeheftetes in eigener Reihenfolge: am Griff rechts ziehen. Rutscht der Eintrag über die Mitte des
+// Nachbarn, tauschen beide den Platz; losgelassen wird die Reihenfolge gemerkt (pins.js).
+function PinOrder({ pins, onDone }) {
+  const [order, setOrder] = useState(pins);
+  const [drag, setDrag] = useState(null); // { id, y, dy }
+  const list = useRef(null);
+  const start = (e, id) => {
+    e.preventDefault();
+    try {
+      // Der Griff behält den Finger, auch wenn er die Zeile verlässt
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ohne Festhalten zieht es sich trotzdem, solange der Finger auf dem Griff bleibt
+    }
+    setDrag({ id, y: e.clientY, dy: 0 });
+  };
+  const move = (e) => {
+    if (!drag) return;
+    const dy = e.clientY - drag.y;
+    const i = order.findIndex((p) => p.id === drag.id);
+    const height = list.current.children[i]?.offsetHeight || 60;
+    const swap = (j) => {
+      const next = [...order];
+      [next[i], next[j]] = [next[j], next[i]];
+      setOrder(next);
+    };
+    if (dy > height / 2 && i < order.length - 1) {
+      swap(i + 1);
+      setDrag({ ...drag, y: drag.y + height, dy: dy - height });
+    } else if (dy < -height / 2 && i > 0) {
+      swap(i - 1);
+      setDrag({ ...drag, y: drag.y - height, dy: dy + height });
+    } else setDrag({ ...drag, dy });
+  };
+  const end = () => {
+    setDrag(null);
+    setPinOrder(order.map((p) => p.id));
+  };
+  return (
+    <div className="pin-order">
+      <div className="pin-order-head">
+        <strong>Angeheftetes ordnen</strong>
+        <button className="secondary" onClick={onDone}>
+          Fertig
+        </button>
+      </div>
+      <ol ref={list}>
+        {order.map((pin) => (
+          <li key={pin.id} className={drag?.id === pin.id ? 'dragging' : undefined} style={drag?.id === pin.id ? { transform: `translateY(${drag.dy}px)` } : undefined}>
+            <Cover id={pin.imageId} size={96} className={pin.type === 'artist' ? 'round' : undefined} />
+            <span>
+              <strong>{pin.name}</strong>
+              <small>{pin.sub}</small>
+            </span>
+            <span className="pin-grip" onPointerDown={(e) => start(e, pin.id)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} aria-label={`${pin.name} verschieben`} role="button">
+              <Icon name="menu" size={20} />
+            </span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -1177,12 +1288,59 @@ function Downloads({ open, onFavorites }) {
   );
 }
 
-function LibraryAll({ open, onFavorites }) {
+// Deine Bibliothek wie bei Spotify, am Handy als Seite und am PC links in der Seitenleiste (side):
+// Favoriten und Heruntergeladen, dann Angeheftetes in eigener Reihenfolge, dann der Rest sortiert. Ohne Chip
+// stehen Playlists und zuletzt gehörte Alben gemischt da; mit Chip nur Playlists, alle Alben oder alle Künstler.
+// filter kommt am Handy von den Chips über der Seite, am PC wählt die Seitenleiste selbst.
+function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, current }) {
   const pins = usePins();
+  const [ownFilter, setOwnFilter] = useState(() => (side ? remembered('musikapp.sideFilter', [['all'], ...LIB_FILTERS], 'all') : 'all'));
+  useEffect(() => {
+    if (side) remember('musikapp.sideFilter', ownFilter);
+  }, [side, ownFilter]);
+  const filter = side ? ownFilter : outerFilter || 'all';
   const [sort, setSort] = useState(() => remembered('musikapp.libSort', LIB_SORTS, 'recent'));
   useEffect(() => remember('musikapp.libSort', sort), [sort]);
   const [layout, setLayout] = useState(() => remembered('musikapp.libLayout', ALBUM_LAYOUTS, 'list'));
   useEffect(() => remember('musikapp.libLayout', layout), [layout]);
+  const [query, setQuery] = useState('');
+  const [ordering, setOrdering] = useState(false);
+  // "+" oben im Kopf (Handy) öffnet hier das Formular für eine neue Playlist
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [creating, setCreating] = useState(null); // null | 'busy' | Fehlertext
+  useEffect(() => {
+    if (side) return undefined;
+    const onNew = () => setAdding(true);
+    window.addEventListener('app:playlist-new', onNew);
+    return () => window.removeEventListener('app:playlist-new', onNew);
+  }, [side]);
+  const createPlaylist = async (e) => {
+    e.preventDefault();
+    setCreating('busy');
+    try {
+      await api('/music/playlists', { method: 'POST', body: { name: newName } });
+      setNewName('');
+      setAdding(false);
+      setCreating(null);
+      window.dispatchEvent(new Event('app:playlists-changed'));
+    } catch (err) {
+      setCreating(err.message);
+    }
+  };
+  const newForm = adding && (
+    <form className="playlist-new" onSubmit={createPlaylist}>
+      <label>
+        Neue Playlist
+        <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} placeholder="Name" required autoFocus />
+      </label>
+      <button className="secondary" disabled={creating === 'busy'}>{creating === 'busy' ? 'Wird angelegt …' : 'Anlegen'}</button>
+      <button type="button" className="ghost" onClick={() => setAdding(false)}>
+        Abbrechen
+      </button>
+      {creating && creating !== 'busy' && <p className="error" role="alert">{creating}</p>}
+    </form>
+  );
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const refresh = () => setVersion((v) => v + 1);
@@ -1191,16 +1349,32 @@ function LibraryAll({ open, onFavorites }) {
   }, []);
   const queries = [
     ['Items', { includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount,DateCreated' }],
-    ['Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 300 }],
+    ['Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 500 }],
     ['Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, limit: 1 }],
+    ...(filter === 'albums' ? [['Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'SortName', fields: 'DateCreated', limit: 5000 }]] : []),
+    ...(filter === 'artists' ? [['Artists/AlbumArtists', { sortBy: 'SortName', fields: 'DateCreated', limit: 3000 }]] : []),
   ];
   const { data, error } = useLoad(
     () => Promise.all(queries.map(([path, params]) => jf(path, params))),
-    [version],
+    [version, filter],
     () => peekAll(queries)
   );
+  const chips = side && (
+    <div className="tabs shelf side-chips" role="group" aria-label="Bibliothek filtern">
+      {filter !== 'all' && (
+        <button className="shelf-clear" onClick={() => setOwnFilter('all')} aria-label="Auswahl aufheben">
+          <Icon name="close" size={14} />
+        </button>
+      )}
+      {LIB_FILTERS.map(([id, label]) => (
+        <button key={id} aria-pressed={filter === id} onClick={() => setOwnFilter(filter === id ? 'all' : id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
   // "Heruntergeladen" bleibt immer erreichbar, auch wenn die Liste offline nicht lädt
-  const downloads = offlineAvailable && (
+  const downloads = offlineAvailable && (filter === 'all' || filter === 'playlists') && (!query.trim() || 'heruntergeladen'.includes(query.trim().toLowerCase())) && (
     <LibRow
       entry={{ name: 'Heruntergeladen', sub: `${usage().count} Titel auf dem Handy` }}
       pinned
@@ -1212,50 +1386,129 @@ function LibraryAll({ open, onFavorites }) {
       }
     />
   );
-  if (!data) {
-    if (!error || !downloads) return <Status error={error} />;
+  if (ordering) {
     return (
       <>
-        <div className="grid rows">{downloads}</div>
+        {chips}
+        <PinOrder pins={pins} onDone={() => setOrdering(false)} />
+      </>
+    );
+  }
+  // Ein Wechsel des Chips lädt neu; bis dahin passt die alte Antwort nicht zu den Chips
+  if (!data || data.length !== queries.length) {
+    return (
+      <>
+        {chips}
+        {downloads && <div className="grid rows">{downloads}</div>}
         <Status error={error} />
       </>
     );
   }
-  const [lists, played, favorites] = data;
-  const seen = new Set();
-  const albums = [];
+  const [lists, played, favorites, all] = data;
+  // Wann zuletzt gehört: je Album und je Künstler der jüngste gespielte Titel
+  const albumPlayed = new Map();
+  const artistPlayed = new Map();
   for (const t of played.Items) {
-    if (!t.AlbumId || seen.has(t.AlbumId)) continue;
-    seen.add(t.AlbumId);
-    albums.push({ type: 'album', id: t.AlbumId, name: t.Album, imageId: t.AlbumPrimaryImageTag ? t.AlbumId : null, sub: ['Album', t.AlbumArtist].filter(Boolean).join(' · '), date: t.UserData?.LastPlayedDate || '' });
+    const date = t.UserData?.LastPlayedDate || '';
+    if (t.AlbumId && !albumPlayed.has(t.AlbumId)) albumPlayed.set(t.AlbumId, { date, item: t });
+    const artist = t.AlbumArtist || t.Artists?.[0];
+    if (artist && !artistPlayed.has(artist)) artistPlayed.set(artist, date);
   }
-  const entries = [
-    ...lists.Items.map((list) => ({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list), sub: `Playlist · ${list.ChildCount ?? 0} Titel`, date: list.UserData?.LastPlayedDate || list.DateCreated || '' })),
-    ...albums.slice(0, 40),
-  ];
-  entries.sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name, 'de') : (a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+  const playlistEntries = lists.Items.map((list) => ({
+    type: 'playlist',
+    id: list.Id,
+    name: list.Name,
+    imageId: imageOf(list),
+    sub: `Playlist · ${list.ChildCount ?? 0} Titel`,
+    played: list.UserData?.LastPlayedDate || '',
+    added: list.DateCreated || '',
+    creator: '',
+  }));
+  let entries;
+  if (filter === 'playlists') entries = playlistEntries;
+  else if (filter === 'albums')
+    entries = all.Items.map((album) => ({
+      type: 'album',
+      id: album.Id,
+      name: album.Name,
+      imageId: imageOf(album),
+      sub: ['Album', album.AlbumArtist].filter(Boolean).join(' · '),
+      played: albumPlayed.get(album.Id)?.date || '',
+      added: album.DateCreated || '',
+      creator: album.AlbumArtist || '',
+    }));
+  else if (filter === 'artists')
+    entries = all.Items.map((artist) => ({
+      type: 'artist',
+      id: artist.Id,
+      name: artist.Name,
+      imageId: artist.ImageTags?.Primary ? artist.Id : null,
+      sub: 'Künstler',
+      played: artistPlayed.get(artist.Name) || '',
+      added: artist.DateCreated || '',
+      creator: artist.Name,
+    }));
+  else {
+    const recentAlbums = [...albumPlayed.entries()].slice(0, 40).map(([id, { date, item }]) => ({
+      type: 'album',
+      id,
+      name: item.Album,
+      imageId: item.AlbumPrimaryImageTag ? id : null,
+      sub: ['Album', item.AlbumArtist].filter(Boolean).join(' · '),
+      played: date,
+      added: date,
+      creator: item.AlbumArtist || '',
+    }));
+    entries = [...playlistEntries, ...recentAlbums];
+  }
+  // Zuletzt gespielt: Was nie lief, steht nach dem Datum des Hinzufügens dahinter
+  const when = (entry, key) => entry[key] || (key === 'played' ? '' : entry.added) || '';
+  const newest = (key) => (a, b) => {
+    const [x, y] = [when(a, key), when(b, key)];
+    return y > x ? 1 : y < x ? -1 : (b.added || '').localeCompare(a.added || '');
+  };
+  const byName = (a, b) => a.name.localeCompare(b.name, 'de');
+  entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => (a.creator || a.name).localeCompare(b.creator || b.name, 'de') || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
+  const q = query.trim().toLowerCase();
+  const hit = (entry) => !q || `${entry.name} ${entry.sub}`.toLowerCase().includes(q);
+  const typeFits = (pin) => filter === 'all' || `${pin.type}s` === filter;
+  const rows = pinnedFirst(entries, pins.filter(typeFits)).filter(hit);
+  const showFavorites = favorites.TotalRecordCount > 0 && (filter === 'all' || filter === 'playlists') && hit({ name: 'Favoriten', sub: 'Playlist' });
+  const listClass = side ? 'grid rows side-lib' : layout === 'grid' ? 'grid' : 'grid rows';
   return (
     <>
-      <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={setLayout} />
-      <div className={layout === 'grid' ? 'grid' : 'grid rows'}>
+      {chips}
+      {newForm}
+      <LibraryBar
+        sort={sort}
+        onSort={setSort}
+        layout={layout}
+        onLayout={side ? null : setLayout}
+        query={query}
+        onQuery={setQuery}
+        canOrder={pins.length > 1}
+        onOrder={() => setOrdering(true)}
+      />
+      <div className={listClass}>
         {/* Die Favoriten sind wie die Lieblingssongs bei Spotify immer angeheftet */}
-        {favorites.TotalRecordCount > 0 && (
+        {showFavorites && (
           <LibRow
             entry={{ name: 'Favoriten', sub: `Playlist · ${favorites.TotalRecordCount} Titel` }}
             pinned
             onClick={onFavorites}
             art={
               <span className="liked-art">
-                <Icon name="heart-full" size={26} />
+                <Icon name="heart-full" size={side ? 18 : 26} />
               </span>
             }
           />
         )}
         {downloads}
-        {pinnedFirst(entries, pins).map((entry) => (
-          <LibRow key={`${entry.type}-${entry.id}`} entry={entry} open={open} pinned={isPinned(pins, entry.id)} />
+        {rows.map((entry) => (
+          <LibRow key={`${entry.type}-${entry.id}`} entry={entry} open={open} pinned={isPinned(pins, entry.id)} current={current === entry.id} coverSize={side ? 96 : 240} />
         ))}
       </div>
+      {q && !rows.length && !showFavorites && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
     </>
   );
 }
@@ -2152,6 +2405,10 @@ const SHELVES = [
   ['favorites', 'Favoriten'],
   ['genres', 'Genres'],
 ];
+// Chips über der Bibliothek am Handy, wie bei Spotify; ohne Chip ("all") und bei den ersten drei zeigt
+// YourLibrary die Liste, Genres und Favoriten haben eigene Ansichten
+const PHONE_SHELVES = [...LIB_FILTERS, ['genres', 'Genres']];
+const LIST_SHELVES = ['all', 'playlists', 'albums', 'artists'];
 // Seitenleiste am PC: Reiter und Regale als eine Liste, in der Reihenfolge von Strg+1 bis Strg+9.
 // Spotify spielt nur das Programm am PC ab (siehe spotify.js).
 const NAV = [
@@ -2161,83 +2418,13 @@ const NAV = [
   ...(isNative ? [] : [['Streaming', [['spotify', 'Spotify', 'stream']]]]),
 ];
 const AREAS = NAV.flatMap(([, areas]) => areas);
+// Im Menü oben rechts heißen die Regale der Bibliothek nach ihrer großen Ansicht
+const LIBRARY_PAGES = { albums: 'Alle Alben', artists: 'Alle Künstler', playlists: 'Alle Playlists', favorites: 'Favoriten', genres: 'Genres' };
 
-// Die Markierung des gewählten Bereichs gleitet in der Seitenleiste von Eintrag zu Eintrag
-function SidePill({ at, layout }) {
-  const pill = useRef(null);
-  const [box, setBox] = useState(null);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const link = pill.current?.parentElement.querySelector('.side-link[aria-current]');
-      setBox(link ? { top: link.offsetTop, height: link.offsetHeight } : null);
-    };
-    measure();
-    // Beim Ein- und Ausklappen ändern sich die Zeilenhöhen erst im Lauf der Bewegung; danach noch einmal messen
-    const settle = setTimeout(measure, 320);
-    window.addEventListener('resize', measure);
-    return () => {
-      clearTimeout(settle);
-      window.removeEventListener('resize', measure);
-    };
-  }, [at, layout]);
-  return <span ref={pill} className="side-pill" aria-hidden="true" style={box ? { transform: `translateY(${box.top}px)`, height: box.height } : { opacity: 0 }} />;
-}
 // Seitenleiste am PC: "shown" breit mit Namen, "hidden" schmal wie die eingeklappte Bibliothek bei Spotify
 // (nur Symbole und Cover). Der alte Name "hidden" bleibt, damit die gespeicherte Wahl gilt.
 const SIDEBAR = [['shown'], ['hidden']];
 
-// Angeheftete Alben und Playlists in der Seitenleiste, wie die Bibliothek bei Spotify. Was gerade läuft, steht
-// in der Akzentfarbe; ein Rechtsklick öffnet das Menü zum Lösen.
-function SidePins({ open, current }) {
-  const pins = usePins();
-  const { track, origin } = usePlayer();
-  if (!pins.length) {
-    return (
-      <div className="side-group side-pins" role="group" aria-label="Angeheftet">
-        <h2>Angeheftet</h2>
-        <p className="side-pins-hint">Alben und Playlists über „…“ und „Anheften“ hier ablegen.</p>
-      </div>
-    );
-  }
-  return (
-    <div className="side-group side-pins" role="group" aria-label="Angeheftet">
-      <h2>Angeheftet</h2>
-      {pins.map((pin) => {
-        const playing = track && (track.albumId === pin.id || (pin.type === 'playlist' && origin?.name === pin.name));
-        return (
-          <div
-            key={`${pin.type}-${pin.id}`}
-            className="side-pin-wrap"
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.currentTarget.querySelector('.menu')?.showPopover();
-            }}
-          >
-            <button
-              className={playing ? 'side-pin playing' : 'side-pin'}
-              aria-current={current === pin.id ? 'page' : undefined}
-              onClick={(e) => current !== pin.id && open({ type: pin.type, id: pin.id, name: pin.name, imageId: pin.imageId }, e.currentTarget.querySelector('.cover'))}
-              title={pin.name}
-            >
-              <Cover id={pin.imageId} size={96} />
-              <span>
-                <strong>{pin.name}</strong>
-                <small>
-                  <Icon name="pin" size={11} /> {pin.sub || (pin.type === 'album' ? 'Album' : 'Playlist')}
-                </small>
-              </span>
-            </button>
-            <Menu label={`Mehr zu ${pin.name}`} className="icon-btn side-pin-menu">
-              <button role="menuitem" onClick={() => togglePin(pin)}>
-                Lösen
-              </button>
-            </Menu>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 function remembered(key, choices, fallback) {
   try {
@@ -2297,6 +2484,16 @@ export default function Music() {
   const search = useRef(null);
   const scrolls = useRef([]);
   const restore = useRef(null);
+  // Zurück-Taste des Handys ganz oben (native/android.js): Suche leeren, Chip zurücknehmen, dann zum Start.
+  // Erst wenn nichts mehr zu tun ist, geht die App in den Hintergrund.
+  const backRoot = useRef(() => false);
+  useEffect(() => {
+    const onBack = (e) => {
+      if (backRoot.current()) e.preventDefault();
+    };
+    window.addEventListener('app:back-root', onBack);
+    return () => window.removeEventListener('app:back-root', onBack);
+  }, []);
 
   const loadStatus = useCallback(() => {
     api('/music/status').then(setStatus).catch((err) => setStatus({ error: err.message }));
@@ -2475,10 +2672,33 @@ export default function Music() {
     setTerm('');
   };
   // Die Leiste unten auf dem Handy führt aus jeder Ebene zurück in den gewählten Bereich
+  // Ein zweiter Tipp auf den gewählten Bereich scrollt nach oben; steht man schon oben, hebt er in der
+  // Bibliothek den gewählten Chip auf (wie bei Spotify)
   const chooseFromNav = (id) => {
     if (stack.length) leave();
-    else if (tab === id && !searching) scroller()?.scrollTo({ top: 0, behavior: 'smooth' });
+    else if (tab === id && !searching) {
+      const element = scroller();
+      if (element?.scrollTop > 0) element.scrollTo({ top: 0, behavior: 'smooth' });
+      else if (id === 'library' && shelf !== 'all') setShelf('all');
+    }
     choose(id);
+  };
+  backRoot.current = () => {
+    if (stack.length) return false;
+    if (query) {
+      setQuery('');
+      setTerm('');
+      return true;
+    }
+    if (tab === 'library' && shelf !== 'all') {
+      setShelf('all');
+      return true;
+    }
+    if (tab !== 'discover') {
+      choose('discover');
+      return true;
+    }
+    return false;
   };
   // Von einer Empfehlung direkt in die Lidarr-Suche
   const request = (text) => {
@@ -2546,38 +2766,33 @@ export default function Music() {
         !narrow &&
         createPortal(
           <nav className={sidebar === 'hidden' ? 'side-nav collapsed' : 'side-nav'} aria-label="Bereiche">
-            <SidePill at={searching ? null : here} layout={sidebar} />
-            {NAV.map(([group, areas]) => (
-              <div key={group || 'start'} className="side-group" role="group" aria-label={group || undefined}>
-                {group && <h2>{group}</h2>}
-                {areas.map(([id, label, icon]) => (
-                  <button key={id} className="side-link" aria-current={here === id && !searching ? 'page' : undefined} onClick={() => go(id)} title={sidebar === 'hidden' ? label : undefined}>
-                    <Icon name={icon} size={18} />
-                    <span>{label}</span>
+            {/* Wie bei Spotify: oben Start, darunter die ganze Bibliothek als Liste. Statistik, Anfragen und die
+                großen Ansichten stehen im Menü oben rechts (Strg+1 … 9 gehen weiter). */}
+            <div className="side-group side-top">
+              <button className="side-link" aria-current={here === 'discover' && !searching ? 'page' : undefined} onClick={() => go('discover')} title={sidebar === 'hidden' ? 'Start' : undefined}>
+                <Icon name="start" size={18} />
+                <span>Start</span>
+              </button>
+            </div>
+            <section className="side-library" aria-label="Deine Bibliothek">
+              <header className="side-library-head">
+                <h2>Deine Bibliothek</h2>
+                <Menu label="Neu" icon="plus">
+                  <button role="menuitem" onClick={() => go('playlists')}>
+                    Neue Playlist
                   </button>
-                ))}
-              </div>
-            ))}
-            <SidePins open={open} current={view?.id} />
+                  <button role="menuitem" onClick={openImport}>
+                    Playlist importieren
+                  </button>
+                </Menu>
+              </header>
+              <YourLibrary side open={open} current={view?.id} onFavorites={() => go('favorites')} />
+            </section>
             <div className="side-foot">
               <button className="side-link" onClick={() => setSettingsOpen(true)} title="Einstellungen (Strg+,)">
                 <Icon name="settings" size={18} />
                 <span>Einstellungen</span>
               </button>
-              <Menu label="Weitere Aktionen">
-                <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:palette'))}>
-                  Schnellsuche (Strg+K)
-                </button>
-                <button role="menuitem" onClick={openImport}>
-                  Playlist importieren
-                </button>
-                <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:rest'))}>
-                  Ruhemodus starten
-                </button>
-                <button role="menuitem" onClick={() => setShortcutsOpen(true)}>
-                  Tastenkürzel
-                </button>
-              </Menu>
             </div>
           </nav>,
           side
@@ -2620,6 +2835,31 @@ export default function Music() {
           />
           <kbd className="wide-only">/</kbd>
         </label>
+        )}
+        {/* Am PC oben rechts: alles, was nicht in der Bibliothek links steht */}
+        {!narrow && (
+          <Menu label="Menü" icon="artist" className="icon-btn head-menu">
+            {AREAS.filter(([id]) => id !== 'discover').map(([id, label]) => (
+              <button key={id} role="menuitem" onClick={() => go(id)}>
+                {LIBRARY_PAGES[id] || label}
+              </button>
+            ))}
+            <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:palette'))}>
+              Schnellsuche (Strg+K)
+            </button>
+            <button role="menuitem" onClick={openImport}>
+              Playlist importieren
+            </button>
+            <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:rest'))}>
+              Ruhemodus starten
+            </button>
+            <button role="menuitem" onClick={() => setShortcutsOpen(true)}>
+              Tastenkürzel
+            </button>
+            <button role="menuitem" onClick={() => setSettingsOpen(true)}>
+              Einstellungen
+            </button>
+          </Menu>
         )}
         {/* Auf dem Handy gibt es keine Seitenleiste: Einstellungen und Menü stehen neben der Suche */}
         {narrow && (
@@ -2675,17 +2915,18 @@ export default function Music() {
                   <Icon name="close" size={16} />
                 </button>
               )}
-              {SHELVES.map(([id, label]) => (
+              {PHONE_SHELVES.map(([id, label]) => (
                 <button key={id} aria-pressed={shelf === id} onClick={() => chooseShelf(id)}>
                   {label}
                 </button>
               ))}
             </div>
           )}
-          {narrow && shelfPane('all', <LibraryAll open={open} onFavorites={() => chooseShelf('favorites')} />)}
-          {shelfPane('albums', <Albums open={open} />)}
-          {shelfPane('artists', <Artists open={open} />)}
-          {shelfPane('playlists', <Playlists open={open} />)}
+          {/* Am Handy eine Liste für alles (wie Spotify); die Favoriten öffnen sich über ihre Kachel */}
+          {narrow && LIST_SHELVES.includes(shelf) && <YourLibrary open={open} filter={shelf} onFavorites={() => chooseShelf('favorites')} />}
+          {!narrow && shelfPane('albums', <Albums open={open} />)}
+          {!narrow && shelfPane('artists', <Artists open={open} />)}
+          {!narrow && shelfPane('playlists', <Playlists open={open} />)}
           {shelfPane('favorites', <Favorites />)}
           {shelfPane('genres', <Genres open={open} />)}
         </>

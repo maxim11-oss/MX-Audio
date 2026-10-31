@@ -8,8 +8,9 @@ import { MediaSession } from '@capgo/capacitor-media-session';
 const PlaybackLock = registerPlugin('PlaybackLock');
 const quiet = (promise) => promise?.catch?.(() => {});
 
-// Zurück: zuerst ein offenes Fenster schließen, dann die Warteschlange, dann eine Ebene zurück. Ganz oben
-// geht die App in den Hintergrund, statt sich zu beenden, damit die Musik weiterläuft.
+// Zurück: zuerst ein offenes Fenster schließen, dann die Warteschlange, dann eine Ebene zurück, dann wie bei
+// Spotify Suche, Chip und Bereich zurücksetzen. Ganz oben geht die App in den Hintergrund, statt sich zu
+// beenden, damit die Musik weiterläuft.
 App.addListener('backButton', ({ canGoBack }) => {
   const dialogs = document.querySelectorAll('dialog[open]');
   if (dialogs.length) {
@@ -23,7 +24,8 @@ App.addListener('backButton', ({ canGoBack }) => {
     return;
   }
   if (canGoBack && window.history.state?.musicDepth) window.history.back();
-  else quiet(App.minimizeApp());
+  // Ganz oben: erst die Musikseite fragen (Suche leeren, Chip zurück, zum Start), dann in den Hintergrund
+  else if (window.dispatchEvent(new Event('app:back-root', { cancelable: true }))) quiet(App.minimizeApp());
 });
 
 // Die Knöpfe in der Benachrichtigung rufen, was der Player zuletzt hinterlegt hat

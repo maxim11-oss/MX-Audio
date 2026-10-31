@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 
-// Angeheftete Alben und Playlists (wie bei Spotify): Sie stehen oben in der Bibliothek auf dem Handy. Jedes
-// Gerät merkt sich seine eigenen; der zuletzt angeheftete Eintrag steht zuoberst.
-// Ein Eintrag: { type: 'album' | 'playlist', id, name, imageId, sub }
+// Angeheftete Alben, Playlists und Künstler (wie bei Spotify): Sie stehen oben in der Bibliothek. Jedes
+// Gerät merkt sich seine eigenen; neu Angeheftetes steht zuoberst, die Reihenfolge lässt sich ziehen.
+// Ein Eintrag: { type: 'album' | 'playlist' | 'artist', id, name, imageId, sub }
 const KEY = 'musikapp.pins';
 const CHANGED = 'app:pins-changed';
 
@@ -43,4 +43,12 @@ export function usePins() {
     return () => window.removeEventListener(CHANGED, changed);
   }, []);
   return pins;
+}
+
+// Eigene Reihenfolge (Ziehen in der Bibliothek): ids in der gewünschten Reihenfolge
+export function setPinOrder(ids) {
+  const list = read();
+  const byId = new Map(list.map((e) => [e.id, e]));
+  const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
+  write([...ordered, ...list.filter((e) => !ids.includes(e.id))]);
 }
