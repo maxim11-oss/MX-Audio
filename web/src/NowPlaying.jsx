@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { api, cover, jf } from './api.js';
 import { Cover } from './Cover.jsx';
@@ -7,7 +8,7 @@ import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
 import { openInMusic } from './musicNav.js';
 import { localImage } from './offline.js';
-import { swipe as fingerSwipe } from './swipe.js';
+import { clearMotion, dragToClose, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
 import VideoSwitch from './VideoSwitch.jsx';
 import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
@@ -392,40 +393,46 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
     setView(next);
     if (narrow) setSheet(true);
   };
+  // Seite (Warteschlange, Songtext, Klang) schließen: per Knopf gleitet sie nach unten hinaus
+  const side = useRef(null);
+  const head = useRef(null);
+  const stage = useRef(null);
+  const closeSheet = () => slideOut(side.current, () => dropSheet());
+  // Erst abräumen, dann den Zustand sofort umschalten, damit die Seite nicht noch einmal aufblitzt
+  const dropSheet = () => {
+    flushSync(() => setSheet(false));
+    if (side.current) clearMotion(side.current);
+  };
   // Zurück und Esc schließen zuerst diese Seite, dann den Player
-  const close = sheet ? () => setSheet(false) : onClose;
+  const close = sheet ? closeSheet : onClose;
 
-  // Wischen auf dem Handy: nach oben öffnet die Warteschlange, nach unten schließt die Seite oder den
-  // Player. Der Player folgt dabei dem Finger nach unten und federt zurück, wenn es nicht weit genug war.
-  // Im Songtext und auf dem Regler bleibt das Wischen beim Scrollen und Spulen.
-  const swipe = useRef(null);
-  const dialog = (e) => e.currentTarget.closest('.np');
-  const swipeStart = (e) => {
-    swipe.current = narrow && !e.target.closest('.np-lyrics, input, .np-queue, .np-sound, [role="menu"]') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-  };
-  const swipeMove = (e) => {
-    const start = swipe.current;
-    if (!start || sheet) return;
-    const dx = e.touches[0].clientX - start.x;
-    const dy = e.touches[0].clientY - start.y;
-    if (dy <= 0 || Math.abs(dx) > dy) return;
-    const element = dialog(e);
-    element.style.transition = 'none';
-    element.style.transform = `translateY(${dy}px)`;
-  };
-  const swipeEnd = (e) => {
-    const start = swipe.current;
-    swipe.current = null;
-    if (!start) return;
-    const element = dialog(e);
-    element.style.transition = 'transform 0.22s var(--ease-out)';
-    element.style.transform = '';
-    const dx = e.changedTouches[0].clientX - start.x;
-    const dy = e.changedTouches[0].clientY - start.y;
-    if (Math.abs(dy) < 60 || Math.abs(dx) > Math.abs(dy)) return;
-    if (dy < 0 && !sheet) show('queue');
-    else if (dy > 0 && (sheet || dy > 140)) close();
-  };
+  // Ziehen auf dem Handy: Der Player folgt dem Finger nach unten und schließt oder federt zurück (swipe.js).
+  // Nach oben öffnet die Warteschlange. Im Songtext, auf dem Regler und in Listen bleibt das Wischen beim
+  // Scrollen und Spulen. Die Handler holen sich den aktuellen Stand aus live, damit der Effekt nicht neu startet.
+  const live = useRef({});
+  live.current = { sheet, show, onClose, dropSheet };
+  const blocked = '.np-lyrics, input, .np-queue, .np-sound, [role="menu"]';
+  const hasTrack = Boolean(track);
+  useEffect(() => {
+    if (!narrow || !stage.current) return undefined;
+    const element = stage.current;
+    return dragToClose(element, {
+      target: () => element.closest('.np'),
+      exclude: blocked,
+      enabled: () => !live.current.sheet,
+      onClose: () => live.current.onClose('drag'),
+      onUp: () => live.current.show('queue'),
+    });
+  }, [narrow, hasTrack]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Die Seite schließt sich am Kopf per Ziehen, ebenfalls fingerfolgend
+  useEffect(() => {
+    if (!narrow || !sheet || !head.current) return undefined;
+    return dragToClose(head.current, {
+      target: () => side.current,
+      exclude: 'button',
+      onClose: () => live.current.dropSheet(),
+    });
+  }, [narrow, sheet]);
 
   useEffect(() => {
     if (!track) onClose();
@@ -450,7 +457,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       </button>
 
       <div className="np-main">
-        <section className="np-stage" onTouchStart={(e) => { swipeStart(e); areaStart(e); }} onTouchMove={swipeMove} onTouchEnd={(e) => { swipeEnd(e); areaEnd(e); }}>
+        <section className="np-stage" ref={stage} onTouchStart={areaStart} onTouchEnd={areaEnd}>
           {narrow && (
             <header className="np-top">
               <button className="icon-btn" onClick={onClose} aria-label="Schließen">
@@ -499,7 +506,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             </header>
           )}
           <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small', p.videoActive && 'np-video'].filter(Boolean).join(' ')} key={track.id}
-            {...(narrow ? { onClick: () => p.toggle(), ...fingerSwipe({ onLeft: () => p.next(), onRight: p.previous }) } : {})}
+            {...(narrow ? { onClick: () => p.toggle(), ...fingerSwipe({ onLeft: () => p.next(), onRight: p.previous, exit: true }) } : {})}
           >
             {/* Läuft das Musikvideo, liegt es über diesem Platz (VideoLayer.jsx) */}
             {p.videoActive ? <div className="video-slot" data-video-slot /> : <Cover id={track.imageId} size={700} eager />}
@@ -515,7 +522,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           {narrow ? (
             // Wie bei Spotify: Titel und Künstler links, das Herz rechts daneben; der Rest steht im Menü oben
             <div className="np-title-phone">
-              <div>
+              {/* Neuer Titel: Text blendet kurz über (CSS, player-motion.css) */}
+              <div key={track.id} className={track.id === opened.current ? undefined : 'np-swap'}>
                 <h1>{track.name}</h1>
                 {track.artistId ? (
                   <button className="np-artist" onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>
@@ -630,15 +638,15 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           )}
         </section>
 
-        <section className={sheet && narrow ? 'np-side open' : 'np-side'}>
+        <section ref={side} className={sheet && narrow ? 'np-side open' : 'np-side'}>
           {sheet && narrow && (
-            <header className="np-sheet-head" onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
+            <header className="np-sheet-head" ref={head}>
               <Cover id={track.imageId} size={96} />
               <p>
                 <strong>{track.name}</strong>
                 <small>{track.artist}</small>
               </p>
-              <button className="icon-btn" onClick={() => setSheet(false)} aria-label="Zurück zum Player">
+              <button className="icon-btn" onClick={closeSheet} aria-label="Zurück zum Player">
                 <Icon name="close" size={22} />
               </button>
             </header>

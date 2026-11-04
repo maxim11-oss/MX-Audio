@@ -27,9 +27,9 @@
     }
   }
 
+  /* Öffnen 300 ms, Schließen 220 ms; will-change setzt nur die Geste (swipe.js) und nur solange sie läuft */
   .np {
-    animation: phone-sheet-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
-    will-change: transform;
+    animation: phone-sheet-in 0.3s cubic-bezier(0.2, 0, 0, 1) backwards;
   }
   /* Der Hintergrund des Dialogs bliebe sonst schon schwarz stehen, bevor der Player oben ist */
   .np::backdrop {
@@ -37,7 +37,7 @@
   }
   .np.closing {
     transform: translateY(100%) !important;
-    transition: transform 0.23s cubic-bezier(0.4, 0, 1, 1) !important;
+    transition: transform 0.22s cubic-bezier(0.3, 0, 1, 1) !important;
     pointer-events: none;
   }
   @keyframes phone-sheet-in {

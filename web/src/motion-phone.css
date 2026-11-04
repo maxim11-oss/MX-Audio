@@ -1,0 +1,146 @@
+/* Bewegung am Handy (max-width: 760px), ruhig und einheitlich wie Spotify. Der PC bleibt unverändert.
+   Regeln:
+   1. Zeiten und Kurven nur aus den Tokens unten (--m-fast / --m-base / --m-slow, --m-ease-out / --m-ease-in).
+   2. Pro Seitenwechsel genau EINE Animation: die Seite selbst blendet ein (opacity, 6px Versatz). Alles darin
+      (Raster, Zeilen, Abschnitte, Filter) erscheint ohne eigene Einblendung.
+   3. Überlagerungen (Menüs, Dialoge, Toasts) öffnen kurz mit opacity + leichtem scale/translateY.
+   4. Tipp-Feedback einheitlich über :active (Kacheln scale, Zeilen Hintergrund), nur transform/opacity/background-color.
+   5. Nur transform und opacity animieren, kein dauerhaftes will-change. Endlosanimationen aus, außer den eq-Balken.
+   Großer Player und Mini-Player stehen in phone.css / player-motion.css und werden hier nicht berührt. */
+
+:root {
+  --m-fast: 120ms;
+  --m-base: 200ms;
+  --m-slow: 300ms;
+  --m-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --m-ease-in: cubic-bezier(0.3, 0, 1, 1);
+}
+
+@media (max-width: 760px) {
+  /* ── Tipp-Feedback (ohne Hover-Effekte: Zeilen/Kacheln reagieren nur auf :active) ── */
+  .tracks li {
+    transition: background-color var(--m-fast) var(--m-ease-out);
+  }
+  .card,
+  .mix,
+  .quick-tile,
+  .stat-tile,
+  .chips button,
+  .primary,
+  .ghost,
+  .icon-btn,
+  .play-btn,
+  .bottom-nav button {
+    transition: transform var(--m-fast) var(--m-ease-out), opacity var(--m-fast) var(--m-ease-out),
+      background-color var(--m-fast) var(--m-ease-out);
+  }
+  .tracks li:active,
+  .track:active,
+  .lib-row:active,
+  .phone-menu-links button:active,
+  .set-phone-list button:active {
+    background-color: color-mix(in srgb, var(--ink) 9%, transparent);
+    opacity: 1;
+  }
+  .card:active,
+  .lib-row .card:active,
+  .mix:active,
+  .quick-tile:active,
+  .stat-tile:active,
+  .chips button:active,
+  .primary:active:not(:disabled),
+  .ghost:active:not(:disabled) {
+    transform: scale(0.97);
+    opacity: 1;
+  }
+
+  /* ── Skelette: langsam und mit wenig Kontrast ── */
+  .skeleton {
+    animation: m-skeleton 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes m-skeleton {
+    from { opacity: 1; }
+    to { opacity: 0.72; }
+  }
+
+  /* ── Endlosanimationen aus (Ruhebildschirm: Wandern, blinkender Doppelpunkt) ── */
+  .rest-body,
+  .rest-clock b,
+  .clock b {
+    animation: none;
+  }
+
+  /* ── Verschachtelte Einblendungen aus: nur die Seite selbst animiert ── */
+  .lib-filters {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Seite: die einzige Animation beim Wechsel (Ansichten und Suche) */
+  .music [class^='view-'],
+  .pane:not([hidden]) {
+    animation: m-page-in var(--m-base) var(--m-ease-out) backwards;
+  }
+  @keyframes m-page-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  /* Kopf-Farbverlauf: kurzes, ruhiges Einblenden */
+  .detail[style*='--head-tint']::before,
+  .album-main[style*='--head-tint']::before {
+    animation: head-tint-in var(--m-slow) var(--m-ease-out) both;
+  }
+
+  /* Überlagerungen: Menü, Suche, Dialoge, Hinweis, Warteschlange */
+  .menu:popover-open,
+  .picker,
+  .palette,
+  .update-notice,
+  .queue {
+    animation: m-pop var(--m-base) var(--m-ease-out) both;
+  }
+  @keyframes m-pop {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+    }
+  }
+  /* Seitenmenü: Schublade ohne Nachfedern */
+  dialog.phone-menu {
+    animation: menu-in var(--m-slow) var(--m-ease-out) both;
+  }
+}
+
+/* Weniger Bewegung: nichts wandert, Wechsel nur noch als Opacity */
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .music [class^='view-'],
+  .pane:not([hidden]),
+  .menu:popover-open,
+  .picker,
+  .palette,
+  .update-notice,
+  .queue,
+  dialog.phone-menu,
+  .detail[style*='--head-tint']::before,
+  .album-main[style*='--head-tint']::before {
+    animation: appear var(--m-base) linear both;
+  }
+  .skeleton {
+    animation: none;
+  }
+  .card:active,
+  .lib-row .card:active,
+  .mix:active,
+  .quick-tile:active,
+  .stat-tile:active,
+  .chips button:active,
+  .primary:active:not(:disabled),
+  .ghost:active:not(:disabled) {
+    transform: none;
+    opacity: 0.7;
+  }
+}

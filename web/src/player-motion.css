@@ -1,0 +1,96 @@
+/* Bewegung am Handy: großer Player und Mini-Player. Nur transform und opacity.
+   Kurven: Öffnen cubic-bezier(0.2, 0, 0, 1), Schließen cubic-bezier(0.3, 0, 1, 1). Die Geste selbst
+   (Ziehen zum Schließen, Wischen über das Cover) steuert swipe.js. */
+@keyframes np-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes np-cover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes np-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (max-width: 760px) {
+  /* Kein Überziehen des Browsers beim Ziehen am Player */
+  .np {
+    overscroll-behavior: none;
+  }
+
+  /* Mini-Player: Tipp-Feedback, Fortschritt ohne Ruckeln */
+  .player-left .player-now {
+    transition: transform 0.12s ease-out, opacity 0.12s ease-out;
+  }
+  .player-left .player-now:active {
+    transform: scale(0.98);
+    opacity: 0.8;
+  }
+  .player-left .icon-btn,
+  .player .play-btn {
+    transition: transform 0.12s ease-out, color 0.15s;
+  }
+  .player-left .icon-btn:active,
+  .player .play-btn:active {
+    transform: scale(0.9);
+  }
+  /* Die Linie wird nur gestreckt statt in der Breite verändert; die Zeit zwischen zwei Werten füllt sie weich */
+  .player-progress {
+    left: 0.5rem;
+    width: calc(100% - 1rem);
+    max-width: none;
+    transform: scaleX(var(--fill-ratio, 0));
+    transform-origin: left center;
+    transition: transform 0.25s linear, background 1.2s;
+  }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Der Hintergrund wandert mit dem Player und blendet kurz statt lang ein, damit nichts nachzieht */
+  .np-backdrop {
+    animation: np-backdrop-in 0.2s ease-out both;
+  }
+  /* Warteschlange, Songtext, Klang: gleitet von unten, wie der Player */
+  .np-side.open {
+    animation: np-sheet-up 0.28s cubic-bezier(0.2, 0, 0, 1) backwards;
+  }
+  /* Neuer Titel: Cover und Text blenden sanft über (das erste Cover kommt mit dem Player selbst) */
+  .np .np-cover:not(.arrived) {
+    animation: np-cover-in 0.2s ease-out backwards;
+  }
+  .np-swap,
+  .player-text {
+    animation: np-fade 0.2s ease-out backwards;
+  }
+  .player-now > .cover {
+    animation-duration: 0.2s;
+  }
+}
+
+/* Weniger Bewegung: nur ein- und ausblenden. Ziehen folgt weiter dem Finger (direkte Manipulation). */
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .np,
+  .np-side.open {
+    animation: np-fade 0.12s both;
+  }
+  .np-backdrop {
+    animation: none;
+  }
+  .player-left .player-now,
+  .player-left .icon-btn,
+  .player .play-btn,
+  .player-progress {
+    transition: none;
+  }
+  .player-left .player-now:active,
+  .player-left .icon-btn:active,
+  .player .play-btn:active {
+    transform: none;
+  }
+}

@@ -169,12 +169,17 @@ export default function PlayerBar() {
       { name: 'np', from: barCover() }
     );
   };
-  const closeNow = () => {
+  const closeNow = (how) => {
+    // Per Ziehen ist der Player schon hinausgeglitten (NowPlaying, swipe.js): gleich schließen
+    if (how === 'drag') {
+      setNowOpen(false);
+      return;
+    }
     // Am Handy gleitet der große Player nach unten hinaus (phone.css), erst danach schließt er
     const sheet = window.matchMedia('(max-width: 760px)').matches && document.querySelector('dialog.np[open]');
     if (sheet && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       sheet.classList.add('closing');
-      setTimeout(() => setNowOpen(false), 230);
+      setTimeout(() => setNowOpen(false), 225);
       return;
     }
     morph(() => setNowOpen(false), { name: 'np', to: barCover });
@@ -230,10 +235,11 @@ export default function PlayerBar() {
             className="player-now"
             onClick={() => openNow()}
             aria-label={`${track.name} von ${track.artist} groß anzeigen`}
-            {...swipe({ onLeft: () => p.next(), onRight: p.previous })}
+            {...swipe({ onLeft: () => p.next(), onRight: p.previous, exit: true })}
           >
             <Cover key={track.id} id={track.imageId} size={120} />
-            <span>
+            {/* Neuer Titel: Text blendet kurz über (player-motion.css) */}
+            <span key={track.id} className="player-text">
               <strong>{track.name}</strong>
               <small role={p.error ? 'alert' : undefined}>{p.error || track.artist}</small>
             </span>
