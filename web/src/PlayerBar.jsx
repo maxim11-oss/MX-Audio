@@ -239,7 +239,7 @@ export default function PlayerBar() {
           >
             <Cover key={track.id} id={track.imageId} size={120} />
             {/* Neuer Titel: Text blendet kurz über (player-motion.css) */}
-            <span key={track.id} className="player-text">
+            <span key={`text-${track.id}`} className="player-text">
               <strong>{track.name}</strong>
               <small role={p.error ? 'alert' : undefined}>{p.error || track.artist}</small>
             </span>
