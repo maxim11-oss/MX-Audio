@@ -334,6 +334,8 @@ export function createMusic(store, defaultUrl, credits) {
     if (!ID.test(req.params.id) || data.length < 100 || data.length > 1_500_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
       return res.status(400).json({ error: 'Ungültiges Bild.' });
     }
+    // Ein JPEG beginnt mit FF D8 FF (Base64: "/9j/"); alles andere würde Jellyfin trotzdem als Cover annehmen
+    if (!data.startsWith('/9j/')) return res.status(400).json({ error: 'Das ist kein JPEG-Bild.' });
     try {
       const item = await jellyfin(`/Items/${req.params.id}?userId=${store.data.jellyfin.userId}`, 'GET');
       if (item?.Type !== 'Playlist') return res.status(400).json({ error: 'Das ist keine Playlist.' });
