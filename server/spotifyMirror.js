@@ -58,19 +58,28 @@ export function createSpotifyMirror({ store, spotify, music, requests, openExter
     }
   }
 
-  // Die Jellyfin-Playlist auf genau diese Titel in dieser Reihenfolge bringen. Liefert, ob sich etwas geändert hat.
+  // Die Jellyfin-Playlist auf genau diese Titel bringen (Reihenfolge der Neuen hinten). Liefert, ob sich etwas geändert hat.
   async function apply(playlistId, ids) {
     const now = await music.playlists.items(playlistId);
     if (now.length === ids.length && now.every((item, i) => item.Id === ids[i])) return false;
-    // Hängen nur neue Titel hinten an, reicht Anhängen; sonst neu aufbauen
-    const keeps = now.every((item, i) => item.Id === ids[i]);
-    if (!keeps) {
-      const entries = now.map((item) => item.PlaylistItemId).filter(Boolean);
-      for (let i = 0; i < entries.length; i += PORTION) await music.playlists.remove(playlistId, entries.slice(i, i + PORTION));
-    }
-    const rest = keeps ? ids.slice(now.length) : ids;
+    // Nie die ganze Playlist leeren und neu füllen: Bricht der Lauf dazwischen ab (App geschlossen, Jellyfin
+    // antwortet nicht) oder öffnet jemand die Liste gerade, wäre sie leer. Stattdessen nur den Unterschied:
+    // erst Fehlendes ergänzen, dann nur entfernen, was nicht mehr hineingehört (oder doppelt ist).
+    // Die Reihenfolge bleibt, wie sie ist; "Fehlende suchen" hängt neue Titel hinten an, das ist gewollt.
+    const wanted = new Set(ids);
+    const have = new Set(now.map((item) => item.Id));
+    const rest = ids.filter((id) => !have.has(id));
     for (let i = 0; i < rest.length; i += PORTION) await music.playlists.add(playlistId, rest.slice(i, i + PORTION));
-    return true;
+    const seen = new Set();
+    const extra = now
+      .filter((item) => {
+        const drop = !wanted.has(item.Id) || seen.has(item.Id);
+        seen.add(item.Id);
+        return drop && item.PlaylistItemId;
+      })
+      .map((item) => item.PlaylistItemId);
+    for (let i = 0; i < extra.length; i += PORTION) await music.playlists.remove(playlistId, extra.slice(i, i + PORTION));
+    return rest.length > 0 || extra.length > 0;
   }
 
   async function run({ dry = false } = {}) {
