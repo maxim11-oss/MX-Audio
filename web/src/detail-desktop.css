@@ -3,7 +3,8 @@
    große Aktionsreihe mit rundem Abspielknopf, Titelliste als Tabelle und eine mitlaufende Leiste, sobald der Kopf
    aus dem Bild gescrollt ist. Alles unter min-width: 761px (siehe narrow.js); das Handy bleibt unberührt.
    Markup und Klassen: dd-* in pages/Music.jsx. Lädt nach phone.css und desktop.css. Die Auswahlen tragen absichtlich
-   mehrfach .dd-head, weil app.css die Zwei-Spalten-Albumseite (ab 1500px) mit langen Auswahlen festlegt. */
+   mehrfach .dd-head, weil app.css lange Auswahlen hat. Die alte Zwei-Spalten-Albumseite (ab 1500px, app.css) gilt
+   nur noch ohne .dd-head. */
 
 /* Nur für den PC gedacht, am Handy ausgeblendet */
 .dd-kind,

@@ -504,6 +504,13 @@
     margin: 0;
     border-radius: 4px;
   }
+  /* Favoriten und Heruntergeladen: quadratisch wie die Cover, Herz bzw. Pfeil mittig */
+  .side-lib .card > .liked-art {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    height: 48px;
+  }
   .side-lib .card > .cover.round {
     border-radius: 50%;
   }
