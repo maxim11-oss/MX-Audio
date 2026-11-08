@@ -10,6 +10,8 @@ import { openInMusic } from './musicNav.js';
 import { localImage } from './offline.js';
 import { clearMotion, dragToClose, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
+import { useActiveLine, useLyricsData } from './lyricsData.js';
+import PlayerDepth, { PlayerMiniBar } from './PlayerDepth.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
 import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 
@@ -122,38 +124,11 @@ const LyricLine = memo(function LyricLine({ line, past, current, seek }) {
 // Songtext, der mit der Musik mitläuft. Ein Klick auf eine Zeile springt dorthin.
 export function Lyrics({ track }) {
   const { seek } = usePlayer();
-  const { position } = useProgress();
-  const [state, setState] = useState({ status: 'loading', lines: [], synced: false });
   // Erneut suchen: fragt an der Ablage des Servers vorbei noch einmal bei Jellyfin und LrcLib nach
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef(null);
-
-  useEffect(() => {
-    let alive = true;
-    setState({ status: 'loading', lines: [], synced: false });
-    // Titel von Spotify kennt Jellyfin nicht: Ihr Text wird nach Name und Künstler nachgeschlagen
-    const byName = new URLSearchParams({ name: track.name, artist: (track.mainArtist || track.artist.split(', ')[0]), album: track.album, seconds: Math.round(track.durationMs / 1000) });
-    if (attempt) byName.set('fresh', '1');
-    api(track.spotify ? `/music/lyrics?${byName}` : `/music/lyrics/${track.id}${attempt ? '?fresh=1' : ''}`)
-      .then((data) => {
-        if (!alive) return;
-        const lines = (data.Lyrics || []).map((line) => ({ at: line.Start == null ? null : line.Start / 1e7, text: line.Text }));
-        const synced = lines.length > 0 && lines.every((line) => line.at !== null);
-        setState({ status: lines.length ? 'ready' : 'none', lines, synced });
-      })
-      .catch(() => alive && setState({ status: 'none', lines: [], synced: false }));
-    return () => {
-      alive = false;
-    };
-  }, [track.id, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const active = useMemo(() => {
-    if (!state.synced) return -1;
-    let current = -1;
-    // Eine Spur voraus, damit die Zeile mit dem Gesang aufleuchtet und nicht danach
-    for (let i = 0; i < state.lines.length && state.lines[i].at <= position + 0.25; i++) current = i;
-    return current;
-  }, [state, position]);
+  const state = useLyricsData(track, attempt);
+  const active = useActiveLine(state);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -377,7 +352,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Wischen neben dem Cover (Titelblock, Songtext): nach rechts zeigt den Songtext, nach links wieder das große Cover
   const area = useRef(null);
   const areaStart = (e) => {
-    area.current = narrow && !e.target.closest('.np-cover, input, [role="menu"], .np-queue, .np-sound') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    area.current = narrow && !e.target.closest('.np-cover, input, [role="menu"], .np-queue, .np-sound, .np-depth, .np-mini') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
   };
   const areaEnd = (e) => {
     const start = area.current;
@@ -397,6 +372,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const side = useRef(null);
   const head = useRef(null);
   const stage = useRef(null);
+  // Am Handy scrollt der Player senkrecht: oben die Bedienelemente, darunter Karten (PlayerDepth.jsx)
+  const scroller = useRef(null);
+  const controls = useRef(null);
+  const [past, setPast] = useState(false);
   const closeSheet = () => slideOut(side.current, () => dropSheet());
   // Erst abräumen, dann den Zustand sofort umschalten, damit die Seite nicht noch einmal aufblitzt
   const dropSheet = () => {
@@ -411,7 +390,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Scrollen und Spulen. Die Handler holen sich den aktuellen Stand aus live, damit der Effekt nicht neu startet.
   const live = useRef({});
   live.current = { sheet, show, onClose, dropSheet };
-  const blocked = '.np-lyrics, input, .np-queue, .np-sound, [role="menu"]';
+  const blocked = '.np-lyrics, input, .np-queue, .np-sound, [role="menu"], .np-mini';
   const hasTrack = Boolean(track);
   useEffect(() => {
     if (!narrow || !stage.current) return undefined;
@@ -419,11 +398,29 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
     return dragToClose(element, {
       target: () => element.closest('.np'),
       exclude: blocked,
-      enabled: () => !live.current.sheet,
+      // Herunterziehen schließt nur, wenn der Inhalt ganz oben steht; sonst scrollt man
+      enabled: () => !live.current.sheet && (scroller.current?.scrollTop || 0) <= 0,
+      scroller: scroller.current,
       onClose: () => live.current.onClose('drag'),
       onUp: () => live.current.show('queue'),
     });
   }, [narrow, hasTrack]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Kopfzeile erst zeigen, wenn die Knöpfe oben aus dem Bild gescrollt sind
+  useEffect(() => {
+    const box = scroller.current;
+    const node = controls.current;
+    if (!narrow || !box || !node) {
+      setPast(false);
+      return undefined;
+    }
+    const watch = new IntersectionObserver(([entry]) => setPast(!entry.isIntersecting && entry.boundingClientRect.bottom < entry.rootBounds.top + 8), { root: box });
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [narrow, hasTrack]);
+  // Neuer Titel: wieder nach oben, damit man die Bedienelemente sieht
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [track?.id]);
   // Die Seite schließt sich am Kopf per Ziehen, ebenfalls fingerfolgend
   useEffect(() => {
     if (!narrow || !sheet || !head.current) return undefined;
@@ -456,8 +453,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
         <Icon name="close" size={22} />
       </button>
 
-      <div className="np-main">
+      <div className="np-main" ref={scroller}>
         <section className="np-stage" ref={stage} onTouchStart={areaStart} onTouchEnd={areaEnd}>
+          {narrow && <PlayerMiniBar track={track} past={past} scroller={scroller} />}
+          <div className="np-first">
           {narrow && (
             <header className="np-top">
               <button className="icon-btn" onClick={onClose} aria-label="Schließen">
@@ -582,7 +581,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           {!narrow && <Visualizer />}
           <Seek />
 
-          <div className="np-buttons">
+          <div className="np-buttons" ref={controls}>
             <button className={p.shuffle ? 'icon-btn lit' : 'icon-btn'} onClick={p.toggleShuffle} aria-pressed={p.shuffle} aria-label="Zufällige Reihenfolge" title="Zufällige Reihenfolge">
               <Icon name="shuffle" />
             </button>
@@ -636,6 +635,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               <i />
             </button>
           )}
+          </div>
+          {narrow && <PlayerDepth track={track} source={source} show={show} go={go} />}
         </section>
 
         <section ref={side} className={sheet && narrow ? 'np-side open' : 'np-side'}>

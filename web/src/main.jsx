@@ -13,6 +13,7 @@ import './offline.css';
 import './phone.css';
 import './motion-phone.css';
 import './player-motion.css';
+import './player-depth.css';
 import './detail-desktop.css';
 import './home-search.css';
 import App from './App.jsx';

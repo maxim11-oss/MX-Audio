@@ -149,10 +149,10 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
 // Die Richtung wird nach den ersten ~10 px festgelegt; waagerechte Gesten bleiben unberührt.
 // Beim Loslassen: weiter als 25 % der Höhe oder schneller als 0,5 px/ms schließt (Animation läuft ab der
 // aktuellen Stelle weiter hinaus), sonst federt das Ziel zurück. Nach oben gibt es nur Widerstand; onUp
-// meldet ein deutliches Hochwischen (> 60 px).
+// meldet ein deutliches Hochwischen (> 60 px). scroller: Ist er scrollbar, bleibt Hochwischen beim Scrollen.
 // Native Listener, weil touchmove nicht passiv sein darf, sonst lässt sich das Scrollen nicht verhindern.
 // Liefert die Aufräumfunktion.
-export function dragToClose(host, { target, exclude, enabled = () => true, onClose, onUp }) {
+export function dragToClose(host, { target, exclude, enabled = () => true, scroller, onClose, onUp }) {
   let g = null;
   let frame = 0;
   let timer = 0;
@@ -179,6 +179,11 @@ export function dragToClose(host, { target, exclude, enabled = () => true, onClo
       if (Math.hypot(dx, dy) < 10) return;
       // Waagerecht: gehört Cover und Songtext, nicht diesem Ziehen
       if (Math.abs(dx) > Math.abs(dy)) {
+        g = null;
+        return;
+      }
+      // Ist der Inhalt scrollbar, gehört Hochwischen dem Scrollen (nicht dem Öffnen der Warteschlange)
+      if (dy < 0 && scroller && scroller.scrollHeight > scroller.clientHeight + 1) {
         g = null;
         return;
       }
