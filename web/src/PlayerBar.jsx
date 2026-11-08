@@ -4,6 +4,8 @@ import NowPlaying, { Lyrics } from './NowPlaying.jsx';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';
 import { swipe } from './swipe.js';
+import { tap } from './haptics.js';
+import { useQueueGestures } from './queueGestures.js';
 import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 import NowPanel from './NowPanel.jsx';
@@ -20,6 +22,9 @@ function Queue({ onClose, docked = false }) {
     setDragging(null);
     setOver(null);
   };
+  // Am Handy gibt es kein HTML-Ziehen: Der Griff rechts (≡) zieht die Zeile mit dem Finger, nach links wischen entfernt sie
+  const narrow = useNarrow();
+  const touch = useQueueGestures({ move: moveInQueue, remove: removeFromQueue, setDragging, setOver });
 
   useEffect(() => {
     if (!docked) ref.current.focus();
@@ -52,7 +57,8 @@ function Queue({ onClose, docked = false }) {
           <li
             key={`${t.id}-${i}`}
             className={[i === index ? 'on' : i < index ? 'past' : '', dragging === i && 'dragging', over === i && dragging !== null && dragging !== i && (dragging < i ? 'drop-after' : 'drop-before')].filter(Boolean).join(' ')}
-            draggable={i !== index}
+            draggable={i !== index && !narrow}
+            {...(narrow && i !== index ? touch.row(i) : {})}
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = 'move';
               e.dataTransfer.setData('text/plain', t.name);
@@ -83,6 +89,11 @@ function Queue({ onClose, docked = false }) {
             {i !== index && (
               <button className="icon-btn" onClick={() => removeFromQueue(i)} aria-label={`${t.name} entfernen`}>
                 <Icon name="close" size={14} />
+              </button>
+            )}
+            {narrow && i !== index && (
+              <button className="icon-btn queue-grip" aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
+                <Icon name="menu" size={18} />
               </button>
             )}
           </li>
@@ -235,7 +246,17 @@ export default function PlayerBar() {
             className="player-now"
             onClick={() => openNow()}
             aria-label={`${track.name} von ${track.artist} groß anzeigen`}
-            {...swipe({ onLeft: () => p.next(), onRight: p.previous, exit: true })}
+            {...swipe({
+              onLeft: () => {
+                tap();
+                p.next();
+              },
+              onRight: () => {
+                tap();
+                p.previous();
+              },
+              exit: true,
+            })}
           >
             <Cover key={track.id} id={track.imageId} size={120} />
             {/* Neuer Titel: Text blendet kurz über (player-motion.css) */}
@@ -246,7 +267,10 @@ export default function PlayerBar() {
           </button>
           <button
             className={favorite ? 'icon-btn lit' : 'icon-btn'}
-            onClick={() => p.toggleFavorite(track)}
+            onClick={() => {
+              tap();
+              p.toggleFavorite(track);
+            }}
             aria-pressed={favorite}
             aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
             title={favorite ? 'Aus den Favoriten entfernen (F)' : 'Zu den Favoriten (F)'}
@@ -267,7 +291,14 @@ export default function PlayerBar() {
             <button className="icon-btn player-prev" onClick={p.previous} aria-label="Zurück" title="Zurück (P)">
               <Icon name="previous" />
             </button>
-            <button className="play-btn" onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
+            <button
+              className="play-btn"
+              onClick={() => {
+                tap();
+                p.toggle();
+              }}
+              aria-label={p.playing ? 'Pause' : 'Abspielen'}
+            >
               <Icon name={p.playing ? 'pause' : 'play'} size={22} />
             </button>
             <button className="icon-btn player-next" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">

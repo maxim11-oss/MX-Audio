@@ -23,6 +23,8 @@ import { toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
 import { swipe } from '../swipe.js';
+import { tap } from '../haptics.js';
+import { notice } from '../toast.js';
 import { useTint } from '../tint.js';
 import { isPinned, isSpecialPin, movePin, setPinOrder, togglePin, usePins } from '../pins.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
@@ -290,9 +292,13 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         e.currentTarget.querySelector('.menu')?.showPopover();
       }}
       {...swipe({
+        threshold: 90,
+        onArm: () => tap(10),
         onRight: () => {
           host.current.player.playNext([track]);
           host.current.queued(i);
+          tap(15);
+          notice('Zur Warteschlange hinzugefügt');
         },
       })}
     >
@@ -348,16 +354,26 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
       </button>
       <button
         className={favorite ? 'icon-btn lit' : 'icon-btn'}
-        onClick={() => host.current.player.toggleFavorite(track)}
+        onClick={() => {
+          tap();
+          host.current.player.toggleFavorite(track);
+        }}
         aria-pressed={favorite}
         aria-label={`${item.Name}: Favorit`}
         title="Favorit"
       >
         <Icon name={favorite ? 'heart-full' : 'heart'} size={18} />
       </button>
-      <Menu label={`Mehr zu ${item.Name}`}>
+      <Menu label={`Mehr zu ${item.Name}`} head={{ imageId: track.imageId, title: item.Name, subtitle: track.artist }}>
         {/* Auf dem Handy steht das Herz nicht in der Zeile, sondern hier */}
-        <button role="menuitem" className="narrow-only" onClick={() => host.current.player.toggleFavorite(track)}>
+        <button
+          role="menuitem"
+          className="narrow-only"
+          onClick={() => {
+            tap();
+            host.current.player.toggleFavorite(track);
+          }}
+        >
           {favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
         </button>
         <button role="menuitem" onClick={() => host.current.player.playNext([track])}>Als Nächstes spielen</button>

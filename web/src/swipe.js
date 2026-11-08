@@ -25,7 +25,7 @@ const settle = (element) => {
   element.style.transform = '';
   element.style.opacity = '';
   element.style.willChange = '';
-  element.classList.remove('swiping');
+  element.classList.remove('swiping', 'armed');
 };
 
 const later = (element, ms, fn) => {
@@ -69,7 +69,9 @@ const leave = (element, dir, action) => {
   });
 };
 
-export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exit = false }) {
+// onArm (optional): einmal, wenn der Finger die Schwelle erreicht; bis dahin trägt das Element zusätzlich die
+// Klasse armed (für Hinweise per CSS), z. B. um dort kurz zu vibrieren.
+export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exit = false, onArm }) {
   return {
     onPointerDown(e) {
       if (e.pointerType !== 'touch') return;
@@ -109,6 +111,11 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
       // Mit Weg wird das Element leicht blasser, bevor es hinausgleitet
       if (axis === 'x' && exit && allowed) element.style.opacity = String(1 - Math.min(1, Math.abs(state.moved) / (element.offsetWidth || 300)) * 0.5);
       if (!element.classList.contains('swiping')) element.classList.add('swiping');
+      const armed = Boolean(allowed) && Math.abs(state.moved) >= threshold;
+      if (armed !== element.classList.contains('armed')) {
+        element.classList.toggle('armed', armed);
+        if (armed) onArm?.();
+      }
     },
     onPointerUp(e) {
       const element = e.currentTarget;

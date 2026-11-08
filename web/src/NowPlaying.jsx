@@ -10,6 +10,8 @@ import { openInMusic } from './musicNav.js';
 import { localImage } from './offline.js';
 import { clearMotion, dragToClose, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
+import { tap } from './haptics.js';
+import { useQueueGestures } from './queueGestures.js';
 import { useActiveLine, useLyricsData } from './lyricsData.js';
 import PlayerDepth, { PlayerMiniBar } from './PlayerDepth.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
@@ -168,11 +170,24 @@ export function Lyrics({ track }) {
 function Upcoming() {
   const p = usePlayer();
   const upcoming = p.queue.slice(p.index + 1, p.index + 41);
+  // Am Handy: nach links wischen entfernt, am Griff (≡) ziehen sortiert um (Stellen sind Plätze in dieser Liste)
+  const [dragging, setDragging] = useState(null);
+  const [over, setOver] = useState(null);
+  const touch = useQueueGestures({
+    move: (from, to) => p.moveInQueue(p.index + 1 + from, p.index + 1 + to),
+    remove: (i) => p.removeFromQueue(p.index + 1 + i),
+    setDragging,
+    setOver,
+  });
   if (!upcoming.length) return <p className="np-empty">Danach ist die Warteschlange zu Ende.</p>;
   return (
     <ol className="np-queue">
       {upcoming.map((t, i) => (
-        <li key={`${t.id}-${i}`}>
+        <li
+          key={`${t.id}-${i}`}
+          className={[dragging === i && 'dragging', over === i && dragging !== null && dragging !== i && (dragging < i ? 'drop-after' : 'drop-before')].filter(Boolean).join(' ') || undefined}
+          {...touch.row(i)}
+        >
           <button className="np-row" onClick={() => p.jumpTo(p.index + 1 + i)}>
             <Cover id={t.imageId} size={80} />
             <span>
@@ -202,6 +217,9 @@ function Upcoming() {
               Aus der Warteschlange
             </button>
           </Menu>
+          <button className="icon-btn queue-grip" aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
+            <Icon name="menu" size={18} />
+          </button>
         </li>
       ))}
     </ol>
@@ -505,7 +523,16 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             </header>
           )}
           <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small', p.videoActive && 'np-video'].filter(Boolean).join(' ')} key={track.id}
-            {...(narrow ? { onClick: () => p.toggle(), ...fingerSwipe({ onLeft: () => p.next(), onRight: p.previous, exit: true }) } : {})}
+            {...(narrow ? { onClick: () => {
+ tap();
+ p.toggle();
+ }, ...fingerSwipe({ onLeft: () => {
+ tap();
+ p.next();
+ }, onRight: () => {
+ tap();
+ p.previous();
+ }, exit: true }) } : {})}
           >
             {/* Läuft das Musikvideo, liegt es über diesem Platz (VideoLayer.jsx) */}
             {p.videoActive ? <div className="video-slot" data-video-slot /> : <Cover id={track.imageId} size={700} eager />}
@@ -534,7 +561,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               </div>
               <button
                 className={favorite ? 'icon-btn np-heart lit' : 'icon-btn np-heart'}
-                onClick={() => p.toggleFavorite(track)}
+                onClick={() => {
+ tap();
+ p.toggleFavorite(track);
+ }}
                 aria-pressed={favorite}
                 aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
               >
@@ -567,7 +597,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             </div>
             <button
               className={favorite ? 'icon-btn np-heart lit' : 'icon-btn np-heart'}
-              onClick={() => p.toggleFavorite(track)}
+              onClick={() => {
+ tap();
+ p.toggleFavorite(track);
+ }}
               aria-pressed={favorite}
               aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
               title={favorite ? 'Aus den Favoriten entfernen (F)' : 'Zu den Favoriten (F)'}
@@ -588,7 +621,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             <button className="icon-btn" onClick={p.previous} aria-label="Zurück" title="Zurück (P)">
               <Icon name="previous" size={26} />
             </button>
-            <button className="play-btn big" onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
+            <button className="play-btn big" onClick={() => {
+ tap();
+ p.toggle();
+ }} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
               <Icon name={p.playing ? 'pause' : 'play'} size={30} />
             </button>
             <button className="icon-btn" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">
@@ -669,7 +705,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               <button className="icon-btn" onClick={p.previous} aria-label="Zurück">
                 <Icon name="previous" size={24} />
               </button>
-              <button className="play-btn" onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
+              <button className="play-btn" onClick={() => {
+ tap();
+ p.toggle();
+ }} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
                 <Icon name={p.playing ? 'pause' : 'play'} size={24} />
               </button>
               <button className="icon-btn" onClick={() => p.next()} aria-label="Weiter">
