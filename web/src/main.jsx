@@ -14,6 +14,7 @@ import './phone.css';
 import './motion-phone.css';
 import './player-motion.css';
 import './detail-desktop.css';
+import './home-search.css';
 import App from './App.jsx';
 import { applyAccent, applyTheme, currentAccent, currentTheme } from './theme.js';
 

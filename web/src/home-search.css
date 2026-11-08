@@ -1,0 +1,272 @@
+/* Startseite am PC (Schnellzugriff, einzeilige Regale) und Suche "Alle durchsuchen".
+   Klassen: hs-* (Startseite), gt-* (Genre-Kacheln). Die Startseite am Handy bleibt unberührt:
+   alles mit hs-* steht nur im Fenster ab 761 px. */
+
+/* ── Suche: Genre-Kacheln (Handy und PC) ─────────────────── */
+.gt-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.gt-tile {
+  position: relative;
+  display: block;
+  aspect-ratio: 1.7 / 1;
+  min-width: 0;
+  padding: 12px;
+  overflow: hidden;
+  border-radius: 8px;
+  color: #fff;
+  text-align: left;
+}
+.gt-tile strong {
+  position: relative;
+  z-index: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  max-width: 100%;
+  font: 700 17px/1.2 var(--body);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.gt-art {
+  position: absolute;
+  right: -5%;
+  bottom: -4%;
+  height: 48%;
+  aspect-ratio: 1;
+  transform: rotate(25deg);
+  border-radius: 3px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.2);
+}
+.gt-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gt-tile:hover,
+.gt-tile:focus-visible {
+  filter: brightness(1.08);
+}
+.gt-tile:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+@media (min-width: 761px) {
+  .gt-grid {
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: 16px;
+  }
+  .gt-tile {
+    padding: 16px;
+  }
+  .gt-tile strong {
+    font-size: 20px;
+  }
+}
+
+/* ── Startseite am PC ────────────────────────────────────── */
+@media (min-width: 761px) {
+  /* Schnellzugriff: Kacheln mit Cover links, vier Spalten, bei schmalem Inhalt zwei */
+  .hs-quick-wrap {
+    container-type: inline-size;
+    margin-bottom: 1.5rem;
+  }
+  .hs-quick {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @container (min-width: 820px) {
+    .hs-quick {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .hs-tile {
+    position: relative;
+    height: 64px;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.07);
+    transition: background 0.2s;
+  }
+  .hs-tile:hover,
+  .hs-tile:focus-within {
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .hs-tile-open {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    height: 100%;
+    padding-right: 56px;
+    text-align: left;
+  }
+  .hs-tile-open .cover {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border-radius: 0;
+  }
+  .hs-tile-open span:not(.cover) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .hs-tile-play {
+    position: absolute;
+    top: 16px;
+    right: 12px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .hs-tile:hover .hs-tile-play,
+  .hs-tile-play:focus-visible,
+  .hs-tile-play:disabled {
+    opacity: 1;
+  }
+  .hs-tile-play:hover {
+    filter: brightness(1.08);
+  }
+
+  /* Regale: Überschrift links, "Alle anzeigen" rechts, darunter eine Zeile Karten */
+  .hs-shelf {
+    margin-top: 1.75rem;
+  }
+  .hs-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.25rem;
+  }
+  .hs-title {
+    margin: 0;
+    font: 700 24px/1.25 var(--body);
+    letter-spacing: -0.02em;
+  }
+  .hs-all {
+    flex: none;
+    color: var(--dim);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .hs-all:hover,
+  .hs-all:focus-visible {
+    text-decoration: underline;
+  }
+
+  /* Eine Zeile: Weitere Karten landen in Zeilen der Höhe 0 und werden abgeschnitten. Der Rand von -12 px
+     lässt den Text der Karten mit der Überschrift fluchten. */
+  .hs-shelf .hs-body > :is(.mixes, .grid) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    grid-template-rows: auto;
+    grid-auto-rows: 0;
+    gap: 0;
+    margin-inline: -12px;
+    overflow: hidden;
+  }
+  .hs-shelf.open .hs-body > :is(.mixes, .grid) {
+    grid-auto-rows: auto;
+  }
+
+  /* Karten: ohne Hintergrund, beim Überfahren hell hinterlegt */
+  .hs-shelf .card-wrap,
+  .hs-shelf .mix {
+    padding: 12px;
+    border-radius: 6px;
+    background: transparent;
+    transition: background 0.25s;
+  }
+  .hs-shelf .card-wrap {
+    container-type: inline-size;
+  }
+  .hs-shelf .card-wrap:hover,
+  .hs-shelf .card-wrap:focus-within,
+  .hs-shelf .mix:hover,
+  .hs-shelf .mix:focus-visible {
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .hs-shelf .card:hover .cover,
+  .hs-shelf .mix:hover .mix-art,
+  .hs-shelf .mix:focus-visible .mix-art {
+    filter: none;
+  }
+  .hs-shelf .card,
+  .hs-shelf .mix {
+    gap: 0.1rem;
+  }
+  .hs-shelf .card strong,
+  .hs-shelf .mix strong {
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .hs-shelf .card small,
+  .hs-shelf .mix small {
+    color: var(--dim);
+    font-size: 14px;
+  }
+
+  /* Abspielknopf: gleitet unten rechts im Cover herein */
+  .hs-shelf .card-play {
+    top: calc(12px + 100cqw - 56px);
+    right: 20px;
+    bottom: auto;
+    width: 48px;
+    height: 48px;
+    box-shadow: 0 8px 8px rgba(0, 0, 0, 0.3);
+    transform: translateY(8px);
+    transition: opacity 0.2s, transform 0.25s var(--ease-out);
+  }
+  .hs-shelf .card-wrap:hover .card-play,
+  .hs-shelf .card-wrap:focus-within .card-play,
+  .hs-shelf .card-play:focus-visible {
+    opacity: 1;
+    transform: none;
+  }
+  .hs-shelf .mix-play {
+    right: 8px;
+    bottom: 8px;
+    width: 48px;
+    height: 48px;
+    box-shadow: 0 8px 8px rgba(0, 0, 0, 0.3);
+    translate: 0 8px;
+  }
+  .hs-shelf .mix:hover .mix-play,
+  .hs-shelf .mix:focus-visible .mix-play {
+    translate: 0 0;
+  }
+}
+@media (min-width: 761px) and (prefers-reduced-motion: reduce) {
+  .hs-shelf .card-play {
+    transform: none;
+    transition: opacity 0.2s;
+  }
+  .hs-shelf .mix-play {
+    translate: 0 0;
+    transition: opacity 0.2s;
+  }
+}

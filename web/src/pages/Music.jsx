@@ -17,6 +17,7 @@ import { useNarrow } from '../narrow.js';
 import { Recommendations } from './Lastfm.jsx';
 import { SpotifyAlbum, SpotifyHome, SpotifyLiked, SpotifyPlaylist, SpotifySearch } from './Spotify.jsx';
 import { NowListening } from './Friends.jsx';
+import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
 import { sourceLine } from '../NowPlaying.jsx';
 import { toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
@@ -745,7 +746,7 @@ function Mixes() {
   if (!shown.length) return null;
   return (
     <>
-      <h2 className="section-title">Mixe für dich</h2>
+      <Shelf title="Mixe für dich">
       <div className="mixes">
         {shown.map((mix) => (
           <button key={mix.id} className="mix" onClick={() => play(mix)} disabled={busy === mix.id}>
@@ -760,6 +761,7 @@ function Mixes() {
           </button>
         ))}
       </div>
+      </Shelf>
       {problem && <p className="error" role="alert">{problem}</p>}
     </>
   );
@@ -770,11 +772,14 @@ const PLAYED = { includeItemTypes: 'Audio', recursive: true, filters: 'IsPlayed'
 // Schnellzugriff oben auf der Startseite (Handy), wie bei Spotify: kleine Kacheln in zwei Spalten mit den
 // Playlists und den zuletzt gehörten Alben
 function QuickAccess({ albums, open }) {
+  const narrow = useNarrow();
   const lists = useLoad(() => jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'DatePlayed,SortName', sortOrder: 'Descending', limit: 3 }), []);
   const tiles = [
     ...(lists.data?.Items || []).map((list) => ({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) })),
     ...albums.map((album) => ({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) })),
   ];
+  // Am PC eigene Kacheln mit Abspielknopf (HomeShelf.jsx)
+  if (!narrow) return tiles.length ? <QuickTiles tiles={tiles} open={open} /> : null;
   // Immer volle Reihen: 8, 6, 4 oder 2 Kacheln
   const shown = tiles.slice(0, Math.min(8, tiles.length - (tiles.length % 2)));
   if (!shown.length) return null;
@@ -795,21 +800,19 @@ function Discover({ open, onRequest }) {
   const random = useJf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'Random', limit: 12 });
   const recent = useJf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 80 });
   const top = useJf('Items', { ...PLAYED, sortBy: 'PlayCount', limit: 8 });
-  const narrow = useNarrow();
   if (latest.error) return <Status error={latest.error} />;
   if (!latest.data) return <Status shape="grid" />;
   if (!latest.data.Items.length) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
   const recentAlbums = recent.data ? albumsOf(recent.data.Items).slice(0, 12) : [];
   return (
     <>
-      {narrow && recent.data && <QuickAccess albums={recentAlbums} open={open} />}
+      {recent.data && <QuickAccess albums={recentAlbums} open={open} />}
       <Mixes />
       <NowListening open={open} />
       {recentAlbums.length > 0 && (
-        <>
-          <h2 className="section-title">Zuletzt gehört</h2>
+        <Shelf title="Zuletzt gehört">
           <AlbumGrid albums={recentAlbums} open={open} swipe />
-        </>
+        </Shelf>
       )}
       {top.data?.Items.length > 0 && (
         <>
@@ -817,13 +820,13 @@ function Discover({ open, onRequest }) {
           <TrackList items={top.data.Items} showAlbum showPlays from={{ label: 'Von der Startseite', name: 'Am häufigsten gehört' }} />
         </>
       )}
-      <h2 className="section-title">Neu hinzugefügt</h2>
-      <AlbumGrid albums={latest.data.Items} open={open} swipe />
+      <Shelf title="Neu hinzugefügt">
+        <AlbumGrid albums={latest.data.Items} open={open} swipe />
+      </Shelf>
       {random.data?.Items.length > 0 && (
-        <>
-          <h2 className="section-title">Mal wieder hören</h2>
+        <Shelf title="Mal wieder hören">
           <AlbumGrid albums={random.data.Items} open={open} swipe />
-        </>
+        </Shelf>
       )}
       <Recommendations open={open} onRequest={onRequest} />
     </>
@@ -1830,7 +1833,7 @@ function rememberSearch(term, view) {
 // Der Bereich Suche auf dem Handy, bevor etwas eingetippt ist: oben die letzten Suchen, darunter alle Genres
 function SearchHome({ open, onTerm }) {
   const [recent, setRecent] = useState(readRecent);
-  const genres = useLoad(() => jf('MusicGenres', { sortBy: 'SortName' }), []);
+  const genres = useLoad(() => jf('MusicGenres', { sortBy: 'SortName', fields: 'ItemCounts' }), []);
   // Beim Zurückkommen in die Suche steht der eben geöffnete Treffer schon oben
   useEffect(() => {
     const refresh = () => setRecent(readRecent());
@@ -1885,14 +1888,7 @@ function SearchHome({ open, onTerm }) {
       )}
       <h2 className="section-title">Alle durchsuchen</h2>
       {genres.data ? (
-        <div className="genres">
-          {genres.data.Items.map((genre) => (
-            <button key={genre.Id} className="genre" onClick={() => open({ type: 'genre', id: genre.Id, name: genre.Name })}>
-              <strong>{genre.Name}</strong>
-              {genre.AlbumCount > 0 && <small>{genre.AlbumCount === 1 ? '1 Album' : `${genre.AlbumCount} Alben`}</small>}
-            </button>
-          ))}
-        </div>
+        <GenreTiles genres={genres.data.Items} open={open} />
       ) : (
         <Status error={genres.error} shape="grid" />
       )}
