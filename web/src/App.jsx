@@ -7,6 +7,10 @@ import UpdateNotice from './UpdateNotice.jsx';
 import VideoLayer from './VideoLayer.jsx';
 import { checkServer, startOffline, useOffline } from './offline.js';
 import Music from './pages/Music.jsx';
+import { isNative } from './api.js';
+
+// Handy: Android-App oder schmales Fenster (gleiche Grenze wie narrow.js)
+const phone = () => isNative || window.matchMedia('(max-width: 760px)').matches;
 
 // Im Fenstertitel steht der laufende Titel
 function WindowTitle() {
@@ -96,9 +100,9 @@ export default function App() {
     return () => document.removeEventListener('mouseover', onOver);
   }, []);
 
-  // Ruhemodus nach zehn Minuten ohne Eingabe
+  // Ruhemodus nach zehn Minuten ohne Eingabe; nur am PC, am Handy gibt es ihn nicht (Maxims Wunsch)
   useEffect(() => {
-    if (resting) return undefined;
+    if (resting || phone()) return undefined;
     let timer;
     const arm = () => {
       clearTimeout(timer);
@@ -121,7 +125,9 @@ export default function App() {
     };
   }, [resting]);
   useEffect(() => {
-    const start = () => setResting(true);
+    const start = () => {
+      if (!phone()) setResting(true);
+    };
     window.addEventListener('app:rest', start);
     return () => window.removeEventListener('app:rest', start);
   }, []);

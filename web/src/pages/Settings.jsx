@@ -501,9 +501,9 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                   label="Farbe vom Cover"
                 />
               </Row>
-              <Row title="Ruhemodus nach 10 Minuten" hint="Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.">
+              {!narrow && <Row title="Ruhemodus nach 10 Minuten" hint="Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.">
                 <Switch checked={rest} onChange={chooseRest} label="Ruhemodus nach 10 Minuten" />
-              </Row>
+              </Row>}
             </>
           )}
 

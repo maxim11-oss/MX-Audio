@@ -18,7 +18,7 @@ export function ProfileButton({ name, onClick }) {
 }
 
 // Das Seitenmenü auf dem Handy, wie bei Spotify: oben das Konto, darunter die Bereiche, die nicht in der Leiste
-// unten stehen, dann was bei den anderen läuft und ganz unten der Ruhemodus.
+// unten stehen und darunter, was bei den anderen läuft.
 // go(target): 'stats' | 'requests' | 'history' | 'news'; settings(section) öffnet die Einstellungen.
 export default function PhoneMenu({ account, onClose, go, settings, importList, rest, open }) {
   const [friends, setFriends] = useState([]);
@@ -81,10 +81,6 @@ export default function PhoneMenu({ account, onClose, go, settings, importList, 
           ))}
         </section>
       )}
-      <button className="phone-menu-rest" onClick={then(rest)}>
-        <Icon name="moon" size={20} />
-        Ruhemodus starten
-      </button>
     </Dialog>
   );
 }
