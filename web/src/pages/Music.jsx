@@ -1935,7 +1935,8 @@ const SEARCH_CHIPS = [
   ['playlists', 'Playlists'],
 ];
 
-// Bester Treffer: ein exakter Namenstreffer zuerst (Künstler vor Album vor Song vor Playlist), sonst der erste Song
+// Bester Treffer: ein exakter Namenstreffer zuerst (Künstler vor Album vor Song vor Playlist), dann ein Name, der
+// mit dem Suchbegriff beginnt, sonst der erste Song
 function topResult(term, { artists, albums, songs, playlists }) {
   const q = term.trim().toLowerCase();
   const same = (item) => item.Name?.trim().toLowerCase() === q;
@@ -1946,6 +1947,14 @@ function topResult(term, { artists, albums, songs, playlists }) {
     ['playlist', playlists.find(same)],
   ].find(([, item]) => item);
   if (exact) return { kind: exact[0], item: exact[1] };
+  // Wie bei Spotify: Name beginnt mit dem Suchbegriff ("bonez" → Bonez MC), Künstler vor Album vor Song
+  const starts = (item) => item.Name?.trim().toLowerCase().startsWith(q);
+  const prefix = [
+    ['artist', artists.find(starts)],
+    ['album', albums.find(starts)],
+    ['song', songs.find(starts)],
+  ].find(([, item]) => item);
+  if (prefix) return { kind: prefix[0], item: prefix[1] };
   if (songs.length) return { kind: 'song', item: songs[0] };
   if (artists.length) return { kind: 'artist', item: artists[0] };
   if (albums.length) return { kind: 'album', item: albums[0] };
