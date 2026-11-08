@@ -22,9 +22,10 @@ import { sourceLine } from '../NowPlaying.jsx';
 import { toTrack, usePlayer } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
-import { swipe } from '../swipe.js';
+import { slideOut, swipe } from '../swipe.js';
 import { tap } from '../haptics.js';
-import { notice } from '../toast.js';
+import { notice, noticeAction } from '../toast.js';
+import { ListArt, PlaylistArt, artOf, playlistEntries, playlistsChanged, recentPlaylists, rememberPlaylists } from '../playlistArt.jsx';
 import { useTint } from '../tint.js';
 import { isPinned, isSpecialPin, movePin, setPinOrder, togglePin, usePins } from '../pins.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
@@ -687,21 +688,6 @@ function DetailBar({ title, tint, past, items, from, onPlay }) {
   );
 }
 
-// Bild für Playlists und Favoriten: vier Cover aus der Liste, bei weniger Alben eines
-const artOf = (items) => {
-  const ids = [...new Set((items || []).filter((t) => t.AlbumPrimaryImageTag).map((t) => t.AlbumId))];
-  return ids.length >= 4 ? ids.slice(0, 4) : ids.slice(0, 1);
-};
-function ListArt({ ids }) {
-  return (
-    <span className="mix-art list-art">
-      {ids.map((id) => (
-        <img key={id} src={cover(id, 260)} alt="" />
-      ))}
-    </span>
-  );
-}
-
 // Aus den zuletzt gehörten Titeln die Alben ableiten, jedes nur einmal
 function albumsOf(tracks) {
   const seen = new Set();
@@ -1153,7 +1139,7 @@ function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, d
       }}
     >
       <button className="card" onClick={onClick || ((e) => open(entry, e.currentTarget.querySelector('.cover')))}>
-        {art || <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />}
+        {art || (entry.type === 'playlist' ? <PlaylistArt id={entry.id} imageId={entry.imageId} size={coverSize} /> : <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />)}
         <strong>{entry.name}</strong>
         <small>
           {pinned && (
@@ -1420,42 +1406,6 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   const [layout, setLayout] = useState(() => remembered('musikapp.libLayout', ALBUM_LAYOUTS, 'list'));
   useEffect(() => remember('musikapp.libLayout', layout), [layout]);
   const [query, setQuery] = useState('');
-  // "+" oben im Kopf (Handy) öffnet hier das Formular für eine neue Playlist
-  const [adding, setAdding] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [creating, setCreating] = useState(null); // null | 'busy' | Fehlertext
-  useEffect(() => {
-    if (side) return undefined;
-    const onNew = () => setAdding(true);
-    window.addEventListener('app:playlist-new', onNew);
-    return () => window.removeEventListener('app:playlist-new', onNew);
-  }, [side]);
-  const createPlaylist = async (e) => {
-    e.preventDefault();
-    setCreating('busy');
-    try {
-      await api('/music/playlists', { method: 'POST', body: { name: newName } });
-      setNewName('');
-      setAdding(false);
-      setCreating(null);
-      window.dispatchEvent(new Event('app:playlists-changed'));
-    } catch (err) {
-      setCreating(err.message);
-    }
-  };
-  const newForm = adding && (
-    <form className="playlist-new" onSubmit={createPlaylist}>
-      <label>
-        Neue Playlist
-        <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} placeholder="Name" required autoFocus />
-      </label>
-      <button className="secondary" disabled={creating === 'busy'}>{creating === 'busy' ? 'Wird angelegt …' : 'Anlegen'}</button>
-      <button type="button" className="ghost" onClick={() => setAdding(false)}>
-        Abbrechen
-      </button>
-      {creating && creating !== 'busy' && <p className="error" role="alert">{creating}</p>}
-    </form>
-  );
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const refresh = () => setVersion((v) => v + 1);
@@ -1602,7 +1552,6 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   return (
     <>
       {chips}
-      {newForm}
       <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={side ? null : setLayout} query={query} onQuery={setQuery} />
       <div className={drag.dragging ? `${listClass} reordering` : listClass}>
         {pinnedShown.map(({ id, special, entry }) => {
@@ -1632,18 +1581,7 @@ function Playlists({ open }) {
     () => jf('Items', { includeItemTypes: 'Playlist', recursive: true, ...(byRecent ? { sortBy: 'DatePlayed,SortName', sortOrder: 'Descending' } : { sortBy: 'SortName' }) }),
     [version, byRecent]
   );
-  const [name, setName] = useState('');
-  const [problem, setProblem] = useState(null);
-  // Auf dem Handy stehen die Playlists als Liste; das Formular für eine neue öffnet erst ein Knopf
   const narrow = useNarrow();
-  const [adding, setAdding] = useState(false);
-
-  // "+" oben im Kopf (Handy) öffnet hier das Formular für eine neue Playlist
-  useEffect(() => {
-    const onNew = () => setAdding(true);
-    window.addEventListener('app:playlist-new', onNew);
-    return () => window.removeEventListener('app:playlist-new', onNew);
-  }, []);
 
   // Neu laden, wenn anderswo eine Playlist entstanden ist oder Titel dazukamen
   useEffect(() => {
@@ -1652,46 +1590,20 @@ function Playlists({ open }) {
     return () => window.removeEventListener('app:playlists-changed', refresh);
   }, []);
 
-  const [creating, setCreating] = useState(false);
-  const create = async (e) => {
-    e.preventDefault();
-    if (creating) return;
-    setProblem(null);
-    setCreating(true);
-    try {
-      await api('/music/playlists', { method: 'POST', body: { name } });
-      setName('');
-      setAdding(false);
-      setVersion((v) => v + 1);
-    } catch (err) {
-      setProblem(err.message);
-    }
-    setCreating(false);
-  };
-
   if (!data) return <Status error={error} />;
   return (
     <>
-      {narrow && !adding ? (
+      {narrow ? (
         <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={setLayout} />
       ) : (
-      <form className="playlist-new" onSubmit={create}>
-        <label>
-          Neue Playlist
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Name" required autoFocus={narrow} />
-        </label>
-        <button className="secondary" disabled={creating}>{creating ? 'Wird angelegt …' : 'Anlegen'}</button>
-        {narrow ? (
-          <button type="button" className="ghost" onClick={() => setAdding(false)}>
-            Abbrechen
+        <div className="playlist-new pm-new-row">
+          <button className="secondary" onClick={() => newPlaylist()}>
+            <Icon name="plus" size={16} /> Neue Playlist
           </button>
-        ) : (
           <button type="button" className="ghost" onClick={openImport}>
             Aus Spotify oder CSV importieren
           </button>
-        )}
-        {problem && <p className="error" role="alert">{problem}</p>}
-      </form>
+        </div>
       )}
       {data.Items.length === 0 ? (
         <Status empty="Noch keine Playlists. Leg oben eine an, importiere eine oder nimm im Menü eines Titels „Zur Playlist hinzufügen“." />
@@ -1704,7 +1616,7 @@ function Playlists({ open }) {
               ).map((entry) => <LibRow key={entry.id} entry={entry} open={open} pinned={isPinned(pins, entry.id)} coverSize={360} />)
             : data.Items.map((list) => (
                 <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
-                  <Cover id={imageOf(list)} size={360} />
+                  <PlaylistArt id={list.Id} imageId={imageOf(list)} size={360} />
                   <strong>{list.Name}</strong>
                   {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
                 </button>
@@ -1715,93 +1627,317 @@ function Playlists({ open }) {
   );
 }
 
-// Auswahl, in welche Playlist die Titel sollen; neue lassen sich gleich hier anlegen
-function PlaylistPicker() {
-  const [tracks, setTracks] = useState(null);
-  const [lists, setLists] = useState(null);
-  const [name, setName] = useState('');
-  const [note, setNote] = useState(null);
+// Öffnen von außen: neue Playlist anlegen (ids: Titel, die gleich hineinkommen), Playlist bearbeiten, Titel hinzufügen
+const newPlaylist = (ids) => window.dispatchEvent(new CustomEvent('app:playlist-new', { detail: ids?.length ? { ids } : null }));
+const editPlaylist = (detail) => window.dispatchEvent(new CustomEvent('app:playlist-edit', { detail }));
+const addSongs = (detail) => window.dispatchEvent(new CustomEvent('app:playlist-add-songs', { detail }));
 
-  useEffect(() => {
-    const onOpen = (e) => {
-      setTracks(e.detail);
-      setLists(null);
-      setNote(null);
-      setName('');
-      jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName' })
-        .then((data) => setLists(data.Items))
-        .catch((err) => setNote({ error: err.message }));
-    };
-    window.addEventListener('app:add-to-playlist', onOpen);
-    return () => window.removeEventListener('app:add-to-playlist', onOpen);
-  }, []);
-
-  if (!tracks) return null;
-  const close = () => setTracks(null);
-  const ids = tracks.map((t) => t.id);
-  const what = tracks.length === 1 ? `„${tracks[0].name}“` : `${tracks.length} Titel`;
-
-  const done = (listName) => {
-    setNote({ ok: `${what} steht jetzt in „${listName}“.` });
-    window.dispatchEvent(new Event('app:playlists-changed'));
-    setTimeout(close, 1400);
-  };
-  const add = async (list) => {
-    try {
-      await api(`/music/playlists/${list.Id}/items`, { method: 'POST', body: { ids } });
-      done(list.Name);
-    } catch (err) {
-      setNote({ error: err.message });
+// Rahmen für Erstellen und Auswählen: am Handy ein Bottom-Sheet von unten (full: fast Vollbild), am PC ein Dialog.
+// children bekommt die Funktion zum Schließen (am Handy gleitet das Sheet erst hinaus).
+function PlaylistSheet({ label, onClose, full = false, children }) {
+  const narrow = useNarrow();
+  const sheet = useRef(null);
+  const going = useRef(false);
+  const leave = useRef(onClose);
+  leave.current = onClose;
+  const [closing, setClosing] = useState(false);
+  const close = useCallback(() => {
+    if (going.current) return;
+    going.current = true;
+    if (!narrow) {
+      leave.current();
+      return;
     }
-  };
-  const create = async (e) => {
+    setClosing(true);
+    slideOut(sheet.current, () => leave.current());
+  }, [narrow]);
+  if (!narrow) {
+    return (
+      <Dialog className="picker pm-picker" label={label} onClose={close} closeOnBackdrop>
+        <div className="picker-body">{children(close)}</div>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog className={['sheet-host pm-sheet-host', closing && 'closing'].filter(Boolean).join(' ')} label={label} onClose={close} closeOnBackdrop>
+      <div className={full ? 'sheet pm-sheet full' : 'sheet pm-sheet'} ref={sheet}>
+        <span className="sheet-grip" aria-hidden="true" />
+        {children(close)}
+      </div>
+    </Dialog>
+  );
+}
+
+// "Neue Playlist" wie bei Spotify: großes Namensfeld mit Vorschlag, "Erstellen" legt an und geht hinein
+function PlaylistCreate({ open }) {
+  const [request, setRequest] = useState(null);
+  useEffect(() => {
+    const onNew = (e) => setRequest({ ids: e.detail?.ids || [], key: Date.now() });
+    window.addEventListener('app:playlist-new', onNew);
+    return () => window.removeEventListener('app:playlist-new', onNew);
+  }, []);
+  if (!request) return null;
+  return <CreateForm key={request.key} ids={request.ids} open={open} onClose={() => setRequest(null)} />;
+}
+
+function CreateForm({ ids, open, onClose }) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const input = useRef(null);
+  const typed = useRef(false);
+
+  // Vorschlag "Meine Playlist #N", N = Anzahl der Playlists + 1
+  useEffect(() => {
+    let alive = true;
+    const suggest = (n) => alive && !typed.current && setName(`Meine Playlist #${n}`);
+    jf('Items', { includeItemTypes: 'Playlist', recursive: true, limit: 1 })
+      .then((data) => suggest((data.TotalRecordCount ?? 0) + 1))
+      .catch(() => suggest(1));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  // Der Vorschlag steht markiert da: Lostippen ersetzt ihn
+  useEffect(() => {
+    if (name && !typed.current) input.current?.select();
+  }, [name]);
+
+  const submit = async (e, close) => {
     e.preventDefault();
+    const value = name.trim();
+    if (!value || busy) return;
+    setBusy(true);
+    setError(null);
     try {
-      await api('/music/playlists', { method: 'POST', body: { name, ids } });
-      done(name);
+      const made = await api('/music/playlists', { method: 'POST', body: ids.length ? { name: value, ids } : { name: value } });
+      const title = made.name || value;
+      tap();
+      playlistsChanged({ id: made.id, name: title });
+      close();
+      if (ids.length) {
+        rememberPlaylists([made.id]);
+        notice(`Zu „${title}“ hinzugefügt`);
+      } else {
+        // Direkt in die leere Playlist, dort gleich "Titel hinzufügen"
+        open({ type: 'playlist', id: made.id, name: title });
+        setTimeout(() => addSongs({ id: made.id, name: title }), 150);
+      }
     } catch (err) {
-      setNote({ error: err.message });
+      setError(err.message);
+      setBusy(false);
     }
   };
 
   return (
-    <Dialog className="picker" label="Zur Playlist hinzufügen" onClose={close} closeOnBackdrop>
-      <div className="picker-body">
-        <h2>{what} zur Playlist hinzufügen</h2>
-        {note?.ok ? (
-          <p className="picker-done" role="status">
-            {note.ok}
-          </p>
-        ) : (
-          <>
-            {note?.error && <p className="error" role="alert">{note.error}</p>}
-            {!lists && !note?.error && <p className="widget-note">Lädt …</p>}
-            {lists?.length > 0 && (
-              <ul>
-                {lists.map((list) => (
-                  <li key={list.Id}>
-                    <button onClick={() => add(list)}>
-                      <strong>{list.Name}</strong>
-                      {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <form onSubmit={create}>
-              <label>
-                Neue Playlist
-                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Name" required />
-              </label>
-              <button className="secondary">Anlegen und hinzufügen</button>
-            </form>
-            <button className="ghost" onClick={close}>
+    <PlaylistSheet label="Neue Playlist" onClose={onClose}>
+      {(close) => (
+        <form className="pm-create" onSubmit={(e) => submit(e, close)}>
+          <h2>Gib deiner Playlist einen Namen</h2>
+          <input
+            ref={input}
+            className="pm-create-name"
+            value={name}
+            onChange={(e) => {
+              typed.current = true;
+              setName(e.target.value);
+            }}
+            maxLength={80}
+            placeholder="Name der Playlist"
+            aria-label="Name der Playlist"
+            autoFocus
+            required
+          />
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="pm-create-actions">
+            <button type="button" className="ghost pm-round" onClick={close}>
               Abbrechen
             </button>
-          </>
-        )}
-      </div>
-    </Dialog>
+            <button className="primary pm-round" disabled={busy || !name.trim()}>
+              {busy ? 'Wird erstellt …' : 'Erstellen'}
+            </button>
+          </div>
+        </form>
+      )}
+    </PlaylistSheet>
+  );
+}
+
+// "Zur Playlist hinzufügen" wie bei Spotify: Playlists antippen (mehrere möglich), "Fertig" legt alles an.
+// Bei einem Titel stehen die Playlists, in denen er schon liegt, vorab markiert; Abwählen entfernt ihn dort.
+function PlaylistPicker() {
+  const [shown, setShown] = useState(null);
+  useEffect(() => {
+    const onOpen = (e) => e.detail?.length && setShown({ tracks: e.detail, key: Date.now() });
+    window.addEventListener('app:add-to-playlist', onOpen);
+    return () => window.removeEventListener('app:add-to-playlist', onOpen);
+  }, []);
+  if (!shown) return null;
+  return <PickerBody key={shown.key} tracks={shown.tracks} onClose={() => setShown(null)} />;
+}
+
+function PickerBody({ tracks, onClose }) {
+  const ids = tracks.map((t) => t.id);
+  const single = tracks.length === 1;
+  const [lists, setLists] = useState(null);
+  const [error, setError] = useState(null);
+  const [query, setQuery] = useState('');
+  const [picked, setPicked] = useState(() => new Set());
+  const [inside, setInside] = useState(() => new Map()); // Playlist -> Einträge dieses einen Titels
+  const [busy, setBusy] = useState(false);
+  const touched = useRef(new Set());
+  const recent = useMemo(recentPlaylists, []);
+
+  useEffect(() => {
+    let alive = true;
+    jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName', fields: 'ChildCount' })
+      .then((data) => {
+        if (!alive) return;
+        setLists(data.Items);
+        if (!single) return;
+        // Die Liste steht schon; ob der Titel drin ist, kommt Playlist für Playlist nach
+        for (const list of data.Items) {
+          playlistEntries(list.Id)
+            .then((all) => {
+              const mine = all.filter((row) => row.item === ids[0]).map((row) => row.entry);
+              if (!alive || !mine.length) return;
+              setInside((now) => new Map(now).set(list.Id, mine));
+              if (!touched.current.has(list.Id)) setPicked((now) => new Set(now).add(list.Id));
+            })
+            .catch(() => {});
+        }
+      })
+      .catch((err) => alive && setError(err.message));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const ordered = useMemo(() => {
+    if (!lists) return null;
+    const rank = new Map(recent.map((id, i) => [id, i]));
+    const first = lists.filter((l) => rank.has(l.Id)).sort((a, b) => rank.get(a.Id) - rank.get(b.Id));
+    return [...first, ...lists.filter((l) => !rank.has(l.Id))];
+  }, [lists, recent]);
+  const q = query.trim().toLowerCase();
+  const visible = ordered && (q ? ordered.filter((l) => l.Name.toLowerCase().includes(q)) : ordered);
+
+  const toggle = (list) => {
+    touched.current.add(list.Id);
+    setPicked((now) => {
+      const next = new Set(now);
+      if (!next.delete(list.Id)) next.add(list.Id);
+      return next;
+    });
+  };
+
+  const finish = async (close) => {
+    setBusy(true);
+    setError(null);
+    const added = [];
+    const removed = [];
+    const already = [];
+    let failed = null;
+    try {
+      for (const list of lists) {
+        const on = picked.has(list.Id);
+        const was = inside.has(list.Id);
+        if (on && !was) {
+          // Was schon drin ist, wird nicht doppelt angelegt
+          const have = new Set((await playlistEntries(list.Id)).map((row) => row.item));
+          const fresh = ids.filter((id) => !have.has(id));
+          if (!fresh.length) {
+            already.push(list);
+            continue;
+          }
+          await api(`/music/playlists/${list.Id}/items`, { method: 'POST', body: { ids: fresh } });
+          added.push(list);
+        } else if (!on && was) {
+          await api(`/music/playlists/${list.Id}/items`, { method: 'DELETE', body: { entryIds: inside.get(list.Id) } });
+          removed.push(list);
+        }
+      }
+    } catch (err) {
+      failed = err;
+    }
+    for (const list of [...added, ...removed]) playlistsChanged({ id: list.Id, name: list.Name });
+    if (failed) {
+      setError(failed.message);
+      setBusy(false);
+      return;
+    }
+    const parts = [];
+    if (added.length) parts.push(added.length === 1 ? `Zu „${added[0].Name}“ hinzugefügt` : `Zu ${added.length} Playlists hinzugefügt`);
+    if (removed.length) {
+      const lead = parts.length ? 'aus' : 'Aus';
+      parts.push(removed.length === 1 ? `${lead} „${removed[0].Name}“ entfernt` : `${lead} ${removed.length} Playlists entfernt`);
+    }
+    if (!parts.length && already.length) parts.push(already.length === 1 ? `Schon in „${already[0].Name}“` : `Schon in ${already.length} Playlists`);
+    if (parts.length) notice(parts.join(', '), 2200);
+    rememberPlaylists([...added, ...already].map((l) => l.Id));
+    tap();
+    close();
+  };
+
+  const what = single ? `„${tracks[0].name}“` : `${tracks.length} Titel`;
+  return (
+    <PlaylistSheet label="Zur Playlist hinzufügen" onClose={onClose} full>
+      {(close) => (
+        <div className="pm-pick">
+          <header className="pm-pick-head">
+            <h2>Zur Playlist hinzufügen</h2>
+            <p className="dim">{what}</p>
+          </header>
+          <div className="pm-pick-tools">
+            <button
+              className="pm-new-btn"
+              onClick={() => {
+                newPlaylist(ids);
+                close();
+              }}
+            >
+              <Icon name="plus" size={18} /> Neue Playlist
+            </button>
+            <label className="pm-search">
+              <Icon name="search" size={18} />
+              <input className="bare" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Playlists suchen" aria-label="Playlists suchen" />
+            </label>
+          </div>
+          <div className="pm-pick-list">
+            {error && <p className="error" role="alert">{error}</p>}
+            {!visible && !error && <p className="widget-note">Lädt …</p>}
+            {visible && !visible.length && <p className="widget-note">{q ? `Keine Playlist mit „${query.trim()}“.` : 'Noch keine Playlists. Leg oben eine neue an.'}</p>}
+            {visible?.length > 0 && (
+              <ul>
+                {visible.map((list) => {
+                  const on = picked.has(list.Id);
+                  return (
+                    <li key={list.Id}>
+                      <button className="pm-pick-row" role="checkbox" aria-checked={on} onClick={() => toggle(list)}>
+                        <PlaylistArt id={list.Id} imageId={imageOf(list)} size={96} />
+                        <span className="pm-pick-text">
+                          <strong>{list.Name}</strong>
+                          {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
+                        </span>
+                        <span className={on ? 'pm-check on' : 'pm-check'} aria-hidden="true">
+                          {on && <Icon name="check" size={16} />}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          <footer className="pm-pick-foot">
+            <button className="primary pm-round pm-done" onClick={() => finish(close)} disabled={busy || !lists}>
+              {busy ? 'Einen Moment …' : 'Fertig'}
+            </button>
+          </footer>
+        </div>
+      )}
+    </PlaylistSheet>
   );
 }
 
@@ -2055,7 +2191,7 @@ function PlaylistRow({ lists, open }) {
     <div className="grid swipe">
       {lists.map((list) => (
         <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
-          <Cover id={imageOf(list)} size={360} />
+          <PlaylistArt id={list.Id} imageId={imageOf(list)} size={360} />
           <strong>{list.Name}</strong>
           {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
         </button>
@@ -2467,14 +2603,14 @@ function PlaylistEdit({ id, name, mode, onRenamed, onDeleted, onClose }) {
     e.preventDefault();
     run(async () => {
       const result = await api(`/music/playlists/${id}/rename`, { method: 'POST', body: { name: value } });
-      window.dispatchEvent(new Event('app:playlists-changed'));
+      playlistsChanged({ id, name: result.name });
       onRenamed(result.name);
     });
   };
   const remove = () =>
     run(async () => {
       await api(`/music/playlists/${id}`, { method: 'DELETE' });
-      window.dispatchEvent(new Event('app:playlists-changed'));
+      playlistsChanged({ id, deleted: true });
       onDeleted();
     });
 
@@ -2522,6 +2658,25 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   const [searching, setSearching] = useState(false);
   // Anfragen bei Lidarr: wie weit (done von total), null wenn nichts läuft
   const [asking, setAsking] = useState(null);
+  // Die Playlist selbst: Beschreibung und eigenes Bild (kann sich im Bearbeiten ändern)
+  const info = useLoad(() => jf(`Items/${id}`, { fields: 'Overview' }), [id, version]);
+  const description = info.data?.Overview?.trim();
+  const ownImage = info.data ? (info.data.ImageTags?.Primary ? id : null) : imageId;
+  // Änderungen von außen (Bearbeiten, Titel hinzufügen, Auswahl): neu laden, Name übernehmen, bei Löschen zurück
+  useEffect(() => {
+    const onChanged = (e) => {
+      const d = e.detail;
+      if (d?.id && d.id !== id) return;
+      if (d?.deleted) {
+        window.history.back();
+        return;
+      }
+      if (d?.name) setName(d.name);
+      setVersion((v) => v + 1);
+    };
+    window.addEventListener('app:playlists-changed', onChanged);
+    return () => window.removeEventListener('app:playlists-changed', onChanged);
+  }, [id]);
   const { data, error } = useLoad(
     () =>
       Promise.all([loadPlaylist(id), api(`/import/lists/${id}`).catch(() => ({ items: [] }))]).then(([list, wanted]) => ({ ...list, wanted: wanted.items })),
@@ -2534,7 +2689,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   // Beim Neuladen nach einer Änderung bleibt die bisherige Liste stehen, statt kurz zu verschwinden
   const shown = data || last.current;
   const art = artOf(shown?.Items);
-  const tint = useTint(imageId || art[0]);
+  const tint = useTint(ownImage || art[0]);
   const [headRef, past] = useHeadPast();
   const [query, setQuery] = useState('');
   if (!shown) return <Status error={error} />;
@@ -2557,8 +2712,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
       if (ids.length) {
         for (let i = 0; i < ids.length; i += 200) await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: ids.slice(i, i + 200) } });
         await api(`/import/lists/${id}`, { method: 'PUT', body: { items: wanted } });
-        setVersion((v) => v + 1);
-        window.dispatchEvent(new Event('app:playlists-changed'));
+        playlistsChanged({ id });
       }
       setNote(ids.length ? (ids.length === 1 ? '1 Titel ist jetzt da und wurde ergänzt.' : `${ids.length} Titel sind jetzt da und wurden ergänzt.`) : 'Von den fehlenden Titeln ist noch keiner in der Bibliothek.');
     } catch (err) {
@@ -2598,8 +2752,16 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
     setProblem(null);
     try {
       await api(`/music/playlists/${id}/items`, { method: 'DELETE', body: { entryIds: [item.PlaylistItemId] } });
-      setVersion((v) => v + 1);
-      window.dispatchEvent(new Event('app:playlists-changed'));
+      playlistsChanged({ id });
+      // Rückgängig legt den Titel wieder an, allerdings am Ende der Playlist
+      noticeAction(`„${item.Name}“ entfernt`, 'Rückgängig', async () => {
+        try {
+          await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: [item.Id] } });
+          playlistsChanged({ id });
+        } catch (err) {
+          notice(err.message);
+        }
+      });
     } catch (err) {
       setProblem(err.message);
     }
@@ -2615,21 +2777,32 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
             <input className="bare" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="In Playlist suchen" aria-label="In Playlist suchen" />
           </label>
         )}
-        {imageId ? <Cover id={imageId} size={520} /> : art.length > 0 && <ListArt ids={art} />}
+        {ownImage ? <Cover id={ownImage} size={520} /> : art.length > 0 ? <ListArt ids={art} /> : <span className="mix-art list-art pm-art empty pm-art-head"><Icon name="musik" size={48} /></span>}
         <div>
           <p className="dd-kind">Playlist</p>
           <h1 className={titleStep(name)}>{name}</h1>
+          {description && <p className="pm-desc">{description}</p>}
           <p className="dd-meta">
-            {tracks.length} Titel, {lengthText(tracks)}{missing > 0 && ` • ${missing} nicht vorhanden`}
+            {tracks.length} Titel{tracks.length > 0 && `, ${lengthText(tracks)}`}{missing > 0 && ` • ${missing} nicht vorhanden`}
           </p>
           <p className="detail-meta">
-            Playlist · {tracks.length} Titel{missing > 0 && ` · ${missing} nicht vorhanden`}
+            Playlist · {tracks.length} Titel{tracks.length > 0 && ` · ${lengthText(tracks)}`}{missing > 0 && ` · ${missing} nicht vorhanden`}
           </p>
           <PlayButtons
             items={tracks}
             from={{ label: 'Aus der Playlist', name }}
-            pin={{ type: 'playlist', id, name, imageId: imageId || null, sub: `Playlist · ${tracks.length} Titel` }}
-            download={{ type: 'playlist', id, name, imageId: imageId || null, sub: `Playlist · ${tracks.length} Titel` }}
+            pin={{ type: 'playlist', id, name, imageId: ownImage || null, sub: `Playlist · ${tracks.length} Titel` }}
+            download={{ type: 'playlist', id, name, imageId: ownImage || null, sub: `Playlist · ${tracks.length} Titel` }}
+            extra={
+              <>
+                <button className="secondary pm-act" onClick={() => editPlaylist({ id, name, imageId: ownImage || null })} aria-label="Bearbeiten" title="Bearbeiten">
+                  <Icon name="edit" size={16} /> <span className="btn-text">Bearbeiten</span>
+                </button>
+                <button className="secondary pm-act" onClick={() => addSongs({ id, name })} aria-label="Titel hinzufügen" title="Titel hinzufügen">
+                  <Icon name="plus" size={16} /> <span className="btn-text">Titel hinzufügen</span>
+                </button>
+              </>
+            }
             more={
               <>
                 <button role="menuitem" onClick={() => setEditing('rename')}>Playlist umbenennen</button>
@@ -2665,20 +2838,104 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
                 </button>
               </>
             )}
-            <button className="chip-action" onClick={() => setEditing('rename')}>
-              <Icon name="edit" size={16} /> Umbenennen
-            </button>
           </div>
           {note && <p className="dim playlist-note" role="status">{note}</p>}
           {problem && <p className="error" role="alert">{problem}</p>}
         </div>
       </header>
       {rows.length === 0 ? (
-        <Status empty="Diese Playlist ist noch leer. Im Menü eines Titels steht „Zur Playlist hinzufügen“." />
+        <div className="pm-empty">
+          <button className="primary pm-round pm-empty-btn" onClick={() => addSongs({ id, name })}>
+            <Icon name="plus" size={20} /> Titel hinzufügen
+          </button>
+        </div>
       ) : (
         <TrackList items={query ? rows.filter((item) => matchesQuery(item, query)) : rows} showAlbum table onRemove={remove} from={{ label: 'Aus der Playlist', name }} />
       )}
+      {tracks.length > 0 && !query && <PlaylistSuggestions key={id} id={id} have={tracks} />}
     </>
+  );
+}
+
+// "Empfohlene Titel" unter der Playlist: zehn Titel aus Jellyfins Mix zur Playlist, ohne was schon drin ist
+function PlaylistSuggestions({ id, have }) {
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(() => new Set());
+  const seen = useRef(new Set());
+  const inList = useRef(new Set());
+  inList.current = new Set(have.map((item) => item.Id));
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const mix = await jf(`Items/${id}/InstantMix`, { limit: 60 });
+      const fit = mix.Items.filter((item) => item.Type === 'Audio' && !inList.current.has(item.Id));
+      // Erst Neues; ist der Mix durch, darf sich etwas wiederholen
+      const fresh = fit.filter((item) => !seen.current.has(item.Id));
+      const pick = (fresh.length >= 10 ? fresh : fit).slice(0, 10);
+      for (const item of pick) seen.current.add(item.Id);
+      setRows(pick);
+    } catch {
+      setRows((now) => now || []);
+    }
+    setBusy(false);
+  }, [id]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const add = async (item) => {
+    if (adding.has(item.Id)) return;
+    tap();
+    setAdding((now) => new Set(now).add(item.Id));
+    try {
+      await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: [item.Id] } });
+      setRows((now) => now.filter((row) => row.Id !== item.Id));
+      notice(`„${item.Name}“ hinzugefügt`);
+      playlistsChanged({ id });
+    } catch (err) {
+      notice(err.message);
+    }
+    setAdding((now) => {
+      const next = new Set(now);
+      next.delete(item.Id);
+      return next;
+    });
+  };
+
+  const shown = rows?.filter((item) => !inList.current.has(item.Id));
+  if (rows && !shown.length && !busy) return null;
+  return (
+    <section className="pm-sug" aria-label="Empfohlene Titel">
+      <div className="pm-sug-head">
+        <h2>Empfohlene Titel</h2>
+        <button className="ghost pm-round" onClick={load} disabled={busy}>
+          Aktualisieren
+        </button>
+      </div>
+      {!rows ? (
+        <p className="widget-note">Lädt …</p>
+      ) : (
+        <ul className={busy ? 'pm-sug-list busy' : 'pm-sug-list'}>
+          {shown.map((item) => {
+            const track = toTrack(item);
+            return (
+              <li key={item.Id}>
+                <Cover id={track.imageId} size={96} />
+                <span className="pm-sug-text">
+                  <strong>{item.Name}</strong>
+                  <small>{[track.artist, track.album].filter(Boolean).join(' · ')}</small>
+                </span>
+                <button className="pm-add" onClick={() => add(item)} disabled={adding.has(item.Id)} aria-label={`${item.Name} zur Playlist hinzufügen`} title="Hinzufügen">
+                  <Icon name="plus" size={18} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -3205,7 +3462,7 @@ export default function Music() {
               <header className="side-library-head">
                 <h2>Deine Bibliothek</h2>
                 <Menu label="Neu" icon="plus">
-                  <button role="menuitem" onClick={() => go('playlists')}>
+                  <button role="menuitem" onClick={() => newPlaylist()}>
                     Neue Playlist
                   </button>
                   <button role="menuitem" onClick={openImport}>
@@ -3295,10 +3552,7 @@ export default function Music() {
               <Menu label="Neu" icon="plus">
                 <button
                   role="menuitem"
-                  onClick={() => {
-                    if (shelf !== 'playlists') chooseShelf('playlists');
-                    setTimeout(() => window.dispatchEvent(new Event('app:playlist-new')), 0);
-                  }}
+                  onClick={() => newPlaylist()}
                 >
                   Neue Playlist
                 </button>
@@ -3366,6 +3620,7 @@ export default function Music() {
         </div>
       )}
       <PlaylistPicker />
+      <PlaylistCreate open={open} />
       <Import />
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
       {menuOpen && (

@@ -4,6 +4,8 @@ import PlayerBar from './PlayerBar.jsx';
 import Palette from './Palette.jsx';
 import Rest from './Rest.jsx';
 import UpdateNotice from './UpdateNotice.jsx';
+import PlaylistEditor from './PlaylistEditor.jsx';
+import AddSongs from './AddSongs.jsx';
 import VideoLayer from './VideoLayer.jsx';
 import { checkServer, startOffline, useOffline } from './offline.js';
 import Music from './pages/Music.jsx';
@@ -149,6 +151,8 @@ export default function App() {
         <PlayerBar />
         <VideoLayer />
         <UpdateNotice />
+        <PlaylistEditor />
+        <AddSongs />
         {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} />}
         {resting && <Rest onWake={wake} />}
       </div>

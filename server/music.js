@@ -228,6 +228,8 @@ export function createMusic(store, defaultUrl, credits) {
     const done = store.data.playlistCovers || {};
     let updated = 0;
     for (const playlist of mine?.Items || []) {
+      // Ein von Hand gesetztes Cover bleibt, wie es ist
+      if (store.data.customCovers?.[playlist.Id]) continue;
       const image = lists.find((list) => sameName(list.name) === sameName(playlist.Name))?.images?.[0]?.url;
       if (!image || !SPOTIFY_IMAGE.test(image) || done[playlist.Id] === image) continue;
       try {
@@ -290,6 +292,81 @@ export function createMusic(store, defaultUrl, credits) {
     }
   });
 
+  // Einen Eintrag der Playlist an eine andere Stelle schieben (entryId = PlaylistItemId, index ab 0)
+  router.post('/playlists/:id/move', requireJellyfin, async (req, res) => {
+    const entry = String(req.body?.entryId || '');
+    const index = Number(req.body?.index);
+    if (!ID.test(req.params.id) || !/^[0-9a-f-]{32,36}$/i.test(entry) || !Number.isInteger(index) || index < 0 || index > 100000) {
+      return res.status(400).json({ error: 'Ungültige Anfrage.' });
+    }
+    try {
+      await jellyfin(`/Playlists/${req.params.id}/Items/${entry}/Move/${index}`, 'POST');
+      res.json({ ok: true });
+    } catch (err) {
+      playlistFail(res, err);
+    }
+  });
+
+  // Name und Beschreibung. Jellyfin will beim Speichern das ganze Item zurück, nicht nur die geänderten Felder.
+  router.post('/playlists/:id/details', requireJellyfin, async (req, res) => {
+    const hasName = typeof req.body?.name === 'string';
+    const hasText = typeof req.body?.description === 'string';
+    const name = hasName ? req.body.name.trim().slice(0, 80) : '';
+    if (!ID.test(req.params.id) || (!hasName && !hasText) || (hasName && !name)) return res.status(400).json({ error: 'Die Playlist braucht einen Namen.' });
+    try {
+      const item = await jellyfin(`/Items/${req.params.id}?userId=${store.data.jellyfin.userId}`, 'GET');
+      if (item?.Type !== 'Playlist') return res.status(400).json({ error: 'Das ist keine Playlist.' });
+      if (hasName) item.Name = name;
+      if (hasText) item.Overview = req.body.description.trim().slice(0, 300);
+      // Felder, die das Update erwartet und die bei Playlists manchmal fehlen
+      for (const key of ['LockedFields', 'Genres', 'GenreItems', 'Tags', 'Studios', 'People', 'TaggedItems']) item[key] ??= [];
+      item.ProviderIds ??= {};
+      await jellyfin(`/Items/${req.params.id}`, 'POST', item);
+      res.json({ ok: true, name: item.Name, description: item.Overview || '' });
+    } catch (err) {
+      playlistFail(res, err);
+    }
+  });
+
+  // Eigenes Cover (JPEG als Base64). Wird als von Hand gesetzt gemerkt, damit der Spotify-Abgleich es nicht überschreibt.
+  router.post('/playlists/:id/image', requireJellyfin, async (req, res) => {
+    const data = String(req.body?.data || '').replace(/^data:image\/jpeg;base64,/, '');
+    if (!ID.test(req.params.id) || data.length < 100 || data.length > 1_500_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+      return res.status(400).json({ error: 'Ungültiges Bild.' });
+    }
+    try {
+      const item = await jellyfin(`/Items/${req.params.id}?userId=${store.data.jellyfin.userId}`, 'GET');
+      if (item?.Type !== 'Playlist') return res.status(400).json({ error: 'Das ist keine Playlist.' });
+      const upload = await fetch(`${base()}/Items/${req.params.id}/Images/Primary`, {
+        method: 'POST',
+        headers: { Authorization: authHeader(), 'Content-Type': 'image/jpeg' },
+        body: data,
+        signal: AbortSignal.timeout(20000),
+      });
+      if (upload.status === 403) throw new Error('Jellyfin erlaubt diesem Konto keine Bilder.');
+      if (!upload.ok) throw new Error(`Jellyfin meldet Fehler ${upload.status}.`);
+      store.data.customCovers = { ...store.data.customCovers, [req.params.id]: true };
+      store.save();
+      res.json({ ok: true });
+    } catch (err) {
+      playlistFail(res, err);
+    }
+  });
+
+  router.delete('/playlists/:id/image', requireJellyfin, async (req, res) => {
+    if (!ID.test(req.params.id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
+    try {
+      await jellyfin(`/Items/${req.params.id}/Images/Primary`, 'DELETE');
+      if (store.data.customCovers?.[req.params.id]) delete store.data.customCovers[req.params.id];
+      // Das Spotify-Cover darf beim nächsten Abgleich wiederkommen
+      if (store.data.playlistCovers?.[req.params.id]) delete store.data.playlistCovers[req.params.id];
+      store.save();
+      res.json({ ok: true });
+    } catch (err) {
+      playlistFail(res, err);
+    }
+  });
+
   // Löscht eine Playlist – und nur eine Playlist: Die Titel selbst bleiben in der Bibliothek
   router.delete('/playlists/:id', requireJellyfin, async (req, res) => {
     if (!ID.test(req.params.id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
@@ -299,6 +376,10 @@ export function createMusic(store, defaultUrl, credits) {
       await jellyfin(`/Items/${req.params.id}`, 'DELETE');
       if (store.data.imports?.[req.params.id]) {
         delete store.data.imports[req.params.id];
+        store.save();
+      }
+      if (store.data.customCovers?.[req.params.id]) {
+        delete store.data.customCovers[req.params.id];
         store.save();
       }
       res.json({ ok: true });

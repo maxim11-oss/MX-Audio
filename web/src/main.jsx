@@ -18,6 +18,9 @@ import './detail-desktop.css';
 import './home-search.css';
 import './search-artist.css';
 import './gestures.css';
+import './player-clean.css';
+import './playlists.css';
+import './playlist-edit.css';
 import App from './App.jsx';
 import { applyAccent, applyTheme, currentAccent, currentTheme } from './theme.js';
 

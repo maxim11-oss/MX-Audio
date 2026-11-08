@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { api, cover, jf } from './api.js';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { api, cover, isNative, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
 import { clock } from './format.js';
@@ -91,6 +91,33 @@ function Visualizer() {
 
   return <canvas ref={canvasRef} className="np-visualizer" aria-hidden="true" />;
 }
+
+// Text in einer Zeile. Passt er nicht in die Breite, läuft er hin und her (CSS, player-clean.css); sonst bleibt er stehen.
+function Marquee({ children }) {
+  const box = useRef(null);
+  const inner = useRef(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (!node) return undefined;
+    // Breite des Textes ohne Verschiebung: scrollWidth ändert sich, während die Zeile läuft
+    const measure = () => setShift(Math.max(0, Math.round(inner.current.offsetWidth - node.clientWidth)));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(node);
+    document.fonts?.ready.then(measure);
+    return () => watch.disconnect();
+  }, [children]);
+  const run = shift > 1;
+  return (
+    <span ref={box} className={run ? 'np-marq run' : 'np-marq'} style={run ? { '--shift': `${shift}px`, '--dur': `${Math.max(6, shift / 28 + 3).toFixed(1)}s` } : undefined}>
+      <span ref={inner}>{children}</span>
+    </span>
+  );
+}
+
+// "Aus dem Album" wird zu "Wiedergabe aus Album" (wie bei Spotify), andere Angaben bleiben
+const originLabel = (label) => (/^Aus (dem|der) /.test(label) ? `Wiedergabe aus ${label.replace(/^Aus (dem|der) /, '')}` : label);
 
 function Seek() {
   const { seek } = usePlayer();
@@ -452,6 +479,12 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   useEffect(() => {
     if (!track) onClose();
   }, [track, onClose]);
+  // Auf Touch-Geräten soll kein Knopf nach dem Öffnen markiert sein (das Fenster fokussiert sonst den Zurück-Pfeil)
+  useEffect(() => {
+    if (!window.matchMedia('(max-width: 760px) and (hover: none)').matches) return;
+    const active = document.activeElement;
+    if (active?.matches?.('.np button')) active.blur();
+  }, []);
   if (!track) return null;
 
   // Hintergrund: das Cover, stark verschwommen. Ein kleines Bild reicht dafür und kostet beim Weichzeichnen
@@ -466,7 +499,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   return (
     // Läuft am PC ein Musikvideo: Kino-Ansicht, das Video so groß wie möglich (siehe video.css)
     <Dialog className={p.videoActive && !narrow ? 'np np-kino' : 'np'} label="Aktueller Titel" onClose={close}>
-      {backdrop && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} onError={(e) => (e.currentTarget.hidden = true)} />}
+      {backdrop && !narrow && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} onError={(e) => (e.currentTarget.hidden = true)} />}
       <button className="icon-btn np-close" onClick={onClose} aria-label="Schließen">
         <Icon name="close" size={22} />
       </button>
@@ -482,7 +515,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               </button>
               {(p.origin || track.album) ? (
                 <p>
-                  <small>{p.origin ? p.origin.label : 'Aus dem Album'}</small>
+                  <small>{originLabel(p.origin ? p.origin.label : 'Aus dem Album')}</small>
                   <strong>{p.origin ? p.origin.name : track.album}</strong>
                 </p>
               ) : (
@@ -550,13 +583,17 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             <div className="np-title-phone">
               {/* Neuer Titel: Text blendet kurz über (CSS, player-motion.css) */}
               <div key={track.id} className={track.id === opened.current ? undefined : 'np-swap'}>
-                <h1>{track.name}</h1>
+                <h1>
+                  <Marquee>{track.name}</Marquee>
+                </h1>
                 {track.artistId ? (
                   <button className="np-artist" onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>
-                    {track.artist}
+                    <Marquee>{track.artist}</Marquee>
                   </button>
                 ) : (
-                  <span className="np-artist">{track.artist}</span>
+                  <span className="np-artist">
+                    <Marquee>{track.artist}</Marquee>
+                  </span>
                 )}
               </div>
               <button
@@ -616,10 +653,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
 
           <div className="np-buttons" ref={controls}>
             <button className={p.shuffle ? 'icon-btn lit' : 'icon-btn'} onClick={p.toggleShuffle} aria-pressed={p.shuffle} aria-label="Zufällige Reihenfolge" title="Zufällige Reihenfolge">
-              <Icon name="shuffle" />
+              <Icon name="shuffle" size={narrow ? 24 : 20} />
             </button>
-            <button className="icon-btn" onClick={p.previous} aria-label="Zurück" title="Zurück (P)">
-              <Icon name="previous" size={26} />
+            <button className="icon-btn np-skip" onClick={p.previous} aria-label="Zurück" title="Zurück (P)">
+              <Icon name="previous" size={narrow ? 34 : 26} />
             </button>
             <button className="play-btn big" onClick={() => {
  tap();
@@ -627,8 +664,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
  }} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
               <Icon name={p.playing ? 'pause' : 'play'} size={30} />
             </button>
-            <button className="icon-btn" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">
-              <Icon name="next" size={26} />
+            <button className="icon-btn np-skip" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">
+              <Icon name="next" size={narrow ? 34 : 26} />
             </button>
             <button
               className={p.repeat === 'off' ? 'icon-btn' : 'icon-btn lit'}
@@ -636,17 +673,19 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               aria-label={REPEAT_LABEL[p.repeat]}
               title={REPEAT_LABEL[p.repeat]}
             >
-              <Icon name="repeat" />
+              <Icon name="repeat" size={narrow ? 24 : 20} />
               {p.repeat === 'one' && <span className="badge">1</span>}
             </button>
           </div>
 
           {/* Auf dem Handy unten nur Symbole; Radio, Schlummern, Album und Künstler stehen im Menü oben rechts */}
           {narrow ? (
-            // Wie bei Spotify nur Symbole: links der Klang, rechts Songtext und Warteschlange
+            // Wie bei Spotify nur Symbole: links der Klang (in der App entfällt er, dort gelten die Lautstärketasten),
+            // rechts Songtext (schaltet auf kleines Cover mit Songtext, das kann die Karte darunter nicht) und Warteschlange
             <div className="np-extras np-extras-phone">
-              <button className="icon-btn" onClick={() => show('sound')} aria-label="Klang">
-                <Icon name="volume" size={22} />
+              {/* In der Android-App regeln die Tasten die Lautstärke; der Knopf führt dort nur zum Equalizer */}
+              <button className="icon-btn" onClick={() => show('sound')} aria-label={isNative ? 'Equalizer' : 'Klang und Lautstärke'}>
+                <Icon name={isNative ? 'filter' : 'volume'} size={22} />
               </button>
               <span className="np-extras-gap" />
               <button className={inlineLyrics ? 'icon-btn lit' : 'icon-btn'} onClick={toggleLyrics} aria-pressed={inlineLyrics} aria-label="Songtext">
