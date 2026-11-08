@@ -206,6 +206,24 @@ export function createMusic(store, defaultUrl, credits) {
   }
   const playlistFail = (res, err) => res.status(502).json({ error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
 
+  // Jellyfin baut nach Änderungen an einer Playlist selbst eine Collage als Cover (immer PNG) und aktualisiert sie
+  // später nicht mehr; sie verdrängt das Mosaik der App. Hochgeladene Cover (von Hand oder von Spotify, JPEG)
+  // bleiben stehen. Die Collage entsteht erst kurz nach der Änderung, deshalb mehrere Versuche.
+  async function dropAutoCover(id) {
+    if (store.data.customCovers?.[id] || store.data.playlistCovers?.[id]) return;
+    try {
+      const image = await fetch(`${base()}/Items/${id}/Images/Primary`, { headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(8000) });
+      if (image.ok && /png/i.test(image.headers.get('content-type') || '')) await jellyfin(`/Items/${id}/Images/Primary`, 'DELETE');
+      else await image.arrayBuffer().catch(() => null);
+    } catch {
+      // Ohne Collage-Entfernung bleibt nur das Jellyfin-Bild stehen, nichts geht kaputt
+    }
+  }
+  const dropAutoCoverSoon = (id) => {
+    if (!ID.test(String(id))) return;
+    for (const ms of [1500, 5000, 14000]) setTimeout(() => dropAutoCover(id), ms).unref?.();
+  };
+
   // Playlists, die es gleich benannt auch bei Spotify gibt, bekommen deren Bild als Cover in Jellyfin (statt der
   // Collage, die Jellyfin selbst baut). So zeigt es jedes Gerät, auch das Handy ohne Spotify. Ein Bild wird nur
   // einmal hochgeladen; ändert es sich bei Spotify, kommt das neue beim nächsten Abgleich.
@@ -264,6 +282,7 @@ export function createMusic(store, defaultUrl, credits) {
     if (!name) return res.status(400).json({ error: 'Die Playlist braucht einen Namen.' });
     try {
       const created = await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio' });
+      if (ids.length) dropAutoCoverSoon(created?.Id);
       res.json({ id: created?.Id, name });
     } catch (err) {
       playlistFail(res, err);
@@ -275,6 +294,7 @@ export function createMusic(store, defaultUrl, credits) {
     if (!ID.test(req.params.id) || !ids.length) return res.status(400).json({ error: 'Ungültige Anfrage.' });
     try {
       await jellyfin(`/Playlists/${req.params.id}/Items?ids=${ids.join(',')}&userId=${store.data.jellyfin.userId}`, 'POST');
+      dropAutoCoverSoon(req.params.id);
       res.json({ ok: true });
     } catch (err) {
       playlistFail(res, err);
@@ -395,6 +415,7 @@ export function createMusic(store, defaultUrl, credits) {
     if (!ID.test(req.params.id) || !entries.length) return res.status(400).json({ error: 'Ungültige Anfrage.' });
     try {
       await jellyfin(`/Playlists/${req.params.id}/Items?entryIds=${entries.join(',')}`, 'DELETE');
+      dropAutoCoverSoon(req.params.id);
       res.json({ ok: true });
     } catch (err) {
       playlistFail(res, err);

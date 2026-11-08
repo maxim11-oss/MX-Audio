@@ -64,6 +64,11 @@ window.addEventListener('app:playlists-changed', (e) => {
   }
   save();
   watchers.forEach((fn) => fn(id));
+  // Jellyfin baut nach einer Änderung kurz später eine eigene Collage als Cover; der Server verwirft sie (music.js).
+  // Zwei Nachladungen, damit Bibliothek und Playlist-Seite danach wieder das Mosaik zeigen.
+  if (id && !e.detail.echo && !e.detail.deleted) {
+    for (const ms of [4000, 11000]) setTimeout(() => playlistsChanged({ id, echo: true }), ms);
+  }
 });
 
 // Höchstens drei Abfragen gleichzeitig, damit eine lange Bibliothek Jellyfin nicht überrollt
