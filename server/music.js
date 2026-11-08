@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import express from 'express';
 import { RANGES, createStats } from '../social/stats.js';
 import { createSocial } from './social.js';
+import { dropTranslations } from './lyricsClean.js';
 
 // Nur was der Player braucht, wird an Jellyfin durchgereicht
 const ALLOWED = new RegExp(
@@ -449,7 +450,7 @@ export function createMusic(store, defaultUrl, credits) {
     const hit = lyricsCache.get(key);
     if (hit && !fresh && (hit.lines.length || Date.now() - hit.at < MISSING_MS)) return hit.lines;
     const trouble = { failed: false };
-    const lines = await load(trouble);
+    const lines = dropTranslations(await load(trouble));
     if (lines.length || !trouble.failed) {
       lyricsCache.delete(key);
       if (lyricsCache.size >= 400) lyricsCache.delete(lyricsCache.keys().next().value);
