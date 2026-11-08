@@ -10,7 +10,8 @@
 }
 .gt-tile {
   position: relative;
-  display: block;
+  display: flex;
+  align-items: flex-start;
   aspect-ratio: 1.7 / 1;
   min-width: 0;
   padding: 12px;
