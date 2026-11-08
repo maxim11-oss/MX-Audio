@@ -1,0 +1,510 @@
+/* ── PC: Detailseiten wie Spotify ────────────────────────────
+   Album, Playlist (mit Favoriten) und Künstler im breiten Fenster: Kopf ohne Karte mit Farbverlauf aus dem Cover,
+   große Aktionsreihe mit rundem Abspielknopf, Titelliste als Tabelle und eine mitlaufende Leiste, sobald der Kopf
+   aus dem Bild gescrollt ist. Alles unter min-width: 761px (siehe narrow.js); das Handy bleibt unberührt.
+   Markup und Klassen: dd-* in pages/Music.jsx. Lädt nach phone.css und desktop.css. Die Auswahlen tragen absichtlich
+   mehrfach .dd-head, weil app.css die Zwei-Spalten-Albumseite (ab 1500px) mit langen Auswahlen festlegt. */
+
+/* Nur für den PC gedacht, am Handy ausgeblendet */
+.dd-kind,
+.dd-meta,
+.dd-thead,
+.track-album,
+.dd-bar-wrap,
+.dd-paused {
+  display: none;
+}
+
+@media (min-width: 761px) {
+  .music {
+    --dd-pad: clamp(1.25rem, 3vw, 3rem);
+    --dd-cover: clamp(8rem, 17vw, 232px);
+    --dd-grey: #b3b3b3;
+  }
+  /* Den Verlauf zeichnet der Kopf selbst; der Schimmer vom laufenden Titel würde ihn stören */
+  .page-wrap:has(.dd-head) {
+    background-image: none;
+  }
+
+  /* ── Kopf ─────────────────────────────────────────────── */
+  .music .dd-head.dd-head.dd-head {
+    --dd-top: color-mix(in srgb, var(--dd-tint, #4a4a4a) 72%, #000);
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--dd-cover) minmax(0, 1fr);
+    grid-template-rows: 1fr repeat(8, auto);
+    gap: 0 24px;
+    align-items: end;
+    max-width: none;
+    margin: 0 calc(-1 * var(--dd-pad)) 0;
+    padding: 0.5rem var(--dd-pad) 0;
+    border-radius: 0;
+    background: none;
+  }
+  /* Verlauf: oben die Coverfarbe, nach unten ins Dunkle auslaufend. Er reicht nach oben hinter die Suche und
+     nach unten unter die Tabelle (z-index -1: hinter allem im Fluss, nichts wird überdeckt) */
+  .music .dd-head.dd-head.dd-head::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -30rem 0 -5rem;
+    background: linear-gradient(var(--dd-top) 30rem, var(--bg) 100%);
+    pointer-events: none;
+  }
+  .music:has(.dd-head) .music-head {
+    position: relative;
+    z-index: 2;
+  }
+  .music .dd-head.dd-head.dd-head > div {
+    display: contents;
+  }
+  .music .dd-head.dd-head.dd-head.plain {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .music .dd-head.dd-head.dd-head.plain :is(.dd-kind, h1, h2, .dd-meta, .detail-source) {
+    grid-column: 1;
+  }
+
+  /* Cover: groß mit kräftigem Schatten; Künstler rund */
+  .music .dd-head.dd-head.dd-head > :is(.cover, .mix-art) {
+    grid-column: 1;
+    grid-row: 1 / 6;
+    align-self: end;
+    width: var(--dd-cover);
+    height: var(--dd-cover);
+    max-width: none;
+    margin: 0;
+    border-radius: 4px;
+    box-shadow: 0 4px 60px rgb(0 0 0 / 0.5);
+  }
+  .music .dd-head.dd-head.dd-head.artist > .cover {
+    border-radius: 50%;
+  }
+  .music .dd-head.dd-head.dd-head > .mix-art {
+    overflow: hidden;
+  }
+
+  /* Texte */
+  .music .dd-head.dd-head.dd-head :is(.detail-meta, .album-by, .album-facts) {
+    display: none;
+  }
+  .music .dd-head.dd-head.dd-head .dd-kind {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    margin: 0 0 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: #fff;
+  }
+  .music .dd-head.dd-head.dd-head :is(h1, h2) {
+    grid-column: 2;
+    grid-row: 3;
+    margin: 0;
+    font-size: clamp(3rem, 7vw, 6rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+    color: #fff;
+    text-wrap: pretty;
+  }
+  .music .dd-head.dd-head.dd-head :is(h1, h2).dd-mid {
+    font-size: clamp(2.25rem, 5vw, 4.25rem);
+  }
+  .music .dd-head.dd-head.dd-head :is(h1, h2).dd-long {
+    font-size: clamp(1.75rem, 3.5vw, 2.75rem);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+  .music .dd-head.dd-head.dd-head .dd-meta {
+    display: block;
+    grid-column: 2;
+    grid-row: 4;
+    margin: 0.75rem 0 0;
+    font-size: 0.875rem;
+    color: #fff;
+  }
+  .music .dd-head.dd-head.dd-head .dd-meta .link {
+    font: inherit;
+    font-weight: 700;
+    color: #fff;
+    text-decoration: none;
+  }
+  .music .dd-head.dd-head.dd-head .dd-meta .link:hover {
+    text-decoration: underline;
+  }
+  .music .dd-head.dd-head.dd-head .detail-source {
+    grid-column: 2;
+    grid-row: 5;
+    margin: 0.25rem 0 0;
+    font-size: 0.75rem;
+    color: var(--dd-grey);
+  }
+
+  /* ── Aktionsreihe ─────────────────────────────────────── */
+  .music .dd-head.dd-head.dd-head .actions {
+    grid-column: 1 / -1;
+    grid-row: 6;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 1.25rem;
+    margin: 1.5rem calc(-1 * var(--dd-pad)) 0;
+    padding: 1.25rem var(--dd-pad);
+    background: linear-gradient(rgb(0 0 0 / 0.22), transparent);
+  }
+  .music .dd-head.dd-head.dd-head .actions > .primary {
+    order: -2;
+    width: 56px;
+    height: 56px;
+    flex: none;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #000;
+  }
+  .music .dd-head.dd-head.dd-head .actions > .primary .btn-text {
+    display: none;
+  }
+  .music .dd-head.dd-head.dd-head .actions > .primary svg {
+    width: 24px;
+    height: 24px;
+  }
+  .music .dd-head.dd-head.dd-head .actions > .primary:disabled {
+    opacity: 0.5;
+  }
+  .music .dd-head.dd-head.dd-head .actions > .shuffle {
+    order: -1;
+  }
+  /* Alles andere: Symbolknöpfe ohne Rahmen in Grau, beim Überfahren weiß */
+  .music .dd-head.dd-head.dd-head .actions > .secondary,
+  .music .dd-head.dd-head.dd-head .actions > .dl-wrap > .dl-btn,
+  .music .dd-head.dd-head.dd-head .actions > .icon-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--dd-grey);
+  }
+  .music .dd-head.dd-head.dd-head .actions > .secondary:hover:not(:disabled),
+  .music .dd-head.dd-head.dd-head .actions > .dl-wrap > .dl-btn:hover,
+  .music .dd-head.dd-head.dd-head .actions > .icon-btn:hover {
+    background: none;
+    color: #fff;
+  }
+  .music .dd-head.dd-head.dd-head .actions > .dl-wrap > .dl-btn.done {
+    color: var(--accent);
+  }
+  .music .dd-head.dd-head.dd-head .actions .btn-text {
+    display: none;
+  }
+  .music .dd-head.dd-head.dd-head .actions > :is(.secondary, .icon-btn) svg,
+  .music .dd-head.dd-head.dd-head .actions > .dl-wrap > .dl-btn svg {
+    width: 28px;
+    height: 28px;
+  }
+  .music .dd-head.dd-head.dd-head .actions > :is(.secondary, .icon-btn):disabled {
+    opacity: 0.4;
+  }
+
+  /* Weitere Aktionen der Playlist (Fehlende anfragen, Umbenennen): dezente Knöpfe unter der Reihe */
+  .music .dd-head.dd-head.dd-head .chip-actions {
+    grid-column: 1 / -1;
+    grid-row: 7;
+    flex-wrap: wrap;
+    margin: -0.5rem 0 0;
+    padding-bottom: 0.5rem;
+    overflow: visible;
+  }
+  .music .dd-head.dd-head.dd-head .chip-actions:empty {
+    display: none;
+  }
+  .music .dd-head.dd-head.dd-head .chip-action {
+    padding: 0.3rem 0.8rem;
+    border: 1px solid rgb(255 255 255 / 0.3);
+    border-radius: 4px;
+    background: none;
+    color: var(--dd-grey);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .music .dd-head.dd-head.dd-head .chip-action:hover:not(:disabled) {
+    border-color: #fff;
+    color: #fff;
+  }
+  .music .dd-head.dd-head.dd-head .playlist-note {
+    grid-column: 1 / -1;
+    grid-row: 8;
+    margin: 0.25rem 0 0;
+  }
+  .music .dd-head.dd-head.dd-head .error {
+    grid-column: 1 / -1;
+    grid-row: 9;
+    margin: 0.25rem 0 0;
+  }
+  .music .dd-head.dd-head.dd-head + * {
+    margin-top: 0.5rem;
+  }
+
+  /* ── Mitlaufende Leiste ───────────────────────────────── */
+  .dd-bar-wrap {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    height: 0;
+  }
+  .dd-bar {
+    position: absolute;
+    top: 0;
+    left: calc(-1 * var(--dd-pad));
+    right: calc(-1 * var(--dd-pad));
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0 var(--dd-pad);
+    background: color-mix(in srgb, var(--dd-tint, #4a4a4a) 62%, #000);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s, visibility 0s 0.2s;
+  }
+  .dd-bar.on {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.2s;
+  }
+  .dd-bar-play {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #000;
+  }
+  .dd-bar-play:disabled {
+    opacity: 0.5;
+  }
+  .dd-bar strong {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #fff;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ── Titeltabelle ─────────────────────────────────────── */
+  .music .tracks.dd-table,
+  .music .dd-thead {
+    --dd-cols: 16px minmax(0, 1fr) 4.5rem;
+  }
+  .music .tracks.dd-table.dd-album,
+  .music .dd-thead.dd-album {
+    --dd-cols: 16px 40px minmax(0, 6fr) minmax(0, 4fr) 4.5rem;
+  }
+  .music .tracks.dd-table.dd-album.dd-plays,
+  .music .dd-thead.dd-album.dd-plays {
+    --dd-cols: 16px 40px minmax(0, 6fr) minmax(0, 4fr) 6rem 4.5rem;
+  }
+  .music .tracks.dd-table {
+    max-width: none;
+  }
+  .music .dd-thead {
+    display: grid;
+    grid-template-columns: var(--dd-cols);
+    column-gap: 16px;
+    align-items: center;
+    height: 36px;
+    margin-bottom: 8px;
+    /* links wie die Zeilen, rechts Platz für Herz und Menü der Zeile (2 x 32px + Ränder) */
+    padding: 0 80px 0 16px;
+    border-bottom: 1px solid rgb(255 255 255 / 0.1);
+    color: var(--dd-grey);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .music .dd-thead > * {
+    min-width: 0;
+  }
+  .music .dd-thead .dd-h-no {
+    text-align: center;
+    font-size: 0.9rem;
+    letter-spacing: 0;
+  }
+  .music .dd-thead.dd-album .dd-h-title {
+    grid-column: span 2;
+  }
+  .music .dd-thead .dd-h-plays {
+    text-align: right;
+  }
+  .music .dd-thead .dd-h-time {
+    justify-self: end;
+    display: inline-grid;
+  }
+  .music .dd-thead .dd-h-time svg {
+    display: block;
+  }
+
+  .music .tracks.dd-table li {
+    min-height: 56px;
+    padding-right: 8px;
+    border-radius: 4px;
+    gap: 0;
+  }
+  .music .tracks.dd-table li:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+  .music .tracks.dd-table li.selected {
+    background: rgb(255 255 255 / 0.2);
+  }
+  .music .tracks.dd-table li > .track {
+    grid-template-columns: var(--dd-cols);
+    column-gap: 16px;
+    padding: 8px 8px 8px 16px;
+  }
+  .music .tracks.dd-table .track-no {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    margin: 0;
+    font: 400 1rem / 1 var(--body);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: var(--dd-grey);
+  }
+  .music .tracks.dd-table li:hover .track-no,
+  .music .tracks.dd-table li:focus-within .track-no {
+    color: #fff;
+  }
+  .music .tracks.dd-table .track-index {
+    display: inline-grid;
+  }
+  .music .tracks.dd-table li:hover .track-index {
+    display: none;
+  }
+  .music .tracks.dd-table li:hover .track-go {
+    display: inline-grid;
+  }
+  .music .tracks.dd-table .track-go svg {
+    width: 16px;
+    height: 16px;
+  }
+  /* Aktueller Titel: Name in Akzentfarbe; statt der Nummer die Pegelanzeige (läuft) oder ihre stehende Form (pausiert) */
+  .music .tracks.dd-table li.on .dd-num {
+    display: none;
+  }
+  .music .tracks.dd-table li.on .dd-paused {
+    display: inline-flex;
+  }
+  .music .tracks.dd-table .track .cover {
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+  }
+  .music .tracks.dd-table .track-title strong {
+    font-size: 1rem;
+    font-weight: 400;
+  }
+  .music .tracks.dd-table .track-title small {
+    font-size: 0.875rem;
+    color: var(--dd-grey);
+  }
+  .music .tracks.dd-table li:hover .track-title small {
+    color: #fff;
+  }
+  .music .tracks.dd-table .dd-inline-album {
+    display: none;
+  }
+  .music .tracks.dd-table .track-album {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.875rem;
+    color: var(--dd-grey);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .music .tracks.dd-table li:hover .track-album {
+    color: #fff;
+  }
+  .music .tracks.dd-table .track-plays {
+    margin: 0;
+    font: 400 0.875rem / 1 var(--body);
+    text-align: right;
+    color: var(--dd-grey);
+  }
+  .music .tracks.dd-table .track-plays .wide-only {
+    display: none;
+  }
+  .music .tracks.dd-table .track > .mono.dim {
+    justify-self: end;
+    font: 400 0.875rem / 1 var(--body);
+    font-variant-numeric: tabular-nums;
+    color: var(--dd-grey);
+  }
+  .music .tracks.dd-table li.missing .track-no {
+    font-size: 1rem;
+  }
+  .music .tracks.dd-table li.missing .track-missing {
+    grid-column: span 2;
+  }
+
+  /* Herz und Menü: nur beim Überfahren, bei Tastaturfokus, bei geöffnetem Menü oder wenn favorisiert */
+  .music .tracks.dd-table li > .icon-btn {
+    width: 32px;
+    height: 32px;
+    opacity: 0;
+  }
+  .music .tracks.dd-table li > .icon-btn.lit,
+  .music .tracks.dd-table li:hover > .icon-btn,
+  .music .tracks.dd-table li:focus-within > .icon-btn,
+  .music .tracks.dd-table li:has(:popover-open) > .icon-btn {
+    opacity: 1;
+  }
+  .music .tracks.dd-table li > .icon-btn:hover {
+    background: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .music .dd-head.dd-head.dd-head .actions > .primary {
+      transition: transform 0.12s, filter 0.15s;
+    }
+    .music .dd-head.dd-head.dd-head .actions > .primary:hover:not(:disabled) {
+      transform: scale(1.06);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dd-bar,
+    .dd-bar.on {
+      transition: none;
+    }
+  }
+}
+
+/* Schmaleres PC-Fenster: das Album steht dann unter dem Titel statt in einer eigenen Spalte */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .music .tracks.dd-table.dd-album,
+  .music .dd-thead.dd-album {
+    --dd-cols: 16px 40px minmax(0, 1fr) 4.5rem;
+  }
+  .music .tracks.dd-table.dd-album.dd-plays,
+  .music .dd-thead.dd-album.dd-plays {
+    --dd-cols: 16px 40px minmax(0, 1fr) 6rem 4.5rem;
+  }
+  .music .dd-thead .dd-h-album,
+  .music .tracks.dd-table .track-album {
+    display: none;
+  }
+  .music .tracks.dd-table .dd-inline-album {
+    display: inline;
+  }
+}

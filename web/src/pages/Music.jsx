@@ -279,7 +279,7 @@ const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-
 
 // Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
 // (läuft gerade, Favorit, ausgewählt, gerade eingereiht); ihre Handler holt sie beim Antippen aus host.
-const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, queued, showAlbum, showPlays, count, removable, host }) {
+const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, queued, showAlbum, showPlays, count, removable, table, host }) {
   return (
     <li
       data-row={i}
@@ -306,7 +306,9 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
       >
         <span className="track-no mono" title="Abspielen">
           <span className="track-index">
-            {current && playing ? <span className="eq" role="img" aria-label="läuft"><i /><i /><i /></span> : number}
+            {current && playing ? <span className="eq" role="img" aria-label="läuft"><i /><i /><i /></span> : <span className="dd-num">{number}</span>}
+            {/* PC-Tabelle: der pausierte, aktuelle Titel zeigt statt der Nummer die stehende Pegelanzeige */}
+            {table && current && !playing && <span className="eq still dd-paused" role="img" aria-label="pausiert"><i /><i /><i /></span>}
           </span>
           <span className="track-go">
             <Icon name="play" size={14} />
@@ -322,9 +324,18 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
                 <Icon name="downloaded" size={14} />
               </span>
             )}
-            {[track.artist, showAlbum && item.Album].filter(Boolean).join(' · ')}
+            {table && showAlbum ? (
+              <>
+                {track.artist}
+                {item.Album && <span className="dd-inline-album">{track.artist ? ' · ' : ''}{item.Album}</span>}
+              </>
+            ) : (
+              [track.artist, showAlbum && item.Album].filter(Boolean).join(' · ')
+            )}
           </small>
         </span>
+        {/* PC-Tabelle: Album als eigene Spalte (am Handy ausgeblendet, detail-desktop.css) */}
+        {table && showAlbum && <span className="track-album" title={item.Album}>{item.Album}</span>}
         {showPlays && (
           <span className="track-plays mono" title={`${count}-mal gehört`}>
             {count}
@@ -371,7 +382,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
 });
 
 // from: Herkunft für den großen Player ({ label, name }), etwa die Playlist, aus der abgespielt wird
-function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove, from }) {
+function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove, from, table }) {
   const player = usePlayer();
   // Ausgewählte Zeilen (Stellen in items). Ein Klick wählt eine, Strg+Klick nimmt dazu oder weg,
   // Umschalt+Klick wählt alles bis zur zuletzt angeklickten Zeile.
@@ -455,7 +466,17 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
 
   return (
     <>
-    <ol className="tracks" onKeyDown={onKeyDown}>
+    {/* PC: Spaltenkopf der Tabelle (am Handy ausgeblendet) */}
+    {table && (
+      <div className={['dd-thead', showAlbum && 'dd-album', showPlays && 'dd-plays'].filter(Boolean).join(' ')} aria-hidden="true">
+        <span className="dd-h-no">#</span>
+        <span className="dd-h-title">Titel</span>
+        {showAlbum && <span className="dd-h-album">Album</span>}
+        {showPlays && <span className="dd-h-plays">Wiedergaben</span>}
+        <span className="dd-h-time"><Icon name="clock" size={16} /></span>
+      </div>
+    )}
+    <ol className={['tracks', table && 'dd-table', table && showAlbum && 'dd-album', table && showPlays && 'dd-plays'].filter(Boolean).join(' ')} onKeyDown={onKeyDown}>
       {shown.map((item, i) => {
         if (item.Missing) {
           return (
@@ -490,6 +511,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
             showPlays={showPlays}
             count={plays?.[item.Id] ?? item.UserData?.PlayCount ?? 0}
             removable={Boolean(onRemove)}
+            table={table}
             host={host}
           />
         );
@@ -605,6 +627,48 @@ const matchesQuery = (item, query) => {
 };
 // Farbe für den Verlauf oben auf Album- und Playlistseiten (phone.css: --head-tint)
 const tintStyle = (tint) => (tint ? { '--head-tint': tint } : undefined);
+
+// PC (detail-desktop.css): Farbe für Verlauf und mitlaufende Leiste. Eigener Name, damit der Handy-Verlauf
+// (--head-tint, phone.css) nicht auf Seiten anspringt, die ihn dort nie hatten.
+const ddStyle = (tint) => (tint ? { '--dd-tint': tint } : undefined);
+// Titelgröße nach Länge: lange Titel werden kleiner, kurze bleiben riesig
+const titleStep = (name = '') => (name.length > 40 ? 'dd-long' : name.length > 22 ? 'dd-mid' : undefined);
+// Gesamtdauer wie bei Spotify: "23 Min." oder "1 Std. 12 Min."
+function lengthText(items) {
+  const minutes = Math.round(items.reduce((sum, t) => sum + (t.RunTimeTicks || 0), 0) / 600000000);
+  return minutes >= 60 ? `${Math.floor(minutes / 60)} Std. ${minutes % 60} Min.` : `${minutes} Min.`;
+}
+
+// PC: Ist der Kopf der Seite aus dem Bild gescrollt? Dann erscheint die mitlaufende Leiste (DetailBar).
+// Gibt [Ref für den Kopf, ob er hinausgescrollt ist] zurück.
+function useHeadPast() {
+  const [node, setNode] = useState(null);
+  const [past, setPast] = useState(false);
+  useEffect(() => {
+    if (!node) return undefined;
+    const observer = new IntersectionObserver(([entry]) => setPast(!entry.isIntersecting), { root: node.closest('.page-wrap'), rootMargin: '-72px 0px 0px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node]);
+  return [setNode, past];
+}
+
+// PC: Leiste in der Coverfarbe oben im Inhalt, sobald der Kopf hinausgescrollt ist: kleiner Abspielknopf und Titel.
+// Am Handy ausgeblendet (detail-desktop.css). onPlay ersetzt das Abspielen der Titel (Künstlerseite).
+function DetailBar({ title, tint, past, items, from, onPlay }) {
+  const player = usePlayer();
+  const empty = !onPlay && !items?.length;
+  return (
+    <div className="dd-bar-wrap">
+      <div className={past ? 'dd-bar on' : 'dd-bar'} style={ddStyle(tint)} inert={!past}>
+        <button className="dd-bar-play" onClick={onPlay || (() => player.playTracks(items.map(toTrack), 0, { from }))} disabled={empty} aria-label={`${title}: Abspielen`}>
+          <Icon name="play" size={18} />
+        </button>
+        <strong>{title}</strong>
+      </div>
+    </div>
+  );
+}
 
 // Bild für Playlists und Favoriten: vier Cover aus der Liste, bei weniger Alben eines
 const artOf = (items) => {
@@ -1032,19 +1096,24 @@ function ArtistGrid({ artists, open }) {
 function Favorites() {
   const { data, error } = useLoad(loadFavorites, [], peekFavorites);
   const art = artOf(data?.Items);
+  const tint = useTint(art[0]);
+  const [headRef, past] = useHeadPast();
   if (!data) return <Status error={error} />;
   if (!data.Items.length) return <Status empty="Noch keine Favoriten. Das Herz neben einem Titel merkt ihn hier vor." />;
   return (
     <>
-      <header className={art.length ? 'detail tinted' : 'detail plain'}>
+      <DetailBar title="Favoriten" tint={tint} past={past} items={data.Items} from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} />
+      <header ref={headRef} className={art.length ? 'detail tinted dd-head' : 'detail plain dd-head'} style={ddStyle(tint)}>
         {art.length > 0 && <ListArt ids={art} />}
         <div>
-          <h2>Favoriten</h2>
+          <p className="dd-kind">Playlist</p>
+          <h2 className={titleStep('Favoriten')}>Favoriten</h2>
           <p className="detail-meta">{data.Items.length} Titel</p>
+          <p className="dd-meta">{data.Items.length} Titel, {lengthText(data.Items)}</p>
           <PlayButtons items={data.Items} from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} download={{ type: 'favorites', id: null, name: 'Favoriten', sub: 'Favoriten' }} />
         </div>
       </header>
-      <TrackList items={data.Items} showAlbum from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} />
+      <TrackList items={data.Items} showAlbum table from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} />
     </>
   );
 }
@@ -1960,6 +2029,7 @@ function AlbumDetail({ id, open, preview }) {
   const publicCover = usePublicCover(head?.AlbumArtists?.[0]?.Name || head?.AlbumArtist, head?.Name, Boolean(head) && !imageOf(head));
   // Farbverlauf oben wie bei Spotify (am Handy, siehe phone.css)
   const tint = useTint(head ? imageOf(head) : preview?.imageId);
+  const [headRef, past] = useHeadPast();
   // Aus dem Raster geöffnet sind Bild und Name schon bekannt: Der Kopf steht sofort, der Rest lädt nach
   if (!data && (error || !preview?.name)) return <Status error={error} />;
   const [album, tracks] = data ? [data[0], data[1].Items] : [{ Name: preview.name }, []];
@@ -1971,13 +2041,25 @@ function AlbumDetail({ id, open, preview }) {
   const formats = [...new Set(tracks.map((t) => sourceLine(t, false)).filter(Boolean))];
   return (
     <>
+      <DetailBar title={album.Name} tint={tint} past={past} items={tracks} from={{ label: 'Aus dem Album', name: album.Name }} />
       <div className="album-main" style={tintStyle(tint)}>
       {/* Der Kopf als Plattenhülle: großes Cover, der Titel in voller Display-Größe, der Künstler kursiv darunter
           und die Fakten in der Schrift für Daten (siehe .album-head in app.css) */}
-      <header className="detail album-head">
+      <header ref={headRef} className="detail album-head dd-head" style={ddStyle(tint)}>
         <Cover id={data ? imageOf(album) || publicCover : preview.imageId} size={data ? 640 : 360} />
         <div>
-          <h1 className={album.Name?.length > 34 ? 'long' : undefined}>{album.Name}</h1>
+          <p className="dd-kind">Album</p>
+          <h1 className={[album.Name?.length > 34 && 'long', titleStep(album.Name)].filter(Boolean).join(' ') || undefined}>{album.Name}</h1>
+          {/* PC: Meta-Zeile wie bei Spotify (Künstler • Jahr • Titel, Dauer); .album-by und .album-facts gelten am Handy */}
+          <p className="dd-meta">
+            {artist ? (
+              <button className="link" onClick={() => open({ type: 'artist', id: artist.Id, name: artist.Name })}>{artist.Name}</button>
+            ) : (
+              album.AlbumArtist && <span>{album.AlbumArtist}</span>
+            )}
+            {data && album.ProductionYear && <> • {album.ProductionYear}</>}
+            {data && <> • {tracks.length} Titel, {lengthText(tracks)}</>}
+          </p>
           {(artist || album.AlbumArtist) && (
             <p className="album-by">
               von{' '}
@@ -2006,11 +2088,11 @@ function AlbumDetail({ id, open, preview }) {
         discs.map((disc) => (
           <section key={disc}>
             <h2 className="disc-title">CD {disc}</h2>
-            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered from={{ label: 'Aus dem Album', name: album.Name }} />
+            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered table from={{ label: 'Aus dem Album', name: album.Name }} />
           </section>
         ))
       ) : (
-        data && <TrackList items={tracks} numbered from={{ label: 'Aus dem Album', name: album.Name }} />
+        data && <TrackList items={tracks} numbered table from={{ label: 'Aus dem Album', name: album.Name }} />
       )}
       </div>
       {others.length > 0 && (
@@ -2037,6 +2119,8 @@ function ArtistDetail({ id, name, open, preview }) {
   );
   // Ohne eigenes Bild steht das Cover des neuesten Albums im Kopf
   const art = data ? (imageOf(data[0]) ? { id: data[0].Id, round: true } : { id: data[2].Items.map(imageOf).find(Boolean) || null, round: false }) : { id: preview?.imageId || null, round: true };
+  const tint = useTint(art.id);
+  const [headRef, past] = useHeadPast();
   const [problem, setProblem] = useState(null);
   const playAll = async (shuffle) => {
     setProblem(null);
@@ -2057,10 +2141,17 @@ function ArtistDetail({ id, name, open, preview }) {
   const others = similar.Items.filter((a) => a.Id !== id && a.Name !== artist.Name);
   return (
     <>
-      <header className={art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain'}>
+      <DetailBar title={artist.Name || name} tint={tint} past={past} onPlay={() => playAll(false)} />
+      <header ref={headRef} className={(art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain') + ' dd-head'} style={ddStyle(tint)}>
         {art.id && <Cover id={art.id} size={data ? 520 : 360} />}
         <div>
-          <h1>{artist.Name || name}</h1>
+          <p className="dd-kind">Künstler</p>
+          <h1 className={titleStep(artist.Name || name)}>{artist.Name || name}</h1>
+          {data && (
+            <p className="dd-meta">
+              {[`${albums.length} ${albums.length === 1 ? 'Album' : 'Alben'}`, singles.length > 0 && `${singles.length} Singles und EPs`].filter(Boolean).join(' • ')}
+            </p>
+          )}
           <p className="detail-meta">
             Künstler{data && ` · ${albums.length} ${albums.length === 1 ? 'Album' : 'Alben'}`}
             {singles.length > 0 && ` · ${singles.length} Singles und EPs`}
@@ -2083,7 +2174,7 @@ function ArtistDetail({ id, name, open, preview }) {
       {played.length > 0 && (
         <>
           <h2 className="section-title">Von dir am meisten gehört</h2>
-          <TrackList items={played} showAlbum showPlays from={{ label: 'Vom Künstler', name: artist.Name || name }} />
+          <TrackList items={played} showAlbum showPlays table from={{ label: 'Vom Künstler', name: artist.Name || name }} />
         </>
       )}
       {albums.length > 0 && (
@@ -2217,6 +2308,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   const shown = data || last.current;
   const art = artOf(shown?.Items);
   const tint = useTint(imageId || art[0]);
+  const [headRef, past] = useHeadPast();
   const [query, setQuery] = useState('');
   if (!shown) return <Status error={error} />;
   const rows = withMissing(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted);
@@ -2287,7 +2379,8 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   };
   return (
     <>
-      <header className={imageId || art.length ? 'detail tinted' : 'detail plain'} style={tintStyle(tint)}>
+      <DetailBar title={name} tint={tint} past={past} items={tracks} from={{ label: 'Aus der Playlist', name }} />
+      <header ref={headRef} className={(imageId || art.length ? 'detail tinted' : 'detail plain') + ' dd-head'} style={{ ...tintStyle(tint), ...ddStyle(tint) }}>
         {/* Wie bei Spotify: Suche in der Playlist über dem Cover (nur am Handy, siehe phone.css) */}
         {rows.length > 8 && (
           <label className="list-filter">
@@ -2297,7 +2390,11 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
         )}
         {imageId ? <Cover id={imageId} size={520} /> : art.length > 0 && <ListArt ids={art} />}
         <div>
-          <h1>{name}</h1>
+          <p className="dd-kind">Playlist</p>
+          <h1 className={titleStep(name)}>{name}</h1>
+          <p className="dd-meta">
+            {tracks.length} Titel, {lengthText(tracks)}{missing > 0 && ` • ${missing} nicht vorhanden`}
+          </p>
           <p className="detail-meta">
             Playlist · {tracks.length} Titel{missing > 0 && ` · ${missing} nicht vorhanden`}
           </p>
@@ -2352,7 +2449,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
       {rows.length === 0 ? (
         <Status empty="Diese Playlist ist noch leer. Im Menü eines Titels steht „Zur Playlist hinzufügen“." />
       ) : (
-        <TrackList items={query ? rows.filter((item) => matchesQuery(item, query)) : rows} showAlbum onRemove={remove} from={{ label: 'Aus der Playlist', name }} />
+        <TrackList items={query ? rows.filter((item) => matchesQuery(item, query)) : rows} showAlbum table onRemove={remove} from={{ label: 'Aus der Playlist', name }} />
       )}
     </>
   );
