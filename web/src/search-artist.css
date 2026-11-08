@@ -1,0 +1,178 @@
+/* ── Suchergebnisse und Künstlerseite wie bei Spotify ─────────
+   Suche: Filter-Chips (.search-chips), Top-Ergebnis (.top-result) und Reihen zum Wischen.
+   Künstlerseite: nur am Handy (max-width: 760px) erweitert; die PC-Darstellung (detail-desktop.css) bleibt unberührt.
+   Markup in pages/Music.jsx (Search, TopResult, ArtistDetail). */
+
+/* ── Suche ───────────────────────────────────────────────── */
+.search-chips {
+  margin-bottom: 0.75rem;
+}
+
+/* Das Top-Ergebnis: große Karte, Cover 92 px, Abspielknopf rechts unten */
+.top-result {
+  position: relative;
+  max-width: 26rem;
+}
+.top-result-main {
+  display: block;
+  width: 100%;
+  padding: 1rem 1rem 1.1rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--ink);
+  text-align: left;
+}
+.top-result-main:hover {
+  background: color-mix(in srgb, var(--ink) 9%, var(--panel-2));
+}
+.top-result-main .cover {
+  width: 92px;
+  height: 92px;
+  margin-bottom: 0.9rem;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.7);
+}
+.top-result.round .top-result-main .cover {
+  border-radius: 50%;
+}
+.top-result-main strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-right: 3.6rem;
+  font: 700 1.7rem/1.1 var(--body);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.top-result-main small {
+  display: block;
+  margin: 0.4rem 3.6rem 0 0;
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+.top-result-play {
+  position: absolute;
+  right: 0.9rem;
+  bottom: 0.9rem;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 8px 18px -6px #000;
+}
+.top-result-play svg {
+  margin-left: 2px;
+}
+.top-result-play:disabled {
+  opacity: 0.6;
+}
+.top-result-play.failed {
+  outline: 2px solid var(--bad);
+  outline-offset: 2px;
+}
+
+/* ── Künstlerseite am Handy ──────────────────────────────── */
+.artist-more {
+  padding-left: 0;
+}
+.follow {
+  display: none;
+}
+.artist-about {
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.artist-about .cover {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 0;
+}
+.artist-about p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  margin: 0;
+  padding: 1rem 1rem 0;
+  color: var(--dim);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+.artist-about.open p {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.artist-about .ghost {
+  padding: 0.7rem 1rem 0.9rem;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  /* Kopf: das Bild über die volle Breite (etwa 45 % der Höhe), der Name unten links über einem Verlauf nach Schwarz */
+  .view-artist .detail.dd-head:not(.plain) {
+    --hero: min(96vw, 45dvh);
+  }
+  .view-artist .detail.dd-head:not(.plain) > .cover {
+    height: var(--hero);
+    aspect-ratio: auto;
+  }
+  .view-artist .detail.dd-head:not(.plain)::after {
+    height: var(--hero);
+    background: linear-gradient(transparent 30%, rgb(0 0 0 / 0.55) 65%, rgb(0 0 0 / 0.92));
+  }
+  .view-artist .detail.dd-head:not(.plain) h1 {
+    top: var(--hero);
+    font-weight: 800;
+  }
+  /* Ohne Künstlerbild füllt die Coverfarbe die Fläche */
+  .view-artist .detail.no-photo:not(.plain)::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--hero);
+    background: var(--dd-tint, var(--panel-2));
+  }
+  .view-artist .detail.no-photo:not(.plain) > .cover {
+    opacity: 0;
+  }
+
+  /* Aktionsreihe: Folgen links, Zufällig und der große Abspielknopf rechts (Reihenfolge aus app.css) */
+  .detail .actions > .follow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    margin-right: 0.5rem;
+    padding: 0 1rem;
+    border: 1px solid color-mix(in srgb, var(--ink) 55%, transparent);
+    border-radius: 6px;
+    background: none;
+    color: var(--ink);
+    font-size: 0.85rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .detail .actions > .follow[aria-pressed='true'] {
+    border-color: var(--ink);
+  }
+
+  /* Diskografie-Chips ohne Zusatzabstand vor der Reihe */
+  .tabs.shelf + .grid.swipe {
+    margin-top: 0.25rem;
+  }
+}
+
+/* Künstler in Reihen bleiben auch am Handy rund (dort setzen die Karten sonst 4px) */
+.grid.round.swipe .card .cover {
+  border-radius: 50%;
+}

@@ -1927,6 +1927,121 @@ function News({ open, onRequest }) {
   );
 }
 
+// Suche (Handy und PC): oben Filter-Chips, in "Alle" das Top-Ergebnis, vier Songs und je eine Reihe zum Wischen
+const SEARCH_CHIPS = [
+  ['songs', 'Songs'],
+  ['albums', 'Alben'],
+  ['artists', 'Künstler'],
+  ['playlists', 'Playlists'],
+];
+
+// Bester Treffer: ein exakter Namenstreffer zuerst (Künstler vor Album vor Song vor Playlist), sonst der erste Song
+function topResult(term, { artists, albums, songs, playlists }) {
+  const q = term.trim().toLowerCase();
+  const same = (item) => item.Name?.trim().toLowerCase() === q;
+  const exact = [
+    ['artist', artists.find(same)],
+    ['album', albums.find(same)],
+    ['song', songs.find(same)],
+    ['playlist', playlists.find(same)],
+  ].find(([, item]) => item);
+  if (exact) return { kind: exact[0], item: exact[1] };
+  if (songs.length) return { kind: 'song', item: songs[0] };
+  if (artists.length) return { kind: 'artist', item: artists[0] };
+  if (albums.length) return { kind: 'album', item: albums[0] };
+  if (playlists.length) return { kind: 'playlist', item: playlists[0] };
+  return null;
+}
+
+// Das große Top-Ergebnis: Antippen öffnet, der grüne Knopf rechts unten spielt (wie die Abspielknöpfe sonst)
+function TopResult({ hit, term, songs, open }) {
+  const player = usePlayer();
+  const [state, setState] = useState(null);
+  const { kind, item } = hit;
+  useEffect(() => setState(null), [item.Id]);
+  const track = kind === 'song' ? toTrack(item) : null;
+  const imageId = kind === 'song' ? track.imageId : imageOf(item);
+  const sub = {
+    artist: 'Künstler',
+    album: ['Album', item.AlbumArtist].filter(Boolean).join(' · '),
+    song: ['Song', track?.artist].filter(Boolean).join(' · '),
+    playlist: 'Playlist',
+  }[kind];
+  const onOpen = (e) => {
+    const from = e.currentTarget.querySelector('.cover');
+    if (kind === 'artist' || kind === 'album' || kind === 'playlist') open({ type: kind, id: item.Id, name: item.Name, imageId }, from);
+    else if (track.albumId) open({ type: 'album', id: track.albumId, name: item.Album, imageId }, from);
+  };
+  const play = async () => {
+    setState('busy');
+    try {
+      if (kind === 'song') {
+        player.playTracks(songs.map(toTrack), Math.max(0, songs.indexOf(item)), { from: { label: 'Aus der Suche', name: term } });
+      } else {
+        const data =
+          kind === 'artist'
+            ? await jf('Items', { albumArtistIds: item.Id, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT, limit: 500 })
+            : kind === 'album'
+              ? await jf('Items', { parentId: item.Id, includeItemTypes: 'Audio', sortBy: TRACK_SORT })
+              : await jf(`Playlists/${item.Id}/Items`, { limit: 5000 });
+        const label = kind === 'artist' ? 'Vom Künstler' : kind === 'album' ? 'Aus dem Album' : 'Aus der Playlist';
+        player.playTracks(data.Items.map(toTrack), 0, { from: { label, name: item.Name } });
+      }
+      setState(null);
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <div className={kind === 'artist' ? 'top-result round' : 'top-result'}>
+      <button className="top-result-main" onClick={onOpen}>
+        <Cover id={imageId} size={240} />
+        <strong>{item.Name}</strong>
+        <small>{sub}</small>
+      </button>
+      <button
+        className={state ? `top-result-play ${state}` : 'top-result-play'}
+        onClick={play}
+        disabled={state === 'busy'}
+        aria-label={state === 'failed' ? `${item.Name}: Abspielen hat nicht geklappt, erneut versuchen` : `${item.Name} abspielen`}
+      >
+        <Icon name="play" size={22} />
+      </button>
+    </div>
+  );
+}
+
+// Reihe mit runden Künstlerbildern zum seitlichen Wischen (auch auf der Künstlerseite: Ähnliche Künstler)
+function ArtistRow({ artists, open }) {
+  return (
+    <div className="grid round swipe">
+      {artists.map((artist) => (
+        <button key={artist.Id} className="card" onClick={(e) => open({ type: 'artist', id: artist.Id, name: artist.Name, imageId: imageOf(artist) }, e.currentTarget.querySelector('.cover'))}>
+          <Cover id={imageOf(artist)} size={360} />
+          <strong>{artist.Name}</strong>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PlaylistRow({ lists, open }) {
+  return (
+    <div className="grid swipe">
+      {lists.map((list) => (
+        <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
+          <Cover id={imageOf(list)} size={360} />
+          <strong>{list.Name}</strong>
+          {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// In "Alle" ein Regal mit Überschrift, in einer gewählten Art nur die Liste
+const Block = ({ all, title, children }) => (all ? <Shelf title={title}>{children}</Shelf> : children);
+
 function Search({ term, open, onRequest, spotifyFirst }) {
   const { data, error } = useLoad(
     () =>
@@ -1934,9 +2049,12 @@ function Search({ term, open, onRequest, spotifyFirst }) {
         jf('Items', { searchTerm: term, includeItemTypes: 'MusicAlbum', recursive: true, limit: 12 }),
         jf('Items', { searchTerm: term, includeItemTypes: 'Audio', recursive: true, limit: 30 }),
         jf('Artists/AlbumArtists', { searchTerm: term, limit: 12 }),
+        jf('Items', { searchTerm: term, includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount', limit: 12 }).catch(() => ({ Items: [] })),
       ]),
     [term]
   );
+  const [chip, setChip] = useState('all');
+  useEffect(() => setChip('all'), [term]);
   const fromSpotify = <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} first={spotifyFirst} />;
   if (!data) {
     return (
@@ -1946,8 +2064,8 @@ function Search({ term, open, onRequest, spotifyFirst }) {
       </>
     );
   }
-  const [albums, songs, artists] = data.map((d) => d.Items);
-  if (!albums.length && !songs.length && !artists.length) {
+  const [albums, songs, artists, playlists] = data.map((d) => d.Items);
+  if (!albums.length && !songs.length && !artists.length && !playlists.length) {
     return (
       <>
         {spotifyFirst && fromSpotify}
@@ -1957,36 +2075,54 @@ function Search({ term, open, onRequest, spotifyFirst }) {
       </>
     );
   }
+  const found = { songs, albums, artists, playlists };
+  const chips = SEARCH_CHIPS.filter(([id]) => found[id].length > 0);
+  // Ein Chip, für den es nach einer neuen Suche nichts mehr gibt, zählt als "Alle"
+  const shown = chips.some(([id]) => id === chip) ? chip : 'all';
+  const all = shown === 'all';
+  const hit = all ? topResult(term, found) : null;
+  const from = { label: 'Aus der Suche', name: term };
   return (
     <>
-      {spotifyFirst && fromSpotify}
-      {spotifyFirst && <h2 className="section-title">In deiner Bibliothek</h2>}
-      {artists.length > 0 && (
+      {chips.length > 1 && (
+        <div className="tabs shelf search-chips" role="group" aria-label="Suchergebnisse filtern">
+          {[['all', 'Alle'], ...chips].map(([id, label]) => (
+            <button key={id} aria-pressed={shown === id} onClick={() => setChip(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {all && spotifyFirst && fromSpotify}
+      {all && spotifyFirst && <h2 className="section-title">In deiner Bibliothek</h2>}
+      {hit && (
         <>
-          <h2 className="section-title">Künstler</h2>
-          <div className="grid round">
-            {artists.map((artist) => (
-              <button key={artist.Id} className="card" onClick={(e) => open({ type: 'artist', id: artist.Id, name: artist.Name, imageId: imageOf(artist) }, e.currentTarget.querySelector('.cover'))}>
-                <Cover id={imageOf(artist)} size={360} />
-                <strong>{artist.Name}</strong>
-              </button>
-            ))}
-          </div>
+          <h2 className="section-title">Top-Ergebnis</h2>
+          <TopResult hit={hit} term={term} songs={songs} open={open} />
         </>
       )}
-      {albums.length > 0 && (
+      {(all || shown === 'songs') && songs.length > 0 && (
         <>
-          <h2 className="section-title">Alben</h2>
-          <AlbumGrid albums={albums} open={open} />
+          <h2 className="section-title">Songs</h2>
+          <TrackList items={all ? songs.slice(0, 4) : songs} context={all ? songs : undefined} showAlbum from={from} />
         </>
       )}
-      {songs.length > 0 && (
-        <>
-          <h2 className="section-title">Titel</h2>
-          <TrackList items={songs} showAlbum from={{ label: 'Aus der Suche', name: term }} />
-        </>
+      {(all || shown === 'artists') && artists.length > 0 && (
+        <Block all={all} title="Künstler">
+          {all ? <ArtistRow artists={artists} open={open} /> : <ArtistGrid artists={artists} open={open} />}
+        </Block>
       )}
-      {!spotifyFirst && fromSpotify}
+      {(all || shown === 'albums') && albums.length > 0 && (
+        <Block all={all} title="Alben">
+          <AlbumGrid albums={albums} open={open} swipe={all} />
+        </Block>
+      )}
+      {(all || shown === 'playlists') && playlists.length > 0 && (
+        <Block all={all} title="Playlists">
+          <PlaylistRow lists={playlists} open={open} />
+        </Block>
+      )}
+      {all && !spotifyFirst && fromSpotify}
       <RequestHint onRequest={onRequest} />
     </>
   );
@@ -2103,16 +2239,29 @@ function AlbumDetail({ id, open, preview }) {
 
 function ArtistDetail({ id, name, open, preview }) {
   const player = usePlayer();
+  const narrow = useNarrow();
+  const pins = usePins();
   const { data, error } = useLoad(
     () =>
       Promise.all([
         jf(`Items/${id}`),
-        jf('Items', { artistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 5 }),
+        jf('Items', { artistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 10 }),
         jf('Items', { albumArtistIds: id, includeItemTypes: 'MusicAlbum', recursive: true, fields: 'ChildCount', sortBy: 'ProductionYear,SortName', sortOrder: 'Descending' }),
-        jf(`Artists/${id}/Similar`, { limit: 8 }).catch(() => ({ Items: [] })),
-      ]),
+        jf(`Artists/${id}/Similar`, { limit: 10 }).catch(() => ({ Items: [] })),
+      ]).then(async (all) => {
+        // Kennt Jellyfin keine Ähnlichen, gelten Künstler aus denselben Genres der Bibliothek
+        const genres = (all[0].GenreItems || []).slice(0, 3).map((g) => g.Id);
+        if (!all[3].Items.some((a) => a.Id !== id && a.Name !== all[0].Name) && genres.length) {
+          all[3] = await jf('Artists/AlbumArtists', { genreIds: genres.join('|'), limit: 14 }).catch(() => ({ Items: [] }));
+        }
+        return all;
+      }),
     [id]
   );
+  // Handy: gewählte Art der Diskografie, aufgeklappte Beliebt-Liste und aufgeklappte Biografie
+  const [disco, setDisco] = useState(null);
+  const [moreTop, setMoreTop] = useState(false);
+  const [bioOpen, setBioOpen] = useState(false);
   // Ohne eigenes Bild steht das Cover des neuesten Albums im Kopf
   const art = data ? (imageOf(data[0]) ? { id: data[0].Id, round: true } : { id: data[2].Items.map(imageOf).find(Boolean) || null, round: false }) : { id: preview?.imageId || null, round: true };
   const tint = useTint(art.id);
@@ -2132,13 +2281,24 @@ function ArtistDetail({ id, name, open, preview }) {
   // Jellyfin unterscheidet Alben und Singles nicht – bis drei Titel gilt hier als Single oder EP
   const albums = albumData.Items.filter((a) => (a.ChildCount ?? 99) > 3);
   const singles = albumData.Items.filter((a) => (a.ChildCount ?? 99) <= 3);
-  const played = top.Items.filter((t) => t.UserData?.PlayCount > 0);
+  const played = top.Items.filter((t) => t.UserData?.PlayCount > 0).slice(0, 5);
   // Jellyfin führt manche Künstler doppelt – auch der Namensvetter gehört nicht in die eigene Liste
-  const others = similar.Items.filter((a) => a.Id !== id && a.Name !== artist.Name);
+  const others = similar.Items.filter((a) => a.Id !== id && a.Name !== artist.Name).slice(0, narrow ? 10 : 8);
+  // Handy: Beliebt (5, aufklappbar auf 10), Diskografie mit Chips, Biografie
+  const popular = top.Items.slice(0, moreTop ? 10 : 5);
+  const kinds = [
+    ['albums', 'Alben', albums],
+    ['singles', 'Singles und EPs', singles],
+  ].filter(([, , list]) => list.length);
+  const kind = kinds.find(([key]) => key === disco) || kinds[0];
+  const bio = String(artist.Overview || '').replace(/<[^>]*>/g, '').trim();
+  const photo = data ? imageOf(artist) : art.id;
+  const pin = data && { type: 'artist', id, name: artist.Name || name, imageId: imageOf(artist) || null, sub: 'Künstler' };
+  const followed = isPinned(pins, id);
   return (
     <>
       <DetailBar title={artist.Name || name} tint={tint} past={past} onPlay={() => playAll(false)} />
-      <header ref={headRef} className={(art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain') + ' dd-head'} style={ddStyle(tint)}>
+      <header ref={headRef} className={(art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain') + ' dd-head' + (data && !photo ? ' no-photo' : '')} style={ddStyle(tint)}>
         {art.id && <Cover id={art.id} size={data ? 520 : 360} />}
         <div>
           <p className="dd-kind">Künstler</p>
@@ -2153,10 +2313,16 @@ function ArtistDetail({ id, name, open, preview }) {
             {singles.length > 0 && ` · ${singles.length} Singles und EPs`}
           </p>
           <div className="actions">
+            {/* Nur am Handy: Folgen heftet den Künstler oben in die Bibliothek (wie Anheften bei Album und Playlist) */}
+            {pin && (
+              <button className="follow" onClick={() => togglePin(pin)} aria-pressed={followed} title={followed ? 'Lösen' : 'Anheften'}>
+                {followed ? 'Folge ich' : 'Folgen'}
+              </button>
+            )}
             <button className="primary" onClick={() => playAll(false)} aria-label="Alles abspielen">
               <Icon name="play" size={16} /> <span className="btn-text">Alles abspielen</span>
             </button>
-            <button className="secondary" onClick={() => playAll(true)} aria-label="Zufällig">
+            <button className="secondary shuffle" onClick={() => playAll(true)} aria-label="Zufällig">
               <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
             </button>
             <button className="secondary" onClick={() => player.startRadio(id)} title="Ähnliche Titel abspielen" aria-label="Radio">
@@ -2167,19 +2333,45 @@ function ArtistDetail({ id, name, open, preview }) {
         </div>
       </header>
       {!data && <Status />}
-      {played.length > 0 && (
+      {narrow && popular.length > 0 && (
+        <>
+          <h2 className="section-title">Beliebt</h2>
+          <TrackList items={popular} showAlbum showPlays={popular.some((t) => t.UserData?.PlayCount > 0)} from={{ label: 'Vom Künstler', name: artist.Name || name }} />
+          {top.Items.length > 5 && (
+            <button className="ghost artist-more" onClick={() => setMoreTop(!moreTop)} aria-expanded={moreTop}>
+              {moreTop ? 'Weniger anzeigen' : 'Mehr anzeigen'}
+            </button>
+          )}
+        </>
+      )}
+      {!narrow && played.length > 0 && (
         <>
           <h2 className="section-title">Von dir am meisten gehört</h2>
           <TrackList items={played} showAlbum showPlays table from={{ label: 'Vom Künstler', name: artist.Name || name }} />
         </>
       )}
-      {albums.length > 0 && (
+      {narrow && kind && (
+        <>
+          <h2 className="section-title">Diskografie</h2>
+          {kinds.length > 1 && (
+            <div className="tabs shelf" role="group" aria-label="Diskografie filtern">
+              {kinds.map(([key, label]) => (
+                <button key={key} aria-pressed={kind[0] === key} onClick={() => setDisco(key)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <AlbumGrid key={kind[0]} albums={kind[2]} open={open} swipe />
+        </>
+      )}
+      {!narrow && albums.length > 0 && (
         <>
           <h2 className="section-title">Alben</h2>
           <AlbumGrid albums={albums} open={open} />
         </>
       )}
-      {singles.length > 0 && (
+      {!narrow && singles.length > 0 && (
         <>
           <h2 className="section-title">Singles und EPs</h2>
           <AlbumGrid albums={singles} open={open} />
@@ -2188,8 +2380,22 @@ function ArtistDetail({ id, name, open, preview }) {
       {data && <MissingAlbums key={id} artist={artist.Name || name} have={albumData.Items.map((a) => a.Name)} />}
       {others.length > 0 && (
         <>
-          <h2 className="section-title">Ähnliche Künstler</h2>
-          <ArtistGrid artists={others} open={open} />
+          <h2 className="section-title">{narrow ? 'Fans mögen auch' : 'Ähnliche Künstler'}</h2>
+          {narrow ? <ArtistRow artists={others} open={open} /> : <ArtistGrid artists={others} open={open} />}
+        </>
+      )}
+      {narrow && bio && (
+        <>
+          <h2 className="section-title">Über</h2>
+          <div className={bioOpen ? 'artist-about open' : 'artist-about'}>
+            {imageOf(artist) && <Cover id={artist.Id} size={520} />}
+            <p>{bio}</p>
+            {bio.length > 180 && (
+              <button className="ghost" onClick={() => setBioOpen(!bioOpen)} aria-expanded={bioOpen}>
+                {bioOpen ? 'Weniger anzeigen' : 'Mehr anzeigen'}
+              </button>
+            )}
+          </div>
         </>
       )}
     </>
