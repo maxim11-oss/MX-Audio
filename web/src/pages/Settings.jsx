@@ -3,6 +3,7 @@ import { api, isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { CROSSFADE_CHOICES, usePlayer } from '../player.jsx';
+import { liveOn, setLive } from '../live.jsx';
 import { useNarrow } from '../narrow.js';
 import { ACCENTS, THEMES, applyAccent, applyTheme, coverColorsOn, currentAccent, currentTheme, setCoverColors, visibleAccent } from '../theme.js';
 import { disconnectSpotify, useSpotify } from './Spotify.jsx';
@@ -298,6 +299,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const [theme, setTheme] = useState(currentTheme);
   const [coverColors, setCoverColorsState] = useState(coverColorsOn);
   const [accent, setAccent] = useState(currentAccent);
+  const [lively, setLively] = useState(liveOn);
   const chooseAccent = (hex) => {
     applyAccent(hex);
     setAccent(hex);
@@ -501,6 +503,18 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                   label="Farbe vom Cover"
                 />
               </Row>
+              {narrow && (
+                <Row title="Lebendiger Player" hint="Im großen Player dreht sich ein Farbfeld aus der Coverfarbe, und das Cover geht mit dem Bass mit.">
+                  <Switch
+                    checked={lively}
+                    onChange={(on) => {
+                      setLive(on);
+                      setLively(on);
+                    }}
+                    label="Lebendiger Player"
+                  />
+                </Row>
+              )}
               {!narrow && <Row title="Ruhemodus nach 10 Minuten" hint="Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.">
                 <Switch checked={rest} onChange={chooseRest} label="Ruhemodus nach 10 Minuten" />
               </Row>}

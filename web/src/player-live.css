@@ -1,0 +1,132 @@
+/* Lebendiger Player am Handy (live.jsx, NowPlaying.jsx): drehendes Farbfeld aus der Coverfarbe, Cover und Schein
+   gehen mit dem Bass mit (--beat, 0 bis 1), Songtext im Vollbild. Nur bis 760 px, nur transform und opacity. */
+
+@keyframes np-aura-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 760px) {
+  /* Farbfeld: liegt hinter dem Inhalt und läuft nach unten in das Schwarz der App aus */
+  .np-aura {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .np-aura canvas {
+    position: absolute;
+    left: 50%;
+    top: 34%;
+    width: 190vmax;
+    height: 190vmax;
+    margin: -95vmax 0 0 -95vmax;
+    opacity: calc(0.72 + var(--beat, 0) * 0.28);
+    will-change: transform, opacity;
+  }
+  .np-aura::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgb(18 18 18 / 0.12) 0%, rgb(18 18 18 / 0.5) 45%, #121212 82%);
+  }
+  .np.live .np-main {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Schein in der Coverfarbe hinter dem Cover; die Deckkraft folgt dem Bass */
+  .np.live .np-cover {
+    position: relative;
+    isolation: isolate;
+  }
+  .np.live .np-cover::before {
+    content: '';
+    position: absolute;
+    inset: 12% 1% -7%;
+    z-index: -1;
+    border-radius: 8px;
+    background: var(--ambient, #3a3a3a);
+    filter: blur(34px);
+    opacity: calc(0.28 + var(--beat, 0) * 0.55);
+    will-change: opacity;
+  }
+
+  /* Songtext im Vollbild: Fläche in der Coverfarbe, große fette Zeilen, unten Regler und Knöpfe */
+  .np-side.open.lyrics-full {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 12px 24px calc(16px + env(safe-area-inset-bottom, 0px));
+    background: color-mix(in srgb, var(--ambient, #3a3a3a) 62%, #121212);
+  }
+  .np-side.open.lyrics-full > .tabs {
+    display: none;
+  }
+  .np-side.open.lyrics-full .np-sheet-head small {
+    color: rgb(255 255 255 / 0.7);
+  }
+  .np-side.open.lyrics-full .np-lyrics {
+    padding: 12vh 0 34vh;
+    mask-image: linear-gradient(transparent, #000 9%, #000 78%, transparent);
+  }
+  .np-side.open.lyrics-full .np-lyrics.synced button {
+    padding: 7px 0;
+    border-radius: 0;
+    font: 700 1.75rem/1.2 var(--body);
+    letter-spacing: -0.015em;
+    color: rgb(255 255 255 / 0.5);
+    transform: none;
+    transition: color 0.3s ease-out, opacity 0.3s ease-out;
+  }
+  .np-side.open.lyrics-full .np-lyrics.synced button.past {
+    color: rgb(255 255 255 / 0.28);
+  }
+  .np-side.open.lyrics-full .np-lyrics.synced button[aria-current='true'] {
+    color: #fff;
+  }
+  .np-side.open.lyrics-full .np-lyrics p {
+    padding: 4px 0;
+    font: 600 1.25rem/1.45 var(--body);
+    color: #fff;
+  }
+  .np-side.open.lyrics-full .np-empty {
+    align-self: center;
+    color: rgb(255 255 255 / 0.8);
+  }
+  .np-sheet-foot {
+    display: grid;
+    gap: 4px;
+  }
+  /* Auf der farbigen Fläche wie im Player: weißer Knopf, schwarzes Zeichen */
+  .np-side.open.lyrics-full .np-sheet-controls .play-btn {
+    background: #fff;
+    color: #000;
+  }
+  .np-side.open.lyrics-full .np-sheet-controls .icon-btn,
+  .np-side.open.lyrics-full .np-sheet-head .icon-btn {
+    color: #fff;
+  }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .np-aura canvas {
+    animation: np-aura-turn 70s linear infinite;
+    animation-play-state: paused;
+  }
+  .np-aura.playing canvas {
+    animation-play-state: running;
+  }
+  /* Das Cover wächst mit dem Schlag um höchstens 2 %; der kurze Übergang glättet die 30 Schritte pro Sekunde */
+  .np.live .np-cover.playing .cover {
+    transform: scale(calc(1 + var(--beat, 0) * 0.02));
+    transition: transform 0.1s linear;
+  }
+  .np.live .np-cover::before {
+    transition: opacity 0.1s linear;
+  }
+  .np-aura canvas {
+    transition: opacity 0.1s linear;
+  }
+}

@@ -15,6 +15,7 @@ import { useQueueGestures } from './queueGestures.js';
 import { useActiveLine, useLyricsData } from './lyricsData.js';
 import PlayerDepth, { PlayerMiniBar } from './PlayerDepth.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
+import { Aura, useLive, usePulse } from './live.jsx';
 import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 
 const BARS = 48;
@@ -375,6 +376,11 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(false);
+  // Lebendiger Player (nur Handy): Farbfeld im Hintergrund, Cover und Schein gehen mit dem Bass mit (live.jsx)
+  const lively = useLive() && narrow;
+  const coverBox = useRef(null);
+  const aura = useRef(null);
+  usePulse(p.analyser, lively && p.playing && !sheet, [coverBox, aura]);
   // Handy, wie bei Finamp: "Songtext" schaltet im Player selbst zwischen großem Cover und kleinem Cover mit dem
   // mitlaufenden Songtext darunter um; die Wahl bleibt gemerkt
   const [inlineLyrics, setInlineLyrics] = useState(() => {
@@ -498,7 +504,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
 
   return (
     // Läuft am PC ein Musikvideo: Kino-Ansicht, das Video so groß wie möglich (siehe video.css)
-    <Dialog className={p.videoActive && !narrow ? 'np np-kino' : 'np'} label="Aktueller Titel" onClose={close}>
+    <Dialog className={p.videoActive && !narrow ? 'np np-kino' : lively ? 'np live' : 'np'} label="Aktueller Titel" onClose={close}>
+      {lively && <Aura innerRef={aura} playing={p.playing && !sheet} />}
       {backdrop && !narrow && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} onError={(e) => (e.currentTarget.hidden = true)} />}
       <button className="icon-btn np-close" onClick={onClose} aria-label="Schließen">
         <Icon name="close" size={22} />
@@ -506,7 +513,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
 
       <div className="np-main" ref={scroller}>
         <section className="np-stage" ref={stage} onTouchStart={areaStart} onTouchEnd={areaEnd}>
-          {narrow && <PlayerMiniBar track={track} past={past} scroller={scroller} />}
+          {narrow && <PlayerMiniBar track={track} past={past && !sheet} scroller={scroller} />}
           <div className="np-first">
           {narrow && (
             <header className="np-top">
@@ -555,7 +562,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               </Menu>
             </header>
           )}
-          <div className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small', p.videoActive && 'np-video'].filter(Boolean).join(' ')} key={track.id}
+          <div ref={coverBox} className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small', p.videoActive && 'np-video'].filter(Boolean).join(' ')} key={track.id}
             {...(narrow ? { onClick: () => {
  tap();
  p.toggle();
@@ -714,7 +721,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           {narrow && <PlayerDepth track={track} source={source} show={show} go={go} />}
         </section>
 
-        <section ref={side} className={sheet && narrow ? 'np-side open' : 'np-side'}>
+        <section ref={side} className={sheet && narrow ? (view === 'lyrics' ? 'np-side open lyrics-full' : 'np-side open') : 'np-side'}>
           {sheet && narrow && (
             <header className="np-sheet-head" ref={head}>
               <Cover id={track.imageId} size={96} />
@@ -740,6 +747,9 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           </div>
           {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} /> : view === 'queue' ? <Upcoming /> : <Sound track={track} source={source} />)}
           {sheet && narrow && (
+            // Im Songtext steht über den Knöpfen auch der Regler, damit man beim Mitlesen spulen kann
+            <footer className="np-sheet-foot">
+            {view === 'lyrics' && <Seek />}
             <div className="np-sheet-controls">
               <button className="icon-btn" onClick={p.previous} aria-label="Zurück">
                 <Icon name="previous" size={24} />
@@ -754,6 +764,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 <Icon name="next" size={24} />
               </button>
             </div>
+            </footer>
           )}
         </section>
       </div>
