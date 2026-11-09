@@ -1126,7 +1126,9 @@ function Favorites() {
 // Eine Zeile der Bibliothek auf dem Handy. Lange drücken öffnet wie bei Spotify ein kleines Menü zum Anheften;
 // der Knopf dafür liegt unsichtbar am rechten Rand, damit das Menü dort aufgeht.
 // drag: Eigenschaften zum Verschieben angehefteter Kacheln (usePinDrag)
-function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag }) {
+// live: 'playing' oder 'paused', wenn gerade aus diesem Album oder dieser Playlist gehört wird; saved: liegt
+// vollständig auf dem Handy; onPlay(entry, next) spielt den Eintrag ab oder reiht ihn als Nächstes ein
+function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay }) {
   return (
     <div
       {...drag}
@@ -1140,11 +1142,23 @@ function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, d
     >
       <button className="card" onClick={onClick || ((e) => open(entry, e.currentTarget.querySelector('.cover')))}>
         {art || (entry.type === 'playlist' ? <PlaylistArt id={entry.id} imageId={entry.imageId} size={coverSize} /> : <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />)}
-        <strong>{entry.name}</strong>
+        <strong className={live ? 'lib-live' : undefined}>{entry.name}</strong>
         <small>
+          {live && (
+            <span className={live === 'playing' ? 'eq lib-eq' : 'eq lib-eq still'} role="img" aria-label="Läuft gerade">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
           {pinned && (
             <span className="pin-mark" role="img" aria-label="Angeheftet">
               <Icon name="pin" size={13} />
+            </span>
+          )}
+          {saved && (
+            <span className="dl-mark" role="img" aria-label="Heruntergeladen">
+              <Icon name="downloaded" size={13} />
             </span>
           )}
           {entry.sub}
@@ -1152,6 +1166,16 @@ function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, d
       </button>
       {entry.type && (
         <Menu label={`Mehr zu ${entry.name}`} className="icon-btn lib-row-menu">
+          {onPlay && entry.type !== 'artist' && (
+            <>
+              <button role="menuitem" onClick={() => onPlay(entry, false)}>
+                Abspielen
+              </button>
+              <button role="menuitem" onClick={() => onPlay(entry, true)}>
+                Als Nächstes
+              </button>
+            </>
+          )}
           <button role="menuitem" onClick={() => togglePin(entry)}>
             {pinned ? 'Lösen' : 'Anheften'}
           </button>
@@ -1386,6 +1410,38 @@ function Downloads({ open, onFavorites }) {
 // filter kommt am Handy von den Chips über der Seite, am PC wählt die Seitenleiste selbst.
 function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, current }) {
   const pins = usePins();
+  const player = usePlayer();
+  const { index: offline } = useOffline();
+  // Läuft gerade aus diesem Eintrag? Die Herkunft kennt nur Art und Namen, das Album zusätzlich seine Kennung
+  const liveOf = (entry) => {
+    const track = player.track;
+    if (side || !track) return null;
+    const label = player.origin?.label || '';
+    const hit = entry.type === 'playlist' ? /Playlist/.test(label) && player.origin.name === entry.name : entry.type === 'album' && (!label || /Album/.test(label)) && track.albumId === entry.id;
+    return hit ? (player.playing ? 'playing' : 'paused') : null;
+  };
+  // Vollständig auf dem Handy: alle Titel der Sammlung liegen im Speicher
+  const savedOf = (entry) => {
+    const set = !side && offlineAvailable && offline.sets[`${entry.type}:${entry.id}`];
+    return Boolean(set && set.ids.length && set.ids.every((id) => offline.tracks[id]));
+  };
+  // Aus dem Menü einer Zeile (lange drücken): ganz abspielen oder hinter den laufenden Titel stellen
+  const playEntry = async (entry, next) => {
+    try {
+      const items = entry.type === 'album' ? (await loadAlbum(entry.id))[1].Items : (await loadPlaylist(entry.id)).Items;
+      const tracks = items.map(toTrack);
+      if (!tracks.length) return notice('Hier ist nichts zum Abspielen.');
+      tap();
+      if (next) {
+        player.playNext(tracks);
+        notice(tracks.length === 1 ? 'Als Nächstes eingereiht' : `${tracks.length} Titel als Nächstes eingereiht`);
+      } else player.playTracks(tracks, 0, { from: { label: entry.type === 'album' ? 'Aus dem Album' : 'Aus der Playlist', name: entry.name } });
+    } catch {
+      notice('Das hat nicht geklappt.');
+    }
+    return undefined;
+  };
+  const rowExtras = (entry) => ({ live: liveOf(entry), saved: savedOf(entry), onPlay: playEntry });
   // Gezogen: an die Stelle der Kachel darunter (in der ganzen gemerkten Reihenfolge, auch was der Chip ausblendet)
   const drag = usePinDrag((from, to) => {
     const ids = pins.map((pin) => pin.id);
@@ -1557,10 +1613,10 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
         {pinnedShown.map(({ id, special, entry }) => {
           if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
           if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} pinned onClick={special.onClick} art={special.art} drag={drag.props(id)} />;
-          return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={side ? 96 : 240} drag={drag.props(id)} />;
+          return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={side ? 96 : 240} drag={drag.props(id)} {...rowExtras(entry)} />;
         })}
         {rest.map((entry) => (
-          <LibRow key={`${entry.type}-${entry.id}`} entry={entry} open={open} current={current === entry.id} coverSize={side ? 96 : 240} />
+          <LibRow key={`${entry.type}-${entry.id}`} entry={entry} open={open} current={current === entry.id} coverSize={side ? 96 : 240} {...rowExtras(entry)} />
         ))}
       </div>
       {q && !rows.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}

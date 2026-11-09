@@ -20,6 +20,7 @@ import './search-artist.css';
 import './gestures.css';
 import './player-clean.css';
 import './player-live.css';
+import './polish-phone.css';
 import './playlists.css';
 import './playlist-edit.css';
 import App from './App.jsx';
