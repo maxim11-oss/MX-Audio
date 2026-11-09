@@ -50,6 +50,91 @@
     color: var(--accent);
   }
 
+  /* Suchfeld der Bibliothek über die ganze Zeile, mit nur einem Kreuz (das eigene schließt die Suche) */
+  .lib-bar .lib-search {
+    flex: 1;
+  }
+  .lib-bar .lib-search input {
+    flex: 1;
+    min-width: 0;
+  }
+  .lib-search input::-webkit-search-cancel-button {
+    display: none;
+  }
+  /* Sprungziel der Buchstabenleiste: unter den festen Chips, nicht dahinter */
+  .lib-row {
+    scroll-margin-top: 64px;
+  }
+  /* Buchstabenleiste am rechten Rand, zwischen Chips und Mini-Player */
+  .alpha-rail {
+    position: fixed;
+    top: 132px;
+    right: 0;
+    bottom: 152px;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 26px;
+    padding-block: 4px;
+    touch-action: none;
+    user-select: none;
+  }
+  .alpha-rail span {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    color: color-mix(in srgb, var(--ink) 62%, transparent);
+    font: 700 0.625rem/1 var(--body);
+  }
+  .alpha-rail span.on {
+    color: var(--accent);
+  }
+  .alpha-bubble {
+    position: fixed;
+    top: 40%;
+    right: 44px;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+    background: #2a2a2a;
+    color: #fff;
+    font: 700 2rem/1 var(--body);
+    pointer-events: none;
+  }
+  /* Platz für die Leiste: Zeilen enden vor ihr */
+  .grid.rows:has(~ .alpha-rail) {
+    padding-right: 14px;
+  }
+
+  /* ── Einstellungen ── */
+  /* Auswahlfelder und die Farbreihe stehen unter dem Text, damit er die volle Breite hat */
+  .set-row.stack,
+  .set-row:has(.select) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.7rem;
+  }
+  .set-row:has(.select) .select,
+  .set-row:has(.select) select {
+    width: 100%;
+  }
+  .set-row .set-control {
+    flex: none;
+  }
+  .set-row {
+    padding-block: 1.05rem;
+  }
+  .set-text strong {
+    font-size: 1rem;
+  }
+  label.set-row {
+    cursor: pointer;
+  }
+
   /* ── Großer Player ── */
   .np-top .np-origin {
     display: grid;
@@ -69,17 +154,6 @@
   .np .np-seek .np-time {
     justify-self: end;
     text-align: right;
-  }
-  /* Format der Datei, mittig zwischen den Symbolen */
-  .np-quality {
-    align-self: center;
-    padding: 3px 7px;
-    border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
-    border-radius: 4px;
-    color: color-mix(in srgb, var(--ink) 72%, transparent);
-    font: 600 0.6875rem/1.2 var(--body);
-    letter-spacing: 0.03em;
-    white-space: nowrap;
   }
   .np .np-extras-phone .ghost.lit {
     min-height: 44px;

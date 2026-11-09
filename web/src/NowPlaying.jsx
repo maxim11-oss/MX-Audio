@@ -189,14 +189,6 @@ function Seek() {
   );
 }
 
-// Kurzform des Formats für die Zeile unter den Knöpfen: verlustfrei mit Abtastrate und Bittiefe, sonst mit Datenrate
-function qualityLabel(source) {
-  if (!source) return null;
-  const parts = source.split(' · ');
-  const lossless = /^(FLAC|ALAC|WAV|AIFF|APE|DSD)/.test(parts[0]);
-  return (lossless ? parts.filter((part) => !part.endsWith('kbit/s')) : [parts[0], parts.find((part) => part.endsWith('kbit/s'))].filter(Boolean)).join(' · ');
-}
-
 // Eine Zeile des Songtexts: gemerkt, damit beim Weiterrücken nur die beiden Zeilen neu entstehen, die sich ändern,
 // statt alle vier Mal pro Sekunde
 const LyricLine = memo(function LyricLine({ line, past, current, seek }) {
@@ -429,7 +421,6 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Beim Öffnen wächst das Cover aus der Player-Leiste; erst der nächste Titel steigt wieder von selbst auf
   const opened = useRef(track?.id);
   const source = useSource(track?.spotify ? null : track?.id);
-  const quality = qualityLabel(source);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(false);
@@ -794,12 +785,6 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               <button className="icon-btn" onClick={() => show('sound')} aria-label={isNative ? 'Equalizer' : 'Klang und Lautstärke'}>
                 <Icon name={isNative ? 'filter' : 'volume'} size={22} />
               </button>
-              <span className="np-extras-gap" />
-              {quality && (
-                <span className="np-quality" title="Format der Datei">
-                  {quality}
-                </span>
-              )}
               <span className="np-extras-gap" />
               {p.sleep && <SleepButton />}
               <button className={inlineLyrics ? 'icon-btn lit' : 'icon-btn'} onClick={toggleLyrics} aria-pressed={inlineLyrics} aria-label="Songtext">

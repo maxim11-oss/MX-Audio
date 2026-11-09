@@ -1128,10 +1128,11 @@ function Favorites() {
 // drag: Eigenschaften zum Verschieben angehefteter Kacheln (usePinDrag)
 // live: 'playing' oder 'paused', wenn gerade aus diesem Album oder dieser Playlist gehört wird; saved: liegt
 // vollständig auf dem Handy; onPlay(entry, next) spielt den Eintrag ab oder reiht ihn als Nächstes ein
-function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay }) {
+function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload }) {
   return (
     <div
       {...drag}
+      data-initial={initial || undefined}
       className={['card-wrap lib-row', current && 'on', drag?.className].filter(Boolean).join(' ')}
       onContextMenu={(e) => {
         drag?.onContextMenu?.(e);
@@ -1168,12 +1169,20 @@ function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, d
         <Menu label={`Mehr zu ${entry.name}`} className="icon-btn lib-row-menu">
           {onPlay && entry.type !== 'artist' && (
             <>
-              <button role="menuitem" onClick={() => onPlay(entry, false)}>
+              <button role="menuitem" onClick={() => onPlay(entry, 'play')}>
                 Abspielen
               </button>
-              <button role="menuitem" onClick={() => onPlay(entry, true)}>
+              <button role="menuitem" onClick={() => onPlay(entry, 'shuffle')}>
+                Zufällig abspielen
+              </button>
+              <button role="menuitem" onClick={() => onPlay(entry, 'next')}>
                 Als Nächstes
               </button>
+              {onDownload && (
+                <button role="menuitem" onClick={() => onDownload(entry, saved)}>
+                  {saved ? 'Download entfernen' : 'Herunterladen'}
+                </button>
+              )}
             </>
           )}
           <button role="menuitem" onClick={() => togglePin(entry)}>
@@ -1196,6 +1205,63 @@ function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, d
         </Menu>
       )}
     </div>
+  );
+}
+
+// Anfangsbuchstabe für die Buchstabenleiste: A bis Z, alles andere unter #
+const initialOf = (name) => {
+  const letter = (name || '').trim().charAt(0).toLocaleUpperCase('de').normalize('NFD').charAt(0);
+  return letter >= 'A' && letter <= 'Z' ? letter : '#';
+};
+
+// Buchstabenleiste am rechten Rand (Handy, alphabetische Sortierung): Antippen oder mit dem Finger darüberfahren
+// springt zum ersten Eintrag mit diesem Buchstaben. Die Zeilen tragen dafür data-initial.
+function AlphaRail({ letters }) {
+  const [active, setActive] = useState(null);
+  const last = useRef(null);
+  const pick = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const at = Math.max(0, Math.min(letters.length - 1, Math.floor(((e.clientY - box.top) / box.height) * letters.length)));
+    const letter = letters[at];
+    if (letter === last.current) return;
+    last.current = letter;
+    setActive(letter);
+    tap(5);
+    // Zweimal: Zeilen außerhalb des Bildes haben nur eine geschätzte Höhe, erst der zweite Sprung sitzt genau
+    const jump = () => document.querySelector(`.lib-row[data-initial="${letter}"]`)?.scrollIntoView({ block: 'start' });
+    jump();
+    requestAnimationFrame(jump);
+  };
+  const end = () => {
+    last.current = null;
+    setActive(null);
+  };
+  return (
+    <>
+      <div
+        className="alpha-rail"
+        role="group"
+        aria-label="Zu einem Buchstaben springen"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          pick(e);
+        }}
+        onPointerMove={(e) => last.current !== null && pick(e)}
+        onPointerUp={end}
+        onPointerCancel={end}
+      >
+        {letters.map((letter) => (
+          <span key={letter} className={letter === active ? 'on' : undefined}>
+            {letter}
+          </span>
+        ))}
+      </div>
+      {active && (
+        <div className="alpha-bubble" aria-hidden="true">
+          {active}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -1426,22 +1492,30 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     return Boolean(set && set.ids.length && set.ids.every((id) => offline.tracks[id]));
   };
   // Aus dem Menü einer Zeile (lange drücken): ganz abspielen oder hinter den laufenden Titel stellen
-  const playEntry = async (entry, next) => {
+  const playEntry = async (entry, mode) => {
     try {
       const items = entry.type === 'album' ? (await loadAlbum(entry.id))[1].Items : (await loadPlaylist(entry.id)).Items;
       const tracks = items.map(toTrack);
       if (!tracks.length) return notice('Hier ist nichts zum Abspielen.');
       tap();
-      if (next) {
+      if (mode === 'next') {
         player.playNext(tracks);
         notice(tracks.length === 1 ? 'Als Nächstes eingereiht' : `${tracks.length} Titel als Nächstes eingereiht`);
-      } else player.playTracks(tracks, 0, { from: { label: entry.type === 'album' ? 'Aus dem Album' : 'Aus der Playlist', name: entry.name } });
+      } else player.playTracks(tracks, 0, { shuffle: mode === 'shuffle', from: { label: entry.type === 'album' ? 'Aus dem Album' : 'Aus der Playlist', name: entry.name } });
     } catch {
       notice('Das hat nicht geklappt.');
     }
     return undefined;
   };
-  const rowExtras = (entry) => ({ live: liveOf(entry), saved: savedOf(entry), onPlay: playEntry });
+  const downloadEntry = (entry, saved) => {
+    tap();
+    if (saved) removeSet(entry.type, entry.id).then(() => notice('Download entfernt'));
+    else {
+      notice('Wird heruntergeladen');
+      downloadSet({ type: entry.type, id: entry.id, name: entry.name, imageId: entry.imageId || null, sub: entry.sub }).catch(() => notice('Das Herunterladen hat nicht geklappt.'));
+    }
+  };
+  const rowExtras = (entry) => ({ live: liveOf(entry), saved: savedOf(entry), onPlay: playEntry, onDownload: !side && offlineAvailable ? downloadEntry : undefined });
   // Gezogen: an die Stelle der Kachel darunter (in der ganzen gemerkten Reihenfolge, auch was der Chip ausblendet)
   const drag = usePinDrag((from, to) => {
     const ids = pins.map((pin) => pin.id);
@@ -1468,6 +1542,21 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     window.addEventListener('app:playlists-changed', refresh);
     return () => window.removeEventListener('app:playlists-changed', refresh);
   }, []);
+  // Ohne Chip stehen nur Playlists und zuletzt gehörte Alben in der Liste. Wer sucht, meint aber die ganze
+  // Bibliothek: Ab zwei Buchstaben kommen einmalig alle Alben und Künstler dazu (eigener Abruf, damit die Liste
+  // und das Suchfeld beim Nachladen stehen bleiben).
+  const searchAll = filter === 'all' && query.trim().length >= 2;
+  const [wide, setWide] = useState(null);
+  useEffect(() => {
+    if (!searchAll || wide) return undefined;
+    let alive = true;
+    Promise.all([jf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'SortName', fields: 'DateCreated', limit: 5000 }), jf('Artists/AlbumArtists', { sortBy: 'SortName', fields: 'DateCreated', limit: 3000 })])
+      .then(([albums, artists]) => alive && setWide({ albums: albums.Items, artists: artists.Items }))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [searchAll, wide]);
   const queries = [
     ['Items', { includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount,DateCreated' }],
     ['Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 500 }],
@@ -1537,30 +1626,30 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     added: list.DateCreated || '',
     creator: '',
   }));
+  const albumEntry = (album) => ({
+    type: 'album',
+    id: album.Id,
+    name: album.Name,
+    imageId: imageOf(album),
+    sub: ['Album', album.AlbumArtist].filter(Boolean).join(' · '),
+    played: albumPlayed.get(album.Id)?.date || '',
+    added: album.DateCreated || '',
+    creator: album.AlbumArtist || '',
+  });
+  const artistEntry = (artist) => ({
+    type: 'artist',
+    id: artist.Id,
+    name: artist.Name,
+    imageId: artist.ImageTags?.Primary ? artist.Id : null,
+    sub: 'Künstler',
+    played: artistPlayed.get(artist.Name) || '',
+    added: artist.DateCreated || '',
+    creator: artist.Name,
+  });
   let entries;
   if (filter === 'playlists') entries = playlistEntries;
-  else if (filter === 'albums')
-    entries = all.Items.map((album) => ({
-      type: 'album',
-      id: album.Id,
-      name: album.Name,
-      imageId: imageOf(album),
-      sub: ['Album', album.AlbumArtist].filter(Boolean).join(' · '),
-      played: albumPlayed.get(album.Id)?.date || '',
-      added: album.DateCreated || '',
-      creator: album.AlbumArtist || '',
-    }));
-  else if (filter === 'artists')
-    entries = all.Items.map((artist) => ({
-      type: 'artist',
-      id: artist.Id,
-      name: artist.Name,
-      imageId: artist.ImageTags?.Primary ? artist.Id : null,
-      sub: 'Künstler',
-      played: artistPlayed.get(artist.Name) || '',
-      added: artist.DateCreated || '',
-      creator: artist.Name,
-    }));
+  else if (filter === 'albums') entries = all.Items.map(albumEntry);
+  else if (filter === 'artists') entries = all.Items.map(artistEntry);
   else {
     const recentAlbums = [...albumPlayed.entries()].slice(0, 40).map(([id, { date, item }]) => ({
       type: 'album',
@@ -1573,6 +1662,11 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       creator: item.AlbumArtist || '',
     }));
     entries = [...playlistEntries, ...recentAlbums];
+    // Beim Suchen: alle übrigen Alben und alle Künstler dahinter
+    if (searchAll && wide) {
+      const have = new Set(entries.map((entry) => entry.id));
+      entries.push(...wide.albums.filter((album) => !have.has(album.Id)).map(albumEntry), ...wide.artists.map(artistEntry));
+    }
   }
   // Zuletzt gespielt: Was nie lief, steht nach dem Datum des Hinzufügens dahinter
   const when = (entry, key) => entry[key] || (key === 'played' ? '' : entry.added) || '';
@@ -1604,6 +1698,11 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     .filter(Boolean);
   const rest = entries.filter((e) => !isPinned(pins, e.id)).filter(hit);
   const rows = [...pinnedShown, ...rest];
+  // Buchstabenleiste: nur am Handy, alphabetisch sortiert und bei langen Listen
+  const railOn = !side && sort === 'name' && !q && rest.length > 30;
+  const initials = new Map();
+  if (railOn) for (const entry of rest) if (!initials.has(initialOf(entry.name))) initials.set(initialOf(entry.name), entry.id);
+  const letters = [...initials.keys()];
   const listClass = side ? 'grid rows side-lib' : layout === 'grid' ? 'grid' : 'grid rows';
   return (
     <>
@@ -1616,9 +1715,19 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
           return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={side ? 96 : 240} drag={drag.props(id)} {...rowExtras(entry)} />;
         })}
         {rest.map((entry) => (
-          <LibRow key={`${entry.type}-${entry.id}`} entry={entry} open={open} current={current === entry.id} coverSize={side ? 96 : 240} {...rowExtras(entry)} />
+          <LibRow
+            key={`${entry.type}-${entry.id}`}
+            entry={entry}
+            open={open}
+            current={current === entry.id}
+            coverSize={side ? 96 : 240}
+            initial={railOn && initials.get(initialOf(entry.name)) === entry.id ? initialOf(entry.name) : undefined}
+            {...rowExtras(entry)}
+          />
         ))}
       </div>
+      {railOn && letters.length > 4 && <AlphaRail letters={letters} />}
+      {searchAll && !wide && <p className="widget-note">Sucht in der ganzen Bibliothek …</p>}
       {q && !rows.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
     </>
   );

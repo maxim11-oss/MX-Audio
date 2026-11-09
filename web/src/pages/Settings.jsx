@@ -21,7 +21,7 @@ function OfflineSettings() {
   return (
     <>
       <h3>Offline</h3>
-      <Row title="Qualität beim Herunterladen" hint="Klein: MP3 mit 256 kbit/s, rund 2 MB pro Minute, am Handy kaum zu unterscheiden. Original: die Datei wie auf dem Server (oft FLAC), etwa viermal so groß. Gilt für neue Downloads.">
+      <Row title="Qualität beim Herunterladen" hint="Klein: MP3 mit 256 kbit/s, rund 2 MB pro Minute. Original: wie auf dem Server (oft FLAC), etwa viermal so groß. Gilt für neue Downloads.">
         <label className="select">
           <select value={settings.quality} onChange={(e) => setOfflineSetting('quality', e.target.value)} aria-label="Qualität beim Herunterladen">
             <option value="small">Klein (256 kbit/s)</option>
@@ -111,21 +111,23 @@ const SECTIONS = [
 const SECTION_LIST = {
   playback: ['volume', 'Überblenden · Lautstärke angleichen'],
   offline: ['download', 'Downloads · Qualität · Automatisch'],
-  look: ['theme', 'Farbschema · Farbe vom Cover · Ruhemodus'],
+  look: ['theme', 'Farbschema · Akzentfarbe · Lebendiger Player'],
   app: ['settings', 'Updates · Version'],
   accounts: ['artist', 'Jellyfin · Spotify · Last.fm · Lidarr'],
 };
 
-// Eine Zeile: links, worum es geht, rechts der Schalter oder Knopf
-function Row({ title, hint, children }) {
+// Eine Zeile: links, worum es geht, rechts der Schalter oder Knopf. Mit einem Schalter ist die ganze Zeile die
+// Tippfläche (label). stack: Das Bedienelement steht unter dem Text, wenn es viel Platz braucht.
+function Row({ title, hint, stack, children }) {
+  const Tag = children?.type === Switch ? 'label' : 'div';
   return (
-    <div className="set-row">
+    <Tag className={stack ? 'set-row stack' : 'set-row'}>
       <div className="set-text">
         <strong>{title}</strong>
         {hint && <small>{hint}</small>}
       </div>
       <div className="set-control">{children}</div>
-    </div>
+    </Tag>
   );
 }
 
@@ -410,7 +412,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
           {section === 'playback' && (
             <>
               <h3>Wiedergabe</h3>
-              <Row title="Überblenden" hint="Lässt das Ende eines Titels in den Anfang des nächsten laufen. Aus heißt lückenlos: ohne Pause dazwischen. Titel eines Albums laufen immer lückenlos ineinander; Spotify-Titel nie.">
+              <Row title="Überblenden" hint={narrow ? 'Titel gehen ineinander über. Aus heißt lückenlos, ohne Pause. Alben laufen immer lückenlos.' : 'Lässt das Ende eines Titels in den Anfang des nächsten laufen. Aus heißt lückenlos: ohne Pause dazwischen. Titel eines Albums laufen immer lückenlos ineinander; Spotify-Titel nie.'}>
                 <label className="select">
                   <select value={crossfade} onChange={(e) => setCrossfade(Number(e.target.value))} aria-label="Überblenden">
                     {CROSSFADE_CHOICES.map((seconds) => (
@@ -421,15 +423,15 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                   </select>
                 </label>
               </Row>
-              <Row title="Lautstärke angleichen" hint="Senkt laute Titel ab, damit alle ähnlich laut klingen. Nutzt die Messwerte aus Jellyfin; angehoben wird nie.">
+              <Row title="Lautstärke angleichen" hint={narrow ? 'Senkt laute Titel ab, damit alle ähnlich laut klingen.' : 'Senkt laute Titel ab, damit alle ähnlich laut klingen. Nutzt die Messwerte aus Jellyfin; angehoben wird nie.'}>
                 <Switch checked={normalize} onChange={setNormalize} label="Lautstärke angleichen" />
               </Row>
-              {desktop?.available && (
+              {desktop?.available && !narrow && (
                 <Row title="Beim Schließen weiterspielen" hint="Läuft Musik, schließt das X nur das Fenster. Die App bleibt über das Symbol neben der Uhr erreichbar.">
                   <Switch checked={desktop.background} onChange={(on) => chooseDesktop({ background: on })} label="Beim Schließen weiterspielen" />
                 </Row>
               )}
-              <p className="set-note">Den Klangregler findest du im großen Player unter „Klang“.</p>
+              <p className="set-note">{narrow ? 'Den Klangregler öffnet das Symbol unten links im großen Player.' : 'Den Klangregler findest du im großen Player unter „Klang“.'}</p>
             </>
           )}
 
@@ -464,6 +466,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
               </div>
               <Row
                 title="Akzentfarbe"
+                stack
                 hint={
                   accent && visibleAccent(accent) !== accent
                     ? 'Diese Farbe ist auf dem dunklen Grund kaum zu sehen; die App nimmt sie etwas heller.'
