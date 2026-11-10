@@ -8,7 +8,7 @@ import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
 import { openInMusic } from './musicNav.js';
 import { localImage } from './offline.js';
-import { clearMotion, dragToClose, slideOut, swipe as fingerSwipe } from './swipe.js';
+import { clearMotion, dragToClose, slideIn, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
 import { tap } from './haptics.js';
 import { useQueueGestures } from './queueGestures.js';
@@ -420,12 +420,15 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const [view, setView] = useState(initialView);
   // Beim Öffnen wächst das Cover aus der Player-Leiste; erst der nächste Titel steigt wieder von selbst auf
   const opened = useRef(track?.id);
-  const source = useSource(track?.spotify ? null : track?.id);
+  // Am Handy gleitet der Player von unten herein. Damit das flüssig bleibt, entsteht beim Öffnen nur der erste
+  // Bildschirm; Karten, Farbfeld, Schein und Bass-Puls kommen erst, wenn er oben steht (settled).
+  const [settled, setSettled] = useState(() => !window.matchMedia('(max-width: 760px)').matches || calm());
+  const source = useSource(track?.spotify || !settled ? null : track?.id);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(false);
   // Lebendiger Player (nur Handy): Farbfeld im Hintergrund, Cover und Schein gehen mit dem Bass mit (live.jsx)
-  const lively = useLive() && narrow;
+  const lively = useLive() && narrow && settled;
   const coverBox = useRef(null);
   const aura = useRef(null);
   usePulse(p.analyser, lively && p.playing && !sheet, [coverBox, aura]);
@@ -504,6 +507,26 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       onUp: () => live.current.show('queue'),
     });
   }, [narrow, hasTrack]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Songtext, Warteschlange, Klang: Die Seite gleitet genauso herein, erst wenn sie gezeichnet ist
+  useLayoutEffect(() => {
+    if (!narrow || !sheet) return undefined;
+    return slideIn(side.current, 280);
+  }, [narrow, sheet]);
+  // Hereingleiten am Handy (slideIn in swipe.js): startet erst, wenn der Player einmal gezeichnet ist
+  useLayoutEffect(() => {
+    if (settled) return undefined;
+    const node = stage.current?.closest('.np');
+    if (!node) {
+      setSettled(true);
+      return undefined;
+    }
+    const stop = slideIn(node, 300);
+    const timer = setTimeout(() => setSettled(true), 360);
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Kopfzeile erst zeigen, wenn die Knöpfe oben aus dem Bild gescrollt sind
   useEffect(() => {
     const box = scroller.current;
@@ -810,7 +833,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             </button>
           )}
           </div>
-          {narrow && <PlayerDepth track={track} source={source} show={show} go={go} />}
+          {narrow && settled && <PlayerDepth track={track} source={source} show={show} go={go} />}
         </section>
 
         <section ref={side} className={sheet && narrow ? (view === 'lyrics' ? 'np-side open lyrics-full' : 'np-side open') : 'np-side'}>

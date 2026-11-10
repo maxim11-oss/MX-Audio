@@ -164,6 +164,27 @@
 }
 
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Hereingleiten von Player und Seiten steuert swipe.js (slideIn): Es beginnt erst, wenn die Fläche gezeichnet
+     ist. Die CSS-Animationen aus phone.css, app.css und player-motion.css entfallen dafür. */
+  .np,
+  .np-side.open {
+    animation: none;
+  }
+  /* Was erst nach dem Hereingleiten entsteht, blendet weich ein statt aufzuspringen */
+  .np-aura,
+  .np-depth {
+    animation: np-fade 0.45s ease-out backwards;
+  }
+  .np.live .np-cover::before {
+    animation: np-fade 0.45s ease-out backwards;
+  }
+  /* Beim Hinausgleiten ruht alles andere */
+  .np.closing {
+    will-change: transform;
+  }
+  .np.closing .np-aura canvas {
+    animation-play-state: paused;
+  }
   .np-heart.pop svg {
     animation: np-heart-pop 0.28s ease-out;
   }

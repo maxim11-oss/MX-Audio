@@ -269,6 +269,37 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
   };
 }
 
+// Eine Fläche von unten hereingleiten lassen (großer Player, Songtext, Warteschlange). Sie wartet unter dem
+// Bildschirmrand, bis der Browser sie einmal gezeichnet hat, und gleitet erst dann hoch: Eine CSS-Animation
+// liefe schon während des Aufbaus der Fläche und verlöre auf dem Handy ihre ersten Bilder (das sieht nach
+// Ruckeln aus). Oben angekommen, verschwinden die eigenen Werte wieder. Liefert die Aufräumfunktion.
+export function slideIn(node, ms = 300) {
+  if (!node || calm()) return () => {};
+  node.style.transition = 'none';
+  node.style.transform = 'translate3d(0, 100%, 0)';
+  node.style.willChange = 'transform';
+  let second = 0;
+  const first = requestAnimationFrame(() => {
+    second = requestAnimationFrame(() => {
+      node.style.transition = `transform ${ms}ms ${EASE_OUT}`;
+      node.style.transform = 'translate3d(0, 0, 0)';
+    });
+  });
+  // Nur aufräumen, wenn die Fläche wirklich oben steht: Greift vorher der Finger zu oder schließt ein Knopf,
+  // gehören die Werte der Geste bzw. slideOut
+  const arrived = (e) => {
+    if (e.target !== node || e.propertyName !== 'transform') return;
+    node.removeEventListener('transitionend', arrived);
+    if (!node.classList.contains('closing') && !new DOMMatrixReadOnly(getComputedStyle(node).transform).m42) settle(node);
+  };
+  node.addEventListener('transitionend', arrived);
+  return () => {
+    cancelAnimationFrame(first);
+    cancelAnimationFrame(second);
+    node.removeEventListener('transitionend', arrived);
+  };
+}
+
 // Eine Fläche ohne Geste hinaus gleiten lassen (Schließen per Knopf); danach done
 export function slideOut(node, done) {
   if (!node || calm()) {
