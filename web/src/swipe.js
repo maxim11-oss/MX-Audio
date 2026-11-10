@@ -287,12 +287,19 @@ export function slideIn(node, ms = 300) {
   node.style.transform = 'translate3d(0, 100%, 0)';
   node.style.willChange = 'transform';
   let second = 0;
+  let started = false;
+  const start = () => {
+    if (started) return;
+    started = true;
+    node.style.transition = `transform ${ms}ms ${EASE_OUT}`;
+    node.style.transform = 'translate3d(0, 0, 0)';
+  };
   const first = requestAnimationFrame(() => {
-    second = requestAnimationFrame(() => {
-      node.style.transition = `transform ${ms}ms ${EASE_OUT}`;
-      node.style.transform = 'translate3d(0, 0, 0)';
-    });
+    second = requestAnimationFrame(start);
   });
+  // Zeichnet der Browser gerade nicht (Fenster im Hintergrund), kämen die zwei Bilder nie: Dann bliebe die
+  // Fläche unter dem Rand stehen. Nach spätestens 150 ms geht es deshalb in jedem Fall los.
+  const fallback = setTimeout(start, 150);
   // Nur aufräumen, wenn die Fläche wirklich oben steht: Greift vorher der Finger zu oder schließt ein Knopf,
   // gehören die Werte der Geste bzw. slideOut
   const arrived = (e) => {
@@ -304,6 +311,7 @@ export function slideIn(node, ms = 300) {
   return () => {
     cancelAnimationFrame(first);
     cancelAnimationFrame(second);
+    clearTimeout(fallback);
     node.removeEventListener('transitionend', arrived);
   };
 }

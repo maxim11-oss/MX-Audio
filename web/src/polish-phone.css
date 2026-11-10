@@ -186,6 +186,10 @@
   label.set-row {
     cursor: pointer;
   }
+  /* Zeilen mit Schalter sind ein label; ihr Titel soll so hell sein wie die übrigen */
+  label.set-row .set-text strong {
+    color: var(--ink);
+  }
 
   /* ── Großer Player ── */
   /* Cover-Karussell: Der Streifen trägt das laufende Cover; voriges und nächstes stehen mit 24 px Abstand
