@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
@@ -107,15 +107,6 @@ const SECTIONS = [
   ['app', 'Programm'],
   ['accounts', 'Konten'],
 ];
-// Auf dem Handy stehen die Bereiche wie bei Spotify als Liste mit Symbol und dem, was drin steckt
-const SECTION_LIST = {
-  playback: ['volume', 'Überblenden · Lautstärke angleichen'],
-  offline: ['download', 'Downloads · Qualität · Automatisch'],
-  look: ['theme', 'Farbschema · Akzentfarbe · Lebendiger Player'],
-  app: ['settings', 'Updates · Version'],
-  accounts: ['artist', 'Jellyfin · Spotify · Last.fm · Lidarr'],
-};
-
 // Eine Zeile: links, worum es geht, rechts der Schalter oder Knopf. Mit einem Schalter ist die ganze Zeile die
 // Tippfläche (label). stack: Das Bedienelement steht unter dem Text, wenn es viel Platz braucht.
 function Row({ title, hint, stack, children }) {
@@ -307,6 +298,17 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     setAccent(hex);
   };
   const narrow = useNarrow();
+  // Handy: zu einem Bereich springen (seine Überschrift steht dann oben)
+  const body = useRef(null);
+  const jump = (id, smooth = true) => {
+    const name = SECTIONS.find(([key]) => key === id)?.[1];
+    const head = [...(body.current?.querySelectorAll('h3') || [])].find((h) => h.textContent === name);
+    head?.scrollIntoView({ block: 'start', behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  };
+  // Aus dem Seitenmenü direkt zu einem Bereich (etwa Konten)
+  useEffect(() => {
+    if (narrow && initialSection) jump(initialSection, false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [rest, setRest] = useState(() => {
     try {
       return localStorage.getItem('musikapp.rest') !== 'off';
@@ -367,33 +369,28 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const disconnectFrom = (path) => api(path, { method: 'POST' }).catch(() => {}).then(loadAccounts);
 
   return (
-    <Dialog className="settings" label="Einstellungen" onClose={narrow && section ? () => setSection(null) : onClose} closeOnBackdrop>
-      {/* Handy: oben Zurück und der Titel in der Mitte; Zurück führt aus einem Bereich erst in die Liste */}
+    <Dialog className="settings" label="Einstellungen" onClose={onClose} closeOnBackdrop>
+      {/* Handy: alle Bereiche stehen untereinander auf einer Seite. Oben Zurück und der Titel, darunter eine Reihe
+          Knöpfe, die zum jeweiligen Bereich springen. */}
       {narrow && (
         <header className="set-phone-head">
-          <button className="icon-btn" onClick={section ? () => setSection(null) : onClose} aria-label={section ? 'Zurück zu den Einstellungen' : 'Einstellungen schließen'}>
+          <button className="icon-btn" onClick={onClose} aria-label="Einstellungen schließen">
             <Icon name="back" size={24} />
           </button>
-          <h2>{section ? SECTIONS.find(([id]) => id === section)?.[1] : 'Einstellungen'}</h2>
+          <h2>Einstellungen</h2>
           <span />
         </header>
       )}
-      {narrow && !section && (
-        <ul className="set-phone-list">
+      {narrow && (
+        <nav className="set-jump" aria-label="Zu einem Bereich springen">
           {SECTIONS.map(([id, name]) => (
-            <li key={id}>
-              <button onClick={() => setSection(id)}>
-                <Icon name={SECTION_LIST[id][0]} size={26} />
-                <span>
-                  <strong>{name}</strong>
-                  <small>{id === 'app' && desktop?.version ? `Updates · Version ${desktop.version}` : SECTION_LIST[id][1]}</small>
-                </span>
-              </button>
-            </li>
+            <button key={id} onClick={() => jump(id)}>
+              {name}
+            </button>
           ))}
-        </ul>
+        </nav>
       )}
-      <div className="set-shell" hidden={narrow && !section}>
+      <div className="set-shell">
         <nav className="set-nav" aria-label="Bereiche der Einstellungen">
           <h2>Einstellungen</h2>
           {SECTIONS.map(([id, name]) => (
@@ -404,12 +401,12 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
           <span className="set-version">{desktop?.version ? `MX Audio ${desktop.version}` : 'MX Audio'}</span>
         </nav>
 
-        <div className="set-body">
+        <div className="set-body" ref={body}>
           <button className="icon-btn set-close" onClick={onClose} aria-label="Einstellungen schließen">
             <Icon name="close" size={18} />
           </button>
 
-          {section === 'playback' && (
+          {(narrow || section === 'playback') && (
             <>
               <h3>Wiedergabe</h3>
               <Row title="Überblenden" hint={narrow ? 'Titel gehen ineinander über. Aus heißt lückenlos, ohne Pause. Alben laufen immer lückenlos.' : 'Lässt das Ende eines Titels in den Anfang des nächsten laufen. Aus heißt lückenlos: ohne Pause dazwischen. Titel eines Albums laufen immer lückenlos ineinander; Spotify-Titel nie.'}>
@@ -435,9 +432,9 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
             </>
           )}
 
-          {section === 'offline' && <OfflineSettings />}
+          {(narrow || section === 'offline') && <OfflineSettings />}
 
-          {section === 'look' && (
+          {(narrow || section === 'look') && (
             <>
               <h3>Darstellung</h3>
               <div className="set-themes" role="radiogroup" aria-label="Farbschema">
@@ -524,8 +521,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
             </>
           )}
 
-          {section === 'app' && isNative && <NativeProgram />}
-          {section === 'app' && !isNative && (
+          {(narrow || section === 'app') && isNative && <NativeProgram />}
+          {(narrow || section === 'app') && !isNative && (
             <>
               <h3>Programm</h3>
               {desktop?.canAutostart ? (
@@ -567,7 +564,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
             </>
           )}
 
-          {section === 'accounts' && (
+          {(narrow || section === 'accounts') && (
             <>
               <h3>Konten</h3>
               <Row title="Jellyfin" hint={`Verbunden als ${account.userName}${account.server ? ` · ${account.server.replace(/^https?:\/\//, '')}` : ''}`}>

@@ -122,7 +122,47 @@
     padding-right: 14px;
   }
 
+  /* Künstler-Karte im Player: Bild als Hintergrund */
+  .np .np-artist-head {
+    background-size: cover;
+    background-position: center 25%;
+  }
+
   /* ── Einstellungen ── */
+  /* Alle Bereiche untereinander auf einer Seite: Jeder beginnt mit einer großen Überschrift. Oben eine Reihe
+     Knöpfe, die dorthin springen. */
+  .set-body > h3 {
+    display: block;
+    margin: 2.1rem 0 0.35rem;
+    font: 700 1.4rem/1.2 var(--body);
+    letter-spacing: -0.01em;
+    scroll-margin-top: 10px;
+  }
+  .set-body > h3:first-of-type {
+    margin-top: 0.2rem;
+  }
+  .set-jump {
+    display: flex;
+    flex: none;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding: 0.2rem 1rem 0.7rem;
+    background: var(--panel);
+    scrollbar-width: none;
+  }
+  .set-jump::-webkit-scrollbar {
+    display: none;
+  }
+  .set-jump button {
+    flex: none;
+    min-height: 34px;
+    padding: 0 0.95rem;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+    color: var(--ink);
+    font: 500 0.88rem var(--body);
+  }
   /* Auswahlfelder und die Farbreihe stehen unter dem Text, damit er die volle Breite hat */
   .set-row.stack,
   .set-row:has(.select) {
@@ -165,6 +205,16 @@
     position: absolute;
     top: 0;
     width: 100%;
+  }
+  /* Im Ruhezustand unsichtbar (sonst ragen Rand und Schatten der Nachbarn ins Bild); zu sehen nur, solange der
+     Finger zieht (swiping) oder der Streifen gleitet (moving) */
+  .np-slot.prev,
+  .np-slot.next {
+    visibility: hidden;
+  }
+  .np-strip.swiping .np-slot,
+  .np-strip.moving .np-slot {
+    visibility: visible;
   }
   .np-slot.prev {
     right: calc(100% + 24px);

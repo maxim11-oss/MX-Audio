@@ -431,7 +431,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const lively = useLive() && narrow && settled;
   const coverBox = useRef(null);
   const aura = useRef(null);
-  usePulse(p.analyser, lively && p.playing && !sheet, [coverBox, aura]);
+  usePulse(p.analyser, lively && p.playing && !sheet, [coverBox]);
   // Handy, wie bei Finamp: "Songtext" schaltet im Player selbst zwischen großem Cover und kleinem Cover mit dem
   // mitlaufenden Songtext darunter um; die Wahl bleibt gemerkt
   const [inlineLyrics, setInlineLyrics] = useState(() => {
@@ -539,9 +539,15 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
     }
     if (before.index !== p.index - dir) setGhost({ dir, imageId: before.imageId });
     const start = dir * (node.offsetWidth + 24) + (from || 0);
+    // Die Nachbar-Cover sind nur zu sehen, solange sich der Streifen bewegt (moving bzw. swiping, polish-phone.css)
+    node.classList.add('moving');
     const run = node.animate([{ transform: `translate3d(${start}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: 380, easing: EASE_OUT });
-    run.onfinish = () => setGhost(null);
-    run.oncancel = () => setGhost(null);
+    const done = () => {
+      node.classList.remove('moving');
+      setGhost(null);
+    };
+    run.onfinish = done;
+    run.oncancel = done;
   }, [trackId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Wischen über das Cover: Die Geste gibt beim Loslassen ab (swipe.js, handoff). Wechselt der Titel nicht
   // (Ende der Warteschlange, oder Zurück springt nur an den Anfang), federt der Streifen von dort zurück.
@@ -553,7 +559,12 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       const left = carry.current;
       carry.current = null;
       if (left == null || calm()) return;
-      strip.current?.animate([{ transform: `translate3d(${left}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: 260, easing: EASE_OUT });
+      const node = strip.current;
+      if (!node) return;
+      node.classList.add('moving');
+      const run = node.animate([{ transform: `translate3d(${left}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: 260, easing: EASE_OUT });
+      run.onfinish = () => node.classList.remove('moving');
+      run.oncancel = () => node.classList.remove('moving');
     });
   };
   // Songtext ein oder aus: Das Cover wandert von seiner alten Stelle und Größe an die neue
@@ -608,12 +619,17 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [track?.id]);
-  // Die Seite schließt sich am Kopf per Ziehen, ebenfalls fingerfolgend
+  // Die Seite (Songtext, Warteschlange, Klang) schließt sich per Herunterziehen, überall auf der Seite und dem
+  // Finger folgend. In einer Liste gilt das nur, wenn sie ganz oben steht, sonst scrollt sie; Regler, der Griff
+  // zum Umsortieren und Menüs behalten ihre eigene Geste.
   useEffect(() => {
-    if (!narrow || !sheet || !head.current) return undefined;
-    return dragToClose(head.current, {
+    if (!narrow || !sheet || !side.current) return undefined;
+    const inner = () => side.current?.querySelector('.np-lyrics, .np-queue, .np-sound');
+    return dragToClose(side.current, {
       target: () => side.current,
-      exclude: 'button',
+      exclude: 'input, .queue-grip, [role="menu"]',
+      enabled: () => (inner()?.scrollTop || 0) <= 0,
+      scroller: inner,
       onClose: () => live.current.dropSheet(),
     });
   }, [narrow, sheet]);
@@ -757,7 +773,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               <div className="np-strip" ref={strip} {...fingerSwipe({ onLeft: swipeTo(() => p.next()), onRight: swipeTo(() => p.previous()), exit: 'handoff' })}>
                 {slots.map((slot) => (
                   <span key={slot.key} className={`np-slot ${slot.place}`}>
-                    <Cover id={slot.imageId} size={700} eager />
+                    <Cover id={slot.imageId} size={700} eager sync />
                   </span>
                 ))}
               </div>
@@ -917,11 +933,6 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               )}
               <SleepButton />
             </div>
-          )}
-          {narrow && (
-            <button className="np-grab" onClick={() => show('queue')} aria-label="Warteschlange öffnen">
-              <i />
-            </button>
           )}
           </div>
           {narrow && settled && <PlayerDepth track={track} source={source} show={show} go={go} />}

@@ -197,7 +197,8 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
         return;
       }
       // Ist der Inhalt scrollbar, gehört Hochwischen dem Scrollen (nicht dem Öffnen der Warteschlange)
-      if (dy < 0 && scroller && scroller.scrollHeight > scroller.clientHeight + 1) {
+      const box = typeof scroller === 'function' ? scroller() : scroller;
+      if (dy < 0 && box && box.scrollHeight > box.clientHeight + 1) {
         g = null;
         return;
       }

@@ -23,8 +23,8 @@
     width: 190vmax;
     height: 190vmax;
     margin: -95vmax 0 0 -95vmax;
-    opacity: calc(0.72 + var(--beat, 0) * 0.28);
-    will-change: transform, opacity;
+    opacity: 0.8;
+    will-change: transform;
   }
   .np-aura::after {
     content: '';
@@ -45,12 +45,11 @@
   .np.live .np-cover::before {
     content: '';
     position: absolute;
-    inset: 12% 1% -7%;
+    inset: -4% -12% -20%;
     z-index: -1;
-    border-radius: 8px;
-    background: var(--ambient, #3a3a3a);
-    filter: blur(34px);
-    opacity: calc(0.28 + var(--beat, 0) * 0.55);
+    /* Weicher Schein ohne Weichzeichner-Filter: ein Verlauf, der nach außen ausläuft */
+    background: radial-gradient(closest-side, var(--ambient, #3a3a3a) 35%, transparent 100%);
+    opacity: calc(0.22 + var(--beat, 0) * 0.5);
     will-change: opacity;
   }
 
@@ -119,14 +118,16 @@
     animation-play-state: running;
   }
   /* Das Cover wächst mit dem Schlag um höchstens 2 %; der kurze Übergang glättet die 30 Schritte pro Sekunde */
-  .np.live .np-cover.playing .cover {
+  /* Bewegt wird der Platz des Covers, nicht das Bild: Der Platz liegt dauerhaft auf einer eigenen Ebene, das
+     Bild wird also nie neu gezeichnet (sonst blitzt auf manchen Handys der dunkle Grund durch) */
+  .np.live .np-cover .np-slot.now {
+    will-change: transform;
+  }
+  .np.live .np-cover.playing .np-slot.now {
     transform: scale(calc(1 + var(--beat, 0) * 0.02));
     transition: transform 0.1s linear;
   }
   .np.live .np-cover::before {
-    transition: opacity 0.1s linear;
-  }
-  .np-aura canvas {
     transition: opacity 0.1s linear;
   }
 }

@@ -85,6 +85,23 @@ function ArtistCard({ track, go }) {
   const artist = useArtist(track.spotify ? null : track.artistId);
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
+  // Das Bild erscheint erst, wenn es wirklich geladen ist; bis dahin (und wenn es fehlt) steht die Karte ohne Bild
+  // mit Überschrift und Namen da. Vorher blieb die Karte manchmal eine leere Fläche.
+  const [shot, setShot] = useState(null);
+  const artistId = artist?.id;
+  const wantsImage = Boolean(artist?.hasImage);
+  useEffect(() => {
+    setShot(null);
+    if (!artistId || !wantsImage) return undefined;
+    let alive = true;
+    const src = cover(artistId, 640);
+    const image = new Image();
+    image.onload = () => alive && setShot(src);
+    image.src = src;
+    return () => {
+      alive = false;
+    };
+  }, [artistId, wantsImage]);
   const text = useRef(null);
   // "Mehr" nur anbieten, wenn der Text mehr als die drei Zeilen füllt
   useLayoutEffect(() => {
@@ -95,8 +112,7 @@ function ArtistCard({ track, go }) {
   const target = { type: 'artist', id: artist.id, name: artist.name };
   return (
     <section className="np-card np-card-artist" aria-label="Über den Künstler">
-      <div className={artist.hasImage ? 'np-artist-head' : 'np-artist-head plain'}>
-        {artist.hasImage && <img src={cover(artist.id, 640)} alt="" loading="lazy" decoding="async" onError={(e) => e.currentTarget.parentElement.classList.add('plain')} />}
+      <div className={shot ? 'np-artist-head' : 'np-artist-head plain'} style={shot ? { backgroundImage: `url("${shot}")` } : undefined}>
         <h2>Über den Künstler</h2>
         <button className="np-artist-name" onClick={() => go(target)}>
           {artist.name}
