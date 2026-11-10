@@ -6,7 +6,9 @@
 //
 // axis: 'x' oder 'y'. onLeft/onRight (x) bzw. onDown (y) werden beim Loslassen über der Schwelle aufgerufen.
 // exit (nur x): Das Element gleitet in Wischrichtung hinaus, die Aktion läuft, und der neue Inhalt kommt von der
-// Gegenseite herein (Cover, Mini-Player). Ohne exit federt es nur zurück (Listenzeilen).
+// Gegenseite herein (Mini-Player). Ohne exit federt es nur zurück (Listenzeilen).
+// exit: 'handoff' (nur x): Beim Auslösen gibt die Geste sofort ab. Die Aktion bekommt den Weg des Fingers in
+// Pixeln und führt die Bewegung selbst von dort weiter (Cover-Karussell im großen Player).
 // Der Zustand hängt am Element, nicht an den Handlern: Listen rendern beim Abspielen oft neu, und ein Wischen
 // soll das überstehen.
 const states = new WeakMap();
@@ -109,7 +111,7 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
       element.style.willChange = axis === 'x' && exit ? 'transform, opacity' : 'transform';
       element.style.transform = axis === 'x' ? `translate3d(${state.moved}px, 0, 0)` : `translate3d(0, ${Math.max(0, state.moved)}px, 0)`;
       // Mit Weg wird das Element leicht blasser, bevor es hinausgleitet
-      if (axis === 'x' && exit && allowed) element.style.opacity = String(1 - Math.min(1, Math.abs(state.moved) / (element.offsetWidth || 300)) * 0.5);
+      if (axis === 'x' && exit === true && allowed) element.style.opacity = String(1 - Math.min(1, Math.abs(state.moved) / (element.offsetWidth || 300)) * 0.5);
       if (!element.classList.contains('swiping')) element.classList.add('swiping');
       const armed = Boolean(allowed) && Math.abs(state.moved) >= threshold;
       if (armed !== element.classList.contains('armed')) {
@@ -140,7 +142,12 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
       const flick = exit && Math.abs(state.moved) > 24 && Math.abs(speed) > 0.5 && Math.sign(speed) === Math.sign(state.moved);
       const action = axis === 'x' ? (state.moved > 0 ? onRight : onLeft) : state.moved > 0 ? onDown : undefined;
       const fire = action && (Math.abs(state.moved) >= threshold || flick) && (axis === 'x' || state.moved > 0);
-      if (fire && axis === 'x' && exit) leave(element, Math.sign(state.moved), action);
+      if (fire && axis === 'x' && exit === 'handoff') {
+        const from = state.moved;
+        states.delete(element);
+        settle(element);
+        action(from);
+      } else if (fire && axis === 'x' && exit) leave(element, Math.sign(state.moved), action);
       else {
         reset(element);
         if (fire) action();

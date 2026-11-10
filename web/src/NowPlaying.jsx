@@ -8,7 +8,7 @@ import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
 import { openInMusic } from './musicNav.js';
 import { localImage } from './offline.js';
-import { clearMotion, dragToClose, slideIn, slideOut, swipe as fingerSwipe } from './swipe.js';
+import { EASE_OUT, clearMotion, dragToClose, slideIn, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
 import { tap } from './haptics.js';
 import { useQueueGestures } from './queueGestures.js';
@@ -441,7 +441,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       return false;
     }
   });
+  // Vor dem Umschalten merken, wo das Cover steht: Es wandert danach von dort an seinen neuen Platz
+  const flip = useRef(null);
   const toggleLyrics = () => {
+    flip.current = coverBox.current?.getBoundingClientRect() || null;
     setInlineLyrics((on) => {
       try {
         localStorage.setItem('musikapp.npLyrics', on ? 'off' : 'on');
@@ -451,7 +454,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       return !on;
     });
   };
-  // Wischen neben dem Cover (Titelblock, Songtext): nach rechts zeigt den Songtext, nach links wieder das große Cover
+  // Wischen neben dem Cover (Titelblock, Songtext): nach links zeigt den Songtext, nach rechts wieder das große Cover
   const area = useRef(null);
   const areaStart = (e) => {
     area.current = narrow && !e.target.closest('.np-cover, input, [role="menu"], .np-queue, .np-sound, .np-depth, .np-mini') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
@@ -463,8 +466,9 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
     const dx = e.changedTouches[0].clientX - start.x;
     const dy = e.changedTouches[0].clientY - start.y;
     if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    if (dx > 0 && !inlineLyrics) toggleLyrics();
-    else if (dx < 0 && inlineLyrics) toggleLyrics();
+    if (dx < 0 === inlineLyrics) return;
+    tap();
+    toggleLyrics();
   };
   const show = (next) => {
     setView(next);
@@ -507,6 +511,67 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       onUp: () => live.current.show('queue'),
     });
   }, [narrow, hasTrack]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ── Cover-Karussell am Handy ──
+  // Links und rechts vom Cover stehen (außerhalb des Bildes) die Cover des vorigen und nächsten Titels. Beim
+  // Wischen folgt der ganze Streifen dem Finger, das Nachbar-Cover kommt also schon mit. Wechselt der Titel
+  // (Wischen, Knopf oder von selbst), steht der Streifen einen Platz versetzt und gleitet auf 0: Das alte Cover
+  // fährt hinaus, das neue herein. carry: Weg des Fingers beim Loslassen, damit die Bewegung dort weitergeht.
+  const strip = useRef(null);
+  const carry = useRef(null);
+  const shown = useRef(null);
+  // Sprung zu einem Titel, der nicht daneben stand: Das alte Cover steht dann als Ersatz im Nachbarplatz
+  const [ghost, setGhost] = useState(null);
+  const trackId = track?.id;
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = track ? { id: track.id, imageId: track.imageId, index: p.index } : null;
+    const from = carry.current;
+    carry.current = null;
+    const node = strip.current;
+    if (!before || !track || before.id === track.id || !node || calm()) return;
+    const dir = from != null ? (from < 0 ? 1 : -1) : p.index >= before.index ? 1 : -1;
+    // Titel und Künstler kommen aus derselben Richtung
+    stage.current?.style.setProperty('--swap', `${dir * 18}px`);
+    // Kleines Cover mit Songtext darunter: ohne Nachbarn, das Bild blendet nur über
+    if (inlineLyrics) {
+      node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+      return;
+    }
+    if (before.index !== p.index - dir) setGhost({ dir, imageId: before.imageId });
+    const start = dir * (node.offsetWidth + 24) + (from || 0);
+    const run = node.animate([{ transform: `translate3d(${start}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: 380, easing: EASE_OUT });
+    run.onfinish = () => setGhost(null);
+    run.oncancel = () => setGhost(null);
+  }, [trackId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Wischen über das Cover: Die Geste gibt beim Loslassen ab (swipe.js, handoff). Wechselt der Titel nicht
+  // (Ende der Warteschlange, oder Zurück springt nur an den Anfang), federt der Streifen von dort zurück.
+  const swipeTo = (go) => (from) => {
+    tap();
+    carry.current = from ?? null;
+    go();
+    requestAnimationFrame(() => {
+      const left = carry.current;
+      carry.current = null;
+      if (left == null || calm()) return;
+      strip.current?.animate([{ transform: `translate3d(${left}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: 260, easing: EASE_OUT });
+    });
+  };
+  // Songtext ein oder aus: Das Cover wandert von seiner alten Stelle und Größe an die neue
+  useLayoutEffect(() => {
+    const from = flip.current;
+    flip.current = null;
+    const node = coverBox.current;
+    if (!from || !node || calm()) return;
+    const to = node.getBoundingClientRect();
+    if (!to.width) return;
+    node.animate(
+      [
+        { transformOrigin: '0 0', transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(${from.width / to.width})` },
+        { transformOrigin: '0 0', transform: 'translate3d(0, 0, 0) scale(1)' },
+      ],
+      { duration: 340, easing: EASE_OUT }
+    );
+  }, [inlineLyrics]);
   // Songtext, Warteschlange, Klang: Die Seite gleitet genauso herein, erst wenn sie gezeichnet ist
   useLayoutEffect(() => {
     if (!narrow || !sheet) return undefined;
@@ -585,6 +650,17 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Hintergrund: das Cover, stark verschwommen. Ein kleines Bild reicht dafür und kostet beim Weichzeichnen
   // kaum etwas; heruntergeladen kommt es aus dem Speicher, sonst von Jellyfin
   const backdrop = localImage(track.imageId, 96) || cover(track.imageId, 96);
+  // Plätze des Karussells: voriger, laufender, nächster Titel. Der Schlüssel hängt am Platz in der Warteschlange,
+  // damit ein Cover beim Titelwechsel dasselbe Element bleibt und nur seinen Platz tauscht. Nachbarn gibt es
+  // erst, wenn der Player oben steht, und nicht beim kleinen Cover mit Songtext.
+  const neighbours = settled && !inlineLyrics;
+  const before = p.queue[p.index - 1];
+  const after = p.queue[p.index + 1];
+  const slots = [
+    neighbours && (ghost?.dir === 1 ? { key: 'ghost', place: 'prev', imageId: ghost.imageId } : before && { key: `${before.id}:${p.index - 1}`, place: 'prev', imageId: before.imageId }),
+    { key: `${track.id}:${p.index}`, place: 'now', imageId: track.imageId },
+    neighbours && (ghost?.dir === -1 ? { key: 'ghost', place: 'next', imageId: ghost.imageId } : after && { key: `${after.id}:${p.index + 1}`, place: 'next', imageId: after.imageId }),
+  ].filter(Boolean);
   const favorite = p.isFavorite(track);
   const go = (target) => {
     openInMusic(target);
@@ -659,20 +735,35 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               </Menu>
             </header>
           )}
-          <div ref={coverBox} className={['np-cover', p.playing && 'playing', track.id === opened.current && 'arrived', narrow && inlineLyrics && 'small', p.videoActive && 'np-video'].filter(Boolean).join(' ')} key={track.id}
-            {...(narrow ? { onClick: () => {
- tap();
- p.toggle();
- }, ...fingerSwipe({ onLeft: () => {
- tap();
- p.next();
- }, onRight: () => {
- tap();
- p.previous();
- }, exit: true }) } : {})}
+          {/* Am Handy bleibt dieser Platz über Titelwechsel hinweg stehen (das Karussell bewegt sich darin); am PC
+              entsteht er mit jedem Titel neu und steigt auf */}
+          <div
+            ref={coverBox}
+            className={['np-cover', p.playing && 'playing', (narrow || track.id === opened.current) && 'arrived', narrow && inlineLyrics && 'small', p.videoActive && 'np-video'].filter(Boolean).join(' ')}
+            key={narrow ? 'phone' : track.id}
+            {...(narrow
+              ? {
+                  onClick: () => {
+                    tap();
+                    p.toggle();
+                  },
+                }
+              : {})}
           >
             {/* Läuft das Musikvideo, liegt es über diesem Platz (VideoLayer.jsx) */}
-            {p.videoActive ? <div className="video-slot" data-video-slot /> : <Cover id={track.imageId} size={700} eager />}
+            {p.videoActive ? (
+              <div className="video-slot" data-video-slot />
+            ) : narrow ? (
+              <div className="np-strip" ref={strip} {...fingerSwipe({ onLeft: swipeTo(() => p.next()), onRight: swipeTo(() => p.previous()), exit: 'handoff' })}>
+                {slots.map((slot) => (
+                  <span key={slot.key} className={`np-slot ${slot.place}`}>
+                    <Cover id={slot.imageId} size={700} eager />
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <Cover id={track.imageId} size={700} eager />
+            )}
           </div>
           {/* Am Handy keine Musikvideos, also auch kein Umschalter unter dem Cover */}
           {p.video && !narrow && <VideoSwitch className="video-switch np-video-switch" />}

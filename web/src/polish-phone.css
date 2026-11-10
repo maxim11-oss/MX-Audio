@@ -17,6 +17,18 @@
   inset: -10px -8px;
 }
 
+@keyframes np-swap-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--swap, 0px), 0, 0);
+  }
+}
+@keyframes np-lyrics-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+}
 @keyframes np-heart-pop {
   40% {
     transform: scale(1.3);
@@ -136,6 +148,31 @@
   }
 
   /* ── Großer Player ── */
+  /* Cover-Karussell: Der Streifen trägt das laufende Cover; voriges und nächstes stehen mit 24 px Abstand
+     links und rechts daneben, im Ruhezustand genau außerhalb des Bildes */
+  .np .np-cover {
+    position: relative;
+  }
+  .np-strip {
+    position: relative;
+    touch-action: pan-y;
+  }
+  .np-slot {
+    display: block;
+  }
+  .np-slot.prev,
+  .np-slot.next {
+    position: absolute;
+    top: 0;
+    width: 100%;
+  }
+  .np-slot.prev {
+    right: calc(100% + 24px);
+  }
+  .np-slot.next {
+    left: calc(100% + 24px);
+  }
+
   .np-top .np-origin {
     display: grid;
     min-width: 0;
@@ -177,6 +214,14 @@
   }
   .np.live .np-cover::before {
     animation: np-fade 0.45s ease-out backwards;
+  }
+  /* Titelwechsel: Titel und Künstler kommen aus der Richtung des neuen Covers (--swap setzt NowPlaying.jsx) */
+  .np .np-swap {
+    animation: np-swap-in 0.32s cubic-bezier(0.2, 0, 0, 1) backwards;
+  }
+  /* Songtext unter dem kleinen Cover: steigt weich auf, während das Cover an seinen Platz wandert */
+  .np-inline-lyrics {
+    animation: np-lyrics-in 0.36s cubic-bezier(0.2, 0, 0, 1) backwards;
   }
   /* Beim Hinausgleiten ruht alles andere */
   .np.closing {
