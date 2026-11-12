@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { api, cover, isNative, jf, reachability, streamUrl } from './api.js';
 import { isDownloaded, localAudio } from './offline.js';
 import { eqPeakDb } from './eqMath.js';
@@ -9,6 +9,25 @@ import { coverColorsOn } from './theme.js';
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
 export const usePlayer = () => useContext(PlayerContext);
+
+// usePlayer() zeichnet eine Ansicht bei jeder Änderung am Player neu (Titel, Pause, Lautstärke, Warteschlange …).
+// Für Listen und Seiten ist das zu teuer. Sie holen sich deshalb nur ihren Ausschnitt:
+//   const albumId = usePlayerValue((p) => p.track?.albumId);
+// Die Ansicht zeichnet erst neu, wenn sich genau dieser Wert ändert. Die Auswahl muss einen einfachen Wert oder
+// ein Objekt liefern, das zwischen zwei Aufrufen dasselbe bleibt (kein neu gebautes Objekt).
+const StoreContext = createContext(null);
+export function usePlayerValue(select) {
+  const hub = useContext(StoreContext);
+  return useSyncExternalStore(hub.subscribe, () => select(hub.value));
+}
+// Die Funktionen des Players (abspielen, einreihen, Favorit …) als ein Objekt, das sich nie ändert: Wer nur
+// etwas auslöst, zeichnet bei Änderungen am Player gar nicht neu.
+const ActionsContext = createContext(null);
+export const usePlayerActions = () => useContext(ActionsContext);
+const ACTIONS = [
+  'setEq', 'setVolume', 'setRepeat', 'toggle', 'next', 'previous', 'seek', 'playTracks', 'playNext', 'addToQueue', 'jumpTo', 'removeFromQueue',
+  'moveInQueue', 'clearUpcoming', 'toggleShuffle', 'startRadio', 'toggleFavorite', 'sleepIn', 'toggleMute', 'setVideoMode', 'setNormalize', 'setCrossfade',
+];
 // Position und Dauer ändern sich mehrmals pro Sekunde – nur wer sie anzeigt, liest sie hier
 export const useProgress = () => useContext(ProgressContext);
 
@@ -1276,9 +1295,33 @@ export function PlayerProvider({ children }) {
   );
   const progress = useMemo(() => ({ position, duration }), [position, duration]);
 
+  // Speicher für usePlayerValue: hält den aktuellen Stand und sagt den Abonnenten Bescheid, sobald er sich ändert
+  const hub = useRef(null);
+  if (!hub.current) {
+    const listeners = new Set();
+    hub.current = {
+      value: null,
+      listeners,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+  }
+  hub.current.value = value;
+  useLayoutEffect(() => {
+    hub.current.listeners.forEach((listener) => listener());
+  }, [value]);
+  // Jede Funktion ruft die jeweils aktuelle Fassung auf; das Objekt selbst bleibt für immer dasselbe
+  const actions = useMemo(() => Object.fromEntries(ACTIONS.map((name) => [name, (...args) => hub.current.value[name](...args)])), []);
+
   return (
     <PlayerContext.Provider value={value}>
-      <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
+      <StoreContext.Provider value={hub.current}>
+        <ActionsContext.Provider value={actions}>
+          <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
+        </ActionsContext.Provider>
+      </StoreContext.Provider>
       {/* In der App kommt die Musik direkt von Jellyfin; der Klangregler braucht dafür CORS */}
       <audio
         ref={(deck) => {

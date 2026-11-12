@@ -3,7 +3,7 @@ import { cover, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import { Icon } from './icons.jsx';
 import { useNarrow } from './narrow.js';
-import { toTrack, usePlayer } from './player.jsx';
+import { toTrack, usePlayerActions } from './player.jsx';
 
 // Ein Regal auf der Startseite. Am Handy bleibt es bei Überschrift und Inhalt wie bisher. Am PC steht die
 // Überschrift links, rechts "Alle anzeigen"; der Inhalt (ein Raster) zeigt nur eine Zeile und klappt auf Wunsch
@@ -61,7 +61,7 @@ const TRACK_SORT = 'ParentIndexNumber,IndexNumber,SortName';
 
 // Schnellzugriff am PC: Kacheln mit Cover links, beim Überfahren ein Abspielknopf rechts
 export function QuickTiles({ tiles, open }) {
-  const { playTracks } = usePlayer();
+  const { playTracks } = usePlayerActions();
   const [busy, setBusy] = useState(null);
   // Vier Spalten brauchen volle Reihen: 8 oder 4 Kacheln, sonst paarweise
   const count = tiles.length >= 8 ? 8 : tiles.length >= 4 ? 4 : tiles.length - (tiles.length % 2);

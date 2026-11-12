@@ -19,7 +19,7 @@ import { SpotifyAlbum, SpotifyHome, SpotifyLiked, SpotifyPlaylist, SpotifySearch
 import { NowListening } from './Friends.jsx';
 import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
 import { sourceLine } from '../NowPlaying.jsx';
-import { toTrack, usePlayer } from '../player.jsx';
+import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { morph } from '../morph.js';
 import { slideOut, swipe } from '../swipe.js';
@@ -249,7 +249,10 @@ const AlbumCard = memo(function AlbumCard({ album, current, playing, state, host
 });
 
 function AlbumGrid({ albums, open, swipe, rows }) {
-  const { track, playing, playTracks } = usePlayer();
+  // Nur was die Karten brauchen: Die Reihe zeichnet nicht bei jeder Änderung am Player neu
+  const albumId = usePlayerValue((p) => p.track?.albumId);
+  const playing = usePlayerValue((p) => p.playing);
+  const { playTracks } = usePlayerActions();
   // Welcher Abspielknopf gerade arbeitet oder zuletzt gescheitert ist
   const [playState, setPlayState] = useState(null);
   const host = useRef(null);
@@ -270,7 +273,7 @@ function AlbumGrid({ albums, open, swipe, rows }) {
   return (
     <div className={swipe ? 'grid swipe' : rows ? 'grid rows' : 'grid'}>
       {albums.map((album) => {
-        const current = track?.albumId === album.Id;
+        const current = albumId === album.Id;
         const state = playState?.id === album.Id ? (playState.failed ? 'failed' : 'busy') : null;
         return <AlbumCard key={album.Id} album={album} current={current} playing={current && playing} state={state} host={host} />;
       })}
@@ -401,7 +404,10 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
 
 // from: Herkunft für den großen Player ({ label, name }), etwa die Playlist, aus der abgespielt wird
 function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove, from, table }) {
-  const player = usePlayer();
+  const player = usePlayerActions();
+  const trackId = usePlayerValue((p) => p.track?.id);
+  const playing = usePlayerValue((p) => p.playing);
+  const isFavorite = usePlayerValue((p) => p.isFavorite);
   // Ausgewählte Zeilen (Stellen in items). Ein Klick wählt eine, Strg+Klick nimmt dazu oder weg,
   // Umschalt+Klick wählt alles bis zur zuletzt angeklickten Zeile.
   const [selected, setSelected] = useState(() => new Set());
@@ -511,7 +517,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
             </li>
           );
         }
-        const current = player.track?.id === item.Id;
+        const current = trackId === item.Id;
         return (
           <TrackRow
             key={`${item.Id}-${i}`}
@@ -520,8 +526,8 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
             i={i}
             number={numbered ? (item.IndexNumber ?? i + 1) : i + 1}
             current={current}
-            playing={current && player.playing}
-            favorite={player.isFavorite(tracks[i])}
+            playing={current && playing}
+            favorite={isFavorite(tracks[i])}
             downloaded={offlineAvailable && Boolean(offline.index.tracks[item.Id])}
             selected={selected.has(i)}
             queued={queued === i}
@@ -598,7 +604,7 @@ function DownloadButton({ desc }) {
 
 function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
   const pins = usePins();
-  const player = usePlayer();
+  const player = usePlayerActions();
   const tracks = items.map(toTrack);
   return (
     <div className="actions">
@@ -674,7 +680,7 @@ function useHeadPast() {
 // PC: Leiste in der Coverfarbe oben im Inhalt, sobald der Kopf hinausgescrollt ist: kleiner Abspielknopf und Titel.
 // Am Handy ausgeblendet (detail-desktop.css). onPlay ersetzt das Abspielen der Titel (Künstlerseite).
 function DetailBar({ title, tint, past, items, from, onPlay }) {
-  const player = usePlayer();
+  const player = usePlayerActions();
   const empty = !onPlay && !items?.length;
   return (
     <div className="dd-bar-wrap">
@@ -711,7 +717,7 @@ const MIXES = [
 
 // Fertige Mischungen zum Sofort-Abspielen, jede mit ihrem eigenen Zeichen (MixArt.jsx)
 function Mixes() {
-  const player = usePlayer();
+  const player = usePlayerActions();
   // Leere Mischungen (etwa ohne einen einzigen Favoriten) bleiben weg: false heißt leer
   const [filled, setFilled] = useState({});
   const [busy, setBusy] = useState(null);
@@ -1128,7 +1134,8 @@ function Favorites() {
 // drag: Eigenschaften zum Verschieben angehefteter Kacheln (usePinDrag)
 // live: 'playing' oder 'paused', wenn gerade aus diesem Album oder dieser Playlist gehört wird; saved: liegt
 // vollständig auf dem Handy; onPlay(entry, next) spielt den Eintrag ab oder reiht ihn als Nächstes ein
-function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload }) {
+// Gemerkt wie die Titelzeilen: In einer Liste mit 800 Alben zeichnet nur neu, was sich an der Zeile selbst ändert
+const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload }) {
   return (
     <div
       {...drag}
@@ -1206,7 +1213,29 @@ function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, d
       )}
     </div>
   );
+});
+
+// Lange Listen der Bibliothek: Der erste Schwung steht sofort, der Rest kommt in kleinen Portionen nach, ohne
+// dass man scrollen muss (anders als useChunked: Buchstabenleiste und schnelles Wischen brauchen bald alle
+// Zeilen). key steht für die Ansicht (Chip, Sortierung, Suche); wechselt sie, beginnt die Liste wieder klein.
+function useGrowing(items, key, first = 40, step = 120) {
+  const [state, setState] = useState({ key, count: first });
+  let count = state.count;
+  if (state.key !== key) {
+    count = first;
+    setState({ key, count: first });
+  }
+  const total = items.length;
+  useEffect(() => {
+    if (count >= total) return undefined;
+    const timer = setTimeout(() => setState((now) => (now.key === key ? { key, count: now.count + step } : now)), 40);
+    return () => clearTimeout(timer);
+  }, [count, total, key]);
+  return count >= total ? items : items.slice(0, count);
 }
+
+// Sortieren nach Namen: ein vorbereiteter Vergleich ist um ein Vielfaches schneller als localeCompare je Paar
+const DE = new Intl.Collator('de');
 
 // Anfangsbuchstabe für die Buchstabenleiste: A bis Z, alles andere unter #
 const initialOf = (name) => {
@@ -1271,6 +1300,7 @@ function pinnedFirst(entries, pins) {
   return [...pinned, ...entries.filter((e) => !isPinned(pins, e.id))];
 }
 
+const NO_ROWS = [];
 const LIB_SORTS = [['recent'], ['added'], ['name'], ['creator']];
 const LIB_SORT_LABELS = { recent: 'Zuletzt gespielt', added: 'Zuletzt hinzugefügt', name: 'Alphabetisch', creator: 'Ersteller' };
 // Die Chips der Bibliothek in Spotifys Reihenfolge (Genres nur in der großen Ansicht am Handy)
@@ -1420,7 +1450,7 @@ function usePinDrag(onMove) {
 // Was offline da ist (Handy): Sammlungen, ganz oder teilweise heruntergeladen, und alle Titel zum Abspielen
 function Downloads({ open, onFavorites }) {
   const { index, progress } = useOffline();
-  const player = usePlayer();
+  const player = usePlayerActions();
   const sets = Object.values(index.sets);
   const tracks = Object.values(index.tracks).map((entry) => entry.track);
   const { count, bytes } = usage();
@@ -1476,45 +1506,53 @@ function Downloads({ open, onFavorites }) {
 // filter kommt am Handy von den Chips über der Seite, am PC wählt die Seitenleiste selbst.
 function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, current }) {
   const pins = usePins();
-  const player = usePlayer();
+  const player = usePlayerActions();
+  // Nur was die Markierung "läuft gerade" braucht; alles andere am Player lässt die Liste in Ruhe
+  const liveAlbum = usePlayerValue((p) => p.track?.albumId);
+  const hasTrack = usePlayerValue((p) => Boolean(p.track));
+  const origin = usePlayerValue((p) => p.origin);
+  const playing = usePlayerValue((p) => p.playing);
   const { index: offline } = useOffline();
   // Läuft gerade aus diesem Eintrag? Die Herkunft kennt nur Art und Namen, das Album zusätzlich seine Kennung
   const liveOf = (entry) => {
-    const track = player.track;
-    if (side || !track) return null;
-    const label = player.origin?.label || '';
-    const hit = entry.type === 'playlist' ? /Playlist/.test(label) && player.origin.name === entry.name : entry.type === 'album' && (!label || /Album/.test(label)) && track.albumId === entry.id;
-    return hit ? (player.playing ? 'playing' : 'paused') : null;
+    if (side || !hasTrack) return null;
+    const label = origin?.label || '';
+    const hit = entry.type === 'playlist' ? /Playlist/.test(label) && origin.name === entry.name : entry.type === 'album' && (!label || /Album/.test(label)) && liveAlbum === entry.id;
+    return hit ? (playing ? 'playing' : 'paused') : null;
   };
   // Vollständig auf dem Handy: alle Titel der Sammlung liegen im Speicher
   const savedOf = (entry) => {
     const set = !side && offlineAvailable && offline.sets[`${entry.type}:${entry.id}`];
     return Boolean(set && set.ids.length && set.ids.every((id) => offline.tracks[id]));
   };
-  // Aus dem Menü einer Zeile (lange drücken): ganz abspielen oder hinter den laufenden Titel stellen
-  const playEntry = async (entry, mode) => {
-    try {
-      const items = entry.type === 'album' ? (await loadAlbum(entry.id))[1].Items : (await loadPlaylist(entry.id)).Items;
-      const tracks = items.map(toTrack);
-      if (!tracks.length) return notice('Hier ist nichts zum Abspielen.');
-      tap();
-      if (mode === 'next') {
-        player.playNext(tracks);
-        notice(tracks.length === 1 ? 'Als Nächstes eingereiht' : `${tracks.length} Titel als Nächstes eingereiht`);
-      } else player.playTracks(tracks, 0, { shuffle: mode === 'shuffle', from: { label: entry.type === 'album' ? 'Aus dem Album' : 'Aus der Playlist', name: entry.name } });
-    } catch {
-      notice('Das hat nicht geklappt.');
-    }
-    return undefined;
-  };
-  const downloadEntry = (entry, saved) => {
+  // Aus dem Menü einer Zeile (lange drücken): ganz abspielen oder hinter den laufenden Titel stellen.
+  // Beide Funktionen bleiben dieselben, damit die gemerkten Zeilen nicht ihretwegen neu zeichnen.
+  const playEntry = useCallback(
+    async (entry, mode) => {
+      try {
+        const items = entry.type === 'album' ? (await loadAlbum(entry.id))[1].Items : (await loadPlaylist(entry.id)).Items;
+        const tracks = items.map(toTrack);
+        if (!tracks.length) return notice('Hier ist nichts zum Abspielen.');
+        tap();
+        if (mode === 'next') {
+          player.playNext(tracks);
+          notice(tracks.length === 1 ? 'Als Nächstes eingereiht' : `${tracks.length} Titel als Nächstes eingereiht`);
+        } else player.playTracks(tracks, 0, { shuffle: mode === 'shuffle', from: { label: entry.type === 'album' ? 'Aus dem Album' : 'Aus der Playlist', name: entry.name } });
+      } catch {
+        notice('Das hat nicht geklappt.');
+      }
+      return undefined;
+    },
+    [player]
+  );
+  const downloadEntry = useCallback((entry, saved) => {
     tap();
     if (saved) removeSet(entry.type, entry.id).then(() => notice('Download entfernt'));
     else {
       notice('Wird heruntergeladen');
       downloadSet({ type: entry.type, id: entry.id, name: entry.name, imageId: entry.imageId || null, sub: entry.sub }).catch(() => notice('Das Herunterladen hat nicht geklappt.'));
     }
-  };
+  }, []);
   const rowExtras = (entry) => ({ live: liveOf(entry), saved: savedOf(entry), onPlay: playEntry, onDownload: !side && offlineAvailable ? downloadEntry : undefined });
   // Gezogen: an die Stelle der Kachel darunter (in der ganzen gemerkten Reihenfolge, auch was der Chip ausblendet)
   const drag = usePinDrag((from, to) => {
@@ -1583,6 +1621,94 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       ))}
     </div>
   );
+  // Die sortierte Liste entsteht nur neu, wenn Daten, Chip oder Sortierung wechseln, nicht bei jedem Zeichnen.
+  // So bleiben die Einträge dieselben Objekte, und die gemerkten Zeilen erkennen, dass sich nichts geändert hat.
+  const ready = Boolean(data && data.length === queries.length);
+  const entries = useMemo(() => {
+    if (!ready) return null;
+    const [lists, played, , all] = data;
+    // Wann zuletzt gehört: je Album und je Künstler der jüngste gespielte Titel
+    const albumPlayed = new Map();
+    const artistPlayed = new Map();
+    for (const t of played.Items) {
+      const date = t.UserData?.LastPlayedDate || '';
+      if (t.AlbumId && !albumPlayed.has(t.AlbumId)) albumPlayed.set(t.AlbumId, { date, item: t });
+      const artist = t.AlbumArtist || t.Artists?.[0];
+      if (artist && !artistPlayed.has(artist)) artistPlayed.set(artist, date);
+    }
+    const playlistEntries = lists.Items.map((list) => ({
+      type: 'playlist',
+      id: list.Id,
+      name: list.Name,
+      imageId: imageOf(list),
+      sub: `Playlist · ${list.ChildCount ?? 0} Titel`,
+      played: list.UserData?.LastPlayedDate || '',
+      added: list.DateCreated || '',
+      creator: '',
+    }));
+    const albumEntry = (album) => ({
+      type: 'album',
+      id: album.Id,
+      name: album.Name,
+      imageId: imageOf(album),
+      sub: ['Album', album.AlbumArtist].filter(Boolean).join(' · '),
+      played: albumPlayed.get(album.Id)?.date || '',
+      added: album.DateCreated || '',
+      creator: album.AlbumArtist || '',
+    });
+    const artistEntry = (artist) => ({
+      type: 'artist',
+      id: artist.Id,
+      name: artist.Name,
+      imageId: artist.ImageTags?.Primary ? artist.Id : null,
+      sub: 'Künstler',
+      played: artistPlayed.get(artist.Name) || '',
+      added: artist.DateCreated || '',
+      creator: artist.Name,
+    });
+    let entries;
+    if (filter === 'playlists') entries = playlistEntries;
+    else if (filter === 'albums') entries = all.Items.map(albumEntry);
+    else if (filter === 'artists') entries = all.Items.map(artistEntry);
+    else {
+      const recentAlbums = [...albumPlayed.entries()].slice(0, 40).map(([id, { date, item }]) => ({
+        type: 'album',
+        id,
+        name: item.Album,
+        imageId: item.AlbumPrimaryImageTag ? id : null,
+        sub: ['Album', item.AlbumArtist].filter(Boolean).join(' · '),
+        played: date,
+        added: date,
+        creator: item.AlbumArtist || '',
+      }));
+      entries = [...playlistEntries, ...recentAlbums];
+      // Beim Suchen: alle übrigen Alben und alle Künstler dahinter
+      if (searchAll && wide) {
+        const have = new Set(entries.map((entry) => entry.id));
+        entries.push(...wide.albums.filter((album) => !have.has(album.Id)).map(albumEntry), ...wide.artists.map(artistEntry));
+      }
+    }
+    // Zuletzt gespielt: Was nie lief, steht nach dem Datum des Hinzufügens dahinter
+    const when = (entry, key) => entry[key] || (key === 'played' ? '' : entry.added) || '';
+    const newest = (key) => (a, b) => {
+      const [x, y] = [when(a, key), when(b, key)];
+      return y > x ? 1 : y < x ? -1 : (b.added || '').localeCompare(a.added || '');
+    };
+    const byName = (a, b) => DE.compare(a.name, b.name);
+    entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => DE.compare(a.creator || a.name, b.creator || b.name) || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
+    return entries;
+  }, [ready, data, filter, sort, searchAll, wide]);
+  const q = query.trim().toLowerCase();
+  // Was nicht angeheftet ist und zur Suche passt, dazu die Anfangsbuchstaben für die Leiste am Rand
+  const listed = useMemo(() => {
+    if (!entries) return null;
+    const rest = entries.filter((e) => !isPinned(pins, e.id) && (!q || `${e.name} ${e.sub}`.toLowerCase().includes(q)));
+    const railOn = !side && sort === 'name' && !q && rest.length > 30;
+    const initials = new Map();
+    if (railOn) for (const entry of rest) if (!initials.has(initialOf(entry.name))) initials.set(initialOf(entry.name), entry.id);
+    return { rest, railOn, initials, letters: [...initials.keys()] };
+  }, [entries, pins, q, side, sort]);
+  const shownRest = useGrowing(listed?.rest || NO_ROWS, `${filter}|${sort}|${q}`);
   // "Heruntergeladen" bleibt immer erreichbar, auch wenn die Liste offline nicht lädt
   const downloads = offlineAvailable && (filter === 'all' || filter === 'playlists') && (!query.trim() || 'heruntergeladen'.includes(query.trim().toLowerCase())) && (
     <LibRow
@@ -1606,77 +1732,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       </>
     );
   }
-  const [lists, played, favorites, all] = data;
-  // Wann zuletzt gehört: je Album und je Künstler der jüngste gespielte Titel
-  const albumPlayed = new Map();
-  const artistPlayed = new Map();
-  for (const t of played.Items) {
-    const date = t.UserData?.LastPlayedDate || '';
-    if (t.AlbumId && !albumPlayed.has(t.AlbumId)) albumPlayed.set(t.AlbumId, { date, item: t });
-    const artist = t.AlbumArtist || t.Artists?.[0];
-    if (artist && !artistPlayed.has(artist)) artistPlayed.set(artist, date);
-  }
-  const playlistEntries = lists.Items.map((list) => ({
-    type: 'playlist',
-    id: list.Id,
-    name: list.Name,
-    imageId: imageOf(list),
-    sub: `Playlist · ${list.ChildCount ?? 0} Titel`,
-    played: list.UserData?.LastPlayedDate || '',
-    added: list.DateCreated || '',
-    creator: '',
-  }));
-  const albumEntry = (album) => ({
-    type: 'album',
-    id: album.Id,
-    name: album.Name,
-    imageId: imageOf(album),
-    sub: ['Album', album.AlbumArtist].filter(Boolean).join(' · '),
-    played: albumPlayed.get(album.Id)?.date || '',
-    added: album.DateCreated || '',
-    creator: album.AlbumArtist || '',
-  });
-  const artistEntry = (artist) => ({
-    type: 'artist',
-    id: artist.Id,
-    name: artist.Name,
-    imageId: artist.ImageTags?.Primary ? artist.Id : null,
-    sub: 'Künstler',
-    played: artistPlayed.get(artist.Name) || '',
-    added: artist.DateCreated || '',
-    creator: artist.Name,
-  });
-  let entries;
-  if (filter === 'playlists') entries = playlistEntries;
-  else if (filter === 'albums') entries = all.Items.map(albumEntry);
-  else if (filter === 'artists') entries = all.Items.map(artistEntry);
-  else {
-    const recentAlbums = [...albumPlayed.entries()].slice(0, 40).map(([id, { date, item }]) => ({
-      type: 'album',
-      id,
-      name: item.Album,
-      imageId: item.AlbumPrimaryImageTag ? id : null,
-      sub: ['Album', item.AlbumArtist].filter(Boolean).join(' · '),
-      played: date,
-      added: date,
-      creator: item.AlbumArtist || '',
-    }));
-    entries = [...playlistEntries, ...recentAlbums];
-    // Beim Suchen: alle übrigen Alben und alle Künstler dahinter
-    if (searchAll && wide) {
-      const have = new Set(entries.map((entry) => entry.id));
-      entries.push(...wide.albums.filter((album) => !have.has(album.Id)).map(albumEntry), ...wide.artists.map(artistEntry));
-    }
-  }
-  // Zuletzt gespielt: Was nie lief, steht nach dem Datum des Hinzufügens dahinter
-  const when = (entry, key) => entry[key] || (key === 'played' ? '' : entry.added) || '';
-  const newest = (key) => (a, b) => {
-    const [x, y] = [when(a, key), when(b, key)];
-    return y > x ? 1 : y < x ? -1 : (b.added || '').localeCompare(a.added || '');
-  };
-  const byName = (a, b) => a.name.localeCompare(b.name, 'de');
-  entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => (a.creator || a.name).localeCompare(b.creator || b.name, 'de') || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
-  const q = query.trim().toLowerCase();
+  const favorites = data[2];
   const hit = (entry) => !q || `${entry.name} ${entry.sub}`.toLowerCase().includes(q);
   const typeFits = (pin) => !isSpecialPin(pin.id) && (filter === 'all' || `${pin.type}s` === filter);
   const showFavorites = favorites.TotalRecordCount > 0 && (filter === 'all' || filter === 'playlists') && hit({ name: 'Favoriten', sub: 'Playlist' });
@@ -1696,13 +1752,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       return hit(entry) ? { id, entry } : null;
     })()))
     .filter(Boolean);
-  const rest = entries.filter((e) => !isPinned(pins, e.id)).filter(hit);
-  const rows = [...pinnedShown, ...rest];
-  // Buchstabenleiste: nur am Handy, alphabetisch sortiert und bei langen Listen
-  const railOn = !side && sort === 'name' && !q && rest.length > 30;
-  const initials = new Map();
-  if (railOn) for (const entry of rest) if (!initials.has(initialOf(entry.name))) initials.set(initialOf(entry.name), entry.id);
-  const letters = [...initials.keys()];
+  const { rest, railOn, initials, letters } = listed;
   const listClass = side ? 'grid rows side-lib' : layout === 'grid' ? 'grid' : 'grid rows';
   return (
     <>
@@ -1714,7 +1764,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
           if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} pinned onClick={special.onClick} art={special.art} drag={drag.props(id)} />;
           return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={side ? 96 : 240} drag={drag.props(id)} {...rowExtras(entry)} />;
         })}
-        {rest.map((entry) => (
+        {shownRest.map((entry) => (
           <LibRow
             key={`${entry.type}-${entry.id}`}
             entry={entry}
@@ -1728,7 +1778,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       </div>
       {railOn && letters.length > 4 && <AlphaRail letters={letters} />}
       {searchAll && !wide && <p className="widget-note">Sucht in der ganzen Bibliothek …</p>}
-      {q && !rows.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
+      {q && !pinnedShown.length && !rest.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
     </>
   );
 }
@@ -2281,7 +2331,7 @@ function topResult(term, { artists, albums, songs, playlists }) {
 
 // Das große Top-Ergebnis: Antippen öffnet, der grüne Knopf rechts unten spielt (wie die Abspielknöpfe sonst)
 function TopResult({ hit, term, songs, open }) {
-  const player = usePlayer();
+  const player = usePlayerActions();
   const [state, setState] = useState(null);
   const { kind, item } = hit;
   useEffect(() => setState(null), [item.Id]);
@@ -2564,7 +2614,7 @@ function AlbumDetail({ id, open, preview }) {
 }
 
 function ArtistDetail({ id, name, open, preview }) {
-  const player = usePlayer();
+  const player = usePlayerActions();
   const narrow = useNarrow();
   const pins = usePins();
   const { data, error } = useLoad(
@@ -3290,6 +3340,25 @@ function remember(key, value) {
   }
 }
 
+// Die Ansichten sind gemerkt: Tippen im Suchfeld, ein geöffnetes Menü oder ein Wechsel des Bereichs zeichnet nur
+// den Rahmen neu, nicht jede einmal geöffnete Seite samt ihren Listen. Dafür bekommen sie von Music nur Werte
+// und Funktionen, die zwischen zwei Durchläufen dieselben bleiben.
+const DiscoverPane = memo(Discover);
+const SearchHomePane = memo(SearchHome);
+const LibraryPane = memo(YourLibrary);
+const AlbumsPane = memo(Albums);
+const ArtistsPane = memo(Artists);
+const PlaylistsPane = memo(Playlists);
+const FavoritesPane = memo(Favorites);
+const GenresPane = memo(Genres);
+const StatsPane = memo(Stats);
+const SpotifyHomePane = memo(SpotifyHome);
+const SearchPane = memo(Search);
+const AlbumPane = memo(AlbumDetail);
+const ArtistPane = memo(ArtistDetail);
+const GenrePane = memo(GenreDetail);
+const PlaylistPane = memo(PlaylistDetail);
+
 export default function Music() {
   const [status, setStatus] = useState(null);
   // Reiter und Regal vom letzten Mal
@@ -3341,6 +3410,17 @@ export default function Music() {
     };
     window.addEventListener('app:back-root', onBack);
     return () => window.removeEventListener('app:back-root', onBack);
+  }, []);
+
+  // Feste Funktionen für die gemerkten Ansichten; was sie tun, steht weiter unten und wird hier nur nachgeschlagen
+  const handlers = useRef({});
+  const onRequest = useCallback((text) => handlers.current.request(text), []);
+  const onRequestTerm = useCallback(() => handlers.current.request(termNow.current), []);
+  const onFavoritesShelf = useCallback(() => handlers.current.chooseShelf('favorites'), []);
+  const onFavoritesSide = useCallback(() => handlers.current.go('favorites'), []);
+  const onTerm = useCallback((text) => {
+    setQuery(text);
+    setTerm(text);
   }, []);
 
   const loadStatus = useCallback(() => {
@@ -3559,6 +3639,7 @@ export default function Music() {
     loadStatus();
   };
 
+  handlers.current = { request, chooseShelf, go };
   const toggleSidebar = () => setSidebar((current) => (current === 'shown' ? 'hidden' : 'shown'));
   commands.current = {
     go,
@@ -3581,11 +3662,11 @@ export default function Music() {
   const showSearch = !narrow || (phoneSearch && (!view || searching));
   // Was über der Reiteransicht liegt: Suche oder eine geöffnete Ebene
   let top = null;
-  if (searching) top = <Search term={term} open={open} onRequest={() => request(term)} spotifyFirst={tab === 'spotify'} />;
-  else if (view?.type === 'album') top = <AlbumDetail key={view.id} id={view.id} open={open} preview={view} />;
-  else if (view?.type === 'artist') top = <ArtistDetail key={view.id} id={view.id} name={view.name} open={open} preview={view} />;
-  else if (view?.type === 'genre') top = <GenreDetail key={view.id} id={view.id} name={view.name} open={open} />;
-  else if (view?.type === 'playlist') top = <PlaylistDetail key={view.id} id={view.id} name={view.name} imageId={view.imageId} />;
+  if (searching) top = <SearchPane term={term} open={open} onRequest={onRequestTerm} spotifyFirst={tab === 'spotify'} />;
+  else if (view?.type === 'album') top = <AlbumPane key={view.id} id={view.id} open={open} preview={view} />;
+  else if (view?.type === 'artist') top = <ArtistPane key={view.id} id={view.id} name={view.name} open={open} preview={view} />;
+  else if (view?.type === 'genre') top = <GenrePane key={view.id} id={view.id} name={view.name} open={open} />;
+  else if (view?.type === 'playlist') top = <PlaylistPane key={view.id} id={view.id} name={view.name} imageId={view.imageId} />;
   else if (view?.type === 'spotify-playlist') top = <SpotifyPlaylist key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
   else if (view?.type === 'spotify-album') top = <SpotifyAlbum key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
   else if (view?.type === 'spotify-liked') top = <SpotifyLiked ui={SPOTIFY_UI} />;
@@ -3635,7 +3716,7 @@ export default function Music() {
                   </button>
                 </Menu>
               </header>
-              <YourLibrary side open={open} current={view?.id} onFavorites={() => go('favorites')} />
+              <LibraryPane side open={open} current={view?.id} onFavorites={onFavoritesSide} />
             </section>
             <div className="side-foot">
               <button className="side-link" onClick={() => setSettingsOpen(true)} title="Einstellungen (Strg+,)">
@@ -3749,8 +3830,8 @@ export default function Music() {
           {top}
         </div>
       )}
-      {pane('discover', <Discover open={open} onRequest={request} />)}
-      {narrow && pane('search', <SearchHome open={open} onTerm={(text) => { setQuery(text); setTerm(text); }} />)}
+      {pane('discover', <DiscoverPane open={open} onRequest={onRequest} />)}
+      {narrow && pane('search', <SearchHomePane open={open} onTerm={onTerm} />)}
       {pane(
         'library',
         <>
@@ -3769,16 +3850,16 @@ export default function Music() {
             </div>
           )}
           {/* Am Handy eine Liste für alles (wie Spotify); die Favoriten öffnen sich über ihre Kachel */}
-          {narrow && LIST_SHELVES.includes(shelf) && <YourLibrary open={open} filter={shelf} onFavorites={() => chooseShelf('favorites')} />}
-          {!narrow && shelfPane('albums', <Albums open={open} />)}
-          {!narrow && shelfPane('artists', <Artists open={open} />)}
-          {!narrow && shelfPane('playlists', <Playlists open={open} />)}
-          {shelfPane('favorites', <Favorites />)}
-          {shelfPane('genres', <Genres open={open} />)}
+          {narrow && LIST_SHELVES.includes(shelf) && <LibraryPane open={open} filter={shelf} onFavorites={onFavoritesShelf} />}
+          {!narrow && shelfPane('albums', <AlbumsPane open={open} />)}
+          {!narrow && shelfPane('artists', <ArtistsPane open={open} />)}
+          {!narrow && shelfPane('playlists', <PlaylistsPane open={open} />)}
+          {shelfPane('favorites', <FavoritesPane />)}
+          {shelfPane('genres', <GenresPane open={open} />)}
         </>
       )}
-      {pane('stats', <Stats open={open} TrackList={TrackList} onSearch={setQuery} />)}
-      {pane('spotify', <SpotifyHome open={open} ui={SPOTIFY_UI} />)}
+      {pane('stats', <StatsPane open={open} TrackList={TrackList} onSearch={setQuery} />)}
+      {pane('spotify', <SpotifyHomePane open={open} ui={SPOTIFY_UI} />)}
       {tab === 'requests' && !top && (
         <div className="pane">
           <Requests term={term} onReady={setLidarrReady} />

@@ -25,33 +25,42 @@ function WindowTitle() {
 
 // Am Handy wie bei Spotify und Apple Music: beim Herunterscrollen rutscht die Leiste unten weg und der
 // Mini-Player nach unten, beim Hochscrollen oder oben angekommen kommt sie zurück. Kleine Bewegungen zählen
-// nicht, damit nichts flackert. Gibt den Rahmen zurück, an dem die Klasse hängt.
+// nicht, damit nichts flackert. Die Klasse wird direkt am Rahmen gesetzt, nicht über den Zustand der App:
+// Sonst zeichnete React mitten im Scrollen die ganze Oberfläche neu, nur um eine Klasse zu ändern.
 function useHidingNav() {
   const wrap = useRef(null);
-  const [hidden, setHidden] = useState(false);
   useEffect(() => {
     const element = wrap.current;
-    if (!element) return undefined;
+    const shell = element?.closest('.shell');
+    if (!element || !shell) return undefined;
+    const phoneWidth = window.matchMedia('(max-width: 760px)');
     let last = element.scrollTop;
     let moved = 0;
+    let hidden = false;
+    const set = (next) => {
+      if (next === hidden) return;
+      hidden = next;
+      shell.classList.toggle('nav-hidden', next);
+    };
     const onScroll = () => {
       const now = element.scrollTop;
       const delta = now - last;
       last = now;
-      if (!window.matchMedia('(max-width: 760px)').matches) return setHidden(false);
+      if (!phoneWidth.matches) return set(false);
       if (now < 40) {
         moved = 0;
-        return setHidden(false);
+        return set(false);
       }
       // Erst nach ein paar Pixeln in dieselbe Richtung umschalten
       moved = Math.sign(delta) === Math.sign(moved) ? moved + delta : delta;
-      if (moved > 24) setHidden(true);
-      else if (moved < -24) setHidden(false);
+      if (moved > 24) set(true);
+      else if (moved < -24) set(false);
+      return undefined;
     };
     element.addEventListener('scroll', onScroll, { passive: true });
     return () => element.removeEventListener('scroll', onScroll);
   }, []);
-  return [wrap, hidden];
+  return wrap;
 }
 
 // Schmale Leiste oben, solange Jellyfin nicht erreichbar ist (unterwegs ohne Heimnetz)
@@ -134,13 +143,13 @@ export default function App() {
     return () => window.removeEventListener('app:rest', start);
   }, []);
 
-  const [pageWrap, navHidden] = useHidingNav();
+  const pageWrap = useHidingNav();
 
   return (
     <PlayerProvider>
       <WindowTitle />
       <OfflineBar />
-      <div className={navHidden ? 'shell nav-hidden' : 'shell'}>
+      <div className="shell">
         {/* Die Seitenleiste füllt der Musikbereich, sobald Jellyfin verbunden ist */}
         <div className="side" id="side" />
         <main className="stage">
