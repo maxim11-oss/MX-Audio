@@ -884,8 +884,9 @@ dialog.settings {
   display: none;
 }
 @media (max-width: 760px) {
+  /* Der Platz der Leiste steckt im Inhalt, nicht im Rahmen (phone.css, „Leiste unten beim Scrollen ausblenden“) */
   .shell:has(.bottom-nav) {
-    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   .bottom-nav {
     position: fixed;

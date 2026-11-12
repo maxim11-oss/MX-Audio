@@ -840,24 +840,56 @@
 }
 
 /* ── Leiste unten beim Scrollen ausblenden (App.jsx, useHidingNav) ──
-   Die Leiste rutscht nach unten weg, der Rahmen gibt ihren Platz frei, der Mini-Player rückt nach. */
+   Die Leiste rutscht nach unten weg, der Mini-Player rückt nach. Dabei ändert sich keine Größe: Der Rahmen ist
+   immer so aufgeteilt, als wäre die Leiste weg, und der Mini-Player steht nur verschoben über ihr. Vorher wuchs
+   die Liste 15 Bilder lang um die Höhe der Leiste, und das Handy musste mitten im Wischen jedes Mal die ganze
+   Seite neu ausmessen und zeichnen. Jetzt bewegen sich nur drei fertige Flächen (Leiste, Mini-Player, der
+   Streifen dahinter), und das erledigt die Grafikkarte. */
 @media (max-width: 760px) {
   .bottom-nav {
     transition: transform 0.25s var(--ease-out);
   }
-  .shell:has(.bottom-nav) {
-    transition: padding-bottom 0.25s var(--ease-out);
-  }
   .shell.nav-hidden .bottom-nav {
     transform: translateY(100%);
   }
-  .shell.nav-hidden:has(.bottom-nav) {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+  /* Der Inhalt läuft bis hinter Mini-Player und Leiste; unten bleibt so viel Luft, dass die letzte Zeile frei kommt */
+  .shell:has(.bottom-nav) .page-wrap {
+    padding-bottom: 3.75rem;
+  }
+  .shell:has(.bottom-nav) .selection-bar {
+    bottom: 4.75rem;
+  }
+  /* translate statt transform: transform gehört schon der Einblend-Animation des Mini-Players */
+  .shell:has(.bottom-nav) .player {
+    translate: 0 -3.75rem;
+    transition:
+      background 1.2s,
+      translate 0.25s var(--ease-out);
+  }
+  /* Deckt den Inhalt hinter dem Mini-Player ab, damit neben und unter ihm keine Zeilen durchscheinen */
+  .shell:has(.bottom-nav) .stage::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    height: 3.75rem;
+    background: var(--bg);
+    pointer-events: none;
+    transition: translate 0.25s var(--ease-out);
+  }
+  .shell.nav-hidden .player {
+    translate: 0 0;
+  }
+  .shell.nav-hidden .stage::after {
+    translate: 0 3.75rem;
   }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .bottom-nav,
-  .shell:has(.bottom-nav) {
+  .shell:has(.bottom-nav) .player,
+  .shell:has(.bottom-nav) .stage::after {
     transition: none;
   }
 }
