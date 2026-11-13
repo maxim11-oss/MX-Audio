@@ -3394,6 +3394,9 @@ export default function Music() {
   useEffect(() => remember('musikapp.sidebar', sidebar), [sidebar]);
   const [side, setSide] = useState(null);
   useEffect(() => setSide(document.getElementById('side')), []);
+  // Platz für die Leiste über allem am PC (App.jsx)
+  const [topbar, setTopbar] = useState(null);
+  useEffect(() => setTopbar(document.getElementById('topbar')), []);
   // Was Menüleiste und Tastenkürzel auslösen können; ohne Verbindung zu Jellyfin bleibt die Liste leer
   const commands = useRef({});
   commands.current = {};
@@ -3653,6 +3656,8 @@ export default function Music() {
     rest: () => window.dispatchEvent(new Event('app:rest')),
   };
 
+  // Am PC steht der Kopf als Leiste über allen drei Flächen, am Handy oben im Inhalt
+  const headSlot = (head) => (narrow ? head : topbar ? createPortal(head, topbar) : null);
   const here = tab === 'library' ? shelf : tab;
   const requesting = tab === 'requests' && !view && lidarrReady;
   const searching = Boolean(term) && !requesting;
@@ -3698,16 +3703,20 @@ export default function Music() {
           <nav className={sidebar === 'hidden' ? 'side-nav collapsed' : 'side-nav'} aria-label="Bereiche">
             {/* Wie bei Spotify: oben Start, darunter die ganze Bibliothek als Liste. Statistik, Anfragen und die
                 großen Ansichten stehen im Menü oben rechts (Strg+1 … 9 gehen weiter). */}
-            <div className="side-group side-top">
-              <button className="side-link" aria-current={here === 'discover' && !searching ? 'page' : undefined} onClick={() => go('discover')} title={sidebar === 'hidden' ? 'Start' : undefined}>
-                <Icon name="start" size={18} />
-                <span>Start</span>
-              </button>
-            </div>
             <section className="side-library" aria-label="Deine Bibliothek">
               <header className="side-library-head">
-                <h2>Deine Bibliothek</h2>
-                <Menu label="Neu" icon="plus">
+                {/* Wie bei Spotify klappt der Titel der Bibliothek die Leiste ein und aus (Strg+B) */}
+                <button
+                  className="side-library-title"
+                  onClick={toggleSidebar}
+                  aria-pressed={sidebar === 'shown'}
+                  aria-label={sidebar === 'shown' ? 'Bibliothek einklappen' : 'Bibliothek ausklappen'}
+                  title={sidebar === 'shown' ? 'Bibliothek einklappen (Strg+B)' : 'Bibliothek ausklappen (Strg+B)'}
+                >
+                  <Icon name="sidebar" size={20} />
+                  <h2>Deine Bibliothek</h2>
+                </button>
+                <Menu label="Playlist erstellen oder importieren" icon="plus" text="Erstellen" className="create-btn">
                   <button role="menuitem" onClick={() => newPlaylist()}>
                     Neue Playlist
                   </button>
@@ -3727,18 +3736,38 @@ export default function Music() {
           </nav>,
           side
         )}
-      <header className="music-head">
-        <button
-          className="icon-btn side-toggle"
-          onClick={toggleSidebar}
-          aria-pressed={sidebar === 'shown'}
-          aria-label="Seitenleiste"
-          title={sidebar === 'shown' ? 'Seitenleiste einklappen (Strg+B)' : 'Seitenleiste ausklappen (Strg+B)'}
-        >
-          <Icon name="sidebar" size={18} />
-        </button>
+      {headSlot(
+      <header className={narrow ? 'music-head' : 'music-head top-head'}>
+        {/* Am PC wie bei Spotify: links zurück und vor, in der Mitte Start und die Suche */}
+        {!narrow && (
+          <div className="top-arrows">
+            <button
+              className="icon-btn"
+              onClick={() => {
+                // Aus der Suche führt der Pfeil zurück zur Ansicht davor, sonst eine Ebene hinaus
+                if (searching) {
+                  setQuery('');
+                  setTerm('');
+                } else back();
+              }}
+              disabled={!stack.length && !searching}
+              aria-label="Zurück"
+              title="Zurück"
+            >
+              <Icon name="back" size={20} />
+            </button>
+            <button className="icon-btn top-forward" onClick={() => window.history.forward()} aria-label="Vor" title="Vor">
+              <Icon name="back" size={20} />
+            </button>
+          </div>
+        )}
+        {!narrow && (
+          <button className="icon-btn top-home" onClick={() => go('discover')} aria-current={here === 'discover' && !searching && !view ? 'page' : undefined} aria-label="Start" title="Start">
+            <Icon name="start" size={22} />
+          </button>
+        )}
         {narrow && !(view && !searching) && <ProfileButton name={status.userName} onClick={() => setMenuOpen(true)} />}
-        {view && !searching && (
+        {narrow && view && !searching && (
           <button className="secondary" onClick={back} aria-label="Zurück">
             <Icon name="back" size={16} /> <span className="back-label">Zurück</span>
           </button>
@@ -3747,7 +3776,7 @@ export default function Music() {
         {narrow && !showSearch && (view && !searching ? <span className="head-space" /> : <span className="head-title" aria-hidden="true">{PHONE_TITLES[tab]}</span>)}
         {showSearch && (
         <label className="search">
-          <Icon name="search" size={18} />
+          <Icon name="search" size={narrow ? 18 : 22} />
           <input
             ref={search}
             className="bare"
@@ -3815,6 +3844,7 @@ export default function Music() {
           </>
         )}
       </header>
+      )}
 
       <nav className="bottom-nav" aria-label="Bereiche">
         {PHONE_TABS.map(([id, label, icon]) => (

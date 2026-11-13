@@ -13,8 +13,10 @@ import { useNarrow } from './narrow.js';
 
 // docked: als rechte Spalte neben dem Inhalt (PC) statt als schwebendes Fenster
 function Queue({ onClose, docked = false }) {
-  const { queue, index, jumpTo, removeFromQueue, clearUpcoming, moveInQueue } = usePlayer();
+  const { queue, index, jumpTo, removeFromQueue, clearUpcoming, moveInQueue, origin } = usePlayer();
   const ref = useRef(null);
+  // Rechte Spalte am PC wie bei Spotify: Reiter „Warteschlange“ und „Zuletzt gespielt“
+  const [tab, setTab] = useState('queue');
   // Ziehen zum Umsortieren: welcher Titel gezogen wird und vor welchem er gerade schwebt
   const [dragging, setDragging] = useState(null);
   const [over, setOver] = useState(null);
@@ -31,29 +33,8 @@ function Queue({ onClose, docked = false }) {
     ref.current.querySelector('.on')?.scrollIntoView({ block: 'start' });
   }, [docked]);
 
-  return (
-    <aside
-      ref={ref}
-      className={docked ? 'queue docked' : 'queue'}
-      aria-label="Warteschlange"
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
-    >
-      <header>
-        <h2>Warteschlange</h2>
-        {index < queue.length - 1 && (
-          <button className="ghost" onClick={clearUpcoming}>
-            Leeren
-          </button>
-        )}
-        <button className="icon-btn" onClick={onClose} aria-label="Warteschlange schließen">
-          <Icon name="close" size={18} />
-        </button>
-      </header>
-      <ol>
-        {queue.map((t, i) => (
+  // Eine Zeile der Liste; i ist immer der Platz in der ganzen Warteschlange, auch wenn nur ein Teil gezeigt wird
+  const row = (t, i) => (
           <li
             key={`${t.id}-${i}`}
             className={[i === index ? 'on' : i < index ? 'past' : '', dragging === i && 'dragging', over === i && dragging !== null && dragging !== i && (dragging < i ? 'drop-after' : 'drop-before')].filter(Boolean).join(' ')}
@@ -97,8 +78,72 @@ function Queue({ onClose, docked = false }) {
               </button>
             )}
           </li>
-        ))}
-      </ol>
+  );
+
+  const hasNext = index < queue.length - 1;
+  const escape = (e) => {
+    if (e.key === 'Escape') onClose();
+  };
+
+  // Am PC als Spalte: oben die Reiter, darunter „Aktueller Titel“ und „Als Nächstes aus …“ getrennt
+  if (docked) {
+    const past = queue.map((t, i) => [t, i]).slice(0, index).reverse();
+    return (
+      <aside ref={ref} className="queue docked" aria-label="Warteschlange" tabIndex={-1} onKeyDown={escape}>
+        <header>
+          <div className="queue-tabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'queue'} onClick={() => setTab('queue')}>
+              Warteschlange
+            </button>
+            <button role="tab" aria-selected={tab === 'past'} onClick={() => setTab('past')}>
+              Zuletzt gespielt
+            </button>
+          </div>
+          <button className="icon-btn" onClick={onClose} aria-label="Warteschlange schließen">
+            <Icon name="close" size={18} />
+          </button>
+        </header>
+        <div className="queue-body">
+          {tab === 'queue' ? (
+            <>
+              <h3>Aktueller Titel</h3>
+              <ol>{queue[index] && row(queue[index], index)}</ol>
+              {hasNext && (
+                <>
+                  <div className="queue-sub">
+                    <h3>{origin?.name ? `Als Nächstes aus: ${origin.name}` : 'Als Nächstes'}</h3>
+                    <button className="link" onClick={clearUpcoming}>
+                      Leeren
+                    </button>
+                  </div>
+                  <ol>{queue.map((t, i) => (i > index ? row(t, i) : null))}</ol>
+                </>
+              )}
+            </>
+          ) : past.length ? (
+            <ol>{past.map(([t, i]) => row(t, i))}</ol>
+          ) : (
+            <p className="queue-empty">Hier steht, was in dieser Warteschlange schon lief.</p>
+          )}
+        </div>
+      </aside>
+    );
+  }
+
+  return (
+    <aside ref={ref} className="queue" aria-label="Warteschlange" tabIndex={-1} onKeyDown={escape}>
+      <header>
+        <h2>Warteschlange</h2>
+        {hasNext && (
+          <button className="ghost" onClick={clearUpcoming}>
+            Leeren
+          </button>
+        )}
+        <button className="icon-btn" onClick={onClose} aria-label="Warteschlange schließen">
+          <Icon name="close" size={18} />
+        </button>
+      </header>
+      <ol>{queue.map(row)}</ol>
     </aside>
   );
 }

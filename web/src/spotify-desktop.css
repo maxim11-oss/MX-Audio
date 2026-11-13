@@ -1,0 +1,354 @@
+/* ── PC: Rahmen wie Spotify ──────────────────────────────────
+   Über den drei Flächen liegt eine Leiste auf Schwarz: links zurück und vor, in der Mitte Start und die Suche,
+   rechts das Menü. Die Seitenleiste beginnt direkt mit „Deine Bibliothek“ (der Titel klappt sie ein), die
+   Warteschlange rechts hat Reiter und trennt „Aktueller Titel“ von „Als Nächstes aus …“, die Player-Leiste hat
+   eine kleine helle Abspieltaste. Gilt nur im breiten Fenster (siehe narrow.js) und lädt als Letztes.
+   Markup: App.jsx (#topbar), pages/Music.jsx (top-head, side-library-title), PlayerBar.jsx (queue-tabs). */
+
+@media (max-width: 760px) {
+  .topbar {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) {
+  /* ── Gerüst: eine Zeile mehr, ganz oben ────────────────── */
+  .shell {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'top top top' 'side stage lyrics' 'player player player';
+    padding-top: 0;
+  }
+  .topbar {
+    grid-area: top;
+    min-width: 0;
+  }
+  /* Ohne Verbindung zu Jellyfin bleibt die Leiste leer: dann wie früher nur der Rand oben */
+  .topbar:empty {
+    display: none;
+  }
+  .shell:has(.topbar:empty) {
+    padding-top: 8px;
+  }
+  .side,
+  .stage,
+  .shell .lyrics-dock,
+  .now-panel,
+  .queue.docked {
+    border-radius: 8px;
+  }
+
+  /* ── Leiste oben ───────────────────────────────────────── */
+  .music-head.top-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 30rem) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 8px;
+    height: 64px;
+    margin: 0;
+    padding: 0 8px;
+  }
+  .top-arrows {
+    grid-column: 1;
+    display: flex;
+    gap: 4px;
+  }
+  .top-arrows .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .top-arrows .icon-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .top-forward svg {
+    rotate: 180deg;
+  }
+  .top-head .top-home {
+    grid-column: 2;
+    width: 48px;
+    height: 48px;
+    background: var(--panel-2);
+  }
+  .top-head .top-home:hover,
+  .top-head .top-home[aria-current] {
+    color: var(--ink);
+  }
+  .top-head .top-home:hover {
+    scale: 1.04;
+  }
+  .music-head.top-head .search {
+    grid-column: 3;
+    min-width: 0;
+    max-width: none;
+    min-height: 48px;
+    padding: 0 0.9rem;
+    color: var(--dim);
+  }
+  .music-head.top-head .search:hover,
+  .music-head.top-head .search:focus-within {
+    color: var(--ink);
+  }
+  .top-head .search input {
+    font-size: 1rem;
+  }
+  .top-head .search kbd {
+    display: none;
+  }
+  .music-head.top-head .head-menu {
+    grid-column: 4;
+    justify-self: end;
+    width: 48px;
+    height: 48px;
+    margin: 0;
+  }
+
+  /* ── Seitenleiste: beginnt mit der Bibliothek ──────────── */
+  .side-nav {
+    padding-top: 0.5rem;
+  }
+  .side-library {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .side-library-head {
+    gap: 0.5rem;
+    padding: 0.25rem 0.25rem 0.35rem 0.15rem;
+  }
+  .side-library-title {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+    padding: 0.4rem 0.5rem;
+    border-radius: 5px;
+    color: var(--dim);
+    transition: color 0.15s;
+  }
+  .side-library-title:hover {
+    color: var(--ink);
+  }
+  /* Ausgeklappt steht nur der Name (sonst reicht der Platz neben „Erstellen“ nicht), eingeklappt nur das Zeichen */
+  .side-library-title svg {
+    display: none;
+    flex: none;
+  }
+  .side-nav.collapsed .side-library-title svg {
+    display: block;
+  }
+  .side-library-head .side-library-title h2 {
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 1rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .create-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.35rem;
+    height: 32px;
+    padding: 0 0.9rem 0 0.7rem;
+    border-radius: 999px;
+    background: var(--panel-2);
+    color: var(--ink);
+    font: 700 0.875rem var(--body);
+    transition: background 0.15s;
+  }
+  .create-btn:hover {
+    background: color-mix(in srgb, var(--ink) 10%, var(--panel-2));
+  }
+  /* Eingeklappt bleibt vom Kopf nur das Zeichen zum Ausklappen */
+  .side-nav.collapsed .side-library-head {
+    display: flex;
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .side-nav.collapsed .side-library-title h2,
+  .side-nav.collapsed .create-btn {
+    display: none;
+  }
+  /* Zeile über der Liste: links die Suche, rechts die Sortierung mit ihrem Zeichen dahinter */
+  .side-library .lib-bar .lib-gap {
+    order: 4;
+  }
+  .side-library .lib-bar .lib-sort {
+    order: 5;
+    flex-direction: row-reverse;
+    gap: 0.3rem;
+    padding-right: 0.5rem;
+    color: var(--dim);
+  }
+  .side-library .lib-bar .lib-sort select {
+    color: var(--dim);
+    font-weight: 400;
+    font-size: 0.875rem;
+    text-align: right;
+  }
+  .side-library .lib-bar .lib-sort:hover,
+  .side-library .lib-bar .lib-sort:hover select {
+    color: var(--ink);
+  }
+
+  /* ── Warteschlange als Spalte ──────────────────────────── */
+  .queue.docked header {
+    padding: 0.5rem 0.5rem 0 1rem;
+  }
+  .queue-tabs {
+    display: flex;
+    gap: 1.5rem;
+    min-width: 0;
+  }
+  .queue-tabs button {
+    position: relative;
+    padding: 0.75rem 0;
+    color: var(--dim);
+    font: 700 0.875rem var(--body);
+    white-space: nowrap;
+    transition: color 0.15s;
+  }
+  .queue-tabs button:hover,
+  .queue-tabs button[aria-selected='true'] {
+    color: var(--ink);
+  }
+  .queue-tabs button[aria-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0.3rem;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+  }
+  .queue-body {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 0.5rem 1rem;
+    scrollbar-width: thin;
+  }
+  .queue.docked ol {
+    overflow: visible;
+    padding: 0;
+  }
+  .queue-body h3 {
+    margin: 1rem 0.5rem 0.5rem;
+    overflow: hidden;
+    font: 700 1rem / 1.3 var(--body);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .queue-sub {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+  .queue-sub h3 {
+    min-width: 0;
+  }
+  .queue-sub .link {
+    flex: none;
+    margin-right: 0.5rem;
+    color: var(--dim);
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .queue-sub .link:hover {
+    color: var(--ink);
+  }
+  .queue.docked li {
+    border-radius: 4px;
+  }
+  .queue.docked li:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+  /* Im Reiter „Zuletzt gespielt“ stehen nur gelaufene Titel: nicht noch einmal abblenden */
+  .queue.docked li.past {
+    opacity: 1;
+  }
+  .queue.docked .queue-track {
+    gap: 0.75rem;
+    padding: 0.5rem;
+  }
+  .queue.docked .queue-track .cover {
+    width: 48px;
+  }
+  .queue.docked .queue-track strong {
+    font-size: 1rem;
+    font-weight: 400;
+  }
+  .queue.docked .queue-track small {
+    font-size: 0.875rem;
+  }
+  /* Entfernen erst beim Überfahren oder mit der Tastatur */
+  .queue.docked li > .icon-btn {
+    opacity: 0;
+  }
+  .queue.docked li:hover > .icon-btn,
+  .queue.docked li > .icon-btn:focus-visible {
+    opacity: 1;
+  }
+  .queue-empty {
+    margin: 1.25rem 0.5rem;
+    color: var(--dim);
+    font-size: 0.9rem;
+  }
+
+  /* ── Player-Leiste ─────────────────────────────────────── */
+  .player {
+    min-height: 72px;
+    padding: 0.5rem;
+  }
+  .player-now {
+    gap: 0.85rem;
+  }
+  .player-now .cover {
+    width: 56px;
+    border-radius: 4px;
+  }
+  .player-now strong {
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
+  .player-now small {
+    font-size: 0.75rem;
+  }
+  .player-mid {
+    gap: 0.3rem;
+  }
+  .player-buttons {
+    gap: 0.75rem;
+  }
+  .player-buttons .icon-btn,
+  .player-side .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+  /* Hell auf dunkel, im hellen Farbschema umgekehrt */
+  .player .play-btn {
+    width: 32px;
+    height: 32px;
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .player .play-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+  .player .play-btn:hover {
+    filter: none;
+    scale: 1.06;
+  }
+  .player-seek {
+    grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
+  }
+  .player-seek .mono {
+    font: 400 0.75rem var(--body);
+    font-variant-numeric: tabular-nums;
+  }
+  .volume {
+    width: 7.5rem;
+  }
+}

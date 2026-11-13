@@ -23,6 +23,7 @@ import './player-live.css';
 import './polish-phone.css';
 import './playlists.css';
 import './playlist-edit.css';
+import './spotify-desktop.css';
 import App from './App.jsx';
 import { applyAccent, applyTheme, currentAccent, currentTheme } from './theme.js';
 

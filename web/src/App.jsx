@@ -150,6 +150,8 @@ export default function App() {
       <WindowTitle />
       <OfflineBar />
       <div className="shell">
+        {/* Leiste über allem am PC (Pfeile, Start, Suche, Menü); auch sie füllt der Musikbereich */}
+        <div className="topbar" id="topbar" />
         {/* Die Seitenleiste füllt der Musikbereich, sobald Jellyfin verbunden ist */}
         <div className="side" id="side" />
         <main className="stage">
