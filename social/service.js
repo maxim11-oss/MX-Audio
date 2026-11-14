@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { RANGES, createStats } from './stats.js';
 import { createSweep } from './sweep.js';
+import { createDevices } from './devices.js';
 
 // Der Vergleichsdienst der Musikapp. Jellyfin gibt die Hördaten nur an Admin-Konten heraus; dieser Dienst
 // fragt deshalb mit einem API-Schlüssel und reicht nur fertige Auswertungen weiter. Wer fragt, weist sich
@@ -62,6 +63,9 @@ if (lidarrOn) {
   const sweep = createSweep(lidarr);
   setInterval(sweep, 10 * 60 * 1000);
 }
+
+// Was auf welchem Gerät eines Kontos läuft, und Befehle dorthin (siehe devices.js)
+const devices = createDevices();
 
 // Wer seine Hördaten nicht teilt, steht hier
 const file = path.join(DATA_DIR, 'sharing.json');
@@ -134,7 +138,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
     const route = `${req.method} ${url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 3, lidarr: lidarrOn, lastfm: true });
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 4, lidarr: lidarrOn, lastfm: true, devices: true });
 
     const userId = await whoIs((req.headers.authorization || '').replace(/^Bearer /, ''));
     if (!userId) return send(401, { error: 'Jellyfin kennt diesen Zugang nicht.' });
@@ -171,6 +175,25 @@ const server = http.createServer(async (req, res) => {
       delete lastfmAccounts[userId];
       saveLastfm();
       return send(200, { ok: true });
+    }
+    // Geräte des eigenen Kontos: Stand melden, auf Befehle warten, auflisten, steuern
+    const device = /^(GET|PUT|POST) \/devices\/([^/]+)(\/wait|\/cmd)?$/.exec(route);
+    if (route === 'GET /devices') return send(200, { devices: devices.list(userId, url.searchParams.get('self')) });
+    if (device) {
+      const [, method, id, action] = device;
+      if (!devices.validId(id)) return send(400, { error: 'Ungültige Anfrage.' });
+      if (method === 'PUT' && !action) {
+        return devices.report(userId, id, await readJson(req)) ? send(200, { ok: true }) : send(409, { error: 'Zu viele Geräte für dieses Konto.' });
+      }
+      if (method === 'GET' && action === '/wait') {
+        const commands = await devices.wait(userId, id, (stop) => res.on('close', stop));
+        return commands ? send(200, { commands }) : send(404, { error: 'Dieses Gerät ist nicht gemeldet.' });
+      }
+      if (method === 'POST' && action === '/cmd') {
+        const sent = devices.push(userId, id, await readJson(req));
+        if (sent === null) return send(400, { error: 'Ungültige Anfrage.' });
+        return sent ? send(200, { ok: true }) : send(404, { error: 'Dieses Gerät ist nicht mehr erreichbar.' });
+      }
     }
     if (route === 'PUT /sharing') {
       const body = await readJson(req);

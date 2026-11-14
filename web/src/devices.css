@@ -1,0 +1,229 @@
+/* ── Geräte steuern (Devices.jsx) ────────────────────────────
+   Fenster mit den Geräten des Kontos und der schmale Hinweis "Läuft auf …". */
+dialog.dev-sheet {
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: min(42rem, calc(100dvh - 2rem));
+  margin: auto;
+  padding: 1rem;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+}
+dialog.dev-sheet::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.dev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+.dev-head h2 {
+  margin: 0;
+  font-family: var(--body);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.dev-here {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem 0.25rem 1rem;
+  color: var(--dim);
+}
+.dev-here.playing,
+.dev-here.playing small {
+  color: var(--accent);
+}
+.dev-here p,
+.dev-track p,
+.remote-open span {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+}
+.dev-here strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.dev-here.playing strong {
+  color: var(--accent);
+}
+:is(.dev-here, .dev-track, .remote-open) :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dev-here small,
+.dev-track small {
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+.dev-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dev-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border-radius: 7px;
+  background: var(--panel-2);
+}
+.dev-card > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+}
+.dev-card > header strong {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.dev-card > header small {
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+.dev-card.playing > header {
+  color: var(--accent);
+}
+.dev-card.playing > header small {
+  color: var(--accent);
+}
+.dev-track {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+}
+.dev-track .cover {
+  width: 3.5rem;
+  border-radius: 4px;
+}
+.dev-track strong {
+  font-weight: 600;
+}
+.dev-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.dev-progress i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+.dev-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -0.4rem;
+  color: var(--dim);
+  font-size: 0.72rem;
+}
+.dev-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+}
+.dev-volume {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--dim);
+}
+.dev-empty {
+  margin: 0;
+  padding: 1rem 0.25rem 0.5rem;
+  color: var(--dim);
+  line-height: 1.45;
+}
+
+/* Hinweis: am PC unten rechts über der Player-Leiste */
+.remote-bar {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 35;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem;
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 0.35rem 0.4rem 0.35rem 0.75rem;
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--accent);
+  box-shadow: 0 10px 30px -12px #000;
+}
+.shell:has(.player) .remote-bar {
+  bottom: 6.25rem;
+}
+.remote-open {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.5rem;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+.remote-open strong {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.remote-open small {
+  color: var(--dim);
+  font-size: 0.78rem;
+}
+.remote-bar .icon-btn {
+  color: var(--ink);
+}
+
+@media (max-width: 760px) {
+  /* Am Handy kommt das Fenster von unten */
+  dialog.dev-sheet {
+    width: 100vw;
+    max-width: none;
+    max-height: 88dvh;
+    margin: auto 0 0;
+    padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    border-radius: 12px 12px 0 0;
+    animation: dev-up 0.26s var(--ease-out) both;
+  }
+  /* Der Hinweis liegt über der Leiste unten (und über dem Mini-Player, wenn einer da ist) und weicht mit ihr */
+  .remote-bar {
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px) + 0.4rem);
+    width: auto;
+    transition: translate 0.25s var(--ease-out);
+  }
+  .shell:has(.player) .remote-bar {
+    bottom: calc(3.75rem + var(--mini-h, 4rem) + env(safe-area-inset-bottom, 0px) + 0.4rem);
+  }
+  .shell.nav-hidden .remote-bar {
+    translate: 0 3.75rem;
+  }
+}
+@keyframes dev-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.dev-sheet,
+  .remote-bar {
+    animation: none;
+    transition: none;
+  }
+}

@@ -7,6 +7,7 @@ import UpdateNotice from './UpdateNotice.jsx';
 import PlaylistEditor from './PlaylistEditor.jsx';
 import AddSongs from './AddSongs.jsx';
 import VideoLayer from './VideoLayer.jsx';
+import Devices from './Devices.jsx';
 import { checkServer, startOffline, useOffline } from './offline.js';
 import Music from './pages/Music.jsx';
 import { isNative } from './api.js';
@@ -161,6 +162,8 @@ export default function App() {
         </main>
         <PlayerBar />
         <VideoLayer />
+        {/* Andere Geräte des Kontos sehen und steuern */}
+        <Devices />
         <UpdateNotice />
         <PlaylistEditor />
         <AddSongs />

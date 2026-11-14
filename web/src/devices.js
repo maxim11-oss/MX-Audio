@@ -1,0 +1,182 @@
+import { useSyncExternalStore } from 'react';
+import { api, isNative } from './api.js';
+
+// Geräte des eigenen Kontos, wie "Connect" bei Spotify: Dieses Gerät meldet dem Vergleichsdienst am Server,
+// was es spielt, und wartet dort auf Befehle; andere Geräte desselben Kontos sehen es und können es steuern
+// (Pause, Weiter, Lautstärke, Spulen). Der Weg geht über den Dienst, weil ihn PC und Handy beide erreichen,
+// auch von unterwegs. Die Wiedergabe selbst zieht nicht um.
+// Server-Seite: social/devices.js, Weiterleitung in server/music.js (/music/devices).
+
+const ID_KEY = 'musikapp.deviceId';
+const read = (key) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+function ownId() {
+  let id = read(ID_KEY);
+  if (!id || !/^[A-Za-z0-9_-]{8,40}$/.test(id)) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    try {
+      localStorage.setItem(ID_KEY, id);
+    } catch {
+      // Ohne Speicher gilt die Kennung bis zum Neuladen
+    }
+  }
+  return id;
+}
+export const deviceId = ownId();
+const desktopApp = /Electron/.test(navigator.userAgent);
+export const deviceKind = isNative ? 'phone' : 'computer';
+export const deviceName = isNative ? 'Handy' : desktopApp ? 'PC' : 'Browser';
+
+// ── Was die Oberfläche sieht ─────────────────────────────────
+// available: null = noch offen, false = der Dienst fehlt oder ist zu alt
+let snapshot = { others: [], available: null };
+const listeners = new Set();
+function set(patch) {
+  snapshot = { ...snapshot, ...patch };
+  listeners.forEach((listener) => listener());
+}
+const subscribe = (listener) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+export const useDevices = () => useSyncExternalStore(subscribe, () => snapshot);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const player = () => window.musikapp;
+
+let listTurn = 0;
+export async function refreshDevices() {
+  const turn = ++listTurn;
+  try {
+    const data = await api(`/music/devices?self=${deviceId}`);
+    if (turn === listTurn) set({ others: data.devices || [], available: true });
+  } catch (err) {
+    if (turn !== listTurn) return;
+    // 409: Dienst fehlt oder kennt die Geräte nicht. Alles andere (offline, Zeitüberschreitung) geht vorbei.
+    if (err.status === 409) set({ others: [], available: false });
+    else set({ others: [] });
+  }
+}
+
+// Ein Befehl an ein anderes Gerät. Die Anzeige springt sofort um und gleicht sich danach mit dem Gerät ab.
+export async function sendToDevice(id, name, arg) {
+  const guess = { play: { playing: true }, pause: { playing: false }, setVolume: { volume: arg }, seek: { position: arg } }[name];
+  if (guess) set({ others: snapshot.others.map((device) => (device.id === id ? { ...device, ...guess } : device)) });
+  // Die laufende Abfrage kennt den Befehl noch nicht: Ihr Ergebnis soll die Anzeige nicht zurückwerfen
+  listTurn += 1;
+  try {
+    await api(`/music/devices/${id}/cmd`, { method: 'POST', body: arg === undefined ? { name } : { name, arg } });
+  } catch (err) {
+    await refreshDevices();
+    throw err;
+  }
+  clearTimeout(sendToDevice.timer);
+  sendToDevice.timer = setTimeout(refreshDevices, 700);
+}
+
+// ── Dieses Gerät melden und Befehle ausführen ────────────────
+function run({ name, arg }) {
+  const p = player();
+  if (!p) return;
+  if (name === 'pause') {
+    if (p.playing()) p.toggle();
+  } else if (name === 'play') {
+    if (!p.playing()) p.toggle();
+  } else if (name === 'next' || name === 'previous') p[name]();
+  else if (name === 'setVolume' || name === 'seek') p.command(name, arg);
+}
+
+// Läuft, solange die App offen ist. fast(): Das Geräte-Fenster ist offen, dann öfter nachsehen.
+let fast = false;
+export const watchDevicesClosely = (on) => {
+  fast = on;
+  if (on) refreshDevices();
+};
+
+export function startDevices() {
+  let stopped = false;
+  let reported = null; // { key, position, at }
+  let registered = false;
+
+  const state = () => player()?.state?.() ?? null;
+  async function report(force = false) {
+    const now = state();
+    if (!now?.track) {
+      if (!registered) return;
+      registered = false;
+      reported = null;
+      await api(`/music/devices/${deviceId}`, { method: 'PUT', body: { state: null } }).catch(() => {});
+      return;
+    }
+    const key = [now.track.name, now.track.artist, now.playing, now.volume, Math.round(now.duration || 0)].join('|');
+    // Wo der Titel nach der letzten Meldung jetzt stehen müsste: Weicht es ab, wurde gespult
+    const expected = reported ? reported.position + (reported.playing ? (Date.now() - reported.at) / 1000 : 0) : null;
+    const jumped = expected !== null && Math.abs(expected - now.position) > 3;
+    if (!force && reported && reported.key === key && !jumped && Date.now() - reported.at < 20000) return;
+    reported = { key, position: now.position, playing: now.playing, at: Date.now() };
+    try {
+      await api(`/music/devices/${deviceId}`, { method: 'PUT', body: { name: deviceName, kind: deviceKind, state: now } });
+      registered = true;
+    } catch (err) {
+      registered = false;
+      // Ohne Dienst lohnt die nächste Meldung erst viel später
+      reported.at = Date.now() + (err.status === 409 ? 5 * 60000 : 0);
+    }
+  }
+
+  const reporter = setInterval(() => report(), 2000);
+
+  // Auf Befehle warten: Die Anfrage bleibt beim Dienst offen, bis einer kommt (höchstens 25 s)
+  (async () => {
+    while (!stopped) {
+      if (!registered) {
+        await sleep(2000);
+        continue;
+      }
+      try {
+        const { commands } = await api(`/music/devices/${deviceId}/wait`);
+        if (stopped) return;
+        if (commands?.length) {
+          commands.forEach(run);
+          // Der Befehl braucht einen Augenblick, bis er im Stand ankommt
+          await sleep(250);
+          await report(true);
+        }
+      } catch (err) {
+        // 404: Der Dienst hat dieses Gerät vergessen (Neustart), also neu melden
+        if (err.status === 404) {
+          registered = false;
+          reported = null;
+        }
+        await sleep(err.status === 409 ? 5 * 60000 : err.status === 404 ? 500 : 15000);
+      }
+    }
+  })();
+
+  // Was auf den anderen Geräten läuft: nur nachsehen, solange die App zu sehen ist. Ein kurzer Takt, der
+  // prüft, ob die nächste Abfrage fällig ist; so greift ein Wechsel (Fenster offen, Dienst gefunden) sofort.
+  let looked = 0;
+  const look = (force) => {
+    if (stopped || document.hidden) return;
+    const every = snapshot.available === false ? 5 * 60000 : fast ? 4000 : 15000;
+    if (!force && Date.now() - looked < every) return;
+    looked = Date.now();
+    refreshDevices();
+  };
+  const lister = setInterval(look, 2000);
+  const onVisible = () => look(snapshot.available !== false);
+  document.addEventListener('visibilitychange', onVisible);
+
+  return () => {
+    stopped = true;
+    clearInterval(reporter);
+    clearInterval(lister);
+    document.removeEventListener('visibilitychange', onVisible);
+  };
+}

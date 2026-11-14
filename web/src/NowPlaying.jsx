@@ -2,6 +2,7 @@ import { flushSync } from 'react-dom';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, cover, isNative, jf } from './api.js';
 import { Cover } from './Cover.jsx';
+import { DevicesButton } from './Devices.jsx';
 import Dialog from './Dialog.jsx';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';
@@ -794,8 +795,15 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             <div className="np-title-phone">
               {/* Neuer Titel: Text blendet kurz über (CSS, player-motion.css) */}
               <div key={track.id} className={track.id === opened.current ? undefined : 'np-swap'}>
+                {/* Tipp auf den Songnamen öffnet sein Album */}
                 <h1>
-                  <Marquee>{track.name}</Marquee>
+                  {track.albumId ? (
+                    <button className="np-name" onClick={() => go({ type: 'album', id: track.albumId })} aria-label={`${track.name}, zum Album ${track.album}`}>
+                      <Marquee>{track.name}</Marquee>
+                    </button>
+                  ) : (
+                    <Marquee>{track.name}</Marquee>
+                  )}
                 </h1>
                 {track.artistId ? (
                   <button className="np-artist" onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>
@@ -827,7 +835,15 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           ) : (
           <div className="np-title">
             <div>
-              <h1>{track.name}</h1>
+              <h1>
+                {track.albumId ? (
+                  <button className="np-name" onClick={() => go({ type: 'album', id: track.albumId })} title={`Zum Album ${track.album}`}>
+                    {track.name}
+                  </button>
+                ) : (
+                  track.name
+                )}
+              </h1>
               <p>
                 {track.artistId ? (
                   <button className="link" onClick={() => go({ type: 'artist', id: track.artistId, name: (track.mainArtist || track.artist.split(', ')[0]) })}>
@@ -915,6 +931,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               <button className="icon-btn" onClick={() => show('sound')} aria-label={isNative ? 'Equalizer' : 'Klang und Lautstärke'}>
                 <Icon name={isNative ? 'filter' : 'volume'} size={22} />
               </button>
+              {/* Andere Geräte des Kontos steuern (Devices.jsx) */}
+              <DevicesButton size={22} />
               <span className="np-extras-gap" />
               {p.sleep && <SleepButton />}
               <button className={inlineLyrics ? 'icon-btn lit' : 'icon-btn'} onClick={toggleLyrics} aria-pressed={inlineLyrics} aria-label="Songtext">

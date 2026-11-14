@@ -1,3 +1,4 @@
+import { refreshDevices } from '../devices.js';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, cover, isNative, jf, jfRemembered } from '../api.js';
@@ -3430,6 +3431,11 @@ export default function Music() {
     api('/music/status').then(setStatus).catch((err) => setStatus({ error: err.message }));
   }, []);
   useEffect(loadStatus, [loadStatus]);
+  // Nach der Anmeldung gleich nachsehen, was auf den anderen Geräten des Kontos läuft (devices.js)
+  const linked = Boolean(status?.connected);
+  useEffect(() => {
+    if (linked) refreshDevices();
+  }, [linked]);
   // Lehnt Jellyfin den gespeicherten Zugang ab, zeigt der Bereich wieder das Anmeldeformular
   useEffect(() => {
     window.addEventListener('app:jellyfin-rejected', loadStatus);

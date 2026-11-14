@@ -597,6 +597,25 @@ export function createMusic(store, defaultUrl, credits) {
     }
   });
 
+  // Geräte des eigenen Kontos (was wo läuft, und Befehle dorthin): alles reicht der Vergleichsdienst weiter,
+  // weil nur er von jedem Gerät aus erreichbar ist (social/devices.js)
+  const deviceCall = (pathname, options) => async (req, res) => {
+    try {
+      const data = await social.call(pathname(req), options?.(req));
+      if (!data) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst von MX Audio laufen.' });
+      res.json(data);
+    } catch (err) {
+      // Ein älterer Dienst kennt die Geräte noch nicht
+      if (err.status === 404 && !/Gerät/.test(err.message)) return res.status(409).json({ error: 'Der Vergleichsdienst am Server ist zu alt für die Geräte-Steuerung.' });
+      res.status(err.status || 502).json({ error: err.message });
+    }
+  };
+  const deviceId = (req) => encodeURIComponent(req.params.id);
+  router.get('/devices', requireJellyfin, deviceCall((req) => `/devices?self=${encodeURIComponent(String(req.query.self || ''))}`, () => ({ timeout: 10000 })));
+  router.put('/devices/:id', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}`, (req) => ({ method: 'PUT', body: req.body || {}, timeout: 10000 })));
+  router.get('/devices/:id/wait', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/wait`, () => ({ timeout: 40000 })));
+  router.post('/devices/:id/cmd', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/cmd`, (req) => ({ method: 'POST', body: req.body || {}, timeout: 10000 })));
+
   router.get('/jf/*rest', requireJellyfin, async (req, res) => {
     const pathname = req.path.slice('/jf'.length);
     if (!ALLOWED.test(pathname)) return res.status(404).json({ error: 'Unbekannte Anfrage.' });

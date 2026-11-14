@@ -10,6 +10,7 @@ import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 import NowPanel from './NowPanel.jsx';
 import { useNarrow } from './narrow.js';
+import { DevicesButton } from './Devices.jsx';
 
 // docked: als rechte Spalte neben dem Inhalt (PC) statt als schwebendes Fenster
 function Queue({ onClose, docked = false }) {
@@ -379,6 +380,8 @@ export default function PlayerBar() {
           >
             <Icon name="queue" />
           </button>
+          {/* Andere Geräte des Kontos steuern (Devices.jsx) */}
+          <DevicesButton />
           <div className="volume">
             <button className="icon-btn" onClick={p.toggleMute} aria-label={p.volume > 0 ? 'Stumm schalten' : 'Ton einschalten'} title="Stumm (M)">
               <Icon name={p.volume > 0 ? 'volume' : 'mute'} />
