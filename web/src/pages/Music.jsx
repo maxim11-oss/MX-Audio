@@ -6,7 +6,7 @@ import { clock } from '../format.js';
 import { Icon } from '../icons.jsx';
 import { Cover } from '../Cover.jsx';
 import { MixArt } from '../MixArt.jsx';
-import Menu from '../Menu.jsx';
+import Menu, { openContextMenu } from '../Menu.jsx';
 import Dialog from '../Dialog.jsx';
 import Requests, { MissingAlbums } from './Requests.jsx';
 import Stats from './Stats.jsx';
@@ -293,8 +293,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
       data-row={i}
       className={[current && 'on', selected && 'selected', queued && 'queued'].filter(Boolean).join(' ')}
       onContextMenu={(e) => {
-        e.preventDefault();
-        e.currentTarget.querySelector('.menu')?.showPopover();
+        if (!openContextMenu(e)) e.preventDefault();
       }}
       {...swipe({
         threshold: 90,
@@ -1145,8 +1144,7 @@ const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSi
       onContextMenu={(e) => {
         drag?.onContextMenu?.(e);
         if (!entry.type || e.defaultPrevented) return;
-        e.preventDefault();
-        e.currentTarget.querySelector('.menu')?.showPopover();
+        if (!openContextMenu(e)) e.preventDefault();
       }}
     >
       <button className="card" onClick={onClick || ((e) => open(entry, e.currentTarget.querySelector('.cover')))}>

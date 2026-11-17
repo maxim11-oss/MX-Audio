@@ -12,7 +12,8 @@ import { checkServer, startOffline, useOffline } from './offline.js';
 import Music from './pages/Music.jsx';
 import { isNative } from './api.js';
 
-// Handy: Android-App oder schmales Fenster (gleiche Grenze wie narrow.js)
+// Handy: Android-App oder schmales Fenster (gleiche Grenze wie narrow.js). Das Tablet (Android-App, PC-Layout)
+// zählt bewusst dazu: Es hat wie das Handy keinen Ruhemodus (Maxims Wunsch).
 const phone = () => isNative || window.matchMedia('(max-width: 760px)').matches;
 
 // Im Fenstertitel steht der laufende Titel

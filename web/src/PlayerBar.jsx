@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cover } from './Cover.jsx';
 import NowPlaying, { Lyrics } from './NowPlaying.jsx';
 import { clock } from './format.js';
@@ -10,6 +10,7 @@ import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
 import NowPanel from './NowPanel.jsx';
 import { useNarrow } from './narrow.js';
+import { isTablet, useTablet } from './tablet.js';
 import { DevicesButton } from './Devices.jsx';
 
 // docked: als rechte Spalte neben dem Inhalt (PC) statt als schwebendes Fenster
@@ -27,6 +28,8 @@ function Queue({ onClose, docked = false }) {
   };
   // Am Handy gibt es kein HTML-Ziehen: Der Griff rechts (≡) zieht die Zeile mit dem Finger, nach links wischen entfernt sie
   const narrow = useNarrow();
+  // Das Tablet (PC-Layout mit Finger) nutzt dieselben Fingergesten: HTML-Ziehen taugt dort nicht
+  const fingers = useTablet() || narrow;
   const touch = useQueueGestures({ move: moveInQueue, remove: removeFromQueue, setDragging, setOver });
 
   useEffect(() => {
@@ -39,8 +42,8 @@ function Queue({ onClose, docked = false }) {
           <li
             key={`${t.id}-${i}`}
             className={[i === index ? 'on' : i < index ? 'past' : '', dragging === i && 'dragging', over === i && dragging !== null && dragging !== i && (dragging < i ? 'drop-after' : 'drop-before')].filter(Boolean).join(' ')}
-            draggable={i !== index && !narrow}
-            {...(narrow && i !== index ? touch.row(i) : {})}
+            draggable={i !== index && !fingers}
+            {...(fingers && i !== index ? touch.row(i) : {})}
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = 'move';
               e.dataTransfer.setData('text/plain', t.name);
@@ -73,7 +76,7 @@ function Queue({ onClose, docked = false }) {
                 <Icon name="close" size={14} />
               </button>
             )}
-            {narrow && i !== index && (
+            {fingers && i !== index && (
               <button className="icon-btn queue-grip" aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
                 <Icon name="menu" size={18} />
               </button>
@@ -190,6 +193,9 @@ function rememberedPanel() {
   }
 }
 
+// Schmaler Tablet-Bereich (tablet.css): Die rechte Fläche liegt dort als Overlay über dem Inhalt
+const overlayArea = () => isTablet() && window.matchMedia('(min-width: 761px) and (max-width: 1180px)').matches;
+
 // Songtext als Spalte neben dem Inhalt: bleibt offen, während man in der App unterwegs ist
 function LyricsDock({ track, onClose }) {
   return (
@@ -250,8 +256,16 @@ export default function PlayerBar() {
     return () => window.removeEventListener('app:command', onCommand);
   }, []);
   const narrow = useNarrow();
-  const [panel, setPanel] = useState(rememberedPanel);
+  // Im schmalen Tablet-Bereich (Hochformat) startet die App ohne offene Fläche; der gemerkte Wert bleibt dabei
+  // stehen und wird erst überschrieben, wenn man selbst eine Fläche öffnet oder schließt
+  const startClosed = useRef(overlayArea());
+  const [panel, setPanelState] = useState(() => (startClosed.current ? 'none' : rememberedPanel()));
+  const setPanel = useCallback((value) => {
+    startClosed.current = false;
+    setPanelState(value);
+  }, []);
   useEffect(() => {
+    if (startClosed.current) return;
     try {
       localStorage.setItem('musikapp.panel', panel);
     } catch {
@@ -262,6 +276,42 @@ export default function PlayerBar() {
   const togglePanel = (name) => setPanel((current) => (current === name ? 'none' : name));
   const queueButton = useRef(null);
   const { track } = p;
+  // Tablet, schmal: Tippen in den Inhalt neben der Fläche schließt sie. Der Tipp zählt erst beim Loslassen (wer
+  // scrollt, schließt nichts) und löst nichts im Inhalt aus: Das folgende click wird einmal verschluckt.
+  const open = panel !== 'none';
+  useEffect(() => {
+    if (!open || narrow) return undefined;
+    const inside = '.queue.docked, .now-panel, .lyrics-dock, footer.player, dialog, [popover], .menu, .notice-toast';
+    let start = null;
+    const down = (e) => {
+      start = null;
+      if (e.pointerType === 'mouse' || !overlayArea() || e.target.closest?.(inside)) return;
+      start = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
+    };
+    const up = (e) => {
+      const s = start;
+      start = null;
+      if (!s || s.id !== e.pointerId || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10 || e.timeStamp - s.t > 600) return;
+      setPanel('none');
+      const swallow = (click) => {
+        click.stopPropagation();
+        click.preventDefault();
+      };
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 400);
+    };
+    const cancel = () => {
+      start = null;
+    };
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('pointerup', up, true);
+    document.addEventListener('pointercancel', cancel, true);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('pointerup', up, true);
+      document.removeEventListener('pointercancel', cancel, true);
+    };
+  }, [open, narrow, setPanel]);
 
   if (!track) return null;
 

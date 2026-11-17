@@ -1,0 +1,524 @@
+/* ── Tablet (Touch, ab 761 px) ───────────────────────────────
+   Das PC-Layout (desktop.css, detail-desktop.css, home-search.css, spotify-desktop.css) ist für die Maus gebaut.
+   Auf dem Tablet (Xiaomi Pad 7 Pro: ca. 1420 x 950 quer, 950 x 1420 hoch) greift diese Datei ein, aber nur mit der
+   Klasse html.touch, die main.jsx setzt (Capacitor-App oder pointer: coarse). Maus-PC und Handy bleiben unverändert.
+   Inhalt: Safe Areas, größere Tippflächen, Hover-Inhalte ohne Hover erreichbar, kein hängender Hover,
+   schmales Tablet (Seitenleiste nur Cover, rechte Spalte als Fläche über dem Inhalt) und Touch-Feinheiten.
+   Lädt als Letztes. */
+
+/* ── Safe Areas: Statusleiste oben, Navigationsleiste unten, Kameraausschnitt seitlich ──
+   Capacitors SystemBars liefert --safe-area-inset-* mit, falls env() im WebView 0 bleibt. */
+@media (min-width: 761px) {
+  html.touch {
+    --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+    --sal: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+    --sar: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  }
+  html.touch .shell {
+    padding-left: max(8px, var(--sal));
+    padding-right: max(8px, var(--sar));
+  }
+  /* Mit Leiste oben liegt die Statusleiste über ihr, ohne Leiste über dem Rand */
+  html.touch .topbar:not(:empty) {
+    padding-top: var(--sat);
+  }
+  html.touch .shell:has(.topbar:empty) {
+    padding-top: calc(8px + var(--sat));
+  }
+}
+
+/* ── Tippflächen ─────────────────────────────────────────── */
+@media (min-width: 761px) {
+  /* min-width/min-height schlagen die festen 32 und 40 px der PC-Regeln, ohne deren Auswahlen zu kennen */
+  html.touch :is(.icon-btn, .secondary, .dl-btn, .ghost, .chip-action, .primary) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  html.touch .menu {
+    min-width: 15rem;
+  }
+  html.touch .menu button {
+    min-height: 48px;
+    padding: 0.75rem 1rem;
+  }
+  html.touch .menu button:active {
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+
+  /* Leiste oben */
+  html.touch .top-arrows {
+    gap: 8px;
+  }
+  html.touch .music-head.top-head {
+    height: 72px;
+  }
+
+  /* Seitenleiste: Zeilen 56 bis 64 px */
+  html.touch .side-link {
+    min-height: 56px;
+  }
+  html.touch .side-library-title {
+    min-height: 44px;
+  }
+  html.touch .create-btn {
+    min-height: 44px;
+    padding-inline: 1rem;
+  }
+  html.touch .side-chips {
+    gap: 0.5rem;
+  }
+  html.touch .side-chips button {
+    min-height: 44px;
+    padding-inline: 1rem;
+    font-size: 0.9rem;
+  }
+  html.touch .side-library .lib-sort select {
+    min-height: 44px;
+  }
+  html.touch .lib-search input {
+    height: 44px;
+  }
+  html.touch .side-lib .card {
+    min-height: 60px;
+    padding-right: 3.25rem;
+  }
+  /* Das Menü einer Bibliothekszeile ist am PC ein unsichtbarer Punkt (app.css, Rechtsklick); mit dem Finger
+     steht es als Knopf mit dem Dreipunkt am Rand der Zeile (langes Drücken öffnet es zusätzlich) */
+  html.touch .side-lib .lib-row > .lib-row-menu {
+    right: 0.25rem;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Rechte Spalte: Zeilen und Reiter */
+  html.touch .queue-tabs button {
+    min-height: 48px;
+  }
+  html.touch .queue-sub .link {
+    min-height: 44px;
+    padding-inline: 0.5rem;
+    margin-right: 0;
+  }
+  html.touch .queue.docked .queue-track {
+    min-height: 64px;
+  }
+  html.touch .queue.docked li > .icon-btn {
+    opacity: 1;
+  }
+  html.touch .now-panel-row {
+    min-height: 56px;
+  }
+  html.touch .now-panel-next .link {
+    min-height: 44px;
+  }
+
+  /* Titeltabellen: Zeile antippen spielt (Music.jsx, TrackRow). Herz und Menü stehen ohne Hover da. */
+  html.touch .music .tracks.dd-table li {
+    min-height: 60px;
+  }
+  html.touch .music .tracks.dd-table li > .icon-btn {
+    opacity: 1;
+  }
+  html.touch .music .tracks.dd-table li > .track {
+    padding-block: 10px;
+  }
+
+  /* Startseite: Schnellzugriff-Kacheln mit dauerhaft sichtbarem Abspielknopf, Regale mit größerer Trefferfläche */
+  html.touch .hs-tile {
+    height: 72px;
+  }
+  html.touch .hs-tile-open {
+    padding-right: 68px;
+  }
+  html.touch .hs-tile-open .cover {
+    width: 72px;
+    height: 72px;
+  }
+  html.touch .hs-tile-play {
+    top: 14px;
+    right: 12px;
+    width: 44px;
+    height: 44px;
+    opacity: 1;
+  }
+  html.touch .hs-all {
+    padding: 0.65rem 0.5rem;
+    margin: -0.65rem -0.5rem;
+  }
+  /* Kein Wegschieben des Knopfes: Er steht fest unten rechts im Cover */
+  html.touch .hs-shelf .card-play {
+    opacity: 1;
+    transform: none;
+  }
+  html.touch .hs-shelf .mix-play {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  /* Raster: vier Spalten in beiden Ausrichtungen */
+  html.touch .grid {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 1.5rem 1.1rem;
+  }
+
+  /* Detailköpfe (Album, Playlist, Künstler): kleinere Titelstufen, keine Silbentrennung */
+  html.touch .music .dd-head.dd-head.dd-head :is(h1, h2) {
+    font-size: clamp(2.25rem, 4.6vw, 4rem);
+    hyphens: manual;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+  }
+  html.touch .music .dd-head.dd-head.dd-head :is(h1, h2).dd-mid {
+    font-size: clamp(1.9rem, 3.8vw, 3rem);
+  }
+  html.touch .music .dd-head.dd-head.dd-head :is(h1, h2).dd-long {
+    font-size: clamp(1.6rem, 3vw, 2.4rem);
+  }
+  html.touch .detail h1,
+  html.touch .detail h2 {
+    hyphens: manual;
+  }
+  html.touch .music .dd-head.dd-head.dd-head .actions {
+    gap: 1rem;
+  }
+
+  /* ── Player-Leiste: größere Knöpfe, Regler mit großem Daumen ── */
+  html.touch .player {
+    min-height: 88px;
+    padding: 0.5rem 0.75rem calc(0.5rem + var(--sab));
+  }
+  html.touch .player-now {
+    min-height: 56px;
+  }
+  html.touch .player-now .cover {
+    width: 64px;
+  }
+  html.touch .player-buttons {
+    gap: 0.5rem;
+  }
+  html.touch .player-buttons .icon-btn,
+  html.touch .player-side .icon-btn {
+    width: 48px;
+    height: 48px;
+  }
+  html.touch .player .play-btn {
+    width: 52px;
+    height: 52px;
+  }
+  html.touch .player .play-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+  html.touch .player-seek {
+    grid-template-columns: 3rem minmax(0, 1fr) 3rem;
+  }
+  html.touch .player-seek .mono {
+    font-size: 0.8rem;
+  }
+  html.touch .volume {
+    width: 9.5rem;
+  }
+  /* Regler: Trefferfläche 44 px hoch, Spur 6 px, Daumen 22 px und immer sichtbar */
+  html.touch .player input[type='range'] {
+    height: 44px;
+  }
+  html.touch .player input[type='range']::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+  }
+  html.touch .player input[type='range']::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+  }
+  html.touch .player input[type='range']::-moz-range-track {
+    height: 6px;
+    border-radius: 3px;
+  }
+  html.touch .player input[type='range']::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+/* ── Kein hängender Hover ────────────────────────────────────
+   Ohne Maus bleibt :hover nach dem Antippen stehen. Alle Hover-Hintergründe, -Farben und -Skalierungen der
+   PC-Stylesheets fallen deshalb auf den Ruhezustand zurück (aktive Zeilen behalten ihre Hervorhebung). Als
+   Rückmeldung beim Tippen dient :active. */
+@media (min-width: 761px) and (hover: none) {
+  html.touch :where(.player, .queue, .panel-head, .now-panel, .side-lib, .lyrics-dock) .icon-btn:hover:not(.lit):not(:disabled) {
+    background: none;
+    color: var(--dim);
+  }
+  html.touch .top-arrows .icon-btn:hover {
+    background: none;
+    color: var(--dim);
+  }
+  html.touch .top-head .top-home:hover:not([aria-current]) {
+    color: var(--dim);
+  }
+  html.touch .top-head .top-home:hover {
+    scale: 1;
+  }
+  html.touch .music-head .search:hover:not(:focus-within) {
+    background: var(--panel-2);
+    border-color: transparent;
+    color: var(--dim);
+  }
+
+  html.touch .side-link:hover:not([aria-current]) {
+    background: transparent;
+    color: var(--dim);
+  }
+  html.touch .side-lib .lib-row:not(.on) .card:hover {
+    background: transparent;
+  }
+  html.touch .side-library-title:hover {
+    color: var(--dim);
+  }
+  html.touch .create-btn:hover {
+    background: var(--panel-2);
+  }
+  html.touch .side-library .lib-bar .lib-sort:hover,
+  html.touch .side-library .lib-bar .lib-sort:hover select {
+    color: var(--dim);
+  }
+
+  html.touch .queue-tabs button:hover:not([aria-selected='true']) {
+    color: var(--dim);
+  }
+  html.touch .queue-sub .link:hover {
+    color: var(--dim);
+  }
+  html.touch .queue.docked li:hover,
+  html.touch .queue li:hover {
+    background: none;
+  }
+  html.touch .now-panel-row:hover {
+    background: transparent;
+  }
+  html.touch .now-panel-artist:hover {
+    background: var(--panel-2);
+  }
+  html.touch .now-panel-title .link:hover {
+    text-decoration: none;
+  }
+  html.touch .player .play-btn:hover {
+    scale: 1;
+    filter: none;
+  }
+
+  /* Titeltabellen: Nummer bleibt Nummer (der Abspielknopf der Maus entfällt, Antippen spielt ohnehin) */
+  html.touch .music .tracks.dd-table li:hover:not(.selected) {
+    background: none;
+  }
+  html.touch .music .tracks.dd-table li:not(.on):is(:hover, :focus-within) .track-no {
+    color: var(--dd-grey);
+  }
+  html.touch .music .tracks.dd-table li:hover .track-index {
+    display: inline-grid;
+  }
+  html.touch .music .tracks.dd-table li:hover .track-go {
+    display: none;
+  }
+  html.touch .music .tracks.dd-table li:hover .track-title small,
+  html.touch .music .tracks.dd-table li:hover .track-album {
+    color: var(--dd-grey);
+  }
+  html.touch .music .tracks.dd-table li:active:not(.selected) {
+    background: rgb(255 255 255 / 0.1);
+  }
+  html.touch .tracks li:hover:not(.selected) {
+    background: none;
+  }
+
+  /* Detailkopf */
+  html.touch .music .dd-head.dd-head.dd-head .dd-meta .link:hover {
+    text-decoration: none;
+  }
+  html.touch .music .dd-head.dd-head.dd-head .actions > .secondary:hover:not(:disabled),
+  html.touch .music .dd-head.dd-head.dd-head .actions > .dl-wrap > .dl-btn:hover:not(.done),
+  html.touch .music .dd-head.dd-head.dd-head .actions > .icon-btn:hover:not(.lit) {
+    color: var(--dd-grey);
+  }
+  html.touch .music .dd-head.dd-head.dd-head .chip-action:hover:not(:disabled) {
+    border-color: rgb(255 255 255 / 0.3);
+    color: var(--dd-grey);
+  }
+  html.touch .music .dd-head.dd-head.dd-head .actions > .primary:hover:not(:disabled) {
+    transform: none;
+  }
+
+  /* Startseite und Suche */
+  html.touch .gt-tile:hover {
+    filter: none;
+  }
+  html.touch .hs-tile:is(:hover, :focus-within) {
+    background: rgba(255, 255, 255, 0.07);
+  }
+  html.touch .hs-tile:active {
+    background: rgba(255, 255, 255, 0.14);
+  }
+  html.touch .hs-tile-play:hover {
+    filter: none;
+  }
+  html.touch .hs-all:hover {
+    text-decoration: none;
+  }
+  html.touch .hs-shelf :is(.card-wrap, .mix):is(:hover, :focus-within) {
+    background: transparent;
+  }
+  html.touch .hs-shelf :is(.card-wrap, .mix):active {
+    background: rgba(255, 255, 255, 0.07);
+  }
+  html.touch .mix:hover .mix-art {
+    filter: none;
+  }
+  html.touch .top-result-main:hover {
+    background: var(--panel-2);
+  }
+  html.touch .menu button:hover {
+    background: transparent;
+  }
+  html.touch .menu button:active {
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+}
+
+/* ── Touch-Feinheiten ────────────────────────────────────── */
+@media (min-width: 761px) {
+  /* Langes Drücken markiert keinen Text und öffnet kein Systemmenü: Es ist für das eigene Menü und das
+     Verschieben (contextmenu in Music.jsx, usePinDrag) da. Eingabefelder bleiben ausgenommen. */
+  html.touch :is(.tracks li, .card, .card-wrap, .mix, .gt-tile, .hs-tile, .lib-row, .queue li, .now-panel-row, .now-panel-cover, .player, .side-link, .side-library-head, .queue-tabs) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html.touch :is(.cover, .mix-art, .gt-art) img {
+    -webkit-user-drag: none;
+    -webkit-touch-callout: none;
+  }
+  html.touch :is(input, textarea) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  html.touch :is(button, [role='button'], a, select, label, .menu button) {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Titelzeilen: senkrecht scrollen der Browser, nach rechts wischen reiht als Nächstes ein (swipe.js, wie am Handy) */
+  html.touch .tracks li:not(.missing) {
+    position: relative;
+    touch-action: pan-y;
+  }
+  html.touch .tracks li.swiping::before {
+    content: 'Als Nächstes';
+    position: absolute;
+    right: 100%;
+    top: 50%;
+    translate: 0 -50%;
+    padding-right: 1rem;
+    color: var(--accent);
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* Scrollflächen: keine sichtbaren Balken, kein Weiterreichen des Scrollens an die Fläche dahinter */
+  html.touch :is(.page-wrap, .side, .side-lib, .side-library .pin-order, .queue-body, .now-panel-body, .lyrics-dock, .side-chips, .menu) {
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+  }
+  html.touch :is(.page-wrap, .side, .side-lib, .queue-body, .now-panel-body, .lyrics-dock)::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ── Schmales Tablet (Hochformat, kleines Fenster): 761 bis 1180 px ──
+   Die Seitenleiste zeigt nur die Cover, so wie der eingeklappte Zustand (.side-nav.collapsed, Strg+B in Music.jsx).
+   Das geht ohne JS, indem dieselben Regeln auf .side-nav ohne .collapsed gelegt werden. Die rechte Spalte
+   („Läuft gerade“, Songtext, Warteschlange) steht nicht mehr als dritte Spalte, sondern liegt rechts über dem Inhalt. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  /* Gerüst: Die dritte Spalte hat keinen Inhalt mehr */
+  html.touch .shell {
+    grid-template-columns: auto minmax(0, 1fr) 0;
+    column-gap: 0;
+  }
+  html.touch .side {
+    width: 4.75rem;
+    margin-right: 8px;
+  }
+
+  /* Seitenleiste wie eingeklappt */
+  html.touch .side-nav .side-link span,
+  html.touch .side-nav .side-pins-hint,
+  html.touch .side-nav .side-foot > .icon-btn,
+  html.touch .side-nav .side-library-title h2,
+  html.touch .side-nav .create-btn,
+  html.touch .side-nav .side-chips,
+  html.touch .side-nav .side-library .lib-bar,
+  html.touch .side-nav .side-lib .card strong,
+  html.touch .side-nav .side-lib .card small,
+  html.touch .side-nav .side-lib .lib-row-menu {
+    display: none;
+  }
+  html.touch .side-nav .side-link {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  html.touch .side-nav .side-library-head {
+    display: flex;
+    justify-content: center;
+    padding-inline: 0;
+  }
+  html.touch .side-nav .side-library-title svg {
+    display: block;
+  }
+  html.touch .side-nav .side-lib .card {
+    grid-template-columns: 48px;
+    justify-content: center;
+    min-height: 0;
+    padding: 0.3rem;
+  }
+
+  /* Rechte Spalte als Fläche über dem Inhalt (gleiche Gitterzelle wie .stage, rechts bündig, Schatten) */
+  html.touch .shell .lyrics-dock,
+  html.touch .now-panel,
+  html.touch .queue.docked {
+    grid-area: stage;
+    justify-self: end;
+    z-index: 6;
+    width: min(22.5rem, 100%);
+    box-shadow: -16px 0 40px -8px rgb(0 0 0 / 0.7);
+  }
+
+  /* Detailkopf: kleineres Cover, damit Titel Platz hat */
+  html.touch .music {
+    --dd-cover: clamp(8rem, 20vw, 12rem);
+  }
+  html.touch .music .dd-head.dd-head.dd-head :is(h1, h2) {
+    font-size: clamp(2rem, 5vw, 3.25rem);
+  }
+  html.touch .music .dd-head.dd-head.dd-head :is(h1, h2).dd-mid {
+    font-size: clamp(1.75rem, 4.2vw, 2.75rem);
+  }
+  html.touch .music .dd-head.dd-head.dd-head :is(h1, h2).dd-long {
+    font-size: clamp(1.5rem, 3.2vw, 2.25rem);
+  }
+
+  /* Player-Leiste: links Titel, Mitte Bedienung, rechts nur Symbole; die Lautstärke regelt die Gerätetaste */
+  html.touch .player {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
+  }
+  html.touch .volume {
+    width: auto;
+  }
+  html.touch .volume input {
+    display: none;
+  }
+}

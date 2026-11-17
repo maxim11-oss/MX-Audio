@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { api, isNative } from './api.js';
+import { isTablet } from './tablet.js';
 
 // Geräte des eigenen Kontos, wie "Connect" bei Spotify: Dieses Gerät meldet dem Vergleichsdienst am Server,
 // was es spielt, und wartet dort auf Befehle; andere Geräte desselben Kontos sehen es und können es steuern
@@ -30,8 +31,10 @@ function ownId() {
 }
 export const deviceId = ownId();
 const desktopApp = /Electron/.test(navigator.userAgent);
+// Der Dienst kennt nur 'phone' und 'computer' (alles andere wird zu 'computer'); das Tablet meldet sich deshalb
+// als 'phone' (Symbol), trägt aber den Namen "Tablet"
 export const deviceKind = isNative ? 'phone' : 'computer';
-export const deviceName = isNative ? 'Handy' : desktopApp ? 'PC' : 'Browser';
+export const deviceName = isNative ? (isTablet() ? 'Tablet' : 'Handy') : desktopApp ? 'PC' : 'Browser';
 
 // ── Was die Oberfläche sieht ─────────────────────────────────
 // available: null = noch offen, false = der Dienst fehlt oder ist zu alt

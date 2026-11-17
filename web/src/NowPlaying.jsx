@@ -11,6 +11,8 @@ import { openInMusic } from './musicNav.js';
 import { localImage } from './offline.js';
 import { EASE_OUT, clearMotion, dragToClose, slideIn, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
+import { isTablet, useTablet } from './tablet.js';
+import './tablet-player.css';
 import { tap } from './haptics.js';
 import { useQueueGestures } from './queueGestures.js';
 import { useActiveLine, useLyricsData } from './lyricsData.js';
@@ -427,6 +429,9 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const source = useSource(track?.spotify || !settled ? null : track?.id);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
+  // Tablet (PC-Layout mit Finger, tablet.js): behält Cover und Seitenspalte nebeneinander bzw. untereinander, bekommt
+  // aber die Gesten des Handys (Herunterziehen, Cover wischen); tablet-player.css regelt die Größen
+  const tablet = useTablet() && !narrow;
   const [sheet, setSheet] = useState(false);
   // Lebendiger Player (nur Handy): Farbfeld im Hintergrund, Cover und Schein gehen mit dem Bass mit (live.jsx)
   const lively = useLive() && narrow && settled;
@@ -499,19 +504,22 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   live.current = { sheet, show, onClose, dropSheet };
   const blocked = '.np-lyrics, input, .np-queue, .np-sound, [role="menu"], .np-mini';
   const hasTrack = Boolean(track);
+  // Am Tablet passt alles ohne Scrollen auf den Bildschirm und Hochwischen öffnet nichts (die Seitenspalte steht
+  // ohnehin daneben bzw. darunter)
   useEffect(() => {
-    if (!narrow || !stage.current) return undefined;
+    if (!(narrow || tablet) || !stage.current) return undefined;
     const element = stage.current;
+    const dialog = () => element.closest('.np');
     return dragToClose(element, {
-      target: () => element.closest('.np'),
+      target: dialog,
       exclude: blocked,
       // Herunterziehen schließt nur, wenn der Inhalt ganz oben steht; sonst scrollt man
       enabled: () => !live.current.sheet && (scroller.current?.scrollTop || 0) <= 0,
       scroller: scroller.current,
       onClose: () => live.current.onClose('drag'),
-      onUp: () => live.current.show('queue'),
+      onUp: narrow ? () => live.current.show('queue') : undefined,
     });
-  }, [narrow, hasTrack]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [narrow, tablet, hasTrack]); // eslint-disable-line react-hooks/exhaustive-deps
   // ── Cover-Karussell am Handy ──
   // Links und rechts vom Cover stehen (außerhalb des Bildes) die Cover des vorigen und nächsten Titels. Beim
   // Wischen folgt der ganze Streifen dem Finger, das Nachbar-Cover kommt also schon mit. Wechselt der Titel
@@ -658,7 +666,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   }, [reading]);
   // Auf Touch-Geräten soll kein Knopf nach dem Öffnen markiert sein (das Fenster fokussiert sonst den Zurück-Pfeil)
   useEffect(() => {
-    if (!window.matchMedia('(max-width: 760px) and (hover: none)').matches) return;
+    if (!window.matchMedia('(max-width: 760px) and (hover: none)').matches && !isTablet()) return;
     const active = document.activeElement;
     if (active?.matches?.('.np button')) active.blur();
   }, []);
@@ -765,7 +773,20 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                     p.toggle();
                   },
                 }
-              : {})}
+              : tablet && !p.videoActive
+                ? // Tablet: Cover nach links oder rechts wischen = Weiter oder Zurück (Cover gleitet hinaus, das neue steigt auf)
+                  fingerSwipe({
+                    exit: true,
+                    onLeft: () => {
+                      tap();
+                      p.next();
+                    },
+                    onRight: () => {
+                      tap();
+                      p.previous();
+                    },
+                  })
+                : {})}
           >
             {/* Läuft das Musikvideo, liegt es über diesem Platz (VideoLayer.jsx) */}
             {p.videoActive ? (
@@ -880,7 +901,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           )}
 
           {/* Auf dem Handy ist die Anzeige ausgeblendet; sie liefe sonst unsichtbar mit 60 Bildern pro Sekunde */}
-          {!narrow && <Visualizer />}
+          {!narrow && !tablet && <Visualizer />}
           <Seek />
 
           <div className="np-buttons" ref={controls}>

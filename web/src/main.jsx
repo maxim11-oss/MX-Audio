@@ -25,8 +25,15 @@ import './playlists.css';
 import './playlist-edit.css';
 import './spotify-desktop.css';
 import './devices.css';
+import './tablet.css';
 import App from './App.jsx';
 import { applyAccent, applyTheme, currentAccent, currentTheme } from './theme.js';
+
+// Touch-Gerät (Android-App oder Finger als Haupteingabe): tablet.css gilt nur mit dieser Klasse am <html>
+const coarse = window.matchMedia('(pointer: coarse)');
+const markTouch = () => document.documentElement.classList.toggle('touch', Boolean(window.Capacitor?.isNativePlatform?.()) || coarse.matches);
+markTouch();
+coarse.addEventListener('change', markTouch);
 
 applyTheme(currentTheme());
 applyAccent(currentAccent());

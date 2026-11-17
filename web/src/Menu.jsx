@@ -19,6 +19,55 @@ function arrowKeys(root, e) {
   items[(next + items.length) % items.length].focus();
 }
 
+// Langes Drücken (Android löst dabei das contextmenu-Ereignis aus) öffnet das Menü einer Zeile oder Kachel an der
+// Stelle des Fingers statt am Knopf. Am PC mit Maus bleibt es beim Knopf. Dazu merkt sich das Modul, ob der letzte
+// Zeiger ein Finger war und ob er noch aufliegt: Öffnet das Menü, solange er aufliegt, schließt der Browser es beim
+// Loslassen sofort wieder (Light-Dismiss), also wird dann erst nach dem Loslassen geöffnet.
+let finger = false;
+let down = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      finger = e.pointerType === 'touch' || e.pointerType === 'pen';
+      down = true;
+    },
+    { capture: true, passive: true }
+  );
+  const up = () => {
+    down = false;
+  };
+  window.addEventListener('pointerup', up, { capture: true, passive: true });
+  window.addEventListener('pointercancel', up, { capture: true, passive: true });
+}
+
+// Für onContextMenu von Zeilen und Kacheln: öffnet das Aufklappmenü (.menu) darin; true, wenn es eines gab
+export function openContextMenu(e) {
+  const menu = e.currentTarget.querySelector('.menu');
+  if (!menu) return false;
+  e.preventDefault();
+  if (finger) menu.dataset.at = `${e.clientX},${e.clientY}`;
+  else delete menu.dataset.at;
+  const show = () => {
+    try {
+      menu.showPopover();
+    } catch {
+      // Schon offen oder nicht mehr im Dokument
+    }
+  };
+  if (!finger || !down) show();
+  else {
+    const wait = () => {
+      window.removeEventListener('pointerup', wait, true);
+      window.removeEventListener('pointercancel', wait, true);
+      setTimeout(show, 30);
+    };
+    window.addEventListener('pointerup', wait, true);
+    window.addEventListener('pointercancel', wait, true);
+  }
+  return true;
+}
+
 // Menü zu einem Element (Titel, Album, Player). Am PC ein Aufklappmenü im obersten Layer des Browsers, am Handy
 // wie bei Spotify ein Bottom-Sheet. head ({ imageId, title, subtitle, round }) zeigt im Sheet oben Cover, Titel
 // und Künstler des Elements, für das das Menü gilt.
@@ -43,8 +92,18 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', children
     const element = menu.current;
     const place = (e) => {
       if (e.newState !== 'open') return;
-      const anchor = button.current.getBoundingClientRect();
       const { offsetWidth: width, offsetHeight: height } = element;
+      // Langes Drücken: das Menü steht am Finger (leicht links oberhalb), nicht am Knopf der Zeile
+      const at = element.dataset.at;
+      if (at) {
+        delete element.dataset.at;
+        const [x, y] = at.split(',').map(Number);
+        element.style.left = `${Math.max(8, Math.min(x - 16, window.innerWidth - width - 8))}px`;
+        element.style.top = `${Math.max(8, Math.min(y - 16, window.innerHeight - height - 8))}px`;
+        visibleItems(element)[0]?.focus({ preventScroll: true });
+        return;
+      }
+      const anchor = button.current.getBoundingClientRect();
       element.style.left = `${Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8))}px`;
       element.style.top = `${anchor.bottom + height + 8 > window.innerHeight ? anchor.top - height - 4 : anchor.bottom + 4}px`;
       // Der Fokus geht auf den ersten Eintrag; Pfeiltasten wandern von dort weiter

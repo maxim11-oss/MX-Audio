@@ -1,0 +1,204 @@
+/* Tablet (Xiaomi Pad 7 Pro: ca. 1420 x 950 quer, 950 x 1420 hochkant): großer Player, Kontextmenüs und Warteschlange
+   mit Fingerbedienung. Es bleibt das PC-Layout (ab 761 px); die Klasse html.touch setzt main.jsx bei Capacitor-nativ
+   oder grobem Zeiger. Handy-Breite (bis 760 px) und PC mit Maus sind nicht betroffen.
+   Markup: NowPlaying.jsx (.np, .np-main, .np-stage, .np-cover, .np-side), Menu.jsx (.menu), PlayerBar.jsx (.queue). */
+
+@media (min-width: 761px) {
+  /* ── Großer Player: Knöpfe und Regler ── */
+  html.touch .np-close {
+    width: 48px;
+    height: 48px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons {
+    gap: 1rem;
+  }
+  html.touch .np:not(.np-kino) .np-buttons .icon-btn {
+    width: 56px;
+    height: 56px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons .icon-btn svg {
+    width: 26px;
+    height: 26px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons .icon-btn.np-skip svg {
+    width: 34px;
+    height: 34px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons .play-btn.big {
+    width: 72px;
+    height: 72px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons .play-btn.big svg {
+    width: 32px;
+    height: 32px;
+  }
+  html.touch .np .np-heart {
+    width: 52px;
+    height: 52px;
+  }
+  html.touch .np .np-extras .ghost,
+  html.touch .np .np-extras .icon-btn {
+    min-height: 48px;
+    min-width: 48px;
+  }
+  html.touch .np .np-side .tabs button {
+    min-height: 48px;
+    padding-inline: 1.1rem;
+  }
+  /* Fortschrittsregler: 48 px hohe Trefferfläche, größerer Griff, größere Zeitanzeige */
+  html.touch .np .np-seek {
+    gap: 0.75rem;
+  }
+  html.touch .np .np-seek input[type='range'] {
+    height: 48px;
+    touch-action: none;
+  }
+  html.touch .np .np-seek input[type='range']::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+  }
+  html.touch .np .np-seek input[type='range']::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+  }
+  html.touch .np .np-seek input[type='range']::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+  }
+  /* Cover: Wischen für Weiter/Zurück läuft über Zeiger-Ereignisse; senkrechtes Ziehen gehört dem Schließen */
+  html.touch .np:not(.np-kino) .np-cover {
+    touch-action: pan-y;
+  }
+  html.touch .np .np-lyrics.synced button {
+    min-height: 48px;
+  }
+
+  /* Songtext, Warteschlange und Klang daneben: Zeilen mit Fingerhöhe, Wischen nach links entfernt */
+  html.touch .np-queue li {
+    position: relative;
+    touch-action: pan-y;
+  }
+  html.touch .np-queue .np-row {
+    min-height: 64px;
+  }
+}
+
+/* ── Quer: Cover groß links, Songtext oder Warteschlange rechts daneben ── */
+@media (min-width: 761px) and (orientation: landscape) {
+  html.touch .np:not(.np-kino) {
+    padding: 1.25rem 2rem;
+  }
+  html.touch .np:not(.np-kino) .np-main {
+    width: 100%;
+    max-width: 96rem;
+    max-height: none;
+    grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
+    gap: clamp(2rem, 4vw, 4rem);
+  }
+  html.touch .np:not(.np-kino) .np-cover {
+    width: min(100%, 48vh);
+  }
+  /* Oben rechts liegt der Schließen-Knopf; die Reiter bleiben links davon */
+  html.touch .np:not(.np-kino) .np-side {
+    padding-top: 2rem;
+  }
+}
+
+/* ── Hochkant: Cover oben, Steuerung darunter, Songtext oder Warteschlange füllen den Rest bis unten ──
+   Alles passt ohne Scrollen; gescrollt wird nur im Songtext bzw. in der Liste der Seitenspalte. */
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) {
+    grid-template-rows: minmax(0, 1fr);
+    padding: 1.25rem 2rem 1.5rem;
+    overflow: hidden;
+  }
+  html.touch .np:not(.np-kino) .np-main {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 46rem;
+    height: 100%;
+    max-height: none;
+    gap: 1rem;
+    margin: 0 auto;
+  }
+  html.touch .np:not(.np-kino) .np-stage {
+    flex: none;
+    gap: 0.6rem;
+  }
+  html.touch .np:not(.np-kino) .np-cover {
+    width: min(100%, 36vh, 520px);
+    margin-bottom: 0;
+  }
+  html.touch .np:not(.np-kino) .np-side {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    gap: 0.5rem;
+  }
+}
+
+/* ── Kontextmenüs (Menu.jsx, Dropdown): schwebend an Ort und Stelle, aber mit 48 px hohen Einträgen ── */
+@media (min-width: 761px) {
+  html.touch .menu {
+    min-width: 16rem;
+    padding: 0.4rem;
+  }
+  html.touch .menu button {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0.5rem 1rem;
+    font-size: 1rem;
+  }
+  html.touch .menu button:active {
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+  /* Langes Drücken soll das Menü öffnen, nicht Text markieren oder das Android-Auswahlmenü zeigen */
+  html.touch .tracks li,
+  html.touch .card-wrap,
+  html.touch .card {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* ── Warteschlange rechts (PlayerBar.jsx, Queue docked): Griff zum Umsortieren, Entfernen sichtbar ── */
+  html.touch .queue-grip {
+    display: inline-grid;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    touch-action: none;
+  }
+  html.touch .queue li {
+    position: relative;
+    touch-action: pan-y;
+  }
+  html.touch .queue ol {
+    overflow-x: hidden;
+  }
+  html.touch .queue.docked li > .icon-btn {
+    opacity: 1;
+    width: 48px;
+    height: 48px;
+  }
+  html.touch .queue .queue-track {
+    min-height: 64px;
+  }
+  html.touch .queue li.drop-before {
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+  html.touch .queue li.drop-after {
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  html.touch .queue li.dragging,
+  html.touch .np-queue li.dragging {
+    position: relative;
+    z-index: 1;
+    opacity: 1;
+    background: var(--panel-2);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
+  }
+}
