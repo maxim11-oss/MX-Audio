@@ -13,6 +13,7 @@ import { EASE_OUT, clearMotion, dragToClose, slideIn, slideOut, swipe as fingerS
 import { useNarrow } from './narrow.js';
 import { isTablet, useTablet } from './tablet.js';
 import './tablet-player.css';
+import './lyrics-empty.css';
 import { tap } from './haptics.js';
 import { useQueueGestures } from './queueGestures.js';
 import { useActiveLine, useLyricsData } from './lyricsData.js';
@@ -203,8 +204,10 @@ const LyricLine = memo(function LyricLine({ line, past, current, seek }) {
 });
 
 // Songtext, der mit der Musik mitläuft. Ein Klick auf eine Zeile springt dorthin.
-export function Lyrics({ track }) {
-  const { seek } = usePlayer();
+// fill: Der Songtext hat eine große Fläche für sich (PC und Tablet im großen Player). Gibt es keinen, steht dort
+// statt einer leeren Seite ein Hinweis mit der Warteschlange darunter.
+export function Lyrics({ track, fill = false }) {
+  const { seek, queue, index } = usePlayer();
   // Erneut suchen: fragt an der Ablage des Servers vorbei noch einmal bei Jellyfin und LrcLib nach
   const [attempt, setAttempt] = useState(0);
   const boxRef = useRef(null);
@@ -222,6 +225,29 @@ export function Lyrics({ track }) {
   }, [active, state.status]);
 
   if (state.status === 'loading') return <p className="np-empty">Songtext wird geladen …</p>;
+  if (state.status === 'none' && fill) {
+    const hasNext = index + 1 < queue.length;
+    return (
+      <div className="np-nolyrics">
+        <div className="np-nolyrics-card">
+          <span className="np-nolyrics-icon" aria-hidden="true">
+            <Icon name="musik" size={30} />
+          </span>
+          <strong>Kein Songtext für diesen Titel</strong>
+          <small>Weder Jellyfin noch LrcLib haben einen.</small>
+          <button className="link" onClick={() => setAttempt((n) => n + 1)}>
+            Erneut suchen
+          </button>
+        </div>
+        {hasNext && (
+          <>
+            <h3 className="np-nolyrics-title">Als Nächstes</h3>
+            <Upcoming />
+          </>
+        )}
+      </div>
+    );
+  }
   if (state.status === 'none') {
     return (
       <p className="np-empty">
@@ -1001,7 +1027,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               Klang
             </button>
           </div>
-          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} /> : view === 'queue' ? <Upcoming /> : <Sound track={track} source={source} />)}
+          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} fill={!narrow} /> : view === 'queue' ? <Upcoming /> : <Sound track={track} source={source} />)}
           {sheet && narrow && (
             // Im Songtext steht über den Knöpfen auch der Regler, damit man beim Mitlesen spulen kann
             <footer className="np-sheet-foot">

@@ -435,6 +435,9 @@ async function createWindow() {
   win.loadURL(home);
 }
 
+// Eine von einem anderen Gerät hergeschickte Wiedergabe (devices.js) startet ohne Klick im Fenster
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 // Ein zweiter Start holt das laufende Fenster nach vorn, statt einen zweiten Server zu öffnen
 if (!app.requestSingleInstanceLock()) {
   app.quit();

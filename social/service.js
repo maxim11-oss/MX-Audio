@@ -138,7 +138,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
     const route = `${req.method} ${url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 4, lidarr: lidarrOn, lastfm: true, devices: true });
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 5, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true });
 
     const userId = await whoIs((req.headers.authorization || '').replace(/^Bearer /, ''));
     if (!userId) return send(401, { error: 'Jellyfin kennt diesen Zugang nicht.' });
@@ -190,7 +190,8 @@ const server = http.createServer(async (req, res) => {
         return commands ? send(200, { commands }) : send(404, { error: 'Dieses Gerät ist nicht gemeldet.' });
       }
       if (method === 'POST' && action === '/cmd') {
-        const sent = devices.push(userId, id, await readJson(req));
+        // Eine mitziehende Warteschlange mit 100 Titeln ist bis zu etwa 60 kB groß
+        const sent = devices.push(userId, id, await readJson(req, 100_000));
         if (sent === null) return send(400, { error: 'Ungültige Anfrage.' });
         return sent ? send(200, { ok: true }) : send(404, { error: 'Dieses Gerät ist nicht mehr erreichbar.' });
       }

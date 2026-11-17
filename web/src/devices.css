@@ -147,6 +147,33 @@ dialog.dev-sheet::backdrop {
   line-height: 1.45;
 }
 
+/* Umziehen: Knöpfe unter jedem Gerät, mindestens 44 px hoch */
+.dev-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.dev-act {
+  flex: 1 1 8rem;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+}
+.dev-act:disabled,
+.remote-pull:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.dev-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.dev-card.idle > header small {
+  color: var(--dim);
+}
+
 /* Hinweis: am PC unten rechts über der Player-Leiste */
 .remote-bar {
   position: fixed;
@@ -154,10 +181,10 @@ dialog.dev-sheet::backdrop {
   bottom: 1rem;
   z-index: 35;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0.25rem;
-  width: min(22rem, calc(100vw - 2rem));
+  width: min(26rem, calc(100vw - 2rem));
   padding: 0.35rem 0.4rem 0.35rem 0.75rem;
   border-radius: 7px;
   background: var(--panel-2);
@@ -187,6 +214,11 @@ dialog.dev-sheet::backdrop {
 }
 .remote-bar .icon-btn {
   color: var(--ink);
+}
+.remote-pull {
+  min-height: 44px;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.85rem;
 }
 
 @media (max-width: 760px) {

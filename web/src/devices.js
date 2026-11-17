@@ -3,9 +3,12 @@ import { api, isNative } from './api.js';
 import { isTablet } from './tablet.js';
 
 // Geräte des eigenen Kontos, wie "Connect" bei Spotify: Dieses Gerät meldet dem Vergleichsdienst am Server,
-// was es spielt, und wartet dort auf Befehle; andere Geräte desselben Kontos sehen es und können es steuern
-// (Pause, Weiter, Lautstärke, Spulen). Der Weg geht über den Dienst, weil ihn PC und Handy beide erreichen,
-// auch von unterwegs. Die Wiedergabe selbst zieht nicht um.
+// was es spielt (ohne Titel steht es als "idle" bereit), und wartet dort auf Befehle; andere Geräte desselben
+// Kontos sehen es und können es steuern (Pause, Weiter, Lautstärke, Spulen). Die Wiedergabe zieht auch um:
+//   castTo(id)    schickt Warteschlange, Titel und Stelle dieses Geräts per Befehl "load" an das Ziel und pausiert hier
+//   pullFrom(id)  schickt "handoff" an das Quellgerät, das daraufhin seinen Stand per castTo hierher schickt
+// Spotify-Titel (nur PC) gehen nicht mit. Der Weg geht über den Dienst, weil ihn PC und Handy beide erreichen,
+// auch von unterwegs.
 // Server-Seite: social/devices.js, Weiterleitung in server/music.js (/music/devices).
 
 const ID_KEY = 'musikapp.deviceId';
@@ -79,15 +82,64 @@ export async function sendToDevice(id, name, arg) {
     await refreshDevices();
     throw err;
   }
+  settle();
+}
+
+// ── Wiedergabe umziehen ──────────────────────────────────────
+let lastLoadAt = 0;
+function settle() {
   clearTimeout(sendToDevice.timer);
   sendToDevice.timer = setTimeout(refreshDevices, 700);
+}
+
+// Die Wiedergabe dieses Geräts auf ein anderes umziehen. Wirft einen Error mit Text für die Oberfläche, wenn
+// es nicht geklappt hat; dann läuft es hier unverändert weiter.
+export async function castTo(id) {
+  const p = player();
+  const data = p?.snapshot?.();
+  if (!data) throw new Error(p?.state?.()?.track ? 'Spotify-Titel lassen sich nicht auf ein anderes Gerät mitnehmen.' : 'Hier läuft nichts zum Mitnehmen.');
+  const target = snapshot.others.find((device) => device.id === id)?.name || 'Das andere Gerät';
+  const wanted = data.queue[data.index].name;
+  await sendToDevice(id, 'load', { ...data, playing: true });
+  // Erst anhalten, wenn das Ziel den Titel wirklich spielt: Der Befehl wartet dort, bis die App ihn abholt
+  for (let waited = 0; waited < 8000; waited += 700) {
+    await sleep(700);
+    await refreshDevices();
+    const device = snapshot.others.find((other) => other.id === id);
+    if (device?.playing && device.track?.name === wanted) {
+      p.pauseHere();
+      settle();
+      return { name: device.name };
+    }
+  }
+  throw new Error(`${target} hat noch nicht geantwortet. Die Musik läuft hier weiter.`);
+}
+
+// Die Wiedergabe von einem anderen Gerät hierher holen: Das Quellgerät bekommt "handoff" mit unserer Kennung
+export async function pullFrom(id) {
+  const started = Date.now();
+  await sendToDevice(id, 'handoff', deviceId);
+  for (let waited = 0; waited < 9000; waited += 500) {
+    await sleep(500);
+    if (lastLoadAt >= started) {
+      settle();
+      return { name: snapshot.others.find((device) => device.id === id)?.name || 'dem anderen Gerät' };
+    }
+  }
+  await refreshDevices();
+  throw new Error('Von dort kam nichts an. Läuft dort ein Spotify-Titel oder ist die App geschlossen, geht das nicht.');
 }
 
 // ── Dieses Gerät melden und Befehle ausführen ────────────────
 function run({ name, arg }) {
   const p = player();
   if (!p) return;
-  if (name === 'pause') {
+  if (name === 'load') {
+    if (p.load(arg)) lastLoadAt = Date.now();
+  } else if (name === 'handoff') {
+    // Wer die Wiedergabe holen will, nennt sich: Der Stand geht dorthin
+    castTo(arg).catch(() => {});
+  } else if (name === 'pause') {
     if (p.playing()) p.toggle();
   } else if (name === 'play') {
     if (!p.playing()) p.toggle();
@@ -108,23 +160,23 @@ export function startDevices() {
   let registered = false;
 
   const state = () => player()?.state?.() ?? null;
+  // Ein älterer Dienst kennt "idle" nicht und behandelt ein Gerät ohne Titel als abgemeldet: Dann nicht ständig neu melden
+  let idleOffUntil = 0;
   async function report(force = false) {
     const now = state();
-    if (!now?.track) {
-      if (!registered) return;
-      registered = false;
-      reported = null;
-      await api(`/music/devices/${deviceId}`, { method: 'PUT', body: { state: null } }).catch(() => {});
-      return;
-    }
-    const key = [now.track.name, now.track.artist, now.playing, now.volume, Math.round(now.duration || 0)].join('|');
+    // Der Player ist noch nicht da
+    if (!now) return;
+    const idle = !now.track;
+    if (idle && Date.now() < idleOffUntil) return;
+    const key = idle ? `idle|${now.volume}` : [now.track.name, now.track.artist, now.playing, now.volume, Math.round(now.duration || 0)].join('|');
     // Wo der Titel nach der letzten Meldung jetzt stehen müsste: Weicht es ab, wurde gespult
     const expected = reported ? reported.position + (reported.playing ? (Date.now() - reported.at) / 1000 : 0) : null;
-    const jumped = expected !== null && Math.abs(expected - now.position) > 3;
+    const jumped = !idle && expected !== null && Math.abs(expected - now.position) > 3;
+    // Auch unverändert alle 20 s melden, sonst gilt das Gerät nach 60 s als weg
     if (!force && reported && reported.key === key && !jumped && Date.now() - reported.at < 20000) return;
-    reported = { key, position: now.position, playing: now.playing, at: Date.now() };
+    reported = { key, position: idle ? 0 : now.position, playing: idle ? false : now.playing, at: Date.now() };
     try {
-      await api(`/music/devices/${deviceId}`, { method: 'PUT', body: { name: deviceName, kind: deviceKind, state: now } });
+      await api(`/music/devices/${deviceId}`, { method: 'PUT', body: { name: deviceName, kind: deviceKind, state: idle ? { track: null, volume: now.volume } : now } });
       registered = true;
     } catch (err) {
       registered = false;
@@ -156,6 +208,7 @@ export function startDevices() {
         if (err.status === 404) {
           registered = false;
           reported = null;
+          if (!state()?.track) idleOffUntil = Date.now() + 5 * 60000;
         }
         await sleep(err.status === 409 ? 5 * 60000 : err.status === 404 ? 500 : 15000);
       }
@@ -176,10 +229,26 @@ export function startDevices() {
   const onVisible = () => look(snapshot.available !== false);
   document.addEventListener('visibilitychange', onVisible);
 
+  // Beim Schließen der App abmelden, damit das Gerät nicht noch eine Minute als Ziel dasteht. keepalive lässt die
+  // Anfrage das Schließen überleben. In der Handy-App gibt es keinen Server dazwischen; dort verschwindet das
+  // Gerät nach 60 s von selbst.
+  const leave = () => {
+    if (!registered || isNative) return;
+    registered = false;
+    reported = null;
+    try {
+      fetch(`/api/music/devices/${deviceId}`, { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leave: true }) }).catch(() => {});
+    } catch {
+      // Geht es nicht, räumt der Dienst nach 60 s auf
+    }
+  };
+  window.addEventListener('pagehide', leave);
+
   return () => {
     stopped = true;
     clearInterval(reporter);
     clearInterval(lister);
     document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('pagehide', leave);
   };
 }

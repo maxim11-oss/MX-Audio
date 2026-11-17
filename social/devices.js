@@ -1,5 +1,6 @@
-// Geräte eines Kontos: Jede laufende App meldet hier, was sie spielt, und wartet auf Befehle. So lässt sich
-// vom Handy aus stoppen, was am PC läuft, auch von unterwegs: Beide erreichen diesen Dienst, einander nicht.
+// Geräte eines Kontos: Jede laufende App meldet hier, was sie spielt (oder dass sie bereitsteht), und wartet auf
+// Befehle. So lässt sich vom Handy aus stoppen, was am PC läuft, und die Wiedergabe von einem Gerät aufs andere
+// umziehen (Befehle load und handoff): Beide erreichen diesen Dienst, einander nicht.
 // Alles steht nur im Arbeitsspeicher. Ein Konto sieht und steuert ausschließlich seine eigenen Geräte.
 
 // Nach dieser Zeit ohne Lebenszeichen gilt ein Gerät als weg
@@ -8,7 +9,9 @@ const STALE = 60_000;
 const HOLD = 25_000;
 const MAX_DEVICES = 8;
 const MAX_PENDING = 20;
-const COMMANDS = new Set(['play', 'pause', 'next', 'previous', 'setVolume', 'seek']);
+const COMMANDS = new Set(['play', 'pause', 'next', 'previous', 'setVolume', 'seek', 'load', 'handoff']);
+// Höchstens so viele Titel zieht eine Warteschlange mit um
+const MAX_QUEUE = 100;
 const ID = /^[A-Za-z0-9_-]{8,40}$/;
 
 const text = (value, max = 200) => String(value ?? '').slice(0, max);
@@ -16,9 +19,11 @@ const number = (value, low, high) => (Number.isFinite(value) ? Math.max(low, Mat
 // Ein Cover ist eine Jellyfin-Kennung oder (bei Spotify-Titeln) eine Adresse bei Spotify
 const image = (value) => (typeof value === 'string' && (/^[0-9a-f]{32}$/i.test(value) || /^https:\/\/i\.scdn\.co\/image\/[0-9a-f]+$/.test(value)) ? value : null);
 
+// Ein Gerät ohne Titel ist "idle": Es steht als Ziel bereit, spielt aber nichts
 function cleanState(state) {
-  const track = state?.track;
-  if (!track || typeof track !== 'object') return null;
+  if (!state || typeof state !== 'object') return null;
+  const track = state.track;
+  if (!track || typeof track !== 'object') return { track: null, playing: false, position: 0, duration: 0, volume: number(state.volume, 0, 1) };
   return {
     track: { name: text(track.name), artist: text(track.artist), album: text(track.album), imageId: image(track.imageId) },
     playing: Boolean(state.playing),
@@ -26,6 +31,36 @@ function cleanState(state) {
     duration: number(state.duration, 0, 86400),
     volume: number(state.volume, 0, 1),
   };
+}
+
+// Ein Titel der mitziehenden Warteschlange: nur bekannte Felder, begrenzt. null, wenn er unbrauchbar ist.
+const TRACK_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const optionalId = (value) => (typeof value === 'string' && TRACK_ID.test(value) ? value : null);
+function cleanTrack(track) {
+  if (!track || typeof track !== 'object' || track.spotify || typeof track.id !== 'string' || !TRACK_ID.test(track.id) || typeof track.name !== 'string') return null;
+  return {
+    id: track.id,
+    name: text(track.name, 150),
+    artist: text(track.artist, 150),
+    mainArtist: text(track.mainArtist, 100),
+    album: text(track.album, 150),
+    albumId: optionalId(track.albumId),
+    artistId: optionalId(track.artistId),
+    imageId: image(track.imageId),
+    durationMs: number(track.durationMs, 0, 86_400_000),
+    favorite: Boolean(track.favorite),
+    hasLyrics: Boolean(track.hasLyrics),
+    gainDb: Number.isFinite(track.gainDb) ? Math.max(-60, Math.min(60, track.gainDb)) : null,
+  };
+}
+
+// arg von "load": { queue, index, position, playing }; null, wenn etwas nicht stimmt (auch bei einem Spotify-Titel)
+function cleanLoad(arg) {
+  if (!arg || typeof arg !== 'object' || !Array.isArray(arg.queue) || !arg.queue.length || arg.queue.length > MAX_QUEUE) return null;
+  const queue = arg.queue.map(cleanTrack);
+  if (queue.some((track) => !track)) return null;
+  const index = Number.isInteger(arg.index) ? Math.max(0, Math.min(queue.length - 1, arg.index)) : 0;
+  return { queue, index, position: number(arg.position, 0, 86400), playing: Boolean(arg.playing) };
 }
 
 export function createDevices() {
@@ -46,13 +81,14 @@ export function createDevices() {
     return devices || null;
   }
 
-  // Ein Gerät meldet seinen Stand; ohne Titel meldet es sich ab
+  // Ein Gerät meldet seinen Stand (auch ohne Titel: dann ist es "idle"). Ab meldet es sich mit leave: true; so
+  // meldeten sich ältere Apps auch mit state: null ab.
   function report(userId, id, body) {
     if (!ID.test(id)) return false;
     const state = cleanState(body?.state);
     const devices = devicesOf(userId, true);
     const known = devices.get(id);
-    if (!state) {
+    if (!state || body?.leave === true) {
       known?.waiter?.([]);
       devices.delete(id);
       if (!devices.size) users.delete(userId);
@@ -109,13 +145,23 @@ export function createDevices() {
     const name = body?.name;
     if (!COMMANDS.has(name)) return null;
     let arg = null;
-    if (name === 'setVolume') arg = number(body.arg, 0, 1);
-    if (name === 'seek') arg = number(body.arg, 0, 86400);
-    if ((name === 'setVolume' || name === 'seek') && !Number.isFinite(body.arg)) return null;
+    if (name === 'setVolume' || name === 'seek') {
+      if (!Number.isFinite(body.arg)) return null;
+      arg = name === 'setVolume' ? number(body.arg, 0, 1) : number(body.arg, 0, 86400);
+    }
+    if (name === 'load') {
+      arg = cleanLoad(body.arg);
+      if (!arg) return null;
+    }
+    if (name === 'handoff') {
+      // Das Ziel muss ein anderes, gemeldetes Gerät desselben Kontos sein
+      if (typeof body.arg !== 'string' || !ID.test(body.arg) || body.arg === id || !devicesOf(userId)?.has(body.arg)) return null;
+      arg = body.arg;
+    }
     const command = { name, arg };
     if (device.waiter) device.waiter([command]);
     else {
-      // Regler schicken viele Werte hintereinander: Nur der letzte zählt
+      // Regler schicken viele Werte hintereinander und load/handoff ersetzen einander: Nur der letzte zählt
       if (arg !== null) device.pending = device.pending.filter((old) => old.name !== name);
       device.pending.push(command);
       device.pending.splice(0, Math.max(0, device.pending.length - MAX_PENDING));

@@ -5,6 +5,7 @@ import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import * as youtube from './youtube.js';
 import { coverColorsOn } from './theme.js';
+import { noticeAction } from './toast.js';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -67,6 +68,35 @@ const store = (key, value) => {
     // Voller oder gesperrter Speicher darf die Wiedergabe nicht stören
   }
 };
+
+// Der Browser verweigert das Abspielen ohne Berührung der Seite (nach "load" von einem anderen Gerät): Der Titel
+// bleibt geladen und pausiert, ein Tipp auf den Hinweis startet ihn
+function blockedHint(err) {
+  if (err?.name !== 'NotAllowedError') return;
+  noticeAction('Zum Abspielen hier tippen', 'Abspielen', () => window.musikapp?.toggle(), 10000);
+}
+
+// Umziehen auf ein anderes Gerät (social/devices.js): höchstens so viele Titel, nur diese Felder, alles gekürzt.
+// Spotify-Titel gehen nicht mit, weil das andere Gerät sie nicht spielen könnte.
+const CAST_LIMIT = 100;
+const castText = (value, max) => String(value ?? '').slice(0, max);
+function castTrack(t) {
+  if (!t || t.spotify || typeof t.id !== 'string' || typeof t.name !== 'string') return null;
+  return {
+    id: t.id,
+    name: castText(t.name, 150),
+    artist: castText(t.artist, 150),
+    mainArtist: castText(t.mainArtist, 100),
+    album: castText(t.album, 150),
+    albumId: t.albumId || null,
+    artistId: t.artistId || null,
+    imageId: t.imageId || null,
+    durationMs: Number.isFinite(t.durationMs) ? t.durationMs : 0,
+    favorite: Boolean(t.favorite),
+    hasLyrics: Boolean(t.hasLyrics),
+    gainDb: Number.isFinite(t.gainDb) ? t.gainDb : null,
+  };
+}
 
 // Jellyfin-Eintrag → das, was der Player braucht
 export function toTrack(item) {
@@ -237,6 +267,9 @@ export function PlayerProvider({ children }) {
   const saved = useRef(stored(SESSION_KEY, null)).current;
   const restoring = useRef(Boolean(saved?.queue?.length));
   const restored = useRef(null);
+  // Von einem anderen Gerät hergeschickt (load): Titel, Stelle und ob er gleich spielen soll. Gilt wie die
+  // Wiederherstellung, nur dass der Titel auf Wunsch gleich losspielt.
+  const pendingLoad = useRef(null);
 
   const [queue, setQueue] = useState(() => (restoring.current ? saved.queue : []));
   const [index, setIndex] = useState(() => (restoring.current ? Math.min(saved.index ?? 0, saved.queue.length - 1) : -1));
@@ -442,8 +475,12 @@ export function PlayerProvider({ children }) {
     setDuration(track.durationMs / 1000);
     // Der wiederhergestellte Titel startet nicht von selbst – auch nicht, wenn React diesen Effekt beim
     // Entwickeln zweimal ausführt
-    const resumed = restoring.current || restored.current === track.id;
-    const at = resumed ? Math.max(0, Math.min(saved.position || 0, track.durationMs / 1000 - 5)) : 0;
+    if (pendingLoad.current && pendingLoad.current.id !== track.id) pendingLoad.current = null;
+    const sent = pendingLoad.current;
+    const resumed = Boolean(sent) || restoring.current || restored.current === track.id;
+    const from = sent ? sent.position : saved.position || 0;
+    const at = resumed ? Math.max(0, track.durationMs ? Math.min(from, track.durationMs / 1000 - 5) : from) : 0;
+    const wantPlay = sent ? sent.playing : !resumed;
     restoring.current = false;
     restored.current = resumed ? track.id : null;
     setPosition(at);
@@ -459,13 +496,17 @@ export function PlayerProvider({ children }) {
     }
     // Heruntergeladen: die Kopie auf dem Handy (offline.js), sonst von Jellyfin. Die Kopie kommt einen Augenblick
     // später; bis dahin merkt sich startWanted, ob der Titel gleich spielen soll (das Musikvideo fragt danach).
-    startWanted.current = !resumed;
+    startWanted.current = wantPlay;
+    if (sent && !wantPlay) {
+      audio.pause();
+      setPlaying(false);
+    }
     const turn = (srcTurn.current += 1);
     const begin = (src) => {
       if (turn !== srcTurn.current) return;
       audio.src = src;
       if (resumed) audio.currentTime = at;
-      else if (!vid.current.owns) audio.play().catch(() => {});
+      if (wantPlay && !vid.current.owns) audio.play().catch(sent ? blockedHint : () => {});
     };
     if (isDownloaded(track.id)) localAudio(track.id).then((url) => begin(url || streamUrl(track.id)));
     else begin(streamUrl(track.id));
@@ -784,6 +825,11 @@ export function PlayerProvider({ children }) {
       playing: () => Boolean(remote.current.playing),
       // Für die Fernbedienung vom Handy (server/remote.js)
       state: () => remote.current.state?.() ?? null,
+      // Wiedergabe auf ein anderes Gerät umziehen (devices.js): snapshot() packt Warteschlange, Titel und Stelle ein,
+      // load() nimmt sie auf der Gegenseite wieder aus, pauseHere() hält diese Seite danach an
+      snapshot: () => remote.current.snapshot?.() ?? null,
+      load: (data) => remote.current.load?.(data) ?? false,
+      pauseHere: () => remote.current.pauseHere?.(),
       command: (name, arg) => {
         const run = commands.current[name];
         if (run) run(arg);
@@ -887,11 +933,51 @@ export function PlayerProvider({ children }) {
     if (audio.paused) audio.play().catch(() => {});
     else pauseNow();
   }, [track, startSpotify, pauseNow]);
+  // Eine von einem anderen Gerät geschickte Wiedergabe übernehmen: Warteschlange ersetzen, an der Stelle
+  // weitermachen, spielen oder pausiert bereitstehen. Liefert false, wenn die Daten nicht brauchbar sind.
+  const loadSent = useCallback(
+    (data) => {
+      const list = Array.isArray(data?.queue) ? data.queue.slice(0, CAST_LIMIT).map(castTrack) : [];
+      if (!list.length || list.some((item) => !item)) return false;
+      const at = Number.isInteger(data.index) ? Math.max(0, Math.min(list.length - 1, data.index)) : 0;
+      const from = Number.isFinite(data.position) ? Math.max(0, data.position) : 0;
+      const wantPlay = Boolean(data.playing);
+      const same = trackRef.current?.id === list[at].id;
+      pendingLoad.current = { id: list[at].id, position: from, playing: wantPlay };
+      orderRef.current = list;
+      setOrigin(null);
+      setQueue(list);
+      setIndex(at);
+      if (same) {
+        // Derselbe Titel ist schon geladen: kein Titelwechsel, also Stelle und Zustand hier setzen
+        pendingLoad.current = null;
+        seek(from);
+        if (wantPlay && !remote.current.playing) toggle();
+        else if (!wantPlay && remote.current.playing) pauseNow();
+      }
+      return true;
+    },
+    [seek, toggle, pauseNow] // eslint-disable-line react-hooks/exhaustive-deps
+  );
   remote.current = {
     toggle,
     next,
     previous,
     playing,
+    load: loadSent,
+    pauseHere: () => {
+      if (remote.current.playing) pauseNow();
+    },
+    // Ohne laufenden oder geladenen Titel und bei Spotify gibt es nichts zum Mitnehmen
+    snapshot: () => {
+      if (!track || track.spotify) return null;
+      const start = Math.max(0, Math.min(index - 20, queue.length - CAST_LIMIT));
+      const around = queue.slice(start, start + CAST_LIMIT).map((item, n) => ({ item: castTrack(item), n: start + n }));
+      const kept = around.filter((entry) => entry.item);
+      const at = kept.findIndex((entry) => entry.n === index);
+      if (at < 0) return null;
+      return { queue: kept.map((entry) => entry.item), index: at, position: positionRef.current, playing };
+    },
     state: () => ({
       track: shown ? { name: shown.name, artist: shown.artist, album: shown.album, imageId: shown.imageId } : null,
       playing,
