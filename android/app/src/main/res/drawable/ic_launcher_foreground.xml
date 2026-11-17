@@ -1,17 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Klangbalken mit gekreuzten Linien aus build/icon.svg, für das Symbol auf dem Startbildschirm -->
+<!-- Das weiße X aus build/icon.svg, für das Symbol auf dem Startbildschirm -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="-6" android:translateY="-8.55">
-        <path android:pathData="M54,59 a6,6 0 0 1 12,0 v46 a6,6 0 0 1 -12,0 Z" android:fillColor="#FAF9F5" />
-        <path android:pathData="M74,75 a6,6 0 0 1 12,0 v30 a6,6 0 0 1 -12,0 Z" android:fillColor="#FAF9F5" />
-        <path android:pathData="M94,90.9 a6,6 0 0 1 12,0 v14.1 a6,6 0 0 1 -12,0 Z" android:fillColor="#141413" />
-        <path android:pathData="M114,75 a6,6 0 0 1 12,0 v30 a6,6 0 0 1 -12,0 Z" android:fillColor="#FAF9F5" />
-        <path android:pathData="M134,59 a6,6 0 0 1 12,0 v46 a6,6 0 0 1 -12,0 Z" android:fillColor="#FAF9F5" />
-        <path android:pathData="M58,122 C86,126 114,148 142,152" android:strokeColor="#141413" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
-        <path android:pathData="M142,122 C114,126 86,148 58,152" android:strokeColor="#141413" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <group android:scaleX="0.58" android:scaleY="0.58" android:translateX="-4" android:translateY="-4">
+        <path android:pathData="M54,66 C95.4,72.8 104.6,127.2 146,134" android:strokeColor="#FFFAF9F5" android:strokeWidth="13" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M146,66 C104.6,72.8 95.4,127.2 54,134" android:strokeColor="#FFFAF9F5" android:strokeWidth="13" android:strokeLineCap="round" android:strokeLineJoin="round" />
     </group>
 </vector>
