@@ -106,7 +106,10 @@ export async function remembered(path) {
 // Jellyfin-Listen und -Einträge (keine Bilder, keine Musik, keine Meldungen)
 const cacheable = (path, method) => method === 'GET' && path.startsWith('/music/jf/') && !/^\/music\/jf\/(Audio|System)\//.test(path) && !path.includes('/Images/');
 // Was ohne Jellyfin nicht geht: lieber gleich absagen, als eine Minute zu warten
-const needsJellyfin = (path) => (path.startsWith('/music/') && !path.startsWith('/music/status')) || path.startsWith('/videos/');
+// Anmelden, Server suchen und Abmelden gehen immer durch: Auf einem frischen Gerät ist noch kein Server
+// gespeichert, die Startprüfung schlägt dann zwangsläufig fehl und würde die Anmeldung sonst mit "Offline" absagen
+const alwaysAllowed = /^\/music\/(status|connect|discover|disconnect)(\?|$)/;
+const needsJellyfin = (path) => ((path.startsWith('/music/') && !alwaysAllowed.test(path)) || path.startsWith('/videos/'));
 const OFFLINE = 'Offline: Jellyfin ist gerade nicht erreichbar. Heruntergeladenes spielt trotzdem.';
 const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), ms))]);
 
@@ -168,6 +171,8 @@ export async function api(path, { method = 'GET', body } = {}) {
     throw new ApiError(data?.error || describe(status), status);
   }
   if (keep) remember(path, data);
+  // Nach erfolgreicher Anmeldung antwortet Jellyfin sicher; die Sperre vom Start sofort aufheben
+  if (path === '/music/connect') setReachable(true);
   return data;
 }
 
