@@ -125,8 +125,11 @@ export function createMusic(store, defaultUrl, credits) {
         body: JSON.stringify({ Username: username.trim(), Pw: password }),
         signal: AbortSignal.timeout(10000),
       });
-    } catch {
-      return res.status(502).json({ error: `Jellyfin ist unter ${base()} nicht erreichbar.` });
+    } catch (err) {
+      // Den eigentlichen Grund mit anzeigen (Zeitüberschreitung, DNS, Zertifikat, gesperrtes Netz), sonst lässt
+      // sich ein Fehler auf einem fremden Gerät nicht eingrenzen
+      const reason = err?.name === 'TimeoutError' ? 'keine Antwort nach 10 s' : String(err?.message || err?.name || err || 'unbekannt').slice(0, 160);
+      return res.status(502).json({ error: `Jellyfin ist unter ${base()} nicht erreichbar (${reason}).` });
     }
     if (upstream.status === 401) return res.status(401).json({ error: 'Benutzername oder Passwort stimmen nicht.' });
     if (!upstream.ok) return res.status(502).json({ error: `Jellyfin meldet Fehler ${upstream.status}.` });
