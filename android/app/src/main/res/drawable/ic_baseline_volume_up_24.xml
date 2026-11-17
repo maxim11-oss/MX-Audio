@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Überschreibt das Lautsprecher-Symbol des Media-Session-Plugins (gleicher Name, App-Ressourcen haben Vorrang):
-     Das Medien-Widget und die Benachrichtigung zeigen so das M der App. Das Logo hat 11 sehr dünne Balken, die
-     in 16 bis 24 dp zu Matsch werden; deshalb hier dieselbe Idee mit 7 kräftigen, runden Balken. -->
+     Das Medien-Widget und die Benachrichtigung zeigen so das Logo der App, einfarbig. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:pathData="M3,3.2 V20.8 M6,6.7 V11.7 M9,9.7 V14.7 M12,12.7 V17.7 M15,9.7 V14.7 M18,6.7 V11.7 M21,3.2 V20.8"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.2"
-        android:strokeLineCap="round" />
+    <group android:scaleX="0.2341" android:scaleY="0.2341" android:translateX="-11.394" android:translateY="-11.66">
+        <path android:pathData="M54,59 a6,6 0 0 1 12,0 v46 a6,6 0 0 1 -12,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M74,75 a6,6 0 0 1 12,0 v30 a6,6 0 0 1 -12,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M94,90.9 a6,6 0 0 1 12,0 v14.1 a6,6 0 0 1 -12,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M114,75 a6,6 0 0 1 12,0 v30 a6,6 0 0 1 -12,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M134,59 a6,6 0 0 1 12,0 v46 a6,6 0 0 1 -12,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M58,122 C86,126 114,148 142,152" android:strokeColor="#FFFFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M142,122 C114,126 86,148 58,152" android:strokeColor="#FFFFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
 </vector>

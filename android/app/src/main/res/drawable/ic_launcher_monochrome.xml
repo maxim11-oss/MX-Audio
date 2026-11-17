@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Einfarbiges M für Android-Designs, die alle Symbole einfärben -->
+<!-- Einfarbige Fassung für Android-Designs, die alle Symbole einfärben -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:scaleX="0.2586" android:scaleY="0.2586" android:translateX="2.28" android:translateY="3.51">
-        <path android:pathData="M120.5,129.5 a4.5,4.5 0 0 1 9,0 v141 a4.5,4.5 0 0 1 -9,0 Z M135.5,140.4 a4.5,4.5 0 0 1 9,0 v29 a4.5,4.5 0 0 1 -9,0 Z M150.5,156.6 a4.5,4.5 0 0 1 9,0 v29 a4.5,4.5 0 0 1 -9,0 Z M165.5,174.4 a4.5,4.5 0 0 1 9,0 v29 a4.5,4.5 0 0 1 -9,0 Z M180.5,190.6 a4.5,4.5 0 0 1 9,0 v29 a4.5,4.5 0 0 1 -9,0 Z M195.5,201.5 a4.5,4.5 0 0 1 9,0 v29 a4.5,4.5 0 0 1 -9,0 Z M210.5,190.6 a4.5,4.5 0 0 1 9,0 v29 a4.5,4.5 0 0 1 -9,0 Z M225.5,174.4 a4.5,4.5 0 0 1 9,0 v29 a4.5,4.5 0 0 1 -9,0 Z M240.5,156.6 a4.5,4.5 0 0 1 9,0 v29 a4.5,4.5 0 0 1 -9,0 Z M255.5,140.4 a4.5,4.5 0 0 1 9,0 v29 a4.5,4.5 0 0 1 -9,0 Z M270.5,129.5 a4.5,4.5 0 0 1 9,0 v141 a4.5,4.5 0 0 1 -9,0 Z M115.5,125 a9.5,9.5 0 1,0 19,0 a9.5,9.5 0 1,0 -19,0 Z M265.5,125 a9.5,9.5 0 1,0 19,0 a9.5,9.5 0 1,0 -19,0 Z M190.5,235 a9.5,9.5 0 1,0 19,0 a9.5,9.5 0 1,0 -19,0 Z" android:fillColor="#FFFFFFFF" />
+    <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="-6" android:translateY="-8.55">
+        <path android:pathData="M54,59 a6,6 0 0 1 12,0 v46 a6,6 0 0 1 -12,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M74,75 a6,6 0 0 1 12,0 v30 a6,6 0 0 1 -12,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M94,90.9 a6,6 0 0 1 12,0 v14.1 a6,6 0 0 1 -12,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M114,75 a6,6 0 0 1 12,0 v30 a6,6 0 0 1 -12,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M134,59 a6,6 0 0 1 12,0 v46 a6,6 0 0 1 -12,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M58,122 C86,126 114,148 142,152" android:strokeColor="#FFFFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M142,122 C114,126 86,148 58,152" android:strokeColor="#FFFFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
     </group>
 </vector>

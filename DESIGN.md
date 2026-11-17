@@ -153,7 +153,7 @@ einer Sättigung (`--sat`), die Werte oben gelten für das Schema „Abendlicht�
 - **Creme-Akzent** (cream-accent): Abspielknöpfe, gedrückte Knöpfe, Fokusrahmen, der kursive Künstlername. Läuft
   ein Titel, ersetzt die Farbe seines Covers den Akzent; sie wird dabei so hell gehalten, dass dunkle Schrift
   darauf lesbar bleibt (mindestens 4,5:1).
-- **Bernstein-Zeichen** (amber-mark): Nur im Icon, im Tab-Symbol und in der Fernbedienung vom Handy. Er ist die
+- **Bernstein-Zeichen** (amber-mark): Die Farbe der Fernbedienung vom Handy. Das Icon (Logo seit 17.11.2026) ist orange #D97757 mit weißen und schwarzen Zeichen und gehört nicht zur Oberflächenpalette. Er ist die
   Farbe der Marke, nicht der Oberfläche.
 
 ### Secondary

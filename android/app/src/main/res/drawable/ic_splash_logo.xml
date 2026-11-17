@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Orange Kachel mit dem Logo für das Startbild (dunkler Grund, Kachel in der Mitte) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="144dp"
+    android:height="144dp"
+    android:viewportWidth="144"
+    android:viewportHeight="144">
+    <group android:translateX="-28" android:translateY="-28">
+        <path android:pathData="M68,28 H132 A40,40 0 0 1 172,68 V132 A40,40 0 0 1 132,172 H68 A40,40 0 0 1 28,132 V68 A40,40 0 0 1 68,28 Z" android:fillColor="#FFD97757" />
+        <path android:pathData="M54,59 a6,6 0 0 1 12,0 v46 a6,6 0 0 1 -12,0 Z" android:fillColor="#FAF9F5" />
+        <path android:pathData="M74,75 a6,6 0 0 1 12,0 v30 a6,6 0 0 1 -12,0 Z" android:fillColor="#FAF9F5" />
+        <path android:pathData="M94,90.9 a6,6 0 0 1 12,0 v14.1 a6,6 0 0 1 -12,0 Z" android:fillColor="#141413" />
+        <path android:pathData="M114,75 a6,6 0 0 1 12,0 v30 a6,6 0 0 1 -12,0 Z" android:fillColor="#FAF9F5" />
+        <path android:pathData="M134,59 a6,6 0 0 1 12,0 v46 a6,6 0 0 1 -12,0 Z" android:fillColor="#FAF9F5" />
+        <path android:pathData="M58,122 C86,126 114,148 142,152" android:strokeColor="#141413" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M142,122 C114,126 86,148 58,152" android:strokeColor="#141413" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>
