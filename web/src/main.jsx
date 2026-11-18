@@ -31,7 +31,19 @@ import { applyAccent, applyTheme, currentAccent, currentTheme } from './theme.js
 
 // Touch-Gerät (Android-App oder Finger als Haupteingabe): tablet.css gilt nur mit dieser Klasse am <html>
 const coarse = window.matchMedia('(pointer: coarse)');
-const markTouch = () => document.documentElement.classList.toggle('touch', Boolean(window.Capacitor?.isNativePlatform?.()) || coarse.matches);
+// In der Entwicklungsfassung lässt sich das Tablet mit localStorage['musikapp.forceTablet']='1' nachstellen
+const forced = () => {
+  try {
+    return import.meta.env.DEV && localStorage.getItem('musikapp.forceTablet') === '1';
+  } catch {
+    return false;
+  }
+};
+// Android-App: kein Zwei-Finger-Zoom der Oberfläche (im Browser und am PC bleibt der Viewport unverändert)
+if (window.Capacitor?.isNativePlatform?.()) {
+  document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
+}
+const markTouch = () => document.documentElement.classList.toggle('touch', Boolean(window.Capacitor?.isNativePlatform?.()) || coarse.matches || forced());
 markTouch();
 coarse.addEventListener('change', markTouch);
 

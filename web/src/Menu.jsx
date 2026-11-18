@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -82,16 +82,27 @@ const Trigger = ({ label, icon, text, className, ...rest }) => (
   </button>
 );
 
-// Schließt bei Klick daneben und mit Esc von selbst
+// Schließt bei Klick daneben und mit Esc von selbst. Die Einträge entstehen erst beim Öffnen und verschwinden beim
+// Schließen wieder: Eine Liste mit Hunderten Zeilen trägt sonst Hunderte unsichtbare Menüs mit allen Knöpfen.
 function Dropdown({ label, icon = 'more', text, className = 'icon-btn', children }) {
   const id = useId();
   const button = useRef(null);
   const menu = useRef(null);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     const element = menu.current;
+    // Vor dem Aufklappen sofort rendern (flushSync), damit place() beim toggle die Größe messen und den Fokus
+    // auf den ersten Eintrag setzen kann
+    const fill = (e) => {
+      if (e.newState === 'open') flushSync(() => setOpen(true));
+    };
     const place = (e) => {
-      if (e.newState !== 'open') return;
+      if (e.newState !== 'open') {
+        // Öffnet es gleich wieder (Ereignisse verschmelzen), bleiben die Einträge
+        if (!element.matches(':popover-open')) setOpen(false);
+        return;
+      }
       const { offsetWidth: width, offsetHeight: height } = element;
       // Langes Drücken: das Menü steht am Finger (leicht links oberhalb), nicht am Knopf der Zeile
       const at = element.dataset.at;
@@ -109,15 +120,33 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', children
       // Der Fokus geht auf den ersten Eintrag; Pfeiltasten wandern von dort weiter
       visibleItems(element)[0]?.focus();
     };
+    element.addEventListener('beforetoggle', fill);
     element.addEventListener('toggle', place);
-    return () => element.removeEventListener('toggle', place);
+    return () => {
+      element.removeEventListener('beforetoggle', fill);
+      element.removeEventListener('toggle', place);
+    };
   }, []);
 
   return (
     <>
       <Trigger ref={button} label={label} icon={icon} text={text} className={className} popoverTarget={id} />
-      <div ref={menu} id={id} popover="auto" className="menu" role="menu" onClick={() => menu.current.hidePopover()} onKeyDown={(e) => arrowKeys(menu.current, e)}>
-        {children}
+      {/* Zeiger-Ereignisse im Menü gehören dem Menü, nicht der Zeile darum (Wischen in swipe.js, Verschieben in
+          Music.jsx): Sonst schluckt die Geste den Tipp auf einen Eintrag */}
+      <div
+        ref={menu}
+        id={id}
+        popover="auto"
+        className="menu"
+        role="menu"
+        onPointerDown={own}
+        onPointerMove={own}
+        onPointerUp={own}
+        onPointerCancel={own}
+        onClick={() => menu.current.hidePopover()}
+        onKeyDown={(e) => arrowKeys(menu.current, e)}
+      >
+        {open && children}
       </div>
     </>
   );

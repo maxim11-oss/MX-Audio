@@ -11,7 +11,7 @@ import { openInMusic } from './musicNav.js';
 import { localImage } from './offline.js';
 import { EASE_OUT, clearMotion, dragToClose, slideIn, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
-import { isTablet, useTablet } from './tablet.js';
+import { isTablet, touchWide, useTablet } from './tablet.js';
 import './tablet-player.css';
 import './lyrics-empty.css';
 import { tap } from './haptics.js';
@@ -449,9 +449,9 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const [view, setView] = useState(initialView);
   // Beim Öffnen wächst das Cover aus der Player-Leiste; erst der nächste Titel steigt wieder von selbst auf
   const opened = useRef(track?.id);
-  // Am Handy gleitet der Player von unten herein. Damit das flüssig bleibt, entsteht beim Öffnen nur der erste
-  // Bildschirm; Karten, Farbfeld, Schein und Bass-Puls kommen erst, wenn er oben steht (settled).
-  const [settled, setSettled] = useState(() => !window.matchMedia('(max-width: 760px)').matches || calm());
+  // Am Handy und am Touch-Tablet gleitet der Player von unten herein. Damit das flüssig bleibt, entsteht beim Öffnen
+  // nur der erste Bildschirm; Karten, Farbfeld, Schein und Bass-Puls kommen erst, wenn er oben steht (settled).
+  const [settled, setSettled] = useState(() => !(window.matchMedia('(max-width: 760px)').matches || touchWide()) || calm());
   const source = useSource(track?.spotify || !settled ? null : track?.id);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();

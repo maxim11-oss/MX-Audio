@@ -1,4 +1,5 @@
 import { jellyfinSession } from './native/files.js';
+import { idleLater } from './saveLater.js';
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -71,28 +72,62 @@ function touch(path) {
       recent = [];
     }
   }
+  // Steht der Pfad schon vorn, ändert sich an der Liste nichts: kein neuer Schreibvorgang
+  if (recent[0] === path) return [];
   recent = [path, ...recent.filter((p) => p !== path)];
   const dropped = recent.splice(API_LIMIT);
-  // Gesammelt schreiben: viele Abfragen kurz hintereinander kosten so nur einen Schreibvorgang
+  // Gesammelt und im Leerlauf schreiben: viele Abfragen kurz hintereinander kosten so nur einen Schreibvorgang
   clearTimeout(touch.timer);
   touch.timer = setTimeout(() => {
-    try {
-      localStorage.setItem(API_KEYS, JSON.stringify(recent));
-    } catch {
-      // Ohne Speicher wächst nur die Liste nicht mit
-    }
+    idleLater(() => {
+      try {
+        localStorage.setItem(API_KEYS, JSON.stringify(recent));
+      } catch {
+        // Ohne Speicher wächst nur die Liste nicht mit
+      }
+    }, 3000);
   }, 1500);
   return dropped;
 }
-async function remember(path, data) {
+// Kurzer Fingerabdruck eines Textes (Länge und 32-Bit-Summe), um unveränderte Antworten zu erkennen
+function fingerprint(text) {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) | 0;
+  return `${text.length}:${h}`;
+}
+// Pfad → { sig, at } der zuletzt gespeicherten Antwort; dieselbe Antwort wird höchstens einmal pro Minute neu abgelegt
+const savedAt = new Map();
+const waiting = new Map();
+const SAME_AGAIN = 60 * 1000;
+// Die Antwort kommt in eine Leerlaufphase (große Listen wie alle Alben sind mehrere MB Text); pro Pfad zählt die
+// neueste. Der Text entsteht erst dort und nur einmal.
+function remember(path, data) {
   if (!hasCaches) return;
-  try {
-    const cache = await caches.open(API_CACHE);
-    await cache.put(cacheKey(path), new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } }));
-    for (const old of touch(path)) cache.delete(cacheKey(old));
-  } catch {
-    // Kein Platz: dann eben ohne Zwischenstand
-  }
+  const queued = waiting.has(path);
+  waiting.set(path, data);
+  if (queued) return;
+  idleLater(async () => {
+    const latest = waiting.get(path);
+    waiting.delete(path);
+    try {
+      const text = JSON.stringify(latest);
+      const sig = fingerprint(text);
+      const before = savedAt.get(path);
+      if (before && before.sig === sig && Date.now() - before.at < SAME_AGAIN) return;
+      const cache = await caches.open(API_CACHE);
+      await cache.put(cacheKey(path), new Response(text, { headers: { 'Content-Type': 'application/json' } }));
+      savedAt.delete(path);
+      savedAt.set(path, { sig, at: Date.now() });
+      if (savedAt.size > API_LIMIT) savedAt.delete(savedAt.keys().next().value);
+      for (const old of touch(path)) {
+        cache.delete(cacheKey(old));
+        savedAt.delete(old);
+      }
+    } catch {
+      // Kein Platz: dann eben ohne Zwischenstand
+      savedAt.delete(path);
+    }
+  }, 2000, 300);
 }
 export async function remembered(path) {
   if (!hasCaches) return undefined;

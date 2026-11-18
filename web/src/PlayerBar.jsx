@@ -1,87 +1,140 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Cover } from './Cover.jsx';
 import NowPlaying, { Lyrics } from './NowPlaying.jsx';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';
-import { swipe } from './swipe.js';
+import { slideOut, swipe } from './swipe.js';
 import { tap } from './haptics.js';
 import { useQueueGestures } from './queueGestures.js';
 import { morph } from './morph.js';
-import { REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
+import { REPEAT_LABEL, REPEAT_NEXT, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
 import NowPanel from './NowPanel.jsx';
 import { useNarrow } from './narrow.js';
-import { isTablet, useTablet } from './tablet.js';
+import { isTablet, touchWide, useTablet } from './tablet.js';
 import { DevicesButton } from './Devices.jsx';
+
+// Die Spalte rechts zeigt zuerst so viele Titel; „Weitere N Titel“ holt jeweils MORE nach. Das Zeichnen von
+// Hunderten Zeilen mit Cover ließ das Tablet beim Öffnen der Spalte und bei jedem Titelwechsel ruckeln.
+const FIRST = 60;
+const MORE = 100;
+
+// Eine Zeile der Warteschlange; i ist immer der Platz in der ganzen Warteschlange, auch wenn nur ein Teil gezeigt
+// wird. Die Zeile zeichnet nur neu, wenn sich ihr eigener Zustand ändert (state: on/past/leer, mark: Ziehklasse),
+// nicht bei jedem Titelwechsel für die ganze Liste. Alles andere kommt als feste Funktion oder aus einer Ablage.
+const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, drag, setDragging, setOver, endDrag }) {
+  const { jumpTo, removeFromQueue, moveInQueue } = usePlayerActions();
+  const current = state === 'on';
+  return (
+    <li
+      className={[state, mark].filter(Boolean).join(' ')}
+      draggable={!current && !fingers}
+      {...(fingers && !current ? touch.row(i) : {})}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', t.name);
+        setDragging(i);
+      }}
+      onDragOver={(e) => {
+        if (drag.current.dragging === null) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (drag.current.over !== i) setOver(i);
+      }}
+      onDrop={(e) => {
+        if (drag.current.dragging === null) return;
+        e.preventDefault();
+        moveInQueue(drag.current.dragging, i);
+        endDrag();
+      }}
+      onDragEnd={endDrag}
+      title={!current ? 'Ziehen zum Umsortieren' : undefined}
+    >
+      <button className="queue-track" onClick={() => jumpTo(i)} aria-current={current ? 'true' : undefined}>
+        <Cover id={t.imageId} size={80} />
+        <span>
+          <strong>{t.name}</strong>
+          <small>{t.artist}</small>
+        </span>
+      </button>
+      {!current && (
+        <button className="icon-btn" onClick={() => removeFromQueue(i)} aria-label={`${t.name} entfernen`}>
+          <Icon name="close" size={14} />
+        </button>
+      )}
+      {fingers && !current && (
+        <button className="icon-btn queue-grip" aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
+          <Icon name="menu" size={18} />
+        </button>
+      )}
+    </li>
+  );
+});
 
 // docked: als rechte Spalte neben dem Inhalt (PC) statt als schwebendes Fenster
 function Queue({ onClose, docked = false }) {
-  const { queue, index, jumpTo, removeFromQueue, clearUpcoming, moveInQueue, origin } = usePlayer();
+  // Nur die Ausschnitte, die die Liste braucht: Lautstärke, Pause oder Fortschritt zeichnen sie nicht neu
+  const queue = usePlayerValue((p) => p.queue);
+  const index = usePlayerValue((p) => p.index);
+  const origin = usePlayerValue((p) => p.origin);
+  const { removeFromQueue, clearUpcoming, moveInQueue } = usePlayerActions();
   const ref = useRef(null);
   // Rechte Spalte am PC wie bei Spotify: Reiter „Warteschlange“ und „Zuletzt gespielt“
   const [tab, setTab] = useState('queue');
-  // Ziehen zum Umsortieren: welcher Titel gezogen wird und vor welchem er gerade schwebt
-  const [dragging, setDragging] = useState(null);
-  const [over, setOver] = useState(null);
-  const endDrag = () => {
+  // Wie viele Titel je Reiter gezeigt werden (nur in der Spalte, siehe FIRST)
+  // Gekürzt wird nur am Touch-Tablet; am PC mit Maus bleibt die Spalte vollständig wie bisher
+  const [shown, setShown] = useState(() => (touchWide() ? { queue: FIRST, past: FIRST } : { queue: Infinity, past: Infinity }));
+  const more = (key) => setShown((now) => ({ ...now, [key]: now[key] + MORE }));
+  // Ziehen zum Umsortieren: welcher Titel gezogen wird und vor welchem er gerade schwebt. Die Zeilen lesen den
+  // Stand aus drag (eine Ablage), damit nicht jede Zeile bei jedem Zeiger-Schritt neu zeichnet.
+  const [dragging, setDraggingState] = useState(null);
+  const [over, setOverState] = useState(null);
+  const drag = useRef({ dragging: null, over: null });
+  const setDragging = useCallback((value) => {
+    drag.current.dragging = value;
+    setDraggingState(value);
+  }, []);
+  const setOver = useCallback((value) => {
+    drag.current.over = value;
+    setOverState(value);
+  }, []);
+  const endDrag = useCallback(() => {
     setDragging(null);
     setOver(null);
-  };
+  }, [setDragging, setOver]);
   // Am Handy gibt es kein HTML-Ziehen: Der Griff rechts (≡) zieht die Zeile mit dem Finger, nach links wischen entfernt sie
   const narrow = useNarrow();
   // Das Tablet (PC-Layout mit Finger) nutzt dieselben Fingergesten: HTML-Ziehen taugt dort nicht
   const fingers = useTablet() || narrow;
-  const touch = useQueueGestures({ move: moveInQueue, remove: removeFromQueue, setDragging, setOver });
+  const gestures = useQueueGestures({ move: moveInQueue, remove: removeFromQueue, setDragging, setOver });
+  // Die Gesten hängen am Element (swipe.js) und lesen ihren Stand selbst; für die Zeilen genügt eine feste Hülle
+  const gesturesNow = useRef(gestures);
+  gesturesNow.current = gestures;
+  const touch = useMemo(() => ({ row: (i) => gesturesNow.current.row(i), grip: (i) => gesturesNow.current.grip(i) }), []);
 
   useEffect(() => {
     if (!docked) ref.current.focus();
     ref.current.querySelector('.on')?.scrollIntoView({ block: 'start' });
   }, [docked]);
 
-  // Eine Zeile der Liste; i ist immer der Platz in der ganzen Warteschlange, auch wenn nur ein Teil gezeigt wird
+  const mark = (i) => {
+    if (dragging === null) return '';
+    if (dragging === i) return 'dragging';
+    return over === i ? (dragging < i ? 'drop-after' : 'drop-before') : '';
+  };
   const row = (t, i) => (
-          <li
-            key={`${t.id}-${i}`}
-            className={[i === index ? 'on' : i < index ? 'past' : '', dragging === i && 'dragging', over === i && dragging !== null && dragging !== i && (dragging < i ? 'drop-after' : 'drop-before')].filter(Boolean).join(' ')}
-            draggable={i !== index && !fingers}
-            {...(fingers && i !== index ? touch.row(i) : {})}
-            onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = 'move';
-              e.dataTransfer.setData('text/plain', t.name);
-              setDragging(i);
-            }}
-            onDragOver={(e) => {
-              if (dragging === null) return;
-              e.preventDefault();
-              e.dataTransfer.dropEffect = 'move';
-              if (over !== i) setOver(i);
-            }}
-            onDrop={(e) => {
-              if (dragging === null) return;
-              e.preventDefault();
-              moveInQueue(dragging, i);
-              endDrag();
-            }}
-            onDragEnd={endDrag}
-            title={i !== index ? 'Ziehen zum Umsortieren' : undefined}
-          >
-            <button className="queue-track" onClick={() => jumpTo(i)} aria-current={i === index ? 'true' : undefined}>
-              <Cover id={t.imageId} size={80} />
-              <span>
-                <strong>{t.name}</strong>
-                <small>{t.artist}</small>
-              </span>
-            </button>
-            {i !== index && (
-              <button className="icon-btn" onClick={() => removeFromQueue(i)} aria-label={`${t.name} entfernen`}>
-                <Icon name="close" size={14} />
-              </button>
-            )}
-            {fingers && i !== index && (
-              <button className="icon-btn queue-grip" aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
-                <Icon name="menu" size={18} />
-              </button>
-            )}
-          </li>
+    <QueueRow
+      key={`${t.id}-${i}`}
+      t={t}
+      i={i}
+      state={i === index ? 'on' : i < index ? 'past' : ''}
+      mark={mark(i)}
+      fingers={fingers}
+      touch={touch}
+      drag={drag}
+      setDragging={setDragging}
+      setOver={setOver}
+      endDrag={endDrag}
+    />
   );
 
   const hasNext = index < queue.length - 1;
@@ -91,7 +144,13 @@ function Queue({ onClose, docked = false }) {
 
   // Am PC als Spalte: oben die Reiter, darunter „Aktueller Titel“ und „Als Nächstes aus …“ getrennt
   if (docked) {
-    const past = queue.map((t, i) => [t, i]).slice(0, index).reverse();
+    const upcoming = queue.length - index - 1;
+    const upcomingShown = Math.min(upcoming, shown.queue);
+    const pastShown = Math.min(index, shown.past);
+    const upRows = [];
+    for (let i = index + 1; i <= index + upcomingShown; i++) upRows.push(row(queue[i], i));
+    const pastRows = [];
+    for (let i = index - 1; i >= index - pastShown; i--) pastRows.push(row(queue[i], i));
     return (
       <aside ref={ref} className="queue docked" aria-label="Warteschlange" tabIndex={-1} onKeyDown={escape}>
         <header>
@@ -120,12 +179,24 @@ function Queue({ onClose, docked = false }) {
                       Leeren
                     </button>
                   </div>
-                  <ol>{queue.map((t, i) => (i > index ? row(t, i) : null))}</ol>
+                  <ol>{upRows}</ol>
+                  {upcoming > upcomingShown && (
+                    <button className="link queue-more" onClick={() => more('queue')}>
+                      Weitere {upcoming - upcomingShown} Titel
+                    </button>
+                  )}
                 </>
               )}
             </>
-          ) : past.length ? (
-            <ol>{past.map(([t, i]) => row(t, i))}</ol>
+          ) : index > 0 ? (
+            <>
+              <ol>{pastRows}</ol>
+              {index > pastShown && (
+                <button className="link queue-more" onClick={() => more('past')}>
+                  Weitere {index - pastShown} Titel
+                </button>
+              )}
+            </>
           ) : (
             <p className="queue-empty">Hier steht, was in dieser Warteschlange schon lief.</p>
           )}
@@ -160,7 +231,7 @@ function ProgressLine() {
 }
 
 function Seek() {
-  const { seek } = usePlayer();
+  const { seek } = usePlayerActions();
   const { position, duration } = useProgress();
   return (
     <div className="player-seek">
@@ -194,7 +265,8 @@ function rememberedPanel() {
 }
 
 // Schmaler Tablet-Bereich (tablet.css): Die rechte Fläche liegt dort als Overlay über dem Inhalt
-const overlayArea = () => isTablet() && window.matchMedia('(min-width: 761px) and (max-width: 1180px)').matches;
+const OVERLAY = '(min-width: 761px) and (max-width: 1180px)';
+const overlayArea = () => isTablet() && window.matchMedia(OVERLAY).matches;
 
 // Songtext als Spalte neben dem Inhalt: bleibt offen, während man in der App unterwegs ist
 function LyricsDock({ track, onClose }) {
@@ -217,7 +289,15 @@ function LyricsDock({ track, onClose }) {
 }
 
 export default function PlayerBar() {
-  const p = usePlayer();
+  // Nur die Werte, die die Leiste selbst zeigt; die Funktionen kommen aus einer Ablage, die sich nie ändert
+  const track = usePlayerValue((p) => p.track);
+  const playing = usePlayerValue((p) => p.playing);
+  const error = usePlayerValue((p) => p.error);
+  const shuffle = usePlayerValue((p) => p.shuffle);
+  const repeat = usePlayerValue((p) => p.repeat);
+  const volume = usePlayerValue((p) => p.volume);
+  const favorite = usePlayerValue((p) => (p.track ? p.isFavorite(p.track) : false));
+  const p = usePlayerActions();
   const [queueOpen, setQueueOpen] = useState(false);
   const [nowOpen, setNowOpen] = useState(false);
   const [nowView, setNowView] = useState('lyrics');
@@ -238,11 +318,14 @@ export default function PlayerBar() {
       setNowOpen(false);
       return;
     }
-    // Am Handy gleitet der große Player nach unten hinaus (phone.css), erst danach schließt er
-    const sheet = window.matchMedia('(max-width: 760px)').matches && document.querySelector('dialog.np[open]');
+    // Am Handy gleitet der große Player nach unten hinaus (phone.css), erst danach schließt er. Am Touch-Tablet
+    // genauso, dort über slideOut (swipe.js), denn die Klasse „closing“ hat dort kein eigenes Stylesheet.
+    const phone = window.matchMedia('(max-width: 760px)').matches;
+    const sheet = (phone || touchWide()) && document.querySelector('dialog.np[open]');
     if (sheet && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       sheet.classList.add('closing');
-      setTimeout(() => setNowOpen(false), 225);
+      if (phone) setTimeout(() => setNowOpen(false), 225);
+      else slideOut(sheet, () => setNowOpen(false));
       return;
     }
     morph(() => setNowOpen(false), { name: 'np', to: barCover });
@@ -272,10 +355,40 @@ export default function PlayerBar() {
       // Ohne Speicher bleibt die Wahl nur bis zum Neuladen
     }
   }, [panel]);
+  // Fläche schließen, ohne die gemerkte Wahl zu überschreiben (Drehen, Zurück-Taste): startClosed hält den
+  // Speicher-Effekt an, bis man selbst wieder eine Fläche öffnet oder schließt
+  const dropPanel = useCallback(() => {
+    startClosed.current = true;
+    setPanelState('none');
+  }, []);
+  const panelNow = useRef(panel);
+  panelNow.current = panel;
+  // Drehen ins Hochformat: Die Fläche läge nun als Overlay über dem Inhalt und würde ihn verdecken, also schließt
+  // sie. Zurück ins Querformat kommt die gemerkte Wahl wieder, solange man in der Zwischenzeit nichts selbst geöffnet hat.
+  useEffect(() => {
+    const list = window.matchMedia(OVERLAY);
+    const onChange = () => {
+      if (!isTablet()) return;
+      if (list.matches) dropPanel();
+      else if (startClosed.current) setPanelState(rememberedPanel());
+    };
+    list.addEventListener('change', onChange);
+    return () => list.removeEventListener('change', onChange);
+  }, [dropPanel]);
+  // Zurück-Taste der Android-App (native/android.js): schließt eine offene Fläche rechts, die als Overlay liegt.
+  // Wer etwas geschlossen hat, ruft preventDefault: Dann navigiert die App nicht auch noch zurück.
+  useEffect(() => {
+    const onClosePanel = (e) => {
+      if (e.defaultPrevented || !overlayArea() || panelNow.current === 'none') return;
+      dropPanel();
+      e.preventDefault();
+    };
+    window.addEventListener('app:close-panel', onClosePanel);
+    return () => window.removeEventListener('app:close-panel', onClosePanel);
+  }, [dropPanel]);
   // Ein Knopf der Leiste zeigt seine Ansicht rechts an; nochmal drücken schließt die Spalte
   const togglePanel = (name) => setPanel((current) => (current === name ? 'none' : name));
   const queueButton = useRef(null);
-  const { track } = p;
   // Tablet, schmal: Tippen in den Inhalt neben der Fläche schließt sie. Der Tipp zählt erst beim Loslassen (wer
   // scrollt, schließt nichts) und löst nichts im Inhalt aus: Das folgende click wird einmal verschluckt.
   const open = panel !== 'none';
@@ -320,7 +433,6 @@ export default function PlayerBar() {
     queueButton.current?.focus();
   };
   const closePanel = () => setPanel('none');
-  const favorite = p.isFavorite(track);
   // Die rechte Spalte gibt es nur am PC; solange der große Player offen ist, tritt sie zurück
   const docked = !narrow && !nowOpen ? panel : 'none';
 
@@ -333,7 +445,7 @@ export default function PlayerBar() {
       {docked === 'queue' && <Queue docked onClose={closePanel} />}
       <footer className="player">
         <span className="sr-only" aria-live="polite">
-          {p.playing ? `Jetzt läuft ${track.name} von ${track.artist}` : ''}
+          {playing ? `Jetzt läuft ${track.name} von ${track.artist}` : ''}
         </span>
         <ProgressLine />
         <div className="player-left">
@@ -358,7 +470,7 @@ export default function PlayerBar() {
             {/* Neuer Titel: Text blendet kurz über (player-motion.css) */}
             <span key={`text-${track.id}`} className="player-text">
               <strong>{track.name}</strong>
-              <small role={p.error ? 'alert' : undefined}>{p.error || track.artist}</small>
+              <small role={error ? 'alert' : undefined}>{error || track.artist}</small>
             </span>
           </button>
           <button
@@ -381,7 +493,7 @@ export default function PlayerBar() {
 
         <div className="player-mid">
           <div className="player-buttons">
-            <button className={p.shuffle ? 'icon-btn lit wide-only' : 'icon-btn wide-only'} onClick={p.toggleShuffle} aria-pressed={p.shuffle} aria-label="Zufällige Reihenfolge" title="Zufällige Reihenfolge">
+            <button className={shuffle ? 'icon-btn lit wide-only' : 'icon-btn wide-only'} onClick={p.toggleShuffle} aria-pressed={shuffle} aria-label="Zufällige Reihenfolge" title="Zufällige Reihenfolge">
               <Icon name="shuffle" />
             </button>
             <button className="icon-btn player-prev" onClick={p.previous} aria-label="Zurück" title="Zurück (P)">
@@ -393,21 +505,21 @@ export default function PlayerBar() {
                 tap();
                 p.toggle();
               }}
-              aria-label={p.playing ? 'Pause' : 'Abspielen'}
+              aria-label={playing ? 'Pause' : 'Abspielen'}
             >
-              <Icon name={p.playing ? 'pause' : 'play'} size={22} />
+              <Icon name={playing ? 'pause' : 'play'} size={22} />
             </button>
             <button className="icon-btn player-next" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">
               <Icon name="next" />
             </button>
             <button
-              className={p.repeat === 'off' ? 'icon-btn wide-only' : 'icon-btn lit wide-only'}
-              onClick={() => p.setRepeat(REPEAT_NEXT[p.repeat])}
-              aria-label={REPEAT_LABEL[p.repeat]}
-              title={REPEAT_LABEL[p.repeat]}
+              className={repeat === 'off' ? 'icon-btn wide-only' : 'icon-btn lit wide-only'}
+              onClick={() => p.setRepeat(REPEAT_NEXT[repeat])}
+              aria-label={REPEAT_LABEL[repeat]}
+              title={REPEAT_LABEL[repeat]}
             >
               <Icon name="repeat" />
-              {p.repeat === 'one' && <span className="badge">1</span>}
+              {repeat === 'one' && <span className="badge">1</span>}
             </button>
           </div>
           <Seek />
@@ -433,19 +545,19 @@ export default function PlayerBar() {
           {/* Andere Geräte des Kontos steuern (Devices.jsx) */}
           <DevicesButton />
           <div className="volume">
-            <button className="icon-btn" onClick={p.toggleMute} aria-label={p.volume > 0 ? 'Stumm schalten' : 'Ton einschalten'} title="Stumm (M)">
-              <Icon name={p.volume > 0 ? 'volume' : 'mute'} />
+            <button className="icon-btn" onClick={p.toggleMute} aria-label={volume > 0 ? 'Stumm schalten' : 'Ton einschalten'} title="Stumm (M)">
+              <Icon name={volume > 0 ? 'volume' : 'mute'} />
             </button>
             <input
               type="range"
               min={0}
               max={1}
               step={0.01}
-              value={p.volume}
+              value={volume}
               onChange={(e) => p.setVolume(Number(e.target.value))}
-              onWheel={(e) => p.setVolume(Math.max(0, Math.min(1, Math.round((p.volume + (e.deltaY < 0 ? 0.05 : -0.05)) * 100) / 100)))}
+              onWheel={(e) => p.setVolume(Math.max(0, Math.min(1, Math.round((volume + (e.deltaY < 0 ? 0.05 : -0.05)) * 100) / 100)))}
               title="Lautstärke (Mausrad oder Strg + Pfeil hoch/runter)"
-              style={{ '--fill': `${p.volume * 100}%` }}
+              style={{ '--fill': `${volume * 100}%` }}
               aria-label="Lautstärke"
             />
           </div>

@@ -5,6 +5,7 @@ import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import * as youtube from './youtube.js';
 import { coverColorsOn } from './theme.js';
+import { createChangeWriter, createLazyWriter } from './saveLater.js';
 import { noticeAction } from './toast.js';
 
 const PlayerContext = createContext(null);
@@ -52,6 +53,8 @@ function laterReport(body) {
 
 const SESSION_KEY = 'musikapp.session';
 const SESSION_LIMIT = 500;
+// Die Stelle im Titel liegt separat und klein ({ id, at }); die Warteschlange ändert sich selten und ist groß
+const SESSION_POS_KEY = 'musikapp.sessionPos';
 
 const stored = (key, fallback) => {
   try {
@@ -61,13 +64,25 @@ const stored = (key, fallback) => {
     return fallback;
   }
 };
-const store = (key, value) => {
+const storeText = (key, text) => {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    localStorage.setItem(key, text);
   } catch {
     // Voller oder gesperrter Speicher darf die Wiedergabe nicht stören
   }
 };
+const store = (key, value) => storeText(key, JSON.stringify(value));
+
+// Die gemerkte Sitzung. Das Format bleibt das alte ({ queue, index, position }); eine neuere Stelle aus dem
+// kleinen Schlüssel gilt nur, wenn sie zum gemerkten Titel gehört.
+function readSession() {
+  const session = stored(SESSION_KEY, null);
+  const pos = stored(SESSION_POS_KEY, null);
+  if (session?.queue?.length && pos && Number.isFinite(pos.at) && session.queue[session.index ?? 0]?.id === pos.id) {
+    return { ...session, position: pos.at };
+  }
+  return session;
+}
 
 // Der Browser verweigert das Abspielen ohne Berührung der Seite (nach "load" von einem anderen Gerät): Der Titel
 // bleibt geladen und pausiert, ein Tipp auf den Hinweis startet ihn
@@ -264,7 +279,7 @@ export function PlayerProvider({ children }) {
   const endedRef = useRef(() => {});
 
   // Was beim letzten Mal lief, steht nach dem Neuladen wieder bereit – pausiert an derselben Stelle
-  const saved = useRef(stored(SESSION_KEY, null)).current;
+  const saved = useRef(readSession()).current;
   const restoring = useRef(Boolean(saved?.queue?.length));
   const restored = useRef(null);
   // Von einem anderen Gerät hergeschickt (load): Titel, Stelle und ob er gleich spielen soll. Gilt wie die
@@ -661,19 +676,44 @@ export function PlayerProvider({ children }) {
     return () => clearInterval(timer);
   }, [playing, track]);
 
-  // Warteschlange und Stelle merken
+  // Warteschlange und Stelle merken. Die Warteschlange (bis SESSION_LIMIT Titel) wird nur bei einer Änderung und
+  // dann in einer Leerlaufphase geschrieben; die Stelle steht separat, klein und nur bei Änderung im Speicher.
+  const sessionWriter = useRef(null);
+  const positionWriter = useRef(null);
+  if (!sessionWriter.current) {
+    sessionWriter.current = createLazyWriter((text) => storeText(SESSION_KEY, text));
+    positionWriter.current = createChangeWriter((text) => storeText(SESSION_POS_KEY, text));
+  }
   useEffect(() => {
     const start = Math.max(0, index - 50);
     const slice = queue.slice(start, start + SESSION_LIMIT);
-    const save = () => store(SESSION_KEY, { queue: slice, index: index - start, position: positionRef.current });
-    save();
-    const timer = setInterval(save, 5000);
-    window.addEventListener('pagehide', save);
+    sessionWriter.current.plan(() => JSON.stringify({ queue: slice, index: index - start, position: positionRef.current }));
+  }, [queue, index]);
+  useEffect(() => {
+    const savePosition = () => {
+      const item = trackRef.current;
+      if (!item) return;
+      positionWriter.current(JSON.stringify({ id: item.id, at: Math.round(positionRef.current * 10) / 10 }));
+    };
+    const flush = () => {
+      sessionWriter.current.flush();
+      savePosition();
+    };
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    // Auch die Warteschlange mitschreiben, falls ihr Leerlauf-Aufruf im Hintergrund ausblieb (sonst passte die
+    // gemerkte Stelle nicht mehr zum gemerkten Titel); flush() schreibt nur, wenn etwas wartet
+    const timer = setInterval(flush, 15000);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
       clearInterval(timer);
-      window.removeEventListener('pagehide', save);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', hidden);
+      flush();
     };
-  }, [queue, index]);
+  }, []);
 
   // Der Analyser für die Anzeige im Vollbild-Player entsteht beim ersten Abspielen (braucht eine Nutzeraktion)
   const ensureAnalyser = useCallback(() => {
@@ -727,6 +767,8 @@ export function PlayerProvider({ children }) {
   // bereit (siehe app.css). Der große Player rechnet daraus seine Flächen, am PC färbt sich außerdem der obere Rand
   // des Inhalts. Ohne Titel oder Cover und wenn die Cover-Farben in den Einstellungen aus sind, gilt das Farbschema.
   const [coverColors, setCoverColors] = useState(coverColorsOn);
+  const coverApplied = useRef({ state: null });
+  const coverFrame = useRef(0);
   useEffect(() => {
     const changed = (event) => setCoverColors(event.detail);
     window.addEventListener('app:cover-colors', changed);
@@ -735,12 +777,22 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     const root = document.documentElement;
     const names = ['ambient', 'accent', 'hue', 'sat'];
-    const neutral = () => {
-      for (const name of names) {
-        root.style.removeProperty(`--${name}`);
-        root.style.removeProperty(`--cover-${name}`);
-      }
+    // Zuletzt gesetzte Werte: Ein Titelwechsel mit gleicher Farbe (Album) berührt :root nicht und löst keine neue
+    // Stilberechnung für die ganze Seite aus. Geschrieben wird gebündelt im nächsten Frame.
+    const applied = coverApplied.current;
+    const paint = (fn) => {
+      cancelAnimationFrame(coverFrame.current);
+      coverFrame.current = requestAnimationFrame(fn);
     };
+    const neutral = () =>
+      paint(() => {
+        if (applied.state === 'neutral') return;
+        applied.state = 'neutral';
+        for (const name of names) {
+          root.style.removeProperty(`--${name}`);
+          root.style.removeProperty(`--cover-${name}`);
+        }
+      });
     if (!coverColors || !shown?.imageId) {
       neutral();
       return undefined;
@@ -755,10 +807,15 @@ export function PlayerProvider({ children }) {
       try {
         const { color, accent, hue, tone } = ambientFrom(image);
         const values = { ambient: color, accent, hue, sat: tone };
-        for (const name of names) {
-          root.style.setProperty(`--cover-${name}`, values[name]);
-          root.style.removeProperty(`--${name}`);
-        }
+        paint(() => {
+          for (const name of names) {
+            if (applied.state === 'set' && applied[name] === values[name]) continue;
+            root.style.setProperty(`--cover-${name}`, values[name]);
+            root.style.removeProperty(`--${name}`);
+            applied[name] = values[name];
+          }
+          applied.state = 'set';
+        });
       } catch {
         neutral();
       }

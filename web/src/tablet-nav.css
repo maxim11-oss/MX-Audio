@@ -1,0 +1,101 @@
+/* ── Tablet-Navigation ───────────────────────────────────────
+   Ergänzt tablet.css um die Bibliothek als Overlay im Hochformat (Music.jsx: Klasse side-open am .shell, Hintergrund
+   .side-scrim) und um den Knopf „Weitere N Titel“ der Warteschlange (PlayerBar.jsx). Alles am Touch-Tablet
+   (html.touch); Handy und PC mit Maus bleiben unberührt. Lädt nach tablet.css, die Selektoren sind zusätzlich
+   spezifischer als dessen Regeln für die schmale Leiste. */
+
+/* Warteschlange rechts: Knopf unter der Liste, wenn mehr als die ersten Titel da sind */
+.queue .queue-more {
+  display: block;
+  margin: 0.25rem 0 0.75rem;
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  color: var(--dim);
+  font-size: 0.875rem;
+}
+html.touch .queue .queue-more {
+  min-height: 44px;
+}
+
+/* ── Bibliothek als Overlay (Hochformat, 761 bis 1180 px) ────
+   tablet.css zeigt dort die Seitenleiste nur als Streifen mit Covern. Mit side-open am Rahmen wächst die ganze
+   Leiste (Name, Erstellen, Chips, Suche und Sortierung, Menü je Zeile) als feste Fläche über den Inhalt; der
+   Streifen bleibt als Platzhalter stehen, damit der Inhalt nicht rutscht. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  html.touch .shell.side-open .side {
+    position: relative;
+    z-index: 40;
+    overflow: visible;
+  }
+  html.touch .shell.side-open .side-scrim {
+    position: fixed;
+    inset: 0;
+    background: rgb(0 0 0 / 0.55);
+    animation: appear 0.2s both;
+  }
+  html.touch .shell.side-open .side > .side-nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    height: auto;
+    width: min(20rem, 88vw);
+    padding: calc(0.5rem + var(--sat, 0px)) 0.5rem calc(0.5rem + var(--sab, 0px)) max(0.5rem, var(--sal, 0px));
+    border-radius: 0 12px 12px 0;
+    background: var(--bg);
+    box-shadow: 16px 0 40px -8px rgb(0 0 0 / 0.7);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    animation: side-in 0.24s var(--ease-out) both;
+  }
+  @keyframes side-in {
+    from {
+      translate: -100% 0;
+    }
+  }
+
+  /* Alles wieder zeigen und ausrichten, was tablet.css für den Streifen versteckt oder zentriert */
+  html.touch .shell.side-open .side-nav .side-link span {
+    display: inline;
+  }
+  html.touch .shell.side-open .side-nav .side-pins-hint {
+    display: block;
+  }
+  html.touch .shell.side-open .side-nav .side-foot > .icon-btn {
+    display: inline-grid;
+  }
+  html.touch .shell.side-open .side-nav .side-library-title h2 {
+    display: block;
+  }
+  html.touch .shell.side-open .side-nav .create-btn {
+    display: inline-flex;
+  }
+  html.touch .shell.side-open .side-nav .side-chips {
+    display: flex;
+  }
+  html.touch .shell.side-open .side-nav .side-library .lib-bar {
+    display: flex;
+  }
+  html.touch .shell.side-open .side-nav .side-lib .card strong,
+  html.touch .shell.side-open .side-nav .side-lib .card small {
+    display: block;
+  }
+  html.touch .shell.side-open .side-nav .side-lib .lib-row-menu {
+    display: inline-grid;
+  }
+  html.touch .shell.side-open .side-nav .side-link {
+    justify-content: flex-start;
+    padding-inline: 0.65rem;
+  }
+  html.touch .shell.side-open .side-nav .side-library-head {
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.25rem 0.25rem 0.35rem 0.15rem;
+  }
+  html.touch .shell.side-open .side-nav .side-lib .card {
+    grid-template-columns: 48px minmax(0, 1fr);
+    justify-content: normal;
+    min-height: 60px;
+    padding: 0.4rem 3.25rem 0.4rem 0.4rem;
+  }
+}

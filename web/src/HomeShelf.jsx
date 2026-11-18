@@ -14,23 +14,41 @@ export function Shelf({ title, children }) {
   const [more, setMore] = useState(true);
   const body = useRef(null);
 
-  // Gibt es hinter der ersten Zeile noch Karten? Nur dann braucht es "Alle anzeigen".
-  const check = () => {
-    const grid = body.current?.firstElementChild;
-    if (grid) setMore(grid.scrollHeight > grid.clientHeight + 1);
-  };
+  // Gibt es hinter der ersten Zeile noch Karten? Nur dann braucht es "Alle anzeigen". Gemessen wird beim Aufbau,
+  // bei geänderter Größe (ResizeObserver) und wenn Karten dazukommen oder wegfallen (MutationObserver), nicht
+  // mehr bei jedem Zeichnen: Das Lesen von scrollHeight erzwingt jedes Mal eine Layout-Berechnung.
   useLayoutEffect(() => {
-    if (narrow || open) return undefined;
-    check();
-    const grid = body.current?.firstElementChild;
-    if (!grid) return undefined;
-    const watch = new ResizeObserver(check);
-    watch.observe(grid);
-    return () => watch.disconnect();
+    const root = body.current;
+    if (narrow || open || !root) return undefined;
+    let grid = null;
+    let frame = 0;
+    const measure = () => {
+      const now = root.firstElementChild;
+      if (now !== grid) {
+        if (grid) resize.unobserve(grid);
+        grid = now;
+        if (grid) resize.observe(grid);
+      }
+      if (grid) setMore(grid.scrollHeight > grid.clientHeight + 1);
+    };
+    const resize = new ResizeObserver(measure);
+    // Änderungen im Inhalt höchstens einmal je Bild auswerten
+    const later = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    };
+    const change = new MutationObserver(later);
+    measure();
+    change.observe(root, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      change.disconnect();
+      resize.disconnect();
+    };
   }, [narrow, open]);
-  useLayoutEffect(() => {
-    if (!narrow && !open) check();
-  });
 
   if (narrow) {
     return (

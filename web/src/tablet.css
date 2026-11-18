@@ -522,3 +522,158 @@
     display: none;
   }
 }
+
+/* ── Tablet: flüssiger ───────────────────────────────────────
+   Weniger, was der Browser pro Bild neu zeichnen muss, so wie am Handy (app.css "Handy: flüssiger", phone.css,
+   motion-phone.css). Alles nur mit html.touch ab 761 px; PC mit Maus und Handy bleiben unverändert.
+   Es wird nur Aufwand gesenkt, der Gesamtlook bleibt. */
+
+/* Korn: Die fixe Vollflächen-Ebene (styles.css, feTurbulence) mischt der Browser sonst bei jedem Bild mit der Seite */
+@media (min-width: 761px) {
+  html.touch body::after {
+    display: none;
+  }
+
+  /* Ansichten: nur kurzes Einblenden, ohne die ganze (riesige) Liste zu verschieben (wie app.css am Handy) */
+  html.touch .pane:not([hidden]) {
+    animation: appear 0.16s backwards;
+  }
+  /* Sicherheit: Sollten View Transitions am Tablet doch laufen, dauern sie 0 s (morph.js schaltet sie am Tablet ab) */
+  html.touch::view-transition-group(*),
+  html.touch::view-transition-old(*),
+  html.touch::view-transition-new(*) {
+    animation-duration: 0s;
+  }
+
+  /* Endlosanimationen aus (Ruhebildschirm: Wandern, blinkender Doppelpunkt); die eq-Balken bleiben */
+  html.touch .rest-body,
+  html.touch .rest-clock b,
+  html.touch .clock b {
+    animation: none;
+  }
+  /* Platzhalter beim Laden: langsam und mit wenig Kontrast (wie motion-phone.css) */
+  html.touch .skeleton {
+    animation: tablet-skeleton 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes tablet-skeleton {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0.72;
+    }
+  }
+  /* Die Seitenleiste fährt nicht mehr auf und zu: Die Breite zu animieren, rechnet bei jedem Bild das Layout
+     der ganzen Seite samt 800 Karten neu */
+  html.touch .side:has(.side-nav.collapsed) {
+    transition: none;
+  }
+}
+
+/* ── Lange Raster und Listen ─────────────────────────────────
+   Karten und Zeilen außerhalb des Bildschirms zeichnet der Browser erst, wenn sie hereinscrollen. Die geschätzte
+   Größe hält die Bildlaufleiste ruhig; "auto" merkt sich die echte Größe, sobald eine Karte einmal gezeichnet war.
+   Kartengröße am Tablet: Spalten mit mindestens 11 rem (176 px), quer 3 bis 4 und hochkant 4 Spalten, also Cover
+   176 bis 235 px breit; dazu Rand, Titel und Untertitel (ca. 55 px) ergibt 235 bis 290 px. Lieber etwas zu groß. */
+@media (min-width: 761px) {
+  html.touch .grid:not(.rows):not(.swipe) > :is(.card-wrap, .card) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 290px;
+  }
+  /* Regale auf der Startseite haben nur wenige Karten, brauchen den Abspielknopf und den Hover-Hintergrund außen */
+  html.touch .hs-shelf .grid:not(.rows):not(.swipe) > :is(.card-wrap, .card) {
+    content-visibility: visible;
+  }
+  /* Seitenleiste (alle Alben, 802 Zeilen): Zeilen sind am Tablet mindestens 60 px hoch (min-height der .card) */
+  html.touch .side-lib .lib-row {
+    contain-intrinsic-size: auto 64px;
+  }
+  /* Titelzeilen: styles.css rechnet mit 3,4 rem (54 px), am Tablet sind sie höher (min-height 60 px, bei den
+     Titeltabellen mit Innenabstand etwa 64 px) */
+  html.touch .tracks li {
+    contain-intrinsic-size: auto 60px;
+  }
+  html.touch .music .tracks.dd-table li {
+    contain-intrinsic-size: auto 64px;
+  }
+  /* content-visibility: auto schneidet alles ab, was über die Zeile hinausragt; beim Wischen darf der Hinweis
+     "Als Nächstes" links heraus (wie gestures.css am Handy) */
+  html.touch .tracks li.swiping {
+    content-visibility: visible;
+  }
+}
+@media (min-width: 761px) and (max-width: 1180px) {
+  /* Schmales Tablet: Seitenleiste zeigt nur Cover (48 px plus Innenabstand) */
+  html.touch .side-nav .side-lib .lib-row {
+    contain-intrinsic-size: auto 58px;
+  }
+}
+
+/* ── Schatten, die bei vielen Elementen teuer sind ───────────
+   Die runden Abspielknöpfe auf Karten, Mixen und Kacheln liegen hundertfach in langen Listen (Albumraster mit bis zu
+   800 Karten) und stehen am Tablet teils dauerhaft sichtbar: ein kleiner, enger Schatten statt 18 bis 22 px Unschärfe. */
+@media (min-width: 761px) {
+  html.touch :is(.card-play, .mix-play, .hs-tile-play, .top-result-play) {
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  }
+}
+
+/* ── Noch mehr kein hängender Hover ──────────────────────────
+   Ergänzt die Liste oben um Filter, Skalierung und Linien aus styles.css, app.css, detail-desktop.css und
+   home-search.css, die nach dem Antippen sonst stehen bleiben. */
+@media (min-width: 761px) and (hover: none) {
+  html.touch .primary:hover:not(:disabled),
+  html.touch .play-btn:hover,
+  html.touch .card-play:hover {
+    filter: none;
+  }
+  html.touch .card:hover .cover,
+  html.touch .shelf button:hover .cover,
+  html.touch .player-now:hover .cover,
+  html.touch .mix:hover .mix-art {
+    filter: none;
+  }
+  html.touch .link:hover {
+    text-decoration-color: var(--faint);
+  }
+  html.touch .album-by .link:hover {
+    text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  html.touch .np-title .link:hover {
+    color: inherit;
+    text-decoration-color: transparent;
+  }
+  /* Songtext im großen Player: die zuletzt angetippte Zeile bleibt nicht hell */
+  html.touch .np-lyrics.synced button:hover:not(.past):not([aria-current='true']) {
+    color: color-mix(in srgb, var(--ink) 42%, transparent);
+  }
+  html.touch .np-lyrics.synced button.past:hover {
+    color: color-mix(in srgb, var(--ink) 24%, transparent);
+  }
+}
+
+/* ── Tippen ohne Verzögerung, ruhige Scrollflächen ───────────
+   Kein Warten auf einen möglichen Doppeltipp (touch-action: manipulation wirkt über alle Vorfahren, ein engerer Wert
+   weiter innen, etwa pan-y bei Titelzeilen oder none beim Regler, bleibt bestehen), kein graues Aufblitzen. */
+@media (min-width: 761px) {
+  html.touch,
+  html.touch body,
+  html.touch #root,
+  html.touch .shell,
+  html.touch .np {
+    touch-action: manipulation;
+  }
+  html.touch {
+    -webkit-tap-highlight-color: transparent;
+    /* Kein Weiterreichen an die Seite und kein Aufziehen von Android (Glühen, Neu laden) */
+    overscroll-behavior: none;
+  }
+  html.touch :is(button, [role='button'], a, summary, label, select, .card, .card-wrap, .mix, .hs-tile, .gt-tile, .lib-row, .side-link) {
+    touch-action: manipulation;
+  }
+  /* Scrollflächen: Das Ende einer Liste reicht den Wisch nicht an die Fläche dahinter weiter (kein verschachteltes
+     Scrollen). -webkit-overflow-scrolling entfällt: Das kennt nur iOS, Android scrollt ohnehin auf der GPU. */
+  html.touch :is(.stage, .queue ol, .palette ul, .picker ul, .np-lyrics, .np-queue, .np-sound, .np-main, .stat-table, .set-body, .pm-pick-list, .pl-body) {
+    overscroll-behavior: contain;
+  }
+}

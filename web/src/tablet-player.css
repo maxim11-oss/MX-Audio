@@ -202,3 +202,45 @@
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
   }
 }
+
+/* ── Großer Player: flüssig wie am Handy ─────────────────────
+   Der Player gleitet am Tablet künftig per JS herein (slideIn in swipe.js, wie am Handy, siehe polish-phone.css und
+   phone.css). Darum entfallen hier die CSS-Einblendungen; Hintergrund und Ausgleiten wie am Handy. */
+@media (min-width: 761px) {
+  /* Grund: ruhiger senkrechter Verlauf von der Coverfarbe nach fast Schwarz (player-clean.css). Das verschwommene
+     Cover (124 % groß, blur 70 px, 1 s Einblenden) kostet bei jedem Bild Rechenzeit und entfällt. */
+  html.touch .np {
+    --np-top: color-mix(in srgb, var(--ambient, #3a3a3a) 78%, #121212);
+    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 40%, #121212) 40%, #121212 80%);
+  }
+  html.touch .np .np-backdrop {
+    display: none;
+  }
+  /* Kein Überziehen des Browsers beim Ziehen am Player */
+  html.touch .np {
+    overscroll-behavior: none;
+  }
+  /* Der Hintergrund des Dialogs bliebe sonst schon schwarz stehen, bevor der Player oben ist */
+  html.touch .np::backdrop {
+    background: transparent;
+  }
+}
+
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  /* Hereingleiten steuert swipe.js (slideIn): Es beginnt erst, wenn die Fläche gezeichnet ist */
+  html.touch .np,
+  html.touch .np-side.open {
+    animation: none;
+  }
+  /* Im hereingleitenden Player springt das Cover nicht zusätzlich */
+  html.touch .np .np-cover {
+    animation: none;
+  }
+  /* Schließen: 220 ms nach unten hinaus (wie phone.css); will-change steht nur, solange der Player geht */
+  html.touch .np.closing {
+    transform: translateY(100%) !important;
+    transition: transform 0.22s cubic-bezier(0.3, 0, 1, 1) !important;
+    pointer-events: none;
+    will-change: transform;
+  }
+}

@@ -4,7 +4,7 @@ import { Cover } from './Cover.jsx';
 import { Icon } from './icons.jsx';
 import { openInMusic } from './musicNav.js';
 import { useSource } from './NowPlaying.jsx';
-import { usePlayer } from './player.jsx';
+import { usePlayerActions, usePlayerValue } from './player.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
 
 // Kurzinfo zum Künstler aus Jellyfin (Name und Beschreibung); Bild kommt über die normale Cover-Adresse
@@ -29,35 +29,40 @@ const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(
 
 // Rechte Spalte am PC, wie „Läuft gerade“ bei Spotify: großes Cover, Titel, Künstler, was als Nächstes kommt
 export default function NowPanel({ onBig, onQueue, onClose }) {
-  const p = usePlayer();
-  const { track } = p;
+  // Nur die Ausschnitte, die die Spalte zeigt: Lautstärke, Pause oder Position zeichnen sie nicht neu
+  const track = usePlayerValue((p) => p.track);
+  const origin = usePlayerValue((p) => p.origin);
+  const index = usePlayerValue((p) => p.index);
+  const next = usePlayerValue((p) => p.queue[p.index + 1]);
+  const videoActive = usePlayerValue((p) => p.videoActive);
+  const hasVideo = usePlayerValue((p) => Boolean(p.video));
+  const favorite = usePlayerValue((p) => (p.track ? p.isFavorite(p.track) : false));
+  const { toggleFavorite, jumpTo } = usePlayerActions();
   const source = useSource(track?.spotify ? null : track?.id);
   const artist = useArtist(track?.spotify ? null : track?.artistId);
   if (!track) return null;
 
-  const favorite = p.isFavorite(track);
   const artistName = track.mainArtist || track.artist.split(', ')[0];
-  const next = p.queue[p.index + 1];
   const about = artist?.about ? plain(artist.about) : '';
 
   return (
     <aside className="now-panel" aria-label="Läuft gerade">
       <header className="panel-head">
-        <h2>{p.origin?.name || track.album || 'Läuft gerade'}</h2>
+        <h2>{origin?.name || track.album || 'Läuft gerade'}</h2>
         <button className="icon-btn" onClick={onClose} aria-label="Spalte schließen">
           <Icon name="close" size={18} />
         </button>
       </header>
       <div className="now-panel-body">
         {/* Läuft das Musikvideo, liegt es über diesem Platz (VideoLayer.jsx) */}
-        {p.videoActive ? (
+        {videoActive ? (
           <div className="video-slot" data-video-slot />
         ) : (
           <button className="now-panel-cover" onClick={onBig} aria-label="Großen Player öffnen">
             <Cover key={track.id} id={track.imageId} size={700} eager />
           </button>
         )}
-        {p.video && <VideoSwitch />}
+        {hasVideo && <VideoSwitch />}
 
         <div className="now-panel-title">
           <div>
@@ -82,7 +87,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
           </div>
           <button
             className={favorite ? 'icon-btn lit' : 'icon-btn'}
-            onClick={() => p.toggleFavorite(track)}
+            onClick={() => toggleFavorite(track)}
             aria-pressed={favorite}
             aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
           >
@@ -108,7 +113,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
             </button>
           </header>
           {next ? (
-            <button className="now-panel-row" onClick={() => p.jumpTo(p.index + 1)}>
+            <button className="now-panel-row" onClick={() => jumpTo(index + 1)}>
               <Cover id={next.imageId} size={80} />
               <span>
                 <strong>{next.name}</strong>

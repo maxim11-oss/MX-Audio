@@ -10,12 +10,13 @@ import { flushSync } from 'react-dom';
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 // Am Handy keine View Transitions: Der Browser fotografiert dafür die ganze Seite ab, das ruckelt auf dem Telefon
 // und klappt mit dem großen Player (Vollbild-Dialog) nicht. Dort tragen leichte CSS-Animationen den Wechsel
-// (Ansichten blenden ein, der große Player gleitet von unten herein, siehe phone.css).
+// (Ansichten blenden ein, der große Player gleitet von unten herein, siehe phone.css). Dasselbe gilt am Touch-
+// Tablet (html.touch, main.jsx): Der WebView fotografiert dort die ganze Seite genauso ungern ab.
 const phone = window.matchMedia('(max-width: 760px)');
 const visible = (selector) => selector && [...document.querySelectorAll(selector)].find((element) => element.offsetParent);
 
 export function morph(update, { name, from, to, target } = {}) {
-  if (!document.startViewTransition || calm.matches || phone.matches) {
+  if (!document.startViewTransition || calm.matches || phone.matches || document.documentElement.classList.contains('touch')) {
     update();
     return;
   }

@@ -3,6 +3,9 @@ import path from 'node:path';
 
 const MUSICBRAINZ = 'https://musicbrainz.org/ws/2';
 const DAY = 24 * 60 * 60 * 1000;
+// In der Android-App läuft dieser Teil im UI-Thread der WebView (Browser-Kontext); am PC unter Node nicht
+const inBrowser = typeof window !== 'undefined';
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Namen und Titel vergleichbar machen: ohne Akzente, Klammerzusätze und Satzzeichen
 const fold = (text) =>
@@ -44,6 +47,19 @@ export function createCredits(dataDir) {
     const tmp = `${file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify({ albums }));
     fs.renameSync(tmp, file);
+  };
+  // In der App wächst die Datei mit jedem Album; sie wird dort gebündelt statt nach jedem Album neu geschrieben
+  let saveTimer = null;
+  const persist = () => {
+    if (!inBrowser) return save();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try {
+        save();
+      } catch (err) {
+        console.error(`Besetzungen nicht gespeichert: ${err.message}`);
+      }
+    }, 5000);
   };
 
   function enrich(item) {
@@ -136,7 +152,7 @@ export function createCredits(dataDir) {
       }
     }
     albums[album.Id] = { at: Date.now(), tracks: credits };
-    save();
+    persist();
   }
 
   // Geht die Bibliothek durch und holt, was noch fehlt. Alben ohne Treffer kommen nach 30 Tagen wieder dran.
@@ -147,13 +163,19 @@ export function createCredits(dataDir) {
     try {
       const library = await jellyfin('Items', { includeItemTypes: 'MusicAlbum', recursive: 'true', limit: '20000', enableUserData: 'false' });
       if (!library) return;
+      let scanned = 0;
+      let done = 0;
       for (const album of library.Items) {
+        // In der App: die Schleife über tausende Alben gibt dem UI-Thread zwischendurch Luft
+        if (inBrowser && ++scanned % 200 === 0) await sleep(0);
         const have = albums[album.Id];
         if (have && (Object.keys(have.tracks).length || Date.now() - have.at < 30 * DAY)) continue;
         try {
           const tracks = await jellyfin('Items', { parentId: album.Id, includeItemTypes: 'Audio', enableUserData: 'false' });
           if (!tracks) return;
           await loadAlbum(album, tracks.Items);
+          // In der App kleine Portionen (8 Alben, danach 30 s Pause), damit die Oberfläche frei bleibt
+          if (inBrowser && ++done % 8 === 0) await sleep(30 * 1000);
         } catch (err) {
           console.error(`Besetzung zu „${album.Name}“ nicht geladen: ${err.message}`);
         }
@@ -167,7 +189,8 @@ export function createCredits(dataDir) {
 
   // unref gibt es nur unter Node; auf dem Handy laufen die Zeitgeber in der Oberfläche
   function start(jellyfin) {
-    setTimeout(() => fill(jellyfin), 30 * 1000).unref?.();
+    // In der App erst 2 Minuten nach dem Start: Beim Öffnen läuft schon genug im UI-Thread
+    setTimeout(() => fill(jellyfin), (inBrowser ? 120 : 30) * 1000).unref?.();
     setInterval(() => fill(jellyfin), DAY / 4).unref?.();
   }
 

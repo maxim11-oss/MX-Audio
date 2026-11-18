@@ -27,7 +27,9 @@ import { slideOut, swipe } from '../swipe.js';
 import { tap } from '../haptics.js';
 import { notice, noticeAction } from '../toast.js';
 import { ListArt, PlaylistArt, artOf, playlistEntries, playlistsChanged, recentPlaylists, rememberPlaylists } from '../playlistArt.jsx';
-import { useTint } from '../tint.js';
+import { useTint, warmTint } from '../tint.js';
+import { touchWide, useRail } from '../tablet.js';
+import '../tablet-nav.css';
 import { isPinned, isSpecialPin, movePin, setPinOrder, togglePin, usePins } from '../pins.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
 
@@ -1384,19 +1386,27 @@ function usePinDrag(onMove) {
     stop.current();
     const s = { id, x: e.clientX, y: e.clientY, active: false, mouse: e.pointerType === 'mouse', over: id };
     state.current = s;
-    const blockScroll = (ev) => s.active && ev.cancelable && ev.preventDefault();
+    const blockScroll = (ev) => (s.active || s.held) && ev.cancelable && ev.preventDefault();
     const activate = () => {
       s.active = true;
       navigator.vibrate?.(12);
       setDrag({ id, dx: 0, dy: 0, over: id });
     };
-    const timer = s.mouse ? null : setTimeout(activate, 380);
+    // Am Touch-Tablet hebt langes Drücken die Kachel nicht sofort: Es "hält" nur (held), und das Menü der Zeile
+    // (contextmenu, Menu.jsx) darf aufgehen. Erst wenn der Finger sich nach dem Halten bewegt, beginnt das Verschieben.
+    // Am Handy und mit der Maus bleibt es beim bisherigen Ablauf.
+    const hold = !s.mouse && touchWide();
+    const timer = s.mouse ? null : setTimeout(hold ? () => (s.held = true) : activate, 380);
     const move = (ev) => {
       const dx = ev.clientX - s.x;
       const dy = ev.clientY - s.y;
       if (!s.active) {
         if (s.mouse && Math.hypot(dx, dy) > 6) activate();
-        else if (!s.mouse && Math.hypot(dx, dy) > 10) finish(false);
+        else if (hold && s.held && Math.hypot(dx, dy) > 10) {
+          // Das Menü, falls schon offen, bleibt nicht unter der Kachel stehen
+          document.querySelector('[popover="auto"]:popover-open')?.hidePopover?.();
+          activate();
+        } else if (!s.mouse && !s.held && Math.hypot(dx, dy) > 10) finish(false);
         return;
       }
       const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-pin-id]');
@@ -1438,7 +1448,8 @@ function usePinDrag(onMove) {
     },
     // Langes Drücken öffnet sonst das Menü der Kachel
     onContextMenu: (e) => {
-      if (state.current && !state.current.mouse) e.preventDefault();
+      // Am Touch-Tablet nur, wenn die Kachel schon gehoben ist; sonst öffnet langes Drücken das Menü der Zeile
+      if (state.current && !state.current.mouse && (state.current.active || !touchWide())) e.preventDefault();
     },
   });
   return { dragging: Boolean(drag), props };
@@ -2553,7 +2564,8 @@ function AlbumDetail({ id, open, preview }) {
       {/* Der Kopf als Plattenhülle: großes Cover, der Titel in voller Display-Größe, der Künstler kursiv darunter
           und die Fakten in der Schrift für Daten (siehe .album-head in app.css) */}
       <header ref={headRef} className="detail album-head dd-head" style={ddStyle(tint)}>
-        <Cover id={data ? imageOf(album) || publicCover : preview.imageId} size={data ? 640 : 360} />
+        {/* Am Touch-Tablet 480: Bei dichtem Bildschirm (2,25) wird so ein 640-px-Bild für die 232 CSS-px des Kopfes angefragt, nicht eins mit 960 px (pixels() in api.js) */}
+        <Cover id={data ? imageOf(album) || publicCover : preview.imageId} size={data ? (touchWide() ? 480 : 640) : 360} />
         <div>
           <p className="dd-kind">Album</p>
           <h1 className={[album.Name?.length > 34 && 'long', titleStep(album.Name)].filter(Boolean).join(' ') || undefined}>{album.Name}</h1>
@@ -3358,6 +3370,15 @@ const ArtistPane = memo(ArtistDetail);
 const GenrePane = memo(GenreDetail);
 const PlaylistPane = memo(PlaylistDetail);
 
+// Touch-Tablet: Beim Antippen einer Karte (Album, Playlist, Künstler) die Farbe ihres Covers schon holen, bevor die
+// Seite aufgeht (tint.js). Die Kennung steht in der Adresse des Cover-Bildes der Karte.
+function warmFromCard(e) {
+  if (!touchWide()) return;
+  const image = e.target.closest?.('button, a')?.querySelector('img.cover');
+  const id = image?.src.match(/\/Items\/([^/?]+)\/Images\/Primary/)?.[1];
+  if (id) warmTint(id);
+}
+
 export default function Music() {
   const [status, setStatus] = useState(null);
   // Reiter und Regal vom letzten Mal
@@ -3393,6 +3414,35 @@ export default function Music() {
   useEffect(() => remember('musikapp.sidebar', sidebar), [sidebar]);
   const [side, setSide] = useState(null);
   useEffect(() => setSide(document.getElementById('side')), []);
+  // Tablet im Hochformat (schmale Leiste, tablet.css): Der Knopf der Bibliothek öffnet die ganze Leiste als Overlay
+  // über dem Inhalt (Klasse side-open am Rahmen, Stil in tablet-nav.css). Tipp daneben, Tipp auf einen Eintrag und
+  // die Zurück-Taste der App schließen sie. Der gemerkte Zustand der breiten Leiste (sidebar) bleibt unberührt.
+  const rail = useRail();
+  const [sideOpen, setSideOpen] = useState(false);
+  const sideOpenNow = useRef(false);
+  sideOpenNow.current = rail && sideOpen;
+  useEffect(() => {
+    if (!rail) setSideOpen(false);
+  }, [rail]);
+  useEffect(() => {
+    const shell = side?.closest('.shell');
+    if (!shell) return undefined;
+    shell.classList.toggle('side-open', rail && sideOpen);
+    return () => shell.classList.remove('side-open');
+  }, [side, rail, sideOpen]);
+  // Zurück-Taste (native/android.js): zuerst diese Fläche. Capture, damit sie vor der rechten Spalte (PlayerBar.jsx)
+  // drankommt; wer schließt, ruft preventDefault, und die andere Fläche bleibt für den nächsten Druck.
+  useEffect(() => {
+    const onClosePanel = (e) => {
+      if (e.defaultPrevented || !sideOpenNow.current) return;
+      setSideOpen(false);
+      e.preventDefault();
+    };
+    window.addEventListener('app:close-panel', onClosePanel, true);
+    return () => window.removeEventListener('app:close-panel', onClosePanel, true);
+  }, []);
+  // Wer woanders hin navigiert (Ebene tiefer, anderer Bereich), lässt die Leiste nicht über dem Neuen stehen
+  useEffect(() => setSideOpen(false), [stack.length, tab]);
   // Platz für die Leiste über allem am PC (App.jsx)
   const [topbar, setTopbar] = useState(null);
   useEffect(() => setTopbar(document.getElementById('topbar')), []);
@@ -3479,7 +3529,13 @@ export default function Music() {
   useEffect(() => {
     const onPop = (e) => {
       const target = e.state?.musicDepth || 0;
-      if (target >= depth.current) return;
+      // Jemand ist vorwärts gegangen (Vor-Taste, Wischgeste), ohne dass es eine Ebene dort gibt: sofort wieder zurück,
+      // sonst stünde der Verlauf eine Ebene weiter als die Ansicht und Zurück wirkte erst beim zweiten Druck
+      if (target > depth.current && (isNative || touchWide())) {
+        window.history.back();
+        return;
+      }
+      if (target === depth.current) return;
       restore.current = scrolls.current[target] || 0;
       const searched = plain.current ? '' : terms.current[target];
       const update = () => {
@@ -3647,7 +3703,7 @@ export default function Music() {
   };
 
   handlers.current = { request, chooseShelf, go };
-  const toggleSidebar = () => setSidebar((current) => (current === 'shown' ? 'hidden' : 'shown'));
+  const toggleSidebar = () => (rail ? setSideOpen((now) => !now) : setSidebar((current) => (current === 'shown' ? 'hidden' : 'shown')));
   commands.current = {
     go,
     back: () => stack.length && back(),
@@ -3699,12 +3755,18 @@ export default function Music() {
   const shelfPane = (id, children) => (seen.has(id) || shelf === id ? <div className="pane" hidden={shelf !== id}>{children}</div> : null);
 
   return (
-    <div ref={root} className="page music">
+    <div ref={root} className="page music" onPointerDownCapture={warmFromCard}>
       {(searching || !view) && <h1 className="sr-only">{requesting ? 'Musik anfragen' : searching ? `Musiksuche: ${term}` : AREAS.find(([id]) => id === here)?.[1] || 'Musik'}</h1>}
       {side &&
         !narrow &&
         createPortal(
-          <nav className={sidebar === 'hidden' ? 'side-nav collapsed' : 'side-nav'} aria-label="Bereiche">
+          <>
+          {rail && sideOpen && <div className="side-scrim" onClick={() => setSideOpen(false)} aria-hidden="true" />}
+          <nav
+            className={sidebar === 'hidden' && !rail ? 'side-nav collapsed' : 'side-nav'}
+            aria-label="Bereiche"
+            onClick={rail && sideOpen ? (e) => e.target.closest('.card, .side-link') && setSideOpen(false) : undefined}
+          >
             {/* Wie bei Spotify: oben Start, darunter die ganze Bibliothek als Liste. Statistik, Anfragen und die
                 großen Ansichten stehen im Menü oben rechts (Strg+1 … 9 gehen weiter). */}
             <section className="side-library" aria-label="Deine Bibliothek">
@@ -3713,9 +3775,9 @@ export default function Music() {
                 <button
                   className="side-library-title"
                   onClick={toggleSidebar}
-                  aria-pressed={sidebar === 'shown'}
-                  aria-label={sidebar === 'shown' ? 'Bibliothek einklappen' : 'Bibliothek ausklappen'}
-                  title={sidebar === 'shown' ? 'Bibliothek einklappen (Strg+B)' : 'Bibliothek ausklappen (Strg+B)'}
+                  aria-pressed={rail ? sideOpen : sidebar === 'shown'}
+                  aria-label={rail ? (sideOpen ? 'Bibliothek schließen' : 'Bibliothek öffnen') : sidebar === 'shown' ? 'Bibliothek einklappen' : 'Bibliothek ausklappen'}
+                  title={rail ? (sideOpen ? 'Bibliothek schließen' : 'Bibliothek öffnen') : sidebar === 'shown' ? 'Bibliothek einklappen (Strg+B)' : 'Bibliothek ausklappen (Strg+B)'}
                 >
                   <Icon name="sidebar" size={20} />
                   <h2>Deine Bibliothek</h2>
@@ -3737,7 +3799,8 @@ export default function Music() {
                 <span>Einstellungen</span>
               </button>
             </div>
-          </nav>,
+          </nav>
+          </>,
           side
         )}
       {headSlot(
@@ -3760,9 +3823,12 @@ export default function Music() {
             >
               <Icon name="back" size={20} />
             </button>
-            <button className="icon-btn top-forward" onClick={() => window.history.forward()} aria-label="Vor" title="Vor">
-              <Icon name="back" size={20} />
-            </button>
+            {/* Am Touch-Tablet und in der App gibt es kein Vor: Der Verlauf kennt dort nur Zurück (siehe popstate oben) */}
+            {!(isNative || touchWide()) && (
+              <button className="icon-btn top-forward" onClick={() => window.history.forward()} aria-label="Vor" title="Vor">
+                <Icon name="back" size={20} />
+              </button>
+            )}
           </div>
         )}
         {!narrow && (
