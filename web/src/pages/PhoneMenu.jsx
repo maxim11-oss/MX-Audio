@@ -3,16 +3,20 @@ import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
+import { useSocialAvailable, useUnread } from '../social.js';
 
 const initial = (name) => (String(name || '').trim()[0] || '?').toUpperCase();
 
 // Das runde Zeichen des eigenen Kontos oben links im Kopf (Handy); öffnet das Seitenmenü
 export function ProfileButton({ name, onClick }) {
+  const available = useSocialAvailable();
+  const { total } = useUnread();
   return (
     <button className="profile-btn" onClick={onClick} aria-label="Menü öffnen">
       <span className="avatar" aria-hidden="true">
         {initial(name)}
       </span>
+      {available === true && total > 0 && <i className="soc-dot" role="img" aria-label="Ungelesene Nachrichten" />}
     </button>
   );
 }
@@ -22,6 +26,8 @@ export function ProfileButton({ name, onClick }) {
 // go(target): 'stats' | 'requests' | 'history' | 'news'; settings(section) öffnet die Einstellungen.
 export default function PhoneMenu({ account, onClose, go, settings, importList, rest, open }) {
   const [friends, setFriends] = useState([]);
+  const available = useSocialAvailable();
+  const { total } = useUnread();
   useEffect(() => {
     let alive = true;
     api('/music/friends?range=30')
@@ -38,6 +44,7 @@ export default function PhoneMenu({ account, onClose, go, settings, importList, 
     setTimeout(action, 60);
   };
   const links = [
+    ...(available === true ? [['friends', 'Freunde', 'friends', then(() => go('friends'))]] : []),
     ['stats', 'Statistik', 'stats', then(() => go('stats'))],
     ['history', 'Zuletzt gehört', 'clock', then(() => go('history'))],
     ['news', 'Deine Neuigkeiten', 'compass', then(() => go('news'))],
@@ -63,6 +70,7 @@ export default function PhoneMenu({ account, onClose, go, settings, importList, 
             <button onClick={action}>
               <Icon name={icon} size={24} />
               {label}
+              {id === 'friends' && total > 0 && <b className="soc-count" aria-label={`${total} ungelesen`}>{total > 99 ? '99+' : total}</b>}
             </button>
           </li>
         ))}

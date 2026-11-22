@@ -26,6 +26,7 @@ import './playlist-edit.css';
 import './spotify-desktop.css';
 import './devices.css';
 import './tablet.css';
+import './social.css';
 import App from './App.jsx';
 import { applyAccent, applyTheme, currentAccent, currentTheme } from './theme.js';
 

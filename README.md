@@ -137,6 +137,16 @@ Die Versionsnummer kommt aus `package.json`, wie beim Programm für Windows.
 
 Oder `npx cap open android` öffnet das Projekt in Android Studio.
 
+## Freunde, Chat und Profil
+
+Oberfläche in `web/src/pages/Social.jsx`, `Chat.jsx`, `Profile.jsx` und `web/src/ShareSheet.jsx`, Daten über `web/src/social.js` und den Dienst in `social/` (ab Version 6). Ohne diesen Dienst (oder bei einem älteren) fehlen alle Einstiege, ohne Fehlermeldung.
+
+- PC und Tablet: Eintrag „Freunde“ unten in der Seitenleiste mit Zähler; links Freunde, Anfragen und Suche, rechts Chat oder Profil. Handy und Tablet im Hochformat: Liste, darüber Chat und Profil als Ebene (Zurück schließt zuerst die oberste).
+- Chat nur mit bestätigten Freunden, Klartext auf dem Server; beim ersten Öffnen ein Hinweis, einmal je Konto zu bestätigen. Songs und Playlists erscheinen als Karten.
+- „Mit Freund teilen“ im Titel- und im Playlist-Menü. Playlists werden live und nur lesend freigegeben; der Eigentümer beendet die Freigabe in der Karte im Chat.
+- Einstellungen, Konten: „Hört gerade zeigen“ (an) und „Zuletzt gehört zeigen“ (aus).
+- Oberfläche testen: `node test/ui/stack.mjs <Ordner>` startet Mock-Jellyfin, Dienst, zwei App-Server (Alice 4392, Bob 4393) und zwei Vite-Server (5181, 5182); beenden mit einer Datei `STOP` im Ordner.
+
 ## Tasten
 
 Leertaste: Pause. Pfeil links/rechts: 10 Sekunden spulen. N/P: nächster/vorheriger Titel. M: stumm. F: Favorit.

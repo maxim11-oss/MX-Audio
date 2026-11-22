@@ -18,6 +18,9 @@ import { useNarrow } from '../narrow.js';
 import { Recommendations } from './Lastfm.jsx';
 import { SpotifyAlbum, SpotifyHome, SpotifyLiked, SpotifyPlaylist, SpotifySearch } from './Spotify.jsx';
 import { NowListening } from './Friends.jsx';
+import Social from './Social.jsx';
+import ShareSheet, { ShareItem } from '../ShareSheet.jsx';
+import { startSocial, useSocialAvailable, useUnread } from '../social.js';
 import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
 import { sourceLine } from '../NowPlaying.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
@@ -388,6 +391,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         {!item.spotify && <button role="menuitem" onClick={() => addToPlaylist([{ id: item.Id, name: item.Name }])}>Zur Playlist hinzufügen …</button>}
         {removable && <button role="menuitem" onClick={() => host.current.onRemove(item)}>Aus dieser Playlist entfernen</button>}
         {!item.spotify && <button role="menuitem" onClick={() => host.current.player.startRadio(item.Id)}>Radio zu diesem Titel</button>}
+        {!item.spotify && <ShareItem target={{ type: 'track', id: item.Id, name: item.Name }} />}
         {item.spotifyAlbum && (
           <button role="menuitem" onClick={() => openInMusic({ type: 'spotify-album', id: item.spotifyAlbum, name: item.Album, imageId: item.imageId })}>Zum Album</button>
         )}
@@ -1207,6 +1211,7 @@ const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSi
               </button>
             </>
           )}
+          {entry.type === 'playlist' && <ShareItem target={{ type: 'playlist', id: entry.id, name: entry.name }} />}
           <button role="menuitem" onClick={() => open(entry)}>
             Öffnen
           </button>
@@ -3031,6 +3036,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
             }
             more={
               <>
+                <ShareItem target={{ type: 'playlist', id, name }} />
                 <button role="menuitem" onClick={() => setEditing('rename')}>Playlist umbenennen</button>
                 <button role="menuitem" onClick={() => setEditing('delete')}>Playlist löschen</button>
               </>
@@ -3306,7 +3312,7 @@ const PHONE_TABS = [
   ['library', 'Bibliothek', 'musik'],
 ];
 // Überschrift oben auf dem Handy, solange keine Ebene geöffnet ist
-const PHONE_TITLES = { discover: 'Start', library: 'Bibliothek', stats: 'Statistik', requests: 'Anfragen' };
+const PHONE_TITLES = { discover: 'Start', library: 'Bibliothek', stats: 'Statistik', requests: 'Anfragen', friends: 'Freunde' };
 const SHELVES = [
   ['albums', 'Alben'],
   ['artists', 'Künstler'],
@@ -3481,6 +3487,13 @@ export default function Music() {
   useEffect(loadStatus, [loadStatus]);
   // Nach der Anmeldung gleich nachsehen, was auf den anderen Geräten des Kontos läuft (devices.js)
   const linked = Boolean(status?.connected);
+  // Freunde und Chat: erst nach der Anmeldung starten, sonst bremsen die Fehler vor dem Login die erste Prüfung aus
+  useEffect(() => (linked ? startSocial() : undefined), [linked]);
+  const social = useSocialAvailable();
+  const unreadTotal = useUnread().total;
+  useEffect(() => {
+    if (social === false && tab === 'friends') setTab('discover');
+  }, [social, tab]);
   useEffect(() => {
     if (linked) refreshDevices();
   }, [linked]);
@@ -3653,7 +3666,7 @@ export default function Music() {
   };
   // Ein Bereich der Seitenleiste: verlässt geöffnete Alben, Künstler und Playlists
   const go = (id) => {
-    if (!AREAS.some(([area]) => area === id)) return;
+    if (id !== 'friends' && !AREAS.some(([area]) => area === id)) return;
     if (stack.length) leave();
     const inLibrary = SHELVES.some(([shelfId]) => shelfId === id);
     if (inLibrary) setShelf(id);
@@ -3719,6 +3732,7 @@ export default function Music() {
   // Am PC steht der Kopf als Leiste über allen drei Flächen, am Handy oben im Inhalt
   const headSlot = (head) => (narrow ? head : topbar ? createPortal(head, topbar) : null);
   const here = tab === 'library' ? shelf : tab;
+  const friendsTab = tab === 'friends' && social === true;
   const requesting = tab === 'requests' && !view && lidarrReady;
   const searching = Boolean(term) && !requesting;
   // Auf dem Handy: Suchfeld oben nur in der Suche und bei den Anfragen
@@ -3756,7 +3770,7 @@ export default function Music() {
 
   return (
     <div ref={root} className="page music" onPointerDownCapture={warmFromCard}>
-      {(searching || !view) && <h1 className="sr-only">{requesting ? 'Musik anfragen' : searching ? `Musiksuche: ${term}` : AREAS.find(([id]) => id === here)?.[1] || 'Musik'}</h1>}
+      {(searching || !view) && <h1 className="sr-only">{requesting ? 'Musik anfragen' : searching ? `Musiksuche: ${term}` : (here === 'friends' ? 'Freunde' : AREAS.find(([id]) => id === here)?.[1]) || 'Musik'}</h1>}
       {side &&
         !narrow &&
         createPortal(
@@ -3794,6 +3808,13 @@ export default function Music() {
               <LibraryPane side open={open} current={view?.id} onFavorites={onFavoritesSide} />
             </section>
             <div className="side-foot">
+              {social === true && (
+                <button className="side-link side-friends" onClick={() => go('friends')} aria-current={friendsTab && !view && !searching ? 'page' : undefined} title="Freunde">
+                  <Icon name="friends" size={18} />
+                  <span>Freunde</span>
+                  {unreadTotal > 0 && <b className="soc-count" aria-label={`${unreadTotal} ungelesen`}>{unreadTotal > 99 ? '99+' : unreadTotal}</b>}
+                </button>
+              )}
               <button className="side-link" onClick={() => setSettingsOpen(true)} title="Einstellungen (Strg+,)">
                 <Icon name="settings" size={18} />
                 <span>Einstellungen</span>
@@ -3873,6 +3894,11 @@ export default function Music() {
                 {LIBRARY_PAGES[id] || label}
               </button>
             ))}
+            {social === true && (
+              <button role="menuitem" onClick={() => go('friends')}>
+                Freunde
+              </button>
+            )}
             <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:palette'))}>
               Schnellsuche (Strg+K)
             </button>
@@ -3960,12 +3986,18 @@ export default function Music() {
       )}
       {pane('stats', <StatsPane open={open} TrackList={TrackList} onSearch={setQuery} />)}
       {pane('spotify', <SpotifyHomePane open={open} ui={SPOTIFY_UI} />)}
+      {friendsTab && !top && (
+        <div className="pane">
+          <Social open={open} />
+        </div>
+      )}
       {tab === 'requests' && !top && (
         <div className="pane">
           <Requests term={term} onReady={setLidarrReady} />
         </div>
       )}
       <PlaylistPicker />
+      <ShareSheet Frame={PlaylistSheet} />
       <PlaylistCreate open={open} />
       <Import />
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}

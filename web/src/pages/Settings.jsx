@@ -7,6 +7,8 @@ import { liveOn, setLive } from '../live.jsx';
 import { useNarrow } from '../narrow.js';
 import { ACCENTS, THEMES, applyAccent, applyTheme, coverColorsOn, currentAccent, currentTheme, setCoverColors, visibleAccent } from '../theme.js';
 import { disconnectSpotify, useSpotify } from './Spotify.jsx';
+import { loadMe, saveMe, socialErrorText, useMyProfile, useSocialAvailable } from '../social.js';
+import { notice } from '../toast.js';
 import { clearAll, offlineAvailable, setOfflineSetting, sizeText, usage, useOffline } from '../offline.js';
 
 // Offline hören: Qualität, was von selbst geladen wird, Speicher
@@ -124,6 +126,27 @@ function Row({ title, hint, stack, children }) {
 
 function Switch({ checked, onChange, label }) {
   return <input className="bare switch" type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} />;
+}
+
+// Was Freunde von dir sehen (Dienst für Freunde und Chat); ohne den Dienst gibt es die Zeilen nicht
+function FriendsPrivacy() {
+  const available = useSocialAvailable();
+  const me = useMyProfile();
+  useEffect(() => {
+    if (available === true && !me.loaded) loadMe().catch(() => {});
+  }, [available, me.loaded]);
+  if (available !== true || !me.profile) return null;
+  const change = (patch) => saveMe(patch).catch((err) => notice(socialErrorText(err), 3000));
+  return (
+    <>
+      <Row title="Hört gerade zeigen" hint="Deine Freunde sehen in deinem Profil und bei „Bei den anderen läuft“, was du gerade hörst.">
+        <Switch checked={me.profile.showNow !== false} onChange={(on) => change({ showNow: on })} label="Hört gerade zeigen" />
+      </Row>
+      <Row title="Zuletzt gehört zeigen" hint="Deine Freunde sehen deine letzten 20 Titel. Standardmäßig aus.">
+        <Switch checked={me.profile.showRecent === true} onChange={(on) => change({ showRecent: on })} label="Zuletzt gehört zeigen" />
+      </Row>
+    </>
+  );
 }
 
 const DISCORD_STATUS = {
@@ -589,6 +612,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                 </Row>
               )}
               <SpotifyMirror />
+              <FriendsPrivacy />
             </>
           )}
         </div>

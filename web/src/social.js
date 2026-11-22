@@ -327,7 +327,7 @@ export async function loadProfile(id) {
     let recent = null;
     // Der Verlauf ist nur sichtbar, wenn das Profil ihn freigibt
     if (profile?.showRecent !== false) recent = await act(`/profiles/${id}/recent`).catch(() => null);
-    set({ profiles: { ...snapshot.profiles, [id]: { profile, recent: recent?.tracks || recent?.recent || (Array.isArray(recent) ? recent : []), loading: false, error: null } } });
+    set({ profiles: { ...snapshot.profiles, [id]: { profile, recent: recent?.items || recent?.tracks || recent?.recent || (Array.isArray(recent) ? recent : []), loading: false, error: null } } });
     return profile;
   } catch (err) {
     set({ profiles: { ...snapshot.profiles, [id]: { ...old, loading: false, gone: err?.status === 404, error: socialErrorText(err) } } });
@@ -490,7 +490,7 @@ export function openChat(friendId) {
         availableSeen();
         const got = first ? takeFirst(friendId, data) : take(friendId, data);
         if (first || got) markReadLater(friendId);
-        if (first) setChat(friendId, { loading: false });
+        if (first) setChat(friendId, { loading: false, error: null });
         first = false;
         // Kehrt der Dienst sofort leer zurück, nicht im Kreis rasen
         if (!got && Date.now() - started < 1000) await sleep(1500);
@@ -508,7 +508,8 @@ export function openChat(friendId) {
           continue;
         }
         trouble(err);
-        setChat(friendId, { loading: false });
+        // Schlägt schon das Öffnen fehl, braucht die Oberfläche den Fehler, sonst bleibt der Chat leer
+        setChat(friendId, first ? { loading: false, error: socialErrorText(err) } : { loading: false });
         await sleep(Math.max(2000, Math.min(pausedUntil - Date.now(), 30000)));
       }
     }

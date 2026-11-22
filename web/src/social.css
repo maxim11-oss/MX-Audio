@@ -1,0 +1,699 @@
+/* ── Freunde, Chat und Profil ────────────────────────────────
+   Nur vorhandene Tokens (Flächen, Linien, Akzent), keine neuen Schatten oder Verläufe. Siehe pages/Social.jsx. */
+
+.soc {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.soc.single {
+  display: block;
+  height: auto;
+}
+@media (min-width: 761px) {
+  .page.music:has(.soc:not(.single)) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 0;
+  }
+  .page.music:has(.soc:not(.single)) > .pane {
+    flex: 1;
+    min-height: 0;
+  }
+}
+.soc-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem;
+  border-right: 1px solid var(--line);
+}
+.soc.single .soc-list {
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+.soc-detail {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.soc-empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.75rem;
+  flex: 1;
+  color: var(--dim);
+  text-align: center;
+  padding: 2rem;
+}
+.soc-pad {
+  padding: 1rem;
+}
+.soc-note {
+  color: var(--dim);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.soc-error {
+  font-size: 0.9rem;
+}
+.soc-block {
+  margin-top: 1.25rem;
+}
+.soc-block h3 {
+  margin: 0 0 0.4rem;
+  font: 600 0.85rem/1.3 var(--body);
+  color: var(--faint);
+  letter-spacing: 0.02em;
+}
+.soc-block ul,
+.prof-recent,
+.prof-pins {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.soc-search {
+  margin-top: 0.75rem;
+  min-width: 0;
+  min-height: 44px;
+}
+.soc-search input {
+  min-height: 44px;
+  min-width: 0;
+  flex: 1;
+}
+
+.soc-me,
+.soc-friend,
+.soc-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.4rem 0.5rem;
+  border-radius: 8px;
+  text-align: left;
+}
+.soc-me:hover,
+.soc-friend:hover {
+  background: var(--panel);
+}
+.soc-me[aria-current='true'],
+.soc-friend[aria-current='true'] {
+  background: var(--panel-2);
+}
+.soc-me svg {
+  color: var(--dim);
+  flex: none;
+}
+.soc-who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.soc-who strong,
+.soc-who small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.soc-who small {
+  color: var(--dim);
+}
+.soc-meta {
+  display: grid;
+  justify-items: end;
+  gap: 0.25rem;
+  flex: none;
+  font-size: 0.75rem;
+}
+.soc-actions {
+  display: flex;
+  gap: 0.25rem;
+  flex: none;
+}
+.soc-small {
+  min-height: 44px;
+  padding: 0 0.8rem;
+  font-size: 0.85rem;
+}
+.soc-state {
+  font-size: 0.85rem;
+  padding-right: 0.5rem;
+}
+.soc-blocked-toggle {
+  min-height: 44px;
+  color: var(--dim);
+}
+.soc-friend .avatar,
+.soc-me .avatar,
+.soc-row .avatar {
+  flex: none;
+}
+
+/* Zähler: eckig mit 4 px Radius, keine Pille */
+.soc-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 0.75rem/1 var(--mono);
+}
+.side-friends {
+  position: relative;
+}
+.side-friends .soc-count {
+  margin-left: auto;
+}
+.side-foot:has(.side-friends) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.side-nav.collapsed .side-friends .soc-count,
+html.touch .shell:not(.side-open) .side-friends .soc-count {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  font-size: 0.65rem;
+}
+.phone-menu-links .soc-count {
+  margin-left: auto;
+}
+.profile-btn {
+  position: relative;
+}
+.profile-btn .soc-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--bad);
+  border: 2px solid var(--bg);
+}
+
+/* Chat */
+.chat {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.chat-who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  text-align: left;
+  min-width: 0;
+}
+.chat-who strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.chat-older {
+  align-self: center;
+  min-height: 44px;
+  color: var(--dim);
+}
+.chat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.chat-day {
+  align-self: center;
+  margin: 0.6rem 0 0.2rem;
+  color: var(--faint);
+}
+.chat-unread {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--accent);
+  font: 600 0.8rem var(--body);
+}
+.chat-unread::before,
+.chat-unread::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--accent);
+  opacity: 0.5;
+}
+.msg {
+  align-self: flex-start;
+  max-width: min(34rem, 88%);
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.msg.mine {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2));
+}
+.msg-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg-time {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--faint);
+  font-size: 0.7rem;
+  text-align: right;
+}
+.chat-card {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: min(15rem, 70vw);
+}
+.chat-card .cover,
+.chat-card .mix-art {
+  width: 3.25rem;
+  height: 3.25rem;
+}
+.chat-card-text {
+  display: grid;
+  min-width: 0;
+}
+.chat-card-text strong,
+.chat-card-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-card-text small {
+  color: var(--dim);
+}
+.chat-card.off {
+  opacity: 0.7;
+}
+.chat-play {
+  width: 44px;
+  height: 44px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 50%;
+}
+.chat-card-actions {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+}
+.chat-card-actions .ghost {
+  min-height: 44px;
+  padding: 0 0.6rem;
+  color: var(--dim);
+}
+.chat-compose {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+}
+.chat-compose-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+.chat-compose textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 140px;
+  resize: none;
+  padding: 0.6rem 0.8rem;
+  background: var(--bg);
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  color: var(--ink);
+  font: 1rem/1.4 var(--body);
+}
+.chat-compose textarea:focus {
+  outline: none;
+  border-color: var(--channel);
+}
+.chat-compose .icon-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.chat-send:not(:disabled) {
+  color: var(--accent);
+}
+.chat-problem {
+  font-size: 0.85rem;
+}
+.chat-limit {
+  color: var(--dim);
+}
+.chat-count {
+  justify-self: end;
+}
+.chat-notice {
+  display: grid;
+  align-content: start;
+  gap: 0.9rem;
+  max-width: 32rem;
+}
+.chat-notice h3 {
+  font: 700 1.1rem var(--body);
+}
+.chat-notice p {
+  color: var(--dim);
+  line-height: 1.5;
+}
+.chat-notice .primary {
+  justify-self: start;
+  min-height: 44px;
+}
+.chat-gone {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  border-top: 1px solid var(--line);
+}
+
+/* Ebene über der Liste (Handy, Tablet hochkant) */
+dialog.soc-sheet[open] {
+  position: fixed;
+  inset: auto;
+  top: var(--soc-top, 0px);
+  left: 0;
+  margin: 0;
+  width: 100vw;
+  height: var(--soc-h, 100dvh);
+  max-width: none;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  padding-top: env(safe-area-inset-top, 0px);
+}
+dialog.soc-sheet::backdrop {
+  background: var(--bg);
+}
+@media (min-width: 761px) {
+  dialog.soc-sheet[open] {
+    left: auto;
+    right: 0;
+    width: min(34rem, 100vw);
+    border-left: 1px solid var(--line);
+  }
+  dialog.soc-sheet::backdrop {
+    background: color-mix(in srgb, var(--deep) 70%, transparent);
+  }
+}
+dialog.soc-sheet > .chat,
+dialog.soc-sheet > .prof {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Profil */
+.prof {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.prof-top {
+  display: flex;
+  align-items: center;
+  padding: 0.6rem 1rem 0;
+  min-height: 0;
+}
+.prof-top:empty {
+  display: none;
+}
+.prof-back {
+  min-height: 44px;
+}
+.prof-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem;
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  max-width: 40rem;
+  width: 100%;
+}
+.prof-id {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.prof-id .avatar {
+  width: 4.5rem;
+  font-size: 1.8rem;
+}
+.prof-id h2 {
+  font: 700 1.5rem/1.2 var(--body);
+  overflow-wrap: anywhere;
+}
+.prof-bio {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.prof-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.prof-actions button {
+  min-height: 44px;
+}
+.prof-block h3 {
+  margin: 0 0 0.5rem;
+  font: 600 1.1rem var(--body);
+}
+.prof-now,
+.prof-recent button {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.3rem 0.4rem;
+  border-radius: 8px;
+  text-align: left;
+}
+.prof-now {
+  grid-template-columns: 4rem minmax(0, 1fr);
+}
+.prof-now:hover,
+.prof-recent button:hover {
+  background: var(--panel);
+}
+.prof-now .track-title,
+.prof-recent .track-title {
+  display: grid;
+  min-width: 0;
+}
+.prof-now strong,
+.prof-now small,
+.prof-recent strong,
+.prof-recent small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prof-playlists {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.75rem;
+}
+.prof-list {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  text-align: left;
+}
+.prof-list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prof-edit {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.prof-field {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+.prof-field textarea {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  background: var(--bg);
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  color: var(--ink);
+  font: 1rem/1.4 var(--body);
+  resize: vertical;
+}
+.prof-field textarea:focus {
+  outline: none;
+  border-color: var(--channel);
+}
+.prof-field > button {
+  min-height: 44px;
+}
+.prof-song {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.prof-pins {
+  display: grid;
+  width: 100%;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.prof-pins label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+}
+
+/* Auswahl (Anhängen, Lieblingssong) und Teilen */
+.soc-pick {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+}
+.soc-pick-list {
+  max-height: 16rem;
+  overflow-y: auto;
+}
+.soc-pick-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: none;
+}
+.soc-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.3rem 0.5rem;
+  border-radius: 8px;
+  text-align: left;
+}
+.soc-pick-row:hover {
+  background: var(--panel-2);
+}
+.soc-pick-row .cover,
+.soc-pick-row .mix-art {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.soc-pick-text {
+  display: grid;
+  min-width: 0;
+}
+.soc-pick-text strong,
+.soc-pick-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.soc-pick-text small {
+  color: var(--dim);
+}
+.soc-share .soc-note {
+  padding: 0 1.25rem;
+}
+.soc-share .pm-pick-row .avatar {
+  width: 2.75rem;
+  flex: none;
+}
+.soc-confirm-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.soc-confirm-actions button {
+  min-height: 44px;
+}
+.soc-attach .tabs {
+  justify-self: start;
+}
+
+@media (max-width: 760px) {
+  .soc-list h3 {
+    margin-top: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .soc * {
+    transition: none !important;
+  }
+}
+
+/* .picker li button richtet sonst an der Grundlinie und am Rand aus */
+.picker .soc-pick-row {
+  justify-content: flex-start;
+  align-items: center;
+}
+.picker .soc-pick-row .cover,
+.picker .soc-pick-row .mix-art {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.soc-row {
+  flex-wrap: wrap;
+}
+.soc-actions {
+  flex: 1 0 100%;
+  padding-left: 3.5rem;
+}

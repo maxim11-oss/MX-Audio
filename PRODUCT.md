@@ -114,6 +114,10 @@ von Feishin).
 **Nicht gefragt und deshalb nicht geplant:** mehr gemeinsame Funktionen über das Vorhandene hinaus, Offline-Titel,
 Wahl des Ausgabegeräts.
 
+## Freunde, Chat und Profil (November 2026)
+
+Gemeinsames Hören geht jetzt weiter: Freundschaft nach Anfrage, Chat mit Text, Songs und Playlists (Klartext auf dem Server, mit Hinweis), Profil mit Lieblingssong, „Hört gerade“ und „Zuletzt gehört“ (aus, bis man es einschaltet). Playlist-Freigaben sind live und nur lesend. Der Vergleich und „Bei den anderen läuft“ bleiben für alle Konten wie bisher.
+
 ## Brand Commitments
 
 - Name: MX Audio (früher Musikapp).

@@ -1,0 +1,342 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Icon } from '../icons.jsx';
+import { useNarrow } from '../narrow.js';
+import { Avatar } from '../ShareSheet.jsx';
+import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, unblockUser, useFriends, useMyProfile, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
+import { notice } from '../toast.js';
+import Chat from './Chat.jsx';
+import Profile from './Profile.jsx';
+
+// Der Bereich „Freunde“. Breit: links Freunde, Anfragen und Suche, rechts Chat oder Profil. Schmal (Handy, Tablet im
+// Hochformat): nur die Liste, Chat und Profil liegen als eigene Ebene darüber (natives <dialog>: Esc und die
+// Zurück-Taste von Android schließen zuerst die oberste Ebene).
+
+const portraitTouch = () => document.documentElement.classList.contains('touch') && window.matchMedia('(min-width: 761px) and (orientation: portrait)').matches;
+function useSingle() {
+  const narrow = useNarrow();
+  const [portrait, setPortrait] = useState(portraitTouch);
+  useEffect(() => {
+    const list = window.matchMedia('(orientation: portrait)');
+    const update = () => setPortrait(portraitTouch());
+    list.addEventListener('change', update);
+    window.addEventListener('resize', update);
+    return () => {
+      list.removeEventListener('change', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+  return narrow || portrait;
+}
+
+// Breit bleibt die Auswahl stehen, wenn man den Bereich kurz verlässt
+let kept = [];
+
+const clock = (at) => {
+  const date = new Date(at);
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
+};
+
+export default function Social({ open }) {
+  const single = useSingle();
+  const { friends, loaded } = useFriends();
+  const me = useMyProfile();
+  const [stack, setStack] = useState(() => (portraitTouch() || window.matchMedia('(max-width: 760px)').matches ? [] : kept));
+
+  useEffect(() => watchLists(), []);
+  useEffect(() => {
+    if (!me.loaded) loadMe().catch(() => {});
+  }, [me.loaded]);
+  useEffect(() => {
+    if (!single) kept = stack;
+  }, [stack, single]);
+  // Wer nicht mehr Freund ist (entfernt, blockiert), verschwindet aus der Auswahl
+  const myId = me.profile?.id;
+  useEffect(() => {
+    if (!loaded || !me.loaded) return;
+    setStack((now) => {
+      const next = now.filter((view) => view.id === myId || friends.some((friend) => friend.id === view.id));
+      return next.length === now.length ? now : next;
+    });
+  }, [loaded, me.loaded, friends, myId]);
+
+  const nameOf = (id) => (id === myId ? me.profile?.name : friends.find((friend) => friend.id === id)?.name) || 'Freund';
+  const push = (view) => setStack((now) => [...now, view]);
+  const pop = () => setStack((now) => now.slice(0, -1));
+  const clear = () => setStack([]);
+  const select = (view) => setStack([view]);
+  const message = (id) =>
+    setStack((now) => {
+      const under = now.at(-2);
+      if (under?.type === 'chat' && under.id === id) return now.slice(0, -1);
+      return single ? [...now, { type: 'chat', id }] : [{ type: 'chat', id }];
+    });
+
+  const render = (view, inSheet, index) =>
+    view.type === 'chat' ? (
+      <Chat key={view.id} friendId={view.id} name={nameOf(view.id)} single={inSheet} onBack={inSheet ? pop : clear} onProfile={(id) => push({ type: 'profile', id })} open={open} />
+    ) : (
+      <Profile key={view.id} id={view.id} single={inSheet} onBack={inSheet ? pop : index > 0 ? pop : null} onMessage={message} onGone={clear} open={open} />
+    );
+
+  const top = stack.at(-1);
+  return (
+    <div className={single ? 'soc single' : 'soc'}>
+      <FriendList selected={!single ? top : null} onChat={(id) => select({ type: 'chat', id })} onOwn={() => myId && select({ type: 'profile', id: myId })} own={me.profile?.name} ownOpen={Boolean(myId) && !single && top?.type === 'profile' && top.id === myId} />
+      {!single && (
+        <div className="soc-detail">
+          {top ? (
+            render(top, false, stack.length - 1)
+          ) : (
+            <div className="soc-empty">
+              <Icon name="friends" size={32} />
+              <p>{friends.length ? 'Wähle einen Freund, um zu schreiben.' : 'Such links nach einem Konto und schick eine Anfrage.'}</p>
+            </div>
+          )}
+        </div>
+      )}
+      {single &&
+        stack.map((view, index) => (
+          <Sheet key={`${view.type}-${view.id}-${index}`} label={view.type === 'chat' ? `Chat mit ${nameOf(view.id)}` : `Profil von ${nameOf(view.id)}`} onClose={pop}>
+            {render(view, true, index)}
+          </Sheet>
+        ))}
+    </div>
+  );
+}
+
+// Eine Ebene über der Liste. Die Höhe folgt dem sichtbaren Bereich, damit das Eingabefeld über der Tastatur bleibt.
+function Sheet({ label, onClose, children }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element.open) element.showModal();
+    return () => element.close();
+  }, []);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return undefined;
+    const root = document.documentElement.style;
+    const fit = () => {
+      root.setProperty('--soc-h', `${viewport.height}px`);
+      root.setProperty('--soc-top', `${viewport.offsetTop}px`);
+    };
+    fit();
+    viewport.addEventListener('resize', fit);
+    viewport.addEventListener('scroll', fit);
+    return () => {
+      viewport.removeEventListener('resize', fit);
+      viewport.removeEventListener('scroll', fit);
+      root.removeProperty('--soc-h');
+      root.removeProperty('--soc-top');
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="soc-sheet"
+      aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
+  const { friends, incoming, outgoing, blocked, loaded } = useFriends();
+  const { threads } = useThreads();
+  const unread = useUnread();
+  const search = useUserSearch();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(null);
+  const [showBlocked, setShowBlocked] = useState(false);
+  useEffect(() => () => clearSearch(), []);
+
+  const run = async (key, call, done) => {
+    setBusy(key);
+    try {
+      await call();
+      if (done) notice(done, 2000);
+    } catch (err) {
+      notice(socialErrorText(err), 3500);
+    }
+    setBusy(null);
+  };
+
+  const last = new Map(threads.map((thread) => [thread.friendId, thread]));
+  const ordered = [...friends].sort((a, b) => (last.get(b.id)?.last.at || 0) - (last.get(a.id)?.last.at || 0) || a.name.localeCompare(b.name));
+  const state = (user) => (friends.some((f) => f.id === user.id) ? 'friends' : outgoing.some((o) => o.id === user.id) ? 'outgoing' : incoming.some((i) => i.id === user.id) ? 'incoming' : blocked.some((b) => b.id === user.id) ? 'blocked' : user.relation || 'none');
+
+  const preview = (thread) => {
+    if (!thread) return 'Noch keine Nachrichten';
+    const { type, preview: text, from } = thread.last;
+    const body = type === 'track' ? `Song: ${text}` : type === 'playlist' ? `Playlist: ${text}` : text;
+    return `${from === thread.friendId ? '' : 'Du: '}${body}`;
+  };
+
+  return (
+    <div className="soc-list">
+      <button className="soc-me" onClick={onOwn} aria-current={ownOpen ? 'true' : undefined}>
+        <Avatar name={own || '?'} />
+        <span className="soc-who">
+          <strong>{own || 'Dein Profil'}</strong>
+          <small>Dein Profil</small>
+        </span>
+        <Icon name="edit" size={16} />
+      </button>
+
+      <label className="search soc-search">
+        <Icon name="search" size={18} />
+        <input
+          className="bare"
+          type="search"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            searchUsers(e.target.value);
+          }}
+          placeholder="Konto suchen"
+          aria-label="Konto suchen"
+        />
+      </label>
+
+      {text.trim().length >= 2 && (
+        <section className="soc-block" aria-label="Suchergebnisse">
+          {search.loading && !search.results.length && <p className="widget-note">Sucht …</p>}
+          {search.error && (
+            <p className="error soc-error" role="alert">
+              {search.error}
+            </p>
+          )}
+          {!search.loading && !search.error && !search.results.length && <p className="widget-note">Kein Konto mit „{text.trim()}“.</p>}
+          <ul>
+            {search.results.map((user) => {
+              const relation = state(user);
+              return (
+                <li key={user.id} className="soc-row">
+                  <Avatar name={user.name} />
+                  <span className="soc-who">
+                    <strong>{user.name}</strong>
+                  </span>
+                  {relation === 'none' && (
+                    <button className="secondary soc-small" disabled={busy === user.id} onClick={() => run(user.id, () => sendRequest(user.id), `Anfrage an ${user.name} geschickt`)}>
+                      Anfragen
+                    </button>
+                  )}
+                  {relation === 'outgoing' && <span className="dim soc-state">Angefragt</span>}
+                  {relation === 'incoming' && (
+                    <button className="primary soc-small" disabled={busy === user.id} onClick={() => run(user.id, () => acceptRequest(user.id), `${user.name} ist jetzt dein Freund`)}>
+                      Annehmen
+                    </button>
+                  )}
+                  {relation === 'friends' && (
+                    <button className="ghost soc-small" onClick={() => onChat(user.id)}>
+                      Schreiben
+                    </button>
+                  )}
+                  {relation === 'blocked' && <span className="dim soc-state">Blockiert</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {(incoming.length > 0 || outgoing.length > 0) && (
+        <section className="soc-block" aria-label="Anfragen">
+          <h3>Anfragen</h3>
+          <ul>
+            {incoming.map((user) => (
+              <li key={user.id} className="soc-row">
+                <Avatar name={user.name} />
+                <span className="soc-who">
+                  <strong>{user.name}</strong>
+                  <small>möchte dein Freund sein</small>
+                </span>
+                <span className="soc-actions">
+                  <button className="primary soc-small" disabled={busy === user.id} onClick={() => run(user.id, () => acceptRequest(user.id), `${user.name} ist jetzt dein Freund`)}>
+                    Annehmen
+                  </button>
+                  <button className="ghost soc-small" disabled={busy === user.id} onClick={() => run(user.id, () => declineRequest(user.id))}>
+                    Ablehnen
+                  </button>
+                </span>
+              </li>
+            ))}
+            {outgoing.map((user) => (
+              <li key={user.id} className="soc-row">
+                <Avatar name={user.name} />
+                <span className="soc-who">
+                  <strong>{user.name}</strong>
+                  <small>wartet auf Antwort</small>
+                </span>
+                <button className="ghost soc-small" disabled={busy === user.id} onClick={() => run(user.id, () => removeFriend(user.id), 'Anfrage zurückgezogen')}>
+                  Zurückziehen
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="soc-block" aria-label="Freunde">
+        <h3>Freunde</h3>
+        {!loaded && <p className="widget-note">Lädt …</p>}
+        {loaded && !friends.length && <p className="dim">Noch keine Freunde. Such oben nach einem Konto.</p>}
+        <ul>
+          {ordered.map((friend) => {
+            const thread = last.get(friend.id);
+            const count = unread.byFriend[friend.id] || 0;
+            return (
+              <li key={friend.id}>
+                <button className="soc-friend" onClick={() => onChat(friend.id)} aria-current={selected?.id === friend.id ? 'true' : undefined}>
+                  <Avatar name={friend.name} />
+                  <span className="soc-who">
+                    <strong>{friend.name}</strong>
+                    <small className={thread ? undefined : 'dim'}>{preview(thread)}</small>
+                  </span>
+                  <span className="soc-meta">
+                    {thread && <time className="mono dim">{clock(thread.last.at)}</time>}
+                    {count > 0 && (
+                      <b className="soc-count" aria-label={`${count} ungelesen`}>
+                        {count > 99 ? '99+' : count}
+                      </b>
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {blocked.length > 0 && (
+        <section className="soc-block" aria-label="Blockiert">
+          <button className="ghost soc-blocked-toggle" onClick={() => setShowBlocked((now) => !now)} aria-expanded={showBlocked}>
+            Blockiert ({blocked.length})
+          </button>
+          {showBlocked && (
+            <ul>
+              {blocked.map((user) => (
+                <li key={user.id} className="soc-row">
+                  <Avatar name={user.name} />
+                  <span className="soc-who">
+                    <strong>{user.name}</strong>
+                  </span>
+                  <button className="secondary soc-small" disabled={busy === user.id} onClick={() => run(user.id, () => unblockUser(user.id), `${user.name} ist nicht mehr blockiert`)}>
+                    Aufheben
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

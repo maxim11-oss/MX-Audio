@@ -1,0 +1,188 @@
+import { useEffect, useState } from 'react';
+import { jf } from './api.js';
+import { Cover } from './Cover.jsx';
+import { Icon } from './icons.jsx';
+import { PlaylistArt } from './playlistArt.jsx';
+import { createShare, sendPlaylist, sendTrack, socialErrorText, useFriends, useSocialAvailable, watchLists } from './social.js';
+import { notice } from './toast.js';
+
+// „Mit Freund teilen“: ein Titel geht als Karte in den Chat, eine Playlist wird live freigegeben (nur Lesezugriff
+// über die Jellyfin-Freigabe) und als Karte in den Chat gelegt. Die Menüs rufen shareWithFriend(target) auf; Music.jsx
+// trägt <ShareSheet Frame={…} /> ein (Frame: das Sheet am Handy, der Dialog am PC wie bei „Zur Playlist hinzufügen“).
+// target: { type: 'track' | 'playlist', id, name, sub? }
+
+export const shareWithFriend = (target) => window.dispatchEvent(new CustomEvent('app:share', { detail: target }));
+
+const initial = (name) => (String(name || '').trim()[0] || '?').toUpperCase();
+export const Avatar = ({ name }) => (
+  <span className="avatar" aria-hidden="true">
+    {initial(name)}
+  </span>
+);
+
+// Der Eintrag in den Menüs von Titeln und Playlists; ohne Dienst gibt es ihn nicht
+export function ShareItem({ target }) {
+  const available = useSocialAvailable();
+  if (available !== true) return null;
+  return (
+    <button role="menuitem" onClick={() => shareWithFriend(target)}>
+      Mit Freund teilen …
+    </button>
+  );
+}
+
+export async function shareTo(friend, target) {
+  if (target.type === 'track') return sendTrack(friend.id, target.id);
+  const share = await createShare(target.id, friend.id);
+  if (!share?.id) throw new Error('keine Freigabe');
+  return sendPlaylist(friend.id, share.id);
+}
+
+// Verständliche Texte für die Fälle, die beim Teilen vorkommen (409: der Freund hat schon Zugriff, 404: nicht deine Playlist)
+export function shareErrorText(err, target, friend) {
+  if (target.type === 'playlist' && err?.status === 409) {
+    return `${friend.name} hat auf diese Playlist schon Zugriff, zum Beispiel direkt in Jellyfin eingerichtet. Nimm ihn dort zuerst weg, wenn du sie über MX Audio teilen willst.`;
+  }
+  if (target.type === 'playlist' && err?.status === 404) return 'Du kannst nur Playlists teilen, die dir gehören, und nur mit Freunden.';
+  if (err?.status === 429) return `Du hast gerade viel geteilt. Versuch es in ${err.retryAfter || 30} s noch einmal.`;
+  if (err?.status === 400 && target.type === 'track') return 'Dieser Titel ist auf dem Server nicht zu finden.';
+  return socialErrorText(err);
+}
+
+export default function ShareSheet({ Frame }) {
+  const [target, setTarget] = useState(null);
+  const available = useSocialAvailable();
+  useEffect(() => {
+    const on = (e) => e.detail?.id && setTarget({ ...e.detail, key: Date.now() });
+    window.addEventListener('app:share', on);
+    return () => window.removeEventListener('app:share', on);
+  }, []);
+  if (!target || available !== true) return null;
+  return <Body key={target.key} target={target} Frame={Frame} onClose={() => setTarget(null)} />;
+}
+
+function Body({ target, Frame, onClose }) {
+  const { friends, loaded } = useFriends();
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => watchLists(), []);
+  const playlist = target.type === 'playlist';
+
+  const share = async (friend, close) => {
+    setBusy(friend.id);
+    setError(null);
+    try {
+      await shareTo(friend, target);
+      notice(playlist ? `Playlist mit ${friend.name} geteilt` : `An ${friend.name} gesendet`, 2200);
+      close();
+    } catch (err) {
+      setError(shareErrorText(err, target, friend));
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Frame label="Mit Freund teilen" onClose={onClose}>
+      {(close) => (
+        <div className="pm-pick soc-share">
+          <header className="pm-pick-head">
+            <h2>Mit Freund teilen</h2>
+            <p className="dim">{target.name}</p>
+          </header>
+          {playlist && <p className="soc-note">Die Playlist wird live geteilt: Dein Freund sieht Änderungen und kann sie abspielen, aber nicht ändern. Du kannst die Freigabe im Chat jederzeit beenden.</p>}
+          <div className="pm-pick-list">
+            {error && (
+              <p className="error soc-error" role="alert">
+                {error}
+              </p>
+            )}
+            {!loaded && <p className="widget-note">Lädt …</p>}
+            {loaded && !friends.length && <p className="widget-note">Du hast noch keine Freunde. Such unter „Freunde“ nach einem Konto und schick eine Anfrage.</p>}
+            {friends.length > 0 && (
+              <ul>
+                {friends.map((friend) => (
+                  <li key={friend.id}>
+                    <button className="pm-pick-row" onClick={() => share(friend, close)} disabled={busy !== null}>
+                      <Avatar name={friend.name} />
+                      <span className="pm-pick-text">
+                        <strong>{friend.name}</strong>
+                        {busy === friend.id && <small>Wird gesendet …</small>}
+                      </span>
+                      <Icon name="send" size={18} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </Frame>
+  );
+}
+
+// Eine Auswahl aus der eigenen Bibliothek, für „Anhängen“ im Chat und den Lieblingssong im Profil.
+// kind: 'track' (Suche ab 2 Zeichen) oder 'playlist' (alle Playlists). onPick(item) bekommt den Jellyfin-Eintrag.
+export function ItemPicker({ kind, onPick, disabled, label }) {
+  const [query, setQuery] = useState('');
+  const [state, setState] = useState({ items: null, error: null });
+  const q = query.trim();
+  const wait = kind === 'track' && q.length < 2;
+
+  useEffect(() => {
+    if (wait) {
+      setState({ items: null, error: null });
+      return undefined;
+    }
+    let alive = true;
+    const timer = setTimeout(
+      () => {
+        const request = kind === 'track' ? jf('Items', { includeItemTypes: 'Audio', recursive: true, searchTerm: q, limit: 8, fields: 'AlbumPrimaryImageTag' }) : jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName' });
+        request
+          .then((data) => alive && setState({ items: data.Items || [], error: null }))
+          .catch((err) => alive && setState({ items: null, error: err.message }));
+      },
+      kind === 'track' ? 250 : 0
+    );
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [kind, q, wait]);
+
+  const shown = kind === 'playlist' && q ? state.items?.filter((item) => item.Name.toLowerCase().includes(q.toLowerCase())) : state.items;
+  return (
+    <div className="soc-pick">
+      <label className="search soc-pick-search">
+        <Icon name="search" size={18} />
+        <input className="bare" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={label || (kind === 'track' ? 'Titel suchen' : 'Playlists filtern')} aria-label={label || (kind === 'track' ? 'Titel suchen' : 'Playlists filtern')} />
+      </label>
+      <div className="soc-pick-list">
+        {state.error && (
+          <p className="error" role="alert">
+            {state.error}
+          </p>
+        )}
+        {wait && <p className="widget-note">Gib mindestens zwei Zeichen ein.</p>}
+        {!wait && !state.items && !state.error && <p className="widget-note">Lädt …</p>}
+        {shown && !shown.length && <p className="widget-note">{kind === 'track' ? `Kein Titel mit „${q}“.` : 'Keine Playlist gefunden.'}</p>}
+        {shown?.length > 0 && (
+          <ul>
+            {shown.map((item) => (
+              <li key={item.Id}>
+                <button type="button" className="soc-pick-row" onClick={() => onPick(item)} disabled={disabled}>
+                  {kind === 'track' ? <Cover id={item.AlbumPrimaryImageTag ? item.AlbumId : item.ImageTags?.Primary ? item.Id : null} size={96} /> : <PlaylistArt id={item.Id} imageId={item.ImageTags?.Primary ? item.Id : null} size={96} />}
+                  <span className="soc-pick-text">
+                    <strong>{item.Name}</strong>
+                    {kind === 'track' && <small>{item.Artists?.join(', ') || item.AlbumArtist || ''}</small>}
+                    {kind === 'playlist' && item.ChildCount != null && <small>{item.ChildCount} Titel</small>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
