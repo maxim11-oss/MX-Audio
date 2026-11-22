@@ -191,6 +191,25 @@ export function createStats(request) {
       return { users: users.filter((user) => !user.Policy?.IsDisabled).map((user) => ({ id: user.Id, name: user.Name })), playing, recent };
     });
 
+  const nowEntry = (latest, current) =>
+    latest && track(latest.itemId) ? { item: track(latest.itemId), playing: Boolean(current), paused: Boolean(current?.paused), secondsAgo: latest.secondsAgo } : null;
+
+  // Was ein Konto gerade hört oder zuletzt gehört hat (Profil eines Freundes); null, wenn nichts bekannt ist
+  async function nowOf(userId) {
+    if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
+    const { playing, recent } = await now(userId);
+    const current = playing.get(userId);
+    return nowEntry(current ? { ...current, secondsAgo: 0 } : recent.get(userId), current);
+  }
+
+  // Die letzten 20 gehörten Titel eines Kontos, neueste zuerst
+  async function recent(userId) {
+    if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
+    const rows = await usage(`SELECT ItemId, DateCreated FROM PlaybackActivity WHERE ItemType = 'Audio' AND UserId = '${userId}' AND PlayDuration >= 20 ORDER BY DateCreated DESC LIMIT 20`);
+    await describe([...new Set(rows.map((row) => row[0]))], userId);
+    return rows.map(([id, at]) => ({ track: track(id), at })).filter((entry) => entry.track);
+  }
+
   // Wie ähnlich zwei hören: der Winkel zwischen ihren Künstlern, die Wurzel dämpft Dauerschleifen
   function match(mine, theirs) {
     if (!mine.size || !theirs.size) return null;
@@ -216,7 +235,8 @@ export function createStats(request) {
   const artistNames = () => new Map([...known.values()].filter((item) => item?.artistId).map((item) => [item.artistId, item.artistName]));
 
   // hidden: Konten, die ihre Hördaten nicht teilen. Das eigene Konto sieht sich immer.
-  async function compare(userId, range, hidden = new Set()) {
+  // hideNow: Konten mit showNow=false; ihr Eintrag hat kein now-Feld
+  async function compare(userId, range, hidden = new Set(), hideNow = new Set()) {
     if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
     const [people, { users, playing, recent }] = await Promise.all([period(range, userId), now(userId)]);
     const names = artistNames();
@@ -244,7 +264,7 @@ export function createStats(request) {
             .slice(0, 5)
             .map(([id, plays]) => ({ id, name: names.get(id) || '', plays })),
           topTrack: top ? { ...track(top[0]), plays: top[1] } : null,
-          now: latest && track(latest.itemId) ? { item: track(latest.itemId), playing: Boolean(current), paused: Boolean(current?.paused), secondsAgo: latest.secondsAgo } : null,
+          ...(hideNow.has(user.id) ? {} : { now: nowEntry(latest, current) }),
           match: isMe ? null : match(me.artists, person.artists),
           shared: isMe
             ? null
@@ -280,5 +300,5 @@ export function createStats(request) {
     return { range, days: RANGES[range], users: list, group };
   }
 
-  return { own, compare };
+  return { own, compare, nowOf, recent };
 }

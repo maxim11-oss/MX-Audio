@@ -1,0 +1,160 @@
+import { ID, fail, notFound, pairKey } from './store.js';
+import { LIMITS, MAX_TEXT, cleanText } from './limits.js';
+
+// Chat zwischen bestätigten Freunden: Text, geteilte Songs und Playlists. Klartext, keine automatische Löschung;
+// ein Thread verschwindet nur, wenn die Freundschaft endet oder jemand blockiert.
+
+const bad = () => fail(400, 'Ungültige Anfrage.');
+export const PAGE = 50;
+
+export function createChat({ store, directory, friends, enforce, lookupTrack, holdMs = 25_000 }) {
+  const { social } = store;
+  const waiters = new Map(); // Konto → { key, finish } (höchstens einer je Konto)
+
+  function view(m) {
+    const base = { id: m.id, from: m.from, at: m.at, type: m.type };
+    if (m.type === 'text') return { ...base, text: m.text };
+    if (m.type === 'track') return { ...base, trackId: m.trackId, track: m.track };
+    // Eine Playlist-Freigabe kann inzwischen zurückgezogen sein
+    const share = store.shares.shares[m.shareId];
+    const live = share && !share.revokePending;
+    return { ...base, shareId: m.shareId, playlist: live ? { id: share.playlistId, name: share.name, active: true } : { name: m.name, active: false } };
+  }
+
+  // Eine Seite des Verlaufs (aufsteigend); siehe store.readPage. last ist die Nummer der neuesten Nachricht.
+  const page = (key, cursor) => {
+    const { messages, hasMore } = store.readPage(key, { ...cursor, limit: PAGE });
+    return { messages: messages.map(view), last: social.threads[key]?.last || 0, hasMore };
+  };
+
+  // Fehlt die Angabe, ist sie undefined; Unbrauchbares (Text, negativ, Dezimalzahl) ist ein 400
+  const cursor = (value) => {
+    if (value === null || value === undefined || value === '') return undefined;
+    if (!/^[0-9]{1,15}$/.test(String(value))) throw bad();
+    return Number(value);
+  };
+
+  async function messages(me, fid, after, before) {
+    await friends.requireFriend(me.id, fid);
+    const a = cursor(after);
+    const b = cursor(before);
+    if (a !== undefined && b !== undefined) throw bad();
+    return page(pairKey(me.id, fid), { after: a, before: b });
+  }
+
+  async function post(me, fid, body) {
+    await friends.requireFriend(me.id, fid);
+    let payload;
+    if (body.type === 'text') {
+      if (typeof body.text !== 'string') throw bad();
+      const text = cleanText(body.text, { multiline: true });
+      if (!text) throw bad();
+      if ([...text].length > MAX_TEXT) throw fail(400, `Eine Nachricht darf höchstens ${MAX_TEXT} Zeichen haben.`);
+      payload = { type: 'text', text };
+    } else if (body.type === 'track') {
+      if (typeof body.trackId !== 'string' || !ID.test(body.trackId)) throw bad();
+      enforce(me.id, LIMITS.messages);
+      const track = await lookupTrack(me, body.trackId);
+      if (!track) throw fail(400, 'Dieser Titel wurde nicht gefunden.');
+      payload = { type: 'track', trackId: track.id, track: { name: track.name, artist: track.artist, albumId: track.albumId } };
+    } else if (body.type === 'playlist') {
+      const share = typeof body.shareId === 'string' ? store.shares.shares[body.shareId] : null;
+      // Nur eine eigene, noch gültige Freigabe an genau diesen Freund
+      if (!share || share.owner !== me.id || share.friend !== fid || share.revokePending) throw notFound();
+      payload = { type: 'playlist', shareId: share.id, name: share.name };
+    } else throw bad();
+    if (body.type !== 'track') enforce(me.id, LIMITS.messages);
+    // Beim Nachschlagen kann die Freundschaft geendet haben
+    if (!friends.isFriends(me.id, fid)) throw notFound();
+
+    const key = pairKey(me.id, fid);
+    const message = { from: me.id, at: Date.now(), ...payload };
+    message.id = store.appendMessage(key, message);
+    const t = store.thread(key);
+    Object.assign(t, { lastAt: message.at, lastFrom: me.id, lastType: payload.type, lastPreview: payload.type === 'text' ? payload.text.slice(0, 80) : payload.type === 'track' ? payload.track.name : payload.name });
+    t.unread[fid] = (t.unread[fid] || 0) + 1;
+    store.saveSocial();
+    waiters.get(fid)?.key === key && waiters.get(fid).finish();
+    return view(message);
+  }
+
+  function read(me, fid) {
+    const t = social.threads[pairKey(me.id, fid)];
+    if (t?.unread?.[me.id]) {
+      t.unread[me.id] = 0;
+      store.saveSocial();
+    }
+    return { ok: true };
+  }
+
+  async function readFor(me, fid) {
+    await friends.requireFriend(me.id, fid);
+    return read(me, fid);
+  }
+
+  // Alle Threads mit Nachrichten zu bestätigten Freunden, neueste zuerst
+  async function threads(me) {
+    const all = await directory.all();
+    return friends
+      .friendIds(me.id)
+      .map((id) => ({ id, t: social.threads[pairKey(me.id, id)] }))
+      .filter(({ t }) => t?.last > 0 && t.lastAt)
+      .map(({ id, t }) => ({
+        friendId: id,
+        name: all.get(id)?.name || 'Unbekannt',
+        last: { id: t.last, from: t.lastFrom, at: t.lastAt, type: t.lastType, preview: t.lastPreview },
+        unread: t.unread?.[me.id] || 0,
+      }))
+      .sort((a, b) => b.last.at - a.last.at);
+  }
+
+  function unread(me) {
+    const byFriend = {};
+    let total = 0;
+    for (const id of friends.friendIds(me.id)) {
+      const n = social.threads[pairKey(me.id, id)]?.unread?.[me.id] || 0;
+      if (n > 0) {
+        byFriend[id] = n;
+        total += n;
+      }
+    }
+    return { total, byFriend };
+  }
+
+  // Long-Poll: kommt sofort zurück, wenn es Neues gibt, sonst nach holdMs leer. Je Konto wartet nur eine Anfrage:
+  // die ältere kommt leer zurück.
+  async function wait(me, fid, after, cancelled) {
+    await friends.requireFriend(me.id, fid);
+    const key = pairKey(me.id, fid);
+    const since = cursor(after) ?? (social.threads[key]?.last || 0);
+    const now = page(key, { after: since });
+    if (now.messages.length) return now;
+    waiters.get(me.id)?.finish();
+    return new Promise((resolve) => {
+      const entry = {
+        key,
+        finish: () => {
+          clearTimeout(timer);
+          if (waiters.get(me.id) === entry) waiters.delete(me.id);
+          resolve(page(key, { after: since }));
+        },
+      };
+      const timer = setTimeout(entry.finish, holdMs);
+      waiters.set(me.id, entry);
+      cancelled(() => {
+        clearTimeout(timer);
+        if (waiters.get(me.id) === entry) waiters.delete(me.id);
+      });
+    });
+  }
+
+  // Die Freundschaft ist zu Ende: Thread samt Datei weg, Wartende kommen leer zurück
+  function deleteThread(a, b) {
+    const key = pairKey(a, b);
+    store.deleteThread(key);
+    store.saveSocial();
+    for (const id of [a, b]) if (waiters.get(id)?.key === key) waiters.get(id).finish();
+  }
+
+  return { messages, post, read: readFor, threads, unread, wait, deleteThread };
+}

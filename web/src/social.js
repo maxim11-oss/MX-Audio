@@ -1,0 +1,613 @@
+import { useSyncExternalStore } from 'react';
+import { isNative, reachability } from './api.js';
+
+// Freunde, Chat und Profil: Store und Aktionen für die Oberfläche. Der Dienst (social/) steht hinter der Durchleitung
+// /music/social/* (server/friends.js, dort /v1/*). Wo die Funktion fehlt, bleibt alles still: keine Fehlermeldungen.
+//
+// ── Schnittstelle ────────────────────────────────────────────
+// Start (einmal, z. B. in App.jsx):  const stop = startSocial();   (nach der Anmeldung, stop() beim Abmelden)
+//   Prüft die Verfügbarkeit, holt den Ungelesen-Zähler alle 45 s und ruft bei sichtbarem Fenster ab. Bei
+//   document.hidden ruht alles und laufende Anfragen werden abgebrochen. Fehler und 429 verlängern die Pausen.
+// Listen-Fenster (Freunde-Seite, Chat-Liste offen):  const release = watchLists();   Solange mindestens ein Fenster
+//   das meldet, werden Freunde, Anfragen, Gesperrte, Threads und Freigaben alle 30 s aufgefrischt.
+//
+// Hooks (alle geben stabile Objekte zurück, solange sich nichts ändert):
+//   useSocialAvailable()  null = noch offen, false = Dienst fehlt/zu alt (Einstiege ausblenden), true = da
+//   useMyProfile()        { profile, loaded }   profile = { bio, favoriteTrackId, showNow, showRecent, pinnedPlaylistIds, ... }
+//   useFriends()          { friends, incoming, outgoing, blocked, loaded }
+//   useUnread()           { total, byFriend }
+//   useThreads()          { threads, loaded }
+//   useShares()           { outgoing, incoming, loaded }
+//   useUserSearch()       { query, results, loading, error }
+//   useProfile(id)        undefined | { profile, recent, loading, error, gone }
+//   useChat(friendId)     undefined | { messages, loading, loadingOlder, hasMore, sending, error, gone }   (nach den Daten sortiert;
+//                         beim Öffnen kommen die neuesten Nachrichten, hasMore sagt, ob es ältere gibt)
+//
+// Aktionen (async, werfen SocialError mit deutschem Text und .status/.code/.retryAfter; die Oberfläche zeigt ihn
+// bei Nutzeraktionen an; Hintergrund-Abfragen bleiben stumm):
+//   refreshLists()  refreshUnread()  loadMe()  saveMe(patch)
+//   searchUsers(text)       ab 2 Zeichen (kürzer leert die Treffer), 300 ms entprellt, ältere Anfragen werden abgebrochen
+//   clearSearch()
+//   sendRequest(userId)  acceptRequest(userId)  declineRequest(userId)  removeFriend(friendId)
+//   blockUser(userId)    unblockUser(userId)
+//   loadProfile(id)      lädt Profil und Verlauf (Verlauf nur, wenn das Profil ihn freigibt)
+//   loadOlder(friendId)     lädt die nächste ältere Seite und fügt sie ohne Duplikate oben ein (liefert die Anzahl neuer)
+//   openChat(friendId)   -> close()   lädt die Nachrichten, markiert gelesen, hält den Long-Poll (nur ein Chat zugleich)
+//   sendText(friendId, text)  sendTrack(friendId, trackId)  sendPlaylist(friendId, shareId)
+//   markRead(friendId)
+//   createShare(playlistId, friendId)  revokeShare(shareId)   (createShare liefert die Freigabe, sendPlaylist teilt sie im Chat)
+//   Hilfen: socialErrorText(err), chatNoticeSeen() / markChatNoticeSeen()  (Klartext-Hinweis beim ersten Öffnen)
+//
+// Annahmen über die Dienst-Antworten (social/ ist noch im Bau): Nachrichtenlisten sind ein Array oder { messages },
+// jede Nachricht hat eine aufsteigende id (sonst seq); "after" ist die letzte bekannte id. Eine einzelne Nachricht
+// kommt als Objekt oder { message }. Freunde, Anfragen und Gesperrte stehen wie im Vertrag in /friends.
+
+export class SocialError extends Error {
+  constructor(message, status, code, retryAfter) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
+  }
+}
+
+const BADGE_MS = 45000;
+const LISTS_MS = 30000;
+const RECHECK_MS = 5 * 60000;
+const BASE = '/music/social';
+
+const initial = () => ({
+  available: null,
+  me: { profile: null, loaded: false },
+  friends: { friends: [], incoming: [], outgoing: [], blocked: [], loaded: false },
+  unread: { total: 0, byFriend: {} },
+  threads: { threads: [], loaded: false },
+  shares: { outgoing: [], incoming: [], loaded: false },
+  search: { query: '', results: [], loading: false, error: null },
+  profiles: {},
+  chats: {},
+});
+let snapshot = initial();
+const listeners = new Set();
+function set(patch) {
+  snapshot = { ...snapshot, ...patch };
+  listeners.forEach((listener) => listener());
+}
+const subscribe = (listener) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+const use = (select) => useSyncExternalStore(subscribe, () => select(snapshot));
+
+export const useSocialAvailable = () => use((s) => s.available);
+export const useMyProfile = () => use((s) => s.me);
+export const useFriends = () => use((s) => s.friends);
+export const useUnread = () => use((s) => s.unread);
+export const useThreads = () => use((s) => s.threads);
+export const useShares = () => use((s) => s.shares);
+export const useUserSearch = () => use((s) => s.search);
+export const useProfile = (id) => use((s) => s.profiles[id]);
+export const useChat = (friendId) => use((s) => s.chats[friendId]);
+
+// ── Anfragen ─────────────────────────────────────────────────
+function describe(status, code) {
+  if (code === 'social_unavailable') return 'Freunde und Chat sind auf diesem Server nicht eingerichtet.';
+  if (status === 0) return 'Keine Verbindung. Versuch es gleich noch einmal.';
+  if (status === 404) return 'Das gibt es nicht (mehr).';
+  if (status === 429) return 'Zu viele Anfragen. Warte kurz und versuch es erneut.';
+  if (status === 400) return 'Das konnte nicht gesendet werden.';
+  if (status >= 500) return 'Der Dienst meldet einen Fehler. Versuch es gleich noch einmal.';
+  return `Das hat nicht geklappt (Fehler ${status}).`;
+}
+export const socialErrorText = (err) => (err instanceof SocialError ? err.message : 'Das hat nicht geklappt.');
+
+let nativeServer = null;
+async function transport(method, path, body, signal, timeout) {
+  const url = `${BASE}${path}`;
+  if (isNative) {
+    nativeServer ??= import('./native/server.js');
+    const { handle } = await nativeServer;
+    // Das Handy ruft den Server-Teil direkt auf; ein Abbruch lässt nur das Ergebnis fallen
+    return new Promise((resolve, reject) => {
+      const aborted = () => reject(new DOMException('Abgebrochen', 'AbortError'));
+      if (signal?.aborted) return aborted();
+      signal?.addEventListener('abort', aborted, { once: true });
+      const timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), timeout);
+      handle(method, url, body).then(resolve, reject).finally(() => clearTimeout(timer));
+    });
+  }
+  const res = await fetch(`/api${url}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
+  });
+  return { status: res.status, data: await res.json().catch(() => null), retryAfter: res.headers.get('retry-after') };
+}
+
+// Eigener Weg an api.js vorbei: Ein 401 darf hier nie die Abmeldung auslösen, und der Wert von Retry-After soll ankommen
+async function request(path, { method = 'GET', body, signal, timeout = 20000 } = {}) {
+  if (reachability() === false) throw new SocialError(describe(0), 0, 'offline');
+  let res;
+  try {
+    res = await transport(method, path, body, signal, timeout);
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    throw new SocialError(describe(0), 0, err?.name === 'TimeoutError' ? 'timeout' : 'network');
+  }
+  const { status, data } = res;
+  if (status >= 200 && status < 300) return data;
+  const code = data?.error && /^[a-z_]+$/.test(data.error) ? data.error : undefined;
+  const retryAfter = status === 429 ? Number(data?.retryAfter ?? res.retryAfter) || 30 : undefined;
+  const text = data?.error && !code ? data.error : describe(status, code);
+  throw new SocialError(text, status, code, retryAfter);
+}
+
+// ── Pausen und Abbruch ───────────────────────────────────────
+let failures = 0;
+let pausedUntil = 0;
+function trouble(err) {
+  if (err?.name === 'AbortError') return;
+  failures += 1;
+  const wait = err?.status === 429 ? Math.min(300, err.retryAfter || 30) * 1000 : Math.min(5 * 60000, 15000 * 2 ** Math.min(failures - 1, 5));
+  pausedUntil = Date.now() + wait;
+}
+const healthy = () => {
+  failures = 0;
+  pausedUntil = 0;
+};
+const inflight = new Set();
+function abortable() {
+  const controller = new AbortController();
+  inflight.add(controller);
+  return { signal: controller.signal, done: () => inflight.delete(controller) };
+}
+function abortAll() {
+  inflight.forEach((controller) => controller.abort());
+  inflight.clear();
+}
+
+// Hintergrund-Abfrage: stumm, mit Abbruch; liefert undefined bei Fehlern
+async function quiet(path, options) {
+  const { signal, done } = abortable();
+  try {
+    const data = await request(path, { ...options, signal });
+    healthy();
+    return data;
+  } catch (err) {
+    if (err?.status === 503 && err.code === 'social_unavailable') unavailableSeen();
+    else trouble(err);
+    return undefined;
+  } finally {
+    done();
+  }
+}
+
+// 503 kann auch "Dienst antwortet gerade nicht" heißen: Eine bisher laufende Funktion fällt erst nach drei Fehlern aus
+let unavailableCount = 0;
+function unavailableSeen() {
+  unavailableCount += 1;
+  trouble({ status: 503 });
+  if (snapshot.available !== true || unavailableCount >= 3) set({ available: false });
+}
+function availableSeen() {
+  unavailableCount = 0;
+  if (snapshot.available !== true) set({ available: true });
+}
+
+// Aktion des Nutzers: wirft mit Text, und ein 503 blendet die Funktion aus
+async function act(path, options) {
+  try {
+    const data = await request(path, options);
+    availableSeen();
+    return data;
+  } catch (err) {
+    if (err?.status === 503 && err.code === 'social_unavailable') unavailableSeen();
+    throw err;
+  }
+}
+
+const hex = /^[0-9a-f]{32}$/;
+const ok = (id) => {
+  if (typeof id !== 'string' || !hex.test(id)) throw new SocialError('Das gibt es nicht (mehr).', 404, 'bad_id');
+  return id;
+};
+const listOf = (data) => (Array.isArray(data) ? data : Array.isArray(data?.messages) ? data.messages : []);
+
+// ── Ungelesen, Listen, eigenes Profil ────────────────────────
+export async function refreshUnread() {
+  const data = await quiet('/unread');
+  if (!data) return;
+  availableSeen();
+  const next = { total: Number(data.total) || 0, byFriend: data.byFriend || {} };
+  const old = snapshot.unread;
+  if (old.total !== next.total || JSON.stringify(old.byFriend) !== JSON.stringify(next.byFriend)) set({ unread: next });
+}
+
+let listsTurn = 0;
+export async function refreshLists() {
+  const turn = ++listsTurn;
+  const [friends, threads, shares] = await Promise.all([quiet('/friends'), quiet('/threads'), quiet('/shares')]);
+  if (turn !== listsTurn) return;
+  const patch = {};
+  if (friends) patch.friends = { friends: friends.friends || [], incoming: friends.incoming || [], outgoing: friends.outgoing || [], blocked: friends.blocked || [], loaded: true };
+  if (threads) patch.threads = { threads: Array.isArray(threads) ? threads : threads.threads || [], loaded: true };
+  if (shares) patch.shares = { outgoing: shares.outgoing || [], incoming: shares.incoming || [], loaded: true };
+  if (friends || threads || shares) {
+    availableSeen();
+    set(patch);
+  }
+}
+
+export async function loadMe() {
+  const data = await act('/me');
+  set({ me: { profile: data, loaded: true } });
+  return data;
+}
+export async function saveMe(patch) {
+  const data = await act('/me', { method: 'PUT', body: patch });
+  set({ me: { profile: data, loaded: true } });
+  return data;
+}
+
+// ── Suche ────────────────────────────────────────────────────
+let searchTimer = null;
+let searchTurn = 0;
+let searchAbort = null;
+export function clearSearch() {
+  clearTimeout(searchTimer);
+  searchAbort?.abort();
+  searchTurn += 1;
+  set({ search: { query: '', results: [], loading: false, error: null } });
+}
+export function searchUsers(text) {
+  const query = String(text || '').trim();
+  clearTimeout(searchTimer);
+  searchAbort?.abort();
+  const turn = ++searchTurn;
+  if (query.length < 2) {
+    set({ search: { query, results: [], loading: false, error: null } });
+    return Promise.resolve([]);
+  }
+  set({ search: { ...snapshot.search, query, loading: true, error: null } });
+  return new Promise((resolve) => {
+    searchTimer = setTimeout(async () => {
+      searchAbort = new AbortController();
+      try {
+        const data = await act(`/users?q=${encodeURIComponent(query)}`, { signal: searchAbort.signal });
+        if (turn !== searchTurn) return resolve([]);
+        const results = (data?.users || (Array.isArray(data) ? data : [])).slice(0, 8);
+        set({ search: { query, results, loading: false, error: null } });
+        resolve(results);
+      } catch (err) {
+        if (turn === searchTurn && err?.name !== 'AbortError') set({ search: { query, results: [], loading: false, error: snapshot.available === false ? null : socialErrorText(err) } });
+        resolve([]);
+      }
+    }, 300);
+  });
+}
+
+// ── Freunde, Anfragen, Blockieren ────────────────────────────
+const after = async (call) => {
+  const data = await call;
+  await refreshLists();
+  return data;
+};
+export const sendRequest = (userId) => after(act('/friends/requests', { method: 'POST', body: { userId: ok(userId) } }));
+export const acceptRequest = (userId) => after(act(`/friends/requests/${ok(userId)}/accept`, { method: 'POST', body: {} }));
+export const declineRequest = (userId) => after(act(`/friends/requests/${ok(userId)}/decline`, { method: 'POST', body: {} }));
+export async function removeFriend(friendId) {
+  const data = await after(act(`/friends/${ok(friendId)}`, { method: 'DELETE' }));
+  dropChat(friendId);
+  return data;
+}
+export async function blockUser(userId) {
+  const data = await after(act(`/blocks/${ok(userId)}`, { method: 'PUT', body: {} }));
+  dropChat(userId);
+  return data;
+}
+export const unblockUser = (userId) => after(act(`/blocks/${ok(userId)}`, { method: 'DELETE' }));
+
+function dropChat(friendId) {
+  if (openId === friendId) closeChat();
+  const chats = { ...snapshot.chats };
+  delete chats[friendId];
+  const profiles = { ...snapshot.profiles };
+  delete profiles[friendId];
+  set({ chats, profiles });
+}
+
+// ── Profile ──────────────────────────────────────────────────
+export async function loadProfile(id) {
+  ok(id);
+  const old = snapshot.profiles[id];
+  set({ profiles: { ...snapshot.profiles, [id]: { ...old, loading: true, error: null } } });
+  try {
+    const profile = await act(`/profiles/${id}`);
+    let recent = null;
+    // Der Verlauf ist nur sichtbar, wenn das Profil ihn freigibt
+    if (profile?.showRecent !== false) recent = await act(`/profiles/${id}/recent`).catch(() => null);
+    set({ profiles: { ...snapshot.profiles, [id]: { profile, recent: recent?.tracks || recent?.recent || (Array.isArray(recent) ? recent : []), loading: false, error: null } } });
+    return profile;
+  } catch (err) {
+    set({ profiles: { ...snapshot.profiles, [id]: { ...old, loading: false, gone: err?.status === 404, error: socialErrorText(err) } } });
+    throw err;
+  }
+}
+
+// ── Chat ─────────────────────────────────────────────────────
+const idOf = (message) => message.id ?? message.seq;
+function merge(list, incoming) {
+  const seen = new Map(list.map((message) => [idOf(message), message]));
+  let changed = false;
+  for (const message of incoming) {
+    const key = idOf(message);
+    if (key === undefined || seen.has(key)) continue;
+    seen.set(key, message);
+    changed = true;
+  }
+  if (!changed) return list;
+  return [...seen.values()].sort((a, b) => (typeof idOf(a) === 'number' && typeof idOf(b) === 'number' ? idOf(a) - idOf(b) : String(idOf(a)).localeCompare(String(idOf(b)))));
+}
+const chatOf = (friendId) => snapshot.chats[friendId] || { messages: [], loading: false, sending: false, error: null };
+function setChat(friendId, patch) {
+  set({ chats: { ...snapshot.chats, [friendId]: { ...chatOf(friendId), ...patch } } });
+}
+// Erste Seite beim Öffnen: die neuesten Nachrichten. Schließt der zwischengespeicherte Verlauf nicht daran an
+// (inzwischen sehr viel Neues), wird er ersetzt, damit keine Lücke in der Mitte entsteht.
+function takeFirst(friendId, data) {
+  const incoming = listOf(data);
+  const chat = chatOf(friendId);
+  const cachedFirst = chat.messages[0];
+  const cachedLast = chat.messages.at(-1);
+  const newest = incoming[0];
+  const gap = data?.hasMore === true && cachedLast && newest && idOf(cachedLast) < idOf(newest);
+  const messages = gap ? incoming : merge(chat.messages, incoming);
+  // Reicht der Zwischenspeicher schon weiter zurück als die Seite, bleibt die frühere Angabe zu hasMore
+  const deeper = !gap && cachedFirst && newest && idOf(cachedFirst) < idOf(newest);
+  setChat(friendId, { messages, hasMore: deeper ? chat.hasMore !== false : data?.hasMore === true });
+  return incoming.length;
+}
+
+export async function loadOlder(friendId) {
+  ok(friendId);
+  const chat = chatOf(friendId);
+  const first = chat.messages[0];
+  if (!first || chat.loadingOlder || chat.hasMore === false) return 0;
+  setChat(friendId, { loadingOlder: true });
+  try {
+    const data = await act(`/threads/${friendId}/messages?before=${encodeURIComponent(idOf(first))}`);
+    const incoming = listOf(data);
+    setChat(friendId, { messages: merge(chatOf(friendId).messages, incoming), hasMore: data?.hasMore === true, loadingOlder: false });
+    return incoming.length;
+  } catch (err) {
+    setChat(friendId, { loadingOlder: false, error: socialErrorText(err) });
+    throw err;
+  }
+}
+
+function take(friendId, data) {
+  const incoming = listOf(data);
+  const chat = chatOf(friendId);
+  const messages = merge(chat.messages, incoming);
+  if (messages !== chat.messages) setChat(friendId, { messages });
+  return incoming.length;
+}
+const lastId = (friendId) => {
+  const last = chatOf(friendId).messages.at(-1);
+  return last ? idOf(last) : 0;
+};
+
+let readTimer = null;
+export async function markRead(friendId) {
+  ok(friendId);
+  await act(`/threads/${friendId}/read`, { method: 'POST', body: {} });
+  const byFriend = { ...snapshot.unread.byFriend };
+  const cleared = Number(byFriend[friendId]) || 0;
+  delete byFriend[friendId];
+  if (cleared) set({ unread: { total: Math.max(0, snapshot.unread.total - cleared), byFriend } });
+}
+const markReadLater = (friendId) => {
+  clearTimeout(readTimer);
+  readTimer = setTimeout(() => markRead(friendId).catch(() => {}), 600);
+};
+
+async function post(friendId, body) {
+  ok(friendId);
+  setChat(friendId, { sending: true, error: null });
+  try {
+    const data = await act(`/threads/${friendId}/messages`, { method: 'POST', body });
+    const message = data?.message || data;
+    // Dieselbe Nachricht kann gleich noch einmal über den Long-Poll kommen: merge() erkennt sie an der id
+    take(friendId, message && idOf(message) !== undefined ? [message] : []);
+    setChat(friendId, { sending: false });
+    return message;
+  } catch (err) {
+    setChat(friendId, { sending: false, error: socialErrorText(err) });
+    throw err;
+  }
+}
+export const sendText = (friendId, text) => post(friendId, { type: 'text', text: String(text).replace(/\s+$/, '').slice(0, 1000) });
+export const sendTrack = (friendId, trackId) => post(friendId, { type: 'track', trackId });
+export const sendPlaylist = (friendId, shareId) => post(friendId, { type: 'playlist', shareId });
+
+let openId = null;
+let openLoop = null; // { friendId, stopped, controller }
+function closeChat() {
+  if (!openLoop) return;
+  openLoop.stopped = true;
+  openLoop.controller?.abort();
+  openLoop = null;
+  openId = null;
+  clearTimeout(readTimer);
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const whenVisible = () =>
+  new Promise((resolve) => {
+    if (!document.hidden) return resolve();
+    const on = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', on);
+      resolve();
+    };
+    document.addEventListener('visibilitychange', on);
+  });
+
+export function openChat(friendId) {
+  ok(friendId);
+  closeChat();
+  const loop = { friendId, stopped: false, controller: null };
+  openLoop = loop;
+  openId = friendId;
+  // Beim Verstecken des Fensters bricht der laufende Long-Poll ab; beim Zurückkommen läuft die Schleife weiter
+  const onHide = () => {
+    if (document.hidden) loop.controller?.abort();
+  };
+  document.addEventListener('visibilitychange', onHide);
+
+  (async () => {
+    let first = true;
+    setChat(friendId, { loading: !chatOf(friendId).messages.length, error: null, gone: false });
+    while (!loop.stopped) {
+      if (document.hidden) {
+        await whenVisible();
+        if (loop.stopped) break;
+      }
+      if (Date.now() < pausedUntil) {
+        await sleep(Math.min(pausedUntil - Date.now(), 5000));
+        continue;
+      }
+      loop.controller = new AbortController();
+      const started = Date.now();
+      try {
+        const path = first ? `/threads/${friendId}/messages` : `/threads/${friendId}/wait?after=${encodeURIComponent(lastId(friendId))}`;
+        const data = await request(path, {
+          signal: loop.controller.signal,
+          timeout: first ? 20000 : 40000,
+        });
+        if (loop.stopped) break;
+        healthy();
+        availableSeen();
+        const got = first ? takeFirst(friendId, data) : take(friendId, data);
+        if (first || got) markReadLater(friendId);
+        if (first) setChat(friendId, { loading: false });
+        first = false;
+        // Kehrt der Dienst sofort leer zurück, nicht im Kreis rasen
+        if (!got && Date.now() - started < 1000) await sleep(1500);
+      } catch (err) {
+        if (loop.stopped) break;
+        if (err?.name === 'AbortError') continue;
+        if (err?.status === 404) {
+          setChat(friendId, { loading: false, gone: true });
+          break;
+        }
+        if (err?.status === 503 && err.code === 'social_unavailable') {
+          unavailableSeen();
+          setChat(friendId, { loading: false });
+          await sleep(5000);
+          continue;
+        }
+        trouble(err);
+        setChat(friendId, { loading: false });
+        await sleep(Math.max(2000, Math.min(pausedUntil - Date.now(), 30000)));
+      }
+    }
+  })();
+
+  return () => {
+    document.removeEventListener('visibilitychange', onHide);
+    if (openLoop === loop) closeChat();
+    else loop.stopped = true;
+  };
+}
+
+// ── Freigaben ────────────────────────────────────────────────
+export async function createShare(playlistId, friendId) {
+  const data = await act('/shares', { method: 'POST', body: { playlistId, friendId: ok(friendId) } });
+  await refreshLists();
+  return data?.share || data;
+}
+export async function revokeShare(shareId) {
+  const data = await act(`/shares/${ok(shareId)}`, { method: 'DELETE' });
+  await refreshLists();
+  return data;
+}
+
+// ── Hinweis zum Klartext beim ersten Öffnen ──────────────────
+const NOTICE_KEY = 'musikapp.chatNoticeSeen';
+export function chatNoticeSeen() {
+  try {
+    return localStorage.getItem(NOTICE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+export function markChatNoticeSeen() {
+  try {
+    localStorage.setItem(NOTICE_KEY, '1');
+  } catch {
+    // Ohne Speicher erscheint der Hinweis beim nächsten Start wieder
+  }
+}
+
+// ── Takt ─────────────────────────────────────────────────────
+let listWatchers = 0;
+export function watchLists() {
+  listWatchers += 1;
+  refreshLists();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    listWatchers -= 1;
+  };
+}
+
+export function startSocial() {
+  let stopped = false;
+  let badgeAt = 0;
+  let listsAt = 0;
+  let checkAt = 0;
+
+  const tick = (force = false) => {
+    if (stopped || document.hidden || Date.now() < pausedUntil) return;
+    const now = Date.now();
+    if (snapshot.available === false) {
+      if (force || now - checkAt >= RECHECK_MS) {
+        checkAt = now;
+        refreshUnread();
+      }
+      return;
+    }
+    if (snapshot.available === null && now - checkAt < 10000 && !force) return;
+    if (force || now - badgeAt >= BADGE_MS || snapshot.available === null) {
+      badgeAt = checkAt = now;
+      refreshUnread();
+    }
+    if (listWatchers > 0 && snapshot.available === true && (force || now - listsAt >= LISTS_MS)) {
+      listsAt = now;
+      refreshLists();
+    }
+  };
+  const timer = setInterval(() => tick(), 3000);
+  // Kommt das Fenster zurück, ist der Stand sofort fällig (außer der Dienst fehlt: dann bleibt es beim Takt)
+  const onVisibility = () => {
+    if (document.hidden) abortAll();
+    else tick(snapshot.available !== false);
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  tick(true);
+
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', onVisibility);
+    abortAll();
+    closeChat();
+    listWatchers = 0;
+    healthy();
+    unavailableCount = 0;
+    snapshot = initial();
+    listeners.forEach((listener) => listener());
+  };
+}

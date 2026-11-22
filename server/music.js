@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import express from 'express';
 import { RANGES, createStats } from '../social/stats.js';
 import { createSocial } from './social.js';
+import { mountFriends } from './friends.js';
 import { dropTranslations } from './lyricsClean.js';
 
 // Nur was der Player braucht, wird an Jellyfin durchgereicht
@@ -618,6 +619,8 @@ export function createMusic(store, defaultUrl, credits) {
   router.put('/devices/:id', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}`, (req) => ({ method: 'PUT', body: req.body || {}, timeout: 10000 })));
   router.get('/devices/:id/wait', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/wait`, () => ({ timeout: 40000 })));
   router.post('/devices/:id/cmd', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/cmd`, (req) => ({ method: 'POST', body: req.body || {}, timeout: 10000 })));
+
+  mountFriends(router, { social, requireJellyfin });
 
   router.get('/jf/*rest', requireJellyfin, async (req, res) => {
     const pathname = req.path.slice('/jf'.length);

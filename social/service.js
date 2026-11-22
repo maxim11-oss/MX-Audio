@@ -5,10 +5,16 @@ import path from 'node:path';
 import { RANGES, createStats } from './stats.js';
 import { createSweep } from './sweep.js';
 import { createDevices } from './devices.js';
+import { createStore, notFound, norm } from './store.js';
+import { LIMITS, MAX_BODY, clientIp, createLimits } from './limits.js';
+import { createDirectory, createFriends } from './friends.js';
+import { createChat } from './chat.js';
+import { createShares } from './shares.js';
 
 // Der Vergleichsdienst der Musikapp. Jellyfin gibt die Hördaten nur an Admin-Konten heraus; dieser Dienst
 // fragt deshalb mit einem API-Schlüssel und reicht nur fertige Auswertungen weiter. Wer fragt, weist sich
 // mit seinem eigenen Jellyfin-Zugang aus – ohne gültiges Konto auf diesem Server gibt es keine Antwort.
+// Seit Version 6 kommen Freunde, Chat, Profil und Playlist-Freigaben dazu (alles unter /v1).
 // Einrichtung: siehe README.md in diesem Ordner.
 
 const JELLYFIN = String(process.env.JELLYFIN_URL || '').replace(/\/+$/, '');
@@ -20,22 +26,42 @@ const PREFIX = '/musikapp-social';
 const LIDARR = String(process.env.LIDARR_URL || '').replace(/\/+$/, '');
 const LIDARR_KEY = process.env.LIDARR_API_KEY || '';
 const lidarrOn = URL.canParse(LIDARR) && /^[0-9a-f]{32}$/i.test(LIDARR_KEY);
+// Hinter dem Reverse Proxy: nur dessen Adresse darf X-Forwarded-For setzen, sonst zählt die direkte Gegenstelle
+const TRUSTED_PROXY = String(process.env.TRUSTED_PROXY || '').trim().replace(/^::ffff:/, '');
+// Wie lange eine wartende Chat-Anfrage offen bleibt, wie oft nicht entzogene Freigaben neu versucht werden und
+// wie viele falsche Anmeldungen eine Adresse hat (die Standardwerte sind die richtigen, die Einstellungen gibt es für Tests)
+const WAIT_MS = Number(process.env.WAIT_MS) || 25000;
+const REVOKE_RETRY_MS = Number(process.env.REVOKE_RETRY_MS) || 60 * 60 * 1000;
+const LOGIN_FAIL_MAX = Number(process.env.LOGIN_FAIL_MAX) || 20;
 
 if (!URL.canParse(JELLYFIN) || !/^[0-9a-f]{32}$/i.test(API_KEY)) {
   console.error('JELLYFIN_URL und JELLYFIN_API_KEY müssen gesetzt sein (siehe README.md).');
   process.exit(1);
 }
 
-const stats = createStats((pathname, init = {}) =>
-  fetch(JELLYFIN + pathname, { ...init, headers: { ...init.headers, Authorization: `MediaBrowser Token="${API_KEY}"` }, signal: AbortSignal.timeout(20000) })
-);
+// Abbruch nach ms Millisekunden, mit einem gewöhnlichen Zeitgeber (AbortSignal.timeout hat unter Windows mit Node 24 den
+// Dienstprozess gelegentlich nativ abstürzen lassen). Der Name des Fehlers bleibt TimeoutError.
+function timeoutSignal(ms) {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new DOMException('Zeitüberschreitung', 'TimeoutError')), ms).unref();
+  return controller.signal;
+}
+
+// Jellyfin fragen: admin mit dem API-Schlüssel des Dienstes, user mit dem Zugang des fragenden Kontos
+const jellyfin = {
+  admin: (pathname, init = {}) =>
+    fetch(JELLYFIN + pathname, { ...init, headers: { ...init.headers, Authorization: `MediaBrowser Token="${API_KEY}"` }, signal: timeoutSignal(20000) }),
+  user: (token, pathname, init = {}) =>
+    fetch(JELLYFIN + pathname, { ...init, headers: { ...init.headers, Authorization: `MediaBrowser Token="${token}"` }, signal: timeoutSignal(15000) }),
+};
+const stats = createStats(jellyfin.admin);
 
 async function lidarr(pathAndQuery, { method = 'GET', body, timeout = 30000 } = {}) {
   const response = await fetch(`${LIDARR}/api/v1/${pathAndQuery}`, {
     method,
     headers: { 'X-Api-Key': LIDARR_KEY, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(timeout),
+    signal: timeoutSignal(timeout),
   });
   const text = await response.text();
   let data = null;
@@ -97,18 +123,23 @@ function saveLastfm() {
 }
 
 // Jellyfin sagt, wem ein Zugang gehört. Die Antwort gilt ein paar Minuten, eine Ablehnung kurz.
+// Ergebnis: { id, name } oder null (unbekannt oder Konto deaktiviert)
 const sessions = new Map();
 async function whoIs(token) {
   if (!/^[0-9a-f]{32}$/i.test(token)) return null;
   const key = crypto.createHash('sha256').update(token).digest('hex');
   const hit = sessions.get(key);
-  if (hit && Date.now() < hit.until) return hit.userId;
+  if (hit && Date.now() < hit.until) return hit.me;
   if (sessions.size > 2000) sessions.clear();
-  const upstream = await fetch(`${JELLYFIN}/Users/Me`, { headers: { Authorization: `MediaBrowser Token="${token}"` }, signal: AbortSignal.timeout(10000) });
+  const upstream = await jellyfin.user(token, '/Users/Me');
   if (upstream.status >= 500) throw new Error(`Jellyfin meldet Fehler ${upstream.status}.`);
-  const userId = upstream.ok ? (await upstream.json()).Id : null;
-  sessions.set(key, { userId, until: Date.now() + (userId ? 5 * 60 * 1000 : 30 * 1000) });
-  return userId;
+  let me = null;
+  if (upstream.ok) {
+    const user = await upstream.json();
+    if (user.Id && !user.Policy?.IsDisabled) me = { id: norm(user.Id), name: String(user.Name || '') };
+  }
+  sessions.set(key, { me, until: Date.now() + (me ? 5 * 60 * 1000 : 30 * 1000) });
+  return me;
 }
 
 function readJson(req, limit = 10000) {
@@ -129,23 +160,152 @@ function readJson(req, limit = 10000) {
   });
 }
 
+// Body für /v1: höchstens 10 kB. Ergebnis { body } (leer = {}), { invalid } oder { tooLarge }.
+function readBody(req) {
+  return new Promise((resolve) => {
+    if (Number(req.headers['content-length']) > MAX_BODY) {
+      req.resume();
+      return resolve({ tooLarge: true });
+    }
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    req.on('data', (chunk) => {
+      if (done) return;
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        done = true;
+        resolve({ tooLarge: true });
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (done) return;
+      done = true;
+      const text = Buffer.concat(chunks).toString('utf8');
+      try {
+        const body = text.trim() ? JSON.parse(text) : {};
+        resolve(body && typeof body === 'object' && !Array.isArray(body) ? { body } : { invalid: true });
+      } catch {
+        resolve({ invalid: true });
+      }
+    });
+    req.on('error', () => {
+      if (!done) resolve({ invalid: true });
+      done = true;
+    });
+  });
+}
+
+// ── Freunde, Chat, Profil, Freigaben ──
+const store = createStore(DATA_DIR, { refresh: Number(process.env.BACKUP_REFRESH_MS) || undefined });
+const limits = createLimits({ loginMax: LOGIN_FAIL_MAX });
+const directory = createDirectory(jellyfin.admin);
+const hooks = { onEnd: async () => {} };
+
+// Ein Titel muss mit dem Zugang des fragenden Kontos in der Bibliothek stehen
+async function lookupTrack(me, id) {
+  const res = await jellyfin.user(me.token, `/Items?${new URLSearchParams({ ids: id, userId: me.id })}`);
+  if (res.status >= 500) throw new Error(`Jellyfin meldet Fehler ${res.status}.`);
+  if (!res.ok) return null;
+  const item = (await res.json()).Items?.find((entry) => entry.Id && norm(entry.Id) === id);
+  if (item?.Type !== 'Audio') return null;
+  return { id, name: String(item.Name || '').slice(0, 150), artist: String(item.Artists?.[0] || item.AlbumArtist || '').slice(0, 150), albumId: item.AlbumId || null };
+}
+
+const friends = createFriends({ store, directory, hooks, enforce: limits.enforce, lookupTrack, stats });
+const chat = createChat({ store, directory, friends, enforce: limits.enforce, lookupTrack, holdMs: WAIT_MS });
+const shares = createShares({ store, jf: jellyfin, directory, friends, enforce: limits.enforce, sweepEvery: Number(process.env.SWEEP_MS) || undefined });
+hooks.onEnd = async (me, other) => {
+  chat.deleteThread(me.id, other);
+  await shares.revokeBetween(me.id, other, me);
+};
+// Freigaben, die sich nicht entziehen ließen, beim Start und dann stündlich erneut versuchen
+shares.retryPending();
+setInterval(() => shares.retryPending(), REVOKE_RETRY_MS).unref();
+
+// Die Routen unter /v1. Jede bekommt das Konto aus whoIs() (me) und den Body; Wegen nach Muster.
+const STATUS = Symbol('status');
+const V1 = [
+  ['GET', /^\/me$/, ({ me }) => friends.ownView(me)],
+  ['PUT', /^\/me$/, ({ me, body }) => friends.updateMe(me, body)],
+  ['GET', /^\/users$/, async ({ me, url }) => ({ users: await friends.search(me, url.searchParams.get('q')) })],
+  ['GET', /^\/friends$/, ({ me }) => friends.list(me)],
+  ['POST', /^\/friends\/requests$/, ({ me, body }) => friends.request(me, body)],
+  ['POST', /^\/friends\/requests\/([^/]+)\/accept$/, ({ me }, id) => friends.accept(me, id)],
+  ['POST', /^\/friends\/requests\/([^/]+)\/decline$/, ({ me }, id) => friends.decline(me, id)],
+  ['DELETE', /^\/friends\/([^/]+)$/, ({ me }, id) => friends.remove(me, id)],
+  ['PUT', /^\/blocks\/([^/]+)$/, ({ me }, id) => friends.block(me, id)],
+  ['DELETE', /^\/blocks\/([^/]+)$/, ({ me }, id) => friends.unblock(me, id)],
+  ['GET', /^\/profiles\/([^/]+)$/, ({ me }, id) => friends.profile(me, id)],
+  ['GET', /^\/profiles\/([^/]+)\/recent$/, ({ me }, id) => friends.recent(me, id)],
+  ['GET', /^\/threads$/, async ({ me }) => ({ threads: await chat.threads(me) })],
+  ['GET', /^\/threads\/([^/]+)\/messages$/, ({ me, url }, id) => chat.messages(me, id, url.searchParams.get('after'), url.searchParams.get('before'))],
+  ['GET', /^\/threads\/([^/]+)\/wait$/, ({ me, url, cancelled }, id) => chat.wait(me, id, url.searchParams.get('after'), cancelled)],
+  ['POST', /^\/threads\/([^/]+)\/messages$/, async ({ me, body }, id) => ({ message: await chat.post(me, id, body) })],
+  ['POST', /^\/threads\/([^/]+)\/read$/, ({ me }, id) => chat.read(me, id)],
+  [
+    'POST',
+    /^\/shares$/,
+    async ({ me, body }) => {
+      const { share, created } = await shares.create(me, body);
+      return { [STATUS]: created ? 201 : 200, share };
+    },
+  ],
+  ['GET', /^\/shares$/, ({ me }) => shares.list(me)],
+  ['DELETE', /^\/shares\/([^/]+)$/, ({ me }, id) => shares.remove(me, id)],
+  ['GET', /^\/unread$/, ({ me }) => chat.unread(me)],
+];
+
 const server = http.createServer(async (req, res) => {
-  const send = (status, body) => {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  const send = (status, body, headers = {}) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
     res.end(JSON.stringify(body));
   };
   try {
     const url = new URL(req.url, 'http://localhost');
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
-    const route = `${req.method} ${url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 5, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true });
+    const pathname = url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname;
+    const route = `${req.method} ${pathname}`;
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true });
 
-    const userId = await whoIs((req.headers.authorization || '').replace(/^Bearer /, ''));
-    if (!userId) return send(401, { error: 'Jellyfin kennt diesen Zugang nicht.' });
+    // Falsche Anmeldungen zählen je Adresse; wer zu oft scheitert, wartet
+    const ip = clientIp(req, TRUSTED_PROXY);
+    const blocked = limits.loginBlocked(ip);
+    if (blocked) return send(429, { error: 'Zu viele fehlgeschlagene Anmeldungen, bitte später erneut versuchen.' }, { 'Retry-After': String(blocked) });
+    const who = await whoIs((req.headers.authorization || '').replace(/^Bearer /, ''));
+    if (!who) {
+      limits.loginFailed(ip);
+      return send(401, { error: 'Jellyfin kennt diesen Zugang nicht.' });
+    }
+    const userId = who.id;
+    // Ausstehende Entzüge dieses Kontos mit seinem Zugang nachholen, im Hintergrund
+    shares.sweepOwner({ id: who.id, token: (req.headers.authorization || '').replace(/^Bearer /, '') });
+
+    if (pathname.startsWith('/v1/')) {
+      const me = { ...who, token: (req.headers.authorization || '').replace(/^Bearer /, '') };
+      limits.enforce(me.id, LIMITS.requests);
+      const sub = pathname.slice(3);
+      const hit = V1.map(([method, pattern, handler]) => ({ method, match: pattern.exec(sub), handler })).find((entry) => entry.match && entry.method === req.method);
+      if (!hit) throw notFound();
+      let body = {};
+      if (req.method === 'POST' || req.method === 'PUT') {
+        const read = await readBody(req);
+        if (read.tooLarge) return send(413, { error: 'Die Anfrage ist zu groß.' }, { Connection: 'close' });
+        if (read.invalid) return send(400, { error: 'Ungültige Anfrage.' });
+        body = read.body;
+      }
+      const result = await hit.handler({ me, url, body, cancelled: (stop) => res.on('close', stop) }, ...hit.match.slice(1));
+      return send(result[STATUS] || 200, result);
+    }
+
     const range = Object.hasOwn(RANGES, url.searchParams.get('range')) ? url.searchParams.get('range') : '30';
+    // Wer seinen laufenden Titel nicht zeigt, hat im Vergleich kein now-Feld
+    const hideNow = new Set(Object.entries(store.social.profiles).filter(([, p]) => p.showNow === false).map(([id]) => id));
 
     if (route === 'GET /stats') return send(200, await stats.own(userId, range));
-    if (route === 'GET /compare') return send(200, { ...(await stats.compare(userId, range, hidden)), sharing: !hidden.has(userId) });
+    if (route === 'GET /compare') return send(200, { ...(await stats.compare(userId, range, hidden, hideNow)), sharing: !hidden.has(userId) });
     if (route === 'GET /lidarr') return lidarrOn ? send(200, { configured: true }) : send(404, { error: 'Lidarr ist am Server nicht eingetragen.' });
     if (route.startsWith(`${req.method} /lidarr/`)) {
       if (!lidarrOn) return send(404, { error: 'Lidarr ist am Server nicht eingetragen.' });
@@ -206,6 +366,8 @@ const server = http.createServer(async (req, res) => {
     }
     send(404, { error: 'Unbekannte Anfrage.' });
   } catch (err) {
+    // Eigene Fehler (404, 400, 429 …) gehen mit ihrem Status durch, alles andere ist ein Problem mit Jellyfin
+    if (err.expose) return send(err.status, { error: err.message }, err.retryAfter ? { 'Retry-After': String(err.retryAfter) } : {});
     console.error(err.message);
     send(502, { error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
   }

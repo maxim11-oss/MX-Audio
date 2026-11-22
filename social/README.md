@@ -74,3 +74,56 @@ der App löscht den Eintrag auch hier.
   und taucht bei den anderen nicht mehr auf. Gemerkt wird das in `data/sharing.json`.
 
 Nach einem Update der App, das die Auswertung ändert, den Ordner erneut kopieren und den Dienst neu bauen.
+
+## Freunde, Chat und Profil (Version 6)
+
+Ab Version 6 meldet `/health` zusätzlich `"social":true`. Alles Neue liegt unter `/v1` (auch mit der Vorsilbe
+`/musikapp-social/v1`); die alten Routen bleiben unverändert. Wer fragt, kommt immer aus dem Jellyfin-Zugang
+(`/Users/Me`), nie aus Feldern im Body. Nicht erlaubter Zugriff antwortet einheitlich mit 404.
+
+- Freund kann nur sein, wer ein aktives Jellyfin-Konto hat. Anfrage, Annahme (oder Gegenanfrage), Entfernen und
+  Blockieren. Höchstens 100 Freunde und 20 offene Anfragen.
+- `/v1/me`, `/v1/users?q=` (ab 2 Zeichen, höchstens 8), `/v1/friends`, `/v1/friends/requests`,
+  `/v1/blocks/:id`, `/v1/profiles/:id` und `/recent`, `/v1/threads`, `/v1/unread`, `/v1/shares`.
+- Chat mit Text, Songs und Playlists. Nachrichten liegen im Klartext in `data/chat/<idA>_<idB>.jsonl` und werden
+  nie automatisch gelöscht; ein Thread verschwindet nur, wenn die Freundschaft endet oder jemand blockiert.
+  Long-Poll auf `/v1/threads/:id/wait` (25 Sekunden, ein Wartender je Konto).
+- `/compare` bleibt serverweit für alle Konten. Wer `showNow=false` eingestellt hat, hat dort kein `now`-Feld.
+  `showRecent` ist standardmäßig aus.
+- Limits je Konto: 120 Anfragen/min, 20 Nachrichten/min, 10 Freundschaftsanfragen/h, 5 Freigaben/h (429 mit
+  `Retry-After`). Falsche Anmeldungen zählen zusätzlich je Adresse (20 in 10 Minuten, danach 429).
+
+### Geteilte Playlists (live über Jellyfin)
+
+Eine Freigabe setzt mit dem Zugang des Eigentümers Lesezugriff auf die echte Playlist (`CanEdit=false`, nie Bearbeiten):
+
+- `GET /Playlists/{id}/Users`: Eigentümer ist, wer die Liste lesen darf und selbst nicht darin steht
+- `POST /Playlists/{id}/Users/{userId}` mit `{"CanEdit":false}`: Zugriff setzen
+- `DELETE /Playlists/{id}/Users/{userId}`: Zugriff entziehen
+
+Beim Entfernen, Blockieren oder Zurückziehen wird der Zugriff entzogen. Beim Entfernen und Blockieren besitzt der
+Aufrufer nicht zwingend die Playlist. Eigene entzieht er sofort, fremde versucht der Dienst mit dem API-Schlüssel. Schlägt das fehl, bleibt der
+Eintrag in `data/shares.json` mit `revokePending` stehen (für den Freund sofort unsichtbar) und wird beim Start und
+stündlich erneut versucht, außerdem mit dem Zugang des Eigentümers bei dessen nächster Anfrage. Die Jellyfin-Aufrufe sind aus dem OpenAPI-Dokument des Servers abgelesen, mit einem echten
+API-Schlüssel nicht ausprobiert: Meldet Jellyfin beim Entzug mit dem Schlüssel 403, bleibt die Freigabe offen, bis sich der Eigentümer meldet, und der
+Dienst meldet das im Log („konnten in Jellyfin noch nicht entzogen werden").
+
+### Speicher
+
+`data/social.json` (Profile, Beziehungen, Zähler), `data/shares.json` und `data/chat/`. Geschrieben wird in eine
+tmp-Datei und dann umbenannt. Täglich entsteht eine Kopie in `data/backup/` (sieben bleiben, höchstens alle fünf
+Minuten aktualisiert). Ist eine Hauptdatei beschädigt oder weg, nimmt der Dienst das neueste Backup und legt die
+kaputte Datei als `*.defekt-<Zeit>` daneben. Die Chatdateien selbst werden nicht kopiert.
+
+### Hinter einem Reverse Proxy
+
+`X-Forwarded-For` gilt nur, wenn die direkte Gegenstelle die Adresse aus `TRUSTED_PROXY` ist (Adresse des Nginx Proxy
+Managers, als `TRUSTED_PROXY=<Adresse>` in der `.env`). Ohne den Eintrag zählt die direkte Gegenstelle, und alle
+Konten hinter dem Proxy teilen sich die Grenze für falsche Anmeldungen.
+
+Weitere Einstellungen, nur für Tests gedacht: `WAIT_MS`, `REVOKE_RETRY_MS`, `LOGIN_FAIL_MAX`, `BACKUP_REFRESH_MS`.
+
+### Tests
+
+`npm test` startet einen Mock-Jellyfin und den Dienst auf freien Ports mit temporärem Datenordner (`test/social/`).
+Der echte Server, das echte Konto und `%APPDATA%\musikapp` werden nie berührt.
