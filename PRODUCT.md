@@ -118,7 +118,7 @@ Wahl des Ausgabegeräts.
 
 - Name: MX Audio (früher Musikapp).
 - Stimme: deutsch, per Du, schlicht und sachlich; Fehlermeldungen sagen, was los ist und was hilft.
-- Zeichen (seit 17.11.2026): ein weißes X aus zwei gekreuzten, geschwungenen Linien auf
+- Zeichen (seit 22.11.2026): drei Klangbalken, außen hoch und weiß, in der Mitte kurz und dunkel, auf
   orangem Grund #D97757 (`branding/app-icon.svg`, gebaut aus `build/icon.svg`). Dasselbe Klangbalken-Motiv tragen die Zeichen der Mixe.
 - Aussehen: Farben, Schriften und Stimmung bleiben beim Umbau grob erhalten. Die App soll dabei als eigenes
   Programm erkennbar werden und nicht mehr wie ein Teil des Hubs wirken.

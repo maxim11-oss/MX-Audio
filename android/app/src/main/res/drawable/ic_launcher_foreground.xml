@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Das weiße X aus build/icon.svg, für das Symbol auf dem Startbildschirm -->
+<!-- Die drei Balken aus build/icon.svg, für das Symbol auf dem Startbildschirm -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:scaleX="0.58" android:scaleY="0.58" android:translateX="-4" android:translateY="-4">
-        <path android:pathData="M54,66 C95.4,72.8 104.6,127.2 146,134" android:strokeColor="#FFFAF9F5" android:strokeWidth="13" android:strokeLineCap="round" android:strokeLineJoin="round" />
-        <path android:pathData="M146,66 C104.6,72.8 95.4,127.2 54,134" android:strokeColor="#FFFAF9F5" android:strokeWidth="13" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <group android:scaleX="0.56" android:scaleY="0.56" android:translateX="-2" android:translateY="-2">
+        <path android:pathData="M62,62 H62 A11,11 0 0 1 73,73 V127 A11,11 0 0 1 62,138 H62 A11,11 0 0 1 51,127 V73 A11,11 0 0 1 62,62 Z" android:fillColor="#FFFAF9F5" />
+        <path android:pathData="M100,103.8 H100 A11,11 0 0 1 111,114.8 V127 A11,11 0 0 1 100,138 H100 A11,11 0 0 1 89,127 V114.8 A11,11 0 0 1 100,103.8 Z" android:fillColor="#FF141413" />
+        <path android:pathData="M138,62 H138 A11,11 0 0 1 149,73 V127 A11,11 0 0 1 138,138 H138 A11,11 0 0 1 127,127 V73 A11,11 0 0 1 138,62 Z" android:fillColor="#FFFAF9F5" />
     </group>
 </vector>
