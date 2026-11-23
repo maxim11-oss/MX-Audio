@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import Menu from './Menu.jsx';
 import { Icon } from './icons.jsx';
+import { MyAvatar, pickMyAvatar } from './MyAvatar.jsx';
 
 // Die Windows-App hat keine eigene Fensterleiste: Die Leiste oben in der Oberfläche (Pfeile, Start, Suche, Konto)
 // ist die einzige, und rechts daneben liegen die Fensterknöpfe von Windows (titleBarOverlay in main.js).
@@ -43,12 +44,13 @@ export function AccountMenu({ name, social, unread = 0, areas, go, profile, sett
   );
   return (
     <span className="acct">
-      <Menu label="Konto und Menü" icon="artist" className="icon-btn head-menu">
+      <Menu label="Konto und Menü" icon="artist" className="icon-btn head-menu head-face" face={<MyAvatar name={name} />}>
         <span className="menu-who" role="presentation">
           <strong>{name || 'Jellyfin'}</strong>
           <small>Angemeldet</small>
         </span>
         {social ? item('Profil', profile) : item('Konto und Server', () => settings('accounts'))}
+        {item('Profilbild ändern', pickMyAvatar)}
         {social &&
           item(
             'Freunde',
@@ -62,15 +64,12 @@ export function AccountMenu({ name, social, unread = 0, areas, go, profile, sett
         {item('Statistik', () => go('stats'))}
         {item('Einstellungen', () => settings(null))}
         <Rule />
-        <Label>Bibliothek</Label>
-        {areas.library.map(([id, label]) => item(label, () => go(id)))}
+        {areas.library.filter(([id]) => id !== 'favorites').map(([id, label]) => item(label, () => go(id)))}
         <Rule />
-        <Label>Mehr</Label>
         {areas.more.map(([id, label]) => item(label, () => go(id)))}
         {item('Playlist importieren', importList)}
         <Rule />
         {item(touch ? 'Schnellsuche' : 'Schnellsuche (Strg+K)', () => window.dispatchEvent(new Event('app:palette')))}
-        {item('Ruhemodus starten', () => window.dispatchEvent(new Event('app:rest')))}
         {!touch && item('Tastenkürzel', shortcuts)}
       </Menu>
       {social && unread > 0 && <i className="soc-dot" role="img" aria-label="Ungelesene Nachrichten" />}

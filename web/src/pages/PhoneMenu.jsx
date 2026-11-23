@@ -4,7 +4,7 @@ import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { useSocialAvailable, useUnread } from '../social.js';
-import { initial } from '../util.js';
+import { MyAvatar } from '../MyAvatar.jsx';
 
 
 // Das runde Zeichen des eigenen Kontos oben links im Kopf (Handy); öffnet das Seitenmenü
@@ -13,9 +13,7 @@ export function ProfileButton({ name, onClick }) {
   const { total } = useUnread();
   return (
     <button className="profile-btn" onClick={onClick} aria-label="Menü öffnen">
-      <span className="avatar" aria-hidden="true">
-        {initial(name)}
-      </span>
+      <MyAvatar name={name} />
       {available === true && total > 0 && <i className="soc-dot" role="img" aria-label="Ungelesene Nachrichten" />}
     </button>
   );
@@ -24,7 +22,7 @@ export function ProfileButton({ name, onClick }) {
 // Das Seitenmenü auf dem Handy, wie bei Spotify: oben das Konto, darunter die Bereiche, die nicht in der Leiste
 // unten stehen und darunter, was bei den anderen läuft.
 // go(target): 'stats' | 'requests' | 'history' | 'news'; settings(section) öffnet die Einstellungen.
-export default function PhoneMenu({ account, onClose, go, settings, importList, rest, open }) {
+export default function PhoneMenu({ account, onClose, go, settings, importList, open }) {
   const [friends, setFriends] = useState([]);
   const available = useSocialAvailable();
   const { total } = useUnread();
@@ -56,9 +54,7 @@ export default function PhoneMenu({ account, onClose, go, settings, importList, 
   return (
     <Dialog className="phone-menu" label="Menü" onClose={onClose} closeOnBackdrop>
       <button className="phone-menu-profile" onClick={then(() => settings('accounts'))}>
-        <span className="avatar" aria-hidden="true">
-          {initial(account?.userName)}
-        </span>
+        <MyAvatar name={account?.userName} />
         <span>
           <strong>{account?.userName || 'Jellyfin'}</strong>
           <small>Konto und Server</small>

@@ -129,7 +129,6 @@ function buildMenu() {
         submenu: [
           { label: 'Seitenleiste ein- und ausblenden', click: command('sidebar'), ...hint('CommandOrControl+B') },
           { label: 'Großer Player', click: command('now') },
-          { label: 'Ruhemodus starten', click: command('rest') },
           { type: 'separator' },
           { role: 'reload', label: 'Neu laden' },
           { type: 'separator' },

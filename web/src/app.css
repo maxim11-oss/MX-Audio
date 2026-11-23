@@ -2067,7 +2067,7 @@ dialog.settings {
 
 /* ── Seitenmenü am Handy, wie bei Spotify ────────────────────
    Oben links im Kopf das runde Zeichen des Kontos; es schiebt von links ein Menü herein: Konto, die Bereiche
-   außerhalb der Leiste unten, was bei den anderen läuft, ganz unten der Ruhemodus. */
+   außerhalb der Leiste unten, was bei den anderen läuft. */
 .profile-btn {
   display: none;
 }

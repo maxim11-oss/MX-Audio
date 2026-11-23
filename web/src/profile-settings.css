@@ -204,6 +204,37 @@ html.touch .set-pc .set-theme {
   width: clamp(7rem, 12vw, 10rem);
   font: 700 clamp(2.6rem, 5vw, 4rem) var(--body);
 }
+.prof-avatar-edit {
+  position: relative;
+  flex: none;
+  display: grid;
+  border-radius: 50%;
+}
+.prof-avatar-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.prof-avatar-edit:hover .prof-avatar-hint,
+.prof-avatar-edit:focus-visible .prof-avatar-hint {
+  opacity: 1;
+}
+@media (hover: none) {
+  .prof-avatar-hint {
+    inset: auto 0 0 auto;
+    width: 2.25rem;
+    height: 2.25rem;
+    opacity: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+  }
+}
 .prof-hero-text {
   display: grid;
   gap: 0.4rem;

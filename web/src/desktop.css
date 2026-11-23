@@ -585,7 +585,6 @@ html.win-overlay {
   html.win-overlay .acct,
   html.win-overlay .menu,
   html.win-overlay dialog,
-  html.win-overlay .rest,
   html.win-overlay .offline-bar {
     -webkit-app-region: no-drag;
   }

@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PlayerProvider, usePlayer } from './player.jsx';
 import PlayerBar from './PlayerBar.jsx';
 import Palette from './Palette.jsx';
-import Rest from './Rest.jsx';
 import UpdateNotice from './UpdateNotice.jsx';
 import PlaylistEditor from './PlaylistEditor.jsx';
 import AddSongs from './AddSongs.jsx';
@@ -10,7 +9,6 @@ import VideoLayer from './VideoLayer.jsx';
 import Devices from './Devices.jsx';
 import { checkServer, startOffline, useOffline } from './offline.js';
 import Music from './pages/Music.jsx';
-import { isNative } from './api.js';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { touchWide } from './tablet.js';
 
@@ -20,10 +18,6 @@ const Safe = ({ name, children }) => (
     {children}
   </ErrorBoundary>
 );
-
-// Handy: Android-App oder schmales Fenster (gleiche Grenze wie narrow.js). Das Tablet (Android-App, PC-Layout)
-// zählt bewusst dazu: Es hat wie das Handy keinen Ruhemodus (Maxims Wunsch).
-const phone = () => isNative || window.matchMedia('(max-width: 760px)').matches;
 
 // Im Fenstertitel steht der laufende Titel
 function WindowTitle() {
@@ -97,8 +91,6 @@ function OfflineBar() {
 
 export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [resting, setResting] = useState(false);
-  const wake = useCallback(() => setResting(false), []);
   useEffect(() => startOffline(), []);
 
   // Strg+K öffnet die Schnellsuche, ebenso der Eintrag im Menü
@@ -127,38 +119,6 @@ export default function App() {
     };
     document.addEventListener('mouseover', onOver, { passive: true });
     return () => document.removeEventListener('mouseover', onOver);
-  }, []);
-
-  // Ruhemodus nach zehn Minuten ohne Eingabe; nur am PC, am Handy gibt es ihn nicht (Maxims Wunsch)
-  useEffect(() => {
-    if (resting || phone()) return undefined;
-    let timer;
-    const arm = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        let enabled = true;
-        try {
-          enabled = localStorage.getItem('musikapp.rest') !== 'off';
-        } catch {
-          // Ohne Speicher gilt die Voreinstellung
-        }
-        if (enabled && !document.hidden && !document.querySelector('dialog[open]')) setResting(true);
-      }, 10 * 60 * 1000);
-    };
-    arm();
-    const events = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
-    events.forEach((name) => window.addEventListener(name, arm, { passive: true }));
-    return () => {
-      clearTimeout(timer);
-      events.forEach((name) => window.removeEventListener(name, arm));
-    };
-  }, [resting]);
-  useEffect(() => {
-    const start = () => {
-      if (!phone()) setResting(true);
-    };
-    window.addEventListener('app:rest', start);
-    return () => window.removeEventListener('app:rest', start);
   }, []);
 
   const pageWrap = useHidingNav();
@@ -207,7 +167,6 @@ export default function App() {
             <Palette onClose={() => setPaletteOpen(false)} />
           </Safe>
         )}
-        {resting && <Rest onWake={wake} />}
       </div>
     </PlayerProvider>
   );
