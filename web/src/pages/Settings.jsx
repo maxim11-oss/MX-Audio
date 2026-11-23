@@ -104,8 +104,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   }, [social, me.loaded]);
 
   const loadAccounts = () => {
-    api('/requests/status').then(setLidarr).catch(() => setLidarr(null));
-    api('/lastfm/status').then(setLastfm).catch(() => setLastfm(null));
+    api('/requests/status').then(setLidarr).catch(() => setLidarr({ failed: true }));
+    api('/lastfm/status').then(setLastfm).catch(() => setLastfm({ failed: true }));
   };
   useEffect(() => {
     api('/desktop').then(setDesktop).catch(() => {});
@@ -378,9 +378,13 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   }
 
   // Verbundene Dienste
-  const lidarrHint = lidarr?.configured
-    ? `${lidarr.shared ? 'Über deinen Server eingerichtet' : 'Eingerichtet'}${lidarr.error ? `. ${lidarr.error}` : ''}`
-    : 'Nicht eingerichtet. Das geht im Bereich „Anfragen“.';
+  const lidarrHint = !lidarr
+    ? 'Stand wird geprüft …'
+    : lidarr.failed
+      ? 'Der Stand ließ sich gerade nicht abrufen.'
+      : lidarr.configured
+        ? `${lidarr.shared ? 'Über deinen Server eingerichtet' : 'Eingerichtet'}${lidarr.error ? `. ${lidarr.error}` : ''}`
+        : 'Nicht eingerichtet. Das geht im Bereich „Anfragen“.';
   add(
     'services',
     'lidarr',
@@ -391,7 +395,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     </Row>,
     { words: 'anfragen alben wünschen' }
   );
-  const lastfmHint = lastfm?.connected ? `Verbunden als ${lastfm.username}` : 'Nicht verbunden. Das geht im Bereich „Statistik“.';
+  const lastfmHint = !lastfm ? 'Stand wird geprüft …' : lastfm.failed ? 'Der Stand ließ sich gerade nicht abrufen.' : lastfm.connected ? `Verbunden als ${lastfm.username}` : 'Nicht verbunden. Das geht im Bereich „Statistik“.';
   add(
     'services',
     'lastfm',
@@ -603,8 +607,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
           </div>
         )}
         {danger.length > 0 && (
-          <div className="set-danger" role="group" aria-label="Gefahrenbereich">
-            <h4>Gefahrenbereich</h4>
+          <div className="set-danger" role="group" aria-label="Heikle Aktionen">
+            <h4>Heikle Aktionen</h4>
             {danger.map((entry) => (
               <Fragment key={entry.id}>{entry.node}</Fragment>
             ))}

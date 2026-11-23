@@ -114,7 +114,7 @@ const mapOfSet = (set) => new Map([...set].map((id) => [id, [id]]));
 
 const NEW_PREFIX = 'new:';
 // Feste Höhen der Listenteile (passen zu add-to-playlist.css)
-const ROW_H = 64;
+const ROW_H = 60;
 const HEAD_H = 36;
 const OVERSCAN = 320;
 
@@ -672,8 +672,18 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
 
               <div className="atp-sep" role="separator" />
 
-              {!playlists && <p className="atp-note">Lädt …</p>}
-              {playlists && waiting && <p className="atp-note">Prüft, wo der Titel schon liegt …</p>}
+              {!playlists && (
+                <div className="atp-skeleton" role="status" aria-label="Playlists werden geladen">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              )}
+              {/* Nur für Screenreader: Ein sichtbarer Hinweis würde die Liste beim Prüfen verschieben */}
+              <span className="atp-sr" role="status">
+                {playlists && waiting ? 'Prüft, wo der Titel schon liegt.' : ''}
+              </span>
               {playlists && query_ && !parts.saved.length && !parts.rest.length && !shownNews.length && <p className="atp-note">Keine Playlist mit „{query_}“.</p>}
               {flat.list.length > 0 && (
                 <div className="atp-virt" ref={virt} role="group" aria-label="Playlists" style={{ height: flat.total }}>
@@ -700,7 +710,7 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
           </p>
         )}
         <footer className="atp-footer">
-          <button type="button" className="atp-cancel" onClick={close}>
+          <button type="button" className="atp-cancel" onClick={close} disabled={busy}>
             {empty ? 'Schließen' : 'Abbrechen'}
           </button>
           {plan.length > 0 && (
@@ -720,7 +730,7 @@ const Row = memo(function Row({ id, kind, name, count, imageId, initial, choice,
   const pending = initial === 'pending';
   const broken = initial === 'error';
   const mark = pending ? 'pending' : broken ? 'error' : choice;
-  const sub = kind === 'new' ? 'Wird mit „Fertig“ angelegt' : pending ? 'Prüft …' : broken ? 'Nicht lesbar' : count != null ? songsText(count) : '';
+  const sub = kind === 'new' ? 'Wird mit „Fertig“ angelegt' : broken ? 'Konnte nicht geprüft werden' : count != null ? songsText(count) : pending ? 'Prüft …' : '';
   return (
     <button
       type="button"
@@ -752,7 +762,7 @@ const Row = memo(function Row({ id, kind, name, count, imageId, initial, choice,
         {sub && <small>{sub}</small>}
       </span>
       <span className={`atp-check ${mark}`} aria-hidden="true">
-        {choice === 'on' && !pending && !broken && <Icon name="check" size={14} />}
+        {choice === 'on' && !pending && !broken && <Icon name="check" size={13} />}
       </span>
     </button>
   );

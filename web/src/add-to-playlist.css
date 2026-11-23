@@ -182,11 +182,11 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
 .atp-new,
 .atp-row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 24px;
+  grid-template-columns: 44px minmax(0, 1fr) 24px;
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 8px;
+  padding: 6px 8px;
   border-radius: 4px;
   color: var(--atp-ink);
   text-align: left;
@@ -256,7 +256,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   margin: 8px;
   background: var(--atp-line);
 }
-/* Die Liste zeichnet nur die Zeilen im Fenster: feste Höhen (ROW_H 64, HEAD_H 36 in AddToPlaylist.jsx) */
+/* Die Liste zeichnet nur die Zeilen im Fenster: feste Höhen (ROW_H 60, HEAD_H 36 in AddToPlaylist.jsx) */
 .atp-virt {
   position: relative;
 }
@@ -290,8 +290,8 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
 }
 .atp-art {
   display: block;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   overflow: hidden;
   border-radius: 4px;
   background: #3e3e3e;
@@ -326,11 +326,13 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   white-space: nowrap;
 }
 .atp-text strong {
-  font-size: 1rem;
-  font-weight: 700;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
 }
 .atp-text small {
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
   color: var(--atp-dim);
 }
 
@@ -339,9 +341,10 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  width: 24px;
-  height: 24px;
-  border: 2px solid #7c7c7c;
+  justify-self: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid #8f8f8f;
   border-radius: 50%;
   color: var(--atp-on-ink);
 }
@@ -387,6 +390,9 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   color: var(--atp-ink);
   font-weight: 700;
 }
+.atp-retry:hover {
+  border-color: var(--atp-ink);
+}
 .atp-problem {
   flex: none;
   margin: 8px 16px 0 !important;
@@ -412,8 +418,12 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   font-size: 0.9375rem;
   font-weight: 700;
 }
-.atp-cancel:hover {
+.atp-cancel:hover:not(:disabled) {
   color: var(--atp-ink);
+}
+.atp-cancel:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .atp-done {
   min-height: 44px;
@@ -448,4 +458,38 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   .atp-pop-mode .atp-done {
     min-height: 40px;
   }
+}
+
+/* Laden: ruhige Platzhalter in Zeilenhöhe, damit der Dialog nicht springt */
+.atp-skeleton {
+  display: grid;
+  gap: 4px;
+  padding: 4px 0;
+}
+.atp-skeleton span {
+  height: 56px;
+  border-radius: 4px;
+  background: var(--atp-hover);
+  animation: atp-wait 1.2s ease-in-out infinite alternate;
+}
+@keyframes atp-wait {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atp-skeleton span {
+    animation: none;
+  }
+}
+.atp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

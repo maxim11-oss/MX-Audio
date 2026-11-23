@@ -242,7 +242,12 @@ html.touch .shell:not(.side-open) .side-friends .soc-count {
   padding: 1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 2px;
+}
+/* Wenige Nachrichten stehen unten am Eingabefeld, nicht oben im leeren Raum */
+.chat-log::before {
+  content: '';
+  margin-top: auto;
 }
 .chat-older {
   align-self: center;
@@ -252,12 +257,13 @@ html.touch .shell:not(.side-open) .side-friends .soc-count {
 .chat-row {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 2px;
 }
 .chat-day {
   align-self: center;
-  margin: 0.6rem 0 0.2rem;
+  margin: 1.25rem 0 0.5rem;
   color: var(--faint);
+  font: 600 0.75rem/1.3 var(--body);
 }
 .chat-unread {
   display: flex;
@@ -274,27 +280,54 @@ html.touch .shell:not(.side-open) .side-friends .soc-count {
   background: var(--accent);
   opacity: 0.5;
 }
+/* Eine Zeile: Blase und darunter die Zeit. Aufeinanderfolgende Nachrichten bilden eine Gruppe: außen große Ecken,
+   an der Seite der schreibenden Person kleine. */
+.msg-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.msg-line.mine {
+  align-items: flex-end;
+}
+.msg-line.opens {
+  margin-top: 0.6rem;
+}
 .msg {
-  align-self: flex-start;
   max-width: min(34rem, 88%);
-  padding: 0.5rem 0.75rem;
-  border-radius: 8px;
+  padding: 0.5rem 0.8rem;
+  border-radius: 4px 16px 16px 4px;
   background: var(--panel-2);
+  line-height: 1.4;
 }
 .msg.mine {
-  align-self: flex-end;
-  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2));
+  border-radius: 16px 4px 4px 16px;
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel-2));
+}
+.msg-line.opens .msg {
+  border-top-left-radius: 16px;
+}
+.msg-line.closes .msg {
+  border-bottom-left-radius: 16px;
+}
+.msg-line.mine.opens .msg {
+  border-top-right-radius: 16px;
+}
+.msg-line.mine.closes .msg {
+  border-bottom-right-radius: 16px;
 }
 .msg-text {
+  margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .msg-time {
   display: block;
-  margin-top: 0.2rem;
+  margin: 0.2rem 0.25rem 0.25rem;
   color: var(--faint);
-  font-size: 0.7rem;
-  text-align: right;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
 }
 .chat-card {
   display: grid;
@@ -374,8 +407,11 @@ html.touch .shell:not(.side-open) .side-friends .soc-count {
   height: 44px;
   flex: none;
 }
-.chat-send:not(:disabled) {
-  color: var(--accent);
+.chat-send:not(:disabled),
+.chat-send:not(:disabled):hover {
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .chat-problem {
   font-size: 0.85rem;
@@ -390,7 +426,8 @@ html.touch .shell:not(.side-open) .side-friends .soc-count {
   display: grid;
   align-content: start;
   gap: 0.9rem;
-  max-width: 32rem;
+  width: min(32rem, 100%);
+  margin: auto;
 }
 .chat-notice h3 {
   font: 700 1.1rem var(--body);
@@ -696,4 +733,141 @@ dialog.soc-sheet > .prof {
 .soc-actions {
   flex: 1 0 100%;
   padding-left: 3.5rem;
+}
+
+/* Freundesliste: Zustände und Hierarchie */
+.soc-block h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+.soc-num {
+  color: var(--faint);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.soc-none {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  color: var(--dim);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.soc-friend time {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.soc-friend.unread .soc-who small {
+  color: var(--ink);
+  font-weight: 600;
+}
+.soc-friend.unread time {
+  color: var(--accent);
+}
+.soc-empty h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 700 1.25rem/1.25 var(--body);
+}
+.soc-empty p {
+  max-width: 24rem;
+  margin: 0;
+  line-height: 1.45;
+}
+.soc-skeleton {
+  display: grid;
+  gap: 0.25rem;
+}
+.soc-skeleton span {
+  height: 56px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  animation: soc-wait 1.2s ease-in-out infinite alternate;
+}
+@keyframes soc-wait {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0.8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .soc-skeleton span {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+.soc-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* In scrollenden Listen bleibt der Fokusrahmen innerhalb der Zeile sichtbar */
+.soc-me:focus-visible,
+.soc-friend:focus-visible,
+.soc-pick-row:focus-visible,
+.chat-who:focus-visible,
+.prof-now:focus-visible,
+.prof-recent button:focus-visible,
+.prof-list:focus-visible {
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+/* Chat: Kopf und Zustände */
+.chat-who-text {
+  display: grid;
+  min-width: 0;
+}
+.chat-who-text small {
+  color: var(--dim);
+  font-size: 0.75rem;
+}
+.chat-who:hover .chat-who-text small {
+  color: var(--ink);
+}
+.chat-state {
+  align-self: center;
+  margin: auto 0;
+  text-align: center;
+}
+.chat-first {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  margin: auto;
+  padding: 1rem;
+  text-align: center;
+}
+.chat-first .avatar {
+  width: 4rem;
+  font-size: 1.6rem;
+}
+.chat-first strong {
+  font-size: 1.1rem;
+}
+.chat-first p {
+  max-width: 22rem;
+  margin: 0;
+  color: var(--dim);
+  line-height: 1.45;
+}
+.chat-compose textarea {
+  border-radius: 22px;
+  padding-inline: 1rem;
+}
+.soc-pick-error {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+.soc-pick-error .error {
+  margin: 0;
 }

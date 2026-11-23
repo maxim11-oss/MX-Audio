@@ -77,9 +77,16 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
     return (
       <section className="prof" aria-label="Profil">
         {head}
-        <p className={state?.error ? 'error soc-error soc-pad' : 'widget-note soc-pad'} role={state?.error ? 'alert' : undefined}>
-          {state?.gone ? 'Dieses Profil gibt es nicht oder ist für dich nicht sichtbar.' : state?.error || 'Lädt …'}
-        </p>
+        <div className="prof-state">
+          <p className={state?.error ? 'error soc-error' : 'widget-note'} role={state?.error ? 'alert' : 'status'}>
+            {state?.gone ? 'Dieses Profil gibt es nicht oder ist für dich nicht sichtbar.' : state?.error || 'Profil wird geladen …'}
+          </p>
+          {state?.error && !state.gone && (
+            <button className="secondary" onClick={() => loadProfile(id).catch(() => {})}>
+              Erneut versuchen
+            </button>
+          )}
+        </div>
       </section>
     );
   }
@@ -218,7 +225,7 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
             {profile.showRecent === false ? (
               <Empty text="Deine Freunde sehen deinen Verlauf nicht. Mit dem Schalter änderst du das." />
             ) : loadingRecent ? (
-              <p className="widget-note">Lädt …</p>
+              <p className="widget-note" role="status">Verlauf wird geladen …</p>
             ) : !recent.length ? (
               <Empty text="Noch nichts gehört. Sobald du Musik hörst, steht sie hier." />
             ) : (
@@ -329,6 +336,8 @@ function EditDialog({ profile, favorite, onClose, onSaved }) {
   const [song, setSong] = useState(profile.favoriteTrackId ? { id: profile.favoriteTrackId, name: favorite?.Name || 'Aktueller Lieblingssong' } : null);
   const [picked, setPicked] = useState(() => new Set(profile.pinnedPlaylistIds || []));
   const [lists, setLists] = useState(null);
+  const [listsFailed, setListsFailed] = useState(false);
+  const [listsTry, setListsTry] = useState(0);
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -337,13 +346,14 @@ function EditDialog({ profile, favorite, onClose, onSaved }) {
   useEffect(() => bioField.current?.focus(), []);
   useEffect(() => {
     let alive = true;
+    setListsFailed(false);
     jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName' })
       .then((data) => alive && setLists(data.Items || []))
-      .catch(() => alive && setLists([]));
+      .catch(() => alive && setListsFailed(true));
     return () => {
       alive = false;
     };
-  }, []);
+  }, [listsTry]);
 
   const toggle = (listId) =>
     setPicked((now) => {
@@ -381,14 +391,14 @@ function EditDialog({ profile, favorite, onClose, onSaved }) {
           <label className="prof-field">
             <strong>Bio</strong>
             <textarea ref={bioField} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={160} rows={3} placeholder="Ein, zwei Sätze über dich" />
-            <small className="mono dim">{[...bio].length} / 160</small>
+            <small className="prof-counter">{[...bio].length} / 160</small>
           </label>
 
           <div className="prof-field">
             <strong>Lieblingssong</strong>
             {song && !searching && (
               <p className="prof-song">
-                <span>{song.name}</span>
+                <span className="prof-song-name">{song.name}</span>
                 <button type="button" className="ghost" onClick={() => setSong(null)}>
                   Entfernen
                 </button>
@@ -416,15 +426,23 @@ function EditDialog({ profile, favorite, onClose, onSaved }) {
 
           <div className="prof-field">
             <strong>Playlists im Profil</strong>
-            <small className="dim">Freunde sehen nur Playlists, die du mit ihnen teilst. Höchstens 12.</small>
-            {!lists && <p className="widget-note">Lädt …</p>}
+            <small className="dim">Freunde sehen nur Playlists, die du mit ihnen teilst. {picked.size} von 12 gewählt.</small>
+            {!lists && !listsFailed && <p className="widget-note" role="status">Playlists werden geladen …</p>}
+            {!lists && listsFailed && (
+              <div className="prof-state inline">
+                <p className="error soc-error" role="alert">Die Playlists konnten nicht geladen werden. Deine Auswahl bleibt erhalten.</p>
+                <button type="button" className="secondary" onClick={() => setListsTry((n) => n + 1)}>
+                  Erneut versuchen
+                </button>
+              </div>
+            )}
             {lists && !lists.length && <p className="dim">Du hast noch keine Playlists.</p>}
             {lists?.length > 0 && (
               <ul className="prof-pins">
                 {lists.map((list) => (
                   <li key={list.Id}>
                     <label>
-                      <input type="checkbox" checked={picked.has(list.Id)} onChange={() => toggle(list.Id)} />
+                      <input type="checkbox" checked={picked.has(list.Id)} disabled={!picked.has(list.Id) && picked.size >= 12} onChange={() => toggle(list.Id)} />
                       <span>{list.Name}</span>
                     </label>
                   </li>

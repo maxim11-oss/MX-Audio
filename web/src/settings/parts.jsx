@@ -31,7 +31,17 @@ export function ConfirmButton({ label = 'Trennen', confirmLabel = 'Wirklich tren
     );
   }
   return (
-    <span className="set-confirm">
+    <span
+      className="set-confirm"
+      onKeyDown={(e) => {
+        // Esc nimmt nur die Rückfrage zurück, nicht die ganzen Einstellungen
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          setAsking(false);
+        }
+      }}
+    >
       <button
         className="secondary danger"
         onClick={() => {
@@ -41,7 +51,7 @@ export function ConfirmButton({ label = 'Trennen', confirmLabel = 'Wirklich tren
       >
         {confirmLabel}
       </button>
-      <button className="ghost" onClick={() => setAsking(false)}>
+      <button className="ghost" autoFocus onClick={() => setAsking(false)}>
         Abbrechen
       </button>
     </span>
