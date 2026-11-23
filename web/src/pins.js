@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
+import { api } from './api.js';
 
-// Angeheftete Alben, Playlists und Künstler (wie bei Spotify): Sie stehen oben in der Bibliothek. Jedes
-// Gerät merkt sich seine eigenen; neu Angeheftetes steht zuoberst, die Reihenfolge lässt sich ziehen.
+// Angeheftete Alben, Playlists und Künstler (wie bei Spotify): Sie stehen oben in der Bibliothek. Neu Angeheftetes
+// steht zuoberst, die Reihenfolge lässt sich ziehen. Die Liste liegt im Gerät und wird mit dem Jellyfin-Konto
+// abgeglichen (syncPins): Wer sich auf einem anderen Gerät mit demselben Konto anmeldet, hat dieselbe Bibliothek.
 // Ein Eintrag: { type: 'album' | 'playlist' | 'artist', id, name, imageId, sub }
 const KEY = 'musikapp.pins';
+const SYNC = 'musikapp.pins.sync'; // { user, at, dirty }: Konto, Stand des Servers, noch nicht hochgeladene Änderung
 const CHANGED = 'app:pins-changed';
+const LOCAL_CHANGE = 'app:pins-local-change';
 
 function read() {
   try {
@@ -15,13 +19,37 @@ function read() {
   }
 }
 
-function write(list) {
+function store(list) {
   try {
     localStorage.setItem(KEY, JSON.stringify(list));
   } catch {
     // Ohne Speicher gilt die Wahl bis zum Neuladen
   }
   window.dispatchEvent(new CustomEvent(CHANGED, { detail: list }));
+}
+
+function readSync() {
+  try {
+    const state = JSON.parse(localStorage.getItem(SYNC) || '{}');
+    return state && typeof state === 'object' ? state : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSync(state) {
+  try {
+    localStorage.setItem(SYNC, JSON.stringify(state));
+  } catch {
+    // Dann gleicht der nächste Start eben noch einmal ab
+  }
+}
+
+// Eine Änderung des Nutzers: merken, dass sie noch zum Konto muss
+function write(list) {
+  store(list);
+  writeSync({ ...readSync(), dirty: true });
+  window.dispatchEvent(new Event(LOCAL_CHANGE));
 }
 
 export const isPinned = (list, id) => list.some((e) => e.id === id);
@@ -68,4 +96,110 @@ export function movePin(id, delta) {
   if (at === -1 || to < 0 || to >= ids.length) return;
   [ids[at], ids[to]] = [ids[to], ids[at]];
   setPinOrder(ids);
+}
+
+// ── Abgleich mit dem Jellyfin-Konto ─────────
+// Der Vergleichsdienst am Server hält je Konto eine Liste samt Zeitstempel (Serverzeit). Wer zuletzt etwas
+// ändert, gilt, wie bei Spotify: Eine Änderung von diesem Gerät, die noch nicht oben ist, geht vor; sonst
+// übernimmt das Gerät die neuere Liste vom Server. Gibt es den Dienst nicht, bleibt alles auf diesem Gerät.
+
+const sameList = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Die Liste des Servers, danach die Einträge, die nur dieses Gerät kennt (beim ersten Abgleich geht nichts verloren)
+export function mergePins(remote, local) {
+  const known = new Set(remote.map((e) => e.id));
+  return [...remote, ...local.filter((e) => !known.has(e.id))];
+}
+
+let syncing = null;
+let again = false;
+
+async function push(list, user) {
+  const sent = await api('/pins', { method: 'PUT', body: { pins: list } });
+  if (!sent?.available) return false;
+  // Hat sich die Liste währenddessen weiter geändert, bleibt die Änderung offen und der nächste Lauf holt sie nach
+  const unchanged = sameList(read(), list);
+  writeSync({ user: sent.user || user, at: sent.updatedAt, dirty: !unchanged });
+  if (!unchanged) again = true;
+  return true;
+}
+
+async function runSync() {
+  const remote = await api('/pins');
+  if (!remote?.available) return;
+  let state = readSync();
+  const local = read();
+
+  // Anderes Konto als zuletzt auf diesem Gerät: Die Liste von dort gehört nicht hierher
+  if (state.user && state.user !== remote.user) {
+    state = { user: remote.user, at: remote.updatedAt, dirty: false };
+    writeSync(state);
+    store(remote.pins || []);
+    return;
+  }
+
+  // Erster Abgleich auf diesem Gerät: Server und Gerät zusammenführen
+  if (!state.user) {
+    const merged = remote.pins ? mergePins(remote.pins, local) : local;
+    if (!sameList(merged, local)) store(merged);
+    if (remote.pins === null && merged.length === 0) return writeSync({ user: remote.user, at: remote.updatedAt, dirty: false });
+    if (remote.pins && sameList(merged, remote.pins)) return writeSync({ user: remote.user, at: remote.updatedAt, dirty: false });
+    await push(merged, remote.user);
+    return;
+  }
+
+  // Eine Änderung von diesem Gerät, die noch fehlt, oder ein Server ohne Liste: hochladen
+  if (state.dirty || (remote.pins === null && local.length > 0)) {
+    await push(local, remote.user);
+    return;
+  }
+  // Sonst die neuere Liste vom Server übernehmen
+  if (remote.pins && remote.updatedAt > (state.at || 0)) {
+    writeSync({ user: remote.user, at: remote.updatedAt, dirty: false });
+    if (!sameList(remote.pins, local)) store(remote.pins);
+  }
+}
+
+// Gleicht ab; läuft schon einer, folgt genau ein weiterer danach. Fehler (kein Netz, Dienst weg) bleiben still,
+// der nächste Lauf versucht es wieder.
+export function syncPins() {
+  if (syncing) {
+    again = true;
+    return syncing;
+  }
+  syncing = runSync()
+    .catch(() => {})
+    .finally(() => {
+      syncing = null;
+      if (again) {
+        again = false;
+        setTimeout(syncPins, 500);
+      }
+    });
+  return syncing;
+}
+
+// Beim Start, beim Zurückkehren zur App, alle zwei Minuten und kurz nach jeder eigenen Änderung
+export function startPinSync() {
+  let timer = null;
+  const soon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(syncPins, 800);
+  };
+  const visible = () => {
+    if (document.visibilityState === 'visible') syncPins();
+  };
+  const first = setTimeout(syncPins, 1500);
+  const every = setInterval(visible, 2 * 60 * 1000);
+  window.addEventListener(LOCAL_CHANGE, soon);
+  window.addEventListener('focus', visible);
+  document.addEventListener('visibilitychange', visible);
+  return () => {
+    clearTimeout(first);
+    clearTimeout(timer);
+    clearInterval(every);
+    window.removeEventListener(LOCAL_CHANGE, soon);
+    window.removeEventListener('focus', visible);
+    document.removeEventListener('visibilitychange', visible);
+  };
 }

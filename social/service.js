@@ -122,6 +122,38 @@ function saveLastfm() {
   fs.renameSync(`${lastfmFile}.tmp`, lastfmFile);
 }
 
+// Angeheftete Alben, Playlists und Künstler je Jellyfin-Konto (wie bei Spotify), damit die Bibliothek auf jedem
+// Gerät mit demselben Konto gleich aussieht. Der Dienst hält nur die fertige Liste samt Zeitstempel; wer zuletzt
+// schreibt, gilt. Jedes Konto sieht nur seine eigene.
+const PIN_TYPES = new Set(['album', 'playlist', 'artist', 'favorites', 'downloads']);
+const PIN_LIMIT = 500;
+const pinsFile = path.join(DATA_DIR, 'pins.json');
+let pinAccounts = {};
+try {
+  pinAccounts = JSON.parse(fs.readFileSync(pinsFile, 'utf8'));
+} catch (err) {
+  if (err.code !== 'ENOENT') throw new Error(`${pinsFile} ist beschädigt: ${err.message}`);
+}
+function savePins() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(`${pinsFile}.tmp`, JSON.stringify(pinAccounts), { mode: 0o600 });
+  fs.renameSync(`${pinsFile}.tmp`, pinsFile);
+}
+// Bringt die Liste eines Geräts in Form; null, wenn sie keine Liste ist
+function cleanPins(list) {
+  if (!Array.isArray(list) || list.length > PIN_LIMIT) return null;
+  const text = (value, max) => String(value ?? '').slice(0, max);
+  const seen = new Set();
+  const clean = [];
+  for (const entry of list) {
+    // Ein unbrauchbarer Eintrag fällt weg, damit er nicht den Abgleich der ganzen Liste sperrt
+    if (!entry || typeof entry !== 'object' || !PIN_TYPES.has(entry.type) || typeof entry.id !== 'string' || !/^[\w-]{1,64}$/.test(entry.id) || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    clean.push({ type: entry.type, id: entry.id, name: text(entry.name, 200), imageId: typeof entry.imageId === 'string' && /^[\w-]{1,64}$/.test(entry.imageId) ? entry.imageId : null, sub: text(entry.sub, 200) });
+  }
+  return clean;
+}
+
 // Jellyfin sagt, wem ein Zugang gehört. Die Antwort gilt ein paar Minuten, eine Ablehnung kurz.
 // Ergebnis: { id, name } oder null (unbekannt oder Konto deaktiviert)
 const sessions = new Map();
@@ -268,7 +300,7 @@ const server = http.createServer(async (req, res) => {
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
     const pathname = url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname;
     const route = `${req.method} ${pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true });
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true });
 
     // Falsche Anmeldungen zählen je Adresse; wer zu oft scheitert, wartet
     const ip = clientIp(req, TRUSTED_PROXY);
@@ -335,6 +367,19 @@ const server = http.createServer(async (req, res) => {
       delete lastfmAccounts[userId];
       saveLastfm();
       return send(200, { ok: true });
+    }
+    // Angeheftetes des eigenen Kontos: GET liefert { user, pins, updatedAt } (pins null, solange nichts abgelegt
+    // ist), PUT ersetzt die Liste und vergibt den neuen Zeitstempel (Serverzeit, damit Geräteuhren nicht zählen)
+    if (route === 'GET /pins') return send(200, { user: userId, pins: pinAccounts[userId]?.pins ?? null, updatedAt: pinAccounts[userId]?.updatedAt ?? 0 });
+    if (route === 'PUT /pins') {
+      const body = await readJson(req, 300_000);
+      const pins = cleanPins(body?.pins);
+      if (!pins) return send(400, { error: 'Ungültige Anfrage.' });
+      // Zwei Schreiber in derselben Millisekunde bekommen trotzdem verschiedene Stände
+      const updatedAt = Math.max(Date.now(), (pinAccounts[userId]?.updatedAt ?? 0) + 1);
+      pinAccounts[userId] = { pins, updatedAt };
+      savePins();
+      return send(200, { user: userId, pins, updatedAt });
     }
     // Geräte des eigenen Kontos: Stand melden, auf Befehle warten, auflisten, steuern
     const device = /^(GET|PUT|POST) \/devices\/([^/]+)(\/wait|\/cmd)?$/.exec(route);
