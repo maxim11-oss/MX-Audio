@@ -1,0 +1,154 @@
+/* ── Tablet nach dem PC-Umbau (0.9.28) ───────────────────────
+   Der neue PC-Aufbau (Player-Leiste, Ansichten der Bibliothek) gilt am Tablet mit. Diese Datei passt ihn an den Finger
+   an. Alles nur mit html.touch ab 761 px; PC mit Maus und Handy bleiben unberührt. Lädt nach library-view.css. */
+
+@media (min-width: 761px) {
+  /* ── Player-Leiste: 92 statt 121 px, mehr Platz für den Inhalt ──
+     Der Regler behält 44 px Trefferfläche, ragt aber unsichtbar in die Knopfreihe. Die Knöpfe liegen darüber. */
+  html.touch footer.player {
+    min-height: 92px;
+    padding-block: 0.4rem calc(0.4rem + var(--sab, 0px));
+    align-items: center;
+  }
+  html.touch footer.player .player-mid {
+    gap: 0;
+  }
+  html.touch footer.player .player-buttons {
+    position: relative;
+    z-index: 1;
+  }
+  html.touch footer.player .player-seek {
+    height: 24px;
+    align-items: center;
+  }
+  html.touch footer.player .player-seek input[type='range'] {
+    margin-block: -10px;
+  }
+
+  /* Cover, Titel und Künstler: große Trefferflächen, ohne dass die Zeile höher wird */
+  html.touch footer.player .player-now {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  html.touch footer.player .player-cover,
+  html.touch footer.player .player-now .cover {
+    width: 64px;
+    height: 64px;
+    border-radius: 6px;
+  }
+  html.touch footer.player .player-cover > .cover {
+    animation: none;
+  }
+  html.touch footer.player .player-text {
+    display: grid;
+    min-width: 0;
+    justify-items: start;
+  }
+  html.touch footer.player .player-title {
+    margin-block: -12px -2px;
+    padding-block: 12px 2px;
+  }
+  html.touch footer.player .player-title strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    line-height: 1.3;
+  }
+  html.touch footer.player .player-now small {
+    display: block;
+    max-width: 100%;
+    margin-block: -2px -12px;
+    padding-block: 2px 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  html.touch footer.player .player-now small .link {
+    display: inline-block;
+    margin-block: -4px -12px;
+    padding-block: 4px 12px;
+  }
+
+  /* Letzte Tippflächen unter 44 px */
+  html.touch .hs-all {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  html.touch .music-head .search,
+  html.touch .music-head .search input {
+    min-height: 44px;
+  }
+
+  /* ── Bibliothek, Ansicht Kompakt ──
+     Die Zeile ist am Finger 48 px hoch. Mit der PC-Schätzung von 32 px spränge die lange Liste beim Scrollen. */
+  html.touch .side-nav:not(.collapsed) .side-lib.view-compact .lib-row {
+    contain-intrinsic-size: auto 48px;
+  }
+  html.touch .side-nav:not(.collapsed) .side-lib.view-compact .card {
+    align-items: center;
+    min-height: 48px;
+    padding: 0.35rem 3.25rem 0.35rem 0.6rem;
+  }
+  html.touch .side-nav:not(.collapsed) .side-lib.view-grid .card {
+    min-height: 0;
+    padding: 0.5rem;
+  }
+}
+
+/* ── Hochformat: Die schmale Leiste zeigt in jeder Ansicht nur Cover ──
+   library-view.css kennt nur die echte Klasse .collapsed, das Tablet klappt die Leiste aber per CSS ein. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+  }
+  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) .lib-row {
+    contain-intrinsic-size: auto 58px;
+  }
+  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) .card {
+    display: grid;
+    grid-template-columns: 48px;
+    justify-content: center;
+    min-height: 0;
+    padding: 0.3rem;
+  }
+  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) .card > :is(.cover, .liked-art, .mix-art) {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    margin: 0;
+  }
+  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) .card > img.cover {
+    display: block;
+  }
+  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) :is(.card strong, .card small, .lib-row-menu) {
+    display: none;
+  }
+
+  /* Ausgeklappt gilt wieder die gewählte Ansicht (tablet-nav.css erzwingt sonst die Liste) */
+  html.touch .shell.side-open .side-nav .side-lib.view-compact .card {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0.35rem 3.25rem 0.35rem 0.6rem;
+  }
+  html.touch .shell.side-open .side-nav .side-lib.view-grid .card {
+    display: block;
+    min-height: 0;
+    padding: 0.5rem;
+  }
+
+  /* Hochformat: Die Mitte der Player-Leiste bekommt den Platz, rechts bleiben die Symbole */
+  html.touch footer.player {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto;
+    column-gap: 0.75rem;
+  }
+}
