@@ -101,51 +101,8 @@
   }
 }
 
-/* ── Hochformat: Die schmale Leiste zeigt in jeder Ansicht nur Cover ──
-   library-view.css kennt nur die echte Klasse .collapsed, das Tablet klappt die Leiste aber per CSS ein. */
+/* ── Hochformat ──────────────────────────────────────────── */
 @media (min-width: 761px) and (max-width: 1180px) {
-  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    padding: 0;
-  }
-  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) .lib-row {
-    contain-intrinsic-size: auto 58px;
-  }
-  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) .card {
-    display: grid;
-    grid-template-columns: 48px;
-    justify-content: center;
-    min-height: 0;
-    padding: 0.3rem;
-  }
-  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) .card > :is(.cover, .liked-art, .mix-art) {
-    display: grid;
-    width: 48px;
-    height: 48px;
-    margin: 0;
-  }
-  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) .card > img.cover {
-    display: block;
-  }
-  html.touch .shell:not(.side-open) .side-nav .side-lib:is(.view-compact, .view-grid) :is(.card strong, .card small, .lib-row-menu) {
-    display: none;
-  }
-
-  /* Ausgeklappt gilt wieder die gewählte Ansicht (tablet-nav.css erzwingt sonst die Liste) */
-  html.touch .shell.side-open .side-nav .side-lib.view-compact .card {
-    display: flex;
-    align-items: center;
-    min-height: 48px;
-    padding: 0.35rem 3.25rem 0.35rem 0.6rem;
-  }
-  html.touch .shell.side-open .side-nav .side-lib.view-grid .card {
-    display: block;
-    min-height: 0;
-    padding: 0.5rem;
-  }
-
   /* Hochformat: Die Mitte der Player-Leiste bekommt den Platz, rechts bleiben die Symbole */
   html.touch footer.player {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto;
@@ -278,5 +235,44 @@
   html.touch .np:not(.np-kino) .np-side .np-lyrics {
     padding-block: 3dvh 28dvh;
     mask-image: linear-gradient(transparent, #000 6%, #000 80%, transparent);
+  }
+}
+
+/* ── Tablet: Hülle ruhiger (Leiste oben, Bibliothek, rechte Spalte) ──
+   Nur was nichts sagt, fällt weg: Rahmen um die Chips, die Beschriftung von „Erstellen“ neben dem Titel (das Plus
+   genügt, wie am schmalen PC), Raster mit festen Kachelmaßen statt gedehnter Spalten. */
+@media (min-width: 761px) {
+  /* Chips: gefüllte Fläche statt Rahmen; die gewählte bleibt grün */
+  html.touch .side-chips button:not([aria-pressed='true']):not(.on):not([aria-current]) {
+    border-color: transparent;
+    background: var(--panel-2);
+  }
+
+  html.touch .side-chips button {
+    padding-inline: 0.8rem;
+    font-size: 0.85rem;
+  }
+  html.touch .side-chips button {
+    align-content: center;
+    justify-content: center;
+  }
+  html.touch .side-chips .shelf-clear {
+    min-width: 44px;
+    padding-inline: 0;
+  }
+
+  /* Erstellen: nur das Plus (der Name steht im Hinweis und für Vorleser), „Deine Bibliothek“ behält seinen Platz */
+  html.touch .side-nav:not(.collapsed) .create-btn {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+
+  /* Raster der Bibliothek: feste Kachelgröße und fester Abstand, überschüssige Breite bleibt rechts leer */
+  html.touch .side-nav:not(.collapsed) .side-lib.view-grid {
+    grid-template-columns: repeat(auto-fill, minmax(5.75rem, 6.75rem));
+    justify-content: start;
   }
 }

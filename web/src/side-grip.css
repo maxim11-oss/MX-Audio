@@ -13,11 +13,6 @@
   .shell[data-side-sized]:has(> .lyrics-dock, > .now-panel, > .queue.docked) > .side:not(:has(.side-nav.collapsed)) {
     width: max(14rem, min(var(--side-w), calc(100vw - 49rem)));
   }
-  /* Hochformat am Tablet: Die aufgeklappte Leiste liegt über dem Inhalt */
-  html.touch .shell.shell.side-open > .side > .side-nav {
-    width: min(var(--side-w, 20rem), 88vw);
-  }
-
   /* Der Griff sitzt mittig auf der Fuge zwischen Leiste und Inhalt: 28 px Trefferfläche, sichtbar nur eine Linie */
   .side-grip {
     grid-area: side;
@@ -65,24 +60,16 @@
     background: rgb(255 255 255 / 0.32);
   }
 
-  /* Hochformat: Am Streifen gehört die Fuge zur Zelle der Leiste */
-  html.touch .shell:not(.side-open) > .side-grip {
-    translate: calc(50% - 4px) 0;
-  }
+  /* Hochformat am Tablet: Die rechte Spalte liegt über dem Inhalt und nimmt keinen Platz, die Bibliothek darf also
+     breiter werden. Der Griff sitzt dort am Rand der Leiste (8 px Außenabstand statt Spaltenabstand). */
   @media (max-width: 1180px) {
-    html.touch .shell.side-open > .side-grip {
-      position: fixed;
-      top: 0;
-      bottom: 0;
-      left: calc(min(var(--side-w, 20rem), 88vw) - 14px);
-      z-index: 41;
-      translate: none;
+    /* 31,5 rem = 480 px Mindestbreite des Inhalts plus Ränder, gleiche Rechnung wie largest() in SideGrip.jsx */
+    html.touch .shell.shell.shell[data-side-sized] > .side {
+      width: max(14rem, min(var(--side-w), calc(100vw - 31.5rem)));
     }
-  }
-}
-@media (min-width: 1181px) {
-  html.touch .shell:not(.side-open) > .side-grip {
-    translate: calc(50% + 4px) 0;
+    html.touch .shell > .side-grip {
+      translate: calc(50% - 4px) 0;
+    }
   }
 }
 
@@ -113,9 +100,6 @@
     box-shadow: 8px 0 24px -8px rgb(0 0 0 / 0.7);
     animation: none;
     transition: opacity 0.12s;
-  }
-  html .shell.shell.side-open.side-dragging > .side > .side-nav {
-    border-radius: 0 12px 12px 0;
   }
   html .shell.shell.side-no-intro > .side > .side-nav {
     animation: none;

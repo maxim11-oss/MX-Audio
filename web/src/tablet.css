@@ -3,7 +3,7 @@
    Auf dem Tablet (Xiaomi Pad 7 Pro: ca. 1420 x 950 quer, 950 x 1420 hoch) greift diese Datei ein, aber nur mit der
    Klasse html.touch, die main.jsx setzt (Capacitor-App oder pointer: coarse). Maus-PC und Handy bleiben unverändert.
    Inhalt: Safe Areas, größere Tippflächen, Hover-Inhalte ohne Hover erreichbar, kein hängender Hover,
-   schmales Tablet (Seitenleiste nur Cover, rechte Spalte als Fläche über dem Inhalt) und Touch-Feinheiten.
+   Hochformat (rechte Spalte als Fläche über dem Inhalt) und Touch-Feinheiten.
    Lädt als Letztes. */
 
 /* ── Safe Areas: Statusleiste oben, Navigationsleiste unten, Kameraausschnitt seitlich ──
@@ -25,6 +25,37 @@
   }
   html.touch .shell:has(.topbar:empty) {
     padding-top: calc(8px + var(--safe-top));
+  }
+}
+
+/* ── Leiste oben weicht beim Scrollen ────────────────────────
+   Wie bei Spotify: Beim Herunterscrollen (Album, Playlist, lange Listen) rutscht die Leiste nach oben weg, beim
+   Hochscrollen kommt sie zurück. Dieselbe Logik wie die Leiste unten am Handy (App.jsx, useHidingNav setzt nav-hidden
+   am Rahmen). Die Höhe der Leiste ist fest (72 px plus Statusleiste), damit sie sich weich zuklappen lässt; die
+   Statusleiste behält ihren Platz, der Inhalt läuft darunter hoch. */
+@media (min-width: 761px) {
+  html.touch .topbar:not(:empty) {
+    box-sizing: border-box;
+    height: calc(72px + var(--safe-top));
+    transition: height 0.25s var(--ease-out);
+  }
+  html.touch .topbar .music-head.top-head {
+    transition:
+      translate 0.25s var(--ease-out),
+      opacity 0.2s,
+      visibility 0s;
+  }
+  html.touch .shell.nav-hidden .topbar:not(:empty) {
+    height: calc(8px + var(--safe-top));
+  }
+  html.touch .shell.nav-hidden .topbar .music-head.top-head {
+    translate: 0 -100%;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      translate 0.25s var(--ease-out),
+      opacity 0.2s,
+      visibility 0s 0.25s;
   }
 }
 
@@ -439,51 +470,18 @@
   }
 }
 
-/* ── Schmales Tablet (Hochformat, kleines Fenster): 761 bis 1180 px ──
-   Die Seitenleiste zeigt nur die Cover, so wie der eingeklappte Zustand (.side-nav.collapsed, Strg+B in Music.jsx).
-   Das geht ohne JS, indem dieselben Regeln auf .side-nav ohne .collapsed gelegt werden. Die rechte Spalte
-   („Läuft gerade“, Songtext, Warteschlange) steht nicht mehr als dritte Spalte, sondern liegt rechts über dem Inhalt. */
+/* ── Hochformat (761 bis 1180 px) ────────────────────────────
+   Die Bibliothek bleibt als feste Spalte stehen (Breite per Ziehen, SideGrip.jsx), der Inhalt wird schmaler. Die
+   rechte Spalte („Läuft gerade“, Songtext, Warteschlange) steht nicht als dritte Spalte, sondern liegt rechts über dem
+   Inhalt. */
 @media (min-width: 761px) and (max-width: 1180px) {
-  /* Gerüst: Die dritte Spalte hat keinen Inhalt mehr */
+  /* Gerüst: Die dritte Spalte hat keinen Inhalt mehr; der Abstand zum Inhalt kommt vom Rand der Bibliothek */
   html.touch .shell {
     grid-template-columns: auto minmax(0, 1fr) 0;
     column-gap: 0;
   }
   html.touch .side {
-    width: 4.75rem;
     margin-right: 8px;
-  }
-
-  /* Seitenleiste wie eingeklappt */
-  html.touch .side-nav .side-link span,
-  html.touch .side-nav .side-pins-hint,
-  html.touch .side-nav .side-foot > .icon-btn,
-  html.touch .side-nav .side-library-title h2,
-  html.touch .side-nav .create-btn,
-  html.touch .side-nav .side-chips,
-  html.touch .side-nav .side-library .lib-bar,
-  html.touch .side-nav .side-lib .card strong,
-  html.touch .side-nav .side-lib .card small,
-  html.touch .side-nav .side-lib .lib-row-menu {
-    display: none;
-  }
-  html.touch .side-nav .side-link {
-    justify-content: center;
-    padding-inline: 0;
-  }
-  html.touch .side-nav .side-library-head {
-    display: flex;
-    justify-content: center;
-    padding-inline: 0;
-  }
-  html.touch .side-nav .side-library-title svg {
-    display: block;
-  }
-  html.touch .side-nav .side-lib .card {
-    grid-template-columns: 48px;
-    justify-content: center;
-    min-height: 0;
-    padding: 0.3rem;
   }
 
   /* Rechte Spalte als Fläche über dem Inhalt (gleiche Gitterzelle wie .stage, rechts bündig, Schatten) */
@@ -600,12 +598,6 @@
      "Als Nächstes" links heraus (wie gestures.css am Handy) */
   html.touch .tracks li.swiping {
     content-visibility: visible;
-  }
-}
-@media (min-width: 761px) and (max-width: 1180px) {
-  /* Schmales Tablet: Seitenleiste zeigt nur Cover (48 px plus Innenabstand) */
-  html.touch .side-nav .side-lib .lib-row {
-    contain-intrinsic-size: auto 58px;
   }
 }
 

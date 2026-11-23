@@ -32,7 +32,7 @@ import { tap } from '../haptics.js';
 import { notice, noticeAction } from '../toast.js';
 import { ListArt, PlaylistArt, artOf, playlistEntries, playlistsChanged, recentPlaylists, rememberPlaylists } from '../playlistArt.jsx';
 import { useTint, warmTint } from '../tint.js';
-import { touchWide, useRail } from '../tablet.js';
+import { touchWide } from '../tablet.js';
 import { AccountMenu, ViewMenu, useWindowFrame } from '../TitleBar.jsx';
 import '../tablet-nav.css';
 import SideGrip from '../SideGrip.jsx';
@@ -3287,35 +3287,9 @@ export default function Music() {
   useEffect(() => remember('musikapp.sidebar', sidebar), [sidebar]);
   const [side, setSide] = useState(null);
   useEffect(() => setSide(document.getElementById('side')), []);
-  // Tablet im Hochformat (schmale Leiste, tablet.css): Der Knopf der Bibliothek öffnet die ganze Leiste als Overlay
-  // über dem Inhalt (Klasse side-open am Rahmen, Stil in tablet-nav.css). Tipp daneben, Tipp auf einen Eintrag und
-  // die Zurück-Taste der App schließen sie. Der gemerkte Zustand der breiten Leiste (sidebar) bleibt unberührt.
-  const rail = useRail();
-  const [sideOpen, setSideOpen] = useState(false);
-  const sideOpenNow = useRef(false);
-  sideOpenNow.current = rail && sideOpen;
-  useEffect(() => {
-    if (!rail) setSideOpen(false);
-  }, [rail]);
-  useEffect(() => {
-    const shell = side?.closest('.shell');
-    if (!shell) return undefined;
-    shell.classList.toggle('side-open', rail && sideOpen);
-    return () => shell.classList.remove('side-open');
-  }, [side, rail, sideOpen]);
-  // Zurück-Taste (native/android.js): zuerst diese Fläche. Capture, damit sie vor der rechten Spalte (PlayerBar.jsx)
-  // drankommt; wer schließt, ruft preventDefault, und die andere Fläche bleibt für den nächsten Druck.
-  useEffect(() => {
-    const onClosePanel = (e) => {
-      if (e.defaultPrevented || !sideOpenNow.current) return;
-      setSideOpen(false);
-      e.preventDefault();
-    };
-    window.addEventListener('app:close-panel', onClosePanel, true);
-    return () => window.removeEventListener('app:close-panel', onClosePanel, true);
-  }, []);
-  // Wer woanders hin navigiert (Ebene tiefer, anderer Bereich), lässt die Leiste nicht über dem Neuen stehen
-  useEffect(() => setSideOpen(false), [stack.length, tab]);
+  // Tablet (Touch, ab 761 px): Die Bibliothek steht dauerhaft ausgeklappt als feste Spalte; einklappen gibt es dort nicht
+  // (SideGrip.jsx ändert nur die Breite). Der gemerkte Zustand (sidebar) gilt nur am PC.
+  const locked = !narrow && touchWide();
   // Platz für die Leiste über allem am PC (App.jsx)
   const [topbar, setTopbar] = useState(null);
   useEffect(() => setTopbar(document.getElementById('topbar')), []);
@@ -3596,7 +3570,7 @@ export default function Music() {
     }, 100);
   };
   handlers.current = { request, chooseShelf, go };
-  const toggleSidebar = () => (rail ? setSideOpen((now) => !now) : setSidebar((current) => (current === 'shown' ? 'hidden' : 'shown')));
+  const toggleSidebar = () => !locked && setSidebar((current) => (current === 'shown' ? 'hidden' : 'shown'));
   commands.current = {
     go,
     back: () => stack.length && back(),
@@ -3655,27 +3629,31 @@ export default function Music() {
         !narrow &&
         createPortal(
           <>
-          {rail && sideOpen && <div className="side-scrim" onClick={() => setSideOpen(false)} aria-hidden="true" />}
           <nav
-            className={sidebar === 'hidden' && !rail ? 'side-nav collapsed' : 'side-nav'}
+            className={sidebar === 'hidden' && !locked ? 'side-nav collapsed' : 'side-nav'}
             aria-label="Bereiche"
-            onClick={rail && sideOpen ? (e) => e.target.closest('.card, .side-link') && setSideOpen(false) : undefined}
           >
             {/* Wie bei Spotify: oben Start, darunter die ganze Bibliothek als Liste. Statistik, Anfragen und die
                 großen Ansichten stehen im Menü oben rechts (Strg+1 … 9 gehen weiter). */}
             <section className="side-library" aria-label="Deine Bibliothek">
               <header className="side-library-head">
-                {/* Wie bei Spotify klappt der Titel der Bibliothek die Leiste ein und aus (Strg+B) */}
-                <button
-                  className="side-library-title"
-                  onClick={toggleSidebar}
-                  aria-pressed={rail ? sideOpen : sidebar === 'shown'}
-                  aria-label={rail ? (sideOpen ? 'Bibliothek schließen' : 'Bibliothek öffnen') : sidebar === 'shown' ? 'Bibliothek einklappen' : 'Bibliothek ausklappen'}
-                  title={rail ? (sideOpen ? 'Bibliothek schließen' : 'Bibliothek öffnen') : sidebar === 'shown' ? 'Bibliothek einklappen (Strg+B)' : 'Bibliothek ausklappen (Strg+B)'}
-                >
-                  <Icon name="sidebar" size={20} />
-                  <h2>Deine Bibliothek</h2>
-                </button>
+                {/* Am PC klappt der Titel der Bibliothek die Leiste ein und aus (Strg+B); am Tablet ist sie fest ausgeklappt */}
+                {locked ? (
+                  <div className="side-library-title">
+                    <h2>Deine Bibliothek</h2>
+                  </div>
+                ) : (
+                  <button
+                    className="side-library-title"
+                    onClick={toggleSidebar}
+                    aria-pressed={sidebar === 'shown'}
+                    aria-label={sidebar === 'shown' ? 'Bibliothek einklappen' : 'Bibliothek ausklappen'}
+                    title={sidebar === 'shown' ? 'Bibliothek einklappen (Strg+B)' : 'Bibliothek ausklappen (Strg+B)'}
+                  >
+                    <Icon name="sidebar" size={20} />
+                    <h2>Deine Bibliothek</h2>
+                  </button>
+                )}
                 <Menu label="Playlist erstellen oder importieren" icon="plus" text="Erstellen" className="create-btn">
                   <button role="menuitem" onClick={() => newPlaylist()}>
                     Neue Playlist
@@ -3707,11 +3685,10 @@ export default function Music() {
       {side && !narrow && (
         <SideGrip
           side={side}
-          rail={rail}
-          open={sideOpen}
+          locked={locked}
           collapsed={sidebar === 'hidden'}
-          onExpand={() => (rail ? setSideOpen(true) : setSidebar('shown'))}
-          onCollapse={() => (rail ? setSideOpen(false) : setSidebar('hidden'))}
+          onExpand={() => setSidebar('shown')}
+          onCollapse={() => setSidebar('hidden')}
         />
       )}
       {headSlot(

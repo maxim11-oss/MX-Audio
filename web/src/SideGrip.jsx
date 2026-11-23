@@ -1,25 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { overlayPanel } from './tablet.js';
 import './side-grip.css';
 
 // Griff am rechten Rand der Bibliothek: Mit Finger oder Maus zieht man sie breiter und schmaler. Weit nach links
 // gezogen klappt sie ein, aus dem eingeklappten Zustand nach rechts gezogen wieder auf. Doppeltipp stellt die
 // Standardbreite wieder her.
+// Am Tablet (locked) ist die Bibliothek eine feste Spalte: Sie lässt sich nur in Grenzen breiter und schmaler ziehen
+// und klappt nie ein.
 // Beim Ziehen ändert sich nur die Leiste selbst (--side-live), sie liegt dabei über dem Inhalt. Erst beim Loslassen
 // rechnet die Seite neu: Bei 800 Karten wäre das Neuberechnen in jedem Bild am Tablet zu langsam.
 const KEY = 'musikapp.sideWidth';
 const MIN = 224;
 const MAX = 640;
+// Am Tablet reicht weniger: Die Bibliothek soll den Inhalt nicht erdrücken
+const MAX_TABLET = 440;
 // Unter dieser Breite klappt die Leiste beim Loslassen ein
 const COLLAPSE = 152;
 // Mindestbreite, die dem Inhalt neben der Leiste bleibt
 const CONTENT = 420;
 const STEP = 16;
 
-function storedWidth() {
+function storedWidth(locked) {
   try {
     const value = Number(localStorage.getItem(KEY));
-    return value >= MIN && value <= MAX ? value : null;
+    if (!(value >= MIN && value <= MAX)) return null;
+    return locked ? Math.min(value, MAX_TABLET) : value;
   } catch {
     return null;
   }
@@ -33,10 +39,15 @@ function storeWidth(value) {
   }
 }
 
-// Größte Breite: im Hochformat liegt die Leiste über dem Inhalt, sonst müssen Inhalt und rechte Spalte daneben passen
-function largest(shell, rail) {
-  if (rail) return Math.max(MIN, Math.min(MAX, Math.floor(window.innerWidth * 0.88)));
+// Größte Breite: Inhalt und rechte Spalte müssen daneben passen.
+// Am Tablet (locked) rechnet das CSS dieselben Werte (side-grip.css), damit die Leiste beim Loslassen nicht springt:
+// Im Hochformat liegt die rechte Spalte über dem Inhalt und zählt nicht mit.
+function largest(shell, locked) {
   const panel = shell.querySelector(':scope > .lyrics-dock, :scope > .now-panel, :scope > .queue.docked');
+  if (locked) {
+    const reserve = overlayPanel() ? 504 : panel ? 784 : 480;
+    return Math.max(MIN, Math.min(MAX_TABLET, window.innerWidth - reserve));
+  }
   // Fuge und Rand aus dem Gerüst lesen (PC 10 und 12 px, Tablet 8 px), statt feste Zahlen anzunehmen
   const style = getComputedStyle(shell);
   const gap = parseFloat(style.columnGap) || 8;
@@ -45,24 +56,24 @@ function largest(shell, rail) {
   return Math.max(MIN, Math.min(MAX, Math.floor(shell.clientWidth - taken - CONTENT - pad - gap)));
 }
 
-export default function SideGrip({ side, rail, open, collapsed, onExpand, onCollapse }) {
+export default function SideGrip({ side, locked, collapsed, onExpand, onCollapse }) {
   const shell = side.closest('.shell');
-  const [width, setWidth] = useState(storedWidth);
+  const [width, setWidth] = useState(() => storedWidth(locked));
   const drag = useRef(null);
-  const expanded = rail ? open : !collapsed;
+  const expanded = locked || !collapsed;
   const now = useRef({});
-  now.current = { expanded, rail, onExpand, onCollapse };
+  now.current = { expanded, onExpand, onCollapse };
 
   useEffect(() => {
     if (!shell) return undefined;
     if (width == null) shell.style.removeProperty('--side-w');
     else shell.style.setProperty('--side-w', `${width}px`);
-    shell.toggleAttribute('data-side-sized', width != null && !rail);
+    shell.toggleAttribute('data-side-sized', width != null);
     return () => {
       shell.style.removeProperty('--side-w');
       shell.removeAttribute('data-side-sized');
     };
-  }, [shell, width, rail]);
+  }, [shell, width]);
 
   // Beim nächsten Öffnen per Knopf gleitet die Leiste wieder normal herein
   useEffect(() => {
@@ -87,9 +98,9 @@ export default function SideGrip({ side, rail, open, collapsed, onExpand, onColl
     if (!nav) return;
     const left = nav.getBoundingClientRect().left;
     d.live = d.x - left;
-    const shown = Math.max(88, Math.min(d.max, d.live));
+    const shown = Math.max(locked ? MIN : 88, Math.min(d.max, d.live));
     shell.classList.add('side-dragging');
-    shell.classList.toggle('side-closing', d.live < COLLAPSE);
+    shell.classList.toggle('side-closing', !locked && d.live < COLLAPSE);
     shell.style.setProperty('--side-live', `${shown}px`);
     shell.style.setProperty('--side-grip-x', `${left + shown - 14}px`);
   };
@@ -112,7 +123,7 @@ export default function SideGrip({ side, rail, open, collapsed, onExpand, onColl
     grip.style.height = `${box.height}px`;
     // Die Leiste folgt dem Finger: Ihre Einblendung (tablet-nav.css) darf nicht beim Loslassen neu starten
     shell.classList.add('side-no-intro');
-    drag.current = { id: e.pointerId, startX: e.clientX, x: e.clientX, moved: false, live: null, frame: 0, max: largest(shell, rail) };
+    drag.current = { id: e.pointerId, startX: e.clientX, x: e.clientX, moved: false, live: null, frame: 0, max: largest(shell, locked) };
   };
   const onPointerMove = (e) => {
     const d = drag.current;
@@ -135,7 +146,7 @@ export default function SideGrip({ side, rail, open, collapsed, onExpand, onColl
     clear(e.currentTarget);
     if (!now.current.expanded) shell.classList.remove('side-no-intro');
     if (!keep || !d.moved || d.live == null) return;
-    if (d.live < COLLAPSE) now.current.onCollapse();
+    if (!locked && d.live < COLLAPSE) now.current.onCollapse();
     else save(Math.max(MIN, Math.min(d.max, Math.round(d.live))));
   };
 
@@ -149,8 +160,8 @@ export default function SideGrip({ side, rail, open, collapsed, onExpand, onColl
     const nav = side.querySelector('.side-nav');
     const current = width ?? Math.round(nav?.getBoundingClientRect().width || MIN);
     const next = current + (e.key === 'ArrowRight' ? STEP : -STEP);
-    if (next < MIN) onCollapse();
-    else save(Math.min(largest(shell, rail), next));
+    if (next < MIN && !locked) onCollapse();
+    else save(Math.max(MIN, Math.min(largest(shell, locked), next)));
   };
 
   if (!shell) return null;
