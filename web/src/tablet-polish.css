@@ -68,8 +68,19 @@
     font-size: 13px;
     line-height: 1.3;
   }
+  /* Mehrere Künstler stehen in einer Zeile: styles.css macht jedes span im Player zum Raster (Titel über Künstler),
+     das stapelte hier die Namen und die Leiste wuchs über die Zeitleiste. Am PC setzt player-polish.css dasselbe zurück. */
+  html.touch footer.player .player-now small span {
+    display: inline;
+  }
+  /* Breite 100 % statt nur max-width: Die Leiste misst die ganze Künstlerzeile und kürzt sie erst bei Platzmangel (wie am PC) */
+  html.touch footer.player .player-text,
+  html.touch footer.player .player-now small {
+    width: 100%;
+  }
   html.touch footer.player .player-now small .link {
     display: inline-block;
+    white-space: nowrap;
     margin-block: -4px -12px;
     padding-block: 4px 12px;
   }
