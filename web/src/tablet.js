@@ -30,20 +30,9 @@ export function touchWide() {
   return document.documentElement.classList.contains('touch') && window.matchMedia('(min-width: 761px)').matches;
 }
 
-// Schmale Leiste am Touch-Tablet (Hochformat, tablet.css): html.touch und 761 bis 1180 px. Die Seitenleiste zeigt dort
-// nur Cover; die ganze Leiste öffnet als Overlay (Music.jsx, tablet-nav.css), die rechte Spalte liegt über dem Inhalt.
-const RAIL = '(min-width: 761px) and (max-width: 1180px)';
-const railNow = () => touchWide() && window.matchMedia(RAIL).matches;
-export function useRail() {
-  const [rail, setRail] = useState(railNow);
-  useEffect(() => {
-    const list = window.matchMedia(RAIL);
-    const update = () => setRail(railNow());
-    list.addEventListener('change', update);
-    return () => list.removeEventListener('change', update);
-  }, []);
-  return rail;
-}
+// Hochformat am Touch-Tablet (html.touch, 761 bis 1180 px): Die rechte Spalte („Läuft gerade“, Songtext, Warteschlange)
+// liegt dort als Fläche über dem Inhalt (tablet.css) und nimmt der Bibliothek links keinen Platz weg.
+export const overlayPanel = () => touchWide() && window.matchMedia('(max-width: 1180px)').matches;
 
 // Wie isTablet(), aber die Oberfläche zeichnet sich neu, wenn sich die Breite ändert (Browser, Drehen)
 export function useTablet() {
