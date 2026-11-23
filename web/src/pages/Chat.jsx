@@ -34,6 +34,9 @@ const rememberNotice = (id) => {
 const drafts = new Map();
 
 const time = (at) => new Date(at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+// Nachrichten derselben Person innerhalb von fünf Minuten bilden eine Gruppe mit einem Zeitstempel am Ende
+const GROUP_MS = 5 * 60 * 1000;
+const sameGroup = (a, b) => Boolean(a && b) && a.from === b.from && b.at - a.at < GROUP_MS && new Date(a.at).toDateString() === new Date(b.at).toDateString();
 function dayLabel(at) {
   const date = new Date(at);
   const today = new Date();
@@ -54,7 +57,7 @@ export default function Chat({ friendId, name, single, onBack, onProfile, open }
   const [confirmed, setConfirmed] = useState(false);
   const acknowledged = confirmed || (account !== null && noticeSeen(account));
 
-  if (account === null) return <Frame name={name} friendId={friendId} single={single} onBack={onBack} onProfile={onProfile}><p className="widget-note soc-pad">Lädt …</p></Frame>;
+  if (account === null) return <Frame name={name} friendId={friendId} single={single} onBack={onBack} onProfile={onProfile}><p className="widget-note soc-pad" role="status">Chat wird geladen …</p></Frame>;
   if (!acknowledged) {
     return (
       <Frame name={name} friendId={friendId} single={single} onBack={onBack} onProfile={onProfile}>
@@ -88,7 +91,10 @@ function Frame({ name, friendId, single, onBack, onProfile, children }) {
         )}
         <button className="chat-who" onClick={() => onProfile(friendId)} title={`Profil von ${name}`}>
           <Avatar name={name} />
-          <strong>{name}</strong>
+          <span className="chat-who-text">
+            <strong>{name}</strong>
+            <small>Profil ansehen</small>
+          </span>
         </button>
       </header>
       {children}
@@ -126,6 +132,7 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
   const anchor = useRef(null);
   const firstId = useRef(null);
   const lastId = useRef(null);
+  const shownDivider = useRef(undefined);
   useLayoutEffect(() => {
     const element = log.current;
     if (!element) return;
@@ -134,11 +141,13 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
     if (anchor.current && first !== firstId.current) {
       element.scrollTop = element.scrollHeight - anchor.current.height + anchor.current.top;
       anchor.current = null;
-    } else if (stick.current && (last !== lastId.current || firstId.current === null)) {
+    } else if (stick.current && (last !== lastId.current || firstId.current === null || divider !== shownDivider.current)) {
+      // Auch die Markierung „Ungelesen“ kommt erst nach dem ersten Zeichnen dazu und schiebt die Liste
       element.scrollTop = element.scrollHeight;
     }
     firstId.current = first;
     lastId.current = last;
+    shownDivider.current = divider;
   });
   const older = useCallback(async () => {
     const element = log.current;
@@ -209,32 +218,41 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
       <div className="chat-log" ref={log} onScroll={onScroll} role="log" aria-label="Nachrichten" aria-live="polite">
         {chat?.hasMore && (
           <button className="ghost chat-older" onClick={older} disabled={chat.loadingOlder}>
-            {chat.loadingOlder ? 'Lädt …' : 'Ältere Nachrichten laden'}
+            {chat.loadingOlder ? 'Ältere Nachrichten werden geladen …' : 'Ältere Nachrichten laden'}
           </button>
         )}
-        {chat?.loading && !messages.length && <p className="widget-note">Lädt …</p>}
+        {chat?.loading && !messages.length && <p className="widget-note chat-state" role="status">Nachrichten werden geladen …</p>}
         {loadFailed && (
-          <p className="error soc-error" role="alert">
+          <p className="error soc-error chat-state" role="alert">
             {chat.error} Es wird automatisch erneut versucht.
           </p>
         )}
-        {!chat?.loading && !loadFailed && !gone && chat && !messages.length && <p className="widget-note">Noch keine Nachrichten. Schreib die erste.</p>}
-        {messages.map((m) => {
+        {!chat?.loading && !loadFailed && !gone && chat && !messages.length && (
+          <div className="chat-first">
+            <Avatar name={name} />
+            <strong>{name}</strong>
+            <p>Noch keine Nachrichten. Schreib die erste oder schick einen Song.</p>
+          </div>
+        )}
+        {messages.map((m, index) => {
           const label = dayLabel(m.at);
           const heading = label !== day;
           day = label;
+          const after = messages[index + 1];
+          const opens = heading || divider === m.id || !sameGroup(messages[index - 1], m);
+          const closes = !sameGroup(m, after) || divider === after?.id;
           return (
             <div key={m.id} className="chat-row">
-              {heading && <p className="chat-day mono">{label}</p>}
+              {heading && <p className="chat-day">{label}</p>}
               {divider === m.id && <p className="chat-unread">Ungelesen</p>}
-              <Message m={m} mine={m.from !== friendId} friendId={friendId} name={name} player={player} shares={shares} open={open} />
+              <Message m={m} opens={opens} closes={closes} mine={m.from !== friendId} friendId={friendId} name={name} player={player} shares={shares} open={open} />
             </div>
           );
         })}
       </div>
       {gone ? (
         <div className="chat-gone soc-pad">
-          <p>Dieser Chat gibt es nicht mehr. Ihr seid nicht mehr befreundet.</p>
+          <p>Diesen Chat gibt es nicht mehr. Ihr seid nicht mehr befreundet.</p>
           <button className="secondary" onClick={onBack}>
             Zur Liste
           </button>
@@ -288,13 +306,17 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
   );
 }
 
-function Message({ m, mine, friendId, name, player, shares, open }) {
+function Message({ m, opens, closes, mine, friendId, name, player, shares, open }) {
+  const line = ['msg-line', mine && 'mine', opens && 'opens', closes && 'closes'].filter(Boolean).join(' ');
   return (
-    <div className={mine ? 'msg mine' : 'msg'}>
-      {m.type === 'text' && <p className="msg-text">{m.text}</p>}
-      {m.type === 'track' && <TrackCard m={m} name={name} player={player} />}
-      {m.type === 'playlist' && <PlaylistCard m={m} mine={mine} friendId={friendId} name={name} player={player} shares={shares} open={open} />}
-      <time className="msg-time mono" dateTime={new Date(m.at).toISOString()}>
+    <div className={line}>
+      <div className={mine ? 'msg mine' : 'msg'} title={closes ? undefined : time(m.at)}>
+        {m.type === 'text' && <p className="msg-text">{m.text}</p>}
+        {m.type === 'track' && <TrackCard m={m} name={name} player={player} />}
+        {m.type === 'playlist' && <PlaylistCard m={m} mine={mine} friendId={friendId} name={name} player={player} shares={shares} open={open} />}
+      </div>
+      {/* Innerhalb einer Gruppe nur für Screenreader; sichtbar steht die Zeit am Ende der Gruppe */}
+      <time className={closes ? 'msg-time' : 'msg-time soc-sr'} dateTime={new Date(m.at).toISOString()}>
         {time(m.at)}
       </time>
     </div>

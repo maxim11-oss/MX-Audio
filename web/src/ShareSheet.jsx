@@ -96,7 +96,7 @@ function Body({ target, Frame, onClose }) {
                 {error}
               </p>
             )}
-            {!loaded && <p className="widget-note">Lädt …</p>}
+            {!loaded && <p className="widget-note" role="status">Freunde werden geladen …</p>}
             {loaded && !friends.length && <p className="widget-note">Du hast noch keine Freunde. Such unter „Freunde“ nach einem Konto und schick eine Anfrage.</p>}
             {friends.length > 0 && (
               <ul>
@@ -126,6 +126,7 @@ function Body({ target, Frame, onClose }) {
 export function ItemPicker({ kind, onPick, disabled, label }) {
   const [query, setQuery] = useState('');
   const [state, setState] = useState({ items: null, error: null });
+  const [attempt, setAttempt] = useState(0);
   const q = query.trim();
   const wait = kind === 'track' && q.length < 2;
 
@@ -135,12 +136,13 @@ export function ItemPicker({ kind, onPick, disabled, label }) {
       return undefined;
     }
     let alive = true;
+    setState((now) => (now.error ? { items: null, error: null } : now));
     const timer = setTimeout(
       () => {
         const request = kind === 'track' ? jf('Items', { includeItemTypes: 'Audio', recursive: true, searchTerm: q, limit: 8, fields: 'AlbumPrimaryImageTag' }) : jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName' });
         request
           .then((data) => alive && setState({ items: data.Items || [], error: null }))
-          .catch((err) => alive && setState({ items: null, error: err.message }));
+          .catch(() => alive && setState({ items: null, error: kind === 'track' ? 'Die Suche hat nicht geklappt.' : 'Die Playlists konnten nicht geladen werden.' }));
       },
       kind === 'track' ? 250 : 0
     );
@@ -148,7 +150,7 @@ export function ItemPicker({ kind, onPick, disabled, label }) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [kind, q, wait]);
+  }, [kind, q, wait, attempt]);
 
   const shown = kind === 'playlist' && q ? state.items?.filter((item) => item.Name.toLowerCase().includes(q.toLowerCase())) : state.items;
   return (
@@ -159,12 +161,17 @@ export function ItemPicker({ kind, onPick, disabled, label }) {
       </label>
       <div className="soc-pick-list">
         {state.error && (
-          <p className="error" role="alert">
-            {state.error}
-          </p>
+          <div className="soc-pick-error">
+            <p className="error" role="alert">
+              {state.error}
+            </p>
+            <button type="button" className="secondary soc-small" onClick={() => setAttempt((n) => n + 1)}>
+              Erneut versuchen
+            </button>
+          </div>
         )}
         {wait && <p className="widget-note">Gib mindestens zwei Zeichen ein.</p>}
-        {!wait && !state.items && !state.error && <p className="widget-note">Lädt …</p>}
+        {!wait && !state.items && !state.error && <p className="widget-note" role="status">{kind === 'track' ? 'Sucht …' : 'Playlists werden geladen …'}</p>}
         {shown && !shown.length && <p className="widget-note">{kind === 'track' ? `Kein Titel mit „${q}“.` : 'Keine Playlist gefunden.'}</p>}
         {shown?.length > 0 && (
           <ul>

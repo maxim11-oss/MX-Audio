@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { useNarrow } from '../narrow.js';
 import { Avatar } from '../ShareSheet.jsx';
-import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, unblockUser, useFriends, useMyProfile, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
+import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, unblockUser, useFriends, useMyProfile, useSocialAvailable, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
 import { notice } from '../toast.js';
 import Chat from './Chat.jsx';
 import Profile from './Profile.jsx';
@@ -35,7 +35,10 @@ const clock = (at) => {
   const date = new Date(at);
   const today = new Date();
   if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  return date.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return 'Gestern';
+  return date.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(date.getFullYear() !== today.getFullYear() ? { year: '2-digit' } : {}) });
 };
 
 export default function Social({ open }) {
@@ -91,7 +94,8 @@ export default function Social({ open }) {
           ) : (
             <div className="soc-empty">
               <Icon name="friends" size={32} />
-              <p>{friends.length ? 'Wähle einen Freund, um zu schreiben.' : 'Such links nach einem Konto und schick eine Anfrage.'}</p>
+              <h2>{friends.length ? 'Wähle einen Chat' : 'Noch niemand hier'}</h2>
+              <p>{friends.length ? 'Links stehen deine Freunde. Wähle jemanden aus, um zu schreiben.' : 'Such links nach einem Konto und schick eine Anfrage.'}</p>
             </div>
           )}
         </div>
@@ -152,6 +156,7 @@ function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
   const { threads } = useThreads();
   const unread = useUnread();
   const search = useUserSearch();
+  const available = useSocialAvailable();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(null);
   const [showBlocked, setShowBlocked] = useState(false);
@@ -285,23 +290,34 @@ function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
       )}
 
       <section className="soc-block" aria-label="Freunde">
-        <h3>Freunde</h3>
-        {!loaded && <p className="widget-note">Lädt …</p>}
-        {loaded && !friends.length && <p className="dim">Noch keine Freunde. Such oben nach einem Konto.</p>}
+        <h3>Freunde{friends.length > 0 && <span className="soc-num">{friends.length}</span>}</h3>
+        {!loaded && available === false && (
+          <p className="error soc-error" role="alert">
+            Freunde sind gerade nicht erreichbar. Die App versucht es von selbst wieder.
+          </p>
+        )}
+        {!loaded && available !== false && (
+          <div className="soc-skeleton" role="status" aria-label="Freunde werden geladen">
+            <span />
+            <span />
+            <span />
+          </div>
+        )}
+        {loaded && !friends.length && <p className="soc-none">Noch keine Freunde. Such oben nach einem Konto und schick eine Anfrage.</p>}
         <ul>
           {ordered.map((friend) => {
             const thread = last.get(friend.id);
             const count = unread.byFriend[friend.id] || 0;
             return (
               <li key={friend.id}>
-                <button className="soc-friend" onClick={() => onChat(friend.id)} aria-current={selected?.id === friend.id ? 'true' : undefined}>
+                <button className={count > 0 ? 'soc-friend unread' : 'soc-friend'} onClick={() => onChat(friend.id)} aria-current={selected?.id === friend.id ? 'true' : undefined}>
                   <Avatar name={friend.name} />
                   <span className="soc-who">
                     <strong>{friend.name}</strong>
                     <small className={thread ? undefined : 'dim'}>{preview(thread)}</small>
                   </span>
                   <span className="soc-meta">
-                    {thread && <time className="mono dim">{clock(thread.last.at)}</time>}
+                    {thread && <time className="dim">{clock(thread.last.at)}</time>}
                     {count > 0 && (
                       <b className="soc-count" aria-label={`${count} ungelesen`}>
                         {count > 99 ? '99+' : count}
