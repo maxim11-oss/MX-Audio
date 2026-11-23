@@ -62,9 +62,7 @@
     to { opacity: 0.72; }
   }
 
-  /* ── Endlosanimationen aus (Ruhebildschirm: Wandern, blinkender Doppelpunkt) ── */
-  .rest-body,
-  .rest-clock b,
+  /* ── Endlosanimationen aus (blinkender Doppelpunkt) ── */
   .clock b {
     animation: none;
   }

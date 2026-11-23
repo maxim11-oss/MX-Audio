@@ -63,7 +63,7 @@ Spotify und Apple Music sind nicht das Vorbild.
 - Bereiche: Entdecken, Bibliothek (Alben, Künstler, Playlists, Favoriten, Genres), Statistik mit Freunden und
   Last.fm, Anfragen (Lidarr), Spotify (nur am PC, mit Premium: eigene Playlists, Lieblingssongs, Alben, Suche).
 - Wiedergabe: Warteschlange mit Umsortieren, Radio, Zufall, Wiederholen, Schlaf-Timer, Klangregler, Lautstärke
-  angleichen, Überblenden und lückenlose Übergänge, mitlaufender Songtext, großer Player, Ruhemodus. Spotify-Titel
+  angleichen, Überblenden und lückenlose Übergänge, mitlaufender Songtext, großer Player. Spotify-Titel
   laufen in derselben Warteschlange, aber an Klangregler und Überblenden vorbei.
 - Alben filtern nach Genre, Jahrzehnt und Favoriten; mehrere Titel auswählen und gemeinsam einreihen, ablegen oder
   favorisieren.

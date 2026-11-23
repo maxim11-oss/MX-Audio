@@ -394,6 +394,56 @@ export function createMusic(store, defaultUrl, credits) {
     }
   });
 
+  // Profilbild des Kontos: Es liegt bei Jellyfin am Benutzer, so sieht man es auf jedem Gerät. Gelesen wird es als
+  // Data-URL (data: null, wenn keins gesetzt ist), geschrieben als JPEG in Base64 (die App verkleinert auf 256 Pixel).
+  const userImage = () => `/Users/${store.data.jellyfin.userId}/Images/Primary`;
+  router.get('/profile/image', requireJellyfin, async (req, res) => {
+    try {
+      const upstream = await fetch(`${base()}${userImage()}?maxWidth=256&maxHeight=256&quality=90`, {
+        headers: { Authorization: authHeader() },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (upstream.status === 404) return res.json({ data: null });
+      if (!upstream.ok) return res.status(502).json({ error: `Jellyfin meldet Fehler ${upstream.status}.` });
+      const type = upstream.headers.get('content-type')?.split(';')[0] || '';
+      if (!/^image\/(jpeg|png|webp)$/.test(type)) return res.json({ data: null });
+      res.json({ data: `data:${type};base64,${Buffer.from(await upstream.arrayBuffer()).toString('base64')}` });
+    } catch (err) {
+      playlistFail(res, err);
+    }
+  });
+
+  router.post('/profile/image', requireJellyfin, async (req, res) => {
+    const data = String(req.body?.data || '').replace(/^data:image\/jpeg;base64,/, '');
+    if (data.length < 100 || data.length > 400_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return res.status(400).json({ error: 'Ungültiges Bild.' });
+    if (!data.startsWith('/9j/')) return res.status(400).json({ error: 'Das ist kein JPEG-Bild.' });
+    try {
+      const send = (path) =>
+        fetch(`${base()}${path}`, { method: 'POST', headers: { Authorization: authHeader(), 'Content-Type': 'image/jpeg' }, body: data, signal: AbortSignal.timeout(20000) });
+      let upload = await send(userImage());
+      // Neuere Jellyfin-Fassungen führen den Weg über /UserImage
+      if (upload.status === 404 || upload.status === 405) upload = await send(`/UserImage?userId=${store.data.jellyfin.userId}`);
+      if (upload.status === 403) throw new Error('Jellyfin erlaubt diesem Konto keine Profilbilder.');
+      if (!upload.ok) throw new Error(`Jellyfin meldet Fehler ${upload.status}.`);
+      res.json({ ok: true });
+    } catch (err) {
+      playlistFail(res, err);
+    }
+  });
+
+  router.delete('/profile/image', requireJellyfin, async (req, res) => {
+    try {
+      const send = (path) => fetch(`${base()}${path}`, { method: 'DELETE', headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(10000) });
+      let removed = await send(userImage());
+      if (removed.status === 404 || removed.status === 405) removed = await send(`/UserImage?userId=${store.data.jellyfin.userId}`);
+      // 404 heißt: Es war keins gesetzt
+      if (!removed.ok && removed.status !== 404) throw new Error(removed.status === 403 ? 'Jellyfin erlaubt das diesem Konto nicht.' : `Jellyfin meldet Fehler ${removed.status}.`);
+      res.json({ ok: true });
+    } catch (err) {
+      playlistFail(res, err);
+    }
+  });
+
   // Löscht eine Playlist – und nur eine Playlist: Die Titel selbst bleiben in der Bibliothek
   router.delete('/playlists/:id', requireJellyfin, async (req, res) => {
     if (!ID.test(req.params.id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });

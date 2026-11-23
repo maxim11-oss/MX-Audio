@@ -62,13 +62,14 @@ Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Instal
 - Warteschlange per Ziehen umsortieren; ganze Alben und Playlists als Nächstes spielen, anhängen oder in eine
   Playlist legen; Playlists umbenennen und löschen
 - **Einstellungen** (Zahnrad oben rechts oder Strg+Komma): Wiedergabe, Darstellung, Programm und Konten an einem Ort
-- Das Menü daneben (drei Punkte) führt zu Schnellsuche, Playlist-Import, Ruhemodus und Tastenkürzeln
+- Das Menü daneben (drei Punkte) führt zu Schnellsuche, Playlist-Import und Tastenkürzeln
+- **Profilbild**: im Menü oben rechts oder in den Einstellungen unter Konto wählen (wird auf 256 Pixel verkleinert und
+  bei Jellyfin am Konto gespeichert, so erscheint es auf jedem Gerät)
 - **Schnellsuche**: Strg+K steuert die Musik, durchsucht die Bibliothek und wechselt das Farbschema
 - **Im Hintergrund**: Schließt du das Fenster, während Musik läuft, spielt die App weiter. Das Symbol neben der
   Uhr öffnet sie wieder, steuert die Wiedergabe und beendet sie; dort lässt sich das Weiterspielen auch abschalten.
   Im selben Menü: „Mit Windows starten" (nur im installierten Programm).
 - Zurück, Wiedergabe/Pause und Weiter sitzen auch in der Vorschau über dem Taskleisten-Symbol.
-- **Ruhemodus**: nach zehn Minuten ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik
 
 Abgespielt wird die Originaldatei, ohne Umrechnen. Die App meldet Jellyfin, was läuft, sodass die Last.fm- und
 ListenBrainz-Plugins wie gewohnt mitschreiben.
@@ -220,7 +221,7 @@ build/         App-Icon: Vorlage icon.svg, daraus icon.png und icon.ico (`npm ru
 ```
 
 `server/` und `web/src/` stammen aus dem Ultimate Hub (`hub/server`, `hub/web/src`). Angepasst sind die Anmeldung
-(fragt nach der Server-Adresse), `App.jsx` (nur der Musikbereich), die Schnellsuche und der Ruhemodus; neu sind
+(fragt nach der Server-Adresse), `App.jsx` (nur der Musikbereich), und die Schnellsuche; neu sind
 `server/index.js`, `server/config.js`, `server/spotify.js`, `web/src/pages/Import.jsx`, `web/src/importLib.js`, `web/src/eqMath.js`
 und `web/src/app.css`.
 

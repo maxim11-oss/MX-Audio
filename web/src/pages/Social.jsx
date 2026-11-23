@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { useNarrow } from '../narrow.js';
+import { MyAvatar } from '../MyAvatar.jsx';
 import { Avatar } from '../ShareSheet.jsx';
 import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, unblockUser, useFriends, useMyProfile, useSocialAvailable, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
 import { notice } from '../toast.js';
@@ -187,7 +188,7 @@ function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
   return (
     <div className="soc-list">
       <button className="soc-me" onClick={onOwn} aria-current={ownOpen ? 'true' : undefined}>
-        <Avatar name={own || '?'} />
+        <MyAvatar name={own || '?'} />
         <span className="soc-who">
           <strong>{own || 'Dein Profil'}</strong>
           <small>Dein Profil</small>

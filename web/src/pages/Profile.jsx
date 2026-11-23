@@ -9,6 +9,7 @@ import Menu from '../Menu.jsx';
 import { PlaylistArt } from '../playlistArt.jsx';
 import { usePlayerActions } from '../player.jsx';
 import { Switch } from '../settings/parts.jsx';
+import { MyAvatar, pickMyAvatar, removeMyAvatar, useMyAvatar } from '../MyAvatar.jsx';
 import { Avatar, ItemPicker } from '../ShareSheet.jsx';
 import { blockUser, loadProfile, removeFriend, saveMe, socialErrorText, useFriends, useMyProfile, useProfile } from '../social.js';
 import { notice } from '../toast.js';
@@ -137,7 +138,16 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
       {head}
       <div className="prof-body">
         <header className="prof-hero">
-          <Avatar name={first} />
+          {isMe ? (
+            <button className="prof-avatar-edit" onClick={pickMyAvatar} aria-label="Profilbild ändern" title="Profilbild ändern">
+              <MyAvatar name={first} />
+              <span className="prof-avatar-hint" aria-hidden="true">
+                <Icon name="edit" size={20} />
+              </span>
+            </button>
+          ) : (
+            <Avatar name={first} />
+          )}
           <div className="prof-hero-text">
             <p className="prof-kind">{isMe ? 'Dein Profil' : 'Profil'}</p>
             <h2>{first}</h2>

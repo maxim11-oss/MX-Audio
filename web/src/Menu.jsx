@@ -75,16 +75,16 @@ export default function Menu(props) {
   return useNarrow() ? <Sheet {...props} /> : <Dropdown {...props} />;
 }
 
-const Trigger = ({ label, icon, text, className, ...rest }) => (
+const Trigger = ({ label, icon, text, className, face, ...rest }) => (
   <button className={className} aria-label={text ? undefined : label} title={label} {...rest}>
-    <Icon name={icon} size={text ? 16 : 18} />
+    {face || <Icon name={icon} size={text ? 16 : 18} />}
     {text && ` ${text}`}
   </button>
 );
 
 // Schließt bei Klick daneben und mit Esc von selbst. Die Einträge entstehen erst beim Öffnen und verschwinden beim
 // Schließen wieder: Eine Liste mit Hunderten Zeilen trägt sonst Hunderte unsichtbare Menüs mit allen Knöpfen.
-function Dropdown({ label, icon = 'more', text, className = 'icon-btn', children }) {
+function Dropdown({ label, icon = 'more', text, className = 'icon-btn', face, children }) {
   const id = useId();
   const button = useRef(null);
   const menu = useRef(null);
@@ -130,7 +130,7 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', children
 
   return (
     <>
-      <Trigger ref={button} label={label} icon={icon} text={text} className={className} popoverTarget={id} />
+      <Trigger ref={button} label={label} icon={icon} text={text} className={className} face={face} popoverTarget={id} />
       {/* Zeiger-Ereignisse im Menü gehören dem Menü, nicht der Zeile darum (Wischen in swipe.js, Verschieben in
           Music.jsx): Sonst schluckt die Geste den Tipp auf einen Eintrag */}
       <div

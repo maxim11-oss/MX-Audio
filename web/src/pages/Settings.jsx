@@ -10,6 +10,7 @@ import { ACCENTS, THEMES, applyAccent, applyTheme, coverColorsOn, currentAccent,
 import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 import { loadMe, saveMe, socialErrorText, useMyProfile, useSocialAvailable } from '../social.js';
 import { notice } from '../toast.js';
+import { pickMyAvatar, removeMyAvatar, useMyAvatar } from '../MyAvatar.jsx';
 import { clearAll, offlineAvailable, setOfflineSetting, sizeText, usage, useOffline } from '../offline.js';
 import { ConfirmButton, Row, Switch, mirrorHint, useMirror } from '../settings/parts.jsx';
 import { Discord, ErrorLog, NativeUpdate, Remote } from '../settings/program.jsx';
@@ -17,18 +18,16 @@ import { Discord, ErrorLog, NativeUpdate, Remote } from '../settings/program.jsx
 // Einstellungen. Am PC links die Bereiche und eine Suche, rechts der Inhalt; am Handy stehen alle Bereiche
 // untereinander auf einer Seite mit einer Reihe Sprungknöpfen oben. Jede Einstellung ist ein Eintrag (entries):
 // Er gehört zu einem Bereich, hat Name und Erklärung (dort sucht die Suche) und zeichnet seine Zeile.
-// Gespeichert wird wie vorher: dieselben Handler, dieselben Schlüssel (musikapp.crossfade, musikapp.rest, …).
+// Gespeichert wird wie vorher: dieselben Handler, dieselben Schlüssel (musikapp.crossfade, …).
 
 const SECTIONS = [
   ['accounts', 'Konto'],
-  ['playback', 'Wiedergabe'],
-  ['sound', 'Klang'],
+  ['playback', 'Wiedergabe und Klang'],
   ['look', 'Darstellung'],
   ['offline', 'Offline und Speicher'],
   ['services', 'Verbundene Dienste'],
-  ['privacy', 'Datenschutz und Freunde'],
-  ['app', 'App und Updates'],
-  ['advanced', 'Erweitert'],
+  ['privacy', 'Freunde'],
+  ['app', 'App'],
 ];
 const SECTION_KEY = 'musikapp.settingsSection';
 
@@ -78,13 +77,6 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     if (narrow && initialSection) jump(initialSection, false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [rest, setRest] = useState(() => {
-    try {
-      return localStorage.getItem('musikapp.rest') !== 'off';
-    } catch {
-      return true;
-    }
-  });
   const [desktop, setDesktop] = useState(null);
   const [lidarr, setLidarr] = useState(null);
   const [lastfm, setLastfm] = useState(null);
@@ -95,6 +87,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const [free, setFree] = useState(null);
   const social = useSocialAvailable();
   const me = useMyProfile();
+  const picture = useMyAvatar();
 
   useEffect(() => {
     navigator.storage?.estimate?.().then((e) => setFree(e.quota && e.usage != null ? e.quota - e.usage : null)).catch(() => {});
@@ -123,14 +116,6 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     // Die Verbindung zu Discord und der Link der Fernbedienung stehen erst einen Moment später
     if (patch.discord || patch.remote) setTimeout(() => api('/desktop').then(setDesktop).catch(() => {}), 1500);
   };
-  const chooseRest = (on) => {
-    setRest(on);
-    try {
-      localStorage.setItem('musikapp.rest', on ? 'on' : 'off');
-    } catch {
-      // Ohne Speicher gilt die Wahl nur bis zum Neustart
-    }
-  };
   // Solange gesucht oder geladen wird, den Stand nachfragen, damit die Zeile mitläuft
   const updateState = desktop?.update?.state;
   useEffect(() => {
@@ -155,23 +140,42 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const entries = [];
   const add = (sectionId, id, title, hint, node, extra = {}) => entries.push({ section: sectionId, id, title, hint: hint || '', node, ...extra });
 
-  // Konto
-  const jellyfinHint = `Verbunden als ${account.userName}${account.server ? ` · ${account.server.replace(/^https?:\/\//, '')}` : ''}`;
-  add('accounts', 'jellyfin', 'Jellyfin', jellyfinHint, <Row title="Jellyfin" hint={jellyfinHint} />, { words: 'konto server benutzer anmeldung' });
-  const jellyfinOut = 'Trennt MX Audio von deinem Jellyfin-Server. Danach meldest du dich neu an.';
+  // Konto: Anmeldung und Abmelden in einer Zeile
+  const jellyfinHint = `${account.userName}${account.server ? ` · ${account.server.replace(/^https?:\/\//, '')}` : ''}`;
   add(
     'accounts',
-    'jellyfin-out',
-    'Abmelden',
-    jellyfinOut,
-    <Row title="Abmelden" hint={jellyfinOut}>
+    'jellyfin',
+    'Jellyfin',
+    jellyfinHint,
+    <Row title="Jellyfin" hint={jellyfinHint}>
       <ConfirmButton label="Abmelden" confirmLabel="Wirklich abmelden" onConfirm={onDisconnect} />
     </Row>,
-    { danger: true, words: 'jellyfin trennen konto ausloggen' }
+    { words: 'konto server benutzer anmeldung abmelden trennen ausloggen' }
+  );
+
+  // Profilbild: liegt bei Jellyfin am Konto
+  add(
+    'accounts',
+    'picture',
+    'Profilbild',
+    picture.src ? '' : 'Noch keins gewählt',
+    <Row title="Profilbild" hint={picture.src ? '' : 'Noch keins gewählt'}>
+      <span className="set-actions">
+        <button className="secondary" disabled={picture.busy} onClick={pickMyAvatar}>
+          {picture.src ? 'Ändern' : 'Wählen'}
+        </button>
+        {picture.src && (
+          <button className="ghost" disabled={picture.busy} onClick={removeMyAvatar}>
+            Entfernen
+          </button>
+        )}
+      </span>
+    </Row>,
+    { words: 'avatar foto bild konto' }
   );
 
   // Wiedergabe
-  const crossfadeHint = 'Titel gehen ineinander über. Aus heißt lückenlos, ohne Pause. Alben laufen immer lückenlos.';
+  const crossfadeHint = 'Aus heißt lückenlos, ohne Pause.';
   add(
     'playback',
     'crossfade',
@@ -191,7 +195,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     { words: 'crossfade lückenlos gapless übergang' }
   );
   if (desktop?.available && !narrow) {
-    const hint = 'Läuft Musik, schließt das X nur das Fenster. Die App bleibt über das Symbol neben der Uhr erreichbar.';
+    const hint = 'Das X schließt nur das Fenster, solange Musik läuft.';
     add(
       'playback',
       'background',
@@ -205,9 +209,9 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   }
 
   // Klang
-  const normalizeHint = 'Senkt laute Titel ab, damit alle ähnlich laut klingen.';
+  const normalizeHint = 'Alle Titel ähnlich laut.';
   add(
-    'sound',
+    'playback',
     'normalize',
     'Lautstärke angleichen',
     normalizeHint,
@@ -216,8 +220,6 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     </Row>,
     { words: 'normalisieren replaygain' }
   );
-  const eqHint = narrow ? 'Den Klangregler öffnet das Symbol unten links im großen Player.' : 'Den Klangregler findest du im großen Player unter „Klang“.';
-  add('sound', 'eq', 'Klangregler', eqHint, <Row title="Klangregler" hint={eqHint} />, { words: 'equalizer eq bass höhen' });
 
   // Darstellung
   add(
@@ -253,8 +255,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   );
   const accentHint =
     accent && visibleAccent(accent) !== accent
-      ? 'Diese Farbe ist auf dem dunklen Grund kaum zu sehen; die App nimmt sie etwas heller.'
-      : 'Für den Abspielknopf, aktives Zufällig und den laufenden Titel. „Schema“ nimmt die Farbe des Farbschemas.';
+      ? 'Auf dunklem Grund kaum zu sehen, die App hellt sie etwas auf.'
+      : '';
   add(
     'look',
     'accent',
@@ -275,13 +277,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     </Row>,
     { words: 'farbe grün blau pink' }
   );
-  const coverHint = narrow
-    ? coverColors
-      ? 'Der große Player trägt die Farbe des laufenden Covers. Die übrige App bleibt schwarz.'
-      : 'Auch der große Player bleibt dunkel, egal was läuft.'
-    : coverColors
-      ? 'Der große Player und der obere Rand des Inhalts tragen die Farbe des laufenden Covers. Die übrige App bleibt schwarz.'
-      : 'Auch der große Player und der Inhalt bleiben dunkel, egal was läuft.';
+  const coverHint = 'Der große Player trägt die Farbe des Covers.';
   add(
     'look',
     'cover-colors',
@@ -300,7 +296,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     { words: 'cover farbverlauf' }
   );
   if (narrow) {
-    const hint = 'Im großen Player dreht sich ein Farbfeld aus der Coverfarbe, und das Cover geht mit dem Bass mit.';
+    const hint = 'Farbfeld und Bass im großen Player.';
     add(
       'look',
       'lively',
@@ -324,7 +320,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   if (offlineAvailable) {
     const { settings, progress, reachable } = offline;
     const left = progress.total - progress.done;
-    const qualityHint = 'Klein: MP3 mit 256 kbit/s, rund 2 MB pro Minute. Original: wie auf dem Server (oft FLAC), etwa viermal so groß. Gilt für neue Downloads.';
+    const qualityHint = 'Original ist etwa viermal so groß.';
     add(
       'offline',
       'quality',
@@ -340,7 +336,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       </Row>,
       { words: 'download flac mp3 offline' }
     );
-    const autoHint = 'Lädt alle Favoriten und angeheftete Alben und Playlists von selbst aufs Handy und hält sie aktuell.';
+    const autoHint = 'Lädt von selbst und hält sie aktuell.';
     add(
       'offline',
       'auto',
@@ -351,7 +347,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       </Row>,
       { words: 'download offline' }
     );
-    const wifiHint = 'Ohne WLAN lädt nur, was du selbst mit dem Pfeil herunterlädst.';
+    const wifiHint = 'Sonst nur, was du selbst herunterlädst.';
     add(
       'offline',
       'wifi',
@@ -362,29 +358,27 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       </Row>,
       { words: 'mobilfunk datenvolumen' }
     );
-    const usageHint = [`${count} Titel, ${sizeText(bytes)}`, free != null && `noch ${sizeText(free)} frei`, left > 0 && `lädt gerade ${left} weitere`, reachable === false && 'Jellyfin ist gerade nicht erreichbar'].filter(Boolean).join(' · ');
-    add('offline', 'usage', 'Auf dem Handy', usageHint, <Row title="Auf dem Handy" hint={usageHint} />, { words: 'speicher platz downloads' });
-    const clearHint = 'Entfernt alle heruntergeladenen Titel von diesem Gerät. Online bleibt alles, wie es ist.';
+    const usageHint = [`${count} Titel, ${sizeText(bytes)}`, free != null && `noch ${sizeText(free)} frei`, left > 0 && `lädt ${left} weitere`, reachable === false && 'Jellyfin nicht erreichbar'].filter(Boolean).join(' · ');
     add(
       'offline',
       'clear',
-      'Alle Downloads löschen',
-      clearHint,
-      <Row title="Alle Downloads löschen" hint={clearHint}>
+      'Downloads löschen',
+      usageHint,
+      <Row title="Downloads löschen" hint={usageHint}>
         <ConfirmButton label="Alle löschen" confirmLabel="Wirklich löschen" disabled={!count && !left} onConfirm={clearAll} />
       </Row>,
-      { danger: true, words: 'speicher entfernen' }
+      { words: 'speicher platz entfernen' }
     );
   }
 
   // Verbundene Dienste
   const lidarrHint = !lidarr
-    ? 'Stand wird geprüft …'
+    ? 'Wird geprüft …'
     : lidarr.failed
-      ? 'Der Stand ließ sich gerade nicht abrufen.'
+      ? 'Nicht abrufbar'
       : lidarr.configured
-        ? `${lidarr.shared ? 'Über deinen Server eingerichtet' : 'Eingerichtet'}${lidarr.error ? `. ${lidarr.error}` : ''}`
-        : 'Nicht eingerichtet. Das geht im Bereich „Anfragen“.';
+        ? `${lidarr.shared ? 'Über deinen Server' : 'Eingerichtet'}${lidarr.error ? `. ${lidarr.error}` : ''}`
+        : 'Nicht eingerichtet';
   add(
     'services',
     'lidarr',
@@ -395,7 +389,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     </Row>,
     { words: 'anfragen alben wünschen' }
   );
-  const lastfmHint = !lastfm ? 'Stand wird geprüft …' : lastfm.failed ? 'Der Stand ließ sich gerade nicht abrufen.' : lastfm.connected ? `Verbunden als ${lastfm.username}` : 'Nicht verbunden. Das geht im Bereich „Statistik“.';
+  const lastfmHint = !lastfm ? 'Wird geprüft …' : lastfm.failed ? 'Nicht abrufbar' : lastfm.connected ? `Verbunden als ${lastfm.username}` : 'Nicht verbunden';
   add(
     'services',
     'lastfm',
@@ -407,7 +401,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     { words: 'scrobbeln statistik' }
   );
   if (spotify?.available) {
-    const hint = spotify.connected ? `Verbunden${spotify.name ? ` als ${spotify.name}` : ''}` : 'Nicht verbunden. Das geht im Bereich „Spotify“.';
+    const hint = spotify.connected ? `Verbunden${spotify.name ? ` als ${spotify.name}` : ''}` : 'Nicht verbunden';
     add(
       'services',
       'spotify',
@@ -432,7 +426,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       { words: 'playlists lieblingssongs abgleich' }
     );
     if (mirror.on) {
-      const runHint = mirrorError || 'Sonst läuft der Abgleich von selbst alle drei Stunden, solange MX Audio am PC offen ist.';
+      const runHint = mirrorError || 'Sonst alle drei Stunden.';
       add(
         'services',
         'mirror-run',
@@ -448,14 +442,14 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     }
   }
   if (!isNative && desktop?.discord) {
-    add('services', 'discord', 'Discord-Status', 'Dein Discord-Profil zeigt, was du gerade hörst, mit Restzeit. Bei Spotify-Titeln auch das Cover.', <Discord discord={desktop.discord} onChange={(discord) => chooseDesktop({ discord })} />, {
+    add('services', 'discord', 'Discord-Status', 'Zeigt in Discord, was du hörst.', <Discord discord={desktop.discord} onChange={(discord) => chooseDesktop({ discord })} />, {
       words: 'application id rich presence',
     });
   }
 
   // Datenschutz und Freunde (nur mit dem Dienst für Freunde)
   if (social === true && me.profile) {
-    const nowHint = 'Deine Freunde sehen in deinem Profil und bei „Bei den anderen läuft“, was du gerade hörst.';
+    const nowHint = 'Freunde sehen, was du gerade hörst.';
     add(
       'privacy',
       'show-now',
@@ -466,7 +460,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       </Row>,
       { words: 'profil freunde sichtbar' }
     );
-    const recentHint = 'Deine Freunde sehen deine letzten 20 Titel. Standardmäßig aus.';
+    const recentHint = 'Freunde sehen deine letzten 20 Titel.';
     add(
       'privacy',
       'show-recent',
@@ -481,10 +475,10 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
 
   // App und Updates
   if (isNative) {
-    add('app', 'update', 'Updates', 'Version und neue Versionen der App', <NativeUpdate />, { words: 'version aktualisieren' });
+    add('app', 'update', 'Updates', 'Version', <NativeUpdate />, { words: 'version aktualisieren' });
   } else {
     if (desktop?.canAutostart) {
-      const hint = 'Öffnet MX Audio nach der Anmeldung an Windows, ohne Fenster im Hintergrund.';
+      const hint = 'Im Hintergrund, ohne Fenster.';
       add(
         'app',
         'autostart',
@@ -495,9 +489,6 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
         </Row>,
         { words: 'autostart' }
       );
-    } else {
-      const hint = 'Das gibt es nur im installierten Programm.';
-      add('app', 'autostart', 'Mit Windows starten', hint, <Row title="Mit Windows starten" hint={hint} />, { words: 'autostart' });
     }
     if (desktop?.available) {
       add(
@@ -528,43 +519,18 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
         { words: 'version aktualisieren' }
       );
     }
-    add(
-      'app',
-      'shortcuts',
-      'Tastenkürzel',
-      'Wiedergabe, Lautstärke, Suche und mehr.',
-      <Row title="Tastenkürzel" hint="Wiedergabe, Lautstärke, Suche und mehr.">
-        <button className="secondary" onClick={onShortcuts}>
-          Anzeigen
-        </button>
-      </Row>,
-      { words: 'tastatur hotkeys' }
-    );
   }
-  add('app', 'errors', 'Anzeige-Fehler', 'Hilft bei der Fehlersuche, wenn die Oberfläche hängen bleibt.', <ErrorLog />, {
+  add('app', 'errors', 'Anzeige-Fehler', 'Für die Fehlersuche', <ErrorLog />, {
     words: 'fehler schwarz absturz problem log hängt',
   });
 
-  // Erweitert: selten gebraucht
-  if (!narrow) {
-    const hint = 'Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.';
-    add(
-      'advanced',
-      'rest',
-      'Ruhemodus nach 10 Minuten',
-      hint,
-      <Row title="Ruhemodus nach 10 Minuten" hint={hint}>
-        <Switch checked={rest} onChange={chooseRest} label="Ruhemodus nach 10 Minuten" />
-      </Row>,
-      { words: 'bildschirmschoner uhr' }
-    );
-  }
+  // Fernbedienung
   if (!isNative && desktop?.remote) {
     add(
-      'advanced',
+      'app',
       'remote',
       'Fernbedienung vom Handy',
-      'Steuert die Wiedergabe aus dem Browser des Handys: Pause, Weiter, Lautstärke. Das Handy muss im selben WLAN sein.',
+      'Pause, Weiter, Lautstärke',
       <Remote remote={desktop.remote} onChange={(change) => chooseDesktop({ remote: change })} />,
       { words: 'qr link wlan' }
     );
@@ -594,29 +560,17 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       })
     : null;
 
-  // Eine Überschrift mit ihren Einträgen; heikle Aktionen stehen getrennt darunter
+  // Eine Überschrift mit ihren Einträgen
   const renderSection = (id, list) => {
-    const normal = list.filter((entry) => !entry.danger);
-    const danger = list.filter((entry) => entry.danger);
     const Wrap = narrow ? Fragment : 'section';
     return (
       <Wrap key={id} {...(narrow ? {} : { className: 'set-sec', 'aria-label': sectionName(id) })}>
         <h3>{sectionName(id)}</h3>
-        {normal.length > 0 && (
-          <div className="set-list">
-            {normal.map((entry) => (
-              <Fragment key={entry.id}>{entry.node}</Fragment>
-            ))}
-          </div>
-        )}
-        {danger.length > 0 && (
-          <div className="set-danger" role="group" aria-label="Heikle Aktionen">
-            <h4>Heikle Aktionen</h4>
-            {danger.map((entry) => (
-              <Fragment key={entry.id}>{entry.node}</Fragment>
-            ))}
-          </div>
-        )}
+        <div className="set-list">
+          {list.map((entry) => (
+            <Fragment key={entry.id}>{entry.node}</Fragment>
+          ))}
+        </div>
       </Wrap>
     );
   };

@@ -59,19 +59,6 @@ export default function Palette({ onClose }) {
       commands.push({ key: 'c-next', icon: 'next', title: 'Nächster Titel', run: () => next() });
       commands.push({ key: 'c-prev', icon: 'previous', title: 'Vorheriger Titel', run: previous });
     }
-    let auto = true;
-    try {
-      auto = localStorage.getItem('musikapp.rest') !== 'off';
-    } catch {
-      // Voreinstellung
-    }
-    commands.push({ key: 'c-rest', icon: 'moon', title: 'Ruhemodus starten', run: () => window.dispatchEvent(new Event('app:rest')) });
-    commands.push({
-      key: 'c-rest-auto',
-      icon: 'moon',
-      title: auto ? 'Ruhemodus nach 10 Minuten: ausschalten' : 'Ruhemodus nach 10 Minuten: einschalten',
-      run: () => localStorage.setItem('musikapp.rest', auto ? 'off' : 'on'),
-    });
     const fromCover = coverColorsOn();
     commands.push({
       key: 'c-cover-colors',
