@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { clearErrors, readErrors } from '../errorLog.js';
+import '../error-boundary.css';
 import { Row, Switch } from './parts.jsx';
 
 // Discord-Status, Fernbedienung und Updates der Android-App: unverändert aus der alten Einstellungsseite, nur in
@@ -79,6 +81,53 @@ export function Remote({ remote, onChange }) {
           ) : (
             <p className="set-note" role="status">Wird gestartet … Ist der PC mit einem Netzwerk verbunden?</p>
           )}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Die letzten Fehler der Anzeige (errorLog.js). Bleibt die Oberfläche einmal hängen oder schwarz, steht hier der Grund
+// zum Lesen und Kopieren. Die Fehler bleiben auf diesem Gerät.
+export function ErrorLog() {
+  const [list, setList] = useState(readErrors);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const update = () => setList(readErrors());
+    window.addEventListener('app:errors', update);
+    return () => window.removeEventListener('app:errors', update);
+  }, []);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(list.map((entry) => `${new Date(entry.at).toLocaleString('de-DE')} · ${entry.source}\n${entry.text}`).join('\n\n---\n\n'));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ohne Zwischenablage lässt sich der Text unten markieren
+    }
+  };
+  return (
+    <>
+      <Row
+        title="Anzeige-Fehler"
+        hint={list.length ? `${list.length} gemerkt. Das hilft bei der Fehlersuche, wenn die Oberfläche hängen bleibt.` : 'Bisher keine. Bleibt die Oberfläche hängen, steht der Grund hier.'}
+      >
+        {list.length > 0 && (
+          <div className="eb-log-actions">
+            <button className="secondary" onClick={copy}>
+              {copied ? 'Kopiert' : 'Kopieren'}
+            </button>
+            <button className="secondary" onClick={clearErrors}>
+              Löschen
+            </button>
+          </div>
+        )}
+      </Row>
+      {list.length > 0 && (
+        <div className="eb-log">
+          {list.slice(0, 2).map((entry) => (
+            <pre key={entry.at}>{`${new Date(entry.at).toLocaleString('de-DE')} · ${entry.source}\n${entry.text}`}</pre>
+          ))}
         </div>
       )}
     </>

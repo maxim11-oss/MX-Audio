@@ -11,6 +11,14 @@ import Devices from './Devices.jsx';
 import { checkServer, startOffline, useOffline } from './offline.js';
 import Music from './pages/Music.jsx';
 import { isNative } from './api.js';
+import ErrorBoundary from './ErrorBoundary.jsx';
+
+// Zusatzfenster und Hilfsteile: Fällt eines aus, soll es nur selbst fehlen und nicht die ganze App mitreißen
+const Safe = ({ name, children }) => (
+  <ErrorBoundary name={name} variant="silent">
+    {children}
+  </ErrorBoundary>
+);
 
 // Handy: Android-App oder schmales Fenster (gleiche Grenze wie narrow.js). Das Tablet (Android-App, PC-Layout)
 // zählt bewusst dazu: Es hat wie das Handy keinen Ruhemodus (Maxims Wunsch).
@@ -149,8 +157,12 @@ export default function App() {
 
   return (
     <PlayerProvider>
-      <WindowTitle />
-      <OfflineBar />
+      <Safe name="Fenstertitel">
+        <WindowTitle />
+      </Safe>
+      <Safe name="Offline-Leiste">
+        <OfflineBar />
+      </Safe>
       <div className="shell">
         {/* Leiste über allem am PC (Pfeile, Start, Suche, Menü); auch sie füllt der Musikbereich */}
         <div className="topbar" id="topbar" />
@@ -158,17 +170,35 @@ export default function App() {
         <div className="side" id="side" />
         <main className="stage">
           <div className="page-wrap" ref={pageWrap}>
-            <Music />
+            <ErrorBoundary name="Seite">
+              <Music />
+            </ErrorBoundary>
           </div>
         </main>
-        <PlayerBar />
-        <VideoLayer />
+        <ErrorBoundary name="Player" variant="bar">
+          <PlayerBar />
+        </ErrorBoundary>
+        <Safe name="Video">
+          <VideoLayer />
+        </Safe>
         {/* Andere Geräte des Kontos sehen und steuern */}
-        <Devices />
-        <UpdateNotice />
-        <PlaylistEditor />
-        <AddSongs />
-        {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} />}
+        <Safe name="Geräte">
+          <Devices />
+        </Safe>
+        <Safe name="Update-Hinweis">
+          <UpdateNotice />
+        </Safe>
+        <Safe name="Playlist-Bearbeitung">
+          <PlaylistEditor />
+        </Safe>
+        <Safe name="Songs hinzufügen">
+          <AddSongs />
+        </Safe>
+        {paletteOpen && (
+          <Safe name="Schnellsuche">
+            <Palette onClose={() => setPaletteOpen(false)} />
+          </Safe>
+        )}
         {resting && <Rest onWake={wake} />}
       </div>
     </PlayerProvider>

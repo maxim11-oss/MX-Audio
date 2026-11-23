@@ -12,7 +12,7 @@ import { loadMe, saveMe, socialErrorText, useMyProfile, useSocialAvailable } fro
 import { notice } from '../toast.js';
 import { clearAll, offlineAvailable, setOfflineSetting, sizeText, usage, useOffline } from '../offline.js';
 import { ConfirmButton, Row, Switch, mirrorHint, useMirror } from '../settings/parts.jsx';
-import { Discord, NativeUpdate, Remote } from '../settings/program.jsx';
+import { Discord, ErrorLog, NativeUpdate, Remote } from '../settings/program.jsx';
 
 // Einstellungen. Am PC links die Bereiche und eine Suche, rechts der Inhalt; am Handy stehen alle Bereiche
 // untereinander auf einer Seite mit einer Reihe Sprungknöpfen oben. Jede Einstellung ist ein Eintrag (entries):
@@ -541,6 +541,9 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       { words: 'tastatur hotkeys' }
     );
   }
+  add('app', 'errors', 'Anzeige-Fehler', 'Hilft bei der Fehlersuche, wenn die Oberfläche hängen bleibt.', <ErrorLog />, {
+    words: 'fehler schwarz absturz problem log hängt',
+  });
 
   // Erweitert: selten gebraucht
   if (!narrow) {

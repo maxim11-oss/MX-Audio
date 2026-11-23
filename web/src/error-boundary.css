@@ -1,0 +1,127 @@
+/* Meldung, wenn ein Bereich der App beim Zeichnen ausfällt (ErrorBoundary.jsx). Alle Farben mit Rückfallwert,
+   weil diese Ansicht auch dann lesbar sein muss, wenn sonst etwas mit den Stilen nicht stimmt. */
+.eb {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  box-sizing: border-box;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 32px 20px;
+  color: var(--ink, #fff);
+}
+.eb-root {
+  min-height: 100vh;
+  max-width: none;
+  justify-content: center;
+  padding: 32px max(20px, calc((100vw - 44rem) / 2));
+  background: var(--bg, #000);
+}
+.eb h2 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+.eb p {
+  margin: 0;
+  color: var(--dim, #b3b3b3);
+  line-height: 1.45;
+}
+.eb pre {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 45vh;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  border-radius: 8px;
+  background: var(--panel, #121212);
+  color: var(--dim, #b3b3b3);
+  font: 0.78rem/1.5 ui-monospace, 'JetBrains Mono Variable', monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.eb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.eb button,
+.eb-bar button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--raised, #282828);
+  color: var(--ink, #fff);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.eb button:hover,
+.eb-bar button:hover {
+  background: var(--hover, #2a2a2a);
+}
+.eb button.eb-primary {
+  background: var(--accent, #1ed760);
+  color: var(--on-accent, #000);
+}
+.eb button:focus-visible,
+.eb-bar button:focus-visible {
+  outline: 2px solid var(--ink, #fff);
+  outline-offset: 2px;
+}
+
+/* Schmale Leiste für den Player: liegt über dem Inhalt, ohne vom Raster abzuhängen */
+.eb-bar {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 8px;
+  background: var(--raised, #282828);
+  color: var(--ink, #fff);
+  font-size: 0.85rem;
+}
+@media (max-width: 760px) {
+  /* Am Handy über der Leiste mit Start, Suche und Bibliothek */
+  .eb-bar {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Zeile in den Einstellungen */
+.eb-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.eb-log pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 14rem;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--panel, #121212);
+  color: var(--dim, #b3b3b3);
+  font: 0.75rem/1.5 ui-monospace, 'JetBrains Mono Variable', monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.eb-log-actions {
+  display: flex;
+  gap: 8px;
+}
