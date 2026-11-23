@@ -32,6 +32,7 @@ import './tablet-polish.css';
 import './size-shell.css';
 import './size-library.css';
 import './size-detail.css';
+import './size-color.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';
