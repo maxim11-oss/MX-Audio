@@ -69,16 +69,16 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
 
         <div className="now-panel-title">
           <div>
-            <h3>
+            <h3 title={track.name}>
               {track.albumId ? (
                 <button className="link" onClick={() => openInMusic({ type: 'album', id: track.albumId })}>
-                  {track.name}
+                  <span className="player-clamp">{track.name}</span>
                 </button>
               ) : (
-                track.name
+                <span className="player-clamp">{track.name}</span>
               )}
             </h3>
-            <p>
+            <p title={track.artist}>
               {hasArtists ? (
                 <ArtistLinks track={track} go={openArtistTarget} />
               ) : track.artistId ? (
@@ -95,6 +95,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
             onClick={() => toggleFavorite(track)}
             aria-pressed={favorite}
             aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
+            title={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
           >
             <Icon name={favorite ? 'heart-full' : 'heart'} />
           </button>
@@ -121,8 +122,8 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
             <button className="now-panel-row" onClick={() => jumpTo(index + 1)}>
               <Cover id={next.imageId} size={80} />
               <span>
-                <strong>{next.name}</strong>
-                <small>{next.artist}</small>
+                <strong title={next.name}>{next.name}</strong>
+                <small title={next.artist}>{next.artist}</small>
               </span>
             </button>
           ) : (

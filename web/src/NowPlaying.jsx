@@ -301,8 +301,8 @@ function Upcoming() {
           <button className="np-row" onClick={() => p.jumpTo(p.index + 1 + i)}>
             <Cover id={t.imageId} size={80} />
             <span>
-              <strong>{t.name}</strong>
-              <small>{t.artist}</small>
+              <strong title={t.name}>{t.name}</strong>
+              <small title={t.artist}>{t.artist}</small>
             </span>
             <span className="mono">{clock(t.durationMs / 1000)}</span>
           </button>
@@ -910,14 +910,16 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             <div>
               <h1>
                 {track.albumId ? (
-                  <button className="np-name" onClick={() => go({ type: 'album', id: track.albumId })} title={`Zum Album ${track.album}`}>
-                    {track.name}
+                  <button className="np-name" onClick={() => go({ type: 'album', id: track.albumId })} title={`${track.name} (zum Album ${track.album})`}>
+                    <span className="player-clamp">{track.name}</span>
                   </button>
                 ) : (
-                  track.name
+                  <span className="player-clamp" title={track.name}>
+                    {track.name}
+                  </span>
                 )}
               </h1>
-              <p>
+              <p title={track.album ? `${track.artist} · ${track.album}` : track.artist}>
                 {artists.length ? (
                   <ArtistLinks track={track} go={go} />
                 ) : track.artistId ? (
