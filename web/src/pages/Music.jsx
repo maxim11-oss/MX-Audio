@@ -37,6 +37,7 @@ import { useTint, warmTint } from '../tint.js';
 import { touchWide, useRail } from '../tablet.js';
 import { AccountMenu, ViewMenu, useWindowFrame } from '../TitleBar.jsx';
 import '../tablet-nav.css';
+import SideGrip from '../SideGrip.jsx';
 import { isPinned, isSpecialPin, movePin, setPinOrder, togglePin, usePins } from '../pins.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
 
@@ -3690,6 +3691,16 @@ export default function Music() {
           </>,
           side
         )}
+      {side && !narrow && (
+        <SideGrip
+          side={side}
+          rail={rail}
+          open={sideOpen}
+          collapsed={sidebar === 'hidden'}
+          onExpand={() => (rail ? setSideOpen(true) : setSidebar('shown'))}
+          onCollapse={() => (rail ? setSideOpen(false) : setSidebar('hidden'))}
+        />
+      )}
       {headSlot(
       <header className={narrow ? 'music-head' : 'music-head top-head'}>
         {/* Am PC wie bei Spotify: links zurück und vor, in der Mitte Start und die Suche */}
