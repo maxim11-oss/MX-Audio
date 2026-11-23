@@ -515,19 +515,6 @@ dialog.soc-sheet > .prof {
   max-width: 40rem;
   width: 100%;
 }
-.prof-id {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-.prof-id .avatar {
-  width: 4.5rem;
-  font-size: 1.8rem;
-}
-.prof-id h2 {
-  font: 700 1.5rem/1.2 var(--body);
-  overflow-wrap: anywhere;
-}
 .prof-bio {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

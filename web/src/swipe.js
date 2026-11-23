@@ -1,3 +1,4 @@
+import { calm } from './util.js';
 // Wischen mit dem Finger: Das Element folgt dem Finger auf einer Achse; über der Schwelle löst es beim Loslassen
 // aus, sonst federt es zurück. Nur für Touch (mit der Maus wird nicht gewischt). Senkrechtes Scrollen bleibt
 // beim Browser, solange das Element touch-action: pan-y (bzw. pan-x für die y-Achse) trägt.
@@ -18,7 +19,6 @@ const leaving = new WeakSet();
 
 export const EASE_OUT = 'cubic-bezier(0.2, 0, 0, 1)';
 export const EASE_IN = 'cubic-bezier(0.3, 0, 1, 1)';
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Eigene Werte vom Element nehmen, damit die Stylesheets wieder gelten
 const settle = (element) => {

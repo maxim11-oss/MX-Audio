@@ -4,14 +4,12 @@ import { Cover } from './Cover.jsx';
 import { Icon } from './icons.jsx';
 import { useActiveLine, useLyricsData } from './lyricsData.js';
 import { usePlayer } from './player.jsx';
+import { useArtist } from './useArtist.js';
+import { calm } from './util.js';
 
 // Unter den Bedienelementen des großen Players am Handy, wie bei Spotify: Karten zu Songtext, Künstler, Credits
 // und Warteschlange. Styles: player-depth.css
 
-// Text aus Jellyfin kann HTML enthalten (Absätze, Links aus MusicBrainz); hier zählt nur der reine Text
-const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Eintrag des Titels aus Jellyfin samt Mitwirkenden (Komponist, Produzent)
 function useTrackItem(track) {
@@ -29,23 +27,6 @@ function useTrackItem(track) {
     };
   }, [id]);
   return item;
-}
-
-// Kurzinfo zum Künstler aus Jellyfin: Name, Biografie, ob ein Bild da ist
-function useArtist(id) {
-  const [artist, setArtist] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    setArtist(null);
-    if (!id) return undefined;
-    jf(`Items/${id}`)
-      .then((item) => alive && setArtist({ id, name: item.Name, about: item.Overview ? plain(item.Overview) : '', hasImage: Boolean(item.ImageTags?.Primary) }))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-  return artist;
 }
 
 // Die nächsten Zeilen ab der aktuellen; die Zeile, die gerade läuft, ist hell, die übrigen gedämpft

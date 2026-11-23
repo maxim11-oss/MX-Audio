@@ -37,8 +37,7 @@
   .tracks li:active,
   .track:active,
   .lib-row:active,
-  .phone-menu-links button:active,
-  .set-phone-list button:active {
+  .phone-menu-links button:active {
     background-color: color-mix(in srgb, var(--ink) 9%, transparent);
     opacity: 1;
   }

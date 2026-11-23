@@ -4,8 +4,8 @@ import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { useSocialAvailable, useUnread } from '../social.js';
+import { initial } from '../util.js';
 
-const initial = (name) => (String(name || '').trim()[0] || '?').toUpperCase();
 
 // Das runde Zeichen des eigenen Kontos oben links im Kopf (Handy); öffnet das Seitenmenü
 export function ProfileButton({ name, onClick }) {

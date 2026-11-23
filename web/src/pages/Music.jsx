@@ -1,5 +1,5 @@
 import { refreshDevices } from '../devices.js';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, cover, isNative, jf, jfRemembered } from '../api.js';
 import { clock } from '../format.js';
@@ -9,16 +9,14 @@ import { MixArt } from '../MixArt.jsx';
 import Menu, { openContextMenu } from '../Menu.jsx';
 import Dialog from '../Dialog.jsx';
 import Requests, { MissingAlbums } from './Requests.jsx';
-import Stats from './Stats.jsx';
 import Import, { loadLibrary, openImport } from './Import.jsx';
-import Settings from './Settings.jsx';
+import '../profile-settings.css';
 import PhoneMenu, { ProfileButton } from './PhoneMenu.jsx';
 import { matcher } from '../importLib.js';
 import { useNarrow } from '../narrow.js';
 import { Recommendations } from './Lastfm.jsx';
 import { SpotifyAlbum, SpotifyHome, SpotifyLiked, SpotifyPlaylist, SpotifySearch } from './Spotify.jsx';
 import { NowListening } from './Friends.jsx';
-import Social from './Social.jsx';
 import ShareSheet, { ShareItem } from '../ShareSheet.jsx';
 import { startSocial, useSocialAvailable, useUnread } from '../social.js';
 import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
@@ -3225,7 +3223,18 @@ const ArtistsPane = memo(Artists);
 const PlaylistsPane = memo(Playlists);
 const FavoritesPane = memo(Favorites);
 const GenresPane = memo(Genres);
-const StatsPane = memo(Stats);
+// Selten geöffnete Seiten laden erst bei Bedarf und kurz nach dem Start im Leerlauf, damit der erste Klick sofort reagiert
+const loadStats = () => import('./Stats.jsx');
+const loadSettings = () => import('./Settings.jsx');
+const loadSocial = () => import('./Social.jsx');
+const Settings = lazy(loadSettings);
+const Social = lazy(loadSocial);
+const StatsPane = memo(lazy(loadStats));
+function preloadPages() {
+  const run = () => [loadStats, loadSettings, loadSocial].forEach((load) => load().catch(() => {}));
+  const timer = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 3000 }) : run()), 2500);
+  return () => clearTimeout(timer);
+}
 const SpotifyHomePane = memo(SpotifyHome);
 const SearchPane = memo(Search);
 const AlbumPane = memo(AlbumDetail);
@@ -3250,6 +3259,7 @@ export default function Music() {
   const [shelf, setShelf] = useState(() => (window.matchMedia('(max-width: 760px)').matches ? 'all' : remembered('musikapp.shelf', SHELVES, 'albums')));
   // Auf dem Handy kürzere Texte, wo der Platz knapp ist
   const narrow = useNarrow();
+  useEffect(preloadPages, []);
   useEffect(() => remember('musikapp.tab', tab), [tab]);
   // Den Bereich Suche gibt es nur auf dem Handy; am PC steht das Suchfeld immer oben
   useEffect(() => {
@@ -3854,11 +3864,13 @@ export default function Music() {
           {shelfPane('genres', <GenresPane open={open} />)}
         </>
       )}
-      {pane('stats', <StatsPane open={open} TrackList={TrackList} onSearch={setQuery} />)}
+      {pane('stats', <Suspense fallback={null}><StatsPane open={open} TrackList={TrackList} onSearch={setQuery} /></Suspense>)}
       {pane('spotify', <SpotifyHomePane open={open} ui={SPOTIFY_UI} />)}
       {friendsTab && !top && (
         <div className="pane">
-          <Social open={open} />
+          <Suspense fallback={null}>
+            <Social open={open} />
+          </Suspense>
         </div>
       )}
       {tab === 'requests' && !top && (
@@ -3886,22 +3898,24 @@ export default function Music() {
         />
       )}
       {settingsOpen && (
-        <Settings
-          initialSection={settingsSection}
-          account={status}
-          onClose={() => {
-            setSettingsOpen(false);
-            setSettingsSection(null);
-          }}
-          onDisconnect={() => {
-            setSettingsOpen(false);
-            disconnect();
-          }}
-          onShortcuts={() => {
-            setSettingsOpen(false);
-            setShortcutsOpen(true);
-          }}
-        />
+        <Suspense fallback={null}>
+          <Settings
+            initialSection={settingsSection}
+            account={status}
+            onClose={() => {
+              setSettingsOpen(false);
+              setSettingsSection(null);
+            }}
+            onDisconnect={() => {
+              setSettingsOpen(false);
+              disconnect();
+            }}
+            onShortcuts={() => {
+              setSettingsOpen(false);
+              setShortcutsOpen(true);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

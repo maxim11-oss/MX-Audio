@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { isNative, reachability } from './api.js';
+import { sleep } from './util.js';
 
 // Freunde, Chat und Profil: Store und Aktionen für die Oberfläche. Der Dienst (social/) steht hinter der Durchleitung
 // /music/social/* (server/friends.js, dort /v1/*). Wo die Funktion fehlt, bleibt alles still: keine Fehlermeldungen.
@@ -441,7 +442,6 @@ function closeChat() {
   openId = null;
   clearTimeout(readTimer);
 }
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const whenVisible = () =>
   new Promise((resolve) => {
     if (!document.hidden) return resolve();

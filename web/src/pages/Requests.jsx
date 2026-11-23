@@ -1,18 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Art from '../Art.jsx';
 import { Icon } from '../icons.jsx';
-
-// Bild von außerhalb (MusicBrainz, Fanart). Fehlt es oder lädt es nicht, bleibt die neutrale Fläche stehen.
-function Art({ src, round }) {
-  const [broken, setBroken] = useState(false);
-  return src && !broken ? (
-    <img className={round ? 'cover round' : 'cover'} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
-  ) : (
-    <span className={round ? 'cover cover-empty round' : 'cover cover-empty'}>
-      <Icon name="musik" />
-    </span>
-  );
-}
 
 // confirm: Rückfrage vor Anfragen, die viel auf einmal bestellen (alle Alben eines Künstlers)
 export function RequestButton({ inLibrary, state, label, onClick, confirm }) {

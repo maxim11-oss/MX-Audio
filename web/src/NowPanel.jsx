@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { cover, jf } from './api.js';
+import { cover } from './api.js';
 import { Cover } from './Cover.jsx';
 import { Icon } from './icons.jsx';
 import { openInMusic } from './musicNav.js';
@@ -8,26 +7,7 @@ import { artistsOf } from './artistNames.js';
 import { useSource } from './NowPlaying.jsx';
 import { usePlayerActions, usePlayerValue } from './player.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
-
-// Kurzinfo zum Künstler aus Jellyfin (Name und Beschreibung); Bild kommt über die normale Cover-Adresse
-function useArtist(id) {
-  const [artist, setArtist] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    setArtist(null);
-    if (!id) return undefined;
-    jf(`Items/${id}`)
-      .then((item) => alive && setArtist({ id, name: item.Name, about: item.Overview || '', hasImage: Boolean(item.ImageTags?.Primary) }))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-  return artist;
-}
-
-// Text aus Jellyfin kann HTML enthalten (Absätze, Links aus MusicBrainz); hier zählt nur der reine Text
-const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+import { useArtist } from './useArtist.js';
 
 // Rechte Spalte am PC, wie „Läuft gerade“ bei Spotify: großes Cover, Titel, Künstler, was als Nächstes kommt
 export default function NowPanel({ onBig, onQueue, onClose }) {
@@ -46,7 +26,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
 
   const hasArtists = artistsOf(track).length > 0;
   const artistName = track.mainArtist || track.artist.split(', ')[0];
-  const about = artist?.about ? plain(artist.about) : '';
+  const about = artist?.about || '';
 
   return (
     <aside className="now-panel" aria-label="Läuft gerade">

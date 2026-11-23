@@ -2,13 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import { ago, count, span } from '../format.js';
+import { Avatar } from '../ShareSheet.jsx';
 
-const initial = (name) => (String(name).trim()[0] || '?').toUpperCase();
-const Avatar = ({ name }) => (
-  <span className="avatar" aria-hidden="true">
-    {initial(name)}
-  </span>
-);
 
 // Was bei den anderen gerade läuft oder zuletzt lief
 function Listening({ users, open }) {
