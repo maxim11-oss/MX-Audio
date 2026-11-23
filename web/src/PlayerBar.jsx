@@ -16,6 +16,7 @@ import { openInMusic } from './musicNav.js';
 import ArtistLinks from './ArtistLinks.jsx';
 import { openAddToPlaylist } from './AddToPlaylist.jsx';
 import './player-bar-desktop.css';
+import './player-polish.css';
 
 // Die Spalte rechts zeigt zuerst so viele Titel; „Weitere N Titel“ holt jeweils MORE nach. Das Zeichnen von
 // Hunderten Zeilen mit Cover ließ das Tablet beim Öffnen der Spalte und bei jedem Titelwechsel ruckeln.
@@ -56,8 +57,8 @@ const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, dra
       <button className="queue-track" onClick={() => jumpTo(i)} aria-current={current ? 'true' : undefined}>
         <Cover id={t.imageId} size={80} />
         <span>
-          <strong>{t.name}</strong>
-          <small>{t.artist}</small>
+          <strong title={t.name}>{t.name}</strong>
+          <small title={t.artist}>{t.artist}</small>
         </span>
       </button>
       {!current && (
@@ -481,9 +482,9 @@ export default function PlayerBar() {
                 onClick={narrow ? undefined : track.albumId ? () => openInMusic({ type: 'album', id: track.albumId, name: track.album }) : () => openNow()}
                 aria-label={!narrow && track.albumId ? `${track.name}, zum Album ${track.album}` : undefined}
               >
-                <strong>{track.name}</strong>
+                <strong title={track.name}>{track.name}</strong>
               </button>
-              <small role={error ? 'alert' : undefined}>
+              <small role={error ? 'alert' : undefined} title={error || track.artist}>
                 {/* Am Handy öffnet die ganze Zeile den großen Player, dort bleibt es Text */}
                 {error || (narrow ? track.artist : <ArtistLinks track={track} inherit />)}
               </small>
