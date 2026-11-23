@@ -179,8 +179,7 @@
   flex-direction: column;
   align-items: stretch;
 }
-.side-nav.collapsed .side-friends .soc-count,
-html.touch .shell:not(.side-open) .side-friends .soc-count {
+.side-nav.collapsed .side-friends .soc-count {
   position: absolute;
   top: 2px;
   right: 6px;
