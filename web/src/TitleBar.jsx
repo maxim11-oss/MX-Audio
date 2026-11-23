@@ -37,7 +37,7 @@ export function AccountMenu({ name, social, unread = 0, areas, go, profile, sett
   // Am Tablet gibt es keine Tastatur: Tastenkürzel fallen weg (html.touch setzt main.jsx)
   const touch = document.documentElement.classList.contains('touch');
   const item = (label, action, extra) => (
-    <button role="menuitem" onClick={action}>
+    <button key={label} role="menuitem" onClick={action}>
       {label}
       {extra}
     </button>
