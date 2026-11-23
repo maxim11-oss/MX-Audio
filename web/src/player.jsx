@@ -169,6 +169,27 @@ const LEVEL_OFFSET_DB = 6;
 const levelFactor = (track, enabled) =>
   enabled && typeof track?.gainDb === 'number' ? Math.pow(10, Math.min(0, track.gainDb + LEVEL_OFFSET_DB) / 20) : 1;
 
+// Reglerwerte der Audiokette nie hart setzen: Ein Sprung des Wertes ist ein Knacken (bei Lautstärke, Klangregler,
+// Pegel), und im Hintergrund, wo Zeitgeber gedrosselt laufen, fiele jede von Hand gerechnete Rampe stufig aus.
+// setTargetAtTime läuft im Audio-Thread und ist davon unabhängig. tau 0.015 s: nach etwa 50 ms am Ziel.
+const rampTo = (param, value, context, tau = 0.015) => {
+  param.cancelScheduledValues(context.currentTime);
+  param.setTargetAtTime(value, context.currentTime, tau);
+};
+
+// Weicher Begrenzer am Ausgang (WaveShaper, ohne Verzögerung und ohne Lautstärkeänderung): bis 0,8 bleibt das Signal
+// unberührt, darüber läuft es sanft gegen 1. Beim Überblenden addieren sich zwei Titel (Gleichleistungskurve:
+// bis zu +3 dB), und ein angehobener Klangregler kann trotz Headroom einzelne Spitzen über 1 schieben; ohne
+// Begrenzer klippt das hart am Ausgang. Eingang 0,5-fach, damit Werte bis 2 noch in der Kurve liegen.
+const LIMIT_KNEE = 0.8;
+const limiterCurve = () =>
+  Float32Array.from({ length: 4097 }, (_, i) => {
+    const x = ((i / 4096) * 2 - 1) * 2;
+    const a = Math.abs(x);
+    const y = a <= LIMIT_KNEE ? a : LIMIT_KNEE + (1 - LIMIT_KNEE) * Math.tanh((a - LIMIT_KNEE) / (1 - LIMIT_KNEE));
+    return Math.sign(x) * y;
+  });
+
 
 function shuffled(list) {
   const out = [...list];
@@ -724,7 +745,9 @@ export function PlayerProvider({ children }) {
   const ensureAnalyser = useCallback(() => {
     try {
       if (!contextRef.current) {
-        const context = new AudioContext();
+        // latencyHint 'playback': größere Ausgabepuffer. Der Standard ('interactive') ist auf kleinste Verzögerung
+        // getrimmt und knackt auf Android, sobald die App im Hintergrund nur noch gedrosselte CPU-Zeit bekommt.
+        const context = new AudioContext({ latencyHint: 'playback' });
         const analyser = context.createAnalyser();
         analyser.fftSize = 256;
         analyser.smoothingTimeConstant = 0.82;
@@ -755,8 +778,23 @@ export function PlayerProvider({ children }) {
         [level, headroom, ...filters, analyser].reduce((from, to) => (from.connect(to), to));
         filtersRef.current = filters;
         headroomRef.current = headroom;
-        analyser.connect(gain);
+        // Anzeige → Begrenzer → Lautstärke (der Regler liegt hinter dem Begrenzer: Er senkt nur noch)
+        const preLimit = context.createGain();
+        preLimit.gain.value = 0.5;
+        const limiter = context.createWaveShaper();
+        limiter.curve = limiterCurve();
+        limiter.oversample = '2x';
+        analyser.connect(preLimit);
+        preLimit.connect(limiter);
+        limiter.connect(gain);
         gain.connect(context.destination);
+        // Hält die App im Hintergrund oder nach einer Unterbrechung (Anruf, anderer Player) den Kontext an,
+        // läuft er mit der Wiedergabe wieder an; sonst bliebe das Deck hörbar stumm oder ruckelte
+        const wake = () => {
+          if (context.state !== 'running' && audioRef.current && !audioRef.current.paused) context.resume().catch(() => {});
+        };
+        context.onstatechange = wake;
+        document.addEventListener('visibilitychange', wake);
         contextRef.current = context;
         analyserRef.current = analyser;
         gainRef.current = gain;
@@ -850,7 +888,7 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     volumeRef.current = volume;
     if (volume > 0) lastVolume.current = volume;
-    if (gainRef.current) gainRef.current.gain.value = volume;
+    if (gainRef.current) rampTo(gainRef.current.gain, volume, contextRef.current);
     else for (const deck of [deckA.current, deckB.current]) deck.volume = volume;
     youtube.setVolume(volume);
     spotify.setVolume(volume);
@@ -861,16 +899,14 @@ export function PlayerProvider({ children }) {
   // Beim Titelwechsel gilt der neue Pegel sofort, damit der Anfang nicht zu laut kommt
   useEffect(() => {
     levelValue.current = levelFactor(track, normalize);
-    if (levelRef.current) levelRef.current.gain.value = levelValue.current;
+    if (levelRef.current) rampTo(levelRef.current.gain, levelValue.current, contextRef.current, 0.01);
     store('musikapp.normalize', normalize);
   }, [track, normalize]);
   const setEq = useCallback((values) => {
     eqRef.current = values;
-    filtersRef.current.forEach((filter, i) => {
-      filter.gain.value = values[i];
-    });
     const context = contextRef.current;
-    if (headroomRef.current) headroomRef.current.gain.setTargetAtTime(eqHeadroom(values, context.sampleRate), context.currentTime, 0.03);
+    if (context) filtersRef.current.forEach((filter, i) => rampTo(filter.gain, values[i], context, 0.03));
+    if (headroomRef.current) rampTo(headroomRef.current.gain, eqHeadroom(values, context.sampleRate), context, 0.03);
     setEqState(values);
     store('musikapp.eq', values);
   }, []);
