@@ -692,3 +692,19 @@
     column-gap: 12px;
   }
 }
+
+/* ── Tablet: Bibliothek links standardmäßig 280 px breit ─────
+   Am PC gilt clamp(15.5rem, 19vw, 19rem), am Tablet sind das 248 px; Metazeilen („Playlist · 3 Titel“, „Album · Künstler“)
+   und der Menüknopf (44 px) kürzten dort hart. Per Ziehen bleiben 224 bis 440 px (SideGrip.jsx), eine gespeicherte Breite
+   (data-side-sized, side-grip.css) gilt weiter. Hochkant darf die Leiste dem Inhalt höchstens bis auf dieselben 31,5 rem
+   Abstand (480 px Inhalt plus Ränder) nehmen wie in side-grip.css und largest(); bei 800 px bleibt der Inhalt bei 496 px. */
+@media (min-width: 761px) {
+  html.touch .side:not(:has(.side-nav.collapsed)) {
+    width: 17.5rem;
+  }
+}
+@media (min-width: 761px) and (max-width: 1180px) {
+  html.touch .side:not(:has(.side-nav.collapsed)) {
+    width: max(14rem, min(17.5rem, calc(100vw - 31.5rem)));
+  }
+}
