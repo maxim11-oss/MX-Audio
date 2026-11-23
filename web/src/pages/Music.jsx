@@ -2339,18 +2339,21 @@ function Search({ term, open, onRequest, spotifyFirst }) {
       )}
       {all && spotifyFirst && fromSpotify}
       {all && spotifyFirst && <h2 className="section-title">In deiner Bibliothek</h2>}
-      {hit && (
-        <>
-          <h2 className="section-title">Top-Ergebnis</h2>
-          <TopResult hit={hit} term={term} songs={songs} open={open} />
-        </>
-      )}
-      {(all || shown === 'songs') && songs.length > 0 && (
-        <>
-          <h2 className="section-title">Songs</h2>
-          <TrackList items={all ? songs.slice(0, 4) : songs} context={all ? songs : undefined} showAlbum from={from} />
-        </>
-      )}
+      {/* PC: Top-Ergebnis und Songs nebeneinander (pages-polish.css); auf Handy und Tablet ist die Hülle unsichtbar */}
+      <div className={hit && songs.length > 0 ? 'search-top has-songs' : 'search-top'}>
+        {hit && (
+          <>
+            <h2 className="section-title">Top-Ergebnis</h2>
+            <TopResult hit={hit} term={term} songs={songs} open={open} />
+          </>
+        )}
+        {(all || shown === 'songs') && songs.length > 0 && (
+          <>
+            <h2 className="section-title">Songs</h2>
+            <TrackList items={all ? songs.slice(0, 4) : songs} context={all ? songs : undefined} showAlbum from={from} />
+          </>
+        )}
+      </div>
       {(all || shown === 'artists') && artists.length > 0 && (
         <Block all={all} title="Künstler">
           {all ? <ArtistRow artists={artists} open={open} /> : <ArtistGrid artists={artists} open={open} />}
