@@ -70,6 +70,9 @@ der App löscht den Eintrag auch hier.
   was gerade läuft
 - `/lidarr/…`: Suchen und Anfragen bei Lidarr, wenn es oben eingetragen ist
 - `/lastfm-account`: Last.fm des fragenden Kontos (lesen, ablegen, löschen)
+- `/pins`: angeheftete Alben, Playlists und Künstler des fragenden Kontos (GET liefert `{ user, pins, updatedAt }`,
+  PUT ersetzt die Liste, wer zuletzt schreibt, gilt). Die App gleicht damit die Bibliothek zwischen allen Geräten
+  ab. Gemerkt wird das in `data/pins.json`.
 - `/sharing`: Wer seine Hördaten nicht teilen will, schaltet das in der App ab (Statistik → Freunde, ganz unten)
   und taucht bei den anderen nicht mehr auf. Gemerkt wird das in `data/sharing.json`.
 

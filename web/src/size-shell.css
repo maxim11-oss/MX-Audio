@@ -84,9 +84,9 @@
     max-height: calc(100vh - var(--bar-h) - 16px);
   }
 
-  /* ── Zone unter den Flächen: Player-Leiste 90 px hoch (festgelegt in player-bar-desktop.css, 76 px) ─ */
+  /* ── Zone unter den Flächen: Player-Leiste 100 px hoch (Spotify 90, Maxim wollte sie größer) ─ */
   html:not(.touch) footer.player {
-    height: 90px;
+    height: 100px;
   }
 
   /* ── Rechte Spalte: Innenabstände 20 px ─────────────────── */

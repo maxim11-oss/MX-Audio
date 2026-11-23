@@ -8,6 +8,7 @@ import AddSongs from './AddSongs.jsx';
 import VideoLayer from './VideoLayer.jsx';
 import Devices from './Devices.jsx';
 import { checkServer, startOffline, useOffline } from './offline.js';
+import { startPinSync } from './pins.js';
 import Music from './pages/Music.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { touchWide } from './tablet.js';
@@ -92,6 +93,8 @@ function OfflineBar() {
 export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => startOffline(), []);
+  // Angeheftetes am Jellyfin-Konto: auf jedem Gerät mit demselben Konto gleich
+  useEffect(() => startPinSync(), []);
 
   // Strg+K öffnet die Schnellsuche, ebenso der Eintrag im Menü
   useEffect(() => {

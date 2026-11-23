@@ -24,7 +24,7 @@ after(async () => {
 test('/health meldet Version 6 und social, die alten Felder bleiben', async () => {
   const res = await s.get(null, '/health');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { service: 'musikapp-social', version: 6, lidarr: false, lastfm: true, devices: true, handoff: true, social: true });
+  assert.deepEqual(res.body, { service: 'musikapp-social', version: 6, lidarr: false, lastfm: true, devices: true, handoff: true, social: true, pins: true });
   // Auch mit der Vorsilbe des Reverse Proxys
   assert.equal((await s.get(null, '/musikapp-social/health')).body.version, 6);
 });
@@ -97,6 +97,34 @@ test('/lastfm-account: ablegen, lesen, löschen, nur das eigene Konto', async ()
   assert.equal((await s.put('alice', '/lastfm-account', { username: 'x', apiKey: 'kurz' })).status, 400);
   assert.deepEqual((await s.del('alice', '/lastfm-account')).body, { ok: true });
   assert.equal((await s.get('alice', '/lastfm-account')).status, 404);
+});
+
+test('/pins: ablegen, lesen, ersetzen, nur das eigene Konto, ohne Login 401', async () => {
+  const empty = (await s.get('alice', '/pins')).body;
+  assert.deepEqual([empty.user, empty.pins, empty.updatedAt], [alice.id, null, 0]);
+  const list = [
+    { type: 'playlist', id: 'a'.repeat(32), name: 'Gym', imageId: 'b'.repeat(32), sub: 'Playlist' },
+    { type: 'favorites', id: 'favorites' },
+    { type: 'artist', id: 'c'.repeat(32), name: 'Band A', imageId: null, sub: '' },
+  ];
+  const first = await s.put('alice', '/pins', { pins: list });
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.body.pins.map((p) => p.id), [list[0].id, 'favorites', list[2].id], 'Reihenfolge bleibt');
+  assert.ok(first.body.updatedAt > 0);
+  assert.deepEqual((await s.get('alice', '/pins')).body, first.body);
+  // Anderes Konto sieht nichts davon
+  assert.equal((await s.get('bob', '/pins')).body.pins, null);
+  // Ersetzen vergibt einen neueren Stand; unbrauchbare und doppelte Einträge fallen weg
+  const second = await s.put('alice', '/pins', { pins: [list[1], list[1], { type: 'unbekannt', id: 'x' }, { type: 'album', id: 'nicht gültig!' }] });
+  assert.deepEqual(second.body.pins.map((p) => p.id), ['favorites']);
+  assert.ok(second.body.updatedAt > first.body.updatedAt);
+  // Keine Liste: abgelehnt, der alte Stand bleibt
+  assert.equal((await s.put('alice', '/pins', { pins: 'x' })).status, 400);
+  assert.equal((await s.put('alice', '/pins', {})).status, 400);
+  assert.deepEqual((await s.get('alice', '/pins')).body.pins.map((p) => p.id), ['favorites']);
+  // Leere Liste ist erlaubt (alles gelöst), etwas anderes als „nie abgelegt“
+  assert.deepEqual((await s.put('alice', '/pins', { pins: [] })).body.pins, []);
+  assert.equal((await s.get(null, '/pins')).status, 401);
 });
 
 test('/lidarr ohne Eintrag: 404 wie vorher, keine Anfrage an Lidarr', async () => {

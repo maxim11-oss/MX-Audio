@@ -1,0 +1,49 @@
+/* Tiefes Schwarz wie bei Spotify (Desktop): Grund #000, Flächen kaum heller (4,5 bis 20 % Helligkeit) mit nur einem
+   Hauch vom Farbton des laufenden Covers (--cover-hue und --cover-sat setzt player.jsx am Wurzelelement, ohne Titel
+   Stahlblau). Farbe kommt aus dem Cover-Verlauf oben im Inhalt und aus dem Akzent, nicht aus grauen Flächen.
+   Zweittext ist heller als #b3b3b3. Gilt nur am PC (min-width 761px, html:not(.touch)); der große Player (.np) und
+   das Handy rechnen weiter selbst. */
+@media (min-width: 761px) {
+  html:not(.touch) {
+    --tone-h: var(--cover-hue, 215);
+    --tone-s: max(var(--cover-sat, 0.7), 0.45);
+    --ground: #000000;
+    --surface: hsl(var(--tone-h) calc(14% * var(--tone-s)) 4.5%);
+    --surface-up: hsl(var(--tone-h) calc(12% * var(--tone-s)) 8%);
+    --surface-up-2: hsl(var(--tone-h) calc(12% * var(--tone-s)) 12%);
+    --tint-dim: hsl(var(--tone-h) calc(14% * var(--tone-s)) 82%);
+    --tint-faint: hsl(var(--tone-h) calc(12% * var(--tone-s)) 72%);
+    --tint-line: hsl(var(--tone-h) calc(14% * var(--tone-s)) 90% / 0.12);
+    --tint-track: hsl(var(--tone-h) calc(10% * var(--tone-s)) 30%);
+    --bg: var(--ground);
+    --deep: var(--ground);
+    --panel: var(--surface-up);
+    --panel-2: var(--surface-up-2);
+    --raised: hsl(var(--tone-h) calc(12% * var(--tone-s)) 14%);
+    --hover: hsl(var(--tone-h) calc(12% * var(--tone-s)) 16%);
+    --select: hsl(var(--tone-h) calc(12% * var(--tone-s)) 20%);
+    --dim: var(--tint-dim);
+    --faint: var(--tint-faint);
+    --line: var(--tint-line);
+    scrollbar-color: var(--tint-track) transparent;
+  }
+  html:not(.touch) body,
+  html:not(.touch) .shell {
+    background: var(--ground);
+  }
+  /* Flächen: eine Stufe über dem Grund, Inhalte darin noch eine Stufe heller */
+  html:not(.touch) :is(.side, .stage, .shell .lyrics-dock, .now-panel, .queue.docked) {
+    --bg: var(--surface);
+    --panel: var(--surface-up);
+    --panel-2: var(--surface-up-2);
+    background: var(--surface);
+    transition: background-color 0.6s ease;
+  }
+  /* Player-Leiste: auf dem Grund, Symbole und Zeiten getönt */
+  /* body davor: gleiche Spezifität wie player-bar-desktop.css, das später lädt, soll nicht gewinnen */
+  html:not(.touch) body footer.player {
+    --bar-grey: var(--tint-dim);
+    --bar-track: var(--tint-track);
+    background: var(--ground);
+  }
+}
