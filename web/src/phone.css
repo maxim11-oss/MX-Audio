@@ -804,6 +804,11 @@
     pointer-events: none;
     transition: translate 0.25s var(--ease-out);
   }
+  /* Ohne Mini-Player (noch nichts gespielt) gibt es nichts abzudecken; der Streifen läge sonst über der Leiste unten
+     (die Seite bildet mit ihrer Einblendung eine eigene Ebene, z-index 30 der Leiste gilt nur darin) und ließe ein schwarzes Band */
+  .shell:not(:has(.player)) .stage::after {
+    display: none;
+  }
   .shell.nav-hidden .player {
     translate: 0 0;
   }
