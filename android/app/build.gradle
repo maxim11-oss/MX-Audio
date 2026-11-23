@@ -21,10 +21,12 @@ android {
         }
     }
     // Alle Ausgaben tragen dieselbe Unterschrift, damit sich eine neue Version über die alte installiert:
-    // aus musikapp.keystore neben dieser Datei (oder MUSIKAPP_KEYSTORE). Fehlt der Schlüssel, unterschreibt
-    // der Schlüssel zum Testen, und die App taugt nicht für Updates.
-    def keystore = System.getenv('MUSIKAPP_KEYSTORE') ?: (file('musikapp.keystore').exists() ? file('musikapp.keystore').path : null)
-    def keystorePassword = System.getenv('MUSIKAPP_KEYSTORE_PASSWORD') ?: 'musikapp'
+    // Schlüsseldatei aus MUSIKAPP_KEYSTORE (oder musikapp.keystore neben dieser Datei, wird von Git ignoriert),
+    // Passwort aus MUSIKAPP_KEYSTORE_PASSWORD. Fehlt eines von beiden, unterschreibt der Schlüssel zum Testen,
+    // und die App taugt nicht für Updates.
+    def keystorePath = System.getenv('MUSIKAPP_KEYSTORE') ?: (file('musikapp.keystore').exists() ? file('musikapp.keystore').path : null)
+    def keystorePassword = System.getenv('MUSIKAPP_KEYSTORE_PASSWORD')
+    def keystore = (keystorePath && keystorePassword) ? keystorePath : null
     signingConfigs {
         musikapp {
             if (keystore) {

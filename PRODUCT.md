@@ -74,7 +74,7 @@ Spotify und Apple Music sind nicht das Vorbild.
 - Die App speichert nur den Zugangsschlüssel von Jellyfin, nie das Passwort. Daten liegen in `%APPDATA%\musikapp`;
   Datenordner, Programmdatei und Kennung heißen nach der Umbenennung bewusst weiter „musikapp“, damit Updates und
   Anmeldungen erhalten bleiben.
-- Der Quellcode ist privat; öffentlich sind nur die Installer.
+- Der Quellcode ist öffentlich, die Installer liegen im Download-Repo.
 - **Herkunft:** `server/` und `web/src/` stammen aus dem Ultimate Hub. MX Audio ist inzwischen ein eigenes Produkt
   und darf vom Hub abweichen; Überbleibsel des Hubs dürfen entfernt werden.
 - **Stand heute, nicht festgeschrieben:** Die Oberfläche ist durchgehend deutsch. Gebaut wird für Windows und

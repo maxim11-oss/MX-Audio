@@ -28,7 +28,7 @@ Download-Repo [maxim11-oss/musikapp-releases](https://github.com/maxim11-oss/mus
 und spielt das Update beim nächsten Beenden ein. Der Stand steht unter Einstellungen → Programm.
 
 Eine neue Version veröffentlichen: Versionsnummer in `package.json` erhöhen, dann `npm run release`. Das baut den
-Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Installer; der Quellcode bleibt privat.
+Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Installer; der Quellcode steht hier.
 
 ## Was drin ist
 
@@ -121,11 +121,13 @@ Download-Repo (Vorabversion „android"; die Windows-Updates bemerken sie nicht)
 - Unten stehen die Bereiche Entdecken, Bibliothek, Statistik und Anfragen in einer Leiste.
 - Jellyfin muss Anfragen von anderen Adressen erlauben (CORS). Das ist die Voreinstellung von Jellyfin.
 
-**Schlüssel:** Android installiert ein Update nur mit derselben Unterschrift wie die installierte App. Alle
-Versionen unterschreibt `android/app/musikapp.keystore` (Passwort `musikapp`). Er liegt im privaten Repo; wer ihn
-hat, könnte Updates unterschreiben, veröffentlichen kann aber nur, wer ins Download-Repo darf. Fehlt er, baut
-GitHub nur Test-Apps (Artifact `…-android-test`), und `npm run release` nimmt sie nicht. Wer noch eine ältere
-Test-App hat, löscht sie einmal und installiert die aus dem Download-Repo.
+**Schlüssel:** Android installiert ein Update nur mit derselben Unterschrift wie die installierte App. Der
+Schlüssel gehört nicht ins Repository: Er liegt als GitHub-Secret (`MUSIKAPP_KEYSTORE_BASE64` und
+`MUSIKAPP_KEYSTORE_PASSWORD`), lokal über die Umgebungsvariablen `MUSIKAPP_KEYSTORE` (Pfad) und
+`MUSIKAPP_KEYSTORE_PASSWORD`. Fehlt er (zum Beispiel in einem Fork), baut GitHub nur Test-Apps (Artifact
+`…-android-test`), und `npm run release` nimmt sie nicht. Wer einen Fork baut, erzeugt sich einen eigenen
+Schlüssel mit `keytool -genkeypair -keystore musikapp.keystore -alias musikapp -keyalg RSA -keysize 4096 -validity 36500`.
+Wer noch eine App mit der alten Unterschrift hat, löscht sie einmal und installiert die aus dem Download-Repo.
 
 Die Versionsnummer kommt aus `package.json`, wie beim Programm für Windows.
 
@@ -215,7 +217,6 @@ web/           Oberfläche (React + Vite), fertiger Build in web/dist
   src/native/  nur für Android: der Server-Teil in der App, Zurück-Taste, Benachrichtigung
 android/       Android-Projekt (Capacitor); die Oberfläche kopiert `npm run android:sync` hinein
 build/         App-Icon: Vorlage icon.svg, daraus icon.png und icon.ico (`npm run icon`)
-_alt/          die frühere Musikapp (eigene Oberfläche ohne Server), nur zum Nachschlagen
 ```
 
 `server/` und `web/src/` stammen aus dem Ultimate Hub (`hub/server`, `hub/web/src`). Angepasst sind die Anmeldung
@@ -226,3 +227,7 @@ und `web/src/app.css`.
 Die Anmeldung und die Einstellungen liegen im Datenordner der App (`%APPDATA%\musikapp`).
 
 Für die Arbeit an der Oberfläche: `npm run server` und in einem zweiten Terminal `npm run dev` (Vite auf Port 5174).
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).

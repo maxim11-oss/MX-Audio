@@ -3,6 +3,7 @@
   "version": "0.9.27",
   "description": "MX Audio",
   "author": "Maxim",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "main": "main.js",
