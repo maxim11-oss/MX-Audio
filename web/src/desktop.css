@@ -59,12 +59,6 @@
     width: 100%;
     padding: 0.75rem 0.5rem;
   }
-  .side-pill {
-    left: 0.5rem;
-    right: 0.5rem;
-    border-radius: 5px;
-    background: var(--panel-2);
-  }
   .side-link {
     border-radius: 5px;
     font-weight: 600;
@@ -72,19 +66,12 @@
   .side-link:hover {
     background: var(--panel);
   }
-  .side-group h2 {
-    padding: 1.1rem 0.65rem 0.4rem;
-    font-size: 0.78rem;
-    letter-spacing: 0.02em;
-  }
   .side:has(.side-nav.collapsed) {
     width: 4.75rem;
     visibility: visible;
     transition: width 0.28s var(--ease-out);
   }
   .side-nav.collapsed .side-link span,
-  .side-nav.collapsed .side-pin span,
-  .side-nav.collapsed .side-pins-hint,
   .side-nav.collapsed .side-foot > .icon-btn {
     display: none;
   }
@@ -93,99 +80,7 @@
     padding-inline: 0;
   }
   /* Eingeklappt trennt eine feine Linie die Gruppen statt ihrer Überschrift */
-  .side-nav.collapsed .side-group h2 {
-    height: 1px;
-    margin: 0.6rem 0.75rem;
-    padding: 0;
-    overflow: hidden;
-    color: transparent;
-    background: var(--line);
-  }
-  .side-nav.collapsed .side-pin {
-    justify-content: center;
-    padding: 0.3rem;
-  }
-
   /* Angeheftete Alben und Playlists */
-  .side-pins {
-    margin-bottom: 0.5rem;
-  }
-  .side-pin-wrap {
-    position: relative;
-  }
-  .side-pin {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    width: 100%;
-    min-width: 0;
-    padding: 0.4rem 2.25rem 0.4rem 0.4rem;
-    border-radius: 5px;
-    text-align: left;
-    transition: background 0.15s;
-  }
-  .side-pin:hover {
-    background: var(--panel);
-  }
-  .side-pin[aria-current='page'] {
-    background: var(--panel-2);
-  }
-  .side-pin .cover {
-    width: 48px;
-    flex: none;
-    border-radius: 4px;
-  }
-  .side-pin > span {
-    display: grid;
-    min-width: 0;
-  }
-  .side-pin strong,
-  .side-pin small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .side-pin strong {
-    font-weight: 500;
-  }
-  .side-pin.playing strong {
-    color: var(--accent);
-  }
-  .side-pin small {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    color: var(--dim);
-    font-size: 0.82rem;
-  }
-  .side-pin small svg {
-    flex: none;
-    color: var(--accent);
-  }
-  .side-pin-menu {
-    position: absolute;
-    right: 0.25rem;
-    top: 50%;
-    translate: 0 -50%;
-    opacity: 0;
-  }
-  .side-pin-wrap:hover .side-pin-menu,
-  .side-pin-menu:focus-visible {
-    opacity: 1;
-  }
-  .side-nav.collapsed .side-pin-menu {
-    width: 1px;
-    height: 1px;
-    pointer-events: none;
-    opacity: 0;
-  }
-  .side-pins-hint {
-    margin: 0;
-    padding: 0 0.65rem;
-    color: var(--faint);
-    font-size: 0.82rem;
-  }
-
   /* Rechte Spalte: „Läuft gerade“, Songtext oder Warteschlange an derselben Stelle */
   .shell .lyrics-dock,
   .now-panel,
@@ -549,9 +444,6 @@
   .side-lib .lib-row:hover .lib-row-menu,
   .side-lib .lib-row-menu:focus-visible {
     opacity: 1;
-  }
-  .side-library .pin-order {
-    overflow-y: auto;
   }
   /* Eingeklappt: nur die Cover untereinander */
   .side-nav.collapsed .side-library-head,

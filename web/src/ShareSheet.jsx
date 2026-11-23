@@ -5,6 +5,7 @@ import { Icon } from './icons.jsx';
 import { PlaylistArt } from './playlistArt.jsx';
 import { createShare, sendPlaylist, sendTrack, socialErrorText, useFriends, useSocialAvailable, watchLists } from './social.js';
 import { notice } from './toast.js';
+import { initial } from './util.js';
 
 // „Mit Freund teilen“: ein Titel geht als Karte in den Chat, eine Playlist wird live freigegeben (nur Lesezugriff
 // über die Jellyfin-Freigabe) und als Karte in den Chat gelegt. Die Menüs rufen shareWithFriend(target) auf; Music.jsx
@@ -13,7 +14,6 @@ import { notice } from './toast.js';
 
 export const shareWithFriend = (target) => window.dispatchEvent(new CustomEvent('app:share', { detail: target }));
 
-const initial = (name) => (String(name || '').trim()[0] || '?').toUpperCase();
 export const Avatar = ({ name }) => (
   <span className="avatar" aria-hidden="true">
     {initial(name)}

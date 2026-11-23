@@ -5,7 +5,8 @@ import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { ago, span } from '../format.js';
 import Friends from './Friends.jsx';
-import { Art, LastfmConnect, useLastfm } from './Lastfm.jsx';
+import Art from '../Art.jsx';
+import { LastfmConnect, useLastfm } from './Lastfm.jsx';
 
 // Wie bei Spotify von der Woche bis zum Jahr (server: social/stats.js, Last.fm: server/lastfm.js)
 const RANGES = [

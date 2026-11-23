@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { api, isNative } from './api.js';
 import { isTablet } from './tablet.js';
+import { sleep } from './util.js';
 
 // Geräte des eigenen Kontos, wie "Connect" bei Spotify: Dieses Gerät meldet dem Vergleichsdienst am Server,
 // was es spielt (ohne Titel steht es als "idle" bereit), und wartet dort auf Befehle; andere Geräte desselben
@@ -53,7 +54,6 @@ const subscribe = (listener) => {
 };
 export const useDevices = () => useSyncExternalStore(subscribe, () => snapshot);
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const player = () => window.musikapp;
 
 let listTurn = 0;

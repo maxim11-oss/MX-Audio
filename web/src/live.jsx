@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { calm } from './util.js';
 
 // "Lebendiger Player" am Handy: Der Hintergrund des großen Players ist ein langsam drehendes Farbfeld aus der
 // Coverfarbe, und Cover und Farbfeld gehen mit dem Bass mit. Abschaltbar unter Einstellungen → Darstellung.
 // Styles: player-live.css
 
 const KEY = 'musikapp.livePlayer';
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function liveOn() {
   try {

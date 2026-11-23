@@ -168,43 +168,6 @@ form.pm-create input.pm-create-name:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pm-pick-tools {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.75rem;
-  padding: 0 1.25rem;
-}
-.pm-new-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: 48px;
-  border: 1px solid var(--dim);
-  border-radius: 999px;
-  background: none;
-  color: #fff;
-  font-size: 1rem;
-  font-weight: 700;
-}
-.pm-new-btn:active {
-  background: rgb(255 255 255 / 0.1);
-}
-.pm-search {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 44px;
-  padding: 0 0.85rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
-}
-.pm-search input {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-}
 .pm-pick-list {
   flex: 1;
   min-height: 0;
@@ -262,35 +225,8 @@ form.pm-create input.pm-create-name:focus {
   color: var(--dim);
   font-size: 0.85rem;
 }
-.pm-check {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 2px solid var(--dim);
-  border-radius: 50%;
-}
-.pm-check.on {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.pm-pick-foot {
-  display: flex;
-  flex: none;
-  justify-content: center;
-  padding: 0.5rem 1.25rem 1rem;
-}
-.pm-picker .pm-pick-foot {
-  padding-bottom: 0;
-}
-.pm-done {
-  min-width: 10rem;
-}
 @media (min-width: 761px) {
-  .pm-picker .pm-pick-head,
-  .pm-picker .pm-pick-tools {
+  .pm-picker .pm-pick-head {
     padding-inline: 0;
   }
   .pm-picker .pm-pick-list {
@@ -302,7 +238,6 @@ form.pm-create input.pm-create-name:focus {
   .pm-picker .pm-pick-row:hover {
     background: var(--panel-2);
   }
-  .pm-picker .pm-new-btn,
   .pm-picker .pm-pick-head h2 {
     color: var(--ink);
   }

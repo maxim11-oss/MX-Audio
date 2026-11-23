@@ -22,9 +22,9 @@ import PlayerDepth, { PlayerMiniBar } from './PlayerDepth.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
 import { Aura, useLive, usePulse } from './live.jsx';
 import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
+import { calm } from './util.js';
 
 const BARS = 48;
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function drawBars(canvas, ctx, levels, color) {
   const { width, height } = canvas;

@@ -1,21 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Art from '../Art.jsx';
 import { Cover } from '../Cover.jsx';
 import { Icon } from '../icons.jsx';
 import { RequestButton } from './Requests.jsx';
 
 const number = new Intl.NumberFormat('de');
-// Bild von Last.fm. Fehlt es oder lädt es nicht, bleibt die neutrale Fläche stehen.
-export function Art({ src, round }) {
-  const [broken, setBroken] = useState(false);
-  return src && !broken ? (
-    <img className={round ? 'cover round' : 'cover'} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
-  ) : (
-    <span className={round ? 'cover cover-empty round' : 'cover cover-empty'}>
-      <Icon name="musik" />
-    </span>
-  );
-}
 
 // Zustand der Last.fm-Verbindung; liefert das Formular, solange keine besteht
 export function useLastfm() {

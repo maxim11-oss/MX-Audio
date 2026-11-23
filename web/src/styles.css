@@ -1326,29 +1326,6 @@ dialog::backdrop {
   padding: 0 1.25rem;
   color: var(--dim);
 }
-.lyrics-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--dim);
-  font-size: 0.85rem;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
-}
-.lyrics-toggle:hover {
-  color: var(--ink);
-  border-color: var(--field-line);
-}
-.lyrics-toggle.on {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
 /* ── Zwei Apps nebeneinander ─────────────────────────────── */
 .stage.split {
   display: flex;

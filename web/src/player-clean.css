@@ -221,11 +221,6 @@
   }
 
   /* Griff */
-  .np-grab i {
-    width: 36px;
-    background: color-mix(in srgb, var(--ink) 30%, transparent);
-  }
-
   /* Karten: 16 px innen, 12 px Ecken, 16 px Abstand; Überschriften gleich */
   .np .np-depth {
     gap: 16px;

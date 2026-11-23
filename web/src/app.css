@@ -76,27 +76,6 @@
   padding: 1rem 0.75rem;
 }
 /* Markierung des gewählten Bereichs: gleitet zum nächsten Eintrag, statt zu springen */
-.side-pill {
-  position: absolute;
-  top: 0;
-  left: 0.75rem;
-  right: 0.75rem;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
-  pointer-events: none;
-  transition: transform 0.32s var(--ease-out), height 0.2s, opacity 0.15s;
-}
-.side-group {
-  display: grid;
-  gap: 2px;
-}
-.side-group h2 {
-  margin: 0;
-  padding: 1.25rem 0.65rem 0.4rem;
-  font: 600 0.75rem/1.3 var(--body);
-  letter-spacing: 0.04em;
-  color: var(--faint);
-}
 .side-link {
   display: flex;
   align-items: center;
@@ -223,7 +202,6 @@
   }
   .side,
   .side:has(.side-nav.collapsed),
-  .side-pill,
   .side-link {
     transition: none;
   }
@@ -344,8 +322,7 @@
 
 /* Handy: Dort führt die Leiste unten durch die Bereiche (siehe "Handy" weiter unten) */
 @media (max-width: 760px) {
-  .side,
-  .side-toggle {
+  .side {
     display: none;
   }
 }
@@ -476,15 +453,6 @@
   color: var(--dim);
   white-space: nowrap;
 }
-.playlist-missing {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.9rem;
-  margin: 0.75rem 0 0;
-  font-size: 0.85rem;
-}
-
 /* Lidarr einrichten und trennen */
 .music .connect h2 {
   font: 500 1.6rem/1.2 var(--display);
@@ -1285,20 +1253,6 @@ dialog.settings {
 }
 
 /* Griff unten im großen Player: Antippen oder nach oben wischen öffnet die Warteschlange */
-.np-grab {
-  display: grid;
-  place-items: center;
-  height: 18px;
-  margin: -0.4rem auto -0.4rem;
-  padding: 0 2rem;
-}
-.np-grab i {
-  width: 38px;
-  height: 4px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--ink) 35%, transparent);
-}
-
 /* ── Robustheit ──────────────────────────────────────────────
    Fehler heben sich vom Lade- und Leertext ab */
 .widget-note.failure {
@@ -1378,9 +1332,6 @@ dialog.settings {
   .set-nav button[aria-current='page'] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
-  }
-  .side-pill {
-    display: none;
   }
 }
 
@@ -1703,10 +1654,6 @@ dialog.settings {
     width: 22px;
     height: 22px;
     margin-left: 3px;
-  }
-
-  .detail .playlist-missing .ghost {
-    padding-left: 0;
   }
 
   /* Titelzeilen wie bei Finamp: Cover, Titel, Künstler · Album, dann Herz und Menü */
@@ -2255,15 +2202,6 @@ dialog.phone-menu::backdrop {
 .phone-menu-friends small.live {
   color: var(--accent);
 }
-.phone-menu-rest {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-top: auto;
-  min-height: 48px;
-  padding: 0 0.35rem;
-  color: var(--dim);
-}
 @media (prefers-reduced-motion: reduce) {
   dialog.phone-menu {
     animation: appear 0.2s both;
@@ -2319,8 +2257,7 @@ html {
 /* ── Einstellungen auf dem Handy, wie bei Spotify ────────────
    Oben Zurück und der Titel in der Mitte, darunter die Bereiche als Liste mit Symbol und dem, was drin steckt.
    Ein Bereich öffnet sich als eigene Seite; die Reiter oben fallen weg. */
-.set-phone-head,
-.set-phone-list {
+.set-phone-head {
   display: none;
 }
 @media (max-width: 760px) {
@@ -2344,42 +2281,6 @@ html {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .set-phone-list {
-    display: block;
-    flex: 1;
-    overflow-y: auto;
-    list-style: none;
-    margin: 0;
-    padding: 0.75rem 0;
-  }
-  .set-phone-list button {
-    display: grid;
-    grid-template-columns: 2.5rem minmax(0, 1fr);
-    align-items: center;
-    gap: 0.85rem;
-    width: 100%;
-    padding: 0.85rem 1.1rem;
-    text-align: left;
-  }
-  .set-phone-list button:active {
-    background: var(--panel);
-  }
-  .set-phone-list svg {
-    justify-self: center;
-  }
-  .set-phone-list span {
-    display: grid;
-    gap: 0.15rem;
-    min-width: 0;
-  }
-  .set-phone-list strong {
-    font-size: 1.08rem;
-    font-weight: 500;
-  }
-  .set-phone-list small {
-    color: var(--dim);
-    font-size: 0.9rem;
   }
   .set-shell {
     flex: 1;
@@ -2420,27 +2321,6 @@ html {
     font: 700 1.4rem/1.2 var(--body);
     letter-spacing: -0.02em;
     text-wrap: balance;
-  }
-  .np-chips {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.4rem;
-    min-width: 0;
-  }
-  .np-chips > * {
-    max-width: 100%;
-    padding: 0.25rem 0.65rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    border-radius: 5px;
-    background: color-mix(in srgb, var(--ink) 12%, transparent);
-    color: var(--ink);
-    font-size: 0.98rem;
-  }
-  .np-chips button:active {
-    background: color-mix(in srgb, var(--ink) 20%, transparent);
   }
   .np .np-buttons .play-btn.big {
     width: 68px;
@@ -2533,13 +2413,6 @@ html {
   }
   .np-title-phone h1 {
     font-size: 1.2rem;
-  }
-  .np-chips {
-    gap: 0.3rem;
-  }
-  .np-chips > * {
-    padding: 0.15rem 0.55rem;
-    font-size: 0.85rem;
   }
   .np-seek {
     font-size: 0.78rem;
