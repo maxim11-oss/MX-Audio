@@ -1,0 +1,759 @@
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { api, jf, reachability } from './api.js';
+import Dialog from './Dialog.jsx';
+import { tap } from './haptics.js';
+import { Icon } from './icons.jsx';
+import { useNarrow } from './narrow.js';
+import { PlaylistArt, playlistEntries, playlistsChanged, recentPlaylists, rememberPlaylists } from './playlistArt.jsx';
+import {
+  FAVORITES,
+  applyChanges,
+  choose,
+  defaultChoice,
+  editable,
+  failureText,
+  haveFromRows,
+  mapLimit,
+  matches,
+  nextChoice,
+  orderPlaylists,
+  placePopover,
+  planChanges,
+  sections,
+  songsText,
+  splitTracks,
+  stateOf,
+  summarize,
+} from './playlistMembership.js';
+import { usePlayer } from './player.jsx';
+import { refreshLists, useShares } from './social.js';
+import { dragToClose, slideOut } from './swipe.js';
+import { useTablet } from './tablet.js';
+import { notice } from './toast.js';
+import './add-to-playlist.css';
+
+// "Zu Playlist hinzufügen" wie bei Spotify.
+//
+// Einbau:
+//   <AddToPlaylistHost />                       einmal in der App (etwa neben dem Player)
+//   openAddToPlaylist(tracks, anchorElement)    öffnet den Dialog; tracks: [{ id, name, spotify? }], anchor: das
+//                                               angetippte Element (PC: Popover daran; Handy/Tablet: Sheet von unten)
+//   <AddToPlaylist tracks anchor onClose />     der Dialog selbst, wenn ein Aufrufer ihn lieber selbst rendert
+//
+// Antippen ändert nur die Auswahl; "Fertig" speichert die Differenz, "Abbrechen" und Esc verwerfen.
+
+// ── Ein einziger Host ───────────────────────────────────────
+let current = null;
+let counter = 0;
+const watchers = new Set();
+const emit = () => watchers.forEach((fn) => fn());
+const subscribe = (fn) => {
+  watchers.add(fn);
+  return () => watchers.delete(fn);
+};
+
+export function openAddToPlaylist(tracks, anchor) {
+  const list = Array.isArray(tracks) ? tracks : tracks ? [tracks] : [];
+  if (!list.length) {
+    notice('Kein Titel ausgewählt.');
+    return;
+  }
+  current = { tracks: list, anchor: anchor || null, key: (counter += 1) };
+  emit();
+}
+
+export function closeAddToPlaylist() {
+  current = null;
+  emit();
+}
+
+export function AddToPlaylistHost() {
+  const open = useSyncExternalStore(subscribe, () => current);
+  if (!open) return null;
+  return (
+    <AddToPlaylist
+      key={open.key}
+      tracks={open.tracks}
+      anchor={open.anchor}
+      onClose={() => {
+        if (current === open) closeAddToPlaylist();
+      }}
+    />
+  );
+}
+
+// ── Hilfen ──────────────────────────────────────────────────
+const rectOf = (anchor) => {
+  try {
+    const rect = anchor?.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
+    return rect && Number.isFinite(rect.bottom) && (rect.width || rect.height) ? { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height } : null;
+  } catch {
+    return null;
+  }
+};
+
+const BIG = 5000;
+// Alle Einträge einer Playlist frisch von Jellyfin (für das Speichern); bei sehr langen Playlists mit allen Titeln
+const freshEntries = async (id, count) => {
+  const data = await jf(`Playlists/${id}/Items`, { limit: Math.max(BIG, count || 0), enableImages: false, enableUserData: false });
+  return (data.Items || []).map((item) => ({ item: item.Id, entry: item.PlaylistItemId }));
+};
+const entriesFor = (list) => ((list.ChildCount || 0) > BIG ? freshEntries(list.Id, list.ChildCount) : playlistEntries(list.Id));
+
+// Welche der Titel sind Favorit? Set der Titel-Ids (frisch von Jellyfin)
+async function favoriteState(ids) {
+  const set = new Set();
+  for (let i = 0; i < ids.length; i += 100) {
+    const data = await jf('Items', { ids: ids.slice(i, i + 100).join(','), enableImages: false });
+    for (const item of data.Items || []) if (item.UserData?.IsFavorite) set.add(item.Id);
+  }
+  return set;
+}
+
+const mapOfSet = (set) => new Map([...set].map((id) => [id, [id]]));
+
+const NEW_PREFIX = 'new:';
+// Feste Höhen der Listenteile (passen zu add-to-playlist.css)
+const ROW_H = 64;
+const HEAD_H = 36;
+const OVERSCAN = 320;
+
+export default AddToPlaylist;
+export function AddToPlaylist({ tracks, anchor, onClose }) {
+  const list = Array.isArray(tracks) ? tracks : [];
+  // Wer den Dialog selbst rendert, reicht oft bei jedem Zeichnen eine neue Liste herein: nur der Inhalt zählt
+  const split = splitTracks(list);
+  const splitKey = `${split.ids.join(',')}|${split.skipped}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const { ids, skipped } = useMemo(() => split, [splitKey]);
+  const narrow = useNarrow();
+  const tablet = useTablet();
+  const sheet = narrow || tablet;
+  const player = usePlayer();
+  const playerRef = useRef(player);
+  playerRef.current = player;
+  const shares = useShares();
+
+  const [generation, setGeneration] = useState(0);
+  const [lists, setLists] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [fav, setFav] = useState({ count: null, have: null });
+  const [have, setHave] = useState(() => new Map()); // Playlist -> Map | 'error'
+  const [sharesChecked, setSharesChecked] = useState(shares.loaded);
+  const [selection, setSelection] = useState(() => new Map());
+  const [news, setNews] = useState([]);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState('');
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(null);
+  const [offline, setOffline] = useState(() => reachability() === false);
+  const [closing, setClosing] = useState(false);
+  const [rove, setRove] = useState(null);
+  const [place, setPlace] = useState(null);
+
+  const panel = useRef(null);
+  const scroller = useRef(null);
+  const search = useRef(null);
+  const title = useRef(null);
+  const going = useRef(false);
+  const alive = useRef(true);
+  const leave = useRef(onClose);
+  leave.current = onClose;
+  const first = useRef(rectOf(anchor));
+  const counts = useRef(new Map()); // Playlist -> Anzahl beim Laden (für freshEntries)
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  // ── Schließen ──
+  const close = useCallback(() => {
+    if (going.current) return;
+    going.current = true;
+    if (!sheet || !panel.current) {
+      leave.current();
+      return;
+    }
+    setClosing(true);
+    slideOut(panel.current, () => leave.current());
+  }, [sheet]);
+
+  // Herunterziehen schließt das Sheet (nur wenn die Liste ganz oben steht, sonst scrollt sie)
+  useEffect(() => {
+    if (!sheet) return undefined;
+    return dragToClose(panel.current, {
+      target: () => panel.current,
+      enabled: () => !going.current && (scroller.current?.scrollTop ?? 0) <= 0,
+      scroller: () => scroller.current,
+      onClose: () => {
+        going.current = true;
+        leave.current();
+      },
+    });
+  }, [sheet]);
+
+  // ── Platz am PC: Popover am Anker, immer im Fenster ──
+  useLayoutEffect(() => {
+    if (sheet) return undefined;
+    const update = () => setPlace(placePopover(anchor?.isConnected === false ? first.current : rectOf(anchor) || first.current, { width: window.innerWidth, height: window.innerHeight }));
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [sheet, anchor]);
+
+  // Fokus: am PC ins Suchfeld, am Handy auf die Überschrift (sonst springt die Tastatur auf)
+  useEffect(() => {
+    (sheet ? title.current : search.current)?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const onReach = (e) => setOffline(e.detail === false);
+    window.addEventListener('app:reachability', onReach);
+    return () => window.removeEventListener('app:reachability', onReach);
+  }, []);
+
+  // ── Laden: Playlists, Favoriten, Freigaben ──
+  useEffect(() => {
+    if (!ids.length || offline) return undefined;
+    let live = true;
+    setLoadError(null);
+    setLists(null);
+    setHave(new Map());
+    setFav((now) => ({ ...now, have: null }));
+    jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName', fields: 'ChildCount,DateLastMediaAdded,DateCreated' })
+      .then((data) => live && setLists(data.Items || []))
+      .catch((err) => live && setLoadError(err));
+    jf('Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, limit: 1, enableImages: false })
+      .then((data) => live && setFav((now) => ({ ...now, count: data.TotalRecordCount ?? null })))
+      .catch(() => {});
+    favoriteState(ids)
+      .then((set) => live && setFav((now) => ({ ...now, have: mapOfSet(set) })))
+      .catch(() => live && setFav((now) => ({ ...now, have: 'error' })));
+    return () => {
+      live = false;
+    };
+  }, [ids, generation, offline]);
+
+  // Freigaben von Freunden sind nur lesbar: Wer sie kennt, blendet sie aus. Das Laden der Freigaben darf nicht
+  // ewig dauern; ohne Antwort bleibt es bei dem, was Jellyfin liefert (ein Schreibversuch scheitert dann sauber).
+  useEffect(() => {
+    if (shares.loaded) {
+      setSharesChecked(true);
+      return undefined;
+    }
+    let live = true;
+    const done = () => live && setSharesChecked(true);
+    Promise.race([refreshLists(), new Promise((resolve) => setTimeout(resolve, 2500))]).then(done, done);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shares.loaded]);
+
+  const readOnlyKey = shares.incoming.map((share) => share.playlistId).sort().join(',');
+  const playlists = useMemo(() => {
+    if (!lists || !sharesChecked) return null;
+    return orderPlaylists(editable(lists, readOnlyKey.split(',').filter(Boolean)), recentPlaylists());
+  }, [lists, sharesChecked, readOnlyKey]);
+
+  // Wo liegt der Titel schon? Playlist für Playlist, gesammelt in die Anzeige übernommen
+  useEffect(() => {
+    if (!playlists) return undefined;
+    let live = true;
+    const buffer = new Map();
+    let timer = 0;
+    const flush = () => {
+      timer = 0;
+      if (!live || !buffer.size) return;
+      const batch = new Map(buffer);
+      buffer.clear();
+      setHave((now) => new Map([...now, ...batch]));
+    };
+    for (const list of playlists) counts.current.set(list.Id, list.ChildCount || 0);
+    mapLimit(playlists, 6, async (list) => {
+      if (!live) return;
+      let value;
+      try {
+        value = haveFromRows(await entriesFor(list), ids);
+      } catch {
+        value = 'error';
+      }
+      buffer.set(list.Id, value);
+      if (!timer) timer = setTimeout(flush, 60);
+    }).then(() => {
+      clearTimeout(timer);
+      flush();
+    });
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [playlists, ids]);
+
+  // ── Zeilen ──
+  const favTarget = useMemo(() => ({ id: FAVORITES, kind: 'favorites', name: 'Lieblingssongs', have: fav.have instanceof Map ? fav.have : null }), [fav.have]);
+  const targets = useMemo(
+    () => [
+      favTarget,
+      ...(playlists || []).map((list) => ({ id: list.Id, kind: 'playlist', name: list.Name, have: have.get(list.Id) instanceof Map ? have.get(list.Id) : null })),
+      ...news.map((item) => ({ id: item.id, kind: 'new', name: item.name, createdId: item.createdId, have: new Map() })),
+    ],
+    [favTarget, playlists, have, news]
+  );
+  const plan = useMemo(() => planChanges(ids, targets, selection), [ids, targets, selection]);
+
+  const rows = useMemo(() => {
+    if (!playlists) return [];
+    const initialOf = (have_) => (have_ === 'error' ? 'error' : have_ instanceof Map ? stateOf(have_, ids) : 'pending');
+    const out = [
+      { id: FAVORITES, kind: 'favorites', name: 'Lieblingssongs', search: 'Lieblingssongs Favoriten', count: fav.count, initial: initialOf(fav.have) },
+    ];
+    for (const list of playlists) {
+      out.push({ id: list.Id, kind: 'playlist', name: list.Name, count: list.ChildCount ?? null, imageId: list.ImageTags?.Primary ? list.Id : null, initial: initialOf(have.get(list.Id)) });
+    }
+    return out;
+  }, [playlists, have, fav.count, fav.have, ids]);
+  const initialById = useMemo(() => new Map(rows.map((row) => [row.id, row.initial])), [rows]);
+  const parts = useMemo(() => sections(rows, query), [rows, query]);
+  const shownNews = useMemo(() => news.filter((item) => matches(item.name, query)), [news, query]);
+
+  // Anzeige: Überschriften und Zeilen haben feste Höhen, gezeichnet werden nur die im und um das Fenster
+  // (Bibliotheken mit Tausenden Playlists bleiben flüssig; Suche und Antippen kosten nur ein paar Zeilen)
+  const flat = useMemo(() => {
+    const list = [];
+    let y = 0;
+    const push = (item, h) => {
+      list.push({ ...item, y, h });
+      y += h;
+    };
+    for (const [id, text, group] of [
+      ['head-saved', 'Gespeichert in', parts.saved],
+      ['head-rest', 'Zuletzt geändert', parts.rest],
+    ]) {
+      if (!group.length) continue;
+      push({ kind: 'head', id, text }, HEAD_H);
+      for (const row of group) push({ kind: 'row', id: row.id, row }, ROW_H);
+    }
+    return { list, total: y, at: new Map(list.map((entry, i) => [entry.id, i])) };
+  }, [parts]);
+  const navIds = useMemo(() => [...shownNews.map((item) => item.id), ...flat.list.filter((entry) => entry.kind === 'row').map((entry) => entry.id)], [shownNews, flat]);
+  const tabId = navIds.includes(rove) ? rove : navIds[0];
+
+  const [win, setWin] = useState({ top: 0, h: 560 });
+  const [offset, setOffset] = useState(0);
+  const virt = useRef(null);
+  const pendingFocus = useRef(null);
+  const bodyOn = ids.length > 0 && !offline && !loadError;
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return undefined;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      setWin((now) => (now.top === el.scrollTop && now.h === el.clientHeight ? now : { top: el.scrollTop, h: el.clientHeight }));
+    };
+    const soon = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    read();
+    el.addEventListener('scroll', soon, { passive: true });
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(soon);
+    watch?.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', soon);
+      watch?.disconnect();
+    };
+  }, [bodyOn]);
+  // Wo die Liste im Scrollbereich beginnt (darüber stehen Neue Playlist, neue Zeilen, Hinweise)
+  useLayoutEffect(() => {
+    const top = virt.current?.offsetTop ?? 0;
+    setOffset((now) => (now === top ? now : top));
+  });
+  // Eine Zeile, die per Pfeiltaste angesteuert wurde und erst jetzt gezeichnet ist, bekommt den Fokus
+  useLayoutEffect(() => {
+    const id = pendingFocus.current;
+    if (!id) return;
+    const el = panel.current?.querySelector(`[data-row="${id}"]`);
+    if (el) {
+      pendingFocus.current = null;
+      el.focus({ preventScroll: true });
+    }
+  });
+
+  const shownRows = useMemo(() => {
+    const list = flat.list;
+    const from = win.top - offset - OVERSCAN;
+    const to = win.top + win.h - offset + OVERSCAN;
+    // erste Zeile, die unter "from" noch hineinragt (binäre Suche)
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid].y + list[mid].h <= from) lo = mid + 1;
+      else hi = mid;
+    }
+    const keep = new Set();
+    for (let i = lo; i < list.length && list[i].y < to; i++) keep.add(i);
+    // Die Zeile mit dem Tab-Stopp und eine angesteuerte Zeile bleiben immer gezeichnet
+    for (const id of [tabId, pendingFocus.current]) if (flat.at.has(id)) keep.add(flat.at.get(id));
+    return [...keep].sort((a, b) => a - b).map((i) => list[i]);
+  }, [flat, win, offset, tabId]);
+
+  // Antippen: nur die Auswahl ändern. Neue Playlists verschwinden beim Abwählen wieder.
+  const latest = useRef({});
+  latest.current = { selection, initialById, busy, news };
+  const toggle = useCallback((id) => {
+    const { initialById: initial, busy: working, news: fresh } = latest.current;
+    if (working) return;
+    setProblem(null);
+    if (id.startsWith(NEW_PREFIX)) {
+      setNews(fresh.filter((item) => item.id !== id));
+      setSelection((s) => {
+        const next = new Map(s);
+        next.delete(id);
+        return next;
+      });
+      return;
+    }
+    const state = initial.get(id);
+    if (state === undefined || state === 'pending' || state === 'error') return;
+    // Aus dem jeweils neuesten Stand weiterrechnen, auch wenn mehrere Tipps vor dem nächsten Zeichnen eintreffen
+    setSelection((prev) => choose(prev, id, state, nextChoice(state, prev.get(id) ?? defaultChoice(state))));
+  }, []);
+
+  // Neue Playlist: Name eingeben, Zeile erscheint angehakt; angelegt wird sie mit "Fertig"
+  const addNew = (e) => {
+    e.preventDefault();
+    const value = name.trim().slice(0, 80);
+    if (!value) return;
+    const id = `${NEW_PREFIX}${Date.now()}`;
+    setNews((now) => [{ id, name: value }, ...now]);
+    setSelection((now) => new Map(now).set(id, 'on'));
+    setNaming(false);
+    setName('');
+    setQuery('');
+    setProblem(null);
+    requestAnimationFrame(() => panel.current?.querySelector(`[data-row="${id}"]`)?.focus());
+    // Am Handy kann es im Weg stehen: nach oben scrollen, damit die Zeile zu sehen ist
+    scroller.current?.scrollTo({ top: 0 });
+  };
+
+  // ── Speichern ──
+  const io = useMemo(
+    () => ({
+      entries: (id) => freshEntries(id, counts.current.get(id)),
+      create: (listName, part) => api('/music/playlists', { method: 'POST', body: { name: listName, ids: part } }),
+      add: (id, part) => api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: part } }),
+      remove: (id, part) => api(`/music/playlists/${id}/items`, { method: 'DELETE', body: { entryIds: part } }),
+      favoriteState,
+      setFavorite: (id, wanted) => api(`/music/favorite/${id}`, { method: 'POST', body: { favorite: wanted } }),
+    }),
+    []
+  );
+
+  const save = async () => {
+    if (busy || !plan.length) return;
+    if (reachability() === false) {
+      setProblem('Offline: Jellyfin ist gerade nicht erreichbar. Playlists lassen sich nur ändern, wenn es erreichbar ist.');
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    const results = await applyChanges(plan, ids, io);
+    const summary = summarize(results);
+    // Alle verständigen, die zeigen, was sich geändert hat: Bibliothek, Cover, Seiten, Herz
+    const touched = [];
+    for (const result of results) {
+      if (result.status === 'failed' && !result.added && !result.removed) continue;
+      if (result.kind === 'favorites') {
+        const wanted = result.added > 0;
+        for (const id of result.changedIds || []) {
+          const track = list.find((t) => t.id === id) || { id };
+          const live = playerRef.current;
+          if (live && live.isFavorite(track) !== wanted) live.toggleFavorite(track, wanted);
+        }
+        playlistsChanged({ id: FAVORITES, favorites: true });
+      } else {
+        const id = result.createdId || result.id;
+        playlistsChanged({ id, name: result.name });
+        if (result.added > 0) touched.push(id);
+      }
+    }
+    if (touched.length) rememberPlaylists(touched);
+    if (summary.ok) {
+      tap();
+      if (summary.saved) notice(summary.saved, 2400);
+      if (alive.current) close();
+      return;
+    }
+    // Teilerfolg: Der Dialog bleibt offen, nur das Fehlgeschlagene bleibt ausgewählt
+    if (!alive.current) {
+      notice(failureText(summary), 6000);
+      return;
+    }
+    const failedIds = new Set(summary.failed.map((f) => f.id));
+    const keep = new Map();
+    const stillNew = [];
+    for (const [id, choice] of selection) {
+      if (!failedIds.has(id)) continue;
+      const result = results.find((r) => r.id === id);
+      if (id.startsWith(NEW_PREFIX) && result?.createdId) keep.set(result.createdId, 'on');
+      else {
+        keep.set(id, choice);
+        if (id.startsWith(NEW_PREFIX)) stillNew.push(news.find((item) => item.id === id));
+      }
+    }
+    setSelection(keep);
+    setNews(stillNew.filter(Boolean));
+    setProblem(failureText(summary));
+    setBusy(false);
+    setGeneration((n) => n + 1);
+  };
+
+  // ── Tastatur: Pfeile, Pos1/Ende, Enter im Suchfeld geht zur ersten Zeile ──
+  // Reihenfolge: Suchfeld, Neue Playlist, neue Zeilen, Liste. Zeilen außerhalb des Fensters sind nicht gezeichnet:
+  // Dann wird erst dorthin gescrollt, und der Fokus folgt im nächsten Durchgang.
+  const focusId = (id) => {
+    if (id === 'search') {
+      search.current?.focus();
+      return;
+    }
+    if (id === 'new') {
+      panel.current?.querySelector('.atp-new')?.focus();
+      return;
+    }
+    const el = panel.current?.querySelector(`[data-row="${id}"]`);
+    if (el) {
+      el.focus();
+      el.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const at = flat.at.get(id);
+    const box = scroller.current;
+    if (at === undefined || !box) return;
+    const entry = flat.list[at];
+    const top = offset + entry.y;
+    box.scrollTop = top < box.scrollTop ? top : top + entry.h - box.clientHeight;
+    pendingFocus.current = id;
+    setWin({ top: box.scrollTop, h: box.clientHeight });
+  };
+  const onKeys = (e) => {
+    const target = e.target;
+    if (target === search.current && e.key === 'Enter') {
+      e.preventDefault();
+      if (navIds.length) focusId(navIds[0]);
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) || target.closest('.atp-name')) return;
+    if (target.tagName === 'INPUT' && (e.key === 'Home' || e.key === 'End')) return;
+    const here = target === search.current ? 'search' : target.classList.contains('atp-new') ? 'new' : target.dataset?.row;
+    if (!here) return;
+    const seq = ['search', ...(naming ? [] : ['new']), ...navIds];
+    const at = seq.indexOf(here);
+    if (at < 0) return;
+    const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: seq.length - navIds.length, End: seq.length - 1 }[e.key];
+    e.preventDefault();
+    focusId(seq[Math.max(0, Math.min(seq.length - 1, next))]);
+  };
+
+  const waiting = rows.some((row) => row.initial === 'pending');
+  const unreachable = offline;
+  const empty = !ids.length;
+  const query_ = query.trim();
+  const what = list.length === 1 && ids.length === 1 ? `„${list[0].name || 'Titel'}“` : ids.length ? songsText(ids.length) : '';
+
+  const rowProps = (row) => ({ id: row.id, kind: row.kind, name: row.name, count: row.count, imageId: row.imageId, initial: row.initial, choice: selection.get(row.id) ?? defaultChoice(row.initial), tab: row.id === tabId, onToggle: toggle, onFocusRow: setRove });
+  const className = ['atp-host', sheet ? 'atp-sheet-mode' : 'atp-pop-mode', closing && 'closing'].filter(Boolean).join(' ');
+  const style = sheet || !place ? undefined : place;
+
+  return (
+    <Dialog className={className} label="Zu Playlist hinzufügen" onClose={close} closeOnBackdrop>
+      <div className="atp-panel" ref={panel} style={style} onKeyDown={onKeys}>
+        {sheet && <span className="atp-grip" aria-hidden="true" />}
+        <header className="atp-header">
+          <h2 className="atp-title" tabIndex={-1} ref={title}>
+            Zu Playlist hinzufügen
+          </h2>
+          {what && <p className="atp-what">{what}</p>}
+        </header>
+
+        {empty && (
+          <div className="atp-body atp-message">
+            <p>Titel von Spotify liegen nicht in deiner Jellyfin-Bibliothek und lassen sich deshalb nicht zu einer Playlist hinzufügen.</p>
+          </div>
+        )}
+        {!empty && unreachable && (
+          <div className="atp-body atp-message" role="alert">
+            <p>Offline: Jellyfin ist gerade nicht erreichbar. Playlists lassen sich nur ändern, wenn es erreichbar ist.</p>
+          </div>
+        )}
+        {!empty && !unreachable && loadError && (
+          <div className="atp-body atp-message" role="alert">
+            <p>{loadError.message || 'Die Playlists konnten nicht geladen werden.'}</p>
+            <button type="button" className="atp-retry" onClick={() => setGeneration((n) => n + 1)}>
+              Erneut versuchen
+            </button>
+          </div>
+        )}
+
+        {!empty && !unreachable && !loadError && (
+          <>
+            {skipped > 0 && <p className="atp-note">{skipped === 1 ? '1 Titel von Spotify wird übersprungen.' : `${skipped} Titel von Spotify werden übersprungen.`}</p>}
+            <label className="atp-search">
+              <Icon name="search" size={18} />
+              <input
+                ref={search}
+                className="bare"
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  if (scroller.current) scroller.current.scrollTop = 0;
+                }}
+                placeholder="Playlist suchen"
+                aria-label="Playlist suchen"
+                autoComplete="off"
+                spellCheck={false}
+                enterKeyHint="search"
+              />
+            </label>
+            <div className="atp-scroll" ref={scroller}>
+              {naming ? (
+                <form className="atp-new atp-name" onSubmit={addNew}>
+                  <span className="atp-new-icon">
+                    <Icon name="plus" size={20} />
+                  </span>
+                  <input
+                    className="bare"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    onKeyDown={(e) => {
+                      // Esc beendet nur die Namenseingabe, nicht den ganzen Dialog
+                      if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setNaming(false);
+                        setName('');
+                        requestAnimationFrame(() => panel.current?.querySelector('.atp-new')?.focus());
+                      }
+                    }}
+                    maxLength={80}
+                    placeholder="Name der Playlist"
+                    aria-label="Name der neuen Playlist"
+                    autoComplete="off"
+                    autoFocus
+                  />
+                  <button type="submit" className="atp-link" disabled={!name.trim()}>
+                    Anlegen
+                  </button>
+                </form>
+              ) : (
+                <button type="button" className="atp-new" data-nav onClick={() => setNaming(true)} disabled={busy}>
+                  <span className="atp-new-icon">
+                    <Icon name="plus" size={20} />
+                  </span>
+                  <span>Neue Playlist</span>
+                </button>
+              )}
+
+              {shownNews.length > 0 && (
+                <div className="atp-group" role="group" aria-label="Neue Playlists">
+                  {shownNews.map((item) => (
+                    <Row key={item.id} id={item.id} kind="new" name={item.name} count={null} initial="none" choice="on" tab={item.id === tabId} onToggle={toggle} onFocusRow={setRove} />
+                  ))}
+                </div>
+              )}
+
+              <div className="atp-sep" role="separator" />
+
+              {!playlists && <p className="atp-note">Lädt …</p>}
+              {playlists && waiting && <p className="atp-note">Prüft, wo der Titel schon liegt …</p>}
+              {playlists && query_ && !parts.saved.length && !parts.rest.length && !shownNews.length && <p className="atp-note">Keine Playlist mit „{query_}“.</p>}
+              {flat.list.length > 0 && (
+                <div className="atp-virt" ref={virt} role="group" aria-label="Playlists" style={{ height: flat.total }}>
+                  {shownRows.map((entry) =>
+                    entry.kind === 'head' ? (
+                      <h3 key={entry.id} className="atp-section atp-abs" style={{ top: entry.y, height: entry.h }}>
+                        {entry.text}
+                      </h3>
+                    ) : (
+                      <div key={entry.id} className="atp-abs" style={{ top: entry.y, height: entry.h }}>
+                        <Row {...rowProps(entry.row)} />
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {problem && (
+          <p className="atp-problem" role="alert">
+            {problem}
+          </p>
+        )}
+        <footer className="atp-footer">
+          <button type="button" className="atp-cancel" onClick={close}>
+            {empty ? 'Schließen' : 'Abbrechen'}
+          </button>
+          {plan.length > 0 && (
+            <button type="button" className="atp-done" onClick={save} disabled={busy || offline}>
+              {busy ? 'Speichert …' : 'Fertig'}
+            </button>
+          )}
+        </footer>
+      </div>
+    </Dialog>
+  );
+}
+
+// Eine Zeile: Cover, Name, Anzahl und rundes Häkchen. Nur einfache Werte als Eigenschaften, damit eine Auswahl
+// nur die geänderte Zeile neu zeichnet (große Bibliotheken).
+const Row = memo(function Row({ id, kind, name, count, imageId, initial, choice, tab, onToggle, onFocusRow }) {
+  const pending = initial === 'pending';
+  const broken = initial === 'error';
+  const mark = pending ? 'pending' : broken ? 'error' : choice;
+  const sub = kind === 'new' ? 'Wird mit „Fertig“ angelegt' : pending ? 'Prüft …' : broken ? 'Nicht lesbar' : count != null ? songsText(count) : '';
+  return (
+    <button
+      type="button"
+      className="atp-row"
+      role="checkbox"
+      aria-checked={choice === 'partial' ? 'mixed' : choice === 'on'}
+      aria-disabled={pending || broken || undefined}
+      data-nav
+      data-row={id}
+      tabIndex={tab ? 0 : -1}
+      onClick={() => onToggle(id)}
+      onFocus={() => onFocusRow(id)}
+    >
+      <span className="atp-art" aria-hidden="true">
+        {kind === 'favorites' ? (
+          <span className="atp-liked">
+            <Icon name="heart-full" size={20} />
+          </span>
+        ) : kind === 'new' ? (
+          <span className="atp-liked plain">
+            <Icon name="plus" size={20} />
+          </span>
+        ) : (
+          <PlaylistArt id={id} imageId={imageId} size={96} />
+        )}
+      </span>
+      <span className="atp-text">
+        <strong>{name}</strong>
+        {sub && <small>{sub}</small>}
+      </span>
+      <span className={`atp-check ${mark}`} aria-hidden="true">
+        {choice === 'on' && !pending && !broken && <Icon name="check" size={14} />}
+      </span>
+    </button>
+  );
+});

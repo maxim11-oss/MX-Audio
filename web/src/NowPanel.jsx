@@ -3,6 +3,8 @@ import { cover, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import { Icon } from './icons.jsx';
 import { openInMusic } from './musicNav.js';
+import ArtistLinks, { openArtistTarget } from './ArtistLinks.jsx';
+import { artistsOf } from './artistNames.js';
 import { useSource } from './NowPlaying.jsx';
 import { usePlayerActions, usePlayerValue } from './player.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
@@ -42,6 +44,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
   const artist = useArtist(track?.spotify ? null : track?.artistId);
   if (!track) return null;
 
+  const hasArtists = artistsOf(track).length > 0;
   const artistName = track.mainArtist || track.artist.split(', ')[0];
   const about = artist?.about ? plain(artist.about) : '';
 
@@ -76,7 +79,9 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
               )}
             </h3>
             <p>
-              {track.artistId ? (
+              {hasArtists ? (
+                <ArtistLinks track={track} go={openArtistTarget} />
+              ) : track.artistId ? (
                 <button className="link" onClick={() => openInMusic({ type: 'artist', id: track.artistId, name: artistName })}>
                   {track.artist}
                 </button>

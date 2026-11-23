@@ -12,6 +12,10 @@ import NowPanel from './NowPanel.jsx';
 import { useNarrow } from './narrow.js';
 import { isTablet, touchWide, useTablet } from './tablet.js';
 import { DevicesButton } from './Devices.jsx';
+import { openInMusic } from './musicNav.js';
+import ArtistLinks from './ArtistLinks.jsx';
+import { openAddToPlaylist } from './AddToPlaylist.jsx';
+import './player-bar-desktop.css';
 
 // Die Spalte rechts zeigt zuerst so viele Titel; „Weitere N Titel“ holt jeweils MORE nach. Das Zeichnen von
 // Hunderten Zeilen mit Cover ließ das Tablet beim Öffnen der Spalte und bei jedem Titelwechsel ruckeln.
@@ -302,7 +306,7 @@ export default function PlayerBar() {
   const [nowOpen, setNowOpen] = useState(false);
   const [nowView, setNowView] = useState('lyrics');
   // Das kleine Cover der Leiste wächst zum großen Player und kehrt beim Schließen zurück
-  const barCover = () => document.querySelector('.player-now > .cover');
+  const barCover = () => document.querySelector('.player-now .cover');
   const openNow = (view = 'lyrics') => {
     morph(
       () => {
@@ -450,10 +454,11 @@ export default function PlayerBar() {
         <ProgressLine />
         <div className="player-left">
           {/* Auf dem Handy: nach links wischen springt weiter, nach rechts zurück */}
-          <button
+          {/* Keine verschachtelten Knöpfe: Cover und Titel sind eigene Knöpfe, die Künstlerzeile steht daneben.
+              Am Handy (schmal) gilt wie bisher die ganze Fläche als ein Tipp auf „groß anzeigen“. */}
+          <div
             className="player-now"
-            onClick={() => openNow()}
-            aria-label={`${track.name} von ${track.artist} groß anzeigen`}
+            onClick={narrow ? () => openNow() : undefined}
             {...swipe({
               onLeft: () => {
                 tap();
@@ -466,22 +471,36 @@ export default function PlayerBar() {
               exit: true,
             })}
           >
-            <Cover key={track.id} id={track.imageId} size={120} />
+            <button className="player-cover" onClick={narrow ? undefined : () => openNow()} aria-label={`${track.name} von ${track.artist} groß anzeigen`}>
+              <Cover key={track.id} id={track.imageId} size={120} />
+            </button>
             {/* Neuer Titel: Text blendet kurz über (player-motion.css) */}
             <span key={`text-${track.id}`} className="player-text">
-              <strong>{track.name}</strong>
-              <small role={error ? 'alert' : undefined}>{error || track.artist}</small>
+              <button
+                className={!narrow && track.albumId ? 'player-title has-album' : 'player-title'}
+                onClick={narrow ? undefined : track.albumId ? () => openInMusic({ type: 'album', id: track.albumId, name: track.album }) : () => openNow()}
+                aria-label={!narrow && track.albumId ? `${track.name}, zum Album ${track.album}` : undefined}
+              >
+                <strong>{track.name}</strong>
+              </button>
+              <small role={error ? 'alert' : undefined}>
+                {/* Am Handy öffnet die ganze Zeile den großen Player, dort bleibt es Text */}
+                {error || (narrow ? track.artist : <ArtistLinks track={track} inherit />)}
+              </small>
             </span>
-          </button>
+          </div>
           <button
             className={favorite ? 'icon-btn lit' : 'icon-btn'}
-            onClick={() => {
+            onClick={(e) => {
               tap();
-              p.toggleFavorite(track);
+              // Wie bei Spotify: Der erste Klick speichert, danach öffnet das Herz die Auswahl der Playlists
+              if (favorite && !narrow && !track.spotify) openAddToPlaylist([{ id: track.id, name: track.name }], e.currentTarget);
+              else p.toggleFavorite(track);
             }}
             aria-pressed={favorite}
-            aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
-            title={favorite ? 'Aus den Favoriten entfernen (F)' : 'Zu den Favoriten (F)'}
+            aria-haspopup={favorite && !narrow && !track.spotify ? 'dialog' : undefined}
+            aria-label={favorite ? (!narrow && !track.spotify ? 'Gespeichert, zu Playlist hinzufügen' : 'Aus den Favoriten entfernen') : 'Zu den Favoriten'}
+            title={favorite ? (!narrow && !track.spotify ? 'Zu Playlist hinzufügen' : 'Aus den Favoriten entfernen (F)') : 'Zu den Favoriten (F)'}
           >
             <Icon name={favorite ? 'heart-full' : 'heart'} />
           </button>

@@ -7,7 +7,8 @@ import Dialog from './Dialog.jsx';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
-import { openInMusic } from './musicNav.js';
+import ArtistLinks, { openArtist, openArtistTarget } from './ArtistLinks.jsx';
+import { artistsOf } from './artistNames.js';
 import { localImage } from './offline.js';
 import { EASE_OUT, clearMotion, dragToClose, slideIn, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
@@ -98,7 +99,7 @@ function Visualizer() {
 }
 
 // Text in einer Zeile. Passt er nicht in die Breite, läuft er hin und her (CSS, player-clean.css); sonst bleibt er stehen.
-function Marquee({ children }) {
+function Marquee({ children, tall = false }) {
   const box = useRef(null);
   const inner = useRef(null);
   const [shift, setShift] = useState(0);
@@ -115,7 +116,11 @@ function Marquee({ children }) {
   }, [children]);
   const run = shift > 1;
   return (
-    <span ref={box} className={run ? 'np-marq run' : 'np-marq'} style={run ? { '--shift': `${shift}px`, '--dur': `${Math.max(6, shift / 28 + 3).toFixed(1)}s` } : undefined}>
+    <span
+      ref={box}
+      className={run ? 'np-marq run' : 'np-marq'}
+      style={{ ...(tall ? { paddingBlock: '0.7rem', marginBlock: '-0.7rem' } : null), ...(run ? { '--shift': `${shift}px`, '--dur': `${Math.max(6, shift / 28 + 3).toFixed(1)}s` } : null) }}
+    >
       <span ref={inner}>{children}</span>
     </span>
   );
@@ -714,9 +719,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   ].filter(Boolean);
   const favorite = p.isFavorite(track);
   const go = (target) => {
-    openInMusic(target);
+    openArtistTarget(target);
     onClose();
   };
+  const artists = artistsOf(track);
 
   return (
     // Läuft am PC ein Musikvideo: Kino-Ansicht, das Video so groß wie möglich (siehe video.css)
@@ -758,10 +764,23 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                     Zum Album
                   </button>
                 )}
-                {track.artistId && (
-                  <button role="menuitem" onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>
+                {/* Mehrere Künstler: jeder bekommt seinen Eintrag, "Zum Künstler" allein wäre eine Vorauswahl */}
+                {artists.length > 1 ? (
+                  artists.map((a, i) => (
+                    <button key={`${i}:${a.name}`} role="menuitem" onClick={() => openArtist(a, go)}>
+                      Zum Künstler: {a.name}
+                    </button>
+                  ))
+                ) : artists.length === 1 ? (
+                  <button role="menuitem" onClick={() => openArtist(artists[0], go)}>
                     Zum Künstler
                   </button>
+                ) : (
+                  track.artistId && (
+                    <button role="menuitem" onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>
+                      Zum Künstler
+                    </button>
+                  )
                 )}
                 {!track.spotify && (
                   <button role="menuitem" onClick={() => p.startRadio(track.id)}>
@@ -852,7 +871,14 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                     <Marquee>{track.name}</Marquee>
                   )}
                 </h1>
-                {track.artistId ? (
+                {artists.length ? (
+                  // Jeder Name ein eigener Knopf; die Fläche zum Antippen (44 Pixel) liefern np-artist und die Marquee
+                  <span className="np-artist">
+                    <Marquee tall>
+                      <ArtistLinks track={track} go={go} touch inherit />
+                    </Marquee>
+                  </span>
+                ) : track.artistId ? (
                   <button className="np-artist" onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>
                     <Marquee>{track.artist}</Marquee>
                   </button>
@@ -892,7 +918,9 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 )}
               </h1>
               <p>
-                {track.artistId ? (
+                {artists.length ? (
+                  <ArtistLinks track={track} go={go} />
+                ) : track.artistId ? (
                   <button className="link" onClick={() => go({ type: 'artist', id: track.artistId, name: (track.mainArtist || track.artist.split(', ')[0]) })}>
                     {track.artist}
                   </button>

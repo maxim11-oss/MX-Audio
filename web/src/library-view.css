@@ -1,0 +1,94 @@
+/* ── Ansicht der Bibliothek links (PC) ───────────────────────
+   Kompakt (nur Textzeilen), Liste (Cover und zwei Zeilen, wie bisher) oder Raster (Cover mit Name darunter, die
+   Spaltenzahl folgt der Breite). Der Umschalter sitzt neben der Sortierung; die Wahl steht in
+   localStorage 'musikapp.sideView' (Music.jsx, YourLibrary). Die schmale Leiste (Strg+B) zeigt immer nur Cover:
+   Darum gelten die Regeln hier nur ohne .collapsed. Spezifischer als desktop.css, die Liste bleibt dort. */
+@media (min-width: 761px) {
+  /* Umschalter in der Zeile über der Liste: rechts neben der Sortierung */
+  .side-library .lib-bar .lib-view {
+    order: 6;
+    width: 32px;
+    height: 32px;
+    color: var(--dim);
+  }
+  .side-library .lib-bar .lib-view:hover {
+    color: var(--ink);
+  }
+  .view-choice {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .view-choice[aria-current] {
+    color: var(--accent);
+  }
+  .view-choice svg:last-child {
+    margin-left: auto;
+  }
+
+  /* ── Kompakt ───────────────────────────────────────────── */
+  .side-nav:not(.collapsed) .side-lib.view-compact .lib-row {
+    contain-intrinsic-size: auto 32px;
+  }
+  .side-nav:not(.collapsed) .side-lib.view-compact .card {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    padding: 0.35rem 2.25rem 0.35rem 0.6rem;
+  }
+  .side-nav:not(.collapsed) .side-lib.view-compact .card strong {
+    flex: 0 1 auto;
+    max-width: 70%;
+    align-self: auto;
+  }
+  .side-nav:not(.collapsed) .side-lib.view-compact .card small {
+    flex: 1 1 0;
+    min-width: 0;
+    align-self: auto;
+  }
+
+  /* ── Raster ────────────────────────────────────────────── */
+  .side-nav:not(.collapsed) .side-lib.view-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(5.75rem, 1fr));
+    align-content: start;
+    gap: 0.25rem;
+    padding: 0.25rem 0.25rem 0.5rem;
+  }
+  .side-nav:not(.collapsed) .side-lib.view-grid .lib-row {
+    contain-intrinsic-size: auto 10rem;
+  }
+  .side-nav:not(.collapsed) .side-lib.view-grid .card {
+    display: block;
+    padding: 0.5rem;
+  }
+  .side-nav:not(.collapsed) .side-lib.view-grid .card > .cover,
+  .side-nav:not(.collapsed) .side-lib.view-grid .card > .liked-art,
+  .side-nav:not(.collapsed) .side-lib.view-grid .card > .mix-art {
+    display: grid;
+    width: 100%;
+    height: auto;
+    margin: 0 0 0.5rem;
+    aspect-ratio: 1;
+  }
+  .side-nav:not(.collapsed) .side-lib.view-grid .card > img.cover {
+    display: block;
+  }
+  .side-nav:not(.collapsed) .side-lib.view-grid .card strong,
+  .side-nav:not(.collapsed) .side-lib.view-grid .card small {
+    display: block;
+  }
+  .side-nav:not(.collapsed) .side-lib.view-grid .card strong {
+    font-size: 0.9rem;
+  }
+  .side-nav:not(.collapsed) .side-lib.view-grid .card small {
+    font-size: 0.8rem;
+  }
+  /* Das Menü der Zeile liegt als Punkte oben rechts auf dem Cover */
+  .side-nav:not(.collapsed) .side-lib.view-grid .lib-row-menu {
+    top: 0.75rem;
+    right: 0.75rem;
+    translate: none;
+    background: var(--panel-2);
+  }
+}

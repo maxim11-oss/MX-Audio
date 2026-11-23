@@ -41,6 +41,7 @@ const paths = {
   send: <path d="M4 12l16-7-6 15-2.500-6.500z" />,
   clock: <><circle cx="12" cy="12" r="8.500" /><path d="M12 7.500V12l3 2" /></>,
   list: <path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.010M4.500 12h.010M4.500 17.500h.010" />,
+  compact: <path d="M5 7h14M5 12h14M5 17h14" />,
   grid: <><rect x="4" y="4" width="6.500" height="6.500" rx="1.500" /><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500" /><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500" /><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.500" /></>,
   sidebar: <><rect x="3.500" y="5" width="17" height="14" rx="2.500" /><path d="M9.500 5v14" /></>,
   video: <><rect x="3" y="6" width="18" height="12" rx="2.500" /><path d="M10 9.300v5.400l4.500-2.700z" fill="currentColor" stroke="none" /></>,

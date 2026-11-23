@@ -1,18 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import '../profile-settings.css';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
 import { ago } from '../format.js';
 import { Icon } from '../icons.jsx';
+import Menu from '../Menu.jsx';
 import { PlaylistArt } from '../playlistArt.jsx';
 import { usePlayerActions } from '../player.jsx';
+import { Switch } from '../settings/parts.jsx';
 import { Avatar, ItemPicker } from '../ShareSheet.jsx';
-import { blockUser, loadProfile, removeFriend, saveMe, socialErrorText, useMyProfile, useProfile } from '../social.js';
+import { blockUser, loadProfile, removeFriend, saveMe, socialErrorText, useFriends, useMyProfile, useProfile } from '../social.js';
 import { notice } from '../toast.js';
 import { playTrackById } from './Chat.jsx';
 
-// Das Profil: Name, Bio, Lieblingssong, Playlists, „Hört gerade“ und „Zuletzt gehört“. Das eigene Profil lässt sich
-// bearbeiten; bei Freunden gibt es Nachricht, Freund entfernen und Blockieren (die beiden mit Bestätigung).
+// Das Profil: Kopf mit Name, Zahlen und Bio, darunter Lieblingssong, „Hört gerade“, „Zuletzt gehört“ und Playlists.
+// Das eigene Profil lässt sich bearbeiten (Dialog) und zeigt, was Freunde sehen, mit je einem Schalter. Bei Freunden
+// gibt es Nachricht; Freund entfernen und Blockieren stehen im Menü (beide mit Bestätigung). Leere Abschnitte
+// verschwinden bei fremden Profilen; beim eigenen steht dort ein kurzer Hinweis mit der passenden Aktion.
 
 // Jellyfins Zeitstempel kommen ohne Zone (UTC)
 const when = (at) => {
@@ -20,10 +25,12 @@ const when = (at) => {
   return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(text) ? text : `${text.replace(' ', 'T')}Z`);
 };
 const since = (at) => new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export default function Profile({ id, single, onBack, onMessage, onGone, open }) {
   const state = useProfile(id);
   const me = useMyProfile();
+  const { friends } = useFriends();
   const player = usePlayerActions();
   const isMe = me.profile?.id === id;
   const [editing, setEditing] = useState(false);
@@ -82,6 +89,7 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
   const recent = state.recent || [];
   const first = profile.name;
   const now = profile.now;
+  const share = (patch) => saveMe(patch).then(() => loadProfile(id)).catch((err) => notice(socialErrorText(err), 3000));
 
   const confirm = async () => {
     const kind = asking;
@@ -100,109 +108,162 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
     }
   };
 
+  // Nur Zahlen, die es wirklich gibt: Playlists im Profil, bei dir die Freunde, bei Freunden seit wann
+  const facts = [
+    playlists.length > 0 && count(playlists.length, 'Playlist', 'Playlists'),
+    isMe && friends.length > 0 && count(friends.length, 'Freund', 'Freunde'),
+    !isMe && profile.since && `Freunde seit ${since(profile.since)}`,
+  ].filter(Boolean);
+
+  const nowLabel = now && (now.playing ? (now.paused ? 'pausiert' : 'hört gerade') : `zuletzt ${ago(Date.now() - now.secondsAgo * 1000)}`);
+  const hasNow = Boolean(now);
+  const hasRecent = profile.showRecent !== false && recent.length > 0;
+  const loadingRecent = profile.showRecent !== false && state.loading && !recent.length;
+  const showFavorite = Boolean(favorite) || isMe;
+  const showNow = hasNow || isMe;
+  const showRecent = hasRecent || loadingRecent || isMe;
+  const showLists = playlists.length > 0 || isMe;
+  const nothing = !isMe && !favorite && !hasNow && !hasRecent && !loadingRecent && !playlists.length;
+
   return (
-    <section className="prof" aria-label={`Profil von ${first}`}>
+    <section className={single ? 'prof single' : 'prof'} aria-label={`Profil von ${first}`}>
       {head}
       <div className="prof-body">
-        <div className="prof-id">
+        <header className="prof-hero">
           <Avatar name={first} />
-          <div>
+          <div className="prof-hero-text">
+            <p className="prof-kind">{isMe ? 'Dein Profil' : 'Profil'}</p>
             <h2>{first}</h2>
-            <p className="dim">{isMe ? 'Das bist du' : profile.since ? `Freunde seit ${since(profile.since)}` : 'Freund'}</p>
-          </div>
-        </div>
-        {profile.bio && <p className="prof-bio">{profile.bio}</p>}
-        {!profile.bio && isMe && !editing && <p className="dim">Du hast noch keine Bio.</p>}
-
-        {isMe ? (
-          !editing && (
+            {facts.length > 0 && <p className="prof-facts">{facts.join(' · ')}</p>}
+            {profile.bio ? (
+              <p className="prof-bio">{profile.bio}</p>
+            ) : (
+              isMe && (
+                <p className="prof-bio dim">
+                  Noch keine Bio.{' '}
+                  <button className="link prof-inline" onClick={() => setEditing(true)}>
+                    Bio schreiben
+                  </button>
+                </p>
+              )
+            )}
             <div className="prof-actions">
-              <button className="secondary" onClick={() => setEditing(true)}>
-                <Icon name="edit" size={16} /> Profil bearbeiten
-              </button>
+              {isMe ? (
+                <button className="primary" onClick={() => setEditing(true)}>
+                  <Icon name="edit" size={16} /> Profil bearbeiten
+                </button>
+              ) : (
+                <>
+                  <button className="primary" onClick={() => onMessage(id)}>
+                    <Icon name="send" size={16} /> Nachricht
+                  </button>
+                  <Menu label={`Weitere Aktionen für ${first}`} className="icon-btn prof-more">
+                    <button role="menuitem" className="danger" onClick={() => setAsking('remove')}>
+                      Freund entfernen
+                    </button>
+                    <button role="menuitem" className="danger" onClick={() => setAsking('block')}>
+                      Blockieren
+                    </button>
+                  </Menu>
+                </>
+              )}
             </div>
-          )
-        ) : (
-          <div className="prof-actions">
-            <button className="primary" onClick={() => onMessage(id)}>
-              <Icon name="send" size={16} /> Nachricht
-            </button>
-            <button className="secondary danger" onClick={() => setAsking('remove')}>
-              Freund entfernen
-            </button>
-            <button className="secondary danger" onClick={() => setAsking('block')}>
-              Blockieren
-            </button>
           </div>
-        )}
+        </header>
 
-        {editing && <Editor profile={me.profile || profile} favorite={favorite} onClose={() => setEditing(false)} onSaved={() => loadProfile(id).catch(() => {})} />}
+        {nothing && <p className="dim prof-nothing">{first} hat noch nichts im Profil geteilt.</p>}
 
-        {favorite && (
+        {showFavorite && (
           <section className="prof-block" aria-label="Lieblingssong">
             <h3>Lieblingssong</h3>
-            <TrackRow item={favorite} player={player} />
+            {favorite ? (
+              <TrackRow item={favorite} player={player} />
+            ) : (
+              <Empty text="Wähle einen Song, den deine Freunde zuerst sehen.">
+                <button className="secondary" onClick={() => setEditing(true)}>
+                  Song wählen
+                </button>
+              </Empty>
+            )}
           </section>
         )}
 
-        {playlists.length > 0 && (
+        {showNow && (
+          <section className="prof-block" aria-label="Hört gerade">
+            <div className="prof-block-head">
+              <h3>Hört gerade</h3>
+              {isMe && <Visible name="Hört gerade" checked={profile.showNow !== false} onChange={(on) => share({ showNow: on })} />}
+            </div>
+            {hasNow ? (
+              <button className="prof-now" onClick={() => playTrackById(player, now.item.id, now.item, { label: 'Von ' + first, name: first })} title="Abspielen">
+                <Cover id={now.item.hasImage ? now.item.albumId : null} size={160} />
+                <span className="track-title">
+                  <small className={now.playing && !now.paused ? 'live' : ''}>{nowLabel}</small>
+                  <strong>{now.item.name}</strong>
+                  <small>{now.item.artist}</small>
+                </span>
+              </button>
+            ) : (
+              <Empty text={profile.showNow === false ? 'Deine Freunde sehen nicht, was du hörst. Mit dem Schalter änderst du das.' : 'Gerade läuft nichts. Freunde sehen hier, was du hörst.'} />
+            )}
+          </section>
+        )}
+
+        {showRecent && (
+          <section className="prof-block" aria-label="Zuletzt gehört">
+            <div className="prof-block-head">
+              <h3>Zuletzt gehört</h3>
+              {isMe && <Visible name="Zuletzt gehört" checked={profile.showRecent === true} onChange={(on) => share({ showRecent: on })} />}
+            </div>
+            {profile.showRecent === false ? (
+              <Empty text="Deine Freunde sehen deinen Verlauf nicht. Mit dem Schalter änderst du das." />
+            ) : loadingRecent ? (
+              <p className="widget-note">Lädt …</p>
+            ) : !recent.length ? (
+              <Empty text="Noch nichts gehört. Sobald du Musik hörst, steht sie hier." />
+            ) : (
+              <ul className="prof-recent">
+                {recent.map((entry, i) => (
+                  <li key={`${entry.track.id}-${i}`}>
+                    <button onClick={() => playTrackById(player, entry.track.id, entry.track, { label: 'Von ' + first, name: first })} title="Abspielen">
+                      <Cover id={entry.track.hasImage ? entry.track.albumId : null} size={96} />
+                      <span className="track-title">
+                        <strong>{entry.track.name}</strong>
+                        <small>{entry.track.artist}</small>
+                      </span>
+                      <span className="mono dim">{ago(when(entry.at))}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {showLists && (
           <section className="prof-block" aria-label="Playlists">
             <h3>Playlists</h3>
-            <div className="prof-playlists">
-              {playlists.map((list) => (
-                <button key={list.Id} className="prof-list" onClick={() => open({ type: 'playlist', id: list.Id, name: list.Name })}>
-                  <PlaylistArt id={list.Id} imageId={list.ImageTags?.Primary ? list.Id : null} size={240} />
-                  <strong>{list.Name}</strong>
+            {playlists.length > 0 ? (
+              <div className="prof-playlists">
+                {playlists.map((list) => (
+                  <button key={list.Id} className="prof-list" onClick={() => open({ type: 'playlist', id: list.Id, name: list.Name })}>
+                    <PlaylistArt id={list.Id} imageId={list.ImageTags?.Primary ? list.Id : null} size={240} />
+                    <strong>{list.Name}</strong>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <Empty text="Heft Playlists an dein Profil. Freunde sehen nur die, die du mit ihnen teilst.">
+                <button className="secondary" onClick={() => setEditing(true)}>
+                  Playlists wählen
                 </button>
-              ))}
-            </div>
+              </Empty>
+            )}
           </section>
         )}
-
-        <section className="prof-block" aria-label="Hört gerade">
-          <h3>Hört gerade</h3>
-          {now ? (
-            <button className="prof-now" onClick={() => playTrackById(player, now.item.id, now.item, { label: 'Von ' + first, name: first })} title="Abspielen">
-              <Cover id={now.item.hasImage ? now.item.albumId : null} size={160} />
-              <span className="track-title">
-                <small className={now.playing && !now.paused ? 'live' : ''}>{now.playing ? (now.paused ? 'pausiert' : 'hört gerade') : `zuletzt ${ago(Date.now() - now.secondsAgo * 1000)}`}</small>
-                <strong>{now.item.name}</strong>
-                <small>{now.item.artist}</small>
-              </span>
-            </button>
-          ) : profile.showNow === false && !isMe ? (
-            <p className="dim">{first} zeigt nicht, was gerade läuft.</p>
-          ) : (
-            <p className="dim">{isMe && profile.showNow === false ? 'Deine Freunde sehen nicht, was du hörst. Das stellst du in den Einstellungen unter Konten ein.' : 'Gerade ist nichts bekannt.'}</p>
-          )}
-        </section>
-
-        <section className="prof-block" aria-label="Zuletzt gehört">
-          <h3>Zuletzt gehört</h3>
-          {profile.showRecent === false ? (
-            <p className="dim">{isMe ? 'Dein Verlauf ist für Freunde aus. Das stellst du in den Einstellungen unter Konten ein.' : `${first} zeigt den Verlauf nicht.`}</p>
-          ) : state.loading && !recent.length ? (
-            <p className="widget-note">Lädt …</p>
-          ) : !recent.length ? (
-            <p className="dim">Noch nichts gehört.</p>
-          ) : (
-            <ul className="prof-recent">
-              {recent.map((entry, i) => (
-                <li key={`${entry.track.id}-${i}`}>
-                  <button onClick={() => playTrackById(player, entry.track.id, entry.track, { label: 'Von ' + first, name: first })} title="Abspielen">
-                    <Cover id={entry.track.hasImage ? entry.track.albumId : null} size={96} />
-                    <span className="track-title">
-                      <strong>{entry.track.name}</strong>
-                      <small>{entry.track.artist}</small>
-                    </span>
-                    <span className="mono dim">{ago(when(entry.at))}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       </div>
+
+      {editing && <EditDialog profile={me.profile || profile} favorite={favorite} onClose={() => setEditing(false)} onSaved={() => loadProfile(id).catch(() => {})} />}
 
       {asking && (
         <Dialog className="picker soc-confirm" label={asking === 'remove' ? 'Freund entfernen' : 'Blockieren'} onClose={() => setAsking(null)} closeOnBackdrop>
@@ -228,6 +289,27 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
   );
 }
 
+// Ein leerer Abschnitt im eigenen Profil: ein Satz und, wenn es eine gibt, die Aktion dazu
+function Empty({ text, children }) {
+  return (
+    <div className="prof-empty">
+      <p className="dim">{text}</p>
+      {children}
+    </div>
+  );
+}
+
+// Schalter neben einer Abschnittsüberschrift: ob Freunde diesen Abschnitt sehen (dieselbe Einstellung wie unter
+// Einstellungen, Datenschutz und Freunde)
+function Visible({ name, checked, onChange }) {
+  return (
+    <label className="prof-visible">
+      <span>Für Freunde sichtbar</span>
+      <Switch checked={checked} onChange={onChange} label={`${name} für Freunde sichtbar`} />
+    </label>
+  );
+}
+
 function TrackRow({ item, player }) {
   const artist = item.Artists?.join(', ') || item.AlbumArtist || '';
   return (
@@ -241,8 +323,8 @@ function TrackRow({ item, player }) {
   );
 }
 
-// Bio, Lieblingssong und angeheftete Playlists des eigenen Profils
-function Editor({ profile, favorite, onClose, onSaved }) {
+// Profil bearbeiten als Dialog: Bio, Lieblingssong und angeheftete Playlists
+function EditDialog({ profile, favorite, onClose, onSaved }) {
   const [bio, setBio] = useState(profile.bio || '');
   const [song, setSong] = useState(profile.favoriteTrackId ? { id: profile.favoriteTrackId, name: favorite?.Name || 'Aktueller Lieblingssong' } : null);
   const [picked, setPicked] = useState(() => new Set(profile.pinnedPlaylistIds || []));
@@ -250,6 +332,9 @@ function Editor({ profile, favorite, onClose, onSaved }) {
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // Der Cursor steht gleich im Bio-Feld (autoFocus greift hier nicht, das Fenster öffnet erst danach)
+  const bioField = useRef(null);
+  useEffect(() => bioField.current?.focus(), []);
   useEffect(() => {
     let alive = true;
     jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName' })
@@ -284,75 +369,85 @@ function Editor({ profile, favorite, onClose, onSaved }) {
   };
 
   return (
-    <form className="prof-edit" onSubmit={save}>
-      <label className="prof-field">
-        <strong>Bio</strong>
-        <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={160} rows={3} placeholder="Ein, zwei Sätze über dich" />
-        <small className="mono dim">{[...bio].length} / 160</small>
-      </label>
-
-      <div className="prof-field">
-        <strong>Lieblingssong</strong>
-        {song && !searching && (
-          <p className="prof-song">
-            <span>{song.name}</span>
-            <button type="button" className="ghost" onClick={() => setSong(null)}>
-              Entfernen
-            </button>
-          </p>
-        )}
-        {!searching ? (
-          <button type="button" className="secondary" onClick={() => setSearching(true)}>
-            {song ? 'Anderen wählen' : 'Song wählen'}
+    <Dialog className="prof-dialog" label="Profil bearbeiten" onClose={onClose}>
+      <form className="prof-edit" onSubmit={save}>
+        <header className="prof-edit-head">
+          <h2>Profil bearbeiten</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Schließen">
+            <Icon name="close" size={18} />
           </button>
-        ) : (
-          <>
-            <ItemPicker
-              kind="track"
-              onPick={(item) => {
-                setSong({ id: item.Id, name: item.Name });
-                setSearching(false);
-              }}
-            />
-            <button type="button" className="ghost" onClick={() => setSearching(false)}>
-              Abbrechen
-            </button>
-          </>
-        )}
-      </div>
+        </header>
+        <div className="prof-edit-body">
+          <label className="prof-field">
+            <strong>Bio</strong>
+            <textarea ref={bioField} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={160} rows={3} placeholder="Ein, zwei Sätze über dich" />
+            <small className="mono dim">{[...bio].length} / 160</small>
+          </label>
 
-      <div className="prof-field">
-        <strong>Playlists im Profil</strong>
-        <small className="dim">Freunde sehen nur Playlists, die du mit ihnen teilst. Höchstens 12.</small>
-        {!lists && <p className="widget-note">Lädt …</p>}
-        {lists && !lists.length && <p className="dim">Du hast noch keine Playlists.</p>}
-        {lists?.length > 0 && (
-          <ul className="prof-pins">
-            {lists.map((list) => (
-              <li key={list.Id}>
-                <label>
-                  <input type="checkbox" checked={picked.has(list.Id)} onChange={() => toggle(list.Id)} />
-                  <span>{list.Name}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+          <div className="prof-field">
+            <strong>Lieblingssong</strong>
+            {song && !searching && (
+              <p className="prof-song">
+                <span>{song.name}</span>
+                <button type="button" className="ghost" onClick={() => setSong(null)}>
+                  Entfernen
+                </button>
+              </p>
+            )}
+            {!searching ? (
+              <button type="button" className="secondary" onClick={() => setSearching(true)}>
+                {song ? 'Anderen wählen' : 'Song wählen'}
+              </button>
+            ) : (
+              <>
+                <ItemPicker
+                  kind="track"
+                  onPick={(item) => {
+                    setSong({ id: item.Id, name: item.Name });
+                    setSearching(false);
+                  }}
+                />
+                <button type="button" className="ghost" onClick={() => setSearching(false)}>
+                  Abbrechen
+                </button>
+              </>
+            )}
+          </div>
 
-      {error && (
-        <p className="error soc-error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="prof-actions">
-        <button className="primary" type="submit" disabled={busy}>
-          {busy ? 'Speichert …' : 'Speichern'}
-        </button>
-        <button className="ghost" type="button" onClick={onClose}>
-          Abbrechen
-        </button>
-      </div>
-    </form>
+          <div className="prof-field">
+            <strong>Playlists im Profil</strong>
+            <small className="dim">Freunde sehen nur Playlists, die du mit ihnen teilst. Höchstens 12.</small>
+            {!lists && <p className="widget-note">Lädt …</p>}
+            {lists && !lists.length && <p className="dim">Du hast noch keine Playlists.</p>}
+            {lists?.length > 0 && (
+              <ul className="prof-pins">
+                {lists.map((list) => (
+                  <li key={list.Id}>
+                    <label>
+                      <input type="checkbox" checked={picked.has(list.Id)} onChange={() => toggle(list.Id)} />
+                      <span>{list.Name}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {error && (
+            <p className="error soc-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+        <footer className="prof-edit-foot">
+          <button className="ghost" type="button" onClick={onClose}>
+            Abbrechen
+          </button>
+          <button className="primary" type="submit" disabled={busy}>
+            {busy ? 'Speichert …' : 'Speichern'}
+          </button>
+        </footer>
+      </form>
+    </Dialog>
   );
 }

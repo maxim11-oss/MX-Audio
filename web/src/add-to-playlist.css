@@ -1,0 +1,451 @@
+/* Zu Playlist hinzufügen (AddToPlaylist.jsx): Popover am PC, Sheet von unten am Handy und Tablet.
+   Fläche #282828, Text weiß und #B3B3B3, Auswahl in --accent (Rückfall #1ED760). Flach: keine Verläufe, kein Glas. */
+
+dialog.atp-host {
+  --atp-bg: #282828;
+  --atp-ink: #fff;
+  --atp-dim: #b3b3b3;
+  --atp-line: rgb(255 255 255 / 0.1);
+  --atp-hover: rgb(255 255 255 / 0.1);
+  --atp-on: var(--accent, #1ed760);
+  --atp-on-ink: var(--on-accent, #000);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--atp-ink);
+  overflow: hidden;
+}
+dialog.atp-host:focus {
+  outline: none;
+}
+dialog.atp-host[open] {
+  display: block;
+}
+dialog.atp-host::backdrop {
+  background: transparent;
+}
+
+.atp-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--atp-bg);
+  color: var(--atp-ink);
+  font: 14px/1.4 var(--body, system-ui, sans-serif);
+}
+.atp-panel h2,
+.atp-panel h3,
+.atp-panel p {
+  margin: 0;
+}
+
+/* ── PC: Popover am Anker (Lage kommt aus placePopover als Inline-Stil) ── */
+.atp-pop-mode .atp-panel {
+  position: absolute;
+  width: 340px;
+  max-height: 540px;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
+  overflow: hidden;
+}
+
+/* ── Handy und Tablet: Sheet von unten ── */
+dialog.atp-host.atp-sheet-mode[open] {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+dialog.atp-host.atp-sheet-mode::backdrop {
+  background: rgb(0 0 0 / 0.6);
+  animation: atp-fade var(--m-base, 0.2s) linear;
+}
+dialog.atp-host.atp-sheet-mode.closing::backdrop {
+  opacity: 0;
+  transition: opacity var(--m-base, 0.2s) linear;
+}
+.atp-sheet-mode .atp-panel {
+  width: min(100%, 560px);
+  height: min(86dvh, 720px);
+  margin-inline: auto;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-radius: 12px 12px 0 0;
+  /* Nur von unten hereingleiten; danach gehört transform der Geste */
+  animation: atp-in var(--m-slow, 0.3s) var(--m-ease-out, cubic-bezier(0.2, 0, 0, 1));
+}
+@keyframes atp-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+@keyframes atp-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atp-sheet-mode .atp-panel {
+    animation: atp-fade var(--m-base, 0.2s) linear;
+  }
+}
+.atp-grip {
+  flex: none;
+  width: 40px;
+  height: 4px;
+  margin: 8px auto 2px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.3);
+}
+
+/* ── Kopf, Suche ── */
+.atp-header {
+  flex: none;
+  padding: 16px 16px 8px;
+}
+.atp-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--atp-dim);
+}
+.atp-title:focus {
+  outline: none;
+}
+.atp-what {
+  margin-top: 2px !important;
+  font-size: 0.8125rem;
+  color: var(--atp-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.atp-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  margin: 0 16px 8px;
+  padding: 0 12px;
+  border-radius: 4px;
+  background: var(--atp-hover);
+  color: var(--atp-dim);
+  cursor: text;
+}
+.atp-search:focus-within {
+  box-shadow: inset 0 0 0 2px var(--atp-on);
+  color: var(--atp-ink);
+}
+.atp-search svg {
+  flex: none;
+}
+.atp-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--atp-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.atp-search input::placeholder {
+  color: var(--atp-dim);
+  opacity: 1;
+}
+.atp-search input::-webkit-search-cancel-button {
+  filter: invert(1);
+}
+
+/* ── Liste ── */
+.atp-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+}
+.atp-new,
+.atp-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 4px;
+  color: var(--atp-ink);
+  text-align: left;
+}
+.atp-new {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  min-height: 48px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.atp-new-icon {
+  display: grid;
+  place-items: center;
+}
+.atp-new:hover,
+.atp-row:hover {
+  background: var(--atp-hover);
+}
+.atp-new:focus-visible,
+.atp-row:focus-visible,
+.atp-cancel:focus-visible,
+.atp-done:focus-visible,
+.atp-retry:focus-visible,
+.atp-link:focus-visible {
+  outline: 2px solid var(--atp-on);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.atp-name {
+  cursor: text;
+}
+.atp-name:hover {
+  background: none;
+}
+.atp-name input {
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--atp-hover);
+  color: var(--atp-ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  outline: none;
+}
+.atp-name input:focus {
+  box-shadow: inset 0 0 0 2px var(--atp-on);
+}
+.atp-name input::placeholder {
+  color: var(--atp-dim);
+  opacity: 1;
+}
+.atp-link {
+  min-height: 40px;
+  padding: 0 8px;
+  color: var(--atp-ink);
+  font-weight: 700;
+}
+.atp-link:disabled {
+  color: var(--atp-dim);
+  cursor: default;
+}
+.atp-sep {
+  height: 1px;
+  margin: 8px;
+  background: var(--atp-line);
+}
+/* Die Liste zeichnet nur die Zeilen im Fenster: feste Höhen (ROW_H 64, HEAD_H 36 in AddToPlaylist.jsx) */
+.atp-virt {
+  position: relative;
+}
+.atp-abs {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.atp-section {
+  display: flex;
+  align-items: flex-end;
+  padding: 8px 8px 4px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--atp-dim);
+}
+.atp-note {
+  padding: 8px;
+  font-size: 0.8125rem;
+  color: var(--atp-dim);
+}
+.atp-header + .atp-note {
+  padding: 0 16px 8px;
+}
+
+.atp-row {
+  height: 100%;
+}
+.atp-row[aria-disabled='true'] {
+  cursor: default;
+}
+.atp-art {
+  display: block;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #3e3e3e;
+}
+.atp-art > * {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+}
+.atp-art .mix-art {
+  margin: 0;
+}
+.atp-liked {
+  display: grid;
+  place-items: center;
+  background: var(--atp-on);
+  color: var(--atp-on-ink);
+}
+.atp-liked.plain {
+  background: #3e3e3e;
+  color: var(--atp-ink);
+}
+.atp-text {
+  display: grid;
+  min-width: 0;
+}
+.atp-text strong,
+.atp-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.atp-text strong {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.atp-text small {
+  font-size: 0.875rem;
+  color: var(--atp-dim);
+}
+
+/* Rundes Häkchen: aus, an, teilweise (gemischte Auswahl), ungeprüft, nicht lesbar */
+.atp-check {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #7c7c7c;
+  border-radius: 50%;
+  color: var(--atp-on-ink);
+}
+.atp-check.on,
+.atp-check.partial {
+  border-color: var(--atp-on);
+  background: var(--atp-on);
+}
+.atp-check.partial::after {
+  content: '';
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--atp-on-ink);
+}
+.atp-check.pending {
+  border-style: dashed;
+  border-color: rgb(255 255 255 / 0.25);
+}
+.atp-check.error {
+  border-color: rgb(255 255 255 / 0.15);
+}
+
+/* ── Meldungen und Fuß ── */
+.atp-body {
+  flex: 1 1 auto;
+  padding: 8px 16px 16px;
+  overflow-y: auto;
+}
+.atp-message {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  font-size: 0.9375rem;
+  color: var(--atp-dim);
+}
+.atp-retry {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid #7c7c7c;
+  color: var(--atp-ink);
+  font-weight: 700;
+}
+.atp-problem {
+  flex: none;
+  margin: 8px 16px 0 !important;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgb(255 122 102 / 0.14);
+  color: #ffb0a4;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.atp-footer {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 16px;
+}
+.atp-cancel {
+  min-height: 44px;
+  padding: 0 16px;
+  color: var(--atp-dim);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.atp-cancel:hover {
+  color: var(--atp-ink);
+}
+.atp-done {
+  min-height: 44px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: var(--atp-on);
+  color: var(--atp-on-ink);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.atp-done:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.atp-done:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Finger: auch Felder mindestens 44 px hoch */
+.atp-sheet-mode .atp-search {
+  height: 44px;
+}
+.atp-sheet-mode .atp-name input,
+.atp-sheet-mode .atp-link {
+  height: 44px;
+  min-height: 44px;
+}
+
+/* PC mit Maus: etwas dichter; die Tippflächen bleiben am Handy bei 44 px und mehr */
+@media (pointer: fine) {
+  .atp-pop-mode .atp-cancel,
+  .atp-pop-mode .atp-done {
+    min-height: 40px;
+  }
+}

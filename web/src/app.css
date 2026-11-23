@@ -2,52 +2,52 @@
 @property --accent {
   syntax: '<color>';
   inherits: true;
-  initial-value: #e9dcc6;
+  initial-value: #1ed760;
 }
 @property --ambient {
   syntax: '<color>';
   inherits: true;
-  initial-value: #8a7a66;
+  initial-value: #808080;
 }
 @property --bg {
   syntax: '<color>';
   inherits: true;
-  initial-value: #13100e;
+  initial-value: #000000;
 }
 @property --panel {
   syntax: '<color>';
   inherits: true;
-  initial-value: #1c1815;
+  initial-value: #121212;
 }
 @property --panel-2 {
   syntax: '<color>';
   inherits: true;
-  initial-value: #26201b;
+  initial-value: #1f1f1f;
 }
 @property --line {
   syntax: '<color>';
   inherits: true;
-  initial-value: #352d26;
+  initial-value: #1a1a1a;
 }
 @property --deep {
   syntax: '<color>';
   inherits: true;
-  initial-value: #100d0b;
+  initial-value: #000000;
 }
 @property --ink {
   syntax: '<color>';
   inherits: true;
-  initial-value: #f3ebde;
+  initial-value: #ffffff;
 }
 @property --dim {
   syntax: '<color>';
   inherits: true;
-  initial-value: #ab9f8e;
+  initial-value: #b3b3b3;
 }
 @property --faint {
   syntax: '<color>';
   inherits: true;
-  initial-value: #9a8e7e;
+  initial-value: #a7a7a7;
 }
 /* Gerüst (siehe styles.css): links die Seitenleiste mit den Bereichen, rechts auf Wunsch der Songtext */
 .shell .lyrics-dock {
@@ -1361,9 +1361,9 @@ dialog.settings {
 /* Mehr Kontrast auf Wunsch des Systems: kräftigere Linien und Nebentexte, kein Korn und kein Farbschein */
 @media (prefers-contrast: more) {
   :root {
-    --line: hsl(var(--hue) calc(12% * var(--sat)) 40%);
-    --dim: hsl(var(--hue) calc(14% * var(--sat)) 82%);
-    --faint: hsl(var(--hue) calc(12% * var(--sat)) 78%);
+    --line: rgba(255, 255, 255, 0.4);
+    --dim: #d1d1d1;
+    --faint: #c4c4c4;
   }
   body::after {
     display: none;

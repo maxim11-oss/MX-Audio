@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import '../profile-settings.css';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { api, isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
@@ -10,308 +11,51 @@ import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 import { loadMe, saveMe, socialErrorText, useMyProfile, useSocialAvailable } from '../social.js';
 import { notice } from '../toast.js';
 import { clearAll, offlineAvailable, setOfflineSetting, sizeText, usage, useOffline } from '../offline.js';
+import { ConfirmButton, Row, Switch, mirrorHint, useMirror } from '../settings/parts.jsx';
+import { Discord, NativeUpdate, Remote } from '../settings/program.jsx';
 
-// Offline hören: Qualität, was von selbst geladen wird, Speicher
-function OfflineSettings() {
-  const { settings, progress, reachable } = useOffline();
-  const { count, bytes } = usage();
-  const [free, setFree] = useState(null);
-  useEffect(() => {
-    navigator.storage?.estimate?.().then((e) => setFree(e.quota && e.usage != null ? e.quota - e.usage : null)).catch(() => {});
-  }, [count]);
-  const left = progress.total - progress.done;
-  return (
-    <>
-      <h3>Offline</h3>
-      <Row title="Qualität beim Herunterladen" hint="Klein: MP3 mit 256 kbit/s, rund 2 MB pro Minute. Original: wie auf dem Server (oft FLAC), etwa viermal so groß. Gilt für neue Downloads.">
-        <label className="select">
-          <select value={settings.quality} onChange={(e) => setOfflineSetting('quality', e.target.value)} aria-label="Qualität beim Herunterladen">
-            <option value="small">Klein (256 kbit/s)</option>
-            <option value="original">Original</option>
-          </select>
-        </label>
-      </Row>
-      <Row title="Favoriten und Angeheftetes automatisch" hint="Lädt alle Favoriten und angeheftete Alben und Playlists von selbst aufs Handy und hält sie aktuell.">
-        <Switch checked={settings.auto} onChange={(on) => setOfflineSetting('auto', on)} label="Favoriten und Angeheftetes automatisch" />
-      </Row>
-      <Row title="Automatisch nur im WLAN" hint="Ohne WLAN lädt nur, was du selbst mit dem Pfeil herunterlädst.">
-        <Switch checked={settings.wifiOnly} onChange={(on) => setOfflineSetting('wifiOnly', on)} label="Automatisch nur im WLAN" />
-      </Row>
-      <Row
-        title="Auf dem Handy"
-        hint={[`${count} Titel, ${sizeText(bytes)}`, free != null && `noch ${sizeText(free)} frei`, left > 0 && `lädt gerade ${left} weitere`, reachable === false && 'Jellyfin ist gerade nicht erreichbar'].filter(Boolean).join(' · ')}
-      >
-        <button className="secondary" disabled={!count && !left} onClick={() => window.confirm('Alle Downloads vom Handy löschen?') && clearAll()}>
-          Alle löschen
-        </button>
-      </Row>
-    </>
-  );
-}
-
-// Spotify spiegeln (nur am PC, dort ist Spotify verbunden): Lieblingssongs und alle Playlists als Playlists in
-// Jellyfin, fehlende Titel bei Lidarr angefragt (server/spotifyMirror.js)
-function SpotifyMirror() {
-  const [mirror, setMirror] = useState(null);
-  const [error, setError] = useState(null);
-  const load = () => api('/import/mirror').then(setMirror).catch(() => {});
-  useEffect(() => {
-    load();
-  }, []);
-  // Solange er läuft, alle paar Sekunden den Stand holen
-  useEffect(() => {
-    if (!mirror?.running) return undefined;
-    const timer = setInterval(load, 2500);
-    return () => clearInterval(timer);
-  }, [mirror?.running]);
-  if (!mirror?.available) return null;
-  const act = (work) => {
-    setError(null);
-    work.then(setMirror).catch((err) => setError(err.message));
-  };
-  const last = mirror.last;
-  const when = last?.at ? new Date(last.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : null;
-  const hint = mirror.running
-    ? mirror.progress?.step || 'Gleicht ab …'
-    : last?.error
-      ? `Zuletzt ${when}: ${last.error}`
-      : last
-        ? [
-            `Zuletzt ${when}: ${last.lists} Listen, ${last.found} von ${last.tracks} Titeln in deiner Bibliothek`,
-            last.requested ? `${last.requested} bei Lidarr angefragt` : null,
-            last.waiting ? `${last.waiting} warten auf den nächsten Lauf` : null,
-            last.skipped?.length ? `Spotify gibt fremde Playlists nicht heraus: ${last.skipped.join(', ')}` : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : 'Legt deine Lieblingssongs und alle deine Playlists als Playlists an und hält sie alle drei Stunden aktuell. Fehlende Titel fragt die App bei Lidarr an.';
-  return (
-    <>
-      <Row title="Spotify spiegeln" hint={hint}>
-        <Switch checked={mirror.on} onChange={(on) => act(api('/import/mirror', { method: 'PUT', body: { on } }))} label="Spotify spiegeln" />
-      </Row>
-      {mirror.on && (
-        <Row title="Jetzt abgleichen" hint={error || 'Sonst läuft der Abgleich von selbst alle drei Stunden, solange MX Audio am PC offen ist.'}>
-          <button className="secondary" disabled={mirror.running} onClick={() => act(api('/import/mirror/run', { method: 'POST' }))}>
-            {mirror.running ? 'Läuft …' : 'Abgleichen'}
-          </button>
-        </Row>
-      )}
-    </>
-  );
-}
+// Einstellungen. Am PC links die Bereiche und eine Suche, rechts der Inhalt; am Handy stehen alle Bereiche
+// untereinander auf einer Seite mit einer Reihe Sprungknöpfen oben. Jede Einstellung ist ein Eintrag (entries):
+// Er gehört zu einem Bereich, hat Name und Erklärung (dort sucht die Suche) und zeichnet seine Zeile.
+// Gespeichert wird wie vorher: dieselben Handler, dieselben Schlüssel (musikapp.crossfade, musikapp.rest, …).
 
 const SECTIONS = [
+  ['accounts', 'Konto'],
   ['playback', 'Wiedergabe'],
-  // Offline gibt es nur am Handy (und beim Entwickeln im Browser)
-  ...(offlineAvailable ? [['offline', 'Offline']] : []),
+  ['sound', 'Klang'],
   ['look', 'Darstellung'],
-  ['app', 'Programm'],
-  ['accounts', 'Konten'],
+  ['offline', 'Offline und Speicher'],
+  ['services', 'Verbundene Dienste'],
+  ['privacy', 'Datenschutz und Freunde'],
+  ['app', 'App und Updates'],
+  ['advanced', 'Erweitert'],
 ];
-// Eine Zeile: links, worum es geht, rechts der Schalter oder Knopf. Mit einem Schalter ist die ganze Zeile die
-// Tippfläche (label). stack: Das Bedienelement steht unter dem Text, wenn es viel Platz braucht.
-function Row({ title, hint, stack, children }) {
-  const Tag = children?.type === Switch ? 'label' : 'div';
-  return (
-    <Tag className={stack ? 'set-row stack' : 'set-row'}>
-      <div className="set-text">
-        <strong>{title}</strong>
-        {hint && <small>{hint}</small>}
-      </div>
-      <div className="set-control">{children}</div>
-    </Tag>
-  );
-}
+const SECTION_KEY = 'musikapp.settingsSection';
 
-function Switch({ checked, onChange, label }) {
-  return <input className="bare switch" type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} />;
-}
-
-// Was Freunde von dir sehen (Dienst für Freunde und Chat); ohne den Dienst gibt es die Zeilen nicht
-function FriendsPrivacy() {
-  const available = useSocialAvailable();
-  const me = useMyProfile();
-  useEffect(() => {
-    if (available === true && !me.loaded) loadMe().catch(() => {});
-  }, [available, me.loaded]);
-  if (available !== true || !me.profile) return null;
-  const change = (patch) => saveMe(patch).catch((err) => notice(socialErrorText(err), 3000));
-  return (
-    <>
-      <Row title="Hört gerade zeigen" hint="Deine Freunde sehen in deinem Profil und bei „Bei den anderen läuft“, was du gerade hörst.">
-        <Switch checked={me.profile.showNow !== false} onChange={(on) => change({ showNow: on })} label="Hört gerade zeigen" />
-      </Row>
-      <Row title="Zuletzt gehört zeigen" hint="Deine Freunde sehen deine letzten 20 Titel. Standardmäßig aus.">
-        <Switch checked={me.profile.showRecent === true} onChange={(on) => change({ showRecent: on })} label="Zuletzt gehört zeigen" />
-      </Row>
-    </>
-  );
-}
-
-const DISCORD_STATUS = {
-  connected: 'Verbunden. Dein Discord-Profil zeigt, was läuft.',
-  waiting: 'Wartet auf Discord. Läuft die Discord-App auf diesem PC?',
-  invalid: 'Discord kennt diese Application-ID nicht. Prüf die Nummer.',
-  off: 'Trag die Application-ID ein.',
+const readSection = () => {
+  try {
+    const saved = localStorage.getItem(SECTION_KEY);
+    return SECTIONS.some(([id]) => id === saved) ? saved : null;
+  } catch {
+    return null;
+  }
 };
 
-// Discord-Status: an, aus und die Application-ID der eigenen Discord-Anwendung
-function Discord({ discord, onChange }) {
-  const [clientId, setClientId] = useState(discord.clientId);
-  const save = () => clientId.trim() !== discord.clientId && onChange({ enabled: true, clientId: clientId.trim() });
-  return (
-    <>
-      <Row title="Discord-Status" hint="Dein Discord-Profil zeigt, was du gerade hörst, mit Restzeit. Bei Spotify-Titeln auch das Cover.">
-        <Switch checked={discord.enabled} onChange={(on) => onChange({ enabled: on, clientId: clientId.trim() })} label="Discord-Status" />
-      </Row>
-      {discord.enabled && (
-        <div className="set-discord">
-          <ol className="steps">
-            <li>
-              <a className="link" href="https://discord.com/developers/applications" target="_blank" rel="noreferrer">
-                discord.com/developers/applications
-              </a>{' '}
-              öffnen und mit „New Application“ eine Anwendung anlegen. Ihr Name steht später im Profil, also etwa „MX Audio“.
-            </li>
-            <li>Wahlweise unter „General Information“ ein „App Icon“ hochladen. Es erscheint, wenn sich zu einem Titel kein Cover findet.</li>
-            <li>Die „Application ID“ von der Seite „General Information“ hier einfügen.</li>
-          </ol>
-          <label>
-            Application-ID
-            <input
-              className="mono"
-              value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
-              onBlur={save}
-              onKeyDown={(e) => e.key === 'Enter' && save()}
-              inputMode="numeric"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="18 bis 20 Ziffern"
-            />
-          </label>
-          <p className="set-note" role="status">{DISCORD_STATUS[discord.clientId ? discord.status : 'off']}</p>
-        </div>
-      )}
-    </>
-  );
-}
-
-// Fernbedienung vom Handy: an, aus, Link und QR-Code zum Abfotografieren
-function Remote({ remote, onChange }) {
-  return (
-    <>
-      <Row title="Fernbedienung vom Handy" hint="Steuert die Wiedergabe aus dem Browser des Handys: Pause, Weiter, Lautstärke. Das Handy muss im selben WLAN sein.">
-        <Switch checked={remote.enabled} onChange={(on) => onChange({ enabled: on })} label="Fernbedienung vom Handy" />
-      </Row>
-      {remote.enabled && (
-        <div className="set-remote">
-          {remote.link ? (
-            <>
-              {remote.qr && <img className="set-qr" src={remote.qr} alt="QR-Code zur Fernbedienung" />}
-              <div>
-                <p>Mit der Kamera des Handys den Code fotografieren oder diese Adresse im Browser öffnen:</p>
-                <p className="mono set-link">{remote.link}</p>
-                <p className="set-note">
-                  Wer den Link hat, kann die Musik steuern. Fragt Windows beim ersten Mal nach der Firewall, „Private Netzwerke“ erlauben.
-                </p>
-                <button className="secondary" onClick={() => onChange({ renew: true })}>
-                  Neuen Link erstellen
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="set-note" role="status">Wird gestartet … Ist der PC mit einem Netzwerk verbunden?</p>
-          )}
-        </div>
-      )}
-    </>
-  );
-}
-
-// Trennen fragt einmal nach, statt beim ersten Klick die Anmeldung zu verwerfen
-function Disconnect({ onConfirm }) {
-  const [asking, setAsking] = useState(false);
-  if (!asking) {
-    return (
-      <button className="secondary" onClick={() => setAsking(true)}>
-        Trennen
-      </button>
-    );
-  }
-  return (
-    <span className="set-confirm">
-      <button className="secondary danger" onClick={onConfirm}>
-        Wirklich trennen
-      </button>
-      <button className="ghost" onClick={() => setAsking(false)}>
-        Abbrechen
-      </button>
-    </span>
-  );
-}
-
-// Android-App: Version und Updates aus dem Download-Repo (Autostart und Tastenkürzel gibt es dort nicht)
-function NativeProgram() {
-  const [info, setInfo] = useState(null); // Ergebnis von checkForUpdate
-  const [state, setState] = useState('checking'); // checking | ready | loading | failed
-  const check = () => {
-    setState('checking');
-    import('../native/update.js')
-      .then((updater) => updater.checkForUpdate())
-      .then((result) => {
-        setInfo(result);
-        setState('ready');
-      })
-      .catch(() => setState('failed'));
-  };
-  useEffect(check, []);
-  const install = async () => {
-    setState('loading');
-    try {
-      const updater = await import('../native/update.js');
-      await updater.installUpdate(info.latest, (ok) => setState(ok ? 'ready' : 'failed'));
-    } catch {
-      setState('failed');
-    }
-  };
-
-  const hint =
-    state === 'checking'
-      ? 'Suche nach Updates …'
-      : state === 'loading'
-        ? 'Wird geladen … Danach fragt Android, ob die App installiert werden darf.'
-        : state === 'failed'
-          ? 'Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.'
-          : info?.available
-            ? `Version ${info.latest.version} ist da.`
-            : info?.latest
-              ? 'Du hast die neueste Version.'
-              : 'Im Download-Repo liegt noch keine Android-Version.';
-  return (
-    <>
-      <h3>Programm</h3>
-      <Row title={`Updates · Version ${info?.current.version || '…'}`} hint={hint}>
-        {info?.available && state !== 'loading' ? (
-          <button className="primary" onClick={install}>
-            Installieren
-          </button>
-        ) : (
-          <button className="secondary" onClick={check} disabled={state === 'checking' || state === 'loading'}>
-            Jetzt suchen
-          </button>
-        )}
-      </Row>
-    </>
-  );
-}
+// Für die Suche: klein, ohne Akzente und Umlautpunkte („Überblenden“ findet man auch mit „uberblenden“)
+const fold = (text) =>
+  String(text || '')
+    .toLowerCase()
+    .replace(/ß/g, 'ss')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
 
 // initialSection: der Bereich, der beim Öffnen gewählt ist (etwa 'accounts' aus dem Seitenmenü am Handy)
 export default function Settings({ account, onDisconnect, onShortcuts, onClose, initialSection }) {
   const { normalize, setNormalize, crossfade, setCrossfade } = usePlayer();
-  // Auf dem Handy beginnt es bei der Liste der Bereiche (null), außer ein Bereich ist ausdrücklich gewünscht
-  const [section, setSection] = useState(() => initialSection || (window.matchMedia('(max-width: 760px)').matches ? null : 'playback'));
+  const narrow = useNarrow();
+  // Am PC der gewählte Bereich: erst der gewünschte, dann der zuletzt offene, sonst Wiedergabe
+  const [section, setSection] = useState(() => (SECTIONS.some(([id]) => id === initialSection) ? initialSection : readSection() || 'playback'));
+  const [query, setQuery] = useState('');
   const [theme, setTheme] = useState(currentTheme);
   const [coverColors, setCoverColorsState] = useState(coverColorsOn);
   const [accent, setAccent] = useState(currentAccent);
@@ -320,18 +64,20 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     applyAccent(hex);
     setAccent(hex);
   };
-  const narrow = useNarrow();
-  // Handy: zu einem Bereich springen (seine Überschrift steht dann oben)
   const body = useRef(null);
+  const search = useRef(null);
+
+  // Handy: zu einem Bereich springen (seine Überschrift steht dann oben)
   const jump = (id, smooth = true) => {
     const name = SECTIONS.find(([key]) => key === id)?.[1];
     const head = [...(body.current?.querySelectorAll('h3') || [])].find((h) => h.textContent === name);
     head?.scrollIntoView({ block: 'start', behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
   };
-  // Aus dem Seitenmenü direkt zu einem Bereich (etwa Konten)
+  // Aus dem Seitenmenü direkt zu einem Bereich (etwa Konto)
   useEffect(() => {
     if (narrow && initialSection) jump(initialSection, false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [rest, setRest] = useState(() => {
     try {
       return localStorage.getItem('musikapp.rest') !== 'off';
@@ -343,6 +89,19 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const [lidarr, setLidarr] = useState(null);
   const [lastfm, setLastfm] = useState(null);
   const spotify = useSpotify();
+  const { mirror, error: mirrorError, act: mirrorAct } = useMirror();
+  const offline = useOffline();
+  const { count, bytes } = usage();
+  const [free, setFree] = useState(null);
+  const social = useSocialAvailable();
+  const me = useMyProfile();
+
+  useEffect(() => {
+    navigator.storage?.estimate?.().then((e) => setFree(e.quota && e.usage != null ? e.quota - e.usage : null)).catch(() => {});
+  }, [count]);
+  useEffect(() => {
+    if (social === true && !me.loaded) loadMe().catch(() => {});
+  }, [social, me.loaded]);
 
   const loadAccounts = () => {
     api('/requests/status').then(setLidarr).catch(() => setLidarr(null));
@@ -390,9 +149,502 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   }[updateState];
 
   const disconnectFrom = (path) => api(path, { method: 'POST' }).catch(() => {}).then(loadAccounts);
+  const changePrivacy = (patch) => saveMe(patch).catch((err) => notice(socialErrorText(err), 3000));
+
+  // ── Alle Einstellungen ───────────────────────────────────
+  const entries = [];
+  const add = (sectionId, id, title, hint, node, extra = {}) => entries.push({ section: sectionId, id, title, hint: hint || '', node, ...extra });
+
+  // Konto
+  const jellyfinHint = `Verbunden als ${account.userName}${account.server ? ` · ${account.server.replace(/^https?:\/\//, '')}` : ''}`;
+  add('accounts', 'jellyfin', 'Jellyfin', jellyfinHint, <Row title="Jellyfin" hint={jellyfinHint} />, { words: 'konto server benutzer anmeldung' });
+  const jellyfinOut = 'Trennt MX Audio von deinem Jellyfin-Server. Danach meldest du dich neu an.';
+  add(
+    'accounts',
+    'jellyfin-out',
+    'Abmelden',
+    jellyfinOut,
+    <Row title="Abmelden" hint={jellyfinOut}>
+      <ConfirmButton label="Abmelden" confirmLabel="Wirklich abmelden" onConfirm={onDisconnect} />
+    </Row>,
+    { danger: true, words: 'jellyfin trennen konto ausloggen' }
+  );
+
+  // Wiedergabe
+  const crossfadeHint = 'Titel gehen ineinander über. Aus heißt lückenlos, ohne Pause. Alben laufen immer lückenlos.';
+  add(
+    'playback',
+    'crossfade',
+    'Überblenden',
+    crossfadeHint,
+    <Row title="Überblenden" hint={crossfadeHint}>
+      <label className="select">
+        <select value={crossfade} onChange={(e) => setCrossfade(Number(e.target.value))} aria-label="Überblenden">
+          {CROSSFADE_CHOICES.map((seconds) => (
+            <option key={seconds} value={seconds}>
+              {seconds ? `${seconds} Sekunden` : 'Aus (lückenlos)'}
+            </option>
+          ))}
+        </select>
+      </label>
+    </Row>,
+    { words: 'crossfade lückenlos gapless übergang' }
+  );
+  if (desktop?.available && !narrow) {
+    const hint = 'Läuft Musik, schließt das X nur das Fenster. Die App bleibt über das Symbol neben der Uhr erreichbar.';
+    add(
+      'playback',
+      'background',
+      'Beim Schließen weiterspielen',
+      hint,
+      <Row title="Beim Schließen weiterspielen" hint={hint}>
+        <Switch checked={desktop.background} onChange={(on) => chooseDesktop({ background: on })} label="Beim Schließen weiterspielen" />
+      </Row>,
+      { words: 'hintergrund fenster tray' }
+    );
+  }
+
+  // Klang
+  const normalizeHint = 'Senkt laute Titel ab, damit alle ähnlich laut klingen.';
+  add(
+    'sound',
+    'normalize',
+    'Lautstärke angleichen',
+    normalizeHint,
+    <Row title="Lautstärke angleichen" hint={normalizeHint}>
+      <Switch checked={normalize} onChange={setNormalize} label="Lautstärke angleichen" />
+    </Row>,
+    { words: 'normalisieren replaygain' }
+  );
+  const eqHint = narrow ? 'Den Klangregler öffnet das Symbol unten links im großen Player.' : 'Den Klangregler findest du im großen Player unter „Klang“.';
+  add('sound', 'eq', 'Klangregler', eqHint, <Row title="Klangregler" hint={eqHint} />, { words: 'equalizer eq bass höhen' });
+
+  // Darstellung
+  add(
+    'look',
+    'theme',
+    'Farbschema',
+    'Abendlicht Mitternacht Wald',
+    <Row title="Farbschema" stack>
+      <div className="set-themes" role="radiogroup" aria-label="Farbschema">
+        {THEMES.map(([id, name]) => (
+          <button
+            key={id}
+            role="radio"
+            aria-checked={theme === id}
+            className="set-theme"
+            onClick={() => {
+              applyTheme(id);
+              setTheme(id);
+            }}
+          >
+            {/* Die Farben kommen aus styles.css (.set-swatch[data-swatch]) */}
+            <span className="set-swatch" data-swatch={id} aria-hidden="true">
+              <i />
+              <i />
+              <b />
+            </span>
+            {name}
+          </button>
+        ))}
+      </div>
+    </Row>,
+    { words: 'farben dunkel theme design' }
+  );
+  const accentHint =
+    accent && visibleAccent(accent) !== accent
+      ? 'Diese Farbe ist auf dem dunklen Grund kaum zu sehen; die App nimmt sie etwas heller.'
+      : 'Für den Abspielknopf, aktives Zufällig und den laufenden Titel. „Schema“ nimmt die Farbe des Farbschemas.';
+  add(
+    'look',
+    'accent',
+    'Akzentfarbe',
+    accentHint,
+    <Row title="Akzentfarbe" stack hint={accentHint}>
+      <span className="set-accents" role="radiogroup" aria-label="Akzentfarbe">
+        <button role="radio" aria-checked={!accent} className="set-accent set-accent-auto" onClick={() => chooseAccent(null)} title="Wie das Farbschema">
+          Schema
+        </button>
+        {ACCENTS.map(([hex, name]) => (
+          <button key={hex} role="radio" aria-checked={accent === hex} className="set-accent" style={{ '--swatch': hex }} onClick={() => chooseAccent(hex)} title={name} aria-label={name} />
+        ))}
+        <label className="set-accent set-accent-own" title="Eigene Farbe" style={accent && !ACCENTS.some(([hex]) => hex === accent) ? { '--swatch': accent } : undefined}>
+          <input type="color" value={accent || '#1ed760'} onChange={(e) => chooseAccent(e.target.value)} aria-label="Eigene Farbe" />
+        </label>
+      </span>
+    </Row>,
+    { words: 'farbe grün blau pink' }
+  );
+  const coverHint = narrow
+    ? coverColors
+      ? 'Der große Player trägt die Farbe des laufenden Covers. Die übrige App bleibt schwarz.'
+      : 'Auch der große Player bleibt dunkel, egal was läuft.'
+    : coverColors
+      ? 'Der große Player und der obere Rand des Inhalts tragen die Farbe des laufenden Covers. Die übrige App bleibt schwarz.'
+      : 'Auch der große Player und der Inhalt bleiben dunkel, egal was läuft.';
+  add(
+    'look',
+    'cover-colors',
+    'Farbe vom Cover',
+    coverHint,
+    <Row title="Farbe vom Cover" hint={coverHint}>
+      <Switch
+        checked={coverColors}
+        onChange={(on) => {
+          setCoverColors(on);
+          setCoverColorsState(on);
+        }}
+        label="Farbe vom Cover"
+      />
+    </Row>,
+    { words: 'cover farbverlauf' }
+  );
+  if (narrow) {
+    const hint = 'Im großen Player dreht sich ein Farbfeld aus der Coverfarbe, und das Cover geht mit dem Bass mit.';
+    add(
+      'look',
+      'lively',
+      'Lebendiger Player',
+      hint,
+      <Row title="Lebendiger Player" hint={hint}>
+        <Switch
+          checked={lively}
+          onChange={(on) => {
+            setLive(on);
+            setLively(on);
+          }}
+          label="Lebendiger Player"
+        />
+      </Row>,
+      { words: 'animation bewegung' }
+    );
+  }
+
+  // Offline und Speicher (nur Handy und Entwicklung im Browser)
+  if (offlineAvailable) {
+    const { settings, progress, reachable } = offline;
+    const left = progress.total - progress.done;
+    const qualityHint = 'Klein: MP3 mit 256 kbit/s, rund 2 MB pro Minute. Original: wie auf dem Server (oft FLAC), etwa viermal so groß. Gilt für neue Downloads.';
+    add(
+      'offline',
+      'quality',
+      'Qualität beim Herunterladen',
+      qualityHint,
+      <Row title="Qualität beim Herunterladen" hint={qualityHint}>
+        <label className="select">
+          <select value={settings.quality} onChange={(e) => setOfflineSetting('quality', e.target.value)} aria-label="Qualität beim Herunterladen">
+            <option value="small">Klein (256 kbit/s)</option>
+            <option value="original">Original</option>
+          </select>
+        </label>
+      </Row>,
+      { words: 'download flac mp3 offline' }
+    );
+    const autoHint = 'Lädt alle Favoriten und angeheftete Alben und Playlists von selbst aufs Handy und hält sie aktuell.';
+    add(
+      'offline',
+      'auto',
+      'Favoriten und Angeheftetes automatisch',
+      autoHint,
+      <Row title="Favoriten und Angeheftetes automatisch" hint={autoHint}>
+        <Switch checked={settings.auto} onChange={(on) => setOfflineSetting('auto', on)} label="Favoriten und Angeheftetes automatisch" />
+      </Row>,
+      { words: 'download offline' }
+    );
+    const wifiHint = 'Ohne WLAN lädt nur, was du selbst mit dem Pfeil herunterlädst.';
+    add(
+      'offline',
+      'wifi',
+      'Automatisch nur im WLAN',
+      wifiHint,
+      <Row title="Automatisch nur im WLAN" hint={wifiHint}>
+        <Switch checked={settings.wifiOnly} onChange={(on) => setOfflineSetting('wifiOnly', on)} label="Automatisch nur im WLAN" />
+      </Row>,
+      { words: 'mobilfunk datenvolumen' }
+    );
+    const usageHint = [`${count} Titel, ${sizeText(bytes)}`, free != null && `noch ${sizeText(free)} frei`, left > 0 && `lädt gerade ${left} weitere`, reachable === false && 'Jellyfin ist gerade nicht erreichbar'].filter(Boolean).join(' · ');
+    add('offline', 'usage', 'Auf dem Handy', usageHint, <Row title="Auf dem Handy" hint={usageHint} />, { words: 'speicher platz downloads' });
+    const clearHint = 'Entfernt alle heruntergeladenen Titel von diesem Gerät. Online bleibt alles, wie es ist.';
+    add(
+      'offline',
+      'clear',
+      'Alle Downloads löschen',
+      clearHint,
+      <Row title="Alle Downloads löschen" hint={clearHint}>
+        <ConfirmButton label="Alle löschen" confirmLabel="Wirklich löschen" disabled={!count && !left} onConfirm={clearAll} />
+      </Row>,
+      { danger: true, words: 'speicher entfernen' }
+    );
+  }
+
+  // Verbundene Dienste
+  const lidarrHint = lidarr?.configured
+    ? `${lidarr.shared ? 'Über deinen Server eingerichtet' : 'Eingerichtet'}${lidarr.error ? `. ${lidarr.error}` : ''}`
+    : 'Nicht eingerichtet. Das geht im Bereich „Anfragen“.';
+  add(
+    'services',
+    'lidarr',
+    'Lidarr',
+    lidarrHint,
+    <Row title="Lidarr" hint={lidarrHint}>
+      {lidarr?.configured && !lidarr.shared && <ConfirmButton onConfirm={() => disconnectFrom('/requests/disconnect')} />}
+    </Row>,
+    { words: 'anfragen alben wünschen' }
+  );
+  const lastfmHint = lastfm?.connected ? `Verbunden als ${lastfm.username}` : 'Nicht verbunden. Das geht im Bereich „Statistik“.';
+  add(
+    'services',
+    'lastfm',
+    'Last.fm',
+    lastfmHint,
+    <Row title="Last.fm" hint={lastfmHint}>
+      {lastfm?.connected && <ConfirmButton onConfirm={() => disconnectFrom('/lastfm/disconnect')} />}
+    </Row>,
+    { words: 'scrobbeln statistik' }
+  );
+  if (spotify?.available) {
+    const hint = spotify.connected ? `Verbunden${spotify.name ? ` als ${spotify.name}` : ''}` : 'Nicht verbunden. Das geht im Bereich „Spotify“.';
+    add(
+      'services',
+      'spotify',
+      'Spotify',
+      hint,
+      <Row title="Spotify" hint={hint}>
+        {spotify.connected && <ConfirmButton onConfirm={disconnectSpotify} />}
+      </Row>,
+      { words: 'premium konto' }
+    );
+  }
+  if (mirror?.available) {
+    const hint = mirrorHint(mirror);
+    add(
+      'services',
+      'mirror',
+      'Spotify spiegeln',
+      hint,
+      <Row title="Spotify spiegeln" hint={hint}>
+        <Switch checked={mirror.on} onChange={(on) => mirrorAct(api('/import/mirror', { method: 'PUT', body: { on } }))} label="Spotify spiegeln" />
+      </Row>,
+      { words: 'playlists lieblingssongs abgleich' }
+    );
+    if (mirror.on) {
+      const runHint = mirrorError || 'Sonst läuft der Abgleich von selbst alle drei Stunden, solange MX Audio am PC offen ist.';
+      add(
+        'services',
+        'mirror-run',
+        'Jetzt abgleichen',
+        runHint,
+        <Row title="Jetzt abgleichen" hint={runHint}>
+          <button className="secondary" disabled={mirror.running} onClick={() => mirrorAct(api('/import/mirror/run', { method: 'POST' }))}>
+            {mirror.running ? 'Läuft …' : 'Abgleichen'}
+          </button>
+        </Row>,
+        { words: 'spotify spiegeln' }
+      );
+    }
+  }
+  if (!isNative && desktop?.discord) {
+    add('services', 'discord', 'Discord-Status', 'Dein Discord-Profil zeigt, was du gerade hörst, mit Restzeit. Bei Spotify-Titeln auch das Cover.', <Discord discord={desktop.discord} onChange={(discord) => chooseDesktop({ discord })} />, {
+      words: 'application id rich presence',
+    });
+  }
+
+  // Datenschutz und Freunde (nur mit dem Dienst für Freunde)
+  if (social === true && me.profile) {
+    const nowHint = 'Deine Freunde sehen in deinem Profil und bei „Bei den anderen läuft“, was du gerade hörst.';
+    add(
+      'privacy',
+      'show-now',
+      'Hört gerade zeigen',
+      nowHint,
+      <Row title="Hört gerade zeigen" hint={nowHint}>
+        <Switch checked={me.profile.showNow !== false} onChange={(on) => changePrivacy({ showNow: on })} label="Hört gerade zeigen" />
+      </Row>,
+      { words: 'profil freunde sichtbar' }
+    );
+    const recentHint = 'Deine Freunde sehen deine letzten 20 Titel. Standardmäßig aus.';
+    add(
+      'privacy',
+      'show-recent',
+      'Zuletzt gehört zeigen',
+      recentHint,
+      <Row title="Zuletzt gehört zeigen" hint={recentHint}>
+        <Switch checked={me.profile.showRecent === true} onChange={(on) => changePrivacy({ showRecent: on })} label="Zuletzt gehört zeigen" />
+      </Row>,
+      { words: 'profil freunde verlauf sichtbar' }
+    );
+  }
+
+  // App und Updates
+  if (isNative) {
+    add('app', 'update', 'Updates', 'Version und neue Versionen der App', <NativeUpdate />, { words: 'version aktualisieren' });
+  } else {
+    if (desktop?.canAutostart) {
+      const hint = 'Öffnet MX Audio nach der Anmeldung an Windows, ohne Fenster im Hintergrund.';
+      add(
+        'app',
+        'autostart',
+        'Mit Windows starten',
+        hint,
+        <Row title="Mit Windows starten" hint={hint}>
+          <Switch checked={desktop.autostart} onChange={(on) => chooseDesktop({ autostart: on })} label="Mit Windows starten" />
+        </Row>,
+        { words: 'autostart' }
+      );
+    } else {
+      const hint = 'Das gibt es nur im installierten Programm.';
+      add('app', 'autostart', 'Mit Windows starten', hint, <Row title="Mit Windows starten" hint={hint} />, { words: 'autostart' });
+    }
+    if (desktop?.available) {
+      add(
+        'app',
+        'update',
+        'Updates',
+        updateText,
+        <Row title={`Updates · Version ${desktop.version}`} hint={updateText}>
+          {updateState === 'ready' ? (
+            <button className="primary" onClick={() => chooseDesktop({ installUpdate: true })}>
+              Neu starten
+            </button>
+          ) : (
+            updateState !== 'unavailable' && (
+              <button
+                className="secondary"
+                disabled={updateState === 'checking' || updateState === 'downloading'}
+                onClick={() => {
+                  chooseDesktop({ checkUpdate: true });
+                  setTimeout(() => api('/desktop').then(setDesktop).catch(() => {}), 600);
+                }}
+              >
+                Jetzt suchen
+              </button>
+            )
+          )}
+        </Row>,
+        { words: 'version aktualisieren' }
+      );
+    }
+    add(
+      'app',
+      'shortcuts',
+      'Tastenkürzel',
+      'Wiedergabe, Lautstärke, Suche und mehr.',
+      <Row title="Tastenkürzel" hint="Wiedergabe, Lautstärke, Suche und mehr.">
+        <button className="secondary" onClick={onShortcuts}>
+          Anzeigen
+        </button>
+      </Row>,
+      { words: 'tastatur hotkeys' }
+    );
+  }
+
+  // Erweitert: selten gebraucht
+  if (!narrow) {
+    const hint = 'Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.';
+    add(
+      'advanced',
+      'rest',
+      'Ruhemodus nach 10 Minuten',
+      hint,
+      <Row title="Ruhemodus nach 10 Minuten" hint={hint}>
+        <Switch checked={rest} onChange={chooseRest} label="Ruhemodus nach 10 Minuten" />
+      </Row>,
+      { words: 'bildschirmschoner uhr' }
+    );
+  }
+  if (!isNative && desktop?.remote) {
+    add(
+      'advanced',
+      'remote',
+      'Fernbedienung vom Handy',
+      'Steuert die Wiedergabe aus dem Browser des Handys: Pause, Weiter, Lautstärke. Das Handy muss im selben WLAN sein.',
+      <Remote remote={desktop.remote} onChange={(change) => chooseDesktop({ remote: change })} />,
+      { words: 'qr link wlan' }
+    );
+  }
+
+  // ── Anzeige ──────────────────────────────────────────────
+  const sections = SECTIONS.filter(([id]) => entries.some((entry) => entry.section === id));
+  const current = sections.some(([id]) => id === section) ? section : sections[0]?.[0];
+  const choose = (id) => {
+    setSection(id);
+    setQuery('');
+    try {
+      localStorage.setItem(SECTION_KEY, id);
+    } catch {
+      // Ohne Speicher beginnt es beim nächsten Mal wieder bei Wiedergabe
+    }
+    body.current?.scrollTo({ top: 0 });
+  };
+
+  const q = narrow ? '' : query.trim();
+  const terms = fold(q).split(/\s+/).filter(Boolean);
+  const sectionName = (id) => SECTIONS.find(([key]) => key === id)[1];
+  const found = terms.length
+    ? entries.filter((entry) => {
+        const text = fold(`${entry.title} ${entry.hint} ${entry.words || ''} ${sectionName(entry.section)}`);
+        return terms.every((term) => text.includes(term));
+      })
+    : null;
+
+  // Eine Überschrift mit ihren Einträgen; heikle Aktionen stehen getrennt darunter
+  const renderSection = (id, list) => {
+    const normal = list.filter((entry) => !entry.danger);
+    const danger = list.filter((entry) => entry.danger);
+    const Wrap = narrow ? Fragment : 'section';
+    return (
+      <Wrap key={id} {...(narrow ? {} : { className: 'set-sec', 'aria-label': sectionName(id) })}>
+        <h3>{sectionName(id)}</h3>
+        {normal.length > 0 && (
+          <div className="set-list">
+            {normal.map((entry) => (
+              <Fragment key={entry.id}>{entry.node}</Fragment>
+            ))}
+          </div>
+        )}
+        {danger.length > 0 && (
+          <div className="set-danger" role="group" aria-label="Gefahrenbereich">
+            <h4>Gefahrenbereich</h4>
+            {danger.map((entry) => (
+              <Fragment key={entry.id}>{entry.node}</Fragment>
+            ))}
+          </div>
+        )}
+      </Wrap>
+    );
+  };
+
+  // Am PC: „/“ springt in die Suche, solange nichts getippt wird
+  useEffect(() => {
+    if (narrow) return undefined;
+    const onKey = (e) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      e.preventDefault();
+      search.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [narrow]);
+
+  // Am PC steht der Fokus beim Öffnen auf dem gewählten Bereich (nicht auf dem ersten der Liste)
+  useEffect(() => {
+    if (!narrow) document.querySelector('dialog.set-pc .set-nav [aria-current]')?.focus({ preventScroll: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Pfeil hoch und runter wandern durch die Bereiche
+  const navKeys = (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    const buttons = [...e.currentTarget.querySelectorAll('button')];
+    const at = buttons.indexOf(document.activeElement);
+    if (at < 0) return;
+    e.preventDefault();
+    buttons[(at + step + buttons.length) % buttons.length].focus();
+  };
 
   return (
-    <Dialog className="settings" label="Einstellungen" onClose={onClose} closeOnBackdrop>
+    <Dialog className={narrow ? 'settings' : 'settings set-pc'} label="Einstellungen" onClose={onClose} closeOnBackdrop>
       {/* Handy: alle Bereiche stehen untereinander auf einer Seite. Oben Zurück und der Titel, darunter eine Reihe
           Knöpfe, die zum jeweiligen Bereich springen. */}
       {narrow && (
@@ -406,7 +658,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       )}
       {narrow && (
         <nav className="set-jump" aria-label="Zu einem Bereich springen">
-          {SECTIONS.map(([id, name]) => (
+          {sections.map(([id, name]) => (
             <button key={id} onClick={() => jump(id)}>
               {name}
             </button>
@@ -414,10 +666,10 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
         </nav>
       )}
       <div className="set-shell">
-        <nav className="set-nav" aria-label="Bereiche der Einstellungen">
+        <nav className="set-nav" aria-label="Bereiche der Einstellungen" onKeyDown={navKeys}>
           <h2>Einstellungen</h2>
-          {SECTIONS.map(([id, name]) => (
-            <button key={id} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
+          {sections.map(([id, name]) => (
+            <button key={id} aria-current={!q && current === id ? 'page' : undefined} onClick={() => choose(id)}>
               {name}
             </button>
           ))}
@@ -425,196 +677,56 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
         </nav>
 
         <div className="set-body" ref={body}>
-          <button className="icon-btn set-close" onClick={onClose} aria-label="Einstellungen schließen">
-            <Icon name="close" size={18} />
-          </button>
-
-          {(narrow || section === 'playback') && (
-            <>
-              <h3>Wiedergabe</h3>
-              <Row title="Überblenden" hint={narrow ? 'Titel gehen ineinander über. Aus heißt lückenlos, ohne Pause. Alben laufen immer lückenlos.' : 'Lässt das Ende eines Titels in den Anfang des nächsten laufen. Aus heißt lückenlos: ohne Pause dazwischen. Titel eines Albums laufen immer lückenlos ineinander; Spotify-Titel nie.'}>
-                <label className="select">
-                  <select value={crossfade} onChange={(e) => setCrossfade(Number(e.target.value))} aria-label="Überblenden">
-                    {CROSSFADE_CHOICES.map((seconds) => (
-                      <option key={seconds} value={seconds}>
-                        {seconds ? `${seconds} Sekunden` : 'Aus (lückenlos)'}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </Row>
-              <Row title="Lautstärke angleichen" hint={narrow ? 'Senkt laute Titel ab, damit alle ähnlich laut klingen.' : 'Senkt laute Titel ab, damit alle ähnlich laut klingen. Nutzt die Messwerte aus Jellyfin; angehoben wird nie.'}>
-                <Switch checked={normalize} onChange={setNormalize} label="Lautstärke angleichen" />
-              </Row>
-              {desktop?.available && !narrow && (
-                <Row title="Beim Schließen weiterspielen" hint="Läuft Musik, schließt das X nur das Fenster. Die App bleibt über das Symbol neben der Uhr erreichbar.">
-                  <Switch checked={desktop.background} onChange={(on) => chooseDesktop({ background: on })} label="Beim Schließen weiterspielen" />
-                </Row>
-              )}
-              <p className="set-note">{narrow ? 'Den Klangregler öffnet das Symbol unten links im großen Player.' : 'Den Klangregler findest du im großen Player unter „Klang“.'}</p>
-            </>
-          )}
-
-          {(narrow || section === 'offline') && <OfflineSettings />}
-
-          {(narrow || section === 'look') && (
-            <>
-              <h3>Darstellung</h3>
-              <div className="set-themes" role="radiogroup" aria-label="Farbschema">
-                {THEMES.map(([id, name]) => {
-                  return (
-                    <button
-                      key={id}
-                      role="radio"
-                      aria-checked={theme === id}
-                      className="set-theme"
-                      onClick={() => {
-                        applyTheme(id);
-                        setTheme(id);
-                      }}
-                    >
-                      {/* Die Farben kommen aus styles.css (.set-swatch[data-swatch]) */}
-                      <span className="set-swatch" data-swatch={id} aria-hidden="true">
-                        <i />
-                        <i />
-                        <b />
-                      </span>
-                      {name}
-                    </button>
-                  );
-                })}
-              </div>
-              <Row
-                title="Akzentfarbe"
-                stack
-                hint={
-                  accent && visibleAccent(accent) !== accent
-                    ? 'Diese Farbe ist auf dem dunklen Grund kaum zu sehen; die App nimmt sie etwas heller.'
-                    : 'Für den Abspielknopf, aktives Zufällig und den laufenden Titel. „Schema“ nimmt die Farbe des Farbschemas.'
-                }
-              >
-                <span className="set-accents" role="radiogroup" aria-label="Akzentfarbe">
-                  <button role="radio" aria-checked={!accent} className="set-accent set-accent-auto" onClick={() => chooseAccent(null)} title="Wie das Farbschema">
-                    Schema
-                  </button>
-                  {ACCENTS.map(([hex, name]) => (
-                    <button key={hex} role="radio" aria-checked={accent === hex} className="set-accent" style={{ '--swatch': hex }} onClick={() => chooseAccent(hex)} title={name} aria-label={name} />
-                  ))}
-                  <label className="set-accent set-accent-own" title="Eigene Farbe" style={accent && !ACCENTS.some(([hex]) => hex === accent) ? { '--swatch': accent } : undefined}>
-                    <input type="color" value={accent || '#1ed760'} onChange={(e) => chooseAccent(e.target.value)} aria-label="Eigene Farbe" />
-                  </label>
-                </span>
-              </Row>
-              <Row
-                title="Farbe vom Cover"
-                hint={
-                  narrow
-                    ? coverColors
-                      ? 'Der große Player trägt die Farbe des laufenden Covers. Die übrige App bleibt schwarz.'
-                      : 'Auch der große Player bleibt dunkel, egal was läuft.'
-                    : coverColors
-                      ? 'Der große Player und der obere Rand des Inhalts tragen die Farbe des laufenden Covers. Die übrige App bleibt schwarz.'
-                      : 'Auch der große Player und der Inhalt bleiben dunkel, egal was läuft.'
-                }
-              >
-                <Switch
-                  checked={coverColors}
-                  onChange={(on) => {
-                    setCoverColors(on);
-                    setCoverColorsState(on);
+          {!narrow && (
+            <div className="set-bar">
+              <label className="search set-search">
+                <Icon name="search" size={18} />
+                <input
+                  ref={search}
+                  className="bare"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && query) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setQuery('');
+                    }
                   }}
-                  label="Farbe vom Cover"
+                  placeholder="Einstellungen durchsuchen"
+                  aria-label="Einstellungen durchsuchen"
+                  aria-keyshortcuts="/"
+                  autoComplete="off"
+                  spellCheck={false}
                 />
-              </Row>
-              {narrow && (
-                <Row title="Lebendiger Player" hint="Im großen Player dreht sich ein Farbfeld aus der Coverfarbe, und das Cover geht mit dem Bass mit.">
-                  <Switch
-                    checked={lively}
-                    onChange={(on) => {
-                      setLive(on);
-                      setLively(on);
-                    }}
-                    label="Lebendiger Player"
-                  />
-                </Row>
-              )}
-              {!narrow && <Row title="Ruhemodus nach 10 Minuten" hint="Zeigt ohne Eingabe eine ruhige Ansicht mit Uhr und laufender Musik.">
-                <Switch checked={rest} onChange={chooseRest} label="Ruhemodus nach 10 Minuten" />
-              </Row>}
-            </>
+              </label>
+              <button className="icon-btn set-close" onClick={onClose} aria-label="Einstellungen schließen">
+                <Icon name="close" size={18} />
+              </button>
+            </div>
           )}
 
-          {(narrow || section === 'app') && isNative && <NativeProgram />}
-          {(narrow || section === 'app') && !isNative && (
+          {narrow && sections.map(([id]) => renderSection(id, entries.filter((entry) => entry.section === id)))}
+
+          {!narrow && found && (
             <>
-              <h3>Programm</h3>
-              {desktop?.canAutostart ? (
-                <Row title="Mit Windows starten" hint="Öffnet MX Audio nach der Anmeldung an Windows, ohne Fenster im Hintergrund.">
-                  <Switch checked={desktop.autostart} onChange={(on) => chooseDesktop({ autostart: on })} label="Mit Windows starten" />
-                </Row>
-              ) : (
-                <p className="set-note">„Mit Windows starten“ gibt es nur im installierten Programm.</p>
-              )}
-              {desktop?.available && (
-                <Row title={`Updates · Version ${desktop.version}`} hint={updateText}>
-                  {updateState === 'ready' ? (
-                    <button className="primary" onClick={() => chooseDesktop({ installUpdate: true })}>
-                      Neu starten
-                    </button>
-                  ) : (
-                    updateState !== 'unavailable' && (
-                      <button
-                        className="secondary"
-                        disabled={updateState === 'checking' || updateState === 'downloading'}
-                        onClick={() => {
-                          chooseDesktop({ checkUpdate: true });
-                          setTimeout(() => api('/desktop').then(setDesktop).catch(() => {}), 600);
-                        }}
-                      >
-                        Jetzt suchen
-                      </button>
-                    )
-                  )}
-                </Row>
-              )}
-              {desktop?.discord && <Discord discord={desktop.discord} onChange={(discord) => chooseDesktop({ discord })} />}
-              {desktop?.remote && <Remote remote={desktop.remote} onChange={(change) => chooseDesktop({ remote: change })} />}
-              <Row title="Tastenkürzel" hint="Wiedergabe, Lautstärke, Suche und mehr.">
-                <button className="secondary" onClick={onShortcuts}>
-                  Anzeigen
+              <p className="set-found" role="status">
+                {found.length ? `${found.length} ${found.length === 1 ? 'Einstellung' : 'Einstellungen'} gefunden` : `Nichts gefunden für „${q}“.`}
+              </p>
+              {found.length === 0 && (
+                <button className="secondary" onClick={() => setQuery('')}>
+                  Suche leeren
                 </button>
-              </Row>
+              )}
+              {sections.map(([id]) => {
+                const list = found.filter((entry) => entry.section === id);
+                return list.length ? renderSection(id, list) : null;
+              })}
             </>
           )}
 
-          {(narrow || section === 'accounts') && (
-            <>
-              <h3>Konten</h3>
-              <Row title="Jellyfin" hint={`Verbunden als ${account.userName}${account.server ? ` · ${account.server.replace(/^https?:\/\//, '')}` : ''}`}>
-                <Disconnect onConfirm={onDisconnect} />
-              </Row>
-              <Row
-                title="Lidarr"
-                hint={
-                  lidarr?.configured
-                    ? `${lidarr.shared ? 'Über deinen Server eingerichtet' : 'Eingerichtet'}${lidarr.error ? `. ${lidarr.error}` : ''}`
-                    : 'Nicht eingerichtet. Das geht im Bereich „Anfragen“.'
-                }
-              >
-                {lidarr?.configured && !lidarr.shared && <Disconnect onConfirm={() => disconnectFrom('/requests/disconnect')} />}
-              </Row>
-              <Row title="Last.fm" hint={lastfm?.connected ? `Verbunden als ${lastfm.username}` : 'Nicht verbunden. Das geht im Bereich „Statistik“.'}>
-                {lastfm?.connected && <Disconnect onConfirm={() => disconnectFrom('/lastfm/disconnect')} />}
-              </Row>
-              {spotify?.available && (
-                <Row title="Spotify" hint={spotify.connected ? `Verbunden${spotify.name ? ` als ${spotify.name}` : ''}` : 'Nicht verbunden. Das geht im Bereich „Spotify“.'}>
-                  {spotify.connected && <Disconnect onConfirm={disconnectSpotify} />}
-                </Row>
-              )}
-              <SpotifyMirror />
-              <FriendsPrivacy />
-            </>
-          )}
+          {!narrow && !found && current && renderSection(current, entries.filter((entry) => entry.section === current))}
         </div>
       </div>
     </Dialog>

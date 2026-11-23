@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Grundfarbe der Oberfläche (Variable bg im dunklen Farbschema) -->
-    <color name="musikapp_background">#FF13100E</color>
-    <color name="colorPrimary">#FF13100E</color>
-    <color name="colorPrimaryDark">#FF13100E</color>
-    <color name="colorAccent">#FFF5A742</color>
+    <color name="musikapp_background">#FF000000</color>
+    <color name="colorPrimary">#FF000000</color>
+    <color name="colorPrimaryDark">#FF000000</color>
+    <color name="colorAccent">#FF1ED760</color>
 </resources>

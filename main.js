@@ -36,6 +36,9 @@ async function applyRemote() {
 let tray = null;
 let quitting = false;
 
+// Höhe der Leiste oben (und der Fensterknöpfe darin) in Pixeln; dieselbe Zahl steht als --bar-h in desktop.css
+const TITLEBAR_HEIGHT = 56;
+
 const iconFile = path.join(import.meta.dirname, 'build', 'icon.png');
 const thumbIcon = (name) => nativeImage.createFromPath(path.join(import.meta.dirname, 'build', `thumb-${name}.png`));
 
@@ -374,7 +377,12 @@ async function createWindow() {
     ...state.bounds,
     minWidth: 980,
     minHeight: 640,
-    backgroundColor: '#13100e',
+    backgroundColor: '#000000',
+    // Windows: keine eigene Fensterleiste, die Leiste der Oberfläche (web/src/TitleBar.jsx) ist die einzige.
+    // 'hidden' mit titleBarOverlay behält den echten Rahmen: Aero Snap, Schatten, Größenänderung am Rand und die
+    // Fensterknöpfe samt Snap-Layouts kommen von Windows. Farbe und Höhe müssen zur Leiste passen (--bar-h in
+    // desktop.css).
+    ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#ffffff', height: TITLEBAR_HEIGHT } } : {}),
     autoHideMenuBar: true,
     icon: iconFile,
     show: !process.argv.includes(HIDDEN),

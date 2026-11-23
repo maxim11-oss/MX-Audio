@@ -6,7 +6,7 @@
     "androidScheme": "http"
   },
   "android": {
-    "backgroundColor": "#13100e"
+    "backgroundColor": "#000000"
   },
   "plugins": {
     "CapacitorHttp": {

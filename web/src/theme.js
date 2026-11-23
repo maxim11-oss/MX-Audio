@@ -1,6 +1,6 @@
 // Farbschemata: dieselben Tokens mit anderen Werten (siehe styles.css)
 export const THEMES = [
-  ['abendlicht', 'Abendlicht'],
+  ['abendlicht', 'Standard'],
   ['mitternacht', 'Mitternacht'],
   ['wald', 'Wald'],
 ];
@@ -46,7 +46,6 @@ export function applyTheme(id) {
 // Der große Player nimmt weiter die Farbe des Covers, solange „Farbe vom Cover“ an ist.
 export const ACCENTS = [
   ['#1ed760', 'Grün'],
-  ['#e9dcc6', 'Creme'],
   ['#7fc4ff', 'Blau'],
   ['#ff6fae', 'Pink'],
   ['#ff9f43', 'Orange'],
@@ -70,7 +69,7 @@ const isLight = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45;
 };
 
-// Kontrast nach WCAG gegen den dunklen Grund der App (#111111)
+// Kontrast nach WCAG gegen den dunklen Grund der App (#121212)
 const luminance = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -78,7 +77,7 @@ const luminance = (hex) => {
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const BACKGROUND = luminance('#111111');
+const BACKGROUND = luminance('#121212');
 const contrast = (hex) => (luminance(hex) + 0.05) / (BACKGROUND + 0.05);
 
 // Aktive Symbole (Zufall, Herz, laufender Titel) brauchen mindestens 3:1. Ist die gewählte Farbe zu dunkel,
@@ -102,7 +101,7 @@ export function applyAccent(hex) {
       document.head.append(sheet);
     }
     const shown = visibleAccent(hex);
-    sheet.textContent = `:root, :root[data-theme] { --accent: ${shown}; --on-accent: ${isLight(shown) ? '#0b0b0b' : '#ffffff'}; }`;
+    sheet.textContent = `:root, :root[data-theme] { --accent: ${shown}; --on-accent: ${isLight(shown) ? '#000000' : '#ffffff'}; }`;
   } else {
     sheet?.remove();
   }

@@ -2,22 +2,27 @@
 name: MX Audio
 description: Desktop-Musikplayer für den eigenen Jellyfin-Server, dunkel und warm wie eine Plattenhülle
 colors:
-  sleeve-black: "#14100e"
-  sleeve-deep: "#0f0d0a"
-  panel: "#1c1814"
-  panel-raised: "#25201b"
-  line: "#332c26"
-  field-line: "#7e7267"
-  paper-ink: "#f1e7df"
-  dim-ink: "#a99b8e"
-  faint-ink: "#9a8b7e"
-  cream-accent: "#e9dcc6"
-  on-accent: "#170f08"
-  ambient-glow: "#8a7a66"
-  amber-mark: "#f2a33a"
+  sleeve-black: "#000000"
+  sleeve-deep: "#000000"
+  panel: "#121212"
+  panel-raised: "#1f1f1f"
+  raised-menu: "#282828"
+  hover: "#2a2a2a"
+  selected: "#333333"
+  line: "rgba(255,255,255,0.1)"
+  field-line: "#7c7c7c"
+  paper-ink: "#ffffff"
+  dim-ink: "#b3b3b3"
+  faint-ink: "#a7a7a7"
+  off-ink: "#6a6a6a"
+  green-accent: "#1ed760"
+  green-accent-hover: "#3be477"
+  on-accent: "#000000"
+  ambient-glow: "#808080"
+  amber-mark: "#d97757"
   midnight-accent: "#7fc4ff"
   forest-accent: "#b9e06a"
-  good: "#8fce5d"
+  good: "#1ed760"
   bad: "#ff7a66"
 typography:
   display:
@@ -68,7 +73,7 @@ rounded:
   round: "50%"
 components:
   button-primary:
-    backgroundColor: "{colors.cream-accent}"
+    backgroundColor: "{colors.green-accent}"
     textColor: "{colors.on-accent}"
     typography: "{typography.label}"
     rounded: "{rounded.control}"
@@ -80,7 +85,7 @@ components:
     rounded: "{rounded.control}"
     padding: "0.55rem 1.1rem"
   button-play:
-    backgroundColor: "{colors.cream-accent}"
+    backgroundColor: "{colors.green-accent}"
     textColor: "{colors.on-accent}"
     rounded: "{rounded.round}"
     size: "42px"
@@ -146,38 +151,46 @@ KI-Oberflächen und ein heller Standard.
 
 ## Colors
 
-Eine Farbformel statt einer festen Palette: Alle Flächen und Schriften entstehen aus einem Farbton (`--hue`) und
-einer Sättigung (`--sat`), die Werte oben gelten für das Schema „Abendlicht“ (Farbton 28).
+> **Stand 23.11.2026: Palette von Spotify-Desktop.** Die allgemeine Oberfläche hat feste Werte und keinen Farbton
+> mehr (Beige, Creme, Bernstein und Braun sind entfallen). Hintergrund `#000000`, Flächen `#121212`, erhöhte
+> Flächen und Menüs `#1f1f1f` bis `#282828`, Hover `#2a2a2a`, Auswahl `#333333`, Linien `rgba(255,255,255,.1)`.
+> Text `#ffffff`, Zweittext `#b3b3b3`, gedämpft `#a7a7a7`, deaktiviert `#6a6a6a`. Akzent `#1ed760` (Hover
+> `#3be477`) mit schwarzer Schrift darauf. Die Tokens stehen in `:root` in `web/src/styles.css`
+> (`--bg`, `--panel`, `--panel-2`, `--raised`, `--hover`, `--select`, `--line`, `--ink`, `--dim`, `--faint`,
+> `--off`, `--accent`, `--accent-hover`, `--on-accent`). Nur der große Player (`.np`) und die Köpfe der Album- und
+> Playlistseiten rechnen weiter aus der Farbe des Covers (`--cover-…`, `tint.js`); `--hue` und `--sat` sind nur noch
+> deren Eingabe. Wo der Text unten von „Ein Farbton“ spricht, gilt das hier.
 
 ### Primary
-- **Creme-Akzent** (cream-accent): Abspielknöpfe, gedrückte Knöpfe, Fokusrahmen, der kursive Künstlername. Läuft
-  ein Titel, ersetzt die Farbe seines Covers den Akzent; sie wird dabei so hell gehalten, dass dunkle Schrift
-  darauf lesbar bleibt (mindestens 4,5:1).
-- **Bernstein-Zeichen** (amber-mark): Die Farbe der Fernbedienung vom Handy. Das Icon (Logo seit 22.11.2026) ist orange #D97757 mit drei weißen Balken (außen hoch, in der Mitte kurz) und gehört nicht zur Oberflächenpalette. Er ist die
-  Farbe der Marke, nicht der Oberfläche.
+- **Grün-Akzent** (green-accent): Abspielknöpfe in Listen und Köpfen (schwarzes Symbol), gedrückte Knöpfe,
+  Fokusrahmen, aktiver Zustand. Der Play-Kreis in der unteren Leiste bleibt weiß. Die Akzentfarbe ist in den
+  Einstellungen wählbar (Speicherschlüssel `musikapp.accent`); Grün ist nur der Standard, eine gespeicherte Wahl
+  bleibt erhalten. Läuft ein Titel, ersetzt die Farbe seines Covers den Akzent im großen Player; auf hellen Farben
+  steht schwarze, auf dunklen weiße Schrift (mindestens 4,5:1).
+- **Orange der Marke** (amber-mark): #D97757, nur App-Icon und Marke (`branding/`, `build/`, Android-Symbole), nicht
+  Teil der Oberfläche.
 
 ### Secondary
-- **Mitternachtsblau** (midnight-accent) und **Waldgrün** (forest-accent): Akzente der beiden anderen Farbschemata,
-  jeweils mit eigenem Farbton für die Flächen (213 und 130).
+- **Mitternachtsblau** (midnight-accent) und **Waldgrün** (forest-accent): Akzente der beiden anderen Farbschemata
+  (Standard, Mitternacht, Wald). Die Schemata ändern nur Akzent und die Grundfarbe des großen Players ohne Cover.
 
 ### Neutral
-- **Hüllenschwarz** (sleeve-black): Seitengrund. **Hüllentiefe** (sleeve-deep): Seitenleiste und Grund hinter
-  Dialogen.
-- **Fläche** (panel) und **erhabene Fläche** (panel-raised): Suchfeld, Reiter, Kacheln, sekundäre Knöpfe.
-- **Linie** (line): Trennlinien und Rahmen. **Feldrand** (field-line): Rand von Eingabefeldern, kräftiger als
-  normale Linien.
-- **Papierweiß** (paper-ink): Haupttext (15,5:1 auf dem Grund). **Gedämpft** (dim-ink): Nebentext (7:1).
-  **Blass** (faint-ink): Achsen, Platzhalter, Hinweise (mindestens 4,9:1).
-- **Gut** (good) und **Schlecht** (bad): Erfolg und Fehler, nie als Schmuck.
+- **Schwarz** (sleeve-black, sleeve-deep): Seitengrund und Leiste oben. **Fläche** (panel): Seitenleiste, Inhalt, rechte
+  Spalte. **Erhöht** (panel-raised, raised-menu): Menüs, Suchfeld, Kacheln, sekundäre Knöpfe. **Hover** und
+  **Auswahl**: Zeilen und Einträge.
+- **Linie** (line): Trennlinien. **Feldrand** (field-line): Rand von Eingabefeldern.
+- **Weiß** (paper-ink): Haupttext. **Gedämpft** (dim-ink, faint-ink): Nebentext und Hinweise (mindestens 4,5:1 auf
+  `#121212`). **Deaktiviert** (off-ink): nur für nicht bedienbare Teile.
+- **Gut** (good) und **Schlecht** (bad): Erfolg und Fehler, nie als Schmuck; Fehler bleibt in Korallrot.
 
 ### Named Rules
-**The One Hue Rule.** Neue Farben entstehen aus `--hue` und `--sat`, nicht als neue feste Werte. Eine Fläche, die
-beim Titelwechsel nicht mitfärbt, gehört nicht zur App.
+**The Fixed Palette Rule.** Neue Flächen und Schriften nehmen die Tokens oben, keine eigenen Hex-Werte und keine
+warmen Töne. Nur der große Player und die Köpfe der Seiten tragen die Farbe des Covers.
 
 **The Neutral Head Rule.** Der Kopf einer Album- oder Künstlerseite färbt sich nicht nach dem Cover dieser Seite;
 die Farbe kommt nur vom laufenden Titel.
 
-**The Fixed Mix Exception.** Die Zeichen der Mixe tragen feste Farben (Rot, Bernstein, Blau, Grün, Creme), damit
+**The Fixed Mix Exception.** Die Zeichen der Mixe tragen feste Farben (Rot, Bernstein, Blau, Grün, Creme; Cover, nicht Oberfläche), damit
 man jeden Mix wiedererkennt. Diese Ausnahme gilt nur dort.
 
 ## Typography
@@ -249,7 +262,7 @@ Mix-Zeichen als Herz, Flamme, Welle, Sonne und Durcheinander.
 
 ### Buttons
 - **Shape:** 8px gerundet, Schrift 600.
-- **Primary:** Creme-Akzent mit dunkler Schrift (0.6rem 1.25rem); einmal pro Ansicht für die Hauptaktion
+- **Primary:** Grün-Akzent mit schwarzer Schrift (0.6rem 1.25rem); einmal pro Ansicht für die Hauptaktion
   („Abspielen“).
 - **Secondary:** erhabene Fläche mit Linie als Rand (0.55rem 1.1rem) für weitere Aktionen.
 - **Ghost:** ohne Fläche, für leise Aktionen in Leisten.
@@ -285,9 +298,9 @@ unten an der Liste zeigt. Pfeiltasten wandern von Titel zu Titel.
 ## Do's and Don'ts
 
 ### Do:
-- **Do** neue Farben aus `--hue` und `--sat` ableiten (The One Hue Rule).
+- **Do** neue Farben aus den Tokens nehmen (The Fixed Palette Rule).
 - **Do** Cover groß zeigen und ihnen den Hüllenschatten geben, wo sie eine Seite anführen.
-- **Do** pro Ansicht eine Hauptaktion in Creme-Akzent, alles andere sekundär oder ohne Fläche.
+- **Do** pro Ansicht eine Hauptaktion in Grün-Akzent, alles andere sekundär oder ohne Fläche.
 - **Do** Messwerte in Mono mit gleich breiten Ziffern setzen.
 - **Do** neue Bedienteile griffig und kräftig gestalten: deutliche Flächen, klare Zustände, sichtbarer Fokus.
 - **Do** auf dem Handy (unter 760px) prüfen: kein seitliches Überlaufen, Tippflächen mindestens 44px.

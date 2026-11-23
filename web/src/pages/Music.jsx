@@ -25,6 +25,9 @@ import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
 import { sourceLine } from '../NowPlaying.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
+import { openArtist } from '../ArtistLinks.jsx';
+import { AddToPlaylistHost, openAddToPlaylist } from '../AddToPlaylist.jsx';
+import { artistsOf } from '../artistNames.js';
 import { morph } from '../morph.js';
 import { slideOut, swipe } from '../swipe.js';
 import { tap } from '../haptics.js';
@@ -32,6 +35,7 @@ import { notice, noticeAction } from '../toast.js';
 import { ListArt, PlaylistArt, artOf, playlistEntries, playlistsChanged, recentPlaylists, rememberPlaylists } from '../playlistArt.jsx';
 import { useTint, warmTint } from '../tint.js';
 import { touchWide, useRail } from '../tablet.js';
+import { AccountMenu, ViewMenu, useWindowFrame } from '../TitleBar.jsx';
 import '../tablet-nav.css';
 import { isPinned, isSpecialPin, movePin, setPinOrder, togglePin, usePins } from '../pins.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
@@ -398,11 +402,17 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         {track.albumId && (
           <button role="menuitem" onClick={() => openInMusic({ type: 'album', id: track.albumId })}>Zum Album</button>
         )}
-        {track.artistId && (
-          <button role="menuitem" onClick={() => openInMusic({ type: 'artist', id: track.artistId, name: (track.mainArtist || track.artist.split(', ')[0]) })}>
-            Zum Künstler
-          </button>
-        )}
+        {artistsOf(track).length > 1
+          ? artistsOf(track).map((a, i) => (
+              <button key={`${i}:${a.name}`} role="menuitem" onClick={() => openArtist(a)}>
+                Zum Künstler: {a.name}
+              </button>
+            ))
+          : artistsOf(track).length === 1 && (
+              <button role="menuitem" onClick={() => openArtist(artistsOf(track)[0])}>
+                Zum Künstler
+              </button>
+            )}
       </Menu>
     </li>
   );
@@ -1141,7 +1151,7 @@ function Favorites() {
 // live: 'playing' oder 'paused', wenn gerade aus diesem Album oder dieser Playlist gehört wird; saved: liegt
 // vollständig auf dem Handy; onPlay(entry, next) spielt den Eintrag ab oder reiht ihn als Nächstes ein
 // Gemerkt wie die Titelzeilen: In einer Liste mit 800 Alben zeichnet nur neu, was sich an der Zeile selbst ändert
-const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload }) {
+const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload, bare }) {
   return (
     <div
       {...drag}
@@ -1154,7 +1164,7 @@ const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSi
       }}
     >
       <button className="card" onClick={onClick || ((e) => open(entry, e.currentTarget.querySelector('.cover')))}>
-        {art || (entry.type === 'playlist' ? <PlaylistArt id={entry.id} imageId={entry.imageId} size={coverSize} /> : <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />)}
+        {bare ? null : art || (entry.type === 'playlist' ? <PlaylistArt id={entry.id} imageId={entry.imageId} size={coverSize} /> : <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />)}
         <strong className={live ? 'lib-live' : undefined}>{entry.name}</strong>
         <small>
           {live && (
@@ -1307,6 +1317,7 @@ function pinnedFirst(entries, pins) {
 }
 
 const NO_ROWS = [];
+const SIDE_VIEWS = [['compact'], ['list'], ['grid']];
 const LIB_SORTS = [['recent'], ['added'], ['name'], ['creator']];
 const LIB_SORT_LABELS = { recent: 'Zuletzt gespielt', added: 'Zuletzt hinzugefügt', name: 'Alphabetisch', creator: 'Ersteller' };
 // Die Chips der Bibliothek in Spotifys Reihenfolge (Genres nur in der großen Ansicht am Handy)
@@ -1317,7 +1328,7 @@ const LIB_FILTERS = [
 ];
 
 // Die Zeile über der Bibliothek, wie bei Spotify: links Suchen und Sortieren, rechts Raster oder Liste
-function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery }) {
+function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onView }) {
   const [searching, setSearching] = useState(Boolean(query));
   const field = useRef(null);
   useEffect(() => {
@@ -1369,6 +1380,7 @@ function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery }) {
         </span>
       )}
       <span className="lib-gap" />
+      {onView && !searching && <ViewMenu view={view} onView={onView} />}
       {onLayout && !searching && (
         <button className="icon-btn" onClick={() => onLayout(layout === 'grid' ? 'list' : 'grid')} aria-label={layout === 'grid' ? 'Als Liste zeigen' : 'Als Raster zeigen'}>
           <Icon name={layout === 'grid' ? 'list' : 'grid'} size={18} />
@@ -1588,6 +1600,12 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   useEffect(() => remember('musikapp.libSort', sort), [sort]);
   const [layout, setLayout] = useState(() => remembered('musikapp.libLayout', ALBUM_LAYOUTS, 'list'));
   useEffect(() => remember('musikapp.libLayout', layout), [layout]);
+  // Ansicht der Bibliothek links am PC: kompakt, Liste oder Raster (nicht am Touch-Tablet und in der App)
+  const switchable = side && !(isNative || touchWide());
+  const [view, setView] = useState(() => remembered('musikapp.sideView', SIDE_VIEWS, 'list'));
+  useEffect(() => remember('musikapp.sideView', view), [view]);
+  const shape = switchable ? view : 'list';
+  const bare = shape === 'compact';
   const [query, setQuery] = useState('');
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -1729,6 +1747,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     <LibRow
       entry={{ name: 'Heruntergeladen', sub: `${usage().count} Titel auf dem Handy` }}
       pinned
+      bare={bare}
       onClick={() => open({ type: 'downloads' })}
       art={
         <span className="liked-art dl-art">
@@ -1768,16 +1787,17 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     })()))
     .filter(Boolean);
   const { rest, railOn, initials, letters } = listed;
-  const listClass = side ? 'grid rows side-lib' : layout === 'grid' ? 'grid' : 'grid rows';
+  const listClass = side ? `grid rows side-lib view-${shape}` : layout === 'grid' ? 'grid' : 'grid rows';
+  const rowCover = side ? (shape === 'grid' ? 200 : 96) : 240;
   return (
     <>
       {chips}
-      <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={side ? null : setLayout} query={query} onQuery={setQuery} />
+      <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={side ? null : setLayout} query={query} onQuery={setQuery} view={view} onView={switchable ? setView : null} />
       <div className={drag.dragging ? `${listClass} reordering` : listClass}>
         {pinnedShown.map(({ id, special, entry }) => {
           if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
-          if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} pinned onClick={special.onClick} art={special.art} drag={drag.props(id)} />;
-          return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={side ? 96 : 240} drag={drag.props(id)} {...rowExtras(entry)} />;
+          if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} pinned onClick={special.onClick} art={special.art} drag={drag.props(id)} bare={bare} />;
+          return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} {...rowExtras(entry)} />;
         })}
         {shownRest.map((entry) => (
           <LibRow
@@ -1785,7 +1805,8 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
             entry={entry}
             open={open}
             current={current === entry.id}
-            coverSize={side ? 96 : 240}
+            coverSize={rowCover}
+            bare={bare}
             initial={railOn && initials.get(initialOf(entry.name)) === entry.id ? initialOf(entry.name) : undefined}
             {...rowExtras(entry)}
           />
@@ -1993,182 +2014,14 @@ function CreateForm({ ids, open, onClose }) {
   );
 }
 
-// "Zur Playlist hinzufügen" wie bei Spotify: Playlists antippen (mehrere möglich), "Fertig" legt alles an.
-// Bei einem Titel stehen die Playlists, in denen er schon liegt, vorab markiert; Abwählen entfernt ihn dort.
+// "Zur Playlist hinzufügen" wie bei Spotify (AddToPlaylist.jsx). Das Ereignis bleibt, weil auch der große Player es auslöst.
 function PlaylistPicker() {
-  const [shown, setShown] = useState(null);
   useEffect(() => {
-    const onOpen = (e) => e.detail?.length && setShown({ tracks: e.detail, key: Date.now() });
+    const onOpen = (e) => e.detail?.length && openAddToPlaylist(e.detail);
     window.addEventListener('app:add-to-playlist', onOpen);
     return () => window.removeEventListener('app:add-to-playlist', onOpen);
   }, []);
-  if (!shown) return null;
-  return <PickerBody key={shown.key} tracks={shown.tracks} onClose={() => setShown(null)} />;
-}
-
-function PickerBody({ tracks, onClose }) {
-  const ids = tracks.map((t) => t.id);
-  const single = tracks.length === 1;
-  const [lists, setLists] = useState(null);
-  const [error, setError] = useState(null);
-  const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState(() => new Set());
-  const [inside, setInside] = useState(() => new Map()); // Playlist -> Einträge dieses einen Titels
-  const [busy, setBusy] = useState(false);
-  const touched = useRef(new Set());
-  const recent = useMemo(recentPlaylists, []);
-
-  useEffect(() => {
-    let alive = true;
-    jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName', fields: 'ChildCount' })
-      .then((data) => {
-        if (!alive) return;
-        setLists(data.Items);
-        if (!single) return;
-        // Die Liste steht schon; ob der Titel drin ist, kommt Playlist für Playlist nach
-        for (const list of data.Items) {
-          playlistEntries(list.Id)
-            .then((all) => {
-              const mine = all.filter((row) => row.item === ids[0]).map((row) => row.entry);
-              if (!alive || !mine.length) return;
-              setInside((now) => new Map(now).set(list.Id, mine));
-              if (!touched.current.has(list.Id)) setPicked((now) => new Set(now).add(list.Id));
-            })
-            .catch(() => {});
-        }
-      })
-      .catch((err) => alive && setError(err.message));
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const ordered = useMemo(() => {
-    if (!lists) return null;
-    const rank = new Map(recent.map((id, i) => [id, i]));
-    const first = lists.filter((l) => rank.has(l.Id)).sort((a, b) => rank.get(a.Id) - rank.get(b.Id));
-    return [...first, ...lists.filter((l) => !rank.has(l.Id))];
-  }, [lists, recent]);
-  const q = query.trim().toLowerCase();
-  const visible = ordered && (q ? ordered.filter((l) => l.Name.toLowerCase().includes(q)) : ordered);
-
-  const toggle = (list) => {
-    touched.current.add(list.Id);
-    setPicked((now) => {
-      const next = new Set(now);
-      if (!next.delete(list.Id)) next.add(list.Id);
-      return next;
-    });
-  };
-
-  const finish = async (close) => {
-    setBusy(true);
-    setError(null);
-    const added = [];
-    const removed = [];
-    const already = [];
-    let failed = null;
-    try {
-      for (const list of lists) {
-        const on = picked.has(list.Id);
-        const was = inside.has(list.Id);
-        if (on && !was) {
-          // Was schon drin ist, wird nicht doppelt angelegt
-          const have = new Set((await playlistEntries(list.Id)).map((row) => row.item));
-          const fresh = ids.filter((id) => !have.has(id));
-          if (!fresh.length) {
-            already.push(list);
-            continue;
-          }
-          await api(`/music/playlists/${list.Id}/items`, { method: 'POST', body: { ids: fresh } });
-          added.push(list);
-        } else if (!on && was) {
-          await api(`/music/playlists/${list.Id}/items`, { method: 'DELETE', body: { entryIds: inside.get(list.Id) } });
-          removed.push(list);
-        }
-      }
-    } catch (err) {
-      failed = err;
-    }
-    for (const list of [...added, ...removed]) playlistsChanged({ id: list.Id, name: list.Name });
-    if (failed) {
-      setError(failed.message);
-      setBusy(false);
-      return;
-    }
-    const parts = [];
-    if (added.length) parts.push(added.length === 1 ? `Zu „${added[0].Name}“ hinzugefügt` : `Zu ${added.length} Playlists hinzugefügt`);
-    if (removed.length) {
-      const lead = parts.length ? 'aus' : 'Aus';
-      parts.push(removed.length === 1 ? `${lead} „${removed[0].Name}“ entfernt` : `${lead} ${removed.length} Playlists entfernt`);
-    }
-    if (!parts.length && already.length) parts.push(already.length === 1 ? `Schon in „${already[0].Name}“` : `Schon in ${already.length} Playlists`);
-    if (parts.length) notice(parts.join(', '), 2200);
-    rememberPlaylists([...added, ...already].map((l) => l.Id));
-    tap();
-    close();
-  };
-
-  const what = single ? `„${tracks[0].name}“` : `${tracks.length} Titel`;
-  return (
-    <PlaylistSheet label="Zur Playlist hinzufügen" onClose={onClose} full>
-      {(close) => (
-        <div className="pm-pick">
-          <header className="pm-pick-head">
-            <h2>Zur Playlist hinzufügen</h2>
-            <p className="dim">{what}</p>
-          </header>
-          <div className="pm-pick-tools">
-            <button
-              className="pm-new-btn"
-              onClick={() => {
-                newPlaylist(ids);
-                close();
-              }}
-            >
-              <Icon name="plus" size={18} /> Neue Playlist
-            </button>
-            <label className="pm-search">
-              <Icon name="search" size={18} />
-              <input className="bare" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Playlists suchen" aria-label="Playlists suchen" />
-            </label>
-          </div>
-          <div className="pm-pick-list">
-            {error && <p className="error" role="alert">{error}</p>}
-            {!visible && !error && <p className="widget-note">Lädt …</p>}
-            {visible && !visible.length && <p className="widget-note">{q ? `Keine Playlist mit „${query.trim()}“.` : 'Noch keine Playlists. Leg oben eine neue an.'}</p>}
-            {visible?.length > 0 && (
-              <ul>
-                {visible.map((list) => {
-                  const on = picked.has(list.Id);
-                  return (
-                    <li key={list.Id}>
-                      <button className="pm-pick-row" role="checkbox" aria-checked={on} onClick={() => toggle(list)}>
-                        <PlaylistArt id={list.Id} imageId={imageOf(list)} size={96} />
-                        <span className="pm-pick-text">
-                          <strong>{list.Name}</strong>
-                          {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
-                        </span>
-                        <span className={on ? 'pm-check on' : 'pm-check'} aria-hidden="true">
-                          {on && <Icon name="check" size={16} />}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-          <footer className="pm-pick-foot">
-            <button className="primary pm-round pm-done" onClick={() => finish(close)} disabled={busy || !lists}>
-              {busy ? 'Einen Moment …' : 'Fertig'}
-            </button>
-          </footer>
-        </div>
-      )}
-    </PlaylistSheet>
-  );
+  return <AddToPlaylistHost />;
 }
 
 // Führt von der Suche in der eigenen Bibliothek zum Anfragen bei Lidarr
@@ -3000,7 +2853,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   return (
     <>
       <DetailBar title={name} tint={tint} past={past} items={tracks} from={{ label: 'Aus der Playlist', name }} />
-      <header ref={headRef} className={(imageId || art.length ? 'detail tinted' : 'detail plain') + ' dd-head'} style={{ ...tintStyle(tint), ...ddStyle(tint) }}>
+      <header ref={headRef} className="detail tinted dd-head" style={{ ...tintStyle(tint), ...ddStyle(tint) }}>
         {/* Wie bei Spotify: Suche in der Playlist über dem Cover (nur am Handy, siehe phone.css) */}
         {rows.length > 8 && (
           <label className="list-filter">
@@ -3452,6 +3305,8 @@ export default function Music() {
   // Platz für die Leiste über allem am PC (App.jsx)
   const [topbar, setTopbar] = useState(null);
   useEffect(() => setTopbar(document.getElementById('topbar')), []);
+  // Windows-App: Leiste und Fensterknöpfe in einer Zeile (TitleBar.jsx)
+  useWindowFrame();
   // Was Menüleiste und Tastenkürzel auslösen können; ohne Verbindung zu Jellyfin bleibt die Liste leer
   const commands = useRef({});
   commands.current = {};
@@ -3715,6 +3570,17 @@ export default function Music() {
     loadStatus();
   };
 
+  // Das eigene Profil liegt in Freunde (Social.jsx): dorthin wechseln und den Eintrag „Dein Profil“ wählen, sobald
+  // die Liste und das eigene Konto geladen sind
+  const openOwnProfile = () => {
+    go('friends');
+    let tries = 0;
+    const timer = setInterval(() => {
+      const own = document.querySelector('.soc .soc-me');
+      if (own?.getAttribute('aria-current') === 'true' || ++tries > 40) clearInterval(timer);
+      else own?.click();
+    }, 100);
+  };
   handlers.current = { request, chooseShelf, go };
   const toggleSidebar = () => (rail ? setSideOpen((now) => !now) : setSidebar((current) => (current === 'shown' ? 'hidden' : 'shown')));
   commands.current = {
@@ -3886,35 +3752,25 @@ export default function Music() {
           <kbd className="wide-only">/</kbd>
         </label>
         )}
-        {/* Am PC oben rechts: alles, was nicht in der Bibliothek links steht */}
+        {/* Am PC oben rechts das Konto: Profil, Freunde, Statistik, Einstellungen und alles, was nicht in der Bibliothek links steht */}
         {!narrow && (
-          <Menu label="Menü" icon="artist" className="icon-btn head-menu">
-            {AREAS.filter(([id]) => id !== 'discover').map(([id, label]) => (
-              <button key={id} role="menuitem" onClick={() => go(id)}>
-                {LIBRARY_PAGES[id] || label}
-              </button>
-            ))}
-            {social === true && (
-              <button role="menuitem" onClick={() => go('friends')}>
-                Freunde
-              </button>
-            )}
-            <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:palette'))}>
-              Schnellsuche (Strg+K)
-            </button>
-            <button role="menuitem" onClick={openImport}>
-              Playlist importieren
-            </button>
-            <button role="menuitem" onClick={() => window.dispatchEvent(new Event('app:rest'))}>
-              Ruhemodus starten
-            </button>
-            <button role="menuitem" onClick={() => setShortcutsOpen(true)}>
-              Tastenkürzel
-            </button>
-            <button role="menuitem" onClick={() => setSettingsOpen(true)}>
-              Einstellungen
-            </button>
-          </Menu>
+          <AccountMenu
+            name={status.userName}
+            social={social === true}
+            unread={unreadTotal}
+            areas={{
+              library: ['albums', 'artists', 'playlists', 'favorites', 'genres'].map((id) => [id, LIBRARY_PAGES[id]]),
+              more: AREAS.filter(([id]) => id === 'requests' || id === 'spotify').map(([id, label]) => [id, label]),
+            }}
+            go={go}
+            profile={openOwnProfile}
+            settings={(section) => {
+              setSettingsSection(section);
+              setSettingsOpen(true);
+            }}
+            shortcuts={() => setShortcutsOpen(true)}
+            importList={openImport}
+          />
         )}
         {/* Auf dem Handy gibt es keine Seitenleiste: Einstellungen und Menü stehen neben der Suche */}
         {narrow && (

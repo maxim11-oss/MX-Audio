@@ -7,6 +7,7 @@ import * as youtube from './youtube.js';
 import { coverColorsOn } from './theme.js';
 import { createChangeWriter, createLazyWriter } from './saveLater.js';
 import { noticeAction } from './toast.js';
+import { artistsFromItem } from './artistNames.js';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -117,6 +118,7 @@ function castTrack(t) {
 export function toTrack(item) {
   // Spotify-Titel bringen die Felder des Players schon mit (siehe toItem in spotify.js)
   if (item.spotify) return item;
+  const artists = artistsFromItem(item);
   return {
     id: item.Id,
     name: item.Name,
@@ -126,6 +128,9 @@ export function toTrack(item) {
     album: item.Album || '',
     albumId: item.AlbumId || null,
     artistId: item.ArtistItems?.[0]?.Id || item.AlbumArtists?.[0]?.Id || null,
+    // Alle Künstler einzeln mit Id, in der Reihenfolge von Jellyfin (für die Links im Player, siehe ArtistLinks.jsx).
+    // Fehlt das Feld (Jellyfin ohne ArtistItems, gemerkte Sitzung), gilt der Weg über artist und artistId.
+    ...(artists.length ? { artists } : {}),
     imageId: item.AlbumPrimaryImageTag ? item.AlbumId : item.ImageTags?.Primary ? item.Id : null,
     durationMs: item.RunTimeTicks ? item.RunTimeTicks / 10000 : 0,
     favorite: Boolean(item.UserData?.IsFavorite),

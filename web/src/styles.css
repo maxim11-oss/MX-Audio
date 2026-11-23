@@ -1,20 +1,25 @@
-/* .set-swatch: Die Farbmuster in den Einstellungen rechnen mit denselben Formeln, jedes mit dem Farbton
-   seines Schemas (data-swatch); so gibt es die Farben der Schemata nur an dieser einen Stelle */
-:root,
-.set-swatch {
-  /* Alle Flächen und Schriften leiten sich aus einem Farbton ab. Läuft ein Titel, kommt er von dessen Cover
-     (player.jsx); sonst gilt der Farbton des Farbschemas. --sat nimmt bei grauen Covern die Farbe heraus. */
+/* Allgemeine Oberfläche: feste Spotify-Palette (Schwarz, #121212-Flächen, Weiß, Grau, Grün). Nur der große Player
+   (.np in app.css) und die Köpfe der Album- und Playlistseiten rechnen aus der Farbe des Covers. --hue und --sat
+   bleiben als Eingabe dafür (und für die Farbmuster der Schemata) erhalten. */
+:root {
   --hue: 28;
   --sat: 1;
-  --bg: hsl(var(--hue) calc(18% * var(--sat)) 6.5%);
-  --panel: hsl(var(--hue) calc(16% * var(--sat)) 9.5%);
-  --panel-2: hsl(var(--hue) calc(16% * var(--sat)) 12.5%);
-  --line: hsl(var(--hue) calc(15% * var(--sat)) 17.5%);
-  --ink: hsl(var(--hue) calc(40% * var(--sat)) 100%);
-  --dim: hsl(var(--hue) calc(14% * var(--sat)) 70%);
-  --faint: hsl(var(--hue) calc(12% * var(--sat)) 65%);
-  --accent: #e9dcc6;
-  --good: #8fce5d;
+  --bg: #000000;
+  --deep: #000000;
+  --panel: #121212;
+  --panel-2: #1f1f1f;
+  --raised: #282828;
+  --hover: #2a2a2a;
+  --select: #333333;
+  --line: rgba(255, 255, 255, 0.1);
+  --ink: #ffffff;
+  --dim: #b3b3b3;
+  --faint: #a7a7a7;
+  --off: #6a6a6a;
+  --accent: #1ed760;
+  --accent-hover: #3be477;
+  --on-accent: #000000;
+  --good: #1ed760;
   --bad: #ff7a66;
   --channel: var(--accent);
   --display: 'Fraunces Variable', Georgia, serif;
@@ -22,14 +27,18 @@
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --radius: 7px;
   color-scheme: dark;
-  --ambient: #8a7a66;
-  --deep: hsl(var(--hue) calc(20% * var(--sat)) 5%);
-  --on-accent: hsl(var(--hue) calc(50% * var(--sat)) 6%);
+  --ambient: #808080;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --field-line: hsl(var(--hue) calc(10% * var(--sat)) 45%);
+  --field-line: #7c7c7c;
   accent-color: var(--accent);
   caret-color: var(--accent);
   scrollbar-color: var(--line) transparent;
+}
+/* Farbmuster der Schemata in den Einstellungen: schwarze Fläche, die Akzentfarbe des Schemas */
+.set-swatch {
+  --bg: #000000;
+  --panel-2: #282828;
+  --accent: #1ed760;
 }
 * {
   box-sizing: border-box;

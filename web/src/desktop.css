@@ -17,8 +17,13 @@
   .shell .lyrics-dock,
   .now-panel,
   .queue.docked {
+    /* Spotify: schwarzer Grund, die Flächen darauf #121212. Alles darin rückt eine Stufe heller, sonst
+       verschwinden Karten, Hover und klebende Kopfzeilen auf der Fläche. */
+    --bg: #121212;
+    --panel: #1f1f1f;
+    --panel-2: #2a2a2a;
     border: 0;
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--bg);
   }
   .stage {
@@ -663,5 +668,116 @@
   .side-lib .lib-row {
     content-visibility: auto;
     contain-intrinsic-size: auto 56px;
+  }
+}
+
+/* ── Windows-App: eine einzige Leiste ────────────────────────
+   Ohne eigene Fensterleiste (main.js, titleBarOverlay) ist die Leiste oben mit Pfeilen, Start, Suche und Konto
+   zugleich der Griff zum Verschieben; ganz rechts liegen die Fensterknöpfe von Windows. Die Klasse win-overlay
+   setzt TitleBar.jsx nur dort. Leere Flächen ziehen das Fenster, alles Bedienbare nicht: Die Bereiche werden
+   in Dokumentreihenfolge ausgewertet, spätere no-drag-Flächen schneiden also aus früheren drag-Flächen aus. */
+:root {
+  --bar-h: 56px;
+}
+html.win-overlay {
+  /* Breite der Fensterknöpfe: Fenster minus der Fläche, die Windows der Oberfläche überlässt */
+  --wco-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
+@media (min-width: 761px) {
+  html.win-overlay .music-head.top-head {
+    height: var(--bar-h);
+    padding-right: calc(var(--wco-w) + 8px);
+    -webkit-app-region: drag;
+  }
+  html.win-overlay .top-head :is(button, input, label, a, select),
+  html.win-overlay .acct,
+  html.win-overlay .menu,
+  html.win-overlay dialog,
+  html.win-overlay .rest,
+  html.win-overlay .offline-bar {
+    -webkit-app-region: no-drag;
+  }
+  /* Ohne Verbindung zu Jellyfin gibt es keine Leiste: Ein schmaler Streifen zieht dann das Fenster */
+  html.win-overlay .shell:has(.topbar:empty) {
+    padding-top: var(--bar-h);
+  }
+  html.win-overlay .shell:has(.topbar:empty)::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: var(--wco-w);
+    height: var(--bar-h);
+    -webkit-app-region: drag;
+  }
+  /* Der Hinweis „Offline“ steht sonst mitten auf der Suche */
+  html.win-overlay .offline-bar {
+    top: calc(var(--bar-h) + 8px);
+  }
+  /* Großer Player und Kino-Ansicht: Das Schließen-Kreuz wandert neben die Fensterknöpfe, der Inhalt beginnt darunter */
+  html.win-overlay .np {
+    padding-top: max(clamp(1.25rem, 3.5vw, 3.5rem), var(--bar-h));
+  }
+  html.win-overlay .np-close {
+    top: calc((var(--bar-h) - 44px) / 2);
+    right: calc(var(--wco-w) + 0.75rem);
+  }
+
+  /* ── Konto-Menü oben rechts ───────────────────────────── */
+  .acct {
+    position: relative;
+    grid-column: 4;
+    justify-self: end;
+    display: inline-grid;
+  }
+  .acct .soc-dot {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    background: var(--bad);
+    border: 2px solid #000;
+    pointer-events: none;
+  }
+  .acct .menu {
+    min-width: 15rem;
+    max-height: calc(100vh - 72px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .acct .menu button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.45rem 0.75rem;
+  }
+  .menu-who {
+    display: grid;
+    padding: 0.5rem 0.75rem 0.6rem;
+  }
+  .menu-who strong {
+    overflow: hidden;
+    font-size: 1rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .menu-who small {
+    color: var(--dim);
+    font-size: 0.8rem;
+  }
+  .menu-label {
+    padding: 0.5rem 0.75rem 0.2rem;
+    color: var(--faint);
+    font: 600 0.75rem/1.3 var(--body);
+    letter-spacing: 0.02em;
+  }
+  .menu-rule {
+    height: 1px;
+    margin: 0.3rem 0.25rem;
+    border: 0;
+    background: var(--line);
   }
 }
