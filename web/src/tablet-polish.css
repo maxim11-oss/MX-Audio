@@ -180,8 +180,39 @@
   }
 }
 
+/* ── Album und Playlist: Abspielknopf der klebenden Leiste, Künstler-Link im Kopf ── */
+@media (min-width: 761px) {
+  html.touch .dd-bar .dd-bar-play {
+    width: 44px;
+    height: 44px;
+  }
+  html.touch .music .dd-head.dd-head.dd-head .dd-meta .link {
+    display: inline-block;
+    margin-block: -12px;
+    padding-block: 12px;
+  }
+
+  /* Statistik: Kacheln einer Reihe gleich hoch statt versetzt (am Handy bleiben es zwei Spalten) */
+  html.touch .stat-tiles.stat-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: 0.75rem;
+    columns: auto;
+  }
+  html.touch .stat-tiles.stat-tiles > .stat-tile {
+    height: 100%;
+    margin: 0;
+    align-content: start;
+  }
+}
+
 /* ── Großer Player quer: Cover, Titel, Regler und Knöpfe stehen auf derselben Breite ── */
 @media (min-width: 761px) and (orientation: landscape) {
+  /* Songtext beginnt oben statt nach einer leeren Viertelseite */
+  html.touch .np:not(.np-kino) .np-side .np-lyrics {
+    padding-block: 5dvh 30dvh;
+    mask-image: linear-gradient(transparent, #000 7%, #000 78%, transparent);
+  }
   html.touch .np.np:not(.np-kino) {
     padding: calc(1.25rem + var(--safe-top, 0px)) calc(2rem + var(--safe-right, 0px)) calc(1.25rem + var(--safe-bottom, 0px)) calc(2rem + var(--safe-left, 0px));
   }
