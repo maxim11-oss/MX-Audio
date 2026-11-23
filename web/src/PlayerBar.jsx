@@ -14,6 +14,7 @@ import { isTablet, touchWide, useTablet } from './tablet.js';
 import { DevicesButton } from './Devices.jsx';
 import { openInMusic } from './musicNav.js';
 import ArtistLinks from './ArtistLinks.jsx';
+import Menu from './Menu.jsx';
 import { openAddToPlaylist } from './AddToPlaylist.jsx';
 import './player-bar-desktop.css';
 import './player-polish.css';
@@ -26,12 +27,13 @@ const MORE = 100;
 // Eine Zeile der Warteschlange; i ist immer der Platz in der ganzen Warteschlange, auch wenn nur ein Teil gezeigt
 // wird. Die Zeile zeichnet nur neu, wenn sich ihr eigener Zustand ändert (state: on/past/leer, mark: Ziehklasse),
 // nicht bei jedem Titelwechsel für die ganze Liste. Alles andere kommt als feste Funktion oder aus einer Ablage.
-const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, drag, setDragging, setOver, endDrag }) {
+const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, drag, setDragging, setOver, endDrag, menu, grab, indexRef }) {
   const { jumpTo, removeFromQueue, moveInQueue } = usePlayerActions();
   const current = state === 'on';
   return (
     <li
       className={[state, mark].filter(Boolean).join(' ')}
+      data-q={i}
       draggable={!current && !fingers}
       {...(fingers && !current ? touch.row(i) : {})}
       onDragStart={(e) => {
@@ -61,12 +63,24 @@ const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, dra
           <small title={t.artist}>{t.artist}</small>
         </span>
       </button>
-      {!current && (
+      {!current && menu && (
+        <Menu label={`${t.name}: mehr`}>
+          {i > indexRef.current + 1 && (
+            <button role="menuitem" onClick={() => moveInQueue(i, indexRef.current + 1)}>
+              Als Nächstes abspielen
+            </button>
+          )}
+          <button role="menuitem" onClick={() => removeFromQueue(i)}>
+            Aus der Warteschlange entfernen
+          </button>
+        </Menu>
+      )}
+      {!current && !menu && (
         <button className="icon-btn" onClick={() => removeFromQueue(i)} aria-label={`${t.name} entfernen`}>
           <Icon name="close" size={14} />
         </button>
       )}
-      {fingers && !current && (
+      {fingers && !current && grab && (
         <button className="icon-btn queue-grip" aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
           <Icon name="menu" size={18} />
         </button>
@@ -114,6 +128,9 @@ function Queue({ onClose, docked = false }) {
   // Die Gesten hängen am Element (swipe.js) und lesen ihren Stand selbst; für die Zeilen genügt eine feste Hülle
   const gesturesNow = useRef(gestures);
   gesturesNow.current = gestures;
+  // Für das Menü der Zeilen: der laufende Platz zum Klickzeitpunkt, ohne dass jede Zeile bei jedem Titelwechsel neu zeichnet
+  const indexRef = useRef(index);
+  indexRef.current = index;
   const touch = useMemo(() => ({ row: (i) => gesturesNow.current.row(i), grip: (i) => gesturesNow.current.grip(i) }), []);
 
   useEffect(() => {
@@ -139,6 +156,9 @@ function Queue({ onClose, docked = false }) {
       setDragging={setDragging}
       setOver={setOver}
       endDrag={endDrag}
+      menu={fingers && docked}
+      grab={!(docked && tab === 'past')}
+      indexRef={indexRef}
     />
   );
 
@@ -409,7 +429,7 @@ export default function PlayerBar() {
     const up = (e) => {
       const s = start;
       start = null;
-      if (!s || s.id !== e.pointerId || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10 || e.timeStamp - s.t > 600) return;
+      if (!s || s.id !== e.pointerId || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 16 || e.timeStamp - s.t > 800) return;
       setPanel('none');
       const swallow = (click) => {
         click.stopPropagation();

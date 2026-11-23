@@ -184,6 +184,19 @@
     width: 48px;
     height: 48px;
   }
+  /* Scrollen: Die Liste selbst scrollt nie, das tut .queue-body. Mit overflow-x: hidden (oben) und overflow-y: visible
+     machte der Browser aus <ol> einen Scrollbehälter, und overscroll-behavior: contain (tablet.css) ließ jeden
+     Wisch darin enden: Die Spalte darunter bekam ihn nie. clip schneidet seitlich ab, ohne Scrollbehälter. */
+  html.touch .queue.docked ol {
+    overflow-x: clip;
+    overflow-y: visible;
+    overscroll-behavior: auto;
+  }
+  /* Ziehen: Der Griff braucht touch-action: none. Die Regel für alle Knöpfe in tablet.css (manipulation) ist
+     spezifischer als .queue-grip oben und ließ den Browser statt des Ziehens die Liste scrollen (pointercancel). */
+  html.touch .queue li > .queue-grip {
+    touch-action: none;
+  }
   html.touch .queue .queue-track {
     min-height: 64px;
   }
