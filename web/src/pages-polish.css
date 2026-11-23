@@ -1,0 +1,439 @@
+/* ── PC-Hauptseiten: Raster, Tabellen, Köpfe ─────────────────
+   Start, Suche, Album, Künstler, Playlist, Titellisten und Bibliothek richten sich nach der Breite der MITTLEREN
+   Fläche (Container "pages"), nicht nach dem Fenster: Mit offener rechter Spalte ist sie bei 1280 px nur rund 700 px
+   breit. Alles gilt nur mit Maus am PC (ab 761 px, ohne html.touch); Handy und Tablet bleiben unberührt.
+   Geladen über library-view.css, also nach den Regeln, die hier verfeinert werden. */
+
+/* Top-Ergebnis und Songs: auf Handy und Tablet bleibt die Hülle unsichtbar, die Abstände wie zuvor */
+.search-top {
+  display: contents;
+}
+.search-top:not(:first-child) > .section-title:first-child {
+  margin-top: 2rem;
+}
+
+@media (min-width: 761px) {
+  html:not(.touch) .page-wrap {
+    container: pages / inline-size;
+  }
+  html:not(.touch) .music {
+    --pp-gutter: clamp(1rem, 3cqi, 2rem);
+    --pp-card: clamp(9rem, 16cqi, 11.5rem);
+    --dd-pad: var(--pp-gutter);
+    --dd-cover: clamp(7.5rem, 23cqi, 232px);
+    padding: 1rem var(--pp-gutter) 2.5rem;
+  }
+
+  /* ── Überschriften und Abstände ───────────────────────── */
+  html:not(.touch) .music .section-title {
+    margin: 2rem 0 0.75rem;
+    font: 700 1.5rem / 1.25 var(--body);
+    letter-spacing: -0.02em;
+  }
+  html:not(.touch) .music .section-title:first-child {
+    margin-top: 0;
+  }
+  html:not(.touch) .music .hs-shelf {
+    margin-top: 2rem;
+  }
+  html:not(.touch) .music .hs-head {
+    margin-bottom: 0.25rem;
+  }
+  html:not(.touch) .music .toolbar {
+    gap: 1rem;
+    min-height: 2.25rem;
+    margin-bottom: 0.75rem;
+  }
+  html:not(.touch) .music .toolbar > .mono {
+    flex: none;
+    font: 400 0.875rem / 1.3 var(--body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Filter und Sortierung über dem Raster: ruhige Felder statt heller Rahmen, gleiche Höhe wie die Chips der Suche */
+  html:not(.touch) .music .toolbar-filters {
+    gap: 0.5rem 1rem;
+  }
+  html:not(.touch) .music .toolbar .select {
+    color: var(--dd-grey);
+    font-size: 0.875rem;
+  }
+  html:not(.touch) .music .toolbar .select select {
+    min-height: 32px;
+    padding: 0 0.75rem;
+    border-color: transparent;
+    border-radius: 6px;
+    background: var(--panel-2);
+    font-size: 0.875rem;
+  }
+  html:not(.touch) .music .toolbar .select select:hover {
+    background: color-mix(in srgb, var(--ink) 12%, var(--panel-2));
+  }
+  html:not(.touch) .music .toolbar .select select:focus-visible {
+    border-color: var(--ink);
+  }
+  html:not(.touch) .music .toolbar-filters > .secondary {
+    min-height: 32px;
+    padding: 0 0.875rem;
+    border-color: transparent;
+    border-radius: 999px;
+    background: var(--panel-2);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  html:not(.touch) .music .toolbar-filters > .secondary:hover:not([aria-pressed='true']) {
+    background: color-mix(in srgb, var(--ink) 12%, var(--panel-2));
+  }
+  html:not(.touch) .music .toolbar-filters > .secondary[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--bg);
+  }
+
+  /* ── Kartenraster: überall dieselben Spalten ──────────── */
+  html:not(.touch) .music .grid:not(.rows, .side-lib),
+  html:not(.touch) .music .hs-shelf .hs-body > :is(.mixes, .grid) {
+    grid-template-columns: repeat(auto-fill, minmax(var(--pp-card), 1fr));
+    gap: 0;
+    margin-inline: -12px;
+  }
+  html:not(.touch) .music .grid:not(.rows, .side-lib, .skeleton) > .card,
+  html:not(.touch) .music .grid:not(.rows, .side-lib) > .card-wrap {
+    padding: 12px;
+    border-radius: 6px;
+    transition: background 0.2s;
+  }
+  html:not(.touch) .music .grid:not(.rows, .side-lib) > .card-wrap {
+    container-type: inline-size;
+  }
+  html:not(.touch) .music .grid:not(.rows, .side-lib, .skeleton) > .card:hover,
+  html:not(.touch) .music .grid:not(.rows, .side-lib, .skeleton) > .card:focus-visible,
+  html:not(.touch) .music .grid:not(.rows, .side-lib) > .card-wrap:hover,
+  html:not(.touch) .music .grid:not(.rows, .side-lib) > .card-wrap:focus-within {
+    background: rgb(255 255 255 / 0.07);
+  }
+  html:not(.touch) .music .grid:not(.rows, .side-lib) .card {
+    gap: 0.1rem;
+    text-align: left;
+  }
+  html:not(.touch) .music .grid:not(.rows, .side-lib) .card:hover .cover {
+    filter: none;
+  }
+  html:not(.touch) .music .grid:not(.rows, .side-lib) .card strong {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  html:not(.touch) .music .grid:not(.rows, .side-lib) .card small {
+    color: var(--dim);
+    font-size: 0.875rem;
+  }
+
+  /* Abspielknopf: immer unten rechts im Cover, egal wie lang der Text darunter ist */
+  html:not(.touch) .music .grid:not(.rows, .side-lib) .card-play {
+    top: calc(12px + 100cqw - 56px);
+    right: 20px;
+    bottom: auto;
+    width: 48px;
+    height: 48px;
+    transform: translateY(8px);
+    transition: opacity 0.2s, transform 0.25s var(--ease-out);
+  }
+  html:not(.touch) .music .grid:not(.rows, .side-lib) .card-wrap:hover .card-play,
+  html:not(.touch) .music .grid:not(.rows, .side-lib) .card-wrap:focus-within .card-play,
+  html:not(.touch) .music .grid:not(.rows, .side-lib) .card-play:is(.busy, .failed) {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* ── Laden und leer ───────────────────────────────────── */
+  html:not(.touch) .music .skeleton.grid > span {
+    display: block;
+    padding: 12px;
+  }
+  html:not(.touch) .music .skeleton.rows {
+    max-width: none;
+    gap: 0;
+  }
+  html:not(.touch) .music .skeleton.rows span {
+    grid-template-columns: 40px minmax(0, 1fr);
+    min-height: 56px;
+    padding: 8px 16px;
+  }
+  html:not(.touch) .music :is(.pane, .view-album, .view-artist, .view-playlist, .view-genre) > .widget-note:only-child {
+    max-width: 34rem;
+    margin: clamp(2rem, 12cqi, 5rem) auto;
+    text-align: center;
+    font-size: 1rem;
+  }
+  html:not(.touch) .music .pm-empty {
+    display: flex;
+    justify-content: center;
+    padding: 2.5rem 0 1rem;
+  }
+
+  /* ── Kopf von Album, Künstler und Playlist ────────────── */
+  html:not(.touch) .music .dd-head.dd-head.dd-head {
+    column-gap: clamp(1rem, 2.4cqi, 1.5rem);
+    padding-top: 0.75rem;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head :is(h1, h2) {
+    font-size: clamp(2.25rem, 7.4cqi, 6rem);
+    line-height: 1.04;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head :is(h1, h2).dd-mid {
+    font-size: clamp(1.875rem, 5.2cqi, 4.25rem);
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head :is(h1, h2).dd-long {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font-size: clamp(1.5rem, 3.8cqi, 2.75rem);
+    line-height: 1.1;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head .pm-desc {
+    grid-column: 2;
+    grid-row: 4;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    margin: 0.5rem 0 0;
+    color: var(--dd-grey);
+    font-size: 0.875rem;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head:has(.pm-desc) .dd-meta {
+    grid-row: 5;
+    margin-top: 0.25rem;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head:has(.pm-desc) .detail-source {
+    display: none;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head .dd-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions {
+    gap: clamp(0.25rem, 1.5cqi, 1rem);
+    margin-top: 0.5rem;
+    padding-block: 1rem;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions > .shuffle {
+    margin-left: 0.25rem;
+  }
+
+  /* ── Titeltabelle ─────────────────────────────────────── */
+  html:not(.touch) .music .dd-thead {
+    height: 34px;
+    color: var(--dd-grey);
+    font-size: 0.875rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  html:not(.touch) .music .tracks.dd-table li {
+    min-height: 56px;
+  }
+  html:not(.touch) .music .tracks.dd-table li > .track {
+    min-height: 56px;
+    padding-block: 6px;
+  }
+  html:not(.touch) .music .tracks.dd-table .track-title {
+    gap: 1px;
+  }
+  html:not(.touch) .music .tracks.dd-table .track-title strong {
+    line-height: 1.3;
+    color: var(--ink);
+  }
+  html:not(.touch) .music .tracks.dd-table li.on .track-title strong {
+    color: var(--accent);
+  }
+  html:not(.touch) .music .tracks.dd-table .track-title small {
+    line-height: 1.3;
+  }
+
+  /* Spalten nach der Breite der Mitte: Das Album bekommt erst dann eine eigene Spalte, wenn sie auch lesbar ist */
+  html:not(.touch) .music :is(.tracks.dd-table, .dd-thead).dd-album {
+    --dd-cols: 16px 40px minmax(0, 1fr) 3.5rem;
+  }
+  html:not(.touch) .music :is(.tracks.dd-table, .dd-thead).dd-album.dd-plays {
+    --dd-cols: 16px 40px minmax(0, 1fr) 3.25rem 3.5rem;
+  }
+  html:not(.touch) .music .dd-thead .dd-h-album,
+  html:not(.touch) .music .tracks.dd-table .track-album {
+    display: none;
+  }
+  html:not(.touch) .music .tracks.dd-table .dd-inline-album {
+    display: inline;
+  }
+  html:not(.touch) .music .dd-thead.dd-plays .dd-h-plays {
+    visibility: hidden;
+  }
+  @container pages (min-width: 720px) {
+    html:not(.touch) .music :is(.tracks.dd-table, .dd-thead).dd-album {
+      --dd-cols: 16px 40px minmax(0, 5fr) minmax(0, 3fr) 3.5rem;
+    }
+    html:not(.touch) .music :is(.tracks.dd-table, .dd-thead).dd-album.dd-plays {
+      --dd-cols: 16px 40px minmax(0, 5fr) minmax(0, 3fr) 6.5rem 3.5rem;
+    }
+    html:not(.touch) .music .dd-thead .dd-h-album,
+    html:not(.touch) .music .tracks.dd-table .track-album {
+      display: block;
+    }
+    html:not(.touch) .music .tracks.dd-table .dd-inline-album {
+      display: none;
+    }
+    html:not(.touch) .music .dd-thead.dd-plays .dd-h-plays {
+      visibility: visible;
+    }
+  }
+
+  /* ── Einfache Titellisten (Start, Suche) wie die Tabelle ─ */
+  html:not(.touch) .music .tracks:not(.dd-table) {
+    max-width: none;
+  }
+  html:not(.touch) .music .tracks:not(.dd-table) li {
+    min-height: 56px;
+    border-radius: 4px;
+  }
+  html:not(.touch) .music .tracks:not(.dd-table) li:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+  html:not(.touch) .music .tracks:not(.dd-table) .track-title strong {
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--ink);
+  }
+  html:not(.touch) .music .tracks:not(.dd-table) li.on .track-title strong {
+    color: var(--accent);
+  }
+  html:not(.touch) .music .tracks:not(.dd-table) .track-title small {
+    color: var(--dd-grey);
+    font-size: 0.875rem;
+  }
+  html:not(.touch) .music .tracks:not(.dd-table) .track > :is(.mono.dim, .track-plays),
+  html:not(.touch) .music .tracks:not(.dd-table) .track-no {
+    font-family: var(--body);
+    font-variant-numeric: tabular-nums;
+  }
+  html:not(.touch) .music .tracks:not(.dd-table) li > .icon-btn {
+    opacity: 0;
+  }
+  html:not(.touch) .music .tracks:not(.dd-table) li > .icon-btn.lit,
+  html:not(.touch) .music .tracks:not(.dd-table) li:hover > .icon-btn,
+  html:not(.touch) .music .tracks:not(.dd-table) li:focus-within > .icon-btn,
+  html:not(.touch) .music .tracks:not(.dd-table) li:has(:popover-open) > .icon-btn {
+    opacity: 1;
+  }
+
+  /* ── Suche ────────────────────────────────────────────── */
+  html:not(.touch) .music .search-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: none;
+    margin: 0 0 1.25rem;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  html:not(.touch) .music .search-chips button {
+    min-height: 32px;
+    padding: 0 0.875rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--panel-2);
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  html:not(.touch) .music .search-chips button:hover {
+    background: color-mix(in srgb, var(--ink) 12%, var(--panel-2));
+  }
+  html:not(.touch) .music .search-chips button[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  html:not(.touch) .music .search-top {
+    display: block;
+  }
+  html:not(.touch) .music .search-top:not(:first-child) > .section-title:first-child {
+    margin-top: 0;
+  }
+  html:not(.touch) .music .top-result {
+    max-width: 30rem;
+  }
+  html:not(.touch) .music .top-result-main {
+    padding: 1.25rem;
+    transition: background 0.2s;
+  }
+  @container pages (min-width: 820px) {
+    html:not(.touch) .music .search-top.has-songs {
+      display: grid;
+      grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      column-gap: 1.5rem;
+    }
+    html:not(.touch) .music .search-top.has-songs > .section-title {
+      grid-row: 1;
+      margin-top: 0;
+    }
+    html:not(.touch) .music .search-top.has-songs > .top-result {
+      grid-column: 1;
+      grid-row: 2;
+      max-width: none;
+    }
+    html:not(.touch) .music .search-top.has-songs > .top-result .top-result-main {
+      height: 100%;
+    }
+    html:not(.touch) .music .search-top.has-songs > .tracks {
+      grid-column: 2;
+      grid-row: 2;
+    }
+    html:not(.touch) .music .search-top.has-songs > .selection-bar {
+      grid-column: 1 / -1;
+      grid-row: 3;
+    }
+  }
+
+  /* ── Bibliothek in der Seitenleiste ───────────────────── */
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib:not(.view-grid, .view-compact) .card > .mix-art {
+    grid-row: 1 / span 2;
+    width: 48px;
+    height: 48px;
+    margin: 0;
+    border-radius: 4px;
+  }
+  html:not(.touch) .side-nav.collapsed .side-lib .card > .mix-art {
+    width: 48px;
+    height: 48px;
+    margin: 0;
+    border-radius: 4px;
+  }
+  html:not(.touch) .side-chips {
+    margin: 0;
+    padding: 0.25rem 0.4rem 0.35rem;
+  }
+  html:not(.touch) .side-library .lib-bar {
+    min-height: 36px;
+  }
+}
+
+/* Schmale Seitenleiste: "Deine Bibliothek" bleibt lesbar, Erstellen wird zum runden Plus (Name bleibt für Vorleser) */
+@media (min-width: 761px) and (max-width: 1500px) {
+  html:not(.touch) .side-nav:not(.collapsed) .create-btn {
+    justify-content: center;
+    width: 32px;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+@media (min-width: 761px) and (prefers-reduced-motion: reduce) {
+  html:not(.touch) .music .grid:not(.rows, .side-lib) .card-play {
+    transform: none;
+    transition: opacity 0.2s;
+  }
+}

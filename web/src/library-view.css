@@ -1,3 +1,5 @@
+@import './pages-polish.css';
+
 /* ── Ansicht der Bibliothek links (PC) ───────────────────────
    Kompakt (nur Textzeilen), Liste (Cover und zwei Zeilen, wie bisher) oder Raster (Cover mit Name darunter, die
    Spaltenzahl folgt der Breite). Der Umschalter sitzt neben der Sortierung; die Wahl steht in
