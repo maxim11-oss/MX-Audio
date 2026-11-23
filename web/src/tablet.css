@@ -669,3 +669,26 @@
     overscroll-behavior: contain;
   }
 }
+
+/* ── Tablet hochkant: Titelzeilen mit Wiedergaben ────────────
+   Die Spalte „Wiedergaben“ ist ab 761 px 9 rem (Start, "Von dir am meisten gehört") bzw. 6 rem (Künstlerseite,
+   Tabelle) breit und ließ dem Titel in der schmalen Mitte nur 35 bis 72 px. Hochkant steht dort nur die Zahl mit „×“
+   (wie am Handy), die Spalte ist schmal und der Titel bekommt den Platz. */
+@media (min-width: 761px) and (max-width: 900px) {
+  html.touch .tracks:not(.dd-table) .track.with-cover.with-plays {
+    grid-template-columns: 2.2rem 2.75rem minmax(0, 1fr) auto 3.2rem;
+  }
+  html.touch .track-plays .wide-only {
+    display: none;
+  }
+  html.touch .track-plays .narrow-only {
+    display: inline;
+  }
+  html.touch .music :is(.tracks.dd-table, .dd-thead).dd-album.dd-plays {
+    --dd-cols: 16px 40px minmax(0, 1fr) 2.5rem 3.5rem;
+  }
+  html.touch .music .tracks.dd-table.dd-album.dd-plays > li > .track,
+  html.touch .music .dd-thead.dd-album.dd-plays {
+    column-gap: 12px;
+  }
+}
