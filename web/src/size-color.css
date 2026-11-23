@@ -1,26 +1,27 @@
-/* Farbe statt ausgeblichenem Grau (Desktop). Alle Flächen und Grautöne bekommen den Farbton des laufenden Covers
-   (--cover-hue und --cover-sat setzt player.jsx am Wurzelelement), ohne Titel gilt ein ruhiges Stahlblau. Helligkeit
-   bleibt fest, damit helle Cover die App nicht aufhellen. Zweittext ist heller und getönt statt #b3b3b3.
-   Gilt nur am PC (min-width 761px, html:not(.touch)); der große Player (.np) und das Handy rechnen weiter selbst. */
+/* Tiefes Schwarz wie bei Spotify (Desktop): Grund #000, Flächen kaum heller (4,5 bis 20 % Helligkeit) mit nur einem
+   Hauch vom Farbton des laufenden Covers (--cover-hue und --cover-sat setzt player.jsx am Wurzelelement, ohne Titel
+   Stahlblau). Farbe kommt aus dem Cover-Verlauf oben im Inhalt und aus dem Akzent, nicht aus grauen Flächen.
+   Zweittext ist heller als #b3b3b3. Gilt nur am PC (min-width 761px, html:not(.touch)); der große Player (.np) und
+   das Handy rechnen weiter selbst. */
 @media (min-width: 761px) {
   html:not(.touch) {
     --tone-h: var(--cover-hue, 215);
     --tone-s: max(var(--cover-sat, 0.7), 0.45);
-    --ground: hsl(var(--tone-h) calc(34% * var(--tone-s)) 3.5%);
-    --surface: hsl(var(--tone-h) calc(28% * var(--tone-s)) 8.5%);
-    --surface-up: hsl(var(--tone-h) calc(24% * var(--tone-s)) 13%);
-    --surface-up-2: hsl(var(--tone-h) calc(22% * var(--tone-s)) 17%);
-    --tint-dim: hsl(var(--tone-h) calc(24% * var(--tone-s)) 80%);
-    --tint-faint: hsl(var(--tone-h) calc(20% * var(--tone-s)) 72%);
-    --tint-line: hsl(var(--tone-h) calc(30% * var(--tone-s)) 80% / 0.14);
-    --tint-track: hsl(var(--tone-h) calc(18% * var(--tone-s)) 30%);
+    --ground: #000000;
+    --surface: hsl(var(--tone-h) calc(14% * var(--tone-s)) 4.5%);
+    --surface-up: hsl(var(--tone-h) calc(12% * var(--tone-s)) 8%);
+    --surface-up-2: hsl(var(--tone-h) calc(12% * var(--tone-s)) 12%);
+    --tint-dim: hsl(var(--tone-h) calc(14% * var(--tone-s)) 82%);
+    --tint-faint: hsl(var(--tone-h) calc(12% * var(--tone-s)) 72%);
+    --tint-line: hsl(var(--tone-h) calc(14% * var(--tone-s)) 90% / 0.12);
+    --tint-track: hsl(var(--tone-h) calc(10% * var(--tone-s)) 30%);
     --bg: var(--ground);
     --deep: var(--ground);
     --panel: var(--surface-up);
     --panel-2: var(--surface-up-2);
-    --raised: hsl(var(--tone-h) calc(22% * var(--tone-s)) 19%);
-    --hover: hsl(var(--tone-h) calc(22% * var(--tone-s)) 21%);
-    --select: hsl(var(--tone-h) calc(22% * var(--tone-s)) 25%);
+    --raised: hsl(var(--tone-h) calc(12% * var(--tone-s)) 14%);
+    --hover: hsl(var(--tone-h) calc(12% * var(--tone-s)) 16%);
+    --select: hsl(var(--tone-h) calc(12% * var(--tone-s)) 20%);
     --dim: var(--tint-dim);
     --faint: var(--tint-faint);
     --line: var(--tint-line);
