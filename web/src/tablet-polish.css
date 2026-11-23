@@ -7,7 +7,7 @@
      Der Regler behält 44 px Trefferfläche, ragt aber unsichtbar in die Knopfreihe. Die Knöpfe liegen darüber. */
   html.touch footer.player {
     min-height: 92px;
-    padding-block: 0.4rem calc(0.4rem + var(--sab, 0px));
+    padding-block: 0.4rem calc(0.4rem + var(--safe-bottom, 0px));
     align-items: center;
   }
   html.touch footer.player .player-mid {
@@ -150,5 +150,102 @@
   html.touch footer.player {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto;
     column-gap: 0.75rem;
+  }
+}
+
+/* ── Restliche Tippflächen: Reiter (Statistik), Schalter (Profil), Eingabefelder ── */
+@media (min-width: 761px) {
+  /* Gescrollt wird nur in den Flächen. Die Seite selbst war 2 px zu hoch und ruckte beim Wischen mit. */
+  html.touch,
+  html.touch body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  html.touch .tabs button {
+    min-height: 44px;
+  }
+  html.touch .prof-visible {
+    min-height: 44px;
+    align-items: center;
+  }
+  html.touch input.bare:not([type='checkbox']):not([type='radio']) {
+    min-height: 44px;
+  }
+
+  /* Großer Player: Abstand zu Status- und Navigationsleiste */
+  html.touch .np .np-close {
+    top: calc(1.25rem + var(--safe-top, 0px));
+    right: calc(1.25rem + var(--safe-right, 0px));
+  }
+}
+
+/* ── Großer Player quer: Cover, Titel, Regler und Knöpfe stehen auf derselben Breite ── */
+@media (min-width: 761px) and (orientation: landscape) {
+  html.touch .np.np:not(.np-kino) {
+    padding: calc(1.25rem + var(--safe-top, 0px)) calc(2rem + var(--safe-right, 0px)) calc(1.25rem + var(--safe-bottom, 0px)) calc(2rem + var(--safe-left, 0px));
+  }
+  html.touch .np:not(.np-kino) .np-main .np-stage {
+    width: min(100%, 52dvh);
+    justify-self: center;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-cover {
+    width: 100%;
+  }
+}
+
+/* ── Großer Player hochkant: Cover links, Bedienung rechts, darunter die ganze Breite für den Songtext ── */
+@media (min-width: 761px) and (orientation: portrait) {
+  /* Doppelte Klasse: tablet-player.css lädt je nach Reihenfolge später und hat sonst dasselbe Gewicht */
+  html.touch .np.np:not(.np-kino) {
+    padding: calc(1.5rem + var(--safe-top, 0px)) 2rem calc(1rem + var(--safe-bottom, 0px));
+  }
+  html.touch .np.np:not(.np-kino) .np-main {
+    max-width: none;
+    gap: 1.25rem;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-stage {
+    display: grid;
+    grid-template-columns: minmax(0, min(42%, 30dvh)) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto auto auto minmax(0, 1fr);
+    column-gap: 2.25rem;
+    row-gap: 0.35rem;
+    width: 100%;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-cover {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: center;
+    width: 100%;
+    margin: 0;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-video-switch {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start;
+    align-self: end;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-title {
+    grid-column: 2;
+    grid-row: 2;
+    /* Rechts oben liegt der Schließen-Knopf */
+    padding-right: 3rem;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-seek {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-buttons {
+    grid-column: 2;
+    grid-row: 4;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-extras {
+    grid-column: 2;
+    grid-row: 5;
+  }
+  /* Songtext beginnt oben statt nach einer leeren Viertelseite */
+  html.touch .np:not(.np-kino) .np-side .np-lyrics {
+    padding-block: 3dvh 28dvh;
+    mask-image: linear-gradient(transparent, #000 6%, #000 80%, transparent);
   }
 }

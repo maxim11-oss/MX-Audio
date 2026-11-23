@@ -40,7 +40,7 @@ html.touch .queue .queue-more {
     left: 0;
     height: auto;
     width: min(20rem, 88vw);
-    padding: calc(0.5rem + var(--sat, 0px)) 0.5rem calc(0.5rem + var(--sab, 0px)) max(0.5rem, var(--sal, 0px));
+    padding: calc(0.5rem + var(--safe-top, 0px)) 0.5rem calc(0.5rem + var(--safe-bottom, 0px)) max(0.5rem, var(--safe-left, 0px));
     border-radius: 0 12px 12px 0;
     background: var(--bg);
     box-shadow: 16px 0 40px -8px rgb(0 0 0 / 0.7);

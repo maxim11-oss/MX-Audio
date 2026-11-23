@@ -33,6 +33,8 @@ const Rule = () => <hr className="menu-rule" role="separator" />;
 // Bibliothek, dann was sonst nur hier zu erreichen ist.
 // areas: die Regale und Bereiche als [id, Beschriftung]; go(id) wechselt, profile() öffnet das eigene Profil
 export function AccountMenu({ name, social, unread = 0, areas, go, profile, settings, shortcuts, importList }) {
+  // Am Tablet gibt es keine Tastatur: Tastenkürzel fallen weg (html.touch setzt main.jsx)
+  const touch = document.documentElement.classList.contains('touch');
   const item = (label, action, extra) => (
     <button role="menuitem" onClick={action}>
       {label}
@@ -67,9 +69,9 @@ export function AccountMenu({ name, social, unread = 0, areas, go, profile, sett
         {areas.more.map(([id, label]) => item(label, () => go(id)))}
         {item('Playlist importieren', importList)}
         <Rule />
-        {item('Schnellsuche (Strg+K)', () => window.dispatchEvent(new Event('app:palette')))}
+        {item(touch ? 'Schnellsuche' : 'Schnellsuche (Strg+K)', () => window.dispatchEvent(new Event('app:palette')))}
         {item('Ruhemodus starten', () => window.dispatchEvent(new Event('app:rest')))}
-        {item('Tastenkürzel', shortcuts)}
+        {!touch && item('Tastenkürzel', shortcuts)}
       </Menu>
       {social && unread > 0 && <i className="soc-dot" role="img" aria-label="Ungelesene Nachrichten" />}
     </span>

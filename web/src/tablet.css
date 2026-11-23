@@ -10,21 +10,21 @@
    Capacitors SystemBars liefert --safe-area-inset-* mit, falls env() im WebView 0 bleibt. */
 @media (min-width: 761px) {
   html.touch {
-    --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
-    --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
-    --sal: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
-    --sar: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+    --safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+    --safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
   }
   html.touch .shell {
-    padding-left: max(8px, var(--sal));
-    padding-right: max(8px, var(--sar));
+    padding-left: max(8px, var(--safe-left));
+    padding-right: max(8px, var(--safe-right));
   }
   /* Mit Leiste oben liegt die Statusleiste über ihr, ohne Leiste über dem Rand */
   html.touch .topbar:not(:empty) {
-    padding-top: var(--sat);
+    padding-top: var(--safe-top);
   }
   html.touch .shell:has(.topbar:empty) {
-    padding-top: calc(8px + var(--sat));
+    padding-top: calc(8px + var(--safe-top));
   }
 }
 
@@ -189,7 +189,7 @@
   /* ── Player-Leiste: größere Knöpfe, Regler mit großem Daumen ── */
   html.touch .player {
     min-height: 88px;
-    padding: 0.5rem 0.75rem calc(0.5rem + var(--sab));
+    padding: 0.5rem 0.75rem calc(0.5rem + var(--safe-bottom));
   }
   html.touch .player-now {
     min-height: 56px;
