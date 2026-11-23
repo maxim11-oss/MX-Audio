@@ -1,0 +1,141 @@
+/* Groesse wie Spotify (Desktop). Nur dieser Bereich: library. Laedt zuletzt, ueberschreibt aeltere Regeln. */
+
+/* Bibliothek links (nur Desktop mit Maus; Tablet ist html.touch und bleibt unberührt, die eingeklappte Leiste auch).
+   Innenabstand: 12 px oben, 16 px links und rechts (8 px Leiste + 8 px Kopf, Chips, Zeilen). */
+@media (min-width: 761px) {
+  html:not(.touch) .side-nav:not(.collapsed) {
+    padding-top: 12px;
+  }
+
+  /* Kopfzeile: 36 px hoch, Titel 16 px fett */
+  html:not(.touch) .side-nav:not(.collapsed) .side-library-head {
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 8px 4px 0;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library-head .side-library-title {
+    padding: 6px 8px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library-head .side-library-title h2 {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 24px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .create-btn {
+    gap: 8px;
+    height: 36px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  /* Filter-Chips: 34 px hoch, 14 px, 8 px Abstand */
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .side-chips {
+    gap: 8px;
+    padding: 4px 8px 8px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .side-chips button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .side-chips .shelf-clear {
+    width: 34px;
+    padding: 0;
+  }
+
+  /* Sortierzeile: Text 14 px, Symbole 16 bis 20 px */
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar {
+    min-height: 36px;
+    padding: 0 2px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar .lib-sort select {
+    font-size: 14px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar .lib-sort > svg {
+    width: 16px;
+    height: 16px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar > .icon-btn > svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* Listenansicht: Zeile 64 px, Cover 48 px, Name 16 px, Untertitel 14 px */
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib:not(.view-grid, .view-compact) .lib-row {
+    contain-intrinsic-size: auto 64px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib:not(.view-grid, .view-compact) .card {
+    padding: 8px 36px 8px 8px;
+    column-gap: 12px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib:not(.view-grid, .view-compact) .card strong {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib:not(.view-grid, .view-compact) .card small {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  /* Rasteransicht: Spalten nach Breite (Mindestbreite 104 px: schmale Leiste 2 Spalten, bei 458 px Leiste drei, nie vier),
+     Zeile ca. 204 px (8 + 122 + 12 + 22 + 20 + 8 + 12 Abstand) */
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    /* Zeilenabstand 14 px: Zeile 190 + 14 = 204 px Raster */
+    gap: 14px 12px;
+    padding: 4px 0 12px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .lib-row {
+    contain-intrinsic-size: auto 192px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card {
+    padding: 8px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card > .cover,
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card > .liked-art,
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card > .mix-art {
+    margin: 0 0 12px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card strong {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 22px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card small {
+    color: #b3b3b3;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  /* Fußlinks Freunde und Einstellungen: 44 px hoch, Text 16 px, Symbole 20 px */
+  html:not(.touch) .side-nav:not(.collapsed) .side-foot .side-link {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-foot .side-link > svg {
+    width: 20px;
+    height: 20px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-foot .side-link {
+    gap: 12px;
+    padding-inline: 8px;
+  }
+}
+
+/* Schmale Leiste: das runde Plus ist ebenfalls 36 px */
+@media (min-width: 761px) and (max-width: 1500px) {
+  html:not(.touch) .side-nav:not(.collapsed) .create-btn {
+    width: 36px;
+    gap: 0;
+    /* Schrift bleibt 0, sonst ragt der Text "Erstellen" aus dem runden Plus */
+    font-size: 0;
+  }
+}

@@ -1,0 +1,93 @@
+/* Groesse wie Spotify (Desktop). Nur dieser Bereich: detail. Laedt zuletzt, ueberschreibt aeltere Regeln. */
+
+@media (min-width: 761px) {
+  /* Seitenabstand von Kopf und Tabelle zum Panelrand: 32 px (bei schmaler Mitte schrumpft er wie zuvor) */
+  html:not(.touch) .music:has(.dd-head) {
+    --pp-gutter: clamp(1rem, 4cqi, 2rem);
+    --dd-pad: var(--pp-gutter);
+  }
+
+  /* ── Kopf ─────────────────────────────────────────────── */
+  /* "Album" / "Playlist": 15 px fett */
+  html:not(.touch) .music .dd-head.dd-head.dd-head .dd-kind {
+    font-size: 15px;
+    font-weight: 700;
+  }
+  /* Titel: Obergrenze 96 px, eng gesetzt (steht schon so, hier abgesichert) */
+  html:not(.touch) .music .dd-head.dd-head.dd-head :is(h1, h2):not(.dd-mid, .dd-long) {
+    font-size: clamp(2.25rem, 8cqi, 96px);
+    font-weight: 700;
+    line-height: 1.04;
+    letter-spacing: -0.04em;
+  }
+  /* Metazeile (Künstler, Jahr, Titel, Dauer): 15 px */
+  html:not(.touch) .music .dd-head.dd-head.dd-head .dd-meta {
+    font-size: 15px;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head .pm-desc {
+    font-size: 14px;
+  }
+
+  /* ── Aktionsreihe: ca. 80 px hoch ─────────────────────── */
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions {
+    gap: 0;
+    margin-top: 14px;
+    padding-block: 9px;
+    min-height: 80px;
+  }
+  /* Abspielen: grüner Kreis 62 px */
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions > .primary {
+    width: 62px;
+    height: 62px;
+    margin-right: 8px;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions > .primary svg {
+    width: 28px;
+    height: 28px;
+  }
+  /* Symbole: 32 px Zeichen in 48 px Trefferfläche, Abstand der Zeichen zueinander 16 px */
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions > .secondary,
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions > .dl-wrap > .dl-btn,
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions > .icon-btn {
+    width: 48px;
+    height: 48px;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions > :is(.secondary, .icon-btn) svg,
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions > .dl-wrap > .dl-btn svg {
+    width: 32px;
+    height: 32px;
+  }
+  html:not(.touch) .music .dd-head.dd-head.dd-head .actions > .shuffle {
+    margin-left: 0;
+  }
+
+  /* ── Titeltabelle ─────────────────────────────────────── */
+  /* Kopf: 14 px, 36 px hoch */
+  html:not(.touch) .music .dd-thead {
+    height: 36px;
+    font-size: 14px;
+  }
+  html:not(.touch) .music .dd-thead .dd-h-no {
+    font-size: 14px;
+  }
+  /* Zeilen: 56 px; Titel 16 px, Künstler 14 px in #B3B3B3 */
+  html:not(.touch) .music .tracks.dd-table li,
+  html:not(.touch) .music .tracks.dd-table li > .track {
+    min-height: 56px;
+  }
+  html:not(.touch) .music .tracks.dd-table .track-title strong {
+    font-size: 16px;
+  }
+  html:not(.touch) .music .tracks.dd-table .track-title small,
+  html:not(.touch) .music .tracks.dd-table .track-title small .link {
+    font-size: 14px;
+  }
+  html:not(.touch) .music .tracks.dd-table .track-no {
+    font-size: 16px;
+  }
+  html:not(.touch) .music .tracks.dd-table .track-album,
+  html:not(.touch) .music .tracks.dd-table .track-plays,
+  html:not(.touch) .music .tracks.dd-table .track > .mono.dim {
+    font-size: 14px;
+  }
+}

@@ -1,0 +1,120 @@
+/* Groesse wie Spotify (Desktop). Nur dieser Bereich: shell. Laedt zuletzt, ueberschreibt aeltere Regeln. */
+/* Gerüst und rechte Spalte nach den Maßen des Spotify-Clients (Fenster ca. 1966 px breit).
+   Alles steht unter html:not(.touch) ab 761 px: Handy und Tablet (html.touch) behalten ihre Werte. */
+
+@media (min-width: 761px) {
+  /* Höhe der Leiste oben: gleiche Zahl wie TITLEBAR_HEIGHT in main.js (69), damit die Fensterknöpfe bündig in der Leiste sitzen */
+  html:not(.touch) {
+    --bar-h: 69px;
+  }
+
+  /* ── Außenrand 12 px, Abstand zwischen den Flächen 10 px ─ */
+  html:not(.touch) .shell {
+    column-gap: 10px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  /* Ohne Leiste oben: gleicher Rand wie seitlich (mit Fensterleiste gilt weiter --bar-h) */
+  html:not(.touch):not(.win-overlay) .shell:has(.topbar:empty) {
+    padding-top: 12px;
+  }
+
+  /* ── Breite der Spalten: links 458 px, rechts 448 px bei 1966 px Fenster ─ */
+  html:not(.touch) .side {
+    width: clamp(15.5rem, 23.3vw, 28.75rem);
+  }
+  html:not(.touch) .shell .lyrics-dock,
+  html:not(.touch) .now-panel,
+  html:not(.touch) .queue.docked {
+    width: clamp(18rem, 22.8vw, 28rem);
+  }
+  /* Gezogene Breite (SideGrip): gleiche Obergrenze wie largest() in SideGrip.jsx: Inhalt mindestens 420 px,
+     dazu 24 px Rand, 10 px Fugen und die echte Breite der rechten Spalte */
+  html:not(.touch) .shell[data-side-sized] > .side:not(:has(.side-nav.collapsed)) {
+    width: max(14rem, min(var(--side-w), calc(100vw - 454px)));
+  }
+  html:not(.touch) .shell[data-side-sized]:has(> .lyrics-dock, > .now-panel, > .queue.docked) > .side:not(:has(.side-nav.collapsed)) {
+    width: max(14rem, min(var(--side-w), calc(100vw - clamp(18rem, 22.8vw, 28rem) - 464px)));
+  }
+  /* Der Griff sitzt mittig in der 10-px-Fuge (vorher 8 px, daher 4 px Versatz) */
+  html:not(.touch) .side-grip {
+    translate: calc(50% + 5px) 0;
+  }
+
+  /* ── Leiste oben ───────────────────────────────────────── */
+  html:not(.touch) .music-head.top-head {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 516px) minmax(0, 1fr);
+    column-gap: 10px;
+    height: var(--bar-h);
+  }
+  html:not(.touch) .top-arrows {
+    gap: 6px;
+  }
+  /* Pfeile: größere Glyphe (ca. 20 px hoch), Kreis 40 px */
+  html:not(.touch) .top-arrows .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+  html:not(.touch) .top-arrows .icon-btn svg {
+    width: 40px;
+    height: 40px;
+    stroke-width: 1.3;
+  }
+  html:not(.touch) .top-head .top-home {
+    width: 51px;
+    height: 51px;
+  }
+  html:not(.touch) .top-head .top-home svg {
+    width: 26px;
+    height: 26px;
+  }
+  html:not(.touch) .music-head.top-head .search {
+    min-height: 50px;
+  }
+  html:not(.touch) .top-head .search svg {
+    width: 24px;
+    height: 24px;
+  }
+  html:not(.touch) .music-head.top-head .head-menu {
+    width: 50px;
+    height: 50px;
+  }
+  /* Konto-Menü reicht bis unten ins Fenster: Leiste oben und etwas Luft abziehen */
+  html:not(.touch) .acct .menu {
+    max-height: calc(100vh - var(--bar-h) - 16px);
+  }
+
+  /* ── Zone unter den Flächen: Player-Leiste 90 px hoch (festgelegt in player-bar-desktop.css, 76 px) ─ */
+  html:not(.touch) footer.player {
+    height: 90px;
+  }
+
+  /* ── Rechte Spalte: Innenabstände 20 px ─────────────────── */
+  html:not(.touch) .panel-head,
+  html:not(.touch) .lyrics-dock header {
+    padding: 1rem 0.75rem 0.5rem 1.25rem;
+  }
+  html:not(.touch) .queue.docked header {
+    padding: 0.5rem 0.5rem 0 1.25rem;
+  }
+  html:not(.touch) .now-panel-body {
+    gap: 1.25rem;
+    padding: 0.25rem 1.25rem 1.25rem;
+  }
+  html:not(.touch) .now-panel-source {
+    margin-top: -0.9rem;
+  }
+  html:not(.touch) .now-panel-next {
+    padding: 1.25rem;
+  }
+  html:not(.touch) .now-panel-artist > span,
+  html:not(.touch) .now-panel-artist > strong {
+    padding-inline: 1.25rem;
+  }
+  html:not(.touch) .queue-body {
+    padding: 0 0.75rem 1rem;
+  }
+  html:not(.touch) .lyrics-dock .np-lyrics.synced button {
+    font-size: 1.5rem;
+  }
+}

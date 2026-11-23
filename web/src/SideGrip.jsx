@@ -37,8 +37,12 @@ function storeWidth(value) {
 function largest(shell, rail) {
   if (rail) return Math.max(MIN, Math.min(MAX, Math.floor(window.innerWidth * 0.88)));
   const panel = shell.querySelector(':scope > .lyrics-dock, :scope > .now-panel, :scope > .queue.docked');
-  const taken = panel ? panel.getBoundingClientRect().width + 8 : 0;
-  return Math.max(MIN, Math.min(MAX, Math.floor(shell.clientWidth - taken - CONTENT - 24)));
+  // Fuge und Rand aus dem Gerüst lesen (PC 10 und 12 px, Tablet 8 px), statt feste Zahlen anzunehmen
+  const style = getComputedStyle(shell);
+  const gap = parseFloat(style.columnGap) || 8;
+  const pad = (parseFloat(style.paddingLeft) || 8) + (parseFloat(style.paddingRight) || 8);
+  const taken = panel ? panel.getBoundingClientRect().width + gap : 0;
+  return Math.max(MIN, Math.min(MAX, Math.floor(shell.clientWidth - taken - CONTENT - pad - gap)));
 }
 
 export default function SideGrip({ side, rail, open, collapsed, onExpand, onCollapse }) {

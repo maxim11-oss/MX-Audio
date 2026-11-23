@@ -39,9 +39,11 @@
     --bar-track: #4d4d4d;
     grid-template-columns: minmax(180px, 1fr) minmax(360px, 40%) minmax(180px, 1fr);
     gap: 16px;
-    height: 76px;
+    /* Spotify: 90 px hoch, Inhalt vertikal mittig */
+    height: 90px;
     min-height: 0;
     padding: 0 16px;
+    align-items: center;
     border-top: 0;
     background: #000;
     transition: none;
@@ -65,8 +67,8 @@
     border-radius: 4px;
   }
   html:not(.touch) footer.player .player-now .cover {
-    width: 56px;
-    height: 56px;
+    width: 62px;
+    height: 62px;
     border-radius: 4px;
     object-fit: cover;
     transition: none;
@@ -83,7 +85,7 @@
     white-space: nowrap;
     font-size: 14px;
     line-height: 1.3;
-    font-weight: 600;
+    font-weight: 700;
     color: #fff;
   }
   html:not(.touch) footer.player .player-title.has-album:hover strong,
@@ -137,10 +139,14 @@
     color: var(--accent);
     filter: brightness(1.15);
   }
-  html:not(.touch) footer.player .player-buttons .icon-btn svg,
-  html:not(.touch) footer.player .player-side .icon-btn svg {
+  html:not(.touch) footer.player .player-buttons .icon-btn svg {
     width: 18px;
     height: 18px;
+  }
+  /* Rechts: Symbole 20 px in 32-px-Trefferfläche */
+  html:not(.touch) footer.player .player-side .icon-btn svg {
+    width: 20px;
+    height: 20px;
   }
   html:not(.touch) footer.player .player-buttons .icon-btn.lit::after,
   html:not(.touch) footer.player .player-side .icon-btn.lit::after {
@@ -190,12 +196,22 @@
   }
 
   html:not(.touch) footer.player .player-seek {
-    grid-template-columns: 40px minmax(0, 1fr) 40px;
+    /* Zeittexte 12 px in schmalen Spalten: bei 722 px Mitte ergibt das 656 px Balken */
+    grid-template-columns: 25px minmax(0, 1fr) 25px;
     gap: 8px;
     color: var(--bar-grey);
   }
+  /* Längere Zeiten (ab 10:00) wachsen nach außen, statt den Balken zu kürzen */
+  html:not(.touch) footer.player .player-seek > span:first-child {
+    justify-self: end;
+    white-space: nowrap;
+  }
+  html:not(.touch) footer.player .player-seek > span:last-child {
+    justify-self: start;
+    white-space: nowrap;
+  }
   html:not(.touch) footer.player .player-seek .mono {
-    font: 400 11px var(--body);
+    font: 400 12px var(--body);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0;
     color: var(--bar-grey);
@@ -263,8 +279,8 @@
     margin-left: 2px;
   }
   html:not(.touch) footer.player .volume input {
-    flex: 0 1 104px;
-    width: 104px;
+    flex: 0 1 100px;
+    width: 100px;
     min-width: 64px;
   }
 

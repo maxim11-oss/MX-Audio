@@ -37,7 +37,7 @@ let tray = null;
 let quitting = false;
 
 // Höhe der Leiste oben (und der Fensterknöpfe darin) in Pixeln; dieselbe Zahl steht als --bar-h in desktop.css
-const TITLEBAR_HEIGHT = 56;
+const TITLEBAR_HEIGHT = 69;
 
 const iconFile = path.join(import.meta.dirname, 'build', 'icon.png');
 const thumbIcon = (name) => nativeImage.createFromPath(path.join(import.meta.dirname, 'build', `thumb-${name}.png`));
