@@ -193,6 +193,23 @@
   }
 }
 
+/* Quer, niedriger Bildschirm (Xiaomi Pad quer ca. 1280 x 800): Die linke Spalte war bei einem zweizeiligen Titel 15 px
+   höher als der Bildschirm, Radio und Schlummern ragten unten heraus. Die Spalte (Cover und alles darunter) wird etwas
+   schmaler, die Abstände kleiner, der Titel zeigt wie am PC höchstens zwei Zeilen. */
+@media (min-width: 761px) and (orientation: landscape) and (max-height: 820px) {
+  html.touch .np:not(.np-kino) .np-main .np-stage {
+    width: min(100%, 44dvh);
+    gap: 0.6rem;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-stage .player-clamp {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* ── Großer Player hochkant: Cover links, Bedienung rechts, darunter die ganze Breite für den Songtext ── */
 @media (min-width: 761px) and (orientation: portrait) {
   /* Doppelte Klasse: tablet-player.css lädt je nach Reihenfolge später und hat sonst dasselbe Gewicht */
