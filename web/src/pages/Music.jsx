@@ -3580,7 +3580,6 @@ export default function Music() {
     shortcuts: () => setShortcutsOpen(true),
     import: openImport,
     palette: () => window.dispatchEvent(new Event('app:palette')),
-    rest: () => window.dispatchEvent(new Event('app:rest')),
   };
 
   // Am PC steht der Kopf als Leiste über allen drei Flächen, am Handy oben im Inhalt
@@ -3870,7 +3869,6 @@ export default function Music() {
             setSettingsOpen(true);
           }}
           importList={openImport}
-          rest={() => window.dispatchEvent(new Event('app:rest'))}
           open={open}
         />
       )}
