@@ -11,7 +11,7 @@ import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 import { loadMe, saveMe, socialErrorText, useMyProfile, useSocialAvailable } from '../social.js';
 import { notice } from '../toast.js';
 import { pickMyAvatar, removeMyAvatar, useMyAvatar } from '../MyAvatar.jsx';
-import { clearAll, offlineAvailable, setOfflineSetting, sizeText, usage, useOffline } from '../offline.js';
+import { allowFolder, clearAll, offlineAvailable, setOfflineSetting, sizeText, usage, useFolder, useOffline } from '../offline.js';
 import { ConfirmButton, Row, Switch, mirrorHint, useMirror } from '../settings/parts.jsx';
 import { Discord, ErrorLog, NativeUpdate, Remote } from '../settings/program.jsx';
 
@@ -86,6 +86,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const spotify = useSpotify();
   const { mirror, error: mirrorError, act: mirrorAct } = useMirror();
   const offline = useOffline();
+  const folder = useFolder();
   const { count, bytes } = usage();
   const [free, setFree] = useState(null);
   const social = useSocialAvailable();
@@ -392,6 +393,28 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       </Row>,
       { words: 'mobilfunk datenvolumen' }
     );
+    // Kopie im Ordner MX Audio: überlebt das Löschen und Neuinstallieren der App (nur Android-App)
+    if (folder.available) {
+      const keepHint = folder.granted
+        ? folder.busy
+          ? 'Wird gerade gesichert oder eingelesen …'
+          : `Aktiv: Die Downloads liegen auch im Ordner „MX Audio“ auf dem Gerät und sind nach einer Neuinstallation wieder da.`
+        : 'Legt die Downloads zusätzlich im Ordner „MX Audio“ ab. Nach dem Löschen und Neuinstallieren der App sind sie dann sofort wieder da. Nach einer Neuinstallation musst du das hier einmal neu erlauben.';
+      add(
+        'offline',
+        'keep',
+        'Downloads im Ordner sichern',
+        keepHint,
+        <Row title="Downloads im Ordner sichern" hint={keepHint}>
+          {folder.granted ? <span className="dim">An</span> : (
+            <button className="secondary" onClick={allowFolder}>
+              Erlauben
+            </button>
+          )}
+        </Row>,
+        { words: 'neuinstallieren ordner sichern wiederherstellen speicher' }
+      );
+    }
     const usageHint = [`${count} Titel, ${sizeText(bytes)}`, free != null && `noch ${sizeText(free)} frei`, left > 0 && `lädt ${left} weitere`, reachable === false && 'Jellyfin nicht erreichbar'].filter(Boolean).join(' · ');
     add(
       'offline',

@@ -3,6 +3,7 @@ import { cover, isNative, jf, jfRemembered, pingJellyfin, pixels, reachability, 
 import { jellyfinSession } from './native/files.js';
 import { toTrack } from './player.jsx';
 import { readPins } from './pins.js';
+import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutText, storeRemove, storeRequestAccess, storeStatus, storeWipe } from './native/store.js';
 
 // ── Offline hören (vor allem am Handy) ───────────────────────
 // Heruntergeladen wird über einen Knopf auf Alben und Playlists und von selbst für Favoriten und Angeheftetes
@@ -79,6 +80,7 @@ function save() {
   } catch {
     // Kein Platz mehr für die Liste: Die Dateien bleiben, gehen aber beim nächsten Start verloren
   }
+  mirrorIndex();
 }
 // Was die Ansichten neu zeichnen lässt: Fortschritt, fertige Titel, Einstellungen
 let progress = { active: null, done: 0, total: 0 };
@@ -120,12 +122,15 @@ export function useOffline() {
 const urls = new Map();
 // Adresse der lokalen Kopie eines Titels (oder null). Die letzten paar bleiben offen, ältere gibt die App frei.
 export async function localAudio(id) {
-  if (!hasCaches || !isDownloaded(id)) return null;
+  if (!isDownloaded(id)) return null;
   if (urls.has(id)) return urls.get(id);
   try {
-    const hit = await (await caches.open(AUDIO)).match(key('audio', id));
-    if (!hit) return null;
-    const url = URL.createObjectURL(await hit.blob());
+    const hit = hasCaches ? await (await caches.open(AUDIO)).match(key('audio', id)) : null;
+    // Nicht im Speicher der App (nach dem Neuinstallieren): die Kopie im Ordner MX Audio
+    const entry = load().tracks[id];
+    const blob = hit ? await hit.blob() : entry?.file ? await storeGet(`Audio/${entry.file}`, entry.type || 'audio/mpeg') : null;
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
     urls.set(id, url);
     while (urls.size > 6) {
       const [old, oldUrl] = urls.entries().next().value;
@@ -220,7 +225,7 @@ async function fetchTrack(job) {
   const blob = await res.blob();
   const cache = await caches.open(AUDIO);
   await cache.put(key('audio', track.id), new Response(blob, { headers: { 'Content-Type': type } }));
-  return blob.size;
+  return { bytes: blob.size, blob, type };
 }
 
 async function storeImage(id, variant, size) {
@@ -285,9 +290,11 @@ function pump() {
     progress = { ...progress, active: job.track.name };
     changed();
     fetchTrack(job)
-      .then(async (bytes) => {
+      .then(async ({ bytes, blob, type }) => {
         const data = load();
-        data.tracks[job.track.id] = { track: job.track, bytes, quality: offlineSettings().quality };
+        data.tracks[job.track.id] = { track: job.track, bytes, quality: offlineSettings().quality, type };
+        // Zusätzlich in den Ordner MX Audio, falls erlaubt
+        await mirrorTrack(job.track.id, blob, type);
         await fetchImage(job.track.imageId);
         save();
         progress = { ...progress, done: progress.done + 1 };
@@ -357,7 +364,10 @@ async function prune() {
   const used = new Set(Object.values(data.sets).flatMap((s) => s.ids));
   const gone = Object.keys(data.tracks).filter((id) => !used.has(id));
   if (!gone.length) return;
-  for (const id of gone) delete data.tracks[id];
+  for (const id of gone) {
+    if (data.tracks[id]?.file) storeRemove(`Audio/${data.tracks[id].file}`);
+    delete data.tracks[id];
+  }
   save();
   queue = queue.filter((j) => used.has(j.track.id));
   if (!hasCaches) return;
@@ -395,6 +405,7 @@ export async function clearAll() {
   for (const url of urls.values()) URL.revokeObjectURL(url);
   urls.clear();
   if (hasCaches) await Promise.all([caches.delete(AUDIO), caches.delete(IMAGES)]);
+  await storeWipe();
   changed();
 }
 
@@ -403,6 +414,110 @@ export function usage() {
   const tracks = Object.values(data.tracks);
   return { count: tracks.length, bytes: tracks.reduce((sum, t) => sum + (t.bytes || 0), 0) };
 }
+
+// ── Kopie im Ordner MX Audio (nur Android, mit Zugriff auf alle Dateien) ──
+// Die Musik liegt zusätzlich als Datei im Gerätespeicher, dazu index.json mit Titeln und Sammlungen. Löscht man die
+// App und installiert sie neu, liest die App den Ordner wieder ein; die Titel spielen ohne neuen Download.
+//   mirror: { available, granted, path, busy } für die Einstellungen
+let mirror = { available: storeAvailable, granted: false, path: '', busy: false };
+// Erst nach dem Einlesen darf die Liste in den Ordner geschrieben werden, sonst überschriebe eine leere Liste
+// nach dem Neuinstallieren die gesicherte
+let mirrorReady = false;
+let mirrorTimer = null;
+const extOf = (type) => (/flac/.test(type || '') ? 'flac' : /ogg|opus/.test(type || '') ? 'ogg' : /mp4|aac|m4a/.test(type || '') ? 'm4a' : 'mp3');
+
+export const mirrorState = () => mirror;
+export function useFolder() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const update = () => tick((n) => n + 1);
+    window.addEventListener(CHANGED, update);
+    return () => window.removeEventListener(CHANGED, update);
+  }, []);
+  return mirror;
+}
+
+function mirrorIndex() {
+  if (!mirror.granted || !mirrorReady) return;
+  clearTimeout(mirrorTimer);
+  mirrorTimer = setTimeout(() => {
+    const data = load();
+    storePutText('index.json', JSON.stringify({ v: 1, tracks: data.tracks, sets: data.sets }));
+  }, 2000);
+}
+
+async function mirrorTrack(id, blob, type) {
+  if (!mirror.granted || !mirrorReady || !blob) return;
+  const file = `${id}.${extOf(type)}`;
+  if (await storePut(`Audio/${file}`, blob)) {
+    const entry = load().tracks[id];
+    if (entry) entry.file = file;
+  }
+}
+
+// Zugriff prüfen; bei neuem Zugriff die gesicherte Liste einlesen und vorhandene Downloads nachsichern
+async function refreshMirror() {
+  if (!storeAvailable) return;
+  const status = await storeStatus();
+  const wasGranted = mirror.granted;
+  mirror = { ...mirror, granted: Boolean(status.granted), path: status.path || '' };
+  if (!mirror.granted) {
+    changed();
+    return;
+  }
+  if (wasGranted && mirrorReady) return;
+  mirror = { ...mirror, busy: true };
+  changed();
+  try {
+    await restoreMirror();
+    mirrorReady = true;
+    await backfillMirror();
+  } finally {
+    mirror = { ...mirror, busy: false };
+    save();
+    changed();
+  }
+}
+
+// Titel aus dem Ordner übernehmen, die diese Installation noch nicht kennt
+async function restoreMirror() {
+  const data = load();
+  const text = await storeGetText('index.json');
+  if (!text) return;
+  let saved;
+  try {
+    saved = JSON.parse(text);
+  } catch {
+    return;
+  }
+  const files = new Map((await storeList('Audio')).map((f) => [f.name, f.size]));
+  for (const [id, entry] of Object.entries(saved.tracks || {})) {
+    if (data.tracks[id] || !entry?.track || !entry.file || !files.has(entry.file)) continue;
+    data.tracks[id] = { track: entry.track, bytes: files.get(entry.file) || entry.bytes || 0, quality: entry.quality, type: entry.type, file: entry.file };
+  }
+  for (const [k, set] of Object.entries(saved.sets || {})) {
+    if (!data.sets[k] && Array.isArray(set?.ids)) data.sets[k] = set;
+  }
+  save();
+}
+
+// Was schon im Speicher der App liegt, aber noch nicht im Ordner: Stück für Stück nachsichern
+async function backfillMirror() {
+  if (!hasCaches) return;
+  const data = load();
+  const cache = await caches.open(AUDIO);
+  for (const [id, entry] of Object.entries(data.tracks)) {
+    if (entry.file || !mirror.granted) continue;
+    const hit = await cache.match(key('audio', id));
+    if (!hit) continue;
+    const type = entry.type || hit.headers.get('content-type') || undefined;
+    entry.type ||= type;
+    await mirrorTrack(id, await hit.blob(), type);
+  }
+}
+
+// Für die Einstellungen: Android-Seite zum Erlauben öffnen; beim Zurückkehren in die App wird neu geprüft
+export const allowFolder = () => storeRequestAccess();
 
 // ── Von selbst: Favoriten und Angeheftetes ──
 let syncTimer = null;
@@ -461,7 +576,12 @@ export function startOffline() {
   checkServer();
   window.addEventListener('online', () => checkServer());
   window.addEventListener('offline', () => setReachable(false));
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkServer());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    checkServer();
+    refreshMirror();
+  });
+  refreshMirror();
   // Solange Jellyfin fehlt, alle 30 Sekunden nachsehen, sonst alle 5 Minuten
   setInterval(() => reachability() === false && checkServer(), 30000);
   setInterval(() => reachability() !== false && checkServer(), 5 * 60 * 1000);
