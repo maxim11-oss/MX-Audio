@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Cover } from './Cover.jsx';
+import { CoverSwap } from './CoverSwap.jsx';
 import NowPlaying, { Lyrics } from './NowPlaying.jsx';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';
@@ -493,7 +494,7 @@ export default function PlayerBar() {
             })}
           >
             <button className="player-cover" onClick={narrow ? undefined : () => openNow()} aria-label={`${track.name} von ${track.artist} groß anzeigen`}>
-              <Cover key={track.id} id={track.imageId} size={120} />
+              <CoverSwap id={track.imageId} size={120} />
             </button>
             {/* Neuer Titel: Text blendet kurz über (player-motion.css) */}
             <span key={`text-${track.id}`} className="player-text">

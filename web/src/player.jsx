@@ -8,6 +8,7 @@ import { coverColorsOn } from './theme.js';
 import { createChangeWriter, createLazyWriter } from './saveLater.js';
 import { noticeAction } from './toast.js';
 import { artistsFromItem } from './artistNames.js';
+import { warmCover } from './CoverSwap.jsx';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -874,11 +875,15 @@ export function PlayerProvider({ children }) {
   const upcomingImage = queue[index + 1]?.imageId;
   useEffect(() => {
     const timer = setTimeout(() => {
+      // 700 für großen Player und „Läuft gerade“, 120 für die Leiste: fertig dekodiert, damit der Wechsel
+      // ohne Wartezeit überblendet (CoverSwap.jsx)
       for (const id of [shown?.imageId, upcomingImage]) {
-        const src = id && cover(id, 700);
-        if (src && !warmed.has(src)) {
-          warmed.add(src);
-          new Image().src = src;
+        for (const size of [700, 120]) {
+          const src = id && cover(id, size);
+          if (src && !warmed.has(src)) {
+            warmed.add(src);
+            warmCover(id, size);
+          }
         }
       }
     }, 400);

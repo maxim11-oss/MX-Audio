@@ -1,0 +1,29 @@
+/* Überblendendes Cover (CoverSwap.jsx). Der Rahmen übernimmt alle Regeln von .cover (Größe, Ecken, Schatten),
+   die Bilder liegen darin übereinander. Nur opacity animiert, damit nichts neu gelayoutet wird. */
+.cover.cover-swap {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.cover-swap > .cover-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+@keyframes cover-swap-in {
+  from {
+    opacity: 0;
+  }
+}
+.cover-swap > .cover-layer.fade {
+  animation: cover-swap-in 0.24s cubic-bezier(0.2, 0, 0, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover-swap > .cover-layer.fade {
+    animation-duration: 0.01s;
+  }
+}

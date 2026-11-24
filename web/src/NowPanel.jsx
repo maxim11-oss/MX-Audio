@@ -1,5 +1,6 @@
 import { cover } from './api.js';
 import { Cover } from './Cover.jsx';
+import { CoverSwap } from './CoverSwap.jsx';
 import { Icon } from './icons.jsx';
 import { openInMusic } from './musicNav.js';
 import ArtistLinks, { openArtistTarget } from './ArtistLinks.jsx';
@@ -42,7 +43,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
           <div className="video-slot" data-video-slot />
         ) : (
           <button className="now-panel-cover" onClick={onBig} aria-label="Großen Player öffnen">
-            <Cover key={track.id} id={track.imageId} size={700} eager />
+            <CoverSwap id={track.imageId} size={700} />
           </button>
         )}
         {hasVideo && <VideoSwitch />}
