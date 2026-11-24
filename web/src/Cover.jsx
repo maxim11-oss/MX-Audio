@@ -28,9 +28,33 @@ export function Cover({ id, size = 300, className = '', eager = false, sync = fa
       alive = false;
     };
   }, [id, size, fresh]);
-  const src = local || cover(id, size);
-  return src ? (
-    <img className={`cover ${className}`} src={src} alt="" loading={eager || local ? 'eager' : 'lazy'} decoding={sync ? 'sync' : 'async'} />
+  // Ein Bild, das nicht lädt, soll kein kaputtes Symbol zeigen: erst die lokale Kopie verwerfen und die von Jellyfin
+  // versuchen, dann zweimal nach kurzer Pause neu anfragen (Handy-Netz, Server beschäftigt), danach der Platzhalter
+  const [localBad, setLocalBad] = useState(null);
+  const [retries, setRetries] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setLocalBad(null);
+    setRetries(0);
+    setFailed(false);
+  }, [id, size]);
+  useEffect(() => {
+    if (!failed || retries >= 2) return undefined;
+    const timer = setTimeout(() => {
+      setRetries((n) => n + 1);
+      setFailed(false);
+    }, 1500 * (retries + 1));
+    return () => clearTimeout(timer);
+  }, [failed, retries]);
+  const remote = cover(id, size);
+  const useLocal = local && local !== localBad;
+  const src = useLocal ? local : remote && retries ? `${remote}${remote.includes('?') ? '&' : '?'}retry=${retries}` : remote;
+  const onError = () => {
+    if (useLocal) setLocalBad(local);
+    else setFailed(true);
+  };
+  return src && !failed ? (
+    <img className={`cover ${className}`} src={src} alt="" loading={eager || useLocal ? 'eager' : 'lazy'} decoding={sync ? 'sync' : 'async'} onError={onError} />
   ) : (
     <span className={`cover cover-empty ${className}`}>
       <Icon name="musik" />
