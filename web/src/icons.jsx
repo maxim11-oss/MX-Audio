@@ -18,6 +18,8 @@ const paths = {
   search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
   edit: <><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></>,
   back: <path d="M14 6l-6 6 6 6" />,
+  'chevron-down': <path d="M6 9.500l6 6 6-6" />,
+  'chevron-up': <path d="M6 14.500l6-6 6 6" />,
   devices: <><rect x="3" y="5" width="12.500" height="9" rx="1.500" /><path d="M6 18h6M9.200 14v4" /><rect x="16.500" y="9.500" width="4.500" height="9.500" rx="1.200" /></>,
   computer: <><rect x="3.500" y="5" width="17" height="11" rx="1.800" /><path d="M8.500 19.500h7M12 16v3.500" /></>,
   phone: <><rect x="7.500" y="3.500" width="9" height="17" rx="2" /><path d="M11 17.500h2" /></>,

@@ -69,33 +69,6 @@ dialog.dev-sheet::backdrop {
   padding: 0;
   list-style: none;
 }
-.dev-card {
-  display: grid;
-  gap: 0.75rem;
-  padding: 0.9rem;
-  border-radius: 7px;
-  background: var(--panel-2);
-}
-.dev-card > header {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.6rem;
-}
-.dev-card > header strong {
-  font-size: 1.05rem;
-  font-weight: 700;
-}
-.dev-card > header small {
-  color: var(--dim);
-  font-size: 0.8rem;
-}
-.dev-card.playing > header {
-  color: var(--accent);
-}
-.dev-card.playing > header small {
-  color: var(--accent);
-}
 .dev-track {
   display: grid;
   grid-template-columns: 3.5rem minmax(0, 1fr);
@@ -147,31 +120,114 @@ dialog.dev-sheet::backdrop {
   line-height: 1.45;
 }
 
-/* Umziehen: Knöpfe unter jedem Gerät, mindestens 44 px hoch */
-.dev-actions {
+/* Eine Zeile pro Gerät wie bei Spotify Connect */
+.dev-row {
+  border-radius: 7px;
+}
+.dev-row-main {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: center;
 }
-.dev-act {
-  flex: 1 1 8rem;
-  min-height: 44px;
-  padding: 0.5rem 1rem;
+.dev-row-pick {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 56px;
+  padding: 0.4rem 0.5rem;
+  border-radius: 7px;
+  color: var(--ink);
+  text-align: left;
 }
-.dev-act:disabled,
-.remote-pull:disabled {
-  opacity: 0.55;
+.dev-row-pick:hover:not(:disabled) {
+  background: var(--panel-2);
+}
+.dev-row-pick:disabled {
+  opacity: 0.5;
   cursor: default;
 }
+.dev-row-pick span {
+  display: grid;
+  min-width: 0;
+}
+.dev-row-pick strong {
+  font-weight: 600;
+}
+.dev-row-pick small {
+  color: var(--dim);
+  font-size: 0.82rem;
+}
+:is(.dev-row-pick) :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dev-row.playing .dev-row-pick,
+.dev-row.playing .dev-row-pick strong,
+.dev-row.playing .dev-row-pick small {
+  color: var(--accent);
+}
+.dev-ctl {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.9rem;
+  border-radius: 7px;
+  background: var(--panel-2);
+}
+.dev-here {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.dev-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.dev-eq b {
+  display: block;
+  width: 3px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--accent);
+  transform-origin: bottom;
+  animation: dev-eq 0.9s ease-in-out infinite;
+}
+.dev-eq b:nth-child(2) {
+  animation-delay: -0.35s;
+}
+.dev-eq b:nth-child(3) {
+  animation-delay: -0.65s;
+}
+@keyframes dev-eq {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
 .dev-hint {
-  flex-basis: 100%;
-  margin: 0;
+  margin: 0 0.25rem 0.75rem;
   color: var(--dim);
   font-size: 0.82rem;
   line-height: 1.4;
 }
-.dev-card.idle > header small {
-  color: var(--dim);
+.remote-pull:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Am PC und Tablet: Fenster unten rechts über der Player-Leiste, wie bei Spotify */
+@media (min-width: 761px) {
+  dialog.dev-sheet {
+    margin: auto 1rem 6.5rem auto;
+  }
+  dialog.dev-sheet::backdrop {
+    background: transparent;
+  }
 }
 
 /* Hinweis: am PC unten rechts über der Player-Leiste */
@@ -254,7 +310,8 @@ dialog.dev-sheet::backdrop {
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.dev-sheet,
-  .remote-bar {
+  .remote-bar,
+  .dev-eq b {
     animation: none;
     transition: none;
   }

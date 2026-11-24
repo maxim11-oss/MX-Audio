@@ -8,7 +8,8 @@ import { usePlayerValue } from './player.jsx';
 import { castTo, deviceName, deviceKind, pullFrom, sendToDevice, startDevices, useDevices, watchDevicesClosely } from './devices.js';
 
 // Geräte des eigenen Kontos steuern und die Wiedergabe umziehen (devices.js): der Knopf im Player, der Hinweis
-// "Läuft auf …" und das Fenster mit allen Geräten. Das Fenster öffnet sich über das Ereignis app:devices.
+// "Läuft auf …" und das Fenster "Verbinden" mit allen Geräten, gebaut wie Spotify Connect: eine Zeile pro Gerät,
+// Tippen zieht die Wiedergabe um. Das Fenster öffnet sich über das Ereignis app:devices.
 
 const openDevices = () => window.dispatchEvent(new Event('app:devices'));
 const clock = (seconds) => {
@@ -19,7 +20,6 @@ const send = (id, name, arg) => sendToDevice(id, name, arg).catch((err) => notic
 
 // Wiedergabe umziehen: "cast" schickt sie von hier auf das Gerät, "pull" holt sie von dort hierher.
 // busy nennt, was gerade läuft (Art und Gerät), damit nichts doppelt ausgelöst wird.
-const SPOTIFY_HINT = 'Spotify-Titel lassen sich nicht auf ein anderes Gerät mitnehmen.';
 function useMove() {
   const [busy, setBusy] = useState(null);
   const move = async (kind, device) => {
@@ -64,53 +64,24 @@ function useTicking(device) {
   return Math.min(device.duration || position, position);
 }
 
-// Die Knöpfe zum Umziehen unter einem Gerät: here = hier läuft etwas Übertragbares, spotify = hier läuft ein Spotify-Titel
-function MoveButtons({ device, here, spotify, busy, move }) {
-  const working = Boolean(busy);
-  return (
-    <div className="dev-actions">
-      {(here || spotify) && (
-        <button className="secondary dev-act" disabled={working || spotify} onClick={() => move('cast', device)} aria-label={`Auf ${device.name} abspielen`}>
-          {busy === `cast:${device.id}` ? 'Wird gesendet …' : 'Hier abspielen'}
-        </button>
-      )}
-      {device.track && (
-        <button className="secondary dev-act" disabled={working} onClick={() => move('pull', device)} aria-label={`Von ${device.name} hierher holen`}>
-          {busy === `pull:${device.id}` ? 'Wird geholt …' : 'Hierher holen'}
-        </button>
-      )}
-      {spotify && <p className="dev-hint">{SPOTIFY_HINT}</p>}
-    </div>
-  );
-}
+// Drei Balken, die tanzen, solange das Gerät spielt
+const Equalizer = () => (
+  <i className="dev-eq" aria-hidden="true">
+    <b />
+    <b />
+    <b />
+  </i>
+);
 
-// Ein Gerät, auf dem nichts geladen ist: nur als Ziel da
-function IdleCard({ device, here, spotify, busy, move }) {
-  return (
-    <li className="dev-card idle">
-      <header>
-        <Icon name={device.kind === 'phone' ? 'phone' : 'computer'} size={22} />
-        <strong>{device.name}</strong>
-        <small>Nichts läuft</small>
-      </header>
-      {(here || spotify) && <MoveButtons device={device} here={here} spotify={spotify} busy={busy} move={move} />}
-    </li>
-  );
-}
-
-function DeviceCard({ device, here, spotify, busy, move }) {
+// Pause, Weiter, Lautstärke und Stelle eines anderen Geräts; klappt unter der Zeile auf
+function Remote({ device, id }) {
   const position = useTicking(device);
   // Während des Ziehens gilt der eigene Wert, nicht der vom Gerät gemeldete
   const [volume, setVolume] = useState(null);
-  const shownVolume = volume ?? device.volume;
+  const shownVolume = volume ?? device.volume ?? 0;
   const filled = device.duration ? (position / device.duration) * 100 : 0;
   return (
-    <li className={device.playing ? 'dev-card playing' : 'dev-card'}>
-      <header>
-        <Icon name={device.kind === 'phone' ? 'phone' : 'computer'} size={22} />
-        <strong>{device.name}</strong>
-        <small>{device.playing ? `Läuft auf ${device.name}` : 'Pausiert'}</small>
-      </header>
+    <div className="dev-ctl" id={id}>
       <div className="dev-track">
         <Cover id={device.track.imageId} size={112} />
         <p>
@@ -162,7 +133,48 @@ function DeviceCard({ device, here, spotify, busy, move }) {
           aria-label={`Lautstärke auf ${device.name}`}
         />
       </label>
-      <MoveButtons device={device} here={here} spotify={spotify} busy={busy} move={move} />
+    </div>
+  );
+}
+
+// Ein Gerät als Zeile: Tippen zieht die Wiedergabe um. Läuft hier etwas Übertragbares, geht es auf das Gerät;
+// sonst wird geholt, was dort läuft. Der Pfeil klappt die Fernbedienung auf.
+function DeviceRow({ device, canCast, spotify, busy, move, open, toggle }) {
+  const controls = `dev-ctl-${device.id}`;
+  const hasTrack = Boolean(device.track);
+  const action = canCast ? 'cast' : hasTrack ? 'pull' : null;
+  const moving = busy === `cast:${device.id}` || busy === `pull:${device.id}`;
+  let status = 'Bereit';
+  if (moving) status = busy.startsWith('cast') ? 'Wird gesendet …' : 'Wird geholt …';
+  else if (hasTrack) status = `${device.playing ? 'Läuft' : 'Pausiert'} · ${device.track.name}`;
+  else if (canCast) status = 'Tippen zum Abspielen';
+  return (
+    <li className={device.playing ? 'dev-row playing' : 'dev-row'}>
+      <div className="dev-row-main">
+        <button
+          className="dev-row-pick"
+          disabled={Boolean(busy) || (spotify && !hasTrack)}
+          onClick={() => {
+            tap();
+            if (action) move(action, device);
+            else notice('Starte erst einen Titel, dann kannst du ihn auf dieses Gerät schicken.', 3000);
+          }}
+          aria-label={action === 'pull' ? `Von ${device.name} hierher holen` : `Auf ${device.name} abspielen`}
+        >
+          <Icon name={device.kind === 'phone' ? 'phone' : 'computer'} size={24} />
+          <span>
+            <strong>{device.name}</strong>
+            <small>{status}</small>
+          </span>
+          {device.playing && <Equalizer />}
+        </button>
+        {hasTrack && (
+          <button className="icon-btn dev-row-more" onClick={toggle} aria-expanded={open} aria-controls={controls} aria-label={`Steuerung von ${device.name}`}>
+            <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} />
+          </button>
+        )}
+      </div>
+      {hasTrack && open && <Remote device={device} id={controls} />}
     </li>
   );
 }
@@ -172,45 +184,43 @@ function DevicesSheet({ onClose }) {
   // Einzeln gelesen: usePlayerValue vergleicht nur die Werte selbst, ein neues Objekt gälte immer als geändert
   const track = usePlayerValue((p) => p.track);
   const playing = usePlayerValue((p) => p.playing);
-  const here = track ? { name: track.name, artist: track.artist, playing } : null;
   // Übertragbar ist, was hier geladen ist und nicht von Spotify kommt
   const canCast = Boolean(track && !track.spotify);
   const spotify = Boolean(track?.spotify);
   const [busy, move] = useMove();
+  const [open, setOpen] = useState(null);
   useEffect(() => {
     watchDevicesClosely(true);
     return () => watchDevicesClosely(false);
   }, []);
   return (
-    <Dialog className="dev-sheet" label="Geräte" onClose={onClose} closeOnBackdrop>
+    <Dialog className="dev-sheet" label="Verbinden" onClose={onClose} closeOnBackdrop>
       <header className="dev-head">
-        <h2>Geräte</h2>
+        <h2>Verbinden</h2>
         <button className="icon-btn" onClick={onClose} aria-label="Schließen">
           <Icon name="close" size={22} />
         </button>
       </header>
-      <div className={here?.playing ? 'dev-here playing' : 'dev-here'}>
-        <Icon name={deviceKind === 'phone' ? 'phone' : 'computer'} size={24} />
+      <div className={playing ? 'dev-here playing' : 'dev-here'}>
+        <Icon name={deviceKind === 'phone' ? 'phone' : 'computer'} size={26} />
         <p>
-          <strong>Dieses Gerät · {deviceName}</strong>
-          <small>{here ? `${here.playing ? 'Läuft hier' : 'Pausiert'}: ${here.name} · ${here.artist}` : 'Hier läuft nichts'}</small>
+          <strong>Dieses Gerät</strong>
+          <small>{track ? `${deviceName} · ${playing ? 'Läuft' : 'Pausiert'}: ${track.name}` : `${deviceName} · Hier läuft nichts`}</small>
         </p>
+        {playing && <Equalizer />}
       </div>
+      {spotify && <p className="dev-hint">Spotify-Titel lassen sich nicht auf ein anderes Gerät mitnehmen.</p>}
       {others.length > 0 ? (
         <ul className="dev-list">
-          {others.map((device) =>
-            device.track ? (
-              <DeviceCard key={device.id} device={device} here={canCast} spotify={spotify} busy={busy} move={move} />
-            ) : (
-              <IdleCard key={device.id} device={device} here={canCast} spotify={spotify} busy={busy} move={move} />
-            )
-          )}
+          {others.map((device) => (
+            <DeviceRow key={device.id} device={device} canCast={canCast} spotify={spotify} busy={busy} move={move} open={open === device.id} toggle={() => setOpen(open === device.id ? null : device.id)} />
+          ))}
         </ul>
       ) : (
         <p className="dev-empty">
           {available === false
             ? 'Die Geräte-Steuerung braucht den aktuellen Vergleichsdienst am Jellyfin-Server.'
-            : 'Kein anderes Gerät gefunden. Sobald MX Audio woanders mit deinem Konto geöffnet ist, erscheint es hier und du kannst die Wiedergabe umziehen.'}
+            : 'Kein anderes Gerät gefunden. Öffne MX Audio auf einem zweiten Gerät mit deinem Konto, dann erscheint es hier.'}
         </p>
       )}
     </Dialog>
