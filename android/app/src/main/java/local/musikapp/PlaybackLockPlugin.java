@@ -40,16 +40,35 @@ public class PlaybackLockPlugin extends Plugin {
     @PluginMethod
     public void set(PluginCall call) {
         if (Boolean.TRUE.equals(call.getBoolean("playing", false))) acquire();
+        else if (Boolean.TRUE.equals(call.getBoolean("hold", false))) linger();
         else release();
         call.resolve();
     }
 
+    // Nach dem Anhalten bleibt der Prozessor noch zehn Minuten wach: Wer in der Benachrichtigung wieder auf
+    // Wiedergabe tippt, soll nicht auf eine eingeschlafene App treffen. Danach gibt das Handy ihn frei.
+    private static final long LINGER = 10 * 60 * 1000L;
+
+    private boolean lingering = false;
+
+    private void linger() {
+        // Wiederholte Meldungen im Pausenzustand dürfen die zehn Minuten nicht verlängern
+        if (!lingering && wakeLock != null) {
+            if (wakeLock.isHeld()) wakeLock.release();
+            wakeLock.acquire(LINGER);
+            lingering = true;
+        }
+        if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+    }
+
     private void acquire() {
+        lingering = false;
         if (wakeLock != null) wakeLock.acquire(TIMEOUT);
         if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
     }
 
     private void release() {
+        lingering = false;
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
     }

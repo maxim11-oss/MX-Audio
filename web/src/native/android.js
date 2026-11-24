@@ -95,5 +95,6 @@ export async function setTrack(track, artwork) {
 export function setState({ track, playing, position, duration }) {
   quiet(MediaSession.setPlaybackState({ playbackState: !track ? 'none' : playing ? 'playing' : 'paused' }));
   if (track && duration > 0) quiet(MediaSession.setPositionState({ duration, position: Math.min(Math.max(position, 0), duration), playbackRate: 1 }));
-  quiet(PlaybackLock.set({ playing: Boolean(track && playing) }));
+  // Pausiert mit Titel: Prozessor noch eine Weile wach halten, damit Wiedergabe in der Benachrichtigung greift
+  quiet(PlaybackLock.set({ playing: Boolean(track && playing), hold: Boolean(track && !playing) }));
 }

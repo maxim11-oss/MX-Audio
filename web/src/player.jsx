@@ -1033,8 +1033,13 @@ export function PlayerProvider({ children }) {
       } else pauseNow();
       return;
     }
-    if (audio.paused) audio.play().catch(() => {});
-    else pauseNow();
+    if (audio.paused) {
+      // Im Hintergrund hält Android den Audiokontext nach dem Pausieren an: Ohne Fortsetzen bliebe das Abspielen
+      // über die Benachrichtigung stumm
+      const context = contextRef.current;
+      if (context && context.state !== 'running') context.resume().catch(() => {});
+      audio.play().catch(() => {});
+    } else pauseNow();
   }, [track, startSpotify, pauseNow]);
   // Eine von einem anderen Gerät geschickte Wiedergabe übernehmen: Warteschlange ersetzen, an der Stelle
   // weitermachen, spielen oder pausiert bereitstehen. Liefert false, wenn die Daten nicht brauchbar sind.
