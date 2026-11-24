@@ -583,8 +583,10 @@ export function startOffline() {
   });
   refreshMirror();
   // Solange Jellyfin fehlt, alle 30 Sekunden nachsehen, sonst alle 5 Minuten
-  setInterval(() => reachability() === false && checkServer(), 30000);
-  setInterval(() => reachability() !== false && checkServer(), 5 * 60 * 1000);
+  // Im Hintergrund nur nachsehen, wenn Downloads warten: Jeder Ping weckt das Funkmodul (Akku)
+  const quiet = () => document.hidden && !queue.length;
+  setInterval(() => !quiet() && reachability() === false && checkServer(), 30000);
+  setInterval(() => !quiet() && reachability() !== false && checkServer(), 5 * 60 * 1000);
   if (offlineAvailable) {
     scheduleSync(10000);
     window.addEventListener('app:pins-changed', () => scheduleSync(2000));

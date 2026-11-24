@@ -52,9 +52,11 @@ export function usePulse(analyser, active, targets) {
     let average = 0;
     let level = 0;
     let shown = -1;
+    // Am Touch-Tablet nur etwa 20 Mal pro Sekunde statt 30: Das Auge merkt es kaum, der Akku schon
+    const gap = document.documentElement.classList.contains('touch') ? 50 : 32;
     const draw = (now) => {
       frame = requestAnimationFrame(draw);
-      if (now - last < 32) return;
+      if (now - last < gap) return;
       last = now;
       const node = analyser.current;
       if (!node) return;

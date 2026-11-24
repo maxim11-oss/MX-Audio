@@ -302,6 +302,7 @@ export function PlayerProvider({ children }) {
   const startWanted = useRef(false);
   const srcTurn = useRef(0);
   const positionRef = useRef(0);
+  const shownAt = useRef(0);
   const trackRef = useRef(null);
   const endedRef = useRef(() => {});
 
@@ -1452,6 +1453,9 @@ export function PlayerProvider({ children }) {
     onTimeUpdate: (e) => {
       if (!mine(e)) return;
       positionRef.current = e.currentTarget.currentTime;
+      // Im Hintergrund sieht niemand die Leiste: nur alle 5 Sekunden neu zeichnen (die Stelle selbst stimmt immer)
+      if (document.hidden && Math.abs(positionRef.current - shownAt.current) < 5) return;
+      shownAt.current = positionRef.current;
       setPosition(positionRef.current);
     },
     onSeeked: (e) => mine(e) && reportNative(),

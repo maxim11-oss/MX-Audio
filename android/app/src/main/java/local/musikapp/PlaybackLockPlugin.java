@@ -47,7 +47,7 @@ public class PlaybackLockPlugin extends Plugin {
 
     // Nach dem Anhalten bleibt der Prozessor noch zehn Minuten wach: Wer in der Benachrichtigung wieder auf
     // Wiedergabe tippt, soll nicht auf eine eingeschlafene App treffen. Danach gibt das Handy ihn frei.
-    private static final long LINGER = 10 * 60 * 1000L;
+    private static final long LINGER = 3 * 60 * 1000L;
 
     private boolean lingering = false;
 

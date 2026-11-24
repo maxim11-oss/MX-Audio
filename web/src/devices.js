@@ -166,6 +166,9 @@ export function startDevices() {
     const now = state();
     // Der Player ist noch nicht da
     if (!now) return;
+    // Im Hintergrund ohne Wiedergabe (Bildschirm aus, Musik pausiert): nichts melden, das spart Funk und Akku.
+    // Das Gerät verschwindet nach 60 s aus der Liste der anderen und meldet sich beim Zurückkehren sofort wieder.
+    if (!force && document.hidden && !now.playing) return;
     const idle = !now.track;
     if (idle && Date.now() < idleOffUntil) return;
     const key = idle ? `idle|${now.volume}` : [now.track.name, now.track.artist, now.playing, now.volume, Math.round(now.duration || 0)].join('|');
@@ -190,8 +193,9 @@ export function startDevices() {
   // Auf Befehle warten: Die Anfrage bleibt beim Dienst offen, bis einer kommt (höchstens 25 s)
   (async () => {
     while (!stopped) {
-      if (!registered) {
-        await sleep(2000);
+      // Auch das Warten auf Befehle ruht, solange die App im Hintergrund pausiert ist (hält sonst das Funkmodul wach)
+      if (!registered || (document.hidden && !state()?.playing)) {
+        await sleep(document.hidden ? 5000 : 2000);
         continue;
       }
       try {
@@ -226,7 +230,11 @@ export function startDevices() {
     refreshDevices();
   };
   const lister = setInterval(look, 2000);
-  const onVisible = () => look(snapshot.available !== false);
+  const onVisible = () => {
+    // Zurück in der App: sofort wieder anmelden (im Hintergrund wurde nichts gemeldet)
+    report(true);
+    look(snapshot.available !== false);
+  };
   document.addEventListener('visibilitychange', onVisible);
 
   // Beim Schließen der App abmelden, damit das Gerät nicht noch eine Minute als Ziel dasteht. keepalive lässt die
