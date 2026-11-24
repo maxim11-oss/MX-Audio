@@ -1474,11 +1474,32 @@ function usePinDrag(onMove) {
 // Die Bibliothek auf dem Handy ohne gewählten Chip, wie bei Spotify: oben die Favoriten, dann Playlists und
 // zuletzt gehörte Alben gemischt, nach dem letzten Hören oder nach Namen sortiert
 // Was offline da ist (Handy): Sammlungen, ganz oder teilweise heruntergeladen, und alle Titel zum Abspielen
-function Downloads({ open, onFavorites }) {
+function Downloads() {
   const { index, progress } = useOffline();
   const player = usePlayerActions();
-  const sets = Object.values(index.sets);
   const tracks = Object.values(index.tracks).map((entry) => entry.track);
+  // Der Speicher kennt die Titel im Format des Players; die Liste zeichnet Jellyfin-Einträge: Felder zurückübersetzen
+  const items = useMemo(
+    () =>
+      tracks
+        .map((t) => ({
+          Id: t.id,
+          Name: t.name,
+          Artists: t.artists?.length ? t.artists.map((a) => a.name) : t.artist ? [t.artist] : [],
+          AlbumArtist: t.mainArtist || t.artist || '',
+          Album: t.album || '',
+          AlbumId: t.albumId || null,
+          ArtistItems: t.artistId ? [{ Id: t.artistId }] : [],
+          ...(t.imageId && t.imageId === t.albumId ? { AlbumPrimaryImageTag: 'x' } : t.imageId ? { ImageTags: { Primary: 'x' } } : {}),
+          RunTimeTicks: (t.durationMs || 0) * 10000,
+          UserData: { IsFavorite: Boolean(t.favorite) },
+          HasLyrics: Boolean(t.hasLyrics),
+          NormalizationGain: t.gainDb ?? undefined,
+        }))
+        .sort((a, b) => a.Name.localeCompare(b.Name, 'de')),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [Object.keys(index.tracks).join('|')]
+  );
   const { count, bytes } = usage();
   const left = progress.total - progress.done;
   return (
@@ -1497,28 +1518,9 @@ function Downloads({ open, onFavorites }) {
           </div>
         </div>
       </header>
-      {sets.length ? (
-        <div className="grid rows">
-          {sets.map((set) => {
-            const have = set.ids.filter((id) => index.tracks[id]).length;
-            const how = set.manual ? 'Heruntergeladen' : 'Automatisch';
-            return (
-              <LibRow
-                key={set.key}
-                entry={{ type: set.type === 'favorites' ? undefined : set.type, id: set.id, name: set.name, imageId: set.imageId, sub: `${how} · ${have === set.ids.length ? `${have} Titel` : `${have} von ${set.ids.length} Titeln`}` }}
-                open={open}
-                onClick={set.type === 'favorites' ? onFavorites : undefined}
-                art={
-                  set.type === 'favorites' ? (
-                    <span className="liked-art">
-                      <Icon name="heart-full" size={26} />
-                    </span>
-                  ) : undefined
-                }
-              />
-            );
-          })}
-        </div>
+      {/* Wie bei Spotify: die heruntergeladenen Titel selbst, nicht die Sammlungen dahinter */}
+      {items.length ? (
+        <TrackList items={items} showAlbum table from={{ label: 'Offline', name: 'Heruntergeladen' }} />
       ) : (
         <Status empty="Noch nichts heruntergeladen. Der Pfeil auf Alben und Playlists lädt sie aufs Handy; Favoriten und Angeheftetes kommen im WLAN von selbst." />
       )}
