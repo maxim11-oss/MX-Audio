@@ -938,7 +938,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                   </>
                 )}
               </p>
-              {source && <p className="np-format mono">Originaldatei · {source}</p>}
+              {source && !tablet && <p className="np-format mono">Originaldatei · {source}</p>}
               {track.spotify && <p className="np-format mono">Von Spotify</p>}
             </div>
             <button
@@ -953,6 +953,34 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             >
               <Icon name={favorite ? 'heart-full' : 'heart'} size={24} />
             </button>
+            {/* Am Tablet stehen Radio und Schlummern nicht mehr als Knöpfe unter dem Player, sondern hier im Menü */}
+            {tablet && (
+              <>
+                {p.sleep && <SleepButton />}
+                <Menu label="Mehr zum Titel" icon="more">
+                  {!track.spotify && (
+                    <button role="menuitem" onClick={() => p.startRadio(track.id)}>
+                      Radio starten
+                    </button>
+                  )}
+                  {!track.spotify && (
+                    <button role="menuitem" onClick={() => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: [{ id: track.id, name: track.name }] }))}>
+                      Zur Playlist hinzufügen …
+                    </button>
+                  )}
+                  {SLEEP_CHOICES.map(([value, label]) => (
+                    <button key={value} role="menuitem" onClick={() => p.sleepIn(value)}>
+                      Schlummern: {label}
+                    </button>
+                  ))}
+                  {p.sleep && (
+                    <button role="menuitem" onClick={() => p.sleepIn(null)}>
+                      Schlummern ausschalten
+                    </button>
+                  )}
+                </Menu>
+              </>
+            )}
           </div>
           )}
 
@@ -1019,7 +1047,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 <Icon name="queue" size={22} />
               </button>
             </div>
-          ) : (
+          ) : tablet ? null : (
             <div className="np-extras">
               {!track.spotify && (
                 <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen" aria-label="Radio starten">

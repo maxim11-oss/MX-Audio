@@ -407,7 +407,12 @@ export function createMusic(store, defaultUrl, credits) {
       if (!upstream.ok) return res.status(502).json({ error: `Jellyfin meldet Fehler ${upstream.status}.` });
       const type = upstream.headers.get('content-type')?.split(';')[0] || '';
       if (!/^image\/(jpeg|png|webp)$/.test(type)) return res.json({ data: null });
-      res.json({ data: `data:${type};base64,${Buffer.from(await upstream.arrayBuffer()).toString('base64')}` });
+      // Kein Buffer: Den gibt es im WebView der Android-App nicht (dort lief der Server-Teil sonst in einen Fehler,
+      // und das Profilbild blieb am Handy und Tablet leer)
+      const bytes = new Uint8Array(await upstream.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      res.json({ data: `data:${type};base64,${btoa(binary)}` });
     } catch (err) {
       playlistFail(res, err);
     }

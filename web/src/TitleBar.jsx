@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import Menu from './Menu.jsx';
 import { Icon } from './icons.jsx';
-import { MyAvatar, pickMyAvatar } from './MyAvatar.jsx';
+import { MyAvatar } from './MyAvatar.jsx';
 
 // Die Windows-App hat keine eigene Fensterleiste: Die Leiste oben in der Oberfläche (Pfeile, Start, Suche, Konto)
 // ist die einzige, und rechts daneben liegen die Fensterknöpfe von Windows (titleBarOverlay in main.js).
@@ -30,10 +30,11 @@ const Label = ({ children }) => (
 );
 const Rule = () => <hr className="menu-rule" role="separator" />;
 
-// Das Konto ganz rechts in der Leiste: Profil, Freunde, Statistik und Einstellungen vorn, dann die Bereiche der
-// Bibliothek, dann was sonst nur hier zu erreichen ist.
-// areas: die Regale und Bereiche als [id, Beschriftung]; go(id) wechselt, profile() öffnet das eigene Profil
-export function AccountMenu({ name, social, unread = 0, areas, go, profile, settings, shortcuts, importList }) {
+// Das Konto ganz rechts in der Leiste, bewusst kurz: Konto und Server, Freunde, Statistik, Einstellungen und die
+// große Bibliothek. Profilbild steht in den Einstellungen unter Profil, Anfragen und Playlist-Import unter
+// Konto und Server; die Schnellsuche ist hier nicht mehr (am PC bleibt Strg+K).
+// go(id) wechselt den Bereich, settings(section) öffnet die Einstellungen, spotify: Eintrag für Spotify (nur PC)
+export function AccountMenu({ name, social, unread = 0, spotify = false, go, settings, shortcuts }) {
   // Am Tablet gibt es keine Tastatur: Tastenkürzel fallen weg (html.touch setzt main.jsx)
   const touch = document.documentElement.classList.contains('touch');
   const item = (label, action, extra) => (
@@ -49,8 +50,7 @@ export function AccountMenu({ name, social, unread = 0, areas, go, profile, sett
           <strong>{name || 'Jellyfin'}</strong>
           <small>Angemeldet</small>
         </span>
-        {social ? item('Profil', profile) : item('Konto und Server', () => settings('accounts'))}
-        {item('Profilbild ändern', pickMyAvatar)}
+        {item('Konto und Server', () => settings('accounts'))}
         {social &&
           item(
             'Freunde',
@@ -64,13 +64,9 @@ export function AccountMenu({ name, social, unread = 0, areas, go, profile, sett
         {item('Statistik', () => go('stats'))}
         {item('Einstellungen', () => settings(null))}
         <Rule />
-        {areas.library.filter(([id]) => id !== 'favorites').map(([id, label]) => item(label, () => go(id)))}
-        <Rule />
-        {areas.more.map(([id, label]) => item(label, () => go(id)))}
-        {item('Playlist importieren', importList)}
-        <Rule />
-        {item(touch ? 'Schnellsuche' : 'Schnellsuche (Strg+K)', () => window.dispatchEvent(new Event('app:palette')))}
-        {!touch && item('Tastenkürzel', shortcuts)}
+        {item('Bibliothek', () => go('albums'))}
+        {spotify && item('Spotify', () => go('spotify'))}
+        {!touch && shortcuts && item('Tastenkürzel', shortcuts)}
       </Menu>
       {social && unread > 0 && <i className="soc-dot" role="img" aria-label="Ungelesene Nachrichten" />}
     </span>

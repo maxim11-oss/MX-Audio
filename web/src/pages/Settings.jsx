@@ -21,7 +21,8 @@ import { Discord, ErrorLog, NativeUpdate, Remote } from '../settings/program.jsx
 // Gespeichert wird wie vorher: dieselben Handler, dieselben Schlüssel (musikapp.crossfade, …).
 
 const SECTIONS = [
-  ['accounts', 'Konto'],
+  ['profile', 'Profil'],
+  ['accounts', 'Konto und Server'],
   ['playback', 'Wiedergabe und Klang'],
   ['look', 'Darstellung'],
   ['offline', 'Offline und Speicher'],
@@ -49,7 +50,9 @@ const fold = (text) =>
     .replace(/[̀-ͯ]/g, '');
 
 // initialSection: der Bereich, der beim Öffnen gewählt ist (etwa 'accounts' aus dem Seitenmenü am Handy)
-export default function Settings({ account, onDisconnect, onShortcuts, onClose, initialSection }) {
+// onRequests / onImport: Musik anfragen und Playlist importieren stehen unter „Konto und Server“; die Knöpfe
+// schließen die Einstellungen und öffnen den jeweiligen Bereich
+export default function Settings({ account, onDisconnect, onShortcuts, onClose, initialSection, onRequests, onImport }) {
   const { normalize, setNormalize, crossfade, setCrossfade } = usePlayer();
   const narrow = useNarrow();
   // Am PC der gewählte Bereich: erst der gewünschte, dann der zuletzt offene, sonst Wiedergabe
@@ -153,9 +156,40 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     { words: 'konto server benutzer anmeldung abmelden trennen ausloggen' }
   );
 
-  // Profilbild: liegt bei Jellyfin am Konto
+  // Musik importieren: Anfragen bei Lidarr und Playlist-Import, früher eigene Einträge im Menü oben rechts
+  const importHint = 'Fehlende Alben und Künstler bei Lidarr bestellen.';
   add(
     'accounts',
+    'request',
+    'Musik anfragen',
+    importHint,
+    <>
+      <h4 className="set-sub">Musik importieren</h4>
+      <Row title="Musik anfragen" hint={importHint}>
+        <button className="secondary" onClick={onRequests}>
+          Öffnen
+        </button>
+      </Row>
+    </>,
+    { words: 'lidarr anfragen bestellen album künstler importieren' }
+  );
+  const listHint = 'Aus einem Spotify-Link, einer CSV- oder M3U-Datei oder als Text.';
+  add(
+    'accounts',
+    'import',
+    'Playlist importieren',
+    listHint,
+    <Row title="Playlist importieren" hint={listHint}>
+      <button className="secondary" onClick={onImport}>
+        Öffnen
+      </button>
+    </Row>,
+    { words: 'spotify csv m3u playlist importieren musik' }
+  );
+
+  // Profilbild: liegt bei Jellyfin am Konto
+  add(
+    'profile',
     'picture',
     'Profilbild',
     picture.src ? '' : 'Noch keins gewählt',

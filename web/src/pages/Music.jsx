@@ -3558,17 +3558,6 @@ export default function Music() {
     loadStatus();
   };
 
-  // Das eigene Profil liegt in Freunde (Social.jsx): dorthin wechseln und den Eintrag „Dein Profil“ wählen, sobald
-  // die Liste und das eigene Konto geladen sind
-  const openOwnProfile = () => {
-    go('friends');
-    let tries = 0;
-    const timer = setInterval(() => {
-      const own = document.querySelector('.soc .soc-me');
-      if (own?.getAttribute('aria-current') === 'true' || ++tries > 40) clearInterval(timer);
-      else own?.click();
-    }, 100);
-  };
   handlers.current = { request, chooseShelf, go };
   const toggleSidebar = () => !locked && setSidebar((current) => (current === 'shown' ? 'hidden' : 'shown'));
   commands.current = {
@@ -3758,18 +3747,13 @@ export default function Music() {
             name={status.userName}
             social={social === true}
             unread={unreadTotal}
-            areas={{
-              library: ['albums', 'artists', 'playlists', 'favorites', 'genres'].map((id) => [id, LIBRARY_PAGES[id]]),
-              more: AREAS.filter(([id]) => id === 'requests' || id === 'spotify').map(([id, label]) => [id, label]),
-            }}
+            spotify={AREAS.some(([id]) => id === 'spotify')}
             go={go}
-            profile={openOwnProfile}
             settings={(section) => {
               setSettingsSection(section);
               setSettingsOpen(true);
             }}
             shortcuts={() => setShortcutsOpen(true)}
-            importList={openImport}
           />
         )}
         {/* Auf dem Handy gibt es keine Seitenleiste: Einstellungen und Menü stehen neben der Suche */}
@@ -3833,6 +3817,16 @@ export default function Music() {
           )}
           {/* Am Handy eine Liste für alles (wie Spotify); die Favoriten öffnen sich über ihre Kachel */}
           {narrow && LIST_SHELVES.includes(shelf) && <LibraryPane open={open} filter={shelf} onFavorites={onFavoritesShelf} />}
+          {/* Am PC und Tablet: eine große Bibliothek, in der man zwischen Alben, Künstlern, Playlists, Favoriten und Genres wechselt */}
+          {!narrow && (
+            <div className="tabs shelf lib-switch" role="group" aria-label="Bibliothek">
+              {SHELVES.map(([id]) => (
+                <button key={id} aria-pressed={shelf === id} onClick={() => go(id)}>
+                  {LIBRARY_PAGES[id]}
+                </button>
+              ))}
+            </div>
+          )}
           {!narrow && shelfPane('albums', <AlbumsPane open={open} />)}
           {!narrow && shelfPane('artists', <ArtistsPane open={open} />)}
           {!narrow && shelfPane('playlists', <PlaylistsPane open={open} />)}
@@ -3888,6 +3882,14 @@ export default function Music() {
             onShortcuts={() => {
               setSettingsOpen(false);
               setShortcutsOpen(true);
+            }}
+            onRequests={() => {
+              setSettingsOpen(false);
+              go('requests');
+            }}
+            onImport={() => {
+              setSettingsOpen(false);
+              openImport();
             }}
           />
         </Suspense>

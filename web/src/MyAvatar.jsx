@@ -48,8 +48,9 @@ function load() {
       set({ src: res?.data || null });
     })
     .catch(() => {
-      // Ohne Verbindung bleibt das gemerkte Bild
+      // Ohne Verbindung bleibt das gemerkte Bild; später noch einmal versuchen (etwa direkt nach dem Start am Tablet)
       started = false;
+      setTimeout(load, 8000);
     });
 }
 

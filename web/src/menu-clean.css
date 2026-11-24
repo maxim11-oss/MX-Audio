@@ -1,0 +1,100 @@
+/* Aufgeräumte Oberfläche am Tablet (24.11.2026), zuletzt importiert.
+   - Bibliothek links: Zeilen dicht untereinander statt mit 24 px Lücke
+   - Startseite: kleinere grüne Abspielknöpfe
+   - Einstellungen: Zwischenüberschrift „Musik importieren“
+   - Bibliothek am PC und Tablet: Umschalter Alben / Künstler / Playlists / Favoriten / Genres */
+
+/* ── Bibliothek links (Liste und Kompakt): keine Lücke zwischen den Zeilen ── */
+@media (min-width: 761px) {
+  html.touch .side-nav:not(.collapsed) .side-lib:not(.view-grid) {
+    row-gap: 0;
+    gap: 0;
+  }
+  html.touch .side-lib .lib-row {
+    margin: 0;
+  }
+  html.touch .side-lib:not(.view-grid):not(.view-compact) .card {
+    min-height: 56px;
+    padding-block: 4px;
+  }
+  html.touch .side-lib:not(.view-grid):not(.view-compact) .lib-row {
+    contain-intrinsic-size: auto 56px;
+  }
+}
+
+/* ── Startseite: Abspielknöpfe kleiner, aber mit gleich großer Tippfläche ── */
+@media (min-width: 761px) {
+  html.touch :is(.hs-tile-play, .card-play, .mix-play, .top-result-play) {
+    width: 34px;
+    height: 34px;
+    min-width: 0;
+    min-height: 0;
+  }
+  html.touch :is(.hs-tile-play, .card-play, .mix-play, .top-result-play) svg {
+    width: 16px;
+    height: 16px;
+  }
+  /* Unsichtbare Fläche um den Knopf, damit der Finger ihn trifft */
+  html.touch :is(.hs-tile-play, .card-play, .mix-play, .top-result-play)::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
+  /* Kachel oben: Knopf mittig in der 72-px-Kachel */
+  html.touch .hs-tile-play {
+    top: 19px;
+    right: 14px;
+  }
+  html.touch .hs-tile-open {
+    padding-right: 58px;
+  }
+  html.touch .card-play {
+    right: 0.5rem;
+  }
+  html.touch .mix-play {
+    right: 0.5rem;
+    bottom: 0.5rem;
+  }
+}
+
+/* ── Einstellungen: Zwischenüberschrift ── */
+.set-sub {
+  margin: 1.25rem 0 0.25rem;
+  color: var(--dim);
+  font: 600 0.8rem var(--body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ── Bibliothek am PC und Tablet: Umschalter oben ── */
+@media (min-width: 761px) {
+  .lib-switch {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    flex-wrap: wrap;
+  }
+  .lib-switch button {
+    min-height: 36px;
+    padding: 0 1rem;
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--ink);
+    font: 500 0.9rem var(--body);
+  }
+  .lib-switch button[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--bg, #000);
+  }
+  html.touch .lib-switch button {
+    min-height: 44px;
+  }
+}
+
+/* ── Großer Player am Tablet: Menü neben dem Herz ── */
+@media (min-width: 761px) {
+  html.touch .np .np-title > .menu-wrap,
+  html.touch .np .np-title > .ghost {
+    flex: none;
+  }
+}
