@@ -20,9 +20,12 @@
     position: absolute;
     left: 50%;
     top: 34%;
-    width: 190vmax;
-    height: 190vmax;
-    margin: -95vmax 0 0 -95vmax;
+    /* 150vmax reicht, damit beim Drehen keine Ecke frei wird (Mitte bei 34 % Höhe, weiteste Ecke etwa 0,72 Höhen
+       entfernt). Vorher 190vmax: eine Fläche von rund 3000 × 3000 Pixeln, die sich dauernd dreht; das drückte im
+       Android-WebView andere Ebenen (Knopfreihen) kurz weg, sie blitzten leer auf. */
+    width: 150vmax;
+    height: 150vmax;
+    margin: -75vmax 0 0 -75vmax;
     opacity: 0.8;
     will-change: transform;
   }
