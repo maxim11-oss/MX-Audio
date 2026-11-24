@@ -98,3 +98,30 @@
     flex: none;
   }
 }
+
+/* ── Bibliothek-Umschalter: Schrift mittig, feste Höhe (die allgemeinen Chip-Regeln ließen sie oben kleben) ── */
+@media (min-width: 761px) {
+  .tabs.shelf.lib-switch button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 38px;
+    min-height: 38px;
+    padding: 0 1.1rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  html.touch .tabs.shelf.lib-switch button {
+    height: 44px;
+    min-height: 44px;
+  }
+}
+
+/* ── Tablet: linke Bibliothek nur noch Liste. Filter-Chips und Fußzeile (Freunde, Einstellungen) fallen weg;
+   beides steht im Konto-Menü oben rechts, die Chips ersetzt der Umschalter der großen Bibliothek ── */
+@media (min-width: 761px) {
+  html.touch .side-nav .side-chips,
+  html.touch .side-nav .side-foot {
+    display: none;
+  }
+}
