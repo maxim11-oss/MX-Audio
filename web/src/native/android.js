@@ -52,16 +52,43 @@ export function setActions(next) {
   actions = next;
 }
 
-export function setTrack(track, artwork) {
+// Das Plugin lädt Cover selbst mit einer nackten Anfrage (ohne Anmeldung, ohne Weiterleitung) und schweigt, wenn
+// sie scheitert: Dann zeigt die Benachrichtigung keins. Deshalb holt die Oberfläche das Bild und reicht es als
+// Data-URL weiter, die das Plugin ohne Netz entschlüsselt. Die letzten Cover bleiben im Speicher.
+const covers = new Map();
+async function inline(url) {
+  if (!url || url.startsWith('data:')) return url;
+  if (covers.has(url)) return covers.get(url);
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(String(res.status));
+    const blob = await res.blob();
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+    if (covers.size >= 8) covers.delete(covers.keys().next().value);
+    covers.set(url, data);
+    return data;
+  } catch {
+    // Geht es hier nicht, soll das Plugin es mit der Adresse versuchen
+    return url;
+  }
+}
+
+let latest = 0;
+export async function setTrack(track, artwork) {
   if (!track) return;
-  quiet(
-    MediaSession.setMetadata({
-      title: track.name || '',
-      artist: track.mainArtist || track.artist || '',
-      album: track.album || '',
-      artwork: artwork ? [{ src: artwork, sizes: '512x512' }] : [],
-    })
-  );
+  const turn = ++latest;
+  const text = { title: track.name || '', artist: track.mainArtist || track.artist || '', album: track.album || '' };
+  // Erst der Text, damit er sofort umspringt; das Cover folgt, sobald es geladen ist
+  quiet(MediaSession.setMetadata({ ...text, artwork: [] }));
+  const src = await inline(artwork);
+  // Ein neuerer Titel hat inzwischen übernommen
+  if (turn !== latest || !src) return;
+  quiet(MediaSession.setMetadata({ ...text, artwork: [{ src, sizes: '512x512' }] }));
 }
 
 // position und duration in Sekunden
