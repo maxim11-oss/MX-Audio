@@ -35,15 +35,18 @@
     top: 0;
     bottom: 0;
     left: 50%;
-    width: 2px;
-    margin-left: -1px;
-    border-radius: 1px;
+    width: 3px;
+    margin-left: -1.5px;
+    border-radius: 2px;
     background: transparent;
     transition: background 0.12s;
   }
-  .side-grip:hover::after,
+  /* Beim Darüberfahren erscheint die Linie auf der Fuge, per Tastatur (Fokus) stärker mit Akzentfarbe */
+  .side-grip:hover::after {
+    background: rgb(255 255 255 / 0.5);
+  }
   .side-grip:focus-visible::after {
-    background: rgb(255 255 255 / 0.45);
+    background: var(--accent);
   }
 
   /* Am Finger gibt es kein Hover: ein kleiner Griff zeigt, dass man hier ziehen kann */

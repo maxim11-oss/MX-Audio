@@ -29,6 +29,18 @@
     font-weight: 700;
   }
 
+  /* Die schmalste Leiste (224 px bis ca. 275 px) hat für alle drei Chips keinen Platz: Sie laufen in eine zweite
+     Zeile, statt hinter dem Rand zu verschwinden (die Zeile hat keine Bildlaufleiste, mit der Maus käme man nicht hin) */
+  html:not(.touch) .side-nav:not(.collapsed) .side-library {
+    container-type: inline-size;
+  }
+  @container (max-width: 264px) {
+    .side-chips {
+      flex-wrap: wrap;
+      overflow-x: hidden;
+    }
+  }
+
   /* Filter-Chips: 34 px hoch, 14 px, 8 px Abstand */
   html:not(.touch) .side-nav:not(.collapsed) .side-library .side-chips {
     gap: 8px;
@@ -88,7 +100,9 @@
   /* Rasteransicht: Spalten nach Breite (Mindestbreite 104 px: schmale Leiste 2 Spalten, bei 458 px Leiste drei, nie vier),
      Zeile ca. 204 px (8 + 122 + 12 + 22 + 20 + 8 + 12 Abstand) */
   html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid {
-    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    /* Bei der schmalsten Leiste (224 px) bleiben es zwei Spalten statt einer riesigen: Die Mindestbreite gibt
+       nach, sobald zwei Spalten sonst nicht mehr nebeneinander passen */
+    grid-template-columns: repeat(auto-fill, minmax(min(104px, calc((100% - 12px) / 2)), 1fr));
     /* Zeilenabstand 14 px: Zeile 190 + 14 = 204 px Raster */
     gap: 14px 12px;
     padding: 4px 0 12px;

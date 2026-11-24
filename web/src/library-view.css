@@ -24,7 +24,8 @@
   .view-choice[aria-current] {
     color: var(--accent);
   }
-  .view-choice svg:last-child {
+  /* Nur der Haken rechts wandert an den Rand; bei Zeilen ohne Haken ist das Icon zugleich erstes und letztes Kind */
+  .view-choice > svg:last-child:not(:first-child) {
     margin-left: auto;
   }
 

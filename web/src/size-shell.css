@@ -29,9 +29,10 @@
     width: clamp(18rem, 22.8vw, 28rem);
   }
   /* Gezogene Breite (SideGrip): gleiche Obergrenze wie largest() in SideGrip.jsx: Inhalt mindestens 420 px,
-     dazu 24 px Rand, 10 px Fugen und die echte Breite der rechten Spalte */
+     dazu 24 px Rand, zwei 10-px-Fugen (das Gerüst hat auch ohne rechte Spalte drei Spalten) und die echte Breite
+     der rechten Spalte. Die Obergrenze von 800 px steht als MAX in SideGrip.jsx (gespeichert wird nie mehr). */
   html:not(.touch) .shell[data-side-sized] > .side:not(:has(.side-nav.collapsed)) {
-    width: max(14rem, min(var(--side-w), calc(100vw - 454px)));
+    width: max(14rem, min(var(--side-w), calc(100vw - 464px)));
   }
   html:not(.touch) .shell[data-side-sized]:has(> .lyrics-dock, > .now-panel, > .queue.docked) > .side:not(:has(.side-nav.collapsed)) {
     width: max(14rem, min(var(--side-w), calc(100vw - clamp(18rem, 22.8vw, 28rem) - 464px)));

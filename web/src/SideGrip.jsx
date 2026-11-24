@@ -12,7 +12,8 @@ import './side-grip.css';
 // rechnet die Seite neu: Bei 800 Karten wäre das Neuberechnen in jedem Bild am Tablet zu langsam.
 const KEY = 'musikapp.sideWidth';
 const MIN = 224;
-const MAX = 640;
+// Obergrenze: so breit darf die Bibliothek am PC werden, wenn daneben noch CONTENT für den Inhalt bleibt
+const MAX = 800;
 // Am Tablet reicht weniger: Die Bibliothek soll den Inhalt nicht erdrücken
 const MAX_TABLET = 440;
 // Unter dieser Breite klappt die Leiste beim Loslassen ein
@@ -52,8 +53,11 @@ function largest(shell, locked) {
   const style = getComputedStyle(shell);
   const gap = parseFloat(style.columnGap) || 8;
   const pad = (parseFloat(style.paddingLeft) || 8) + (parseFloat(style.paddingRight) || 8);
-  const taken = panel ? panel.getBoundingClientRect().width + gap : 0;
-  return Math.max(MIN, Math.min(MAX, Math.floor(shell.clientWidth - taken - CONTENT - pad - gap)));
+  // Das Gerüst hat immer drei Spalten (Leiste, Inhalt, rechte Spalte, ohne Panel 0 px breit): Es zählen also zwei
+  // Fugen, auch wenn die rechte Spalte fehlt
+  const gaps = Math.max(2, style.gridTemplateColumns.split(' ').length - 1);
+  const taken = panel ? panel.getBoundingClientRect().width : 0;
+  return Math.max(MIN, Math.min(MAX, Math.floor(shell.clientWidth - taken - CONTENT - pad - gap * gaps)));
 }
 
 export default function SideGrip({ side, locked, collapsed, onExpand, onCollapse }) {
@@ -61,8 +65,25 @@ export default function SideGrip({ side, locked, collapsed, onExpand, onCollapse
   const [width, setWidth] = useState(() => storedWidth(locked));
   const drag = useRef(null);
   const expanded = locked || !collapsed;
+  // Tatsächliche Breite und aktuelle Obergrenze für aria-valuenow/-max (auch ohne gespeicherte Breite und bei Fensteränderung)
+  const [measured, setMeasured] = useState({ now: null, max: MAX });
   const now = useRef({});
   now.current = { expanded, onExpand, onCollapse };
+
+  useEffect(() => {
+    if (!shell || typeof ResizeObserver === 'undefined') return undefined;
+    const nav = side.querySelector('.side-nav');
+    const read = () => {
+      const w = nav ? Math.round(nav.getBoundingClientRect().width) : null;
+      const max = largest(shell, locked);
+      setMeasured((m) => (m.now === w && m.max === max ? m : { now: w, max }));
+    };
+    read();
+    const watcher = new ResizeObserver(read);
+    watcher.observe(shell);
+    if (nav) watcher.observe(nav);
+    return () => watcher.disconnect();
+  }, [shell, side, locked]);
 
   useEffect(() => {
     if (!shell) return undefined;
@@ -150,18 +171,26 @@ export default function SideGrip({ side, locked, collapsed, onExpand, onCollapse
     else save(Math.max(MIN, Math.min(d.max, Math.round(d.live))));
   };
 
+  // Tastatur am fokussierten Griff: Pfeil links/rechts ändert die Breite um STEP (mit Umschalt um das Vierfache),
+  // Pos1 setzt die kleinste, Ende die größte Breite
   const onKeyDown = (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(e.key)) return;
     e.preventDefault();
     if (!expanded) {
-      if (e.key === 'ArrowRight') onExpand();
+      if (e.key === 'ArrowRight' || e.key === 'End') onExpand();
       return;
     }
     const nav = side.querySelector('.side-nav');
-    const current = width ?? Math.round(nav?.getBoundingClientRect().width || MIN);
-    const next = current + (e.key === 'ArrowRight' ? STEP : -STEP);
-    if (next < MIN && !locked) onCollapse();
-    else save(Math.max(MIN, Math.min(largest(shell, locked), next)));
+    // Von der tatsächlichen Breite aus, nicht von der gespeicherten: Bei schmalem Fenster kann die Leiste kleiner sein
+    const current = Math.round(nav?.getBoundingClientRect().width || width || MIN);
+    const top = largest(shell, locked);
+    const step = e.shiftKey ? STEP * 4 : STEP;
+    if (e.key === 'Home') return save(MIN);
+    if (e.key === 'End') return save(top);
+    const next = current + (e.key === 'ArrowRight' ? step : -step);
+    if (next < MIN && !locked && current <= MIN) onCollapse();
+    else save(Math.max(MIN, Math.min(top, next)));
   };
 
   if (!shell) return null;
@@ -172,10 +201,11 @@ export default function SideGrip({ side, locked, collapsed, onExpand, onCollapse
       aria-orientation="vertical"
       aria-label="Breite der Bibliothek"
       aria-valuemin={MIN}
-      aria-valuemax={MAX}
-      aria-valuenow={width ?? undefined}
+      aria-valuemax={measured.max}
+      aria-valuenow={expanded ? (measured.now ?? width ?? undefined) : 0}
+      aria-valuetext={expanded && measured.now != null ? `${measured.now} Pixel` : undefined}
       tabIndex={0}
-      title="Ziehen ändert die Breite, Doppeltipp setzt sie zurück"
+      title={locked ? 'Ziehen ändert die Breite, Doppeltipp setzt sie zurück' : 'Ziehen ändert die Breite, Doppelklick setzt sie zurück'}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(e) => finish(e, true)}
