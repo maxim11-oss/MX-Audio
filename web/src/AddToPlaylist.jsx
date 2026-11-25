@@ -27,6 +27,7 @@ import {
 } from './playlistMembership.js';
 import { usePlayer } from './player.jsx';
 import { refreshLists, useShares } from './social.js';
+import { addToLibrary } from './library.js';
 import { dragToClose, slideOut } from './swipe.js';
 import { useTablet } from './tablet.js';
 import { notice } from './toast.js';
@@ -481,6 +482,8 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
         playlistsChanged({ id: FAVORITES, favorites: true });
       } else {
         const id = result.createdId || result.id;
+        // Neu angelegte Playlists stehen gleich in der Bibliothek
+        if (result.createdId) addToLibrary({ type: 'playlist', id: result.createdId });
         playlistsChanged({ id, name: result.name });
         if (result.added > 0) touched.push(id);
       }

@@ -7,6 +7,7 @@ import { createMusic } from '../../../server/music.js';
 import { createRequests } from '../../../server/requests.js';
 import { createLastfm } from '../../../server/lastfm.js';
 import { createPins } from '../../../server/pins.js';
+import { createLibrary } from '../../../server/library.js';
 import { createCredits } from '../../../server/credits.js';
 import { createSpotify } from '../../../server/spotify.js';
 import { createVideos } from '../../../server/videos.js';
@@ -30,6 +31,7 @@ const mounts = [
   ['/requests', requests.router],
   ['/lastfm', lastfm.router],
   ['/pins', createPins(music.social)],
+  ['/library', createLibrary(music.social)],
   ['/import', spotify.router],
   ['/spotify', spotify.account],
 ];

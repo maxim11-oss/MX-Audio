@@ -37,6 +37,7 @@ import { AccountMenu, ViewMenu, useWindowFrame } from '../TitleBar.jsx';
 import '../tablet-nav.css';
 import SideGrip from '../SideGrip.jsx';
 import { isPinned, isSpecialPin, movePin, setPinOrder, togglePin, usePins } from '../pins.js';
+import { addToLibrary, inLibrary, toggleLibrary, useLibrary } from '../library.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
@@ -583,7 +584,8 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
 }
 
 // more: weitere Einträge für das Menü der Knopfzeile (etwa Umbenennen und Löschen einer Playlist)
-// pin: Eintrag für "Anheften" im Menü (Handy: Pins oben in der Bibliothek, PC: in der Seitenleiste)
+// pin: Eintrag für "Anheften" im Menü (Handy: Pins oben in der Bibliothek, PC: in der Seitenleiste); dieselbe
+// Angabe füttert den Knopf "Zur Bibliothek hinzufügen" (LibraryButton)
 // download: was der Download-Knopf festhält (offline.js), { type, id, name, imageId, sub }
 // Herunterladen fürs Offline-Hören (nur am Handy): leer, lädt (mit Fortschritt) oder fertig. Fertig öffnet ein
 // Menü zum Entfernen; was automatisch geladen ist (Favoriten, Angeheftetes), sagt das dort.
@@ -617,6 +619,45 @@ function DownloadButton({ desc }) {
   );
 }
 
+// Zur Bibliothek hinzufügen oder daraus entfernen (wie bei Spotify: Plus im Kreis, danach grüner Haken).
+// entry: { type: 'album' | 'artist' | 'playlist', id, ... }. Entfernen löst auch das Anheften (library.js).
+function LibraryIcon({ on, size = 24 }) {
+  return (
+    <svg className={on ? 'lib-icon on' : 'lib-icon'} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {on ? (
+        <>
+          <circle cx="12" cy="12" r="9.500" fill="currentColor" stroke="none" />
+          <path d="M7.800 12.300l3 3 5.400-6" stroke="#000" strokeWidth="2.200" />
+        </>
+      ) : (
+        <>
+          <circle cx="12" cy="12" r="9.500" />
+          <path d="M12 7.500v9M7.500 12h9" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function LibraryButton({ entry }) {
+  const inside = inLibrary(useLibrary(), entry.id);
+  const label = inside ? 'Aus Bibliothek entfernen' : 'Zur Bibliothek hinzufügen';
+  return (
+    <button
+      className={inside ? 'secondary lib-add on' : 'secondary lib-add'}
+      onClick={() => {
+        tap();
+        notice(toggleLibrary(entry) ? 'Zur Bibliothek hinzugefügt' : 'Aus der Bibliothek entfernt');
+      }}
+      aria-pressed={inside}
+      aria-label={label}
+      title={label}
+    >
+      <LibraryIcon on={inside} /> <span className="btn-text">{label}</span>
+    </button>
+  );
+}
+
 function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
   const pins = usePins();
   const player = usePlayerActions();
@@ -631,6 +672,7 @@ function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
       <button className="secondary shuffle" onClick={() => player.playTracks(tracks, 0, { shuffle: true, from })} disabled={!tracks.length} aria-label="Zufällig">
         <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
       </button>
+      {pin && <LibraryButton entry={pin} />}
       <DownloadButton desc={download} />
       {radioId && (
         <button className="secondary" onClick={() => player.startRadio(radioId)} title="Ähnliche Titel abspielen" aria-label="Radio">
@@ -1155,6 +1197,7 @@ function Favorites() {
 // vollständig auf dem Handy; onPlay(entry, next) spielt den Eintrag ab oder reiht ihn als Nächstes ein
 // Gemerkt wie die Titelzeilen: In einer Liste mit 800 Alben zeichnet nur neu, was sich an der Zeile selbst ändert
 const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload, bare }) {
+  const inside = inLibrary(useLibrary(), entry.id);
   return (
     <div
       {...drag}
@@ -1210,6 +1253,14 @@ const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSi
               )}
             </>
           )}
+          <button
+            role="menuitem"
+            onClick={() => {
+              notice(toggleLibrary(entry) ? 'Zur Bibliothek hinzugefügt' : 'Aus der Bibliothek entfernt');
+            }}
+          >
+            {inside ? 'Aus Bibliothek entfernen' : 'Zur Bibliothek hinzufügen'}
+          </button>
           <button role="menuitem" onClick={() => togglePin(entry)}>
             {pinned ? 'Lösen' : 'Anheften'}
           </button>
@@ -1329,6 +1380,14 @@ const LIB_FILTERS = [
   ['albums', 'Alben'],
   ['artists', 'Künstler'],
 ];
+
+// Was die Bibliothek sagt, wenn unter dem gewählten Chip noch nichts steht
+const LIB_EMPTY = {
+  all: 'Deine Bibliothek ist noch leer. Tippe auf einer Album-, Künstler- oder Playlistseite auf das Plus, um etwas hinzuzufügen.',
+  playlists: 'Noch keine Playlists in deiner Bibliothek. Lege eine an oder tippe auf einer Playlistseite auf das Plus.',
+  albums: 'Noch keine Alben in deiner Bibliothek. Tippe auf einer Albumseite auf das Plus, um es hinzuzufügen.',
+  artists: 'Noch keine Künstler in deiner Bibliothek. Tippe auf einer Künstlerseite auf das Plus, um sie hinzuzufügen.',
+};
 
 // Die Zeile über der Bibliothek, wie bei Spotify: links Suchen und Sortieren, rechts Raster oder Liste
 function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onView }) {
@@ -1618,31 +1677,42 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     window.addEventListener('app:playlists-changed', refresh);
     return () => window.removeEventListener('app:playlists-changed', refresh);
   }, []);
-  // Ohne Chip stehen nur Playlists und zuletzt gehörte Alben in der Liste. Wer sucht, meint aber die ganze
-  // Bibliothek: Ab zwei Buchstaben kommen einmalig alle Alben und Künstler dazu (eigener Abruf, damit die Liste
-  // und das Suchfeld beim Nachladen stehen bleiben).
-  const searchAll = filter === 'all' && query.trim().length >= 2;
-  const [wide, setWide] = useState(null);
+  // Die Bibliothek enthält nur, was hinzugefügt wurde (library.js). Playlists kommen aus der Liste aller Playlists;
+  // Namen und Cover der Alben und Künstler holt ein eigener Abruf je Kennung, einmal und nur für Neues. So bleibt die
+  // Liste beim Hinzufügen und Entfernen stehen, statt neu zu laden.
+  const library = useLibrary();
+  const [details, setDetails] = useState(() => new Map()); // Kennung -> Jellyfin-Eintrag (null: gibt es nicht mehr)
+  const missing = library.filter((e) => e.type !== 'playlist' && !details.has(e.id)).map((e) => e.id);
+  const missingKey = missing.join(',');
   useEffect(() => {
-    if (!searchAll || wide) return undefined;
+    if (!missing.length) return undefined;
     let alive = true;
-    Promise.all([jf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'SortName', fields: 'DateCreated', limit: 5000 }), jf('Artists/AlbumArtists', { sortBy: 'SortName', fields: 'DateCreated', limit: 3000 })])
-      .then(([albums, artists]) => alive && setWide({ albums: albums.Items, artists: artists.Items }))
+    const chunks = [];
+    for (let i = 0; i < missing.length; i += 60) chunks.push(missing.slice(i, i + 60));
+    Promise.all(chunks.map((ids) => jf('Items', { ids: ids.join(','), fields: 'DateCreated' })))
+      .then((parts) => {
+        if (!alive) return;
+        setDetails((now) => {
+          const next = new Map(now);
+          for (const part of parts) for (const item of part.Items || []) next.set(item.Id, item);
+          for (const id of missing) if (!next.has(id)) next.set(id, null);
+          return next;
+        });
+      })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [searchAll, wide]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingKey]);
   const queries = [
     ['Items', { includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount,DateCreated' }],
     ['Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 500 }],
     ['Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, limit: 1 }],
-    ...(filter === 'albums' ? [['Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'SortName', fields: 'DateCreated', limit: 5000 }]] : []),
-    ...(filter === 'artists' ? [['Artists/AlbumArtists', { sortBy: 'SortName', fields: 'DateCreated', limit: 3000 }]] : []),
   ];
   const { data, error } = useLoad(
     () => Promise.all(queries.map(([path, params]) => jf(path, params))),
-    [version, filter],
+    [version],
     () => peekAll(queries)
   );
   const chips = side && (
@@ -1664,7 +1734,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   const ready = Boolean(data && data.length === queries.length);
   const entries = useMemo(() => {
     if (!ready) return null;
-    const [lists, played, , all] = data;
+    const [lists, played] = data;
     // Wann zuletzt gehört: je Album und je Künstler der jüngste gespielte Titel
     const albumPlayed = new Map();
     const artistPlayed = new Map();
@@ -1674,16 +1744,20 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       const artist = t.AlbumArtist || t.Artists?.[0];
       if (artist && !artistPlayed.has(artist)) artistPlayed.set(artist, date);
     }
-    const playlistEntries = lists.Items.map((list) => ({
+    // "Zuletzt hinzugefügt" zählt das Datum, an dem der Eintrag in die Bibliothek kam (nicht das in Jellyfin)
+    const addedMap = new Map(library.map((e) => [e.id, e.addedAt]));
+    const addedAt = (id) => (addedMap.get(id) ? new Date(addedMap.get(id)).toISOString() : '');
+    const playlistById = new Map(lists.Items.map((list) => [list.Id, list]));
+    const playlistEntry = (list) => ({
       type: 'playlist',
       id: list.Id,
       name: list.Name,
       imageId: imageOf(list),
       sub: `Playlist · ${list.ChildCount ?? 0} Titel`,
       played: list.UserData?.LastPlayedDate || '',
-      added: list.DateCreated || '',
+      added: addedAt(list.Id),
       creator: '',
-    }));
+    });
     const albumEntry = (album) => ({
       type: 'album',
       id: album.Id,
@@ -1691,7 +1765,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       imageId: imageOf(album),
       sub: ['Album', album.AlbumArtist].filter(Boolean).join(' · '),
       played: albumPlayed.get(album.Id)?.date || '',
-      added: album.DateCreated || '',
+      added: addedAt(album.Id),
       creator: album.AlbumArtist || '',
     });
     const artistEntry = (artist) => ({
@@ -1701,29 +1775,19 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       imageId: artist.ImageTags?.Primary ? artist.Id : null,
       sub: 'Künstler',
       played: artistPlayed.get(artist.Name) || '',
-      added: artist.DateCreated || '',
+      added: addedAt(artist.Id),
       creator: artist.Name,
     });
-    let entries;
-    if (filter === 'playlists') entries = playlistEntries;
-    else if (filter === 'albums') entries = all.Items.map(albumEntry);
-    else if (filter === 'artists') entries = all.Items.map(artistEntry);
-    else {
-      const recentAlbums = [...albumPlayed.entries()].slice(0, 40).map(([id, { date, item }]) => ({
-        type: 'album',
-        id,
-        name: item.Album,
-        imageId: item.AlbumPrimaryImageTag ? id : null,
-        sub: ['Album', item.AlbumArtist].filter(Boolean).join(' · '),
-        played: date,
-        added: date,
-        creator: item.AlbumArtist || '',
-      }));
-      entries = [...playlistEntries, ...recentAlbums];
-      // Beim Suchen: alle übrigen Alben und alle Künstler dahinter
-      if (searchAll && wide) {
-        const have = new Set(entries.map((entry) => entry.id));
-        entries.push(...wide.albums.filter((album) => !have.has(album.Id)).map(albumEntry), ...wide.artists.map(artistEntry));
+    // Nur was in der Bibliothek steht; was es bei Jellyfin nicht mehr gibt, fällt weg
+    const entries = [];
+    for (const item of library) {
+      if (filter !== 'all' && `${item.type}s` !== filter) continue;
+      if (item.type === 'playlist') {
+        const list = playlistById.get(item.id);
+        if (list) entries.push(playlistEntry(list));
+      } else {
+        const found = details.get(item.id);
+        if (found) entries.push(item.type === 'album' ? albumEntry(found) : artistEntry(found));
       }
     }
     // Zuletzt gespielt: Was nie lief, steht nach dem Datum des Hinzufügens dahinter
@@ -1735,7 +1799,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     const byName = (a, b) => DE.compare(a.name, b.name);
     entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => DE.compare(a.creator || a.name, b.creator || b.name) || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
     return entries;
-  }, [ready, data, filter, sort, searchAll, wide]);
+  }, [ready, data, filter, sort, library, details]);
   const q = query.trim().toLowerCase();
   // Was nicht angeheftet ist und zur Suche passt, dazu die Anfangsbuchstaben für die Leiste am Rand
   const listed = useMemo(() => {
@@ -1761,7 +1825,6 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       }
     />
   );
-  // Ein Wechsel des Chips lädt neu; bis dahin passt die alte Antwort nicht zu den Chips
   if (!data || data.length !== queries.length) {
     return (
       <>
@@ -1818,8 +1881,9 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
         ))}
       </div>
       {railOn && letters.length > 4 && <AlphaRail letters={letters} />}
-      {searchAll && !wide && <p className="widget-note">Sucht in der ganzen Bibliothek …</p>}
       {q && !pinnedShown.length && !rest.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
+      {/* Leerzustand wie bei Spotify; solange Alben und Künstler noch laden (missing), wäre er falsch */}
+      {!q && !rest.length && !missing.length && !pinnedShown.some((p) => !p.special) && <p className="widget-note lib-empty">{LIB_EMPTY[filter]}</p>}
     </>
   );
 }
@@ -1969,6 +2033,8 @@ function CreateForm({ ids, open, onClose }) {
       const made = await api('/music/playlists', { method: 'POST', body: ids.length ? { name: value, ids } : { name: value } });
       const title = made.name || value;
       tap();
+      // Selbst angelegte Playlists stehen gleich in der Bibliothek
+      addToLibrary({ type: 'playlist', id: made.id });
       playlistsChanged({ id: made.id, name: title });
       close();
       if (ids.length) {
@@ -2493,7 +2559,6 @@ function AlbumDetail({ id, open, preview }) {
 function ArtistDetail({ id, name, open, preview }) {
   const player = usePlayerActions();
   const narrow = useNarrow();
-  const pins = usePins();
   const { data, error } = useLoad(
     () =>
       Promise.all([
@@ -2547,7 +2612,6 @@ function ArtistDetail({ id, name, open, preview }) {
   const bio = String(artist.Overview || '').replace(/<[^>]*>/g, '').trim();
   const photo = data ? imageOf(artist) : art.id;
   const pin = data && { type: 'artist', id, name: artist.Name || name, imageId: imageOf(artist) || null, sub: 'Künstler' };
-  const followed = isPinned(pins, id);
   return (
     <>
       <DetailBar title={artist.Name || name} tint={tint} past={past} onPlay={() => playAll(false)} />
@@ -2566,18 +2630,14 @@ function ArtistDetail({ id, name, open, preview }) {
             {singles.length > 0 && ` · ${singles.length} Singles und EPs`}
           </p>
           <div className="actions">
-            {/* Nur am Handy: Folgen heftet den Künstler oben in die Bibliothek (wie Anheften bei Album und Playlist) */}
-            {pin && (
-              <button className="follow" onClick={() => togglePin(pin)} aria-pressed={followed} title={followed ? 'Lösen' : 'Anheften'}>
-                {followed ? 'Folge ich' : 'Folgen'}
-              </button>
-            )}
             <button className="primary" onClick={() => playAll(false)} aria-label="Alles abspielen">
               <Icon name="play" size={16} /> <span className="btn-text">Alles abspielen</span>
             </button>
             <button className="secondary shuffle" onClick={() => playAll(true)} aria-label="Zufällig">
               <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
             </button>
+            {/* Wie Folgen bei Spotify: der Künstler kommt in die Bibliothek */}
+            {pin && <LibraryButton entry={pin} />}
             <button className="secondary" onClick={() => player.startRadio(id)} title="Ähnliche Titel abspielen" aria-label="Radio">
               <Icon name="radio" size={16} /> <span className="btn-text">Radio</span>
             </button>

@@ -154,6 +154,34 @@ function cleanPins(list) {
   return clean;
 }
 
+// Die Bibliothek je Jellyfin-Konto (nur, was man selbst hinzugefügt hat): { items: [{ type, id, addedAt }] }.
+// Gleiche Bauart wie die Pins: fertige Liste samt Zeitstempel, wer zuletzt schreibt, gilt, jedes Konto sieht nur seine.
+const LIB_TYPES = new Set(['album', 'playlist', 'artist']);
+const LIB_LIMIT = 5000;
+const libraryFile = path.join(DATA_DIR, 'library.json');
+let libraryAccounts = {};
+try {
+  libraryAccounts = JSON.parse(fs.readFileSync(libraryFile, 'utf8'));
+} catch (err) {
+  if (err.code !== 'ENOENT') throw new Error(`${libraryFile} ist beschädigt: ${err.message}`);
+}
+function saveLibrary() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(`${libraryFile}.tmp`, JSON.stringify(libraryAccounts), { mode: 0o600 });
+  fs.renameSync(`${libraryFile}.tmp`, libraryFile);
+}
+function cleanLibrary(items) {
+  if (!Array.isArray(items) || items.length > LIB_LIMIT) return null;
+  const seen = new Set();
+  const clean = [];
+  for (const entry of items) {
+    if (!entry || typeof entry !== 'object' || !LIB_TYPES.has(entry.type) || typeof entry.id !== 'string' || !/^[\w-]{1,64}$/.test(entry.id) || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    clean.push({ type: entry.type, id: entry.id, addedAt: Number.isFinite(entry.addedAt) ? Math.max(0, Math.floor(entry.addedAt)) : 0 });
+  }
+  return clean;
+}
+
 // Jellyfin sagt, wem ein Zugang gehört. Die Antwort gilt ein paar Minuten, eine Ablehnung kurz.
 // Ergebnis: { id, name } oder null (unbekannt oder Konto deaktiviert)
 const sessions = new Map();
@@ -300,7 +328,7 @@ const server = http.createServer(async (req, res) => {
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
     const pathname = url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname;
     const route = `${req.method} ${pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true });
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true });
 
     // Falsche Anmeldungen zählen je Adresse; wer zu oft scheitert, wartet
     const ip = clientIp(req, TRUSTED_PROXY);
@@ -380,6 +408,18 @@ const server = http.createServer(async (req, res) => {
       pinAccounts[userId] = { pins, updatedAt };
       savePins();
       return send(200, { user: userId, pins, updatedAt });
+    }
+    // Bibliothek des eigenen Kontos, gleiche Form wie /pins: GET liefert { user, library, updatedAt } (library null,
+    // solange nichts abgelegt ist), PUT ersetzt { items } als Ganzes
+    if (route === 'GET /library') return send(200, { user: userId, library: libraryAccounts[userId]?.items ?? null, updatedAt: libraryAccounts[userId]?.updatedAt ?? 0 });
+    if (route === 'PUT /library') {
+      const body = await readJson(req, 1_000_000);
+      const items = cleanLibrary(body?.items);
+      if (!items) return send(400, { error: 'Ungültige Anfrage.' });
+      const updatedAt = Math.max(Date.now(), (libraryAccounts[userId]?.updatedAt ?? 0) + 1);
+      libraryAccounts[userId] = { items, updatedAt };
+      saveLibrary();
+      return send(200, { user: userId, library: items, updatedAt });
     }
     // Geräte des eigenen Kontos: Stand melden, auf Befehle warten, auflisten, steuern
     const device = /^(GET|PUT|POST) \/devices\/([^/]+)(\/wait|\/cmd)?$/.exec(route);

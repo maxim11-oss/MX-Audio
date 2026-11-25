@@ -3,9 +3,10 @@ import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
 import { tap } from './haptics.js';
+import { sleep } from './util.js';
 import { notice } from './toast.js';
 import { usePlayerValue } from './player.jsx';
-import { castTo, deviceName, deviceKind, pullFrom, sendToDevice, startDevices, useDevices, watchDevicesClosely } from './devices.js';
+import { castTo, deviceName, deviceKind, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, watchDevicesClosely } from './devices.js';
 
 // Geräte des eigenen Kontos steuern und die Wiedergabe umziehen (devices.js): der Knopf im Player, der Hinweis
 // "Läuft auf …" und das Fenster "Verbinden" mit allen Geräten, gebaut wie Spotify Connect: eine Zeile pro Gerät,
@@ -38,10 +39,14 @@ function useMove() {
   return [busy, move];
 }
 
-// Knopf für die Player-Leiste und den großen Player; leuchtet, solange woanders Musik läuft
+// Symbol nach Art des Geräts. Der Dienst kennt nur 'phone' und 'computer'; ein Tablet meldet sich als 'phone'
+// mit dem Namen "Tablet".
+const iconOf = (name, kind) => (/^tablet/i.test(name || '') ? 'tablet' : kind === 'phone' ? 'phone' : 'computer');
+
+// Knopf für die Player-Leiste und den großen Player; leuchtet, solange woanders Musik läuft. Er ist immer da:
+// Fehlt der Vergleichsdienst gerade, erklärt das Fenster den Zustand und bietet "Nochmal versuchen" an.
 export function DevicesButton({ size = 20 }) {
-  const { others, available } = useDevices();
-  if (available === false) return null;
+  const { others } = useDevices();
   const active = others.some((device) => device.playing);
   return (
     <button className={active ? 'icon-btn lit dev-btn' : 'icon-btn dev-btn'} onClick={openDevices} aria-label={active ? 'Geräte (auf einem anderen Gerät läuft Musik)' : 'Geräte'} title="Geräte">
@@ -146,7 +151,7 @@ function DeviceRow({ device, canCast, spotify, busy, move, open, toggle }) {
   const moving = busy === `cast:${device.id}` || busy === `pull:${device.id}`;
   let status = 'Bereit';
   if (moving) status = busy.startsWith('cast') ? 'Wird gesendet …' : 'Wird geholt …';
-  else if (hasTrack) status = `${device.playing ? 'Läuft' : 'Pausiert'} · ${device.track.name}`;
+  else if (hasTrack) status = device.playing ? `${device.track.name} · ${device.track.artist}` : `Pausiert · ${device.track.name}`;
   else if (canCast) status = 'Tippen zum Abspielen';
   return (
     <li className={device.playing ? 'dev-row playing' : 'dev-row'}>
@@ -161,7 +166,7 @@ function DeviceRow({ device, canCast, spotify, busy, move, open, toggle }) {
           }}
           aria-label={action === 'pull' ? `Von ${device.name} hierher holen` : `Auf ${device.name} abspielen`}
         >
-          <Icon name={device.kind === 'phone' ? 'phone' : 'computer'} size={24} />
+          <Icon name={iconOf(device.name, device.kind)} size={24} />
           <span>
             <strong>{device.name}</strong>
             <small>{status}</small>
@@ -179,8 +184,57 @@ function DeviceRow({ device, canCast, spotify, busy, move, open, toggle }) {
   );
 }
 
+// Wenn die Liste leer ist: sagt, woran es liegt, und bietet bei Störungen "Nochmal versuchen" an
+function DevicesState({ available, failed }) {
+  const [trying, setTrying] = useState(false);
+  const retry = async () => {
+    setTrying(true);
+    await Promise.all([retryDevices(), sleep(600)]);
+    setTrying(false);
+  };
+  const button = (
+    <button className="secondary dev-retry" onClick={retry} disabled={trying}>
+      {trying ? 'Versuche es …' : 'Nochmal versuchen'}
+    </button>
+  );
+  if (available === false) {
+    return (
+      <div className="dev-state" role="status">
+        <Icon name="devices" size={32} />
+        <strong>Geräte-Steuerung braucht den Vergleichsdienst am Server</strong>
+        <p>Er wurde noch nicht gefunden, oder die Anmeldung war noch nicht fertig. Sobald er antwortet, erscheinen hier deine Geräte.</p>
+        {button}
+      </div>
+    );
+  }
+  if (failed) {
+    return (
+      <div className="dev-state" role="status">
+        <Icon name="devices" size={32} />
+        <strong>Der Server antwortet gerade nicht</strong>
+        <p>Prüfe die Verbindung. Danach erscheinen deine Geräte von selbst.</p>
+        {button}
+      </div>
+    );
+  }
+  if (available === null) {
+    return (
+      <div className="dev-state" role="status">
+        <strong>Suche Geräte …</strong>
+      </div>
+    );
+  }
+  return (
+    <div className="dev-state" role="status">
+      <Icon name="devices" size={32} />
+      <strong>Kein anderes Gerät gefunden</strong>
+      <p>Öffne MX Audio auf einem zweiten Gerät mit demselben Konto. Dann erscheint es hier, und du kannst die Wiedergabe dorthin schicken.</p>
+    </div>
+  );
+}
+
 function DevicesSheet({ onClose }) {
-  const { others, available } = useDevices();
+  const { others, available, failed } = useDevices();
   // Einzeln gelesen: usePlayerValue vergleicht nur die Werte selbst, ein neues Objekt gälte immer als geändert
   const track = usePlayerValue((p) => p.track);
   const playing = usePlayerValue((p) => p.playing);
@@ -201,8 +255,9 @@ function DevicesSheet({ onClose }) {
           <Icon name="close" size={22} />
         </button>
       </header>
-      <div className={playing ? 'dev-here playing' : 'dev-here'}>
-        <Icon name={deviceKind === 'phone' ? 'phone' : 'computer'} size={26} />
+      {/* Dieses Gerät als Karte; grün, solange es das aktive ist (hier läuft es oder sonst läuft nichts) */}
+      <div className={playing || !others.some((device) => device.playing) ? 'dev-here current' : 'dev-here'}>
+        <Icon name={iconOf(deviceName, deviceKind)} size={26} />
         <p>
           <strong>Dieses Gerät</strong>
           <small>{track ? `${deviceName} · ${playing ? 'Läuft' : 'Pausiert'}: ${track.name}` : `${deviceName} · Hier läuft nichts`}</small>
@@ -211,18 +266,29 @@ function DevicesSheet({ onClose }) {
       </div>
       {spotify && <p className="dev-hint">Spotify-Titel lassen sich nicht auf ein anderes Gerät mitnehmen.</p>}
       {others.length > 0 ? (
-        <ul className="dev-list">
-          {others.map((device) => (
-            <DeviceRow key={device.id} device={device} canCast={canCast} spotify={spotify} busy={busy} move={move} open={open === device.id} toggle={() => setOpen(open === device.id ? null : device.id)} />
-          ))}
-        </ul>
+        <>
+          <h3 className="dev-label">Geräte in deinem Konto</h3>
+          <ul className="dev-list">
+            {others.map((device) => (
+              <DeviceRow key={device.id} device={device} canCast={canCast} spotify={spotify} busy={busy} move={move} open={open === device.id} toggle={() => setOpen(open === device.id ? null : device.id)} />
+            ))}
+          </ul>
+        </>
       ) : (
-        <p className="dev-empty">
-          {available === false
-            ? 'Die Geräte-Steuerung braucht den aktuellen Vergleichsdienst am Jellyfin-Server.'
-            : 'Kein anderes Gerät gefunden. Öffne MX Audio auf einem zweiten Gerät mit deinem Konto, dann erscheint es hier.'}
-        </p>
+        <DevicesState available={available} failed={failed} />
       )}
+      <div className="dev-help">
+        <details>
+          <summary>Gerät nicht dabei?</summary>
+          <p>
+            Auf dem anderen Gerät muss MX Audio offen sein, mit demselben Konto. Handy und Tablet melden sich, solange die App offen ist oder dort Musik läuft; ein pausiertes Gerät bleibt im Hintergrund noch kurz in der Liste.
+          </p>
+        </details>
+        <details>
+          <summary>So funktioniert Verbinden</summary>
+          <p>Tippe ein Gerät an, dann zieht die Wiedergabe dorthin. Läuft dort etwas, holst du es mit einem Tipp hierher. Über den Pfeil steuerst du Pause, Lautstärke und Stelle des anderen Geräts.</p>
+        </details>
+      </div>
     </Dialog>
   );
 }
@@ -237,7 +303,7 @@ function RemoteBar() {
   return (
     <div className="remote-bar" role="status">
       <button className="remote-open" onClick={openDevices} aria-label={`Läuft auf ${device.name}: ${device.track.name}. Geräte öffnen`}>
-        <Icon name={device.kind === 'phone' ? 'phone' : 'computer'} size={18} />
+        <Icon name={iconOf(device.name, device.kind)} size={18} />
         <span>
           <strong>Läuft auf {device.name}</strong>
           <small>

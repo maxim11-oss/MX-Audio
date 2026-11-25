@@ -95,3 +95,22 @@
     background: var(--panel-2);
   }
 }
+
+/* ── Zur Bibliothek hinzufügen (Detailseiten von Album, Künstler und Playlist) ───────────────
+   Plus im Kreis; im hinzugefügten Zustand ein Haken in Akzentfarbe (Music.jsx, LibraryButton). Die Farbe sitzt am
+   Symbol selbst, damit die vielen Regeln für graue Symbolknöpfe in der Knopfreihe sie nicht überstimmen. Größe und
+   Form des Knopfes kommen von den anderen Symbolknöpfen der Reihe (.secondary). */
+.lib-icon {
+  flex: none;
+}
+.lib-icon.on {
+  color: var(--accent);
+}
+.lib-add:not(.on):hover .lib-icon {
+  color: var(--ink);
+}
+.lib-empty {
+  max-width: 30rem;
+  margin-inline: auto;
+  text-align: center;
+}

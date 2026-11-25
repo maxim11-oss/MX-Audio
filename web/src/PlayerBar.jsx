@@ -6,7 +6,7 @@ import { clock } from './format.js';
 import { Icon } from './icons.jsx';
 import { slideOut, swipe } from './swipe.js';
 import { tap } from './haptics.js';
-import { useQueueGestures } from './queueGestures.js';
+import { useQueueGestures, useQueueSheet } from './queueGestures.js';
 import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
 import NowPanel from './NowPanel.jsx';
@@ -134,10 +134,19 @@ function Queue({ onClose, docked = false }) {
   indexRef.current = index;
   const touch = useMemo(() => ({ row: (i) => gesturesNow.current.row(i), grip: (i) => gesturesNow.current.grip(i) }), []);
 
+  // Am Handy ein Bottom-Sheet mit zwei Rastpunkten (halbe Höhe und Vollbild, siehe queueSheet in queueGestures.js)
+  const sheetMode = narrow && !docked;
+  const scrim = useRef(null);
+  const sheet = useQueueSheet({ active: sheetMode, sheetRef: ref, scrimRef: scrim, scroller: 'ol', head: '.queue-handle, header', onClose });
+
   useEffect(() => {
-    if (!docked) ref.current.focus();
-    ref.current.querySelector('.on')?.scrollIntoView({ block: 'start' });
-  }, [docked]);
+    if (!docked) ref.current.focus({ preventScroll: true });
+    const on = ref.current.querySelector('.on');
+    const list = on?.closest('ol');
+    // Im Sheet liegt die Liste außerhalb des Bildes: Nur die Liste scrollen, nicht die Seite
+    if (sheetMode && list) list.scrollTop = on.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+    else on?.scrollIntoView({ block: 'start' });
+  }, [docked, sheetMode]);
 
   const mark = (i) => {
     if (dragging === null) return '';
@@ -165,7 +174,7 @@ function Queue({ onClose, docked = false }) {
 
   const hasNext = index < queue.length - 1;
   const escape = (e) => {
-    if (e.key === 'Escape') onClose();
+    if (e.key === 'Escape') (sheetMode ? sheet.dismiss() : onClose());
   };
 
   // Am PC als Spalte: oben die Reiter, darunter „Aktueller Titel“ und „Als Nächstes aus …“ getrennt
@@ -228,6 +237,31 @@ function Queue({ onClose, docked = false }) {
           )}
         </div>
       </aside>
+    );
+  }
+
+  if (sheetMode) {
+    return (
+      <>
+        <div ref={scrim} className="queue-scrim" onClick={sheet.dismiss} aria-hidden="true" />
+        <aside ref={ref} className="queue queue-sheet" aria-label="Warteschlange" tabIndex={-1} onKeyDown={escape}>
+          <button type="button" className="queue-handle" onClick={sheet.toggle} aria-label="Warteschlange vergrößern oder verkleinern">
+            <span aria-hidden="true" />
+          </button>
+          <header>
+            <h2>Warteschlange</h2>
+            {hasNext && (
+              <button className="ghost" onClick={clearUpcoming}>
+                Leeren
+              </button>
+            )}
+            <button className="icon-btn" onClick={sheet.dismiss} aria-label="Warteschlange schließen">
+              <Icon name="close" size={18} />
+            </button>
+          </header>
+          <ol>{queue.map(row)}</ol>
+        </aside>
+      </>
     );
   }
 

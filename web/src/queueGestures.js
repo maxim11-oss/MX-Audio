@@ -3,9 +3,10 @@
 // Liste, die der Aufrufer bei move/remove selbst auf die Warteschlange umrechnen kann; trägt eine Zeile data-q, gilt
 // stattdessen dieser Platz (Spalte am Tablet, die nur einen Ausschnitt zeigt). setDragging/setOver setzen die
 // Klassen dragging und drop-before/-after, die auch das Ziehen mit der Maus nutzt.
-import { useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { tap } from './haptics.js';
-import { swipe } from './swipe.js';
+import { EASE_IN, EASE_OUT, swipe } from './swipe.js';
+import { calm } from './util.js';
 
 // Die Fläche, die beim Ziehen läuft: der nächste Vorfahr, der wirklich scrollt (am Tablet die Spalte .queue-body,
 // nicht die Liste selbst), sonst die Liste
@@ -129,4 +130,238 @@ export function useQueueGestures({ move, remove, setDragging, setOver }) {
   });
 
   return { row, grip };
+}
+
+// ── Bottom-Sheet der Warteschlange am Handy ──
+// Zwei Rastpunkte: „half“ (das Sheet ragt 2/3 der Bildschirmhöhe hoch, oben steht der abgedunkelte Player) und „full“
+// (Vollbild). Das Sheet ist immer so hoch wie der Bildschirm und wird nur mit transform verschoben (half = 1/3 der
+// Höhe nach unten), es ändert nie seine Größe. Im Ruhezustand setzt data-snap die Lage per CSS (queue-sheet.css);
+// beim Ziehen und Gleiten gehören transform und transition dem Element (inline) und werden danach wieder abgegeben.
+//
+// Wer die Geste bekommt (native touch-Ereignisse, weil touchmove nicht passiv sein darf):
+// - Beginnt sie am Griff oder Kopf (head), zieht sie immer das Sheet.
+// - Beginnt sie in der Liste, entscheidet die Richtung nach den ersten ~10 px: Waagerecht gehört den Zeilen (nach
+//   links wischen entfernt). Senkrecht zieht sie das Sheet, wenn es nicht ganz oben steht (bei „half“ in beide
+//   Richtungen, die Liste scrollt dort nie) oder wenn es oben steht und die Liste ganz oben ist und nach unten
+//   gezogen wird. Sonst scrollt die Liste ganz normal.
+// - Der Griff zum Umsortieren (exclude) und Menüs bleiben außen vor: Dort startet die Geste gar nicht.
+// Loslassen: Der Endpunkt wird mit der Geschwindigkeit hochgerechnet und rastet am nächsten Punkt ein. Aus „full“
+// geht es höchstens bis „half“, geschlossen wird erst von „half“ aus. Rücksprung mit leichtem Nachfedern.
+const SPRING = 'cubic-bezier(0.34, 1.32, 0.64, 1)';
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .queue-grip, [role="menu"]', snap = 'half', animateIn = true, onClose }) {
+  const height = () => sheet.offsetHeight || window.innerHeight;
+  const half = () => Math.round(height() / 3);
+  const at = (name) => (name === 'full' ? 0 : name === 'half' ? half() : height());
+  // Der Player dahinter wird mit dem Sheet dunkler: halb 0,4, voll 0,6, geschlossen 0
+  const shade = (y) => clamp(1 - y / height(), 0, 1) * 0.6;
+  const box = () => (typeof scroller === 'function' ? scroller() : scroller ? sheet.querySelector(scroller) : null);
+  const here = () => new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42 || 0;
+
+  let current = animateIn ? 'closed' : snap;
+  let closing = false;
+  let gone = false;
+  let timer = 0;
+  let begin = 0;
+  let begin2 = 0;
+  let fallback = 0;
+  let g = null;
+
+  const paint = (y, ms = 0, curve = EASE_OUT) => {
+    sheet.style.willChange = 'transform';
+    sheet.style.transition = ms ? `transform ${ms}ms ${curve}` : 'none';
+    sheet.style.transform = `translate3d(0, ${y}px, 0)`;
+    if (scrim) {
+      scrim.style.transition = ms ? `opacity ${ms}ms ${curve === SPRING ? EASE_OUT : curve}` : 'none';
+      scrim.style.opacity = String(shade(y));
+    }
+  };
+  // Angekommen: die Lage übernimmt das Stylesheet (data-snap), die eigenen Werte entfallen
+  const rest = (name) => {
+    current = name;
+    sheet.dataset.snap = name;
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+    sheet.style.willChange = '';
+  };
+  const go = (name, ms = name === 'full' ? 320 : 400, curve = name === 'full' ? EASE_OUT : SPRING) => {
+    clearTimeout(timer);
+    current = name;
+    if (calm() || !ms) {
+      paint(at(name));
+      rest(name);
+      return;
+    }
+    paint(at(name), ms, curve);
+    timer = setTimeout(() => rest(name), ms + 30);
+  };
+  const dismiss = () => {
+    if (closing || gone) return;
+    closing = true;
+    clearTimeout(timer);
+    if (calm()) {
+      paint(height());
+      onClose?.();
+      return;
+    }
+    const ms = Math.round(130 + 110 * clamp((height() - here()) / height(), 0, 1));
+    paint(height(), ms, EASE_IN);
+    timer = setTimeout(() => onClose?.(), ms);
+  };
+  const toggle = () => {
+    if (closing) return;
+    tap(8);
+    go(current === 'full' ? 'half' : 'full');
+  };
+
+  // ── Gesten ──
+  const start = (e) => {
+    if (closing || e.touches.length !== 1 || e.target.closest(exclude)) {
+      g = null;
+      return;
+    }
+    const t = e.touches[0];
+    g = {
+      x: t.clientX,
+      y: t.clientY,
+      mode: null,
+      lock: 0,
+      y0: here(),
+      from: current,
+      grab: Boolean(head && e.target.closest(head)),
+      shown: 0,
+      pts: [{ t: e.timeStamp, y: t.clientY }],
+    };
+  };
+  const move = (e) => {
+    if (!g) return;
+    const t = e.touches[0];
+    const dx = t.clientX - g.x;
+    const dy = t.clientY - g.y;
+    if (!g.mode) {
+      if (Math.hypot(dx, dy) < 10) return;
+      // Waagerecht: gehört den Zeilen (Wischen zum Entfernen), nicht dem Sheet
+      if (Math.abs(dx) > Math.abs(dy)) {
+        g = null;
+        return;
+      }
+      const list = box();
+      const atTop = !list || list.scrollTop <= 0;
+      const lifted = g.y0 > 1;
+      // Am Griff und Kopf immer; sonst zieht das Sheet, solange es nicht oben steht, und oben nur beim Herunterziehen
+      // einer Liste, die ganz oben steht. Alles andere ist Scrollen.
+      if (!(g.grab || lifted || (dy > 0 && atTop))) {
+        g = null;
+        return;
+      }
+      clearTimeout(timer);
+      g.mode = 'v';
+      g.lock = dy;
+      sheet.style.willChange = 'transform';
+    }
+    if (e.cancelable) e.preventDefault();
+    g.shown = clamp(g.y0 + (dy - g.lock), 0, height());
+    paint(g.shown);
+    g.pts.push({ t: e.timeStamp, y: t.clientY });
+    while (g.pts.length > 2 && e.timeStamp - g.pts[0].t > 100) g.pts.shift();
+  };
+  const end = (e) => {
+    const s = g;
+    g = null;
+    if (!s || s.mode !== 'v') return;
+    // Nach dem Ziehen kein Klick auf das, was unter dem Finger lag
+    const swallow = (click) => {
+      click.stopPropagation();
+      click.preventDefault();
+    };
+    sheet.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => sheet.removeEventListener('click', swallow, { capture: true }), 350);
+
+    const first = s.pts[0];
+    const last = s.pts[s.pts.length - 1];
+    const speed = last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0; // px/ms, nach unten positiv
+    const h = half();
+    const projected = e.type === 'touchcancel' ? s.shown : s.shown + speed * 160;
+    let target;
+    if (projected < h * 0.6) target = 'full';
+    else if (s.from === 'full' || projected < h + (height() - h) * 0.3) target = 'half';
+    else target = 'closed';
+    if (target === 'closed') {
+      tap(8);
+      dismiss();
+      return;
+    }
+    if (target !== s.from) tap(8);
+    go(target);
+  };
+
+  sheet.addEventListener('touchstart', start, { passive: true });
+  sheet.addEventListener('touchmove', move, { passive: false });
+  sheet.addEventListener('touchend', end, { passive: true });
+  sheet.addEventListener('touchcancel', end, { passive: true });
+
+  // Hereingleiten: erst unter den Rand, dann (wenn gezeichnet) auf den Rastpunkt, damit die Bewegung nicht ruckelt
+  if (animateIn && !calm()) {
+    paint(height());
+    const run = () => {
+      if (gone || closing || current !== 'closed') return;
+      clearTimeout(fallback);
+      go(snap, 380, EASE_OUT);
+    };
+    begin = requestAnimationFrame(() => {
+      begin2 = requestAnimationFrame(run);
+    });
+    fallback = setTimeout(run, 150);
+  } else {
+    paint(at(snap));
+    rest(snap);
+  }
+
+  return {
+    dismiss,
+    toggle,
+    destroy() {
+      gone = true;
+      cancelAnimationFrame(begin);
+      cancelAnimationFrame(begin2);
+      clearTimeout(fallback);
+      clearTimeout(timer);
+      sheet.removeEventListener('touchstart', start);
+      sheet.removeEventListener('touchmove', move);
+      sheet.removeEventListener('touchend', end);
+      sheet.removeEventListener('touchcancel', end);
+      // Wechselt die Ansicht (Songtext statt Warteschlange), wächst das Sheet weich auf Vollbild statt zu springen
+      const y = here();
+      const keep = !closing && sheet.isConnected && y > 2 && !calm();
+      delete sheet.dataset.snap;
+      sheet.style.transition = '';
+      sheet.style.transform = '';
+      sheet.style.willChange = '';
+      if (keep) sheet.animate([{ transform: `translate3d(0, ${y}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: 300, easing: EASE_OUT });
+    },
+  };
+}
+
+// Hängt das Sheet an ein Element (sheetRef) und, wenn vorhanden, den Hintergrund (scrimRef). active schaltet es ein;
+// Anfangs-Rastpunkt und Hereingleiten gelten, wie sie beim Einschalten sind. onClose läuft, wenn es zu ist.
+export function useQueueSheet({ active, sheetRef, scrimRef, scroller, head, snap = 'half', animateIn = true, onClose }) {
+  const ctl = useRef(null);
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useLayoutEffect(() => {
+    if (!active || !sheetRef.current) return undefined;
+    ctl.current = queueSheet(sheetRef.current, { scrim: scrimRef?.current, scroller, head, snap, animateIn, onClose: () => latest.current?.() });
+    return () => {
+      ctl.current?.destroy();
+      ctl.current = null;
+    };
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(
+    () => ({
+      dismiss: () => (ctl.current ? ctl.current.dismiss() : latest.current?.()),
+      toggle: () => ctl.current?.toggle(),
+    }),
+    []
+  );
 }

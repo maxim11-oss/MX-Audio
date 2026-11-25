@@ -281,12 +281,29 @@ export function createMusic(store, defaultUrl, credits) {
     return { updated };
   }
 
+  // Neu angelegte Playlists (Anlegen, Import, Spotify-Spiegelung) kommen in die Bibliothek der Oberfläche
+  // (web/src/library.js). Der Server merkt sich ihre Kennungen, bis die Oberfläche sie abholt (POST /library-inbox).
+  function noteCreated(id) {
+    if (!id) return;
+    store.data.libraryInbox = [...(store.data.libraryInbox || []).filter((known) => known !== id), id].slice(-200);
+    store.save();
+  }
+  router.post('/library-inbox', (req, res) => {
+    const ids = store.data.libraryInbox || [];
+    if (ids.length) {
+      store.data.libraryInbox = [];
+      store.save();
+    }
+    res.json({ ids });
+  });
+
   router.post('/playlists', requireJellyfin, async (req, res) => {
     const name = String(req.body?.name || '').trim().slice(0, 80);
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((id) => ID.test(id)).slice(0, 500) : [];
     if (!name) return res.status(400).json({ error: 'Die Playlist braucht einen Namen.' });
     try {
       const created = await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio' });
+      noteCreated(created?.Id);
       if (ids.length) dropAutoCoverSoon(created?.Id);
       res.json({ id: created?.Id, name });
     } catch (err) {
@@ -754,7 +771,11 @@ export function createMusic(store, defaultUrl, credits) {
     ready: () => Boolean(store.data.jellyfin),
     tracks: libraryTracks,
     all: async () => (await jellyfin(`/Items?userId=${store.data.jellyfin.userId}&includeItemTypes=Playlist&recursive=true`, 'GET', null, 30000))?.Items || [],
-    create: async (name, ids) => (await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio' }, 30000))?.Id,
+    create: async (name, ids) => {
+      const id = (await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio' }, 30000))?.Id;
+      noteCreated(id);
+      return id;
+    },
     items: async (id) => (await jellyfin(`/Playlists/${id}/Items?userId=${store.data.jellyfin.userId}&limit=10000&enableImages=false&enableUserData=false`, 'GET', null, 60000))?.Items || [],
     add: (id, ids) => jellyfin(`/Playlists/${id}/Items?ids=${ids.join(',')}&userId=${store.data.jellyfin.userId}`, 'POST', null, 60000),
     remove: (id, entryIds) => jellyfin(`/Playlists/${id}/Items?entryIds=${entryIds.join(',')}`, 'DELETE', null, 60000),

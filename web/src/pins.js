@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
+import { startLibrarySync } from './library.js';
 
 // Angeheftete Alben, Playlists und Künstler (wie bei Spotify): Sie stehen oben in der Bibliothek. Neu Angeheftetes
 // steht zuoberst, die Reihenfolge lässt sich ziehen. Die Liste liegt im Gerät und wird mit dem Jellyfin-Konto
@@ -194,7 +195,10 @@ export function startPinSync() {
   window.addEventListener(LOCAL_CHANGE, soon);
   window.addEventListener('focus', visible);
   document.addEventListener('visibilitychange', visible);
+  // Die Bibliothek (library.js) hängt am Anheften und gleicht sich im selben Takt ab
+  const stopLibrary = startLibrarySync();
   return () => {
+    stopLibrary();
     clearTimeout(first);
     clearTimeout(timer);
     clearInterval(every);

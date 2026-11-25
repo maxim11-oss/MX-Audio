@@ -16,7 +16,7 @@ import { isTablet, touchWide, useTablet } from './tablet.js';
 import './tablet-player.css';
 import './lyrics-empty.css';
 import { tap } from './haptics.js';
-import { useQueueGestures } from './queueGestures.js';
+import { useQueueGestures, useQueueSheet } from './queueGestures.js';
 import { useActiveLine, useLyricsData } from './lyricsData.js';
 import PlayerDepth, { PlayerMiniBar } from './PlayerDepth.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
@@ -519,12 +519,30 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const scroller = useRef(null);
   const controls = useRef(null);
   const [past, setPast] = useState(false);
-  const closeSheet = () => slideOut(side.current, () => dropSheet());
   // Erst abräumen, dann den Zustand sofort umschalten, damit die Seite nicht noch einmal aufblitzt
   const dropSheet = () => {
     flushSync(() => setSheet(false));
     if (side.current) clearMotion(side.current);
   };
+  // Warteschlange am Handy: Bottom-Sheet mit zwei Rastpunkten (halbe Höhe, Vollbild; queueSheet in queueGestures.js)
+  // statt der Vollbild-Seite. Kommt man vom Songtext oder Klang dorthin, steht die Seite schon oben und bleibt es.
+  const queueMode = narrow && sheet && view === 'queue';
+  const sheetBefore = useRef(false);
+  useEffect(() => {
+    sheetBefore.current = sheet;
+  });
+  const scrim = useRef(null);
+  const queueSheetCtl = useQueueSheet({
+    active: queueMode,
+    sheetRef: side,
+    scrimRef: scrim,
+    scroller: '.np-queue',
+    head: '.queue-handle, .np-sheet-head, .tabs',
+    snap: sheetBefore.current ? 'full' : 'half',
+    animateIn: !sheetBefore.current,
+    onClose: () => dropSheet(),
+  });
+  const closeSheet = () => (queueMode ? queueSheetCtl.dismiss() : slideOut(side.current, () => dropSheet()));
   // Zurück und Esc schließen zuerst diese Seite, dann den Player
   const close = sheet ? closeSheet : onClose;
 
@@ -532,7 +550,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Nach oben öffnet die Warteschlange. Im Songtext, auf dem Regler und in Listen bleibt das Wischen beim
   // Scrollen und Spulen. Die Handler holen sich den aktuellen Stand aus live, damit der Effekt nicht neu startet.
   const live = useRef({});
-  live.current = { sheet, show, onClose, dropSheet };
+  live.current = { sheet, show, onClose, dropSheet, queueMode };
   const blocked = '.np-lyrics, input, .np-queue, .np-sound, [role="menu"], .np-mini';
   const hasTrack = Boolean(track);
   // Am Tablet passt alles ohne Scrollen auf den Bildschirm und Hochwischen öffnet nichts (die Seitenspalte steht
@@ -625,9 +643,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   }, [inlineLyrics]);
   // Songtext, Warteschlange, Klang: Die Seite gleitet genauso herein, erst wenn sie gezeichnet ist
   useLayoutEffect(() => {
-    if (!narrow || !sheet) return undefined;
+    // Die Warteschlange gleitet selbst herein (queueSheet), und zwar nur bis zur halben Höhe
+    if (!narrow || !sheet || view === 'queue') return undefined;
     return slideIn(side.current, 280);
-  }, [narrow, sheet]);
+  }, [narrow, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   // Hereingleiten am Handy (slideIn in swipe.js): startet erst, wenn der Player einmal gezeichnet ist
   useLayoutEffect(() => {
     if (settled) return undefined;
@@ -668,7 +687,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
     return dragToClose(side.current, {
       target: () => side.current,
       exclude: 'input, .queue-grip, [role="menu"]',
-      enabled: () => (inner()?.scrollTop || 0) <= 0,
+      // Die Warteschlange hat ihr eigenes Sheet (queueSheet) mit Rastpunkten
+      enabled: () => !live.current.queueMode && (inner()?.scrollTop || 0) <= 0,
       scroller: inner,
       onClose: () => live.current.dropSheet(),
     });
@@ -1047,7 +1067,12 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 <Icon name="queue" size={22} />
               </button>
             </div>
-          ) : tablet ? null : (
+          ) : tablet ? (
+            // Tablet: sonst keine Extras, aber Geräte steuern gehört dazu (Devices.jsx)
+            <div className="np-extras np-extras-tablet">
+              <DevicesButton size={22} />
+            </div>
+          ) : (
             <div className="np-extras">
               {!track.spotify && (
                 <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen" aria-label="Radio starten">
@@ -1061,7 +1086,13 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           {narrow && settled && <PlayerDepth track={track} source={source} show={show} go={go} />}
         </section>
 
-        <section ref={side} className={sheet && narrow ? (view === 'lyrics' ? 'np-side open lyrics-full' : 'np-side open') : 'np-side'}>
+        {queueMode && <div ref={scrim} className="queue-scrim" onClick={queueSheetCtl.dismiss} aria-hidden="true" />}
+        <section ref={side} className={sheet && narrow ? (view === 'lyrics' ? 'np-side open lyrics-full' : queueMode ? 'np-side open queue-sheet' : 'np-side open') : 'np-side'}>
+          {queueMode && (
+            <button type="button" className="queue-handle" onClick={queueSheetCtl.toggle} aria-label="Warteschlange vergrößern oder verkleinern">
+              <span aria-hidden="true" />
+            </button>
+          )}
           {sheet && narrow && (
             <header className="np-sheet-head" ref={head}>
               <Cover id={track.imageId} size={96} />

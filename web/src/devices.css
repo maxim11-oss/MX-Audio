@@ -10,6 +10,7 @@ dialog.dev-sheet {
   border-radius: 8px;
   background: var(--panel);
   color: var(--ink);
+  box-shadow: 0 16px 48px -12px #000;
 }
 dialog.dev-sheet::backdrop {
   background: rgb(0 0 0 / 0.6);
@@ -26,17 +27,33 @@ dialog.dev-sheet::backdrop {
   font-size: 1.25rem;
   font-weight: 700;
 }
+/* Karte "Dieses Gerät": grün hinterlegt, solange es das aktive Gerät ist */
 .dev-here {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.75rem;
-  padding: 0.25rem 0.25rem 1rem;
+  margin-bottom: 1rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 8px;
+  background: var(--panel-2);
   color: var(--dim);
 }
-.dev-here.playing,
-.dev-here.playing small {
+.dev-here.current {
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel-2));
+}
+.dev-here.current,
+.dev-here.current small {
   color: var(--accent);
+}
+.dev-label {
+  margin: 0 0.25rem 0.4rem;
+  color: var(--dim);
+  font-family: var(--body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .dev-here p,
 .dev-track p,
@@ -49,7 +66,7 @@ dialog.dev-sheet::backdrop {
   color: var(--ink);
   font-weight: 600;
 }
-.dev-here.playing strong {
+.dev-here.current strong {
   color: var(--accent);
 }
 :is(.dev-here, .dev-track, .remote-open) :is(strong, small) {
@@ -113,10 +130,73 @@ dialog.dev-sheet::backdrop {
   gap: 0.75rem;
   color: var(--dim);
 }
-.dev-empty {
-  margin: 0;
-  padding: 1rem 0.25rem 0.5rem;
+/* Leere Liste, fehlender Dienst, Suche */
+.dev-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1.25rem 0.5rem 1rem;
   color: var(--dim);
+  text-align: center;
+}
+.dev-state strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.dev-state p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.dev-retry {
+  margin-top: 0.4rem;
+  min-height: 44px;
+}
+.dev-retry:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Hilfe unten wie bei Spotify: "Gerät nicht dabei?" klappt eine kurze Erklärung auf */
+.dev-help {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.dev-help details {
+  border-bottom: 1px solid var(--line);
+}
+.dev-help summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 0.25rem;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.dev-help summary::-webkit-details-marker {
+  display: none;
+}
+.dev-help summary::after {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid var(--dim);
+  border-bottom: 2px solid var(--dim);
+  rotate: 45deg;
+  translate: 0 -2px;
+  transition: rotate 0.15s;
+}
+.dev-help details[open] summary::after {
+  rotate: 225deg;
+  translate: 0 2px;
+}
+.dev-help p {
+  margin: 0;
+  padding: 0 0.25rem 0.9rem;
+  color: var(--dim);
+  font-size: 0.88rem;
   line-height: 1.45;
 }
 
@@ -178,6 +258,9 @@ dialog.dev-sheet::backdrop {
 }
 .dev-here {
   grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.dev-row.playing .dev-row-pick {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .dev-eq {
   display: inline-flex;

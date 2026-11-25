@@ -1,0 +1,126 @@
+/* Warteschlange am Handy als Bottom-Sheet mit zwei Rastpunkten (halbe Höhe und Vollbild).
+   Markup: PlayerBar.jsx (Queue: aside.queue.queue-sheet) und NowPlaying.jsx (section.np-side.open.queue-sheet,
+   wenn „Als Nächstes“ im großen Player offen ist). Die Geste und die Rastpunkte steuert queueSheet in
+   queueGestures.js; hier steht nur die Lage im Ruhezustand.
+
+   Das Sheet ist immer so hoch wie der Bildschirm (100dvh) und wird nur mit transform verschoben:
+   data-snap="full"  -> translateY(0)
+   data-snap="half"  -> translateY(1/3 der eigenen Höhe), sichtbar bleiben 2/3 des Bildschirms
+   ohne data-snap    -> unter dem Rand (vor dem Hereingleiten)
+   Beim Ziehen und Gleiten setzt das Skript transform inline; danach gilt wieder data-snap.
+   Der Hintergrund (.queue-scrim) dunkelt den Player dahinter ab; sein opacity setzt ebenfalls das Skript. */
+@media (max-width: 760px) {
+  .queue-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: #000;
+    opacity: 0;
+    -webkit-tap-highlight-color: transparent;
+    will-change: opacity;
+  }
+
+  /* ── Aus der Player-Leiste (PlayerBar.jsx) ── */
+  .queue.queue-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 41;
+    width: auto;
+    max-height: none;
+    height: 100dvh;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -10px 36px rgb(0 0 0 / 0.5);
+    animation: none;
+    transform: translate3d(0, 100%, 0);
+    overscroll-behavior: contain;
+  }
+  .queue.queue-sheet header {
+    padding: 0 0.75rem 0.5rem 1rem;
+    touch-action: none;
+  }
+  .queue.queue-sheet ol {
+    padding: 0 0.5rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+  }
+  .queue.queue-sheet .queue-track {
+    min-height: 60px;
+  }
+  .queue.queue-sheet .queue-track .cover {
+    width: 44px;
+  }
+
+  /* ── Im großen Player (NowPlaying.jsx): die Seite „Als Nächstes“ ── */
+  .np-side.open.queue-sheet {
+    inset: 0;
+    z-index: 2;
+    height: 100dvh;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    gap: 0.5rem;
+    padding-top: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -10px 36px rgb(0 0 0 / 0.5);
+    animation: none;
+    transform: translate3d(0, 100%, 0);
+  }
+  /* Knöpfe unten würden bei halber Höhe unter dem Bildrand liegen; die Zeilen sind selbst bedienbar */
+  .np-side.open.queue-sheet > .np-sheet-foot {
+    display: none;
+  }
+  .np-side.open.queue-sheet .np-sheet-head,
+  .np-side.open.queue-sheet > .tabs {
+    touch-action: none;
+  }
+  .np-side.open.queue-sheet .np-sheet-head {
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  }
+  .np-side.open.queue-sheet .np-sheet-head .cover {
+    width: 2.5rem;
+  }
+  .np-side.open.queue-sheet .np-queue {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+  }
+
+  /* ── Ruhelagen ── */
+  .queue.queue-sheet[data-snap='half'],
+  .np-side.open.queue-sheet[data-snap='half'] {
+    transform: translate3d(0, 33.3334%, 0);
+  }
+  .queue.queue-sheet[data-snap='full'],
+  .np-side.open.queue-sheet[data-snap='full'] {
+    transform: translate3d(0, 0, 0);
+  }
+  /* Bei halber Höhe scrollt die Liste nie: Hochwischen fährt das Sheet auf, erst im Vollbild scrollt die Liste */
+  .queue-sheet:not([data-snap='full']) :is(ol, .np-queue) {
+    overflow-y: hidden;
+  }
+
+  /* ── Griff ── */
+  .queue-handle {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    background: none;
+    touch-action: none;
+    cursor: grab;
+  }
+  .queue-handle span {
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ink, #fff) 32%, transparent);
+  }
+  .queue-handle:active span {
+    background: color-mix(in srgb, var(--ink, #fff) 50%, transparent);
+  }
+  .queue-handle:focus-visible {
+    outline-offset: -4px;
+  }
+}

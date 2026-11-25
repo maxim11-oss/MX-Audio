@@ -41,8 +41,9 @@ export const deviceKind = isNative ? 'phone' : 'computer';
 export const deviceName = isNative ? (isTablet() ? 'Tablet' : 'Handy') : desktopApp ? 'PC' : 'Browser';
 
 // ── Was die Oberfläche sieht ─────────────────────────────────
-// available: null = noch offen, false = der Dienst fehlt oder ist zu alt
-let snapshot = { others: [], available: null };
+// available: null = noch offen, false = der Dienst fehlt oder ist zu alt (oder die Anmeldung war noch nicht fertig)
+// failed: die letzte Abfrage ging nicht durch (offline, Zeitüberschreitung), der Dienst selbst ist nicht schuld
+let snapshot = { others: [], available: null, failed: false };
 const listeners = new Set();
 function set(patch) {
   snapshot = { ...snapshot, ...patch };
@@ -56,18 +57,36 @@ export const useDevices = () => useSyncExternalStore(subscribe, () => snapshot);
 
 const player = () => window.musikapp;
 
+// Nach einem 409 (Dienst nicht gefunden) schnell wieder versuchen, dann immer seltener: 15 s, 30 s, 1 min … höchstens 5 min.
+// Der Zähler gilt für Abfrage, Melden und Warten gemeinsam und beginnt mit jedem Erfolg und jedem "Nochmal versuchen" neu.
+let misses = 0;
+const backoff = () => Math.min(5 * 60000, 15000 * 2 ** Math.max(0, misses - 1));
+// Setzt die Wartezeit zurück und lässt das Melden sofort neu versuchen (startDevices hängt die Funktion ein)
+let nudge = () => {};
+
 let listTurn = 0;
 export async function refreshDevices() {
   const turn = ++listTurn;
   try {
     const data = await api(`/music/devices?self=${deviceId}`);
-    if (turn === listTurn) set({ others: data.devices || [], available: true });
+    if (turn !== listTurn) return;
+    misses = 0;
+    set({ others: data.devices || [], available: true, failed: false });
   } catch (err) {
     if (turn !== listTurn) return;
     // 409: Dienst fehlt oder kennt die Geräte nicht. Alles andere (offline, Zeitüberschreitung) geht vorbei.
-    if (err.status === 409) set({ others: [], available: false });
-    else set({ others: [] });
+    if (err.status === 409) {
+      misses += 1;
+      set({ others: [], available: false, failed: false });
+    } else set({ others: [], failed: true });
   }
+}
+
+// "Nochmal versuchen" im Fenster: sofort neu melden und neu nachsehen, ohne Wartezeit
+export function retryDevices() {
+  misses = 0;
+  nudge();
+  return refreshDevices();
 }
 
 // Ein Befehl an ein anderes Gerät. Die Anzeige springt sofort um und gleicht sich danach mit dem Gerät ab.
@@ -151,7 +170,12 @@ function run({ name, arg }) {
 let fast = false;
 export const watchDevicesClosely = (on) => {
   fast = on;
-  if (on) refreshDevices();
+  // Beim Öffnen des Fensters sofort alles neu versuchen, auch wenn der Dienst eben noch gefehlt hat
+  if (on) {
+    misses = 0;
+    nudge();
+    refreshDevices();
+  }
 };
 
 export function startDevices() {
@@ -162,14 +186,21 @@ export function startDevices() {
   const state = () => player()?.state?.() ?? null;
   // Ein älterer Dienst kennt "idle" nicht und behandelt ein Gerät ohne Titel als abgemeldet: Dann nicht ständig neu melden
   let idleOffUntil = 0;
+  // Nur Handy und Tablet sparen im Hintergrund Akku. Die Desktop-App (Tray, minimiert) meldet sich weiter und wartet
+  // weiter auf Befehle, sonst ließe sich pausierte Musik vom Handy nicht fortsetzen.
+  const dozing = () => isNative && document.hidden && !state()?.playing;
   async function report(force = false) {
     const now = state();
     // Der Player ist noch nicht da
     if (!now) return;
-    // Im Hintergrund ohne Wiedergabe (Bildschirm aus, Musik pausiert): nichts melden, das spart Funk und Akku.
-    // Das Gerät verschwindet nach 60 s aus der Liste der anderen und meldet sich beim Zurückkehren sofort wieder.
-    if (!force && document.hidden && !now.playing) return;
     const idle = !now.track;
+    // Handy im Hintergrund ohne Wiedergabe (Bildschirm aus, Musik pausiert): ohne Titel nichts melden, das spart
+    // Funk und Akku. Mit geladenem Titel nur noch alle 45 s, damit das Gerät in der Liste der anderen bleibt
+    // (der Dienst vergisst es nach 60 s) und sich die Musik von dort fortsetzen lässt. Beim Zurückkehren sofort melden.
+    if (!force && dozing()) {
+      if (idle) return;
+      if (reported && Date.now() - reported.at < 45000) return;
+    }
     if (idle && Date.now() < idleOffUntil) return;
     const key = idle ? `idle|${now.volume}` : [now.track.name, now.track.artist, now.playing, now.volume, Math.round(now.duration || 0)].join('|');
     // Wo der Titel nach der letzten Meldung jetzt stehen müsste: Weicht es ab, wurde gespult
@@ -181,20 +212,32 @@ export function startDevices() {
     try {
       await api(`/music/devices/${deviceId}`, { method: 'PUT', body: { name: deviceName, kind: deviceKind, state: idle ? { track: null, volume: now.volume } : now } });
       registered = true;
+      misses = 0;
     } catch (err) {
       registered = false;
-      // Ohne Dienst lohnt die nächste Meldung erst viel später
-      reported.at = Date.now() + (err.status === 409 ? 5 * 60000 : 0);
+      // Ohne Dienst lohnt die nächste Meldung erst später (15 s, dann wachsend); sonst nach den üblichen 20 s.
+      // reported.at liegt dann so weit in der Zukunft, dass die 20 s (im Hintergrund 45 s) erst danach ablaufen.
+      if (err.status === 409) {
+        misses += 1;
+        reported.at = Date.now() + backoff() - 20000;
+      }
     }
   }
+  // "Nochmal versuchen" und das Öffnen des Fensters: nicht auf die Wartezeit warten
+  nudge = () => {
+    reported = null;
+    idleOffUntil = 0;
+    report(true);
+  };
 
   const reporter = setInterval(() => report(), 2000);
 
   // Auf Befehle warten: Die Anfrage bleibt beim Dienst offen, bis einer kommt (höchstens 25 s)
   (async () => {
     while (!stopped) {
-      // Auch das Warten auf Befehle ruht, solange die App im Hintergrund pausiert ist (hält sonst das Funkmodul wach)
-      if (!registered || (document.hidden && !state()?.playing)) {
+      // Auch das Warten auf Befehle ruht, solange die App am Handy im Hintergrund pausiert ist (hält sonst das
+      // Funkmodul wach). Am PC wartet die App immer weiter.
+      if (!registered || dozing()) {
         await sleep(document.hidden ? 5000 : 2000);
         continue;
       }
@@ -214,7 +257,8 @@ export function startDevices() {
           reported = null;
           if (!state()?.track) idleOffUntil = Date.now() + 5 * 60000;
         }
-        await sleep(err.status === 409 ? 5 * 60000 : err.status === 404 ? 500 : 15000);
+        if (err.status === 409) misses += 1;
+        await sleep(err.status === 409 ? backoff() : err.status === 404 ? 500 : 15000);
       }
     }
   })();
@@ -224,16 +268,18 @@ export function startDevices() {
   let looked = 0;
   const look = (force) => {
     if (stopped || document.hidden) return;
-    const every = snapshot.available === false ? 5 * 60000 : fast ? 4000 : 15000;
+    // Fehlt der Dienst, wird schnell erneut versucht (nicht erst nach Minuten); bei offenem Fenster alle 8 s
+    const every = snapshot.available === false ? (fast ? 8000 : backoff()) : fast ? 4000 : 15000;
     if (!force && Date.now() - looked < every) return;
     looked = Date.now();
     refreshDevices();
   };
   const lister = setInterval(look, 2000);
   const onVisible = () => {
-    // Zurück in der App: sofort wieder anmelden (im Hintergrund wurde nichts gemeldet)
+    // Wechsel in den Hintergrund: letzten Stand melden. Zurück in der App: sofort wieder anmelden (am Handy wurde
+    // im Hintergrund kaum gemeldet) und nachsehen.
     report(true);
-    look(snapshot.available !== false);
+    look(true);
   };
   document.addEventListener('visibilitychange', onVisible);
 
@@ -254,6 +300,7 @@ export function startDevices() {
 
   return () => {
     stopped = true;
+    nudge = () => {};
     clearInterval(reporter);
     clearInterval(lister);
     document.removeEventListener('visibilitychange', onVisible);

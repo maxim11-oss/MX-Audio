@@ -7,6 +7,7 @@ import { createMusic } from './music.js';
 import { createRequests } from './requests.js';
 import { createLastfm } from './lastfm.js';
 import { createPins } from './pins.js';
+import { createLibrary } from './library.js';
 import { createCredits } from './credits.js';
 import { createSpotify } from './spotify.js';
 import { createSpotifyMirror } from './spotifyMirror.js';
@@ -64,6 +65,7 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   app.use('/api/requests', requests.router);
   app.use('/api/lastfm', lastfm.router);
   app.use('/api/pins', createPins(music.social));
+  app.use('/api/library', createLibrary(music.social));
   app.use('/api/import/mirror', mirror.router);
   app.use('/api/import', spotify.router);
   app.use('/api/spotify', spotify.account);
