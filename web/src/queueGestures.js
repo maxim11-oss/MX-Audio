@@ -248,10 +248,11 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
       }
       const list = box();
       const atTop = !list || list.scrollTop <= 0;
-      const lifted = g.y0 > 1;
-      // Am Griff und Kopf immer; sonst zieht das Sheet, solange es nicht oben steht, und oben nur beim Herunterziehen
-      // einer Liste, die ganz oben steht. Alles andere ist Scrollen.
-      if (!(g.grab || lifted || (dy > 0 && atTop))) {
+      // Am Griff und Kopf immer; in der Liste nur beim Herunterziehen, wenn sie ganz oben steht. Hochwischen in der
+      // Liste ist echtes Scrollen (nativ, klappt auf jedem Gerät); das Scroll-Ereignis fährt das Sheet dann auf
+      // Vollbild (onScroll unten). Früher übernahm hier das Skript jede senkrechte Bewegung bei halber Höhe und die
+      // Liste war gesperrt; am echten Android-Handy ließ sich das Sheet so gar nicht bedienen.
+      if (!(g.grab || (dy > 0 && atTop))) {
         g = null;
         return;
       }
@@ -296,6 +297,13 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
     go(target);
   };
 
+  // Scrollt die Liste bei halber Höhe nach unten (Finger wischt hoch), fährt das Sheet auf Vollbild
+  const onScroll = (e) => {
+    if (current !== 'half' || closing || g?.mode === 'v') return;
+    const list = box();
+    if (list && e.target === list && list.scrollTop > 4) go('full');
+  };
+  sheet.addEventListener('scroll', onScroll, { capture: true, passive: true });
   sheet.addEventListener('touchstart', start, { passive: true });
   sheet.addEventListener('touchmove', move, { passive: false });
   sheet.addEventListener('touchend', end, { passive: true });
@@ -327,6 +335,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
       cancelAnimationFrame(begin2);
       clearTimeout(fallback);
       clearTimeout(timer);
+      sheet.removeEventListener('scroll', onScroll, { capture: true });
       sheet.removeEventListener('touchstart', start);
       sheet.removeEventListener('touchmove', move);
       sheet.removeEventListener('touchend', end);
