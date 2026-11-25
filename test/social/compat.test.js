@@ -24,7 +24,7 @@ after(async () => {
 test('/health meldet Version 6 und social, die alten Felder bleiben', async () => {
   const res = await s.get(null, '/health');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { service: 'musikapp-social', version: 6, lidarr: false, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true });
+  assert.deepEqual(res.body, { service: 'musikapp-social', version: 6, lidarr: false, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, live: true });
   // Auch mit der Vorsilbe des Reverse Proxys
   assert.equal((await s.get(null, '/musikapp-social/health')).body.version, 6);
 });
@@ -125,6 +125,25 @@ test('/pins: ablegen, lesen, ersetzen, nur das eigene Konto, ohne Login 401', as
   // Leere Liste ist erlaubt (alles gelöst), etwas anderes als „nie abgelegt“
   assert.deepEqual((await s.put('alice', '/pins', { pins: [] })).body.pins, []);
   assert.equal((await s.get(null, '/pins')).status, 401);
+});
+
+test('/sync/wait: antwortet sofort bei anderem Stand, sonst erst nach einer Änderung eines anderen Geräts', async () => {
+  const now = (await s.get('carol', '/sync/wait?pins=-1')).body;
+  assert.equal(now.changed, true, 'abweichender Stand kommt sofort zurück');
+  const query = `/sync/wait?pins=${now.pins}&library=${now.library}`;
+  const started = Date.now();
+  const waiting = s.get('carol', query);
+  const other = s.get('bob', `/sync/wait?pins=${(await s.get('bob', '/pins')).body.updatedAt}&library=${(await s.get('bob', '/library')).body.updatedAt}`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const put = await s.put('carol', '/pins', { pins: [{ type: 'album', id: 'live1', name: 'A' }] });
+  const res = await waiting;
+  assert.equal(res.body.changed, true);
+  assert.equal(res.body.pins, put.body.updatedAt);
+  assert.ok(Date.now() - started < 5000, 'Änderung weckt sofort, nicht erst nach Ablauf');
+  // Ein anderes Konto wird nicht geweckt: Nach kurzer Zeit wartet es noch
+  const raced = await Promise.race([other.then(() => 'fertig'), new Promise((resolve) => setTimeout(() => resolve('wartet'), 300))]);
+  assert.equal(raced, 'wartet');
+  assert.equal((await s.get(null, '/sync/wait')).status, 401);
 });
 
 test('/library: ablegen, lesen, ersetzen, nur das eigene Konto, ohne Login 401', async () => {

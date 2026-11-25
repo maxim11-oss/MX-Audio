@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { startLibrarySync } from './library.js';
+import { startLibrarySync, syncLibrary, librarySyncAt } from './library.js';
 
 // Angeheftete Alben, Playlists und Künstler (wie bei Spotify): Sie stehen oben in der Bibliothek. Neu Angeheftetes
 // steht zuoberst, die Reihenfolge lässt sich ziehen. Die Liste liegt im Gerät und wird mit dem Jellyfin-Konto
@@ -180,7 +180,79 @@ export function syncPins() {
   return syncing;
 }
 
-// Beim Start, beim Zurückkehren zur App, alle zwei Minuten und kurz nach jeder eigenen Änderung
+// Live-Abgleich, solange die App sichtbar ist: Eine Anfrage wartet beim Dienst (/sync/wait), bis ein anderes Gerät
+// mit demselben Konto Pins oder Bibliothek ändert, dann gleichen beide sofort ab. Im Hintergrund ruht die Schleife
+// (Akku); beim Zurückkehren gleicht visible() ohnehin ab und die Schleife läuft wieder an.
+const LIVE_RETRY_MS = 15000; // Dienst oder Netz gerade weg
+const LIVE_OLD_SERVICE_MS = 2 * 60 * 1000; // Dienst ohne Live-Route oder gar kein Dienst: alter Zwei-Minuten-Takt
+const LIVE_IDLE_MS = 30000; // gemeldete Änderung, aber der Abgleich brachte keinen neuen Stand: nicht im Kreis drehen
+
+function startLiveSync() {
+  let stopped = false;
+  let running = false;
+  let wake = null;
+  const pause = (ms) =>
+    new Promise((resolve) => {
+      const timer = setTimeout(done, ms);
+      function done() {
+        clearTimeout(timer);
+        wake = null;
+        resolve();
+      }
+      wake = done;
+    });
+  const stamps = () => ({ pins: Number(readSync().at) || 0, library: librarySyncAt() });
+
+  async function loop() {
+    if (running || stopped) return;
+    running = true;
+    try {
+      while (!stopped && document.visibilityState === 'visible') {
+        const before = stamps();
+        let res;
+        try {
+          res = await api(`/pins/wait?pins=${before.pins}&library=${before.library}`);
+        } catch {
+          res = null;
+        }
+        if (stopped) break;
+        if (!res) {
+          await pause(LIVE_RETRY_MS);
+          continue;
+        }
+        if (!res.available) {
+          await pause(LIVE_OLD_SERVICE_MS);
+          continue;
+        }
+        if (!res.changed) continue;
+        await Promise.all([syncPins(), syncLibrary()]);
+        const after = stamps();
+        if (after.pins === before.pins && after.library === before.library) await pause(LIVE_IDLE_MS);
+      }
+    } finally {
+      running = false;
+    }
+  }
+
+  const onVisible = () => {
+    if (document.visibilityState !== 'visible') return;
+    // Wartet die Schleife gerade nur ab (Fehler, alter Dienst), sofort neu versuchen
+    if (wake) wake();
+    loop();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('focus', onVisible);
+  const first = setTimeout(loop, 2500);
+  return () => {
+    stopped = true;
+    clearTimeout(first);
+    if (wake) wake();
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('focus', onVisible);
+  };
+}
+
+// Beim Start, beim Zurückkehren zur App, alle zwei Minuten und kurz nach jeder eigenen Änderung, dazu live (oben)
 export function startPinSync() {
   let timer = null;
   const soon = () => {
@@ -197,7 +269,9 @@ export function startPinSync() {
   document.addEventListener('visibilitychange', visible);
   // Die Bibliothek (library.js) hängt am Anheften und gleicht sich im selben Takt ab
   const stopLibrary = startLibrarySync();
+  const stopLive = startLiveSync();
   return () => {
+    stopLive();
     stopLibrary();
     clearTimeout(first);
     clearTimeout(timer);

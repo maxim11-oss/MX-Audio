@@ -53,6 +53,9 @@ function readSync() {
   }
 }
 
+// Stand des Servers, den dieses Gerät zuletzt übernommen hat (für den Live-Abgleich in pins.js)
+export const librarySyncAt = () => Number(readSync().at) || 0;
+
 function writeSync(state) {
   try {
     localStorage.setItem(SYNC, JSON.stringify(state));

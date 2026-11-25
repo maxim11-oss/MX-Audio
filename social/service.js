@@ -172,6 +172,38 @@ function saveLibrary() {
   fs.writeFileSync(`${libraryFile}.tmp`, JSON.stringify(libraryAccounts), { mode: 0o600 });
   fs.renameSync(`${libraryFile}.tmp`, libraryFile);
 }
+// Live-Abgleich: Jedes Gerät hält GET /sync/wait offen und nennt die Stände von Pins und Bibliothek, die es kennt.
+// Weicht ein Stand ab oder schreibt ein anderes Gerät, antwortet der Dienst sofort, sonst nach SYNC_WAIT_MS.
+const SYNC_WAIT_MS = 25000;
+const SYNC_WAITERS_PER_USER = 20;
+const syncWaiters = new Map(); // userId -> Set(fertig)
+const syncStamps = (userId) => ({ pins: pinAccounts[userId]?.updatedAt ?? 0, library: libraryAccounts[userId]?.updatedAt ?? 0 });
+function notifySync(userId) {
+  for (const done of [...(syncWaiters.get(userId) || [])]) done();
+}
+function waitSync(userId, known, onClose) {
+  const differs = () => {
+    const now = syncStamps(userId);
+    return now.pins !== known.pins || now.library !== known.library;
+  };
+  if (differs()) return Promise.resolve(true);
+  const waiters = syncWaiters.get(userId) ?? new Set();
+  // Zu viele offene Wartende eines Kontos: den ältesten freigeben statt unbegrenzt zu sammeln
+  if (waiters.size >= SYNC_WAITERS_PER_USER) waiters.values().next().value();
+  syncWaiters.set(userId, waiters);
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      waiters.delete(done);
+      if (!waiters.size && syncWaiters.get(userId) === waiters) syncWaiters.delete(userId);
+      resolve(differs());
+    };
+    const timer = setTimeout(done, SYNC_WAIT_MS);
+    waiters.add(done);
+    onClose(done);
+  });
+}
+
 function cleanLibrary(items) {
   if (!Array.isArray(items) || items.length > LIB_LIMIT) return null;
   const seen = new Set();
@@ -347,7 +379,7 @@ const server = http.createServer(async (req, res) => {
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
     const pathname = url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname;
     const route = `${req.method} ${pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true });
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, live: true });
 
     // Falsche Anmeldungen zählen je Adresse; wer zu oft scheitert, wartet
     const ip = clientIp(req, TRUSTED_PROXY);
@@ -426,6 +458,7 @@ const server = http.createServer(async (req, res) => {
       const updatedAt = Math.max(Date.now(), (pinAccounts[userId]?.updatedAt ?? 0) + 1);
       pinAccounts[userId] = { pins, updatedAt };
       savePins();
+      notifySync(userId);
       return send(200, { user: userId, pins, updatedAt });
     }
     // Bibliothek des eigenen Kontos, gleiche Form wie /pins: GET liefert { user, library, updatedAt } (library null,
@@ -438,7 +471,15 @@ const server = http.createServer(async (req, res) => {
       const updatedAt = Math.max(Date.now(), (libraryAccounts[userId]?.updatedAt ?? 0) + 1);
       libraryAccounts[userId] = { items, updatedAt };
       saveLibrary();
+      notifySync(userId);
       return send(200, { user: userId, library: items, updatedAt });
+    }
+    // Live-Abgleich: wartet, bis Pins oder Bibliothek einen anderen Stand haben als ?pins= und ?library=
+    if (route === 'GET /sync/wait') {
+      const known = { pins: Number(url.searchParams.get('pins')) || 0, library: Number(url.searchParams.get('library')) || 0 };
+      const changed = await waitSync(userId, known, (stop) => res.on('close', stop));
+      if (res.writableEnded || res.destroyed) return;
+      return send(200, { user: userId, ...syncStamps(userId), changed });
     }
     // Geräte des eigenen Kontos: Stand melden, auf Befehle warten, auflisten, steuern
     const device = /^(GET|PUT|POST) \/devices\/([^/]+)(\/wait|\/cmd)?$/.exec(route);
