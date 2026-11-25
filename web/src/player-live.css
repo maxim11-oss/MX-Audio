@@ -124,14 +124,9 @@
      ein Übergang finge bei jedem der etwa 30 Schritte pro Sekunde neu an (Messung: 74 gestartete und 69 abgebrochene
      Übergänge in 4 Sekunden, je für Cover und Schein). Dieses ständige Neustarten von Animationen auf der Compositor-
      Ebene ließ im Android-WebView andere Ebenen des Players kurz schwarz aufblitzen. */
-  /* Bewegt wird der Platz des Covers, nicht das Bild: Der Platz liegt dauerhaft auf einer eigenen Ebene, das
-     Bild wird also nie neu gezeichnet (sonst blitzt auf manchen Handys der dunkle Grund durch) */
-  .np.live .np-cover .np-slot.now {
-    will-change: transform;
-  }
-  .np.live .np-cover.playing .np-slot.now {
-    transform: scale(calc(1 + var(--beat, 0) * 0.02));
-  }
+  /* Das Cover pulsiert nicht mehr (25.11.2026): Im Handyvideo fehlte für ein Bild die linke obere Kachel des Covers
+     (dunkler Grund schien durch). Die Skalierung mit dem Schlag, rund 30 Mal pro Sekunde auf einer eigenen Ebene,
+     war der letzte Dauerwechsel genau an dieser Stelle. Den Takt zeigt weiter der Schein hinter dem Cover. */
 }
 
 /* Knopfreihen (Zufällig, Zurück, Abspielen, Weiter, Wiederholen und die untere Reihe) auf einer eigenen Ebene. Der Regler
