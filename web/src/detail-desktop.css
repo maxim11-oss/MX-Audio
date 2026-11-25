@@ -108,6 +108,9 @@
     letter-spacing: -0.04em;
     color: #fff;
     text-wrap: pretty;
+    /* Notbremse: ein sehr langes Wort bricht um, statt rechts abgeschnitten zu werden */
+    overflow-wrap: anywhere;
+    min-width: 0;
   }
   .music .dd-head.dd-head.dd-head :is(h1, h2).dd-mid {
     font-size: clamp(2.25rem, 5vw, 4.25rem);

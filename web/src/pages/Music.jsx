@@ -671,7 +671,11 @@ const tintStyle = (tint) => (tint ? { '--head-tint': tint } : undefined);
 // (--head-tint, phone.css) nicht auf Seiten anspringt, die ihn dort nie hatten.
 const ddStyle = (tint) => (tint ? { '--dd-tint': tint } : undefined);
 // Titelgröße nach Länge: lange Titel werden kleiner, kurze bleiben riesig
-const titleStep = (name = '') => (name.length > 40 ? 'dd-long' : name.length > 22 ? 'dd-mid' : undefined);
+// Auch das längste Einzelwort zählt: „Lieblingssongs“ ist kurz, bricht aber nicht um und lief rechts aus dem Bild
+const titleStep = (name = '') => {
+  const word = name.split(/\s+/).reduce((max, w) => Math.max(max, w.length), 0);
+  return name.length > 40 || word > 18 ? 'dd-long' : name.length > 22 || word > 11 ? 'dd-mid' : undefined;
+};
 // Gesamtdauer wie bei Spotify: "23 Min." oder "1 Std. 12 Min."
 function lengthText(items) {
   const minutes = Math.round(items.reduce((sum, t) => sum + (t.RunTimeTicks || 0), 0) / 600000000);
