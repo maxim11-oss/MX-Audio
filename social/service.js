@@ -22,6 +22,8 @@ const API_KEY = process.env.JELLYFIN_API_KEY || '';
 const PORT = Number(process.env.PORT) || 4320;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || 'data');
 const PREFIX = '/musikapp-social';
+// Herkünfte der App-WebView (Capacitor auf Android und iOS), denen der Dienst Antworten per CORS freigibt
+const APP_ORIGINS = new Set(['http://localhost', 'https://localhost', 'capacitor://localhost']);
 // Freiwillig: Lidarr für alle Konten. Dann fragt jede App hierüber an, ohne Adresse und Schlüssel zu kennen.
 const LIDARR = String(process.env.LIDARR_URL || '').replace(/\/+$/, '');
 const LIDARR_KEY = process.env.LIDARR_API_KEY || '';
@@ -323,6 +325,23 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
     res.end(JSON.stringify(body));
   };
+  // Die Android-App fragt aus ihrer WebView (Herkunft http://localhost) an, nicht immer über das native HTTP von
+  // Capacitor. Ohne diese Freigabe darf sie die Antworten nicht lesen und hält den Dienst für nicht vorhanden.
+  // Angemeldet wird nur per Bearer-Kopfzeile, nie per Cookie; die Freigabe gilt nur für die App-Herkünfte.
+  if (APP_ORIGINS.has(req.headers.origin)) {
+    res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Expose-Headers', 'Retry-After');
+  }
+  if (req.method === 'OPTIONS') {
+    if (APP_ORIGINS.has(req.headers.origin)) {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Max-Age', '86400');
+    }
+    res.writeHead(204);
+    return res.end();
+  }
   try {
     const url = new URL(req.url, 'http://localhost');
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
