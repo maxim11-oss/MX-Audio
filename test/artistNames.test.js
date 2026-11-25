@@ -155,3 +155,79 @@ test('resolveArtist: gemerkte Id wird gegen den Namen geprüft', async () => {
 test('resolveArtist: leerer Name', async () => {
   assert.equal(await resolveArtist({ id: 'a1', name: '  ' }, fake({})), null);
 });
+
+// ── Suche: nur einzelne Künstler ─────────────────────────────────────────────────────────────────────────────
+import { artistParts, groupedArtist, singleArtists } from '../web/src/artistNames.js';
+
+test('groupedArtist: Sammeleintrag oder ein Künstler', () => {
+  const none = () => false;
+  // eindeutiger Trenner: auch ohne bekannten Teilnamen
+  assert.deepEqual(groupedArtist('Kanye West, Ty Dolla $ign', none), ['Kanye West', 'Ty Dolla $ign']);
+  assert.deepEqual(groupedArtist('Kanye West; Travis Scott', none), ['Kanye West', 'Travis Scott']);
+  assert.deepEqual(groupedArtist('Drake feat. Yeat', none), ['Drake', 'Yeat']);
+  assert.deepEqual(groupedArtist('The Game featuring Kanye West & Common', none), ['The Game', 'Kanye West', 'Common']);
+  // " & " allein: nur mit einem bekannten Teil ("Mumford & Sons" bleibt)
+  assert.equal(groupedArtist('Mumford & Sons', none), null);
+  assert.equal(groupedArtist('Brooks & Dunn', (n) => n === 'Brooks'), null);
+  assert.deepEqual(groupedArtist('Kanye West & Lil Pump', (n) => n === 'Kanye West'), ['Kanye West', 'Lil Pump']);
+  assert.equal(groupedArtist('Kanye West & Lil Pump', none), null);
+  // echte Namen und Einzelkünstler
+  assert.equal(groupedArtist('Tyler, the Creator', none), null);
+  assert.equal(groupedArtist('Earth, Wind & Fire', none), null);
+  assert.equal(groupedArtist('Kanye West', none), null);
+  assert.equal(groupedArtist('', none), null);
+  assert.equal(artistParts('Hall&Oates').length, 1);
+});
+
+// Ein kleines Jellyfin: Künstler-Einträge, durchsucht wie Items/MusicArtist
+const A = (name, img = false) => ({ Id: name.toLowerCase().replace(/\W+/g, '-'), Name: name, ImageTags: img ? { Primary: 'x' } : {} });
+const library = [
+  A('Kanye West', true),
+  A('Ty Dolla $ign', true),
+  A('Twista'),
+  A('Ye', true),
+  A('Kanye West, Ty Dolla $ign'),
+  A('JAY-Z, Kanye West'),
+  A('Kanye West & Lil Pump'),
+  A('Mumford & Sons'),
+];
+const jelly = (log = []) => async (path, params = {}) => {
+  log.push(`${path}:${params.searchTerm}`);
+  const q = String(params.searchTerm || '').toLowerCase();
+  return { Items: library.filter((a) => a.Name.toLowerCase().includes(q)) };
+};
+const song = (artists) => ({ Artists: artists, ArtistItems: [{ Name: artists[0] }] });
+
+test('singleArtists: Sammeleinträge verschwinden, Kanye West zuerst, Ty Dolla $ign als Vorschlag', async () => {
+  const lookup = jelly();
+  const found = await lookup('Items', { searchTerm: 'kanye' });
+  const songs = [song(['Ty Dolla $ign', 'Kanye West']), song(['Ty Dolla $ign', 'Kanye West', 'FKA twigs']), song(['Twista', 'Kanye West']), song(['Katy Perry'])];
+  const { artists, suggested } = await singleArtists({ term: 'kanye', artists: found.Items, songs, lookup });
+  assert.deepEqual(artists.map((a) => a.Name), ['Kanye West']);
+  assert.deepEqual(suggested.map((a) => a.Name), ['Ty Dolla $ign', 'Twista']);
+  assert.ok(suggested.every((a) => a.oftWith === 'Kanye West'));
+});
+
+test('singleArtists: ohne Einzelkünstler im Treffer kommen die Teilnamen aus dem Sammeleintrag', async () => {
+  const lookup = jelly();
+  const { artists, suggested } = await singleArtists({ term: 'Kanye West, Ty', artists: [A('Kanye West, Ty Dolla $ign')], lookup });
+  assert.deepEqual(artists.map((a) => a.Name), ['Kanye West', 'Ty Dolla $ign']);
+  assert.deepEqual(suggested, []);
+});
+
+test('singleArtists: Bandname mit & bleibt, Treffer mit Bild vor einem ohne', async () => {
+  const lookup = jelly();
+  const { artists } = await singleArtists({ term: 'sons', artists: [A('Mumford & Sons')], lookup });
+  assert.deepEqual(artists.map((a) => a.Name), ['Mumford & Sons']);
+  const two = await singleArtists({ term: 'ye', artists: [A('Yeah Yeah Yeahs'), A('Ye', true), A('Yebba', true)], lookup });
+  assert.deepEqual(two.artists.map((a) => a.Name), ['Ye', 'Yebba', 'Yeah Yeah Yeahs']);
+});
+
+test('singleArtists: Abfragefehler schaden nicht', async () => {
+  const lookup = async () => {
+    throw new Error('weg');
+  };
+  const { artists, suggested } = await singleArtists({ term: 'kanye', artists: [A('Kanye West'), A('Kanye West, Ty Dolla $ign')], songs: [song(['Ty Dolla $ign', 'Kanye West'])], lookup });
+  assert.deepEqual(artists.map((a) => a.Name), ['Kanye West']);
+  assert.deepEqual(suggested, []);
+});

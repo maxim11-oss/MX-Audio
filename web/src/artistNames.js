@@ -165,3 +165,129 @@ export function artistsFromItem(item) {
     .filter((a) => a && typeof a.Name === 'string' && clean(a.Name))
     .map((a) => ({ id: typeof a.Id === 'string' && a.Id ? a.Id : null, name: clean(a.Name) }));
 }
+
+// ── Suche: nur einzelne Künstler ─────────────────────────────────────────────────────────────────────────────
+// Jellyfin legt für Alben mit mehreren Namen in einem Album-Künstler-Feld Sammeleinträge an ("Kanye West, Ty Dolla
+// $ign"). Die Suche zeigt sie nie; stattdessen kommen die einzelnen Künstler daraus.
+
+// Teilnamen eines Eintrags; "featuring" und " w/ " gelten hier zusätzlich als Trenner. Ein Name: kein Sammeleintrag.
+export function artistParts(name) {
+  return splitArtistNames(clean(name).replace(/ featuring /gi, ' feat. ').replace(/ w\/ /gi, ' feat. '));
+}
+
+// Teilnamen, wenn der Eintrag aus mehreren Künstlern besteht, sonst null. exists(teilname) sagt, ob es einen
+// Künstler dieses Namens gibt. Mit bekanntem Teilnamen ist es sicher ein Sammeleintrag; ohne nur bei eindeutigem
+// Trenner (", " "; " " feat. "), nicht bei " & " allein ("Mumford & Sons" ist eine Band).
+export function groupedArtist(name, exists = () => false) {
+  const parts = artistParts(name);
+  if (parts.length < 2) return null;
+  if (parts.some((p) => exists(p.name))) return parts.map((p) => p.name);
+  const clear = parts.slice(1).some((p) => p.sep.trim() !== '&');
+  return clear ? parts.map((p) => p.name) : null;
+}
+
+const hasImage = (item) => Boolean(item?.ImageTags?.Primary);
+
+// Aus den gefundenen Künstlern der Suche (artists, Jellyfin-Einträge) und Songs: nur einzelne Künstler.
+//  artists    erst die Künstler, die zum Suchbegriff passen (genau, Anfang, enthalten; mit Bild vor ohne), dann der
+//             Rest; darin auch die Einzelkünstler hinter Sammeleinträgen, soweit sie zum Suchbegriff passen
+//  suggested  Einzelkünstler, die oft mit dem gesuchten zusammen vorkommen (Songs der Suche, Sammeleinträge),
+//             jeweils mit oftWith = Name des gesuchten Künstlers
+// lookup(pfad, parameter) fragt Jellyfin (in der App: jf). Fehler einzelner Abfragen schaden nicht.
+export async function singleArtists({ term, artists, songs = [], lookup, maxSuggestions = 6 }) {
+  const q = fold(term);
+  const pool = [];
+  const seen = new Set();
+  for (const item of artists || []) {
+    if (item?.Id && clean(item.Name) && !seen.has(item.Id)) {
+      seen.add(item.Id);
+      pool.push(item);
+    }
+  }
+  const parsed = pool.map((item) => ({ item, parts: artistParts(item.Name) }));
+  // Namen echter Einzelkünstler (kleingeschrieben → Eintrag)
+  const byName = new Map();
+  for (const { item, parts } of parsed) if (parts.length < 2) byName.set(fold(item.Name), item);
+  const tried = new Set();
+  const find = async (name) => {
+    const key = fold(name);
+    if (!key || byName.has(key) || tried.has(key)) return;
+    tried.add(key);
+    try {
+      const found = await lookup('Items', { includeItemTypes: 'MusicArtist', recursive: true, searchTerm: clean(name), limit: 100 });
+      const hit = (found?.Items || []).find((i) => i?.Id && sameName(i.Name, name) && artistParts(i.Name).length < 2);
+      if (hit) byName.set(key, hit);
+    } catch {
+      // nicht erreichbar: der Teilname gilt als unbekannt
+    }
+  };
+  const missing = [];
+  for (const { parts } of parsed) for (const p of parts.length > 1 ? parts : []) if (!byName.has(fold(p.name)) && !missing.some((m) => sameName(m, p.name))) missing.push(p.name);
+  await Promise.all(missing.slice(0, 12).map(find));
+
+  const singles = [];
+  const groups = [];
+  for (const { item, parts } of parsed) {
+    const grouped = parts.length > 1 ? groupedArtist(item.Name, (n) => byName.has(fold(n))) : null;
+    if (grouped) groups.push(grouped);
+    else singles.push(item);
+  }
+  const score = (name) => {
+    const n = fold(name);
+    if (!q) return null;
+    if (n === q) return 0;
+    if (n.startsWith(q)) return 1;
+    return n.includes(q) ? 2 : null;
+  };
+  const rank = (list) =>
+    list
+      .map((item, i) => ({ item, i, s: score(item.Name) }))
+      .filter((x) => x.s !== null)
+      .sort((a, b) => a.s - b.s || Number(hasImage(b.item)) - Number(hasImage(a.item)) || a.i - b.i)
+      .map((x) => x.item);
+  const ids = new Set(singles.map((s) => s.Id));
+  const extras = [];
+  for (const parts of groups) {
+    for (const name of parts) {
+      const item = byName.get(fold(name));
+      if (item && !ids.has(item.Id) && !extras.some((e) => e.Id === item.Id)) extras.push(item);
+    }
+  }
+  const relevant = rank([...singles, ...extras]);
+  const relevantIds = new Set(relevant.map((r) => r.Id));
+  const rest = singles.filter((s) => !relevantIds.has(s.Id));
+  // Ohne passenden Einzelkünstler (der Suchbegriff passt nur auf den Sammeleintrag) kommen dessen Teilnamen
+  const row = [...relevant, ...rest, ...(relevant.length ? [] : extras)];
+
+  const suggested = [];
+  const focus = relevant.length && relevant.length <= 3 ? relevant[0] : null;
+  if (focus && maxSuggestions > 0) {
+    const me = fold(focus.Name);
+    const count = new Map();
+    const bump = (name) => {
+      const n = clean(name);
+      const key = fold(n);
+      if (!key || key === me || key.includes(me) || artistParts(n).length > 1) return;
+      const entry = count.get(key) || { name: n, n: 0 };
+      entry.n += 1;
+      count.set(key, entry);
+    };
+    for (const song of songs) {
+      const names = [...(Array.isArray(song?.Artists) ? song.Artists : []), ...(song?.ArtistItems || []).map((a) => a?.Name)].filter((n) => typeof n === 'string');
+      if (!names.some((n) => fold(n) === me)) continue;
+      new Set(names.map(clean)).forEach(bump);
+    }
+    for (const parts of groups) if (parts.some((n) => fold(n) === me)) parts.forEach(bump);
+    const ranked = [...count.values()].sort((a, b) => b.n - a.n);
+    await Promise.all(ranked.slice(0, maxSuggestions + 6).map((c) => find(c.name)));
+    const taken = new Set(row.map((r) => r.Id));
+    for (const c of ranked) {
+      const item = byName.get(fold(c.name));
+      if (!item || taken.has(item.Id)) continue;
+      taken.add(item.Id);
+      suggested.push({ ...item, oftWith: focus.Name });
+      if (suggested.length >= maxSuggestions) break;
+    }
+  }
+  return { artists: row, suggested };
+}

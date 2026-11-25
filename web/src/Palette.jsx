@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { api, jf } from './api.js';
+import { artistParts, singleArtists } from './artistNames.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -32,12 +33,17 @@ export default function Palette({ onClose }) {
     let alive = true;
     const timer = setTimeout(async () => {
       try {
-        const [albums, songs, artists] = await Promise.all([
+        const [albums, songs, albumArtists, guests] = await Promise.all([
           jf('Items', { searchTerm: term, includeItemTypes: 'MusicAlbum', recursive: true, limit: 4 }),
           jf('Items', { searchTerm: term, includeItemTypes: 'Audio', recursive: true, limit: 5 }),
-          jf('Artists/AlbumArtists', { searchTerm: term, limit: 3 }),
+          jf('Artists/AlbumArtists', { searchTerm: term, limit: 12 }),
+          jf('Items', { searchTerm: term, includeItemTypes: 'MusicArtist', recursive: true, limit: 60 }).catch(() => ({ Items: [] })),
         ]);
-        if (alive) setMusic({ albums: albums.Items, songs: songs.Items, artists: artists.Items });
+        // Nie ein Sammeleintrag ("A, B"): nur Einzelkünstler, die zum Suchbegriff passen
+        const single = await singleArtists({ term, artists: [...albumArtists.Items, ...guests.Items], songs: songs.Items, lookup: jf, maxSuggestions: 0 })
+          .then((r) => r.artists)
+          .catch(() => albumArtists.Items.filter((a) => artistParts(a.Name).length < 2));
+        if (alive) setMusic({ albums: albums.Items, songs: songs.Items, artists: single.slice(0, 3) });
       } catch {
         // Die Befehle bleiben auch ohne Musiksuche nutzbar
       }

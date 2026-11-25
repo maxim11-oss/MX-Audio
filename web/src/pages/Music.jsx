@@ -25,7 +25,7 @@ import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { openArtist } from '../ArtistLinks.jsx';
 import { AddToPlaylistHost, openAddToPlaylist } from '../AddToPlaylist.jsx';
-import { artistsOf } from '../artistNames.js';
+import { artistParts, artistsOf, singleArtists } from '../artistNames.js';
 import { morph } from '../morph.js';
 import { slideOut, swipe } from '../swipe.js';
 import { tap } from '../haptics.js';
@@ -1157,6 +1157,7 @@ function ArtistGrid({ artists, open }) {
           <button key={artist.Id} className="card" onClick={(e) => open({ type: 'artist', id: artist.Id, name: artist.Name, imageId: imageOf(artist) }, e.currentTarget.querySelector('.cover'))}>
             <Cover id={imageOf(artist)} size={360} />
             <strong>{artist.Name}</strong>
+            {artist.oftWith && <small>Oft mit {artist.oftWith}</small>}
           </button>
         ))}
       </div>
@@ -2261,6 +2262,9 @@ function topResult(term, { artists, albums, songs, playlists }) {
     ['song', songs.find(starts)],
   ].find(([, item]) => item);
   if (prefix) return { kind: prefix[0], item: prefix[1] };
+  // Ein Künstler, dessen Name den Suchbegriff enthält, schlägt den ersten Song (artists sind nur Einzelkünstler)
+  const inside = artists.find((item) => item.Name?.trim().toLowerCase().includes(q));
+  if (inside) return { kind: 'artist', item: inside };
   if (songs.length) return { kind: 'song', item: songs[0] };
   if (artists.length) return { kind: 'artist', item: artists[0] };
   if (albums.length) return { kind: 'album', item: albums[0] };
@@ -2334,6 +2338,7 @@ function ArtistRow({ artists, open }) {
         <button key={artist.Id} className="card" onClick={(e) => open({ type: 'artist', id: artist.Id, name: artist.Name, imageId: imageOf(artist) }, e.currentTarget.querySelector('.cover'))}>
           <Cover id={imageOf(artist)} size={360} />
           <strong>{artist.Name}</strong>
+          {artist.oftWith && <small>Oft mit {artist.oftWith}</small>}
         </button>
       ))}
     </div>
@@ -2359,13 +2364,19 @@ const Block = ({ all, title, children }) => (all ? <Shelf title={title}>{childre
 
 function Search({ term, open, onRequest, spotifyFirst }) {
   const { data, error } = useLoad(
-    () =>
-      Promise.all([
+    async () => {
+      const [albums, songs, albumArtists, playlists, guests] = await Promise.all([
         jf('Items', { searchTerm: term, includeItemTypes: 'MusicAlbum', recursive: true, limit: 12 }),
         jf('Items', { searchTerm: term, includeItemTypes: 'Audio', recursive: true, limit: 30 }),
         jf('Artists/AlbumArtists', { searchTerm: term, limit: 12 }),
         jf('Items', { searchTerm: term, includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount', limit: 12 }).catch(() => ({ Items: [] })),
-      ]),
+        // Alle Künstler mit dem Namen, auch ohne eigenes Album: damit sind Sammeleinträge ("A, B") sicher erkennbar
+        jf('Items', { searchTerm: term, includeItemTypes: 'MusicArtist', recursive: true, limit: 60 }).catch(() => ({ Items: [] })),
+      ]);
+      // Nie ein Sammeleintrag ("Kanye West, Ty Dolla $ign"): nur Einzelkünstler, dazu Vorschläge (oft zusammen)
+      const { artists, suggested } = await singleArtists({ term, artists: [...albumArtists.Items, ...guests.Items], songs: songs.Items, lookup: jf }).catch(() => ({ artists: albumArtists.Items.filter((a) => artistParts(a.Name).length < 2), suggested: [] }));
+      return [albums, songs, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
+    },
     [term]
   );
   const [chip, setChip] = useState('all');
@@ -2379,7 +2390,9 @@ function Search({ term, open, onRequest, spotifyFirst }) {
       </>
     );
   }
-  const [albums, songs, artists, playlists] = data.map((d) => d.Items);
+  const [albums, songs, found0, playlists, suggested] = data.map((d) => d.Items);
+  // Die Künstler-Reihe: erst die Treffer, dann Vorschläge; das Top-Ergebnis kommt nur aus den Treffern
+  const artists = [...found0, ...suggested];
   if (!albums.length && !songs.length && !artists.length && !playlists.length) {
     return (
       <>
@@ -2395,7 +2408,7 @@ function Search({ term, open, onRequest, spotifyFirst }) {
   // Ein Chip, für den es nach einer neuen Suche nichts mehr gibt, zählt als "Alle"
   const shown = chips.some(([id]) => id === chip) ? chip : 'all';
   const all = shown === 'all';
-  const hit = all ? topResult(term, found) : null;
+  const hit = all ? topResult(term, { ...found, artists: found0 }) : null;
   const from = { label: 'Aus der Suche', name: term };
   return (
     <>
