@@ -87,12 +87,38 @@
   .side-nav:not(.collapsed) .side-lib.view-grid .card small {
     font-size: 0.8rem;
   }
-  /* Das Menü der Zeile liegt als Punkte oben rechts auf dem Cover */
-  .side-nav:not(.collapsed) .side-lib.view-grid .lib-row-menu {
-    top: 0.75rem;
-    right: 0.75rem;
+  /* Das Menü der Zeile: runder Knopf (32 px) innerhalb der Kachel oben rechts auf dem Cover, 8 px vom Coverrand.
+     Nur bei Überfahren, Tastaturfokus oder offenem Menü sichtbar (Rechtsklick öffnet das Menü ebenfalls).
+     Nur PC; Handy und Tablet (html.touch) behalten ihre eigenen Regeln. */
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .lib-row > .lib-row-menu {
+    top: 16px;
+    right: 16px;
     translate: none;
-    background: var(--panel-2);
+    width: 32px;
+    height: 32px;
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.6);
+    color: #fff;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .lib-row > .lib-row-menu svg {
+    width: 20px;
+    height: 20px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .lib-row:hover > .lib-row-menu,
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .lib-row:has(> .card:focus-visible) > .lib-row-menu,
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .lib-row > .lib-row-menu:focus-visible,
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .lib-row > .lib-row-menu:has(+ .menu:popover-open) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .lib-row > .lib-row-menu:hover {
+    background: rgb(0 0 0 / 0.8);
   }
 }
 

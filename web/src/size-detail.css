@@ -60,6 +60,11 @@
   html:not(.touch) .music .dd-head.dd-head.dd-head .actions > .shuffle {
     margin-left: 0;
   }
+  /* Zweite Reihe (Fehlende anfragen / suchen): 18 px unter dem Abspielknopf. Die Aktionsreihe endet 9 px unter dem
+     Knopf (padding-block), der Rest kommt vom Außenabstand. Vorher zog -8 px die Chips bis auf 1 px an den Knopf. */
+  html:not(.touch) .music .dd-head.dd-head.dd-head .chip-actions {
+    margin-top: 9px;
+  }
 
   /* ── Titeltabelle ─────────────────────────────────────── */
   /* Kopf: 14 px, 36 px hoch */

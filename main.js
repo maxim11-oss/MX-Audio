@@ -14,6 +14,10 @@ const { autoUpdater } = updater;
 // Einstellungen, Updates, angeheftete Symbole und der Autostart beim Umbenennen erhalten bleiben
 app.setPath('userData', path.join(app.getPath('appData'), 'musikapp'));
 app.setName('MX Audio');
+// Gleiche Kennung wie die Verknüpfungen im Startmenü und in der Taskleiste (appId in package.json). Ohne sie meldet
+// sich die App als "electron.app.Musikapp", und Windows zeigt sie beim Autostart oder nach einem Update als zweites
+// Symbol neben dem angehefteten, statt sie dem angehefteten zuzuordnen.
+if (process.platform === 'win32') app.setAppUserModelId('local.musikapp');
 const NAME = 'MX Audio';
 
 let win = null;
@@ -264,6 +268,9 @@ function installUpdate() {
 }
 // Beim Autostart mit Windows öffnet die App ohne Fenster; das Symbol neben der Uhr holt es hervor
 const HIDDEN = '--hidden';
+// Der Autostart-Eintrag in der Registry heißt seit jeher wie die alte Kennung; den Namen festhalten, sonst legte
+// Windows nach dem Wechsel der Kennung einen zweiten Eintrag an und die App startete doppelt
+const LOGIN = { name: 'electron.app.Musikapp', args: [HIDDEN] };
 
 // Was sonst nur im Menü des Symbols neben der Uhr steht, zeigt auch das Einstellungsfenster der Oberfläche
 const desktop = {
@@ -271,7 +278,7 @@ const desktop = {
     update: { ...update },
     version: app.getVersion(),
     background: keepsRunning(),
-    autostart: app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin,
+    autostart: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin,
     canAutostart: app.isPackaged,
     discord: { enabled: Boolean(state.discord?.enabled), clientId: state.discord?.clientId || '', status: presence.status() },
     remote: { enabled: Boolean(state.remote?.enabled), link: remote.link(), qr: remoteQr },
@@ -296,7 +303,7 @@ const desktop = {
     }
     if (patch.checkUpdate) checkForUpdates();
     if (patch.installUpdate) installUpdate();
-    if (typeof patch.autostart === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: patch.autostart, args: [HIDDEN] });
+    if (typeof patch.autostart === 'boolean' && app.isPackaged) app.setLoginItemSettings({ ...LOGIN, openAtLogin: patch.autostart });
     refreshTray();
   },
   // Was gerade läuft, für den Discord-Status (null: nichts oder pausiert)
@@ -331,9 +338,9 @@ function buildTray() {
             {
               label: 'Mit Windows starten',
               type: 'checkbox',
-              checked: app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin,
+              checked: app.getLoginItemSettings(LOGIN).openAtLogin,
               click: (item) => {
-                app.setLoginItemSettings({ openAtLogin: item.checked, args: [HIDDEN] });
+                app.setLoginItemSettings({ ...LOGIN, openAtLogin: item.checked });
                 tray.setContextMenu(menu());
               },
             },

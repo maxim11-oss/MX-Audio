@@ -68,3 +68,11 @@
     background: #1a1a1a;
   }
 }
+
+/* Kein Korn am PC: Die halbdurchsichtige Körnung aus styles.css (body::after, 5 %) hellte reines Schwarz auf etwa
+   rgb(5,5,5) auf, sichtbar neben den Fensterknöpfen, die Windows in echtem #000 zeichnet */
+@media (min-width: 761px) {
+  html:not(.touch) body::after {
+    display: none;
+  }
+}
