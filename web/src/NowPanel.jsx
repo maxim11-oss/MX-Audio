@@ -5,7 +5,7 @@ import { Icon } from './icons.jsx';
 import { openInMusic } from './musicNav.js';
 import ArtistLinks, { openArtistTarget } from './ArtistLinks.jsx';
 import { artistsOf } from './artistNames.js';
-import { useSource } from './NowPlaying.jsx';
+import { QueueActions, useSource } from './NowPlaying.jsx';
 import { usePlayerActions, usePlayerValue } from './player.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
 import { useArtist } from './useArtist.js';
@@ -110,6 +110,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
           ) : (
             <p className="now-panel-empty">Danach ist die Warteschlange zu Ende.</p>
           )}
+          <QueueActions />
         </section>
       </div>
     </aside>

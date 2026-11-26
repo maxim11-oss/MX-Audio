@@ -257,7 +257,7 @@ dialog.dev-sheet::backdrop {
   background: var(--panel-2);
 }
 .dev-here {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
 .dev-row.playing .dev-row-pick {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -398,4 +398,36 @@ dialog.dev-sheet::backdrop {
     animation: none;
     transition: none;
   }
+}
+
+/* Gerät umbenennen (Stift in der Karte "Dieses Gerät"); Ziele mindestens 40 px */
+.dev-rename {
+  min-width: 40px;
+  min-height: 40px;
+}
+.dev-rename-form {
+  display: flex;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.dev-here:has(.dev-rename-form) .dev-eq {
+  display: none;
+}
+.dev-rename-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 0.7rem;
+  border: 1px solid var(--dim);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.dev-rename-input:focus {
+  border-color: var(--accent);
+  outline: none;
 }

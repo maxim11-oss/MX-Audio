@@ -53,9 +53,14 @@
   }
 
   /* ── Im großen Player (NowPlaying.jsx): die Seite „Als Nächstes“ ── */
+  /* Im Player liegen Scrim und Sheet beide in .np-main (Geschwister): Der Scrim braucht eigenen, niedrigeren
+     z-index als das Sheet, sonst fängt er (fixed, 40) jeden Fingertipp ab. 4/5 liegen über der Mini-Leiste (3). */
+  .np-main > .queue-scrim {
+    z-index: 4;
+  }
   .np-side.open.queue-sheet {
     inset: 0;
-    z-index: 2;
+    z-index: 5;
     height: 100dvh;
     grid-template-rows: auto auto auto minmax(0, 1fr);
     gap: 0.5rem;

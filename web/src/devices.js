@@ -35,10 +35,42 @@ function ownId() {
 }
 export const deviceId = ownId();
 const desktopApp = /Electron/.test(navigator.userAgent);
-// Der Dienst kennt nur 'phone' und 'computer' (alles andere wird zu 'computer'); das Tablet meldet sich deshalb
-// als 'phone' (Symbol), trägt aber den Namen "Tablet"
+// Der Dienst kennt als Art nur 'phone' und 'computer'; das Tablet meldet 'phone' plus das Feld tablet (ältere
+// Dienste ignorieren es, dann gilt der Namens-Ersatz in Devices.jsx)
 export const deviceKind = isNative ? 'phone' : 'computer';
-export const deviceName = isNative ? (isTablet() ? 'Tablet' : 'Handy') : desktopApp ? 'PC' : 'Browser';
+export const deviceIsTablet = isNative && isTablet();
+// Standardname je Gerätetyp; der eigene Name (Umbenennen im Verbinden-Fenster) steht in localStorage
+export const defaultDeviceName = isNative ? (isTablet() ? 'Tablet' : 'Handy') : desktopApp ? 'PC' : 'Browser';
+const NAME_KEY = 'musikapp.deviceName';
+export const NAME_MAX = 40;
+const cleanName = (value) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+let ownName = cleanName(read(NAME_KEY)) || defaultDeviceName;
+const nameListeners = new Set();
+export const getDeviceName = () => ownName;
+// Kompatibel zum alten Export: der Standardname (wer den aktuellen Namen will, nimmt getDeviceName)
+export const deviceName = defaultDeviceName;
+export const useDeviceName = () =>
+  useSyncExternalStore(
+    (listener) => {
+      nameListeners.add(listener);
+      return () => nameListeners.delete(listener);
+    },
+    getDeviceName
+  );
+// Leer = Standardname. Meldet den neuen Namen sofort dem Dienst.
+export function setDeviceName(value) {
+  const next = cleanName(value) || defaultDeviceName;
+  if (next === ownName) return;
+  ownName = next;
+  try {
+    if (next === defaultDeviceName) localStorage.removeItem(NAME_KEY);
+    else localStorage.setItem(NAME_KEY, next);
+  } catch {
+    // Ohne Speicher gilt der Name bis zum Neuladen
+  }
+  nameListeners.forEach((listener) => listener());
+  nudge();
+}
 
 // ── Was die Oberfläche sieht ─────────────────────────────────
 // available: null = noch offen, false = der Dienst fehlt oder ist zu alt (oder die Anmeldung war noch nicht fertig)
@@ -202,7 +234,8 @@ export function startDevices() {
       if (reported && Date.now() - reported.at < 45000) return;
     }
     if (idle && Date.now() < idleOffUntil) return;
-    const key = idle ? `idle|${now.volume}` : [now.track.name, now.track.artist, now.playing, now.volume, Math.round(now.duration || 0)].join('|');
+    // Der eigene Name gehört in den Schlüssel, damit eine Umbenennung neu gemeldet wird
+    const key = idle ? `idle|${now.volume}|${ownName}` : [ownName, now.track.name, now.track.artist, now.playing, now.volume, Math.round(now.duration || 0)].join('|');
     // Wo der Titel nach der letzten Meldung jetzt stehen müsste: Weicht es ab, wurde gespult
     const expected = reported ? reported.position + (reported.playing ? (Date.now() - reported.at) / 1000 : 0) : null;
     const jumped = !idle && expected !== null && Math.abs(expected - now.position) > 3;
@@ -210,7 +243,7 @@ export function startDevices() {
     if (!force && reported && reported.key === key && !jumped && Date.now() - reported.at < 20000) return;
     reported = { key, position: idle ? 0 : now.position, playing: idle ? false : now.playing, at: Date.now() };
     try {
-      await api(`/music/devices/${deviceId}`, { method: 'PUT', body: { name: deviceName, kind: deviceKind, state: idle ? { track: null, volume: now.volume } : now } });
+      await api(`/music/devices/${deviceId}`, { method: 'PUT', body: { name: ownName, kind: deviceKind, ...(deviceIsTablet && { tablet: true }), state: idle ? { track: null, volume: now.volume } : now } });
       registered = true;
       misses = 0;
     } catch (err) {

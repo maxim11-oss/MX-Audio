@@ -30,7 +30,7 @@ const ActionsContext = createContext(null);
 export const usePlayerActions = () => useContext(ActionsContext);
 const ACTIONS = [
   'setEq', 'setVolume', 'setRepeat', 'toggle', 'next', 'previous', 'seek', 'playTracks', 'playNext', 'addToQueue', 'jumpTo', 'removeFromQueue',
-  'moveInQueue', 'clearUpcoming', 'toggleShuffle', 'startRadio', 'toggleFavorite', 'sleepIn', 'toggleMute', 'setVideoMode', 'setNormalize', 'setCrossfade',
+  'moveInQueue', 'clearUpcoming', 'clearQueue', 'toggleShuffle', 'startRadio', 'toggleFavorite', 'sleepIn', 'toggleMute', 'setVideoMode', 'setNormalize', 'setCrossfade',
 ];
 // Position und Dauer ändern sich mehrmals pro Sekunde – nur wer sie anzeigt, liest sie hier
 export const useProgress = () => useContext(ProgressContext);
@@ -1191,6 +1191,23 @@ export function PlayerProvider({ children }) {
 
   const clearUpcoming = useCallback(() => setQueue((q) => q.slice(0, index + 1)), [index]);
 
+  // Warteschlange leeren: alle kommenden Titel weg, der laufende und die Vergangenheit bleiben (die Wiedergabe läuft
+  // weiter). Mit Hinweis und "Rückgängig", das die Titel an derselben Stelle (hinter dem laufenden) zurückbringt.
+  const clearQueue = useCallback(() => {
+    const removed = queue.slice(index + 1);
+    if (!removed.length) return;
+    const current = queue[index];
+    clearUpcoming();
+    noticeAction('Warteschlange geleert', 'Rückgängig', () => {
+      setQueue((q) => {
+        const at = current ? q.indexOf(current) : -1;
+        if (at === -1) return q;
+        const have = new Set(q);
+        return [...q.slice(0, at + 1), ...removed.filter((t) => !have.has(t)), ...q.slice(at + 1)];
+      });
+    }, 7000);
+  }, [queue, index, clearUpcoming]);
+
   // Radio: Jellyfin stellt passende Titel zu einem Titel, Album oder Künstler zusammen
   const startRadio = useCallback(
     async (itemId) => {
@@ -1481,14 +1498,14 @@ export function PlayerProvider({ children }) {
     () => ({
       queue, index, track: shown, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize, crossfade, setCrossfade,
       setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
-      clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute, origin,
+      clearUpcoming, clearQueue, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute, origin,
       // Musikvideo: video ist das gefundene Video zum Titel (oder null), videoActive ob es gerade statt der Datei läuft
       video: videoFor, videoActive, videoMode, setVideoMode,
     }),
     [
       queue, index, shown, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize, crossfade,
       toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
-      clearUpcoming, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute, origin,
+      clearUpcoming, clearQueue, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute, origin,
       videoFor, videoActive, videoMode, setVideoMode,
     ]
   );

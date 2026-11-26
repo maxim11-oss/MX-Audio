@@ -96,7 +96,7 @@ export function createDevices() {
     }
     if (!known && devices.size >= MAX_DEVICES) return false;
     const device = known || { pending: [], waiter: null };
-    Object.assign(device, { name: text(body.name, 40) || 'Gerät', kind: body.kind === 'phone' ? 'phone' : 'computer', state, at: Date.now(), seen: Date.now() });
+    Object.assign(device, { name: text(body.name, 40) || 'Gerät', kind: body.kind === 'phone' ? 'phone' : 'computer', tablet: body.tablet === true, state, at: Date.now(), seen: Date.now() });
     devices.set(id, device);
     return true;
   }
@@ -110,7 +110,7 @@ export function createDevices() {
       .map(([id, device]) => {
         const { state } = device;
         const position = state.playing ? Math.min(state.duration || Infinity, state.position + (Date.now() - device.at) / 1000) : state.position;
-        return { id, name: device.name, kind: device.kind, ...state, position };
+        return { id, name: device.name, kind: device.kind, ...(device.tablet && { tablet: true }), ...state, position };
       });
   }
 

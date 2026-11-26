@@ -41,12 +41,14 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointercancel', up, { capture: true, passive: true });
 }
 
-// Für onContextMenu von Zeilen und Kacheln: öffnet das Aufklappmenü (.menu) darin; true, wenn es eines gab
-export function openContextMenu(e) {
+// Für onContextMenu von Zeilen und Kacheln: öffnet das Aufklappmenü (.menu) darin; true, wenn es eines gab.
+// atPointer: das Menü geht auch mit der Maus an deren Position auf (wie bei Spotify), nicht am Knopf. Kommt das
+// Ereignis von der Tastatur (Menütaste, Umschalt+F10: Position 0,0), bleibt es beim Knopf.
+export function openContextMenu(e, { atPointer = false } = {}) {
   const menu = e.currentTarget.querySelector('.menu');
   if (!menu) return false;
   e.preventDefault();
-  if (finger) menu.dataset.at = `${e.clientX},${e.clientY}`;
+  if (finger || (atPointer && (e.clientX || e.clientY))) menu.dataset.at = `${e.clientX},${e.clientY}`;
   else delete menu.dataset.at;
   const show = () => {
     try {

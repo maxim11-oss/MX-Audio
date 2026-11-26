@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Cover } from './Cover.jsx';
 import { CoverSwap } from './CoverSwap.jsx';
-import NowPlaying, { Lyrics } from './NowPlaying.jsx';
+import NowPlaying, { Lyrics, saveQueueAsPlaylist } from './NowPlaying.jsx';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';
 import { slideOut, swipe } from './swipe.js';
@@ -96,7 +96,7 @@ function Queue({ onClose, docked = false }) {
   const queue = usePlayerValue((p) => p.queue);
   const index = usePlayerValue((p) => p.index);
   const origin = usePlayerValue((p) => p.origin);
-  const { removeFromQueue, clearUpcoming, moveInQueue } = usePlayerActions();
+  const { removeFromQueue, clearQueue, moveInQueue } = usePlayerActions();
   const ref = useRef(null);
   // Rechte Spalte am PC wie bei Spotify: Reiter „Warteschlange“ und „Zuletzt gespielt“
   const [tab, setTab] = useState('queue');
@@ -210,9 +210,14 @@ function Queue({ onClose, docked = false }) {
                 <>
                   <div className="queue-sub">
                     <h3>{origin?.name ? `Als Nächstes aus: ${origin.name}` : 'Als Nächstes'}</h3>
-                    <button className="link" onClick={clearUpcoming}>
-                      Leeren
-                    </button>
+                    <span className="queue-sub-actions">
+                      <button className="link" onClick={() => saveQueueAsPlaylist(queue, index)}>
+                        Als Playlist speichern
+                      </button>
+                      <button className="link" onClick={clearQueue}>
+                        Leeren
+                      </button>
+                    </span>
                   </div>
                   <ol>{upRows}</ol>
                   {upcoming > upcomingShown && (
@@ -251,9 +256,14 @@ function Queue({ onClose, docked = false }) {
           <header>
             <h2>Warteschlange</h2>
             {hasNext && (
-              <button className="ghost" onClick={clearUpcoming}>
-                Leeren
-              </button>
+              <>
+                <button className="ghost" onClick={() => saveQueueAsPlaylist(queue, index)}>
+                  Als Playlist speichern
+                </button>
+                <button className="ghost" onClick={clearQueue}>
+                  Leeren
+                </button>
+              </>
             )}
             <button className="icon-btn" onClick={sheet.dismiss} aria-label="Warteschlange schließen">
               <Icon name="close" size={18} />
@@ -270,9 +280,14 @@ function Queue({ onClose, docked = false }) {
       <header>
         <h2>Warteschlange</h2>
         {hasNext && (
-          <button className="ghost" onClick={clearUpcoming}>
-            Leeren
-          </button>
+          <>
+            <button className="ghost" onClick={() => saveQueueAsPlaylist(queue, index)}>
+              Als Playlist speichern
+            </button>
+            <button className="ghost" onClick={clearQueue}>
+              Leeren
+            </button>
+          </>
         )}
         <button className="icon-btn" onClick={onClose} aria-label="Warteschlange schließen">
           <Icon name="close" size={18} />

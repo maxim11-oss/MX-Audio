@@ -6,7 +6,7 @@ import { tap } from './haptics.js';
 import { sleep } from './util.js';
 import { notice } from './toast.js';
 import { usePlayerValue } from './player.jsx';
-import { castTo, deviceName, deviceKind, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, watchDevicesClosely } from './devices.js';
+import { castTo, defaultDeviceName, deviceIsTablet, deviceKind, NAME_MAX, setDeviceName, useDeviceName, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, watchDevicesClosely } from './devices.js';
 
 // Geräte des eigenen Kontos steuern und die Wiedergabe umziehen (devices.js): der Knopf im Player, der Hinweis
 // "Läuft auf …" und das Fenster "Verbinden" mit allen Geräten, gebaut wie Spotify Connect: eine Zeile pro Gerät,
@@ -39,9 +39,8 @@ function useMove() {
   return [busy, move];
 }
 
-// Symbol nach Art des Geräts. Der Dienst kennt nur 'phone' und 'computer'; ein Tablet meldet sich als 'phone'
-// mit dem Namen "Tablet".
-const iconOf = (name, kind) => (/^tablet/i.test(name || '') ? 'tablet' : kind === 'phone' ? 'phone' : 'computer');
+// Symbol nach Art des Geräts. Ältere Apps und Dienste kennen das Feld tablet nicht: Dann gilt der Name "Tablet…".
+const iconOf = (name, kind, tablet) => (tablet || /^tablet/i.test(name || '') ? 'tablet' : kind === 'phone' ? 'phone' : 'computer');
 
 // Knopf für die Player-Leiste und den großen Player; leuchtet, solange woanders Musik läuft. Er ist immer da:
 // Fehlt der Vergleichsdienst gerade, erklärt das Fenster den Zustand und bietet "Nochmal versuchen" an.
@@ -166,7 +165,7 @@ function DeviceRow({ device, canCast, spotify, busy, move, open, toggle }) {
           }}
           aria-label={action === 'pull' ? `Von ${device.name} hierher holen` : `Auf ${device.name} abspielen`}
         >
-          <Icon name={iconOf(device.name, device.kind)} size={24} />
+          <Icon name={iconOf(device.name, device.kind, device.tablet)} size={24} />
           <span>
             <strong>{device.name}</strong>
             <small>{status}</small>
@@ -233,7 +232,70 @@ function DevicesState({ available, failed }) {
   );
 }
 
+// Eigener Gerätename mit Stift-Knopf: Enter oder Häkchen speichert, Esc bricht ab, leer = Standardname
+function OwnName({ name, status }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const start = () => {
+    setDraft(name);
+    setEditing(true);
+  };
+  const save = () => {
+    tap();
+    setDeviceName(draft);
+    setEditing(false);
+  };
+  if (!editing) {
+    return (
+      <>
+        <p>
+          <strong>Dieses Gerät</strong>
+          <small>{status}</small>
+        </p>
+        <button className="icon-btn dev-rename" onClick={start} aria-label="Gerät umbenennen" title="Gerät umbenennen">
+          <Icon name="edit" size={20} />
+        </button>
+      </>
+    );
+  }
+  return (
+    <form
+      className="dev-rename-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <input
+        className="dev-rename-input"
+        value={draft}
+        maxLength={NAME_MAX}
+        autoFocus
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          // Esc soll nur das Umbenennen beenden, nicht das ganze Fenster schließen
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            setEditing(false);
+          }
+        }}
+        placeholder="Name des Geräts"
+        aria-label="Gerätename"
+      />
+      <button type="submit" className="icon-btn dev-rename" aria-label="Name speichern">
+        <Icon name="check" size={20} />
+      </button>
+      <button type="button" className="icon-btn dev-rename" onClick={() => setEditing(false)} aria-label="Abbrechen">
+        <Icon name="close" size={20} />
+      </button>
+    </form>
+  );
+}
+
 function DevicesSheet({ onClose }) {
+  const deviceName = useDeviceName();
   const { others, available, failed } = useDevices();
   // Einzeln gelesen: usePlayerValue vergleicht nur die Werte selbst, ein neues Objekt gälte immer als geändert
   const track = usePlayerValue((p) => p.track);
@@ -257,11 +319,8 @@ function DevicesSheet({ onClose }) {
       </header>
       {/* Dieses Gerät als Karte; grün, solange es das aktive ist (hier läuft es oder sonst läuft nichts) */}
       <div className={playing || !others.some((device) => device.playing) ? 'dev-here current' : 'dev-here'}>
-        <Icon name={iconOf(deviceName, deviceKind)} size={26} />
-        <p>
-          <strong>Dieses Gerät</strong>
-          <small>{track ? `${deviceName} · ${playing ? 'Läuft' : 'Pausiert'}: ${track.name}` : `${deviceName} · Hier läuft nichts`}</small>
-        </p>
+        <Icon name={iconOf(defaultDeviceName, deviceKind, deviceIsTablet)} size={26} />
+        <OwnName name={deviceName} status={track ? `${deviceName} · ${playing ? 'Läuft' : 'Pausiert'}: ${track.name}` : `${deviceName} · Hier läuft nichts`} />
         {playing && <Equalizer />}
       </div>
       {spotify && <p className="dev-hint">Spotify-Titel lassen sich nicht auf ein anderes Gerät mitnehmen.</p>}
@@ -303,7 +362,7 @@ function RemoteBar() {
   return (
     <div className="remote-bar" role="status">
       <button className="remote-open" onClick={openDevices} aria-label={`Läuft auf ${device.name}: ${device.track.name}. Geräte öffnen`}>
-        <Icon name={iconOf(device.name, device.kind)} size={18} />
+        <Icon name={iconOf(device.name, device.kind, device.tablet)} size={18} />
         <span>
           <strong>Läuft auf {device.name}</strong>
           <small>

@@ -21,7 +21,8 @@ import { useActiveLine, useLyricsData } from './lyricsData.js';
 import PlayerDepth, { PlayerMiniBar } from './PlayerDepth.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
 import { Aura, useLive, usePulse } from './live.jsx';
-import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, useProgress } from './player.jsx';
+import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
+import './queue-actions.css';
 import { calm } from './util.js';
 
 const BARS = 48;
@@ -277,6 +278,35 @@ export function Lyrics({ track, fill = false }) {
   );
 }
 
+// Zwei dezente Textknöpfe im Kopf der Warteschlange: leeren (mit Rückgängig) und als Playlist speichern.
+// Nur da, wenn Titel folgen. Spotify-Titel gehören nicht in Jellyfin-Playlists und fallen heraus.
+export function saveQueueAsPlaylist(queue, index) {
+  const tracks = queue
+    .slice(index)
+    .filter((t) => t && !t.spotify)
+    .map((t) => ({ id: t.id, name: t.name }));
+  if (tracks.length) window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: tracks }));
+}
+
+export function QueueActions() {
+  const upcoming = usePlayerValue((p) => p.queue.length > p.index + 1);
+  const queue = usePlayerValue((p) => p.queue);
+  const index = usePlayerValue((p) => p.index);
+  const { clearQueue } = usePlayerActions();
+  if (!upcoming) return null;
+  const save = () => saveQueueAsPlaylist(queue, index);
+  return (
+    <div className="queue-actions">
+      <button type="button" className="link" onClick={save}>
+        Als Playlist speichern
+      </button>
+      <button type="button" className="link" onClick={clearQueue}>
+        Warteschlange leeren
+      </button>
+    </div>
+  );
+}
+
 function Upcoming() {
   const p = usePlayer();
   const upcoming = p.queue.slice(p.index + 1, p.index + 41);
@@ -291,6 +321,8 @@ function Upcoming() {
   });
   if (!upcoming.length) return <p className="np-empty">Danach ist die Warteschlange zu Ende.</p>;
   return (
+    <div className="np-queue-wrap">
+    <QueueActions />
     <ol className="np-queue">
       {upcoming.map((t, i) => (
         <li
@@ -333,6 +365,7 @@ function Upcoming() {
         </li>
       ))}
     </ol>
+    </div>
   );
 }
 

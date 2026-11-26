@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startMock, startService, dispose, befriend, assertNoPlayback, pause, USERS } from './helpers.js';
+import { startMock, startService, dispose, befriend, assertNoPlayback, waitFor, USERS } from './helpers.js';
 
 const { alice, bob } = USERS;
 let mock;
@@ -44,7 +44,15 @@ test('beschädigte Hauptdatei: Rückfall auf das neueste Backup statt Absturz', 
   const first = await start({ dir, env: { BACKUP_REFRESH_MS: '150' } });
   await befriend(first, 'alice', 'bob');
   await first.put('alice', '/v1/me', { bio: 'gesichert' });
-  await pause(600); // der letzte Stand wird nachgereicht
+  // der letzte Stand wird nachgereicht: warten, bis die Kopie ihn enthält, statt fest zu schlafen
+  const backupFile = path.join(dir, 'backup', `social-${today()}.json`);
+  await waitFor(() => {
+    try {
+      return fs.readFileSync(backupFile, 'utf8').includes('gesichert');
+    } catch {
+      return false;
+    }
+  }, 'Sicherungskopie mit dem letzten Stand');
   const backup = path.join(dir, 'backup', `social-${today()}.json`);
   assert.equal(fs.existsSync(backup), true, 'tägliche Kopie angelegt');
   await first.stop();

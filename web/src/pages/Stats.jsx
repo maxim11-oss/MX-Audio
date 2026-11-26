@@ -7,6 +7,8 @@ import { ago, span } from '../format.js';
 import Friends from './Friends.jsx';
 import Art from '../Art.jsx';
 import { LastfmConnect, useLastfm } from './Lastfm.jsx';
+import { useTint } from '../tint.js';
+import '../stats-recap.css';
 
 // Wie bei Spotify von der Woche bis zum Jahr (server: social/stats.js, Last.fm: server/lastfm.js)
 const RANGES = [
@@ -491,6 +493,417 @@ function combine(server, lastfm, key) {
 }
 const sources = (entry) => (entry.server && entry.lastfm ? `Dieser Server ${entry.server} · Last.fm ${entry.lastfm}` : entry.lastfm ? 'bei Last.fm gezählt' : 'über diesen Server gezählt');
 
+// ── „Dein Jahr“: Rückblick wie Spotify Wrapped, aber aus dem, was die Statistik schon kennt ──
+// Der Server liefert nur feste Zeiträume, das Jahr sind darum die letzten 365 Tage (nicht das Kalenderjahr).
+// Quellen: /music/stats?range=365 (Jellyfin) und, wenn verbunden, /lastfm/overview?days=365; je Eintrag die höhere Zahl.
+const RECAP_RANGE = '365';
+
+// Bild-Kennung für Cover und Farbe: Bibliotheks-ID mit Bild, sonst eine Bild-Adresse (Last.fm, Katalog)
+function recapImage(kind, entry) {
+  if (!entry) return null;
+  if (kind === 'track') return entry.item?.AlbumId ? (entry.item.AlbumPrimaryImageTag ? entry.item.AlbumId : null) : entry.image || null;
+  return entry.id ? (entry.hasImage ? entry.id : null) : entry.image || null;
+}
+
+function RecapPic({ kind, entry }) {
+  if (kind === 'artist') return entry.id ? <Cover id={recapImage(kind, entry)} size={480} className="round" /> : <Art src={entry.image} round />;
+  if (kind === 'album') return entry.id ? <Cover id={recapImage(kind, entry)} size={480} /> : <Art src={entry.image} />;
+  return entry.item?.AlbumId ? <Cover id={recapImage(kind, entry)} size={480} /> : <Art src={entry.image} />;
+}
+
+// Aus den beiden Quellen die Zahlen für die Karten. Fehlendes bleibt null/leer, die Karte entfällt dann.
+function buildRecap(data, fm) {
+  const artists = combine((data.topArtists || []).map((a) => ({ ...a })), (fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays })), (a) => fold(a.name));
+  const albums = combine((data.topAlbums || []).map((a) => ({ ...a })), (fm?.albums || []).map((a) => ({ name: a.name, artist: a.artist, plays: a.plays, image: a.image })), (a) => `${fold(a.name)}|${fold(a.artist)}`);
+  const server = (data.topTracks || []).map((t) => ({ name: t.item.Name, artist: t.item.Artists?.[0] || t.item.AlbumArtist || '', plays: t.plays, item: t.item }));
+  const lastfm = (fm?.tracks || []).map((t) => {
+    const same = server.find((s) => fold(s.name) === fold(t.name) && fold(s.item.Artists?.join(' ') || s.artist).includes(fold(t.artist)));
+    return { name: t.name, artist: same ? same.artist : t.artist, plays: t.plays };
+  });
+  const tracks = combine(server, lastfm, (t) => `${fold(t.name)}|${fold(t.artist)}`);
+
+  // Genres stehen nur da, wo Jellyfin sie an den Titeln mitliefert; nach Wiedergaben gewichtet
+  const genreCount = new Map();
+  for (const { item, plays } of data.topTracks || []) for (const genre of item.Genres || []) genreCount.set(genre, (genreCount.get(genre) || 0) + plays);
+  const genres = [...genreCount].sort((a, b) => b[1] - a[1]).slice(0, 3);
+
+  // Aktivster Monat und Wochentag aus der Hörzeit je Tag
+  const months = new Map();
+  const weekdays = new Array(7).fill(0);
+  for (const day of data.perDay || []) {
+    months.set(day.date.slice(0, 7), (months.get(day.date.slice(0, 7)) || 0) + day.seconds);
+    weekdays[(new Date(`${day.date}T12:00:00`).getDay() + 6) % 7] += day.seconds;
+  }
+  const bestMonth = [...months].sort((a, b) => b[1] - a[1])[0];
+  const bestDay = weekdays.reduce((best, seconds, i) => (seconds > weekdays[best] ? i : best), 0);
+
+  return {
+    seconds: data.seconds,
+    activeDays: data.activeDays,
+    songs: Math.max(data.tracks || 0, fm?.totals?.tracks || 0),
+    artistCount: fm?.totals?.artists || artists.length,
+    // Der Server nennt höchstens 40 Künstler: dann ist die Zahl nur eine Untergrenze
+    artistCountIsMin: !fm?.totals?.artists && artists.length >= 40,
+    artists: artists.slice(0, 5),
+    albums: albums.slice(0, 1),
+    tracks: tracks.slice(0, 5),
+    genres,
+    month: months.size >= 2 && bestMonth ? { label: new Date(`${bestMonth[0]}-15T12:00:00`).toLocaleDateString('de', { month: 'long', year: 'numeric' }), seconds: bestMonth[1] } : null,
+    weekday: data.activeDays >= 2 && weekdays[bestDay] > 0 ? { label: WEEKDAYS_LONG[bestDay], seconds: weekdays[bestDay] } : null,
+    since: data.since,
+  };
+}
+
+const hm = (seconds) => {
+  const minutes = Math.round(seconds / 60); // erst auf ganze Minuten, dann aufteilen
+  return { h: Math.floor(minutes / 60), m: minutes % 60 };
+};
+
+// Eine Karte; die Farbe kommt aus dem Cover ihres Top-Elements (tint.js), sonst bleibt es beim Akzent der App
+function RecapCard({ imageId, children }) {
+  const tint = useTint(imageId);
+  return (
+    <section className="recap-card" style={tint ? { '--recap': tint } : undefined}>
+      {children}
+    </section>
+  );
+}
+
+function RecapView({ recap, onClose }) {
+  const [index, setIndex] = useState(0);
+  const [touch, setTouch] = useState(null);
+  // Fehlende Bilder (Last.fm-Einträge) in der Bibliothek suchen, wie in der Rangliste
+  const topArtists = useMemo(() => recap.artists.slice(0, 3), [recap]);
+  const topAlbums = recap.albums;
+  const topTracks = recap.tracks;
+  const withArtist = useLibraryImages('artists', topArtists);
+  const withAlbum = useLibraryImages('albums', topAlbums);
+  const withTrack = useLibraryImages('tracks', topTracks);
+  const artists = topArtists.map(withArtist);
+  const album = topAlbums[0] && withAlbum(topAlbums[0]);
+  const tracks = topTracks.map(withTrack);
+
+  const cards = [];
+  const time = hm(recap.seconds);
+  const startsLater = Boolean(recap.since && recap.since > new Date(Date.now() - 364 * 86400000).toISOString().slice(0, 10));
+  cards.push({
+    key: 'intro',
+    imageId: recapImage('artist', artists[0]),
+    node: (
+      <>
+        <small>Dein Jahr</small>
+        <h2 className="recap-hero">Dein Jahr in Musik</h2>
+        {startsLater ? (
+          <p>Aufgezeichnet seit {dayLabel(recap.since, { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+        ) : (
+          <>
+            <p>{rangeLine(RECAP_RANGE)}</p>
+            <p className="recap-note">Die letzten 365 Tage, nicht das Kalenderjahr.</p>
+          </>
+        )}
+      </>
+    ),
+  });
+  if (recap.seconds >= 60) {
+    cards.push({
+      key: 'time',
+      imageId: recapImage('artist', artists[0]),
+      node: (
+        <>
+          <small>Hörzeit</small>
+          <p className="recap-big">
+            {time.h > 0 && (
+              <>
+                {number.format(time.h)}
+                <span> {time.h === 1 ? 'Stunde' : 'Stunden'}</span>{' '}
+              </>
+            )}
+            {(time.m > 0 || time.h === 0) && (
+              <>
+                {time.m}
+                <span> Min.</span>
+              </>
+            )}
+          </p>
+          <p>
+            Musik, an {number.format(recap.activeDays)} Tagen gehört
+            {recap.activeDays > 0 && <>, im Schnitt {number.format(Math.round(recap.seconds / 60 / recap.activeDays))} Minuten pro Tag</>}.
+          </p>
+          <p className="recap-note">Gezählt, was über deinen Server lief.</p>
+        </>
+      ),
+    });
+  }
+  if (artists[0]) {
+    cards.push({
+      key: 'artist',
+      imageId: recapImage('artist', artists[0]),
+      node: (
+        <>
+          <small>Top-Künstler</small>
+          <div className="recap-pic round">
+            <RecapPic kind="artist" entry={artists[0]} />
+          </div>
+          <h2 className="recap-title">{artists[0].name}</h2>
+          <p>{number.format(artists[0].plays)} Wiedergaben{artists[0].seconds && (!artists[0].lastfm || artists[0].server >= artists[0].lastfm) ? ` · ${span(artists[0].seconds)}` : ''}</p>
+          {artists.length > 1 && (
+            <p className="recap-note">
+              Danach: {artists.slice(1).map((a) => a.name).join(', ')}
+            </p>
+          )}
+        </>
+      ),
+    });
+  }
+  if (tracks.length) {
+    cards.push({
+      key: 'tracks',
+      imageId: recapImage('track', tracks[0]),
+      node: (
+        <>
+          <small>Top-Songs</small>
+          <ol className="recap-list">
+            {tracks.map((track, i) => (
+              <li key={`${track.artist}-${track.name}`}>
+                <span className="recap-no">{i + 1}</span>
+                <span className="recap-pic-s">
+                  <RecapPic kind="track" entry={track} />
+                </span>
+                <span className="recap-li-text">
+                  <strong>{track.name}</strong>
+                  <small>{track.artist}</small>
+                </span>
+                <span className="recap-li-n">{number.format(track.plays)}×</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      ),
+    });
+  }
+  if (album) {
+    cards.push({
+      key: 'album',
+      imageId: recapImage('album', album),
+      node: (
+        <>
+          <small>Top-Album</small>
+          <div className="recap-pic">
+            <RecapPic kind="album" entry={album} />
+          </div>
+          <h2 className="recap-title">{album.name}</h2>
+          <p>{[album.artist, `${number.format(album.plays)} Wiedergaben`].filter(Boolean).join(' · ')}</p>
+        </>
+      ),
+    });
+  }
+  if (recap.genres.length) {
+    cards.push({
+      key: 'genre',
+      imageId: recapImage('track', tracks[0]),
+      node: (
+        <>
+          <small>Top-Genre</small>
+          <h2 className="recap-hero">{recap.genres[0][0]}</h2>
+          {recap.genres.length > 1 && <p>Danach: {recap.genres.slice(1).map((g) => g[0]).join(', ')}</p>}
+          <p className="recap-note">Nach Wiedergaben der meistgehörten Titel.</p>
+        </>
+      ),
+    });
+  }
+  if (recap.songs > 0 || recap.artistCount > 0) {
+    cards.push({
+      key: 'counts',
+      imageId: recapImage('album', album),
+      node: (
+        <>
+          <small>Vielfalt</small>
+          <div className="recap-pair">
+            {recap.artistCount > 0 && (
+              <p>
+                <span className="recap-big">
+                  {number.format(recap.artistCount)}
+                  {recap.artistCountIsMin && '+'}
+                </span>
+                verschiedene Künstler
+              </p>
+            )}
+            {recap.songs > 0 && (
+              <p>
+                <span className="recap-big">{number.format(recap.songs)}</span>
+                verschiedene Songs
+              </p>
+            )}
+          </div>
+        </>
+      ),
+    });
+  }
+  if (recap.month || recap.weekday) {
+    cards.push({
+      key: 'rhythm',
+      imageId: recapImage('artist', artists[1] || artists[0]),
+      node: (
+        <>
+          <small>Dein Rhythmus</small>
+          {recap.month && (
+            <p>
+              Aktivster Monat
+              <span className="recap-big">{recap.month.label}</span>
+              {span(recap.month.seconds)} Musik
+            </p>
+          )}
+          {recap.weekday && (
+            <p>
+              Lieblingstag
+              <span className="recap-big">{recap.weekday.label}</span>
+              {span(recap.weekday.seconds)} Musik
+            </p>
+          )}
+        </>
+      ),
+    });
+  }
+  cards.push({
+    key: 'end',
+    imageId: recapImage('artist', artists[0]),
+    node: (
+      <>
+        <small>Dein Jahr in Kürze</small>
+        <dl className="recap-sum">
+          {recap.seconds >= 60 && (
+            <div>
+              <dt>Hörzeit</dt>
+              <dd>{span(recap.seconds)}</dd>
+            </div>
+          )}
+          {artists[0] && (
+            <div>
+              <dt>Top-Künstler</dt>
+              <dd>{artists[0].name}</dd>
+            </div>
+          )}
+          {tracks[0] && (
+            <div>
+              <dt>Top-Song</dt>
+              <dd>{tracks[0].name}</dd>
+            </div>
+          )}
+          {album && (
+            <div>
+              <dt>Top-Album</dt>
+              <dd>{album.name}</dd>
+            </div>
+          )}
+          {recap.genres[0] && (
+            <div>
+              <dt>Top-Genre</dt>
+              <dd>{recap.genres[0][0]}</dd>
+            </div>
+          )}
+          {recap.songs > 0 && (
+            <div>
+              <dt>Songs</dt>
+              <dd>{number.format(recap.songs)}</dd>
+            </div>
+          )}
+        </dl>
+        <button className="primary" onClick={onClose}>
+          Fertig
+        </button>
+      </>
+    ),
+  });
+
+  const last = cards.length - 1;
+  const step = (by) => setIndex((now) => Math.max(0, Math.min(last, now + by)));
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'ArrowRight') step(1);
+      else if (e.key === 'ArrowLeft') step(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  const card = cards[Math.min(index, last)];
+
+  return (
+    <Dialog className="recap" label="Dein Jahr" onClose={onClose}>
+      <div
+        className="recap-stage"
+        onTouchStart={(e) => setTouch(e.touches[0].clientX)}
+        onTouchEnd={(e) => {
+          if (touch !== null && Math.abs(e.changedTouches[0].clientX - touch) > 50) step(e.changedTouches[0].clientX < touch ? 1 : -1);
+          setTouch(null);
+        }}
+      >
+        <ol className="recap-progress" aria-hidden="true">
+          {cards.map((c, i) => (
+            <li key={c.key} className={i <= index ? 'on' : ''} />
+          ))}
+        </ol>
+        <button className="icon-btn recap-close" onClick={onClose} aria-label="Schließen">
+          <Icon name="back" size={24} />
+        </button>
+        <RecapCard key={card.key} imageId={card.imageId}>
+          <div aria-live="polite">{card.node}</div>
+        </RecapCard>
+        <nav className="recap-nav" aria-label="Karten">
+          <button className="secondary" onClick={() => step(-1)} disabled={index === 0}>
+            Zurück
+          </button>
+          <span className="mono">
+            {index + 1} / {cards.length}
+          </span>
+          <button className="primary" onClick={() => step(1)} disabled={index === last}>
+            Weiter
+          </button>
+        </nav>
+      </div>
+    </Dialog>
+  );
+}
+
+// Der Einstieg oben in der Statistik: holt die 365 Tage selbst (unabhängig vom gewählten Zeitraum) und erscheint
+// nur, wenn es etwas zu zeigen gibt
+function RecapEntry({ lastfm }) {
+  const [data, setData] = useState(null);
+  const [fm, setFm] = useState(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api(`/music/stats?range=${RECAP_RANGE}`)
+      .then((answer) => alive && setData(answer))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useEffect(() => {
+    setFm(null);
+    if (!lastfm) return undefined;
+    let alive = true;
+    api(`/lastfm/overview?days=${RECAP_RANGE}`)
+      .then((answer) => alive && !answer.error && setFm(answer))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [lastfm]);
+  const recap = useMemo(() => (data && (data.plays > 0 || fm?.artists?.length > 0) ? buildRecap(data, fm) : null), [data, fm]);
+  if (!recap) return null;
+  return (
+    <>
+      <button className="recap-entry" onClick={() => setShown(true)}>
+        <small>Rückblick</small>
+        <strong>Dein Jahr</strong>
+        <span>Die letzten 365 Tage in großen Karten</span>
+      </button>
+      {shown && <RecapView recap={recap} onClose={() => setShown(false)} />}
+    </>
+  );
+}
+
 // Eine Statistik aus zwei Quellen: Jellyfin weiß, wann und wie lange über diesen Server gehört wurde,
 // Last.fm kennt zusätzlich alles, was anderswo lief.
 export default function Stats({ open, TrackList, onSearch }) {
@@ -602,6 +1015,7 @@ export default function Stats({ open, TrackList, onSearch }) {
 
       {who === 'friends' && <Friends range={range} period={period} open={open} />}
       <div hidden={who !== 'me'}>
+      <RecapEntry lastfm={Boolean(lastfmStatus?.connected)} />
       {error && <p className="widget-note">{error}</p>}
       {!data && !error && <p className="widget-note">Statistik wird berechnet …</p>}
       {data && data.plays === 0 && !fm?.artists.length && <p className="widget-note">In diesem Zeitraum wurde keine gehörte Musik aufgezeichnet.</p>}

@@ -1,0 +1,42 @@
+/* Menü einer Album-Kachel im Raster (Rechtsklick): der Knopf ist unsichtbar, nur das Aufklappmenü zählt
+   (wie .lib-row > .lib-row-menu in app.css) */
+.card-wrap.album-card {
+  position: relative;
+}
+.card-wrap.album-card > .card-menu {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Sortierung in der Playlist-Ansicht (PlaylistDetail) */
+.pl-sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+.pl-sort-bar .pl-sort-btn {
+  min-height: 0;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.85rem;
+}
+.pl-sort-dir {
+  padding: 0.35rem;
+}
+.menu .pl-sort-on {
+  font-weight: 600;
+}
+.menu [role='menuitem'].pl-sort-on {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}

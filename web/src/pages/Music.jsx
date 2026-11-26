@@ -36,6 +36,7 @@ import { touchWide } from '../tablet.js';
 import { AccountMenu, ViewMenu, useWindowFrame } from '../TitleBar.jsx';
 import '../tablet-nav.css';
 import SideGrip from '../SideGrip.jsx';
+import '../card-menu.css';
 import { isPinned, isSpecialPin, movePin, setPinOrder, togglePin, usePins } from '../pins.js';
 import { addToLibrary, inLibrary, toggleLibrary, useLibrary } from '../library.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
@@ -225,13 +226,44 @@ function Connect({ server: suggested, onConnected }) {
   );
 }
 
+// Menü der Kachel (Rechtsklick, Menütaste, Shift+F10): dieselben Einträge wie bei LibRow. Die Einträge entstehen erst
+// beim Öffnen (Menu.jsx), darum kostet das Abonnieren von Pins und Bibliothek hier nur das geöffnete Menü etwas.
+function AlbumMenuItems({ album, host }) {
+  const pins = usePins();
+  const inside = inLibrary(useLibrary(), album.Id);
+  const entry = { type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album), sub: ['Album', album.AlbumArtist].filter(Boolean).join(' · ') };
+  const pinned = isPinned(pins, album.Id);
+  const artist = album.AlbumArtists?.[0];
+  return (
+    <>
+      <button role="menuitem" onClick={() => host.current.play(album)}>Abspielen</button>
+      <button role="menuitem" onClick={() => host.current.queue(album, 'next')}>Als Nächstes spielen</button>
+      <button role="menuitem" onClick={() => host.current.queue(album, 'end')}>Zur Warteschlange hinzufügen</button>
+      <button role="menuitem" onClick={() => notice(toggleLibrary(entry) ? 'Zur Bibliothek hinzugefügt' : 'Aus der Bibliothek entfernt')}>
+        {inside ? 'Aus der Bibliothek entfernen' : 'Zur Bibliothek hinzufügen'}
+      </button>
+      <button role="menuitem" onClick={() => togglePin(entry)}>{pinned ? 'Lösen' : 'Anheften'}</button>
+      {(artist?.Id || album.AlbumArtist) && (
+        <button role="menuitem" onClick={() => openArtist(artist?.Id ? { id: artist.Id, name: artist.Name } : { name: album.AlbumArtist })}>
+          Zum Künstler
+        </button>
+      )}
+    </>
+  );
+}
+
 // swipe: auf dem Handy eine Reihe zum Wischen statt eines Rasters (Startseite, "Mehr von …")
 // rows: als Liste mit kleinem Cover (Bibliothek auf dem Handy, wenn so gewählt)
 // Jede Karte ist für sich gemerkt: Wechselt der Titel oder wird pausiert, zeichnet sich nur die Karte neu, deren
 // Anzeige sich ändert (state: 'busy' oder 'failed' beim Abspielknopf). Die Handler holt sie bei Bedarf aus host.
 const AlbumCard = memo(function AlbumCard({ album, current, playing, state, host }) {
   return (
-    <div className="card-wrap">
+    <div
+      className="card-wrap album-card"
+      onContextMenu={(e) => {
+        if (!openContextMenu(e, { atPointer: true })) e.preventDefault();
+      }}
+    >
       <button className="card" onClick={(e) => host.current.open({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) }, e.currentTarget.querySelector('.cover'))}>
         <span className="card-art">
           <Cover id={imageOf(album)} size={360} />
@@ -254,6 +286,9 @@ const AlbumCard = memo(function AlbumCard({ album, current, playing, state, host
       >
         <Icon name="play" size={18} />
       </button>
+      <Menu label={`Mehr zu ${album.Name}`} className="icon-btn card-menu" head={{ imageId: imageOf(album), title: album.Name, subtitle: album.AlbumArtist }}>
+        <AlbumMenuItems album={album} host={host} />
+      </Menu>
     </div>
   );
 });
@@ -262,7 +297,7 @@ function AlbumGrid({ albums, open, swipe, rows }) {
   // Nur was die Karten brauchen: Die Reihe zeichnet nicht bei jeder Änderung am Player neu
   const albumId = usePlayerValue((p) => p.track?.albumId);
   const playing = usePlayerValue((p) => p.playing);
-  const { playTracks } = usePlayerActions();
+  const { playTracks, playNext, addToQueue } = usePlayerActions();
   // Welcher Abspielknopf gerade arbeitet oder zuletzt gescheitert ist
   const [playState, setPlayState] = useState(null);
   const host = useRef(null);
@@ -278,6 +313,19 @@ function AlbumGrid({ albums, open, swipe, rows }) {
         // Ohne Antwort bleibt alles, wie es war; das Album lässt sich weiter öffnen
         setPlayState({ id: album.Id, failed: true });
       }
+    },
+    // Aus dem Menü: alle Titel hinter den laufenden stellen oder ans Ende der Warteschlange
+    queue: async (album, where) => {
+      try {
+        const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: TRACK_SORT });
+        const tracks = data.Items.map(toTrack);
+        if (!tracks.length) return notice('Hier ist nichts zum Abspielen.');
+        (where === 'next' ? playNext : addToQueue)(tracks);
+        notice(where === 'next' ? 'Als Nächstes eingereiht' : 'Zur Warteschlange hinzugefügt');
+      } catch {
+        notice('Das hat nicht geklappt.');
+      }
+      return undefined;
     },
   };
   return (
@@ -2813,6 +2861,48 @@ function PlaylistEdit({ id, name, mode, onRenamed, onDeleted, onClose }) {
   );
 }
 
+// Sortierung der Playlist-Ansicht (nur die Anzeige; die Playlist selbst in Jellyfin bleibt, wie sie ist).
+// Jellyfin liefert für Playlist-Einträge kein Datum, wann ein Titel zur Playlist kam (DateCreated wäre das Datum
+// in der Bibliothek), darum gibt es "Hinzugefügt" hier nicht. Gemerkt pro Playlist: musikapp.playlistSort.<id>
+const PLAYLIST_SORTS = {
+  custom: { label: 'Eigene Reihenfolge' },
+  title: { label: 'Titel', get: (t) => t.Name || '' },
+  artist: { label: 'Künstler', get: (t) => t.Artists?.[0] || t.AlbumArtist || '' },
+  album: { label: 'Album', get: (t) => t.Album || '' },
+  duration: { label: 'Dauer', get: (t) => t.RunTimeTicks || 0 },
+};
+const playlistSortKey = (id) => `musikapp.playlistSort.${id}`;
+function readPlaylistSort(id) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(playlistSortKey(id)) || 'null');
+    if (saved && saved.by in PLAYLIST_SORTS && saved.by !== 'custom') return { id, by: saved.by, desc: Boolean(saved.desc) };
+  } catch {
+    // Kein Speicher oder kaputter Wert: Eigene Reihenfolge
+  }
+  return { id, by: 'custom', desc: false };
+}
+function sortPlaylistRows(rows, { by, desc }) {
+  const sort = PLAYLIST_SORTS[by];
+  if (by === 'custom' || !sort?.get) return rows;
+  const present = rows.filter((item) => !item.Missing);
+  const key = sort.get;
+  const text = (t) => `${t.Name || ''}`;
+  const sorted = present
+    .map((item, n) => ({ item, n }))
+    .sort((a, b) => {
+      const x = key(a.item);
+      const y = key(b.item);
+      let c = typeof x === 'number' ? x - y : DE.compare(x, y);
+      // Bei Gleichstand (außer beim Titel selbst): nach Titel, am Ende die bisherige Reihenfolge
+      if (!c && by !== 'title') c = DE.compare(text(a.item), text(b.item));
+      if (!c) return a.n - b.n;
+      return desc ? -c : c;
+    })
+    .map((entry) => entry.item);
+  // Fehlende Titel (nicht in der Bibliothek) stehen immer am Ende
+  return sorted.concat(rows.filter((item) => item.Missing));
+}
+
 // imageId: das eigene Bild der Playlist aus dem Raster; ohne eines setzt sich der Kopf aus Covern der Titel zusammen
 function PlaylistDetail({ id, name: initialName, imageId }) {
   const [name, setName] = useState(initialName);
@@ -2857,8 +2947,25 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   const tint = useTint(ownImage || art[0]);
   const [headRef, past] = useHeadPast();
   const [query, setQuery] = useState('');
+  // Sortierung: wechselt die Playlist, wird die gemerkte der neuen gelesen
+  const [sortState, setSortState] = useState(() => readPlaylistSort(id));
+  const sort = sortState.id === id ? sortState : readPlaylistSort(id);
+  const chooseSort = (by) => {
+    // Dieselbe Sortierung noch einmal: Richtung drehen
+    const next = by === 'custom' ? { id, by, desc: false } : { id, by, desc: sort.by === by ? !sort.desc : false };
+    setSortState(next);
+    try {
+      if (next.by === 'custom') localStorage.removeItem(playlistSortKey(id));
+      else localStorage.setItem(playlistSortKey(id), JSON.stringify({ by: next.by, desc: next.desc }));
+    } catch {
+      // Ohne Speicher gilt die Wahl nur, bis die Seite schließt
+    }
+  };
   if (!shown) return <Status error={error} />;
-  const rows = withMissing(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted);
+  // Angezeigte Reihenfolge: Abspielen (Knopf oben und ab einer Zeile) und Suche folgen ihr. Entfernen trifft den
+  // Eintrag über item.PlaylistItemId und bleibt deshalb bei jeder Sortierung richtig; Umsortieren per Ziehen gibt es
+  // in dieser Ansicht nicht.
+  const rows = sortPlaylistRows(withMissing(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted), sort);
   const tracks = rows.filter((item) => !item.Missing);
   const missing = rows.length - tracks.length;
   // Sucht die fehlenden Titel noch einmal in der Bibliothek und ergänzt, was inzwischen da ist
@@ -3016,7 +3123,28 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
           </button>
         </div>
       ) : (
-        <TrackList items={query ? rows.filter((item) => matchesQuery(item, query)) : rows} showAlbum table onRemove={remove} from={{ label: 'Aus der Playlist', name }} />
+        <>
+          {rows.length > 1 && (
+            <div className="pl-sort-bar">
+              <Menu label="Sortieren" icon="sort" text={`Sortieren: ${PLAYLIST_SORTS[sort.by].label}`} className="secondary pl-sort-btn">
+                {Object.entries(PLAYLIST_SORTS).map(([by, { label }]) => (
+                  <button key={by} role="menuitem" className={sort.by === by ? 'pl-sort-on' : undefined} aria-current={sort.by === by || undefined} onClick={() => chooseSort(by)}>
+                    <span>{label}</span>
+                    {sort.by === by && by !== 'custom' && (
+                      <Icon name={sort.desc ? 'chevron-down' : 'chevron-up'} size={14} />
+                    )}
+                  </button>
+                ))}
+              </Menu>
+              {sort.by !== 'custom' && (
+                <button className="ghost pl-sort-dir" onClick={() => chooseSort(sort.by)} aria-label={sort.desc ? 'Absteigend, Richtung ändern' : 'Aufsteigend, Richtung ändern'} title="Richtung ändern">
+                  <Icon name={sort.desc ? 'chevron-down' : 'chevron-up'} size={16} />
+                </button>
+              )}
+            </div>
+          )}
+          <TrackList items={query ? rows.filter((item) => matchesQuery(item, query)) : rows} showAlbum table onRemove={remove} from={{ label: 'Aus der Playlist', name }} />
+        </>
       )}
       {tracks.length > 0 && !query && <PlaylistSuggestions key={id} id={id} have={tracks} />}
     </>

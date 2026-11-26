@@ -1,7 +1,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { startMock, startService, dispose, befriend, assertNoPlayback, pause, USERS, PLAYLISTS } from './helpers.js';
+import { startMock, startService, dispose, befriend, assertNoPlayback, pause, waitFor, USERS, PLAYLISTS } from './helpers.js';
 
 const { alice, bob, carol } = USERS;
 const [P1, P2, P3] = PLAYLISTS;
@@ -37,7 +37,7 @@ const fresh = async () => {
 };
 // shares.json wird kurz nach dem Zugriff in Jellyfin aktualisiert
 const emptied = async (s) => {
-  for (let i = 0; i < 40 && Object.keys(s.readJson('shares.json').shares).length; i++) await pause(50);
+  await waitFor(() => !(Object.keys(s.readJson('shares.json').shares).length), 'Endzustand');
   assert.deepEqual(s.readJson('shares.json').shares, {}, `Log: ${s.logs.join('')} Mock: ${JSON.stringify(mock.calls(/Playlists/).map((c) => [c.method, c.who, c.path.slice(-8)]))}`);
 };
 const access = (id, user) => mock.state.playlists.get(id).shares.get(user.id); // undefined, false (lesen) oder true (bearbeiten)
@@ -101,7 +101,8 @@ test('Freigabe: Wettlauf mit dem Entfernen speichert die Freigabe als revokePend
   mock.state.postDelay = 400;
   mock.state.failDelete = true;
   const creating = s.post('alice', '/v1/shares', { playlistId: P1, friendId: bob.id });
-  await pause(150);
+  // Warten, bis Jellyfin den Zugriff gesetzt hat (die Anfrage hängt dann noch in postDelay), statt fest 150 ms zu raten
+  await waitFor(() => access(P1, bob) !== undefined, 'Freigabe bei Jellyfin gesetzt');
   assert.equal((await s.del('alice', `/v1/friends/${bob.id}`)).status, 200);
   assert.equal((await creating).status, 404, 'die Freundschaft endete währenddessen');
   assert.equal(access(P1, bob), false, 'Jellyfin hat den Zugriff schon gesetzt');
@@ -113,9 +114,9 @@ test('Freigabe: Wettlauf mit dem Entfernen speichert die Freigabe als revokePend
   mock.state.failDelete = false;
   mock.state.postDelay = 0;
   await s.get('alice', '/v1/me');
-  for (let i = 0; i < 40 && access(P1, bob) !== undefined; i++) await pause(50);
+  await waitFor(() => !(access(P1, bob) !== undefined), 'Endzustand');
   assert.equal(access(P1, bob), undefined);
-  for (let i = 0; i < 40 && Object.keys(s.readJson('shares.json').shares).length; i++) await pause(50);
+  await waitFor(() => !(Object.keys(s.readJson('shares.json').shares).length), 'Endzustand');
   assert.deepEqual(s.readJson('shares.json').shares, {});
 });
 
@@ -197,7 +198,7 @@ test('Freundschaft beenden: eigene Playlists sofort mit dem Token des Aufrufers,
 
   // Alice meldet sich irgendwie: ihr ausstehender Entzug läuft mit ihrem Token im Hintergrund
   await s.get('alice', '/v1/unread');
-  for (let i = 0; i < 40 && access(P1, bob) !== undefined; i++) await pause(50);
+  await waitFor(() => !(access(P1, bob) !== undefined), 'Endzustand');
   assert.equal(access(P1, bob), undefined);
   assert.equal(mock.calls(/^DELETE \/Playlists\//).at(-1).who, 'Alice');
   await emptied(s);
@@ -232,7 +233,7 @@ test('Freund blockiert den Eigentümer: Jellyfin lehnt den API-Schlüssel ab, de
   assert.equal((await s.get('alice', '/devices')).status, 200);
   assert.equal(Date.now() - start < 400, true, 'die Anfrage wartet nicht auf den Entzug');
   mock.state.deleteDelay = 0;
-  for (let i = 0; i < 60 && access(P1, bob) !== undefined; i++) await pause(50);
+  await waitFor(() => !(access(P1, bob) !== undefined), 'Endzustand');
   assert.equal(access(P1, bob), undefined, 'der Zugriff ist weg');
   await emptied(s);
 });
@@ -271,7 +272,7 @@ test('Nachholen beim Eigentümer: höchstens einmal je Minute, Fehler lassen die
   mock.state.failDelete = false;
   await pause(300);
   await quick.get('alice', '/v1/me');
-  for (let i = 0; i < 40 && access(P1, bob) !== undefined; i++) await pause(50);
+  await waitFor(() => !(access(P1, bob) !== undefined), 'Endzustand');
   assert.equal(access(P1, bob), undefined);
 });
 
@@ -334,7 +335,7 @@ test('revokePending: Wiederholung beim Start', async () => {
 
   mock.state.failDelete = false;
   const again = await start({ dir: s.dir });
-  for (let i = 0; i < 40 && access(P1, bob) !== undefined; i++) await pause(50);
+  await waitFor(() => !(access(P1, bob) !== undefined), 'Endzustand');
   assert.equal(access(P1, bob), undefined, 'der Neustart hat den Entzug nachgeholt');
   await emptied(again);
 });
@@ -346,7 +347,12 @@ test('revokePending: Eigentümer-Entzug schlägt fehl, Freigabe ist für den Fre
   const res = await s.del('alice', `/v1/shares/${share.id}`);
   assert.deepEqual([res.status, res.body.revokePending], [200, true]);
   assert.deepEqual((await s.get('bob', '/v1/shares')).body.incoming, []);
+  // Jede Anfrage des Eigentümers stößt im Hintergrund einen Nachhol-Versuch an (sweepOwner). Er muss bei Jellyfin
+  // angekommen sein, solange failDelete noch gilt; sonst kann er nach dem Umschalten gelingen und die Freigabe löschen.
+  const aliceDeletes = () => mock.calls(/^DELETE \/Playlists\//).filter((c) => c.who === 'Alice').length;
+  const beforeSweep = aliceDeletes();
   assert.equal((await s.get('alice', '/v1/shares')).body.outgoing[0].revokePending, true);
+  await waitFor(() => aliceDeletes() > beforeSweep, 'Nachhol-Versuch des Eigentümers bei Jellyfin');
   // Eine ausstehende Freigabe lässt sich nicht im Chat verschicken
   assert.equal((await s.post('alice', `/v1/threads/${bob.id}/messages`, { type: 'playlist', shareId: share.id })).status, 404);
   // Erneut freigeben stellt sie wieder her

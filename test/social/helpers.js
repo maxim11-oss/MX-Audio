@@ -148,21 +148,23 @@ export async function startMock() {
   };
 }
 
-// Jede Testdatei läuft in einem eigenen Prozess und bekommt einen eigenen Portbereich (nach dem Dateinamen), damit
-// parallele Dateien einander nie denselben Port wegschnappen. Nie 4320.
-const FILES = ['access', 'compat', 'friends-chat', 'history', 'limits', 'longpoll', 'shares', 'storage'];
-const slot = FILES.indexOf(path.basename(process.argv[1] || '', '.test.js'));
-let nextPort = 30000 + (slot >= 0 ? slot : FILES.length + (process.pid % 20)) * 200;
+// Freie Ports bestimmt das Betriebssystem (listen(0)). Frühere feste Bereiche je Dateiname waren in zwei gleichzeitigen
+// Läufen (zwei Jobs, zwei Terminals) identisch: Beide Läufe probierten dieselben Ports, und ein Lauf sprach mit dem
+// Dienst des anderen. Zusätzlich merkt sich der Prozess vergebene Ports, damit er nie zweimal denselben nimmt. Nie 4320.
+const usedPorts = new Set();
 async function freePort() {
   for (let tries = 0; tries < 100; tries++) {
-    const port = nextPort++;
-    if (port === 4320) continue;
-    const free = await new Promise((resolve) => {
+    const port = await new Promise((resolve) => {
       const probe = net.createServer();
-      probe.once('error', () => resolve(false));
-      probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+      probe.once('error', () => resolve(0));
+      probe.listen(0, '127.0.0.1', () => {
+        const { port: got } = probe.address();
+        probe.close(() => resolve(got));
+      });
     });
-    if (free) return port;
+    if (!port || port === 4320 || usedPorts.has(port)) continue;
+    usedPorts.add(port);
+    return port;
   }
   throw new Error('Kein freier Testport');
 }
@@ -200,7 +202,8 @@ export async function startService(mock, { env = {}, dir } = {}) {
     const deadline = Date.now() + 8000;
     for (;;) {
       try {
-        if ((await fetch(`${base}/health`, { headers: { Connection: 'close' } })).ok) break;
+        // Erst wenn UNSER Prozess meldet, dass er den Port belegt hat; sonst könnte ein fremder Dienst auf dem Port antworten
+        if (logs.join().includes(`läuft auf Port ${port} `) && (await fetch(`${base}/health`, { headers: { Connection: 'close' } })).ok) break;
       } catch {
         // noch nicht bereit
       }
@@ -208,6 +211,8 @@ export async function startService(mock, { env = {}, dir } = {}) {
       if (Date.now() > deadline) throw new Error(`Dienst startet nicht: ${logs.join('')}`);
       await new Promise((resolve) => setTimeout(resolve, 40));
     }
+    // Hat jemand anderes den Port erwischt, antwortet dessen Dienst, nicht unserer: dann neu starten
+    if (child.exitCode !== null) throw new Error(`Dienst beendet sich: ${logs.join('')}`);
     const warm = await fetch(`${base}/v1/unread`, { headers: { Connection: 'close', Authorization: `Bearer ${WARMUP_TOKEN}` } });
     await warm.arrayBuffer();
     if (warm.status !== 200) throw new Error(`Aufwärmen fehlgeschlagen: ${warm.status}`);
@@ -279,6 +284,15 @@ export async function befriend(service, a, b) {
   if (sent.status !== 200) throw new Error(`Anfrage fehlgeschlagen: ${sent.status} ${JSON.stringify(sent.body)}`);
   const accepted = await service.post(b, `/v1/friends/requests/${USERS[a].id}/accept`);
   if (accepted.status !== 200) throw new Error(`Annahme fehlgeschlagen: ${accepted.status}`);
+}
+
+// Wartet auf einen Zustand statt fester Pause (ohne Ablauf wirft es, damit der Test nicht ins Leere läuft)
+export async function waitFor(check, what = 'Zustand', ms = 10000) {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`Zeitüberschreitung beim Warten auf: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
