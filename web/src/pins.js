@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { startLibrarySync, syncLibrary, librarySyncAt } from './library.js';
 
 // Angeheftete Alben, Playlists und Künstler (wie bei Spotify): Sie stehen oben in der Bibliothek. Neu Angeheftetes
-// steht zuoberst, die Reihenfolge lässt sich ziehen. Die Liste liegt im Gerät und wird mit dem Jellyfin-Konto
+// kommt unten an, hinter die anderen Angehefteten; die Reihenfolge lässt sich ziehen. Die Liste liegt im Gerät und wird mit dem Jellyfin-Konto
 // abgeglichen (syncPins): Wer sich auf einem anderen Gerät mit demselben Konto anmeldet, hat dieselbe Bibliothek.
 // Ein Eintrag: { type: 'album' | 'playlist' | 'artist', id, name, imageId, sub }
 const KEY = 'musikapp.pins';
@@ -60,7 +60,7 @@ export const readPins = read;
 export function togglePin(entry) {
   const list = read();
   if (isPinned(list, entry.id)) write(list.filter((e) => e.id !== entry.id));
-  else write([{ type: entry.type, id: entry.id, name: entry.name, imageId: entry.imageId || null, sub: entry.sub || '' }, ...list]);
+  else write([...list, { type: entry.type, id: entry.id, name: entry.name, imageId: entry.imageId || null, sub: entry.sub || '' }]);
 }
 
 // Die aktuelle Liste; folgt Änderungen aus jeder Ansicht
