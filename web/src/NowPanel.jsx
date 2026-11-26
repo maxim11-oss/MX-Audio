@@ -2,7 +2,9 @@ import { cover } from './api.js';
 import { Cover } from './Cover.jsx';
 import { CoverSwap } from './CoverSwap.jsx';
 import { Icon } from './icons.jsx';
+import { openContextMenu } from './Menu.jsx';
 import { openInMusic } from './musicNav.js';
+import { TrackContextMenu } from './TrackMenu.jsx';
 import ArtistLinks, { openArtistTarget } from './ArtistLinks.jsx';
 import { artistsOf } from './artistNames.js';
 import { QueueActions, useSource } from './NowPlaying.jsx';
@@ -48,7 +50,8 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
         )}
         {hasVideo && <VideoSwitch />}
 
-        <div className="now-panel-title">
+        <div className="now-panel-title" onContextMenu={(e) => openContextMenu(e, { atPointer: true })}>
+          <TrackContextMenu track={track} />
           <div>
             <h3 title={track.name}>
               {track.albumId ? (
@@ -100,13 +103,16 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
             </button>
           </header>
           {next ? (
-            <button className="now-panel-row" onClick={() => jumpTo(index + 1)}>
-              <Cover id={next.imageId} size={80} />
-              <span>
-                <strong title={next.name}>{next.name}</strong>
-                <small title={next.artist}>{next.artist}</small>
-              </span>
-            </button>
+            <div onContextMenu={(e) => openContextMenu(e, { atPointer: true })}>
+              <TrackContextMenu track={next} onNext={null} queue={false} />
+              <button className="now-panel-row" onClick={() => jumpTo(index + 1)}>
+                <Cover id={next.imageId} size={80} />
+                <span>
+                  <strong title={next.name}>{next.name}</strong>
+                  <small title={next.artist}>{next.artist}</small>
+                </span>
+              </button>
+            </div>
           ) : (
             <p className="now-panel-empty">Danach ist die Warteschlange zu Ende.</p>
           )}

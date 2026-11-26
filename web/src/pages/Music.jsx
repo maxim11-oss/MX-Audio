@@ -22,6 +22,7 @@ import { startSocial, useSocialAvailable, useUnread } from '../social.js';
 import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
 import { sourceLine } from '../NowPlaying.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
+import { TrackContextMenu, TrackMenuItems } from '../TrackMenu.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { openArtist } from '../ArtistLinks.jsx';
 import { AddToPlaylistHost, openAddToPlaylist } from '../AddToPlaylist.jsx';
@@ -344,13 +345,14 @@ const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-
 
 // Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
 // (läuft gerade, Favorit, ausgewählt, gerade eingereiht); ihre Handler holt sie beim Antippen aus host.
-const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, queued, showAlbum, showPlays, count, removable, table, host }) {
+const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, bulk, queued, showAlbum, showPlays, count, removable, table, host }) {
   return (
     <li
       data-row={i}
       className={[current && 'on', selected && 'selected', queued && 'queued'].filter(Boolean).join(' ')}
       onContextMenu={(e) => {
-        if (!openContextMenu(e)) e.preventDefault();
+        // Rechtsklick öffnet das Menü an der Maus
+        if (!openContextMenu(e, { atPointer: true })) e.preventDefault();
       }}
       {...swipe({
         threshold: 90,
@@ -426,45 +428,36 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         <Icon name={favorite ? 'heart-full' : 'heart'} size={18} />
       </button>
       <Menu label={`Mehr zu ${item.Name}`} head={{ imageId: track.imageId, title: item.Name, subtitle: track.artist }}>
-        {/* Auf dem Handy steht das Herz nicht in der Zeile, sondern hier */}
-        <button
-          role="menuitem"
-          className="narrow-only"
-          onClick={() => {
-            tap();
-            host.current.player.toggleFavorite(track);
-          }}
-        >
-          {favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
-        </button>
-        <button role="menuitem" onClick={() => host.current.player.playNext([track])}>Als Nächstes spielen</button>
-        <button role="menuitem" onClick={() => host.current.player.addToQueue([track])}>Ans Ende der Warteschlange</button>
-        {/* Playlists und Radio stellt Jellyfin zusammen; Titel von Spotify kennt es nicht */}
-        {!item.spotify && <button role="menuitem" onClick={() => addToPlaylist([{ id: item.Id, name: item.Name }])}>Zur Playlist hinzufügen …</button>}
-        {removable && <button role="menuitem" onClick={() => host.current.onRemove(item)}>Aus dieser Playlist entfernen</button>}
-        {!item.spotify && <button role="menuitem" onClick={() => host.current.player.startRadio(item.Id)}>Radio zu diesem Titel</button>}
-        {!item.spotify && <ShareItem target={{ type: 'track', id: item.Id, name: item.Name }} />}
-        {item.spotifyAlbum && (
-          <button role="menuitem" onClick={() => openInMusic({ type: 'spotify-album', id: item.spotifyAlbum, name: item.Album, imageId: item.imageId })}>Zum Album</button>
+        {/* Gehört die Zeile zu einer Auswahl aus mehreren Titeln, gilt das Menü für alle */}
+        {bulk > 1 ? (
+          <BulkMenuItems host={host} />
+        ) : (
+          <TrackMenuItems track={track} favorite="narrow">
+            {removable && <button role="menuitem" onClick={() => host.current.onRemove(item)}>Aus dieser Playlist entfernen</button>}
+          </TrackMenuItems>
         )}
-        {track.albumId && (
-          <button role="menuitem" onClick={() => openInMusic({ type: 'album', id: track.albumId })}>Zum Album</button>
-        )}
-        {artistsOf(track).length > 1
-          ? artistsOf(track).map((a, i) => (
-              <button key={`${i}:${a.name}`} role="menuitem" onClick={() => openArtist(a)}>
-                Zum Künstler: {a.name}
-              </button>
-            ))
-          : artistsOf(track).length === 1 && (
-              <button role="menuitem" onClick={() => openArtist(artistsOf(track)[0])}>
-                Zum Künstler
-              </button>
-            )}
       </Menu>
     </li>
   );
 });
+
+// Die Menüeinträge für eine Auswahl aus mehreren Titeln, dieselben Aktionen wie in der Leiste darunter
+function BulkMenuItems({ host }) {
+  const { player, chosenTracks, forPlaylist } = host.current;
+  return (
+    <>
+      <span className="menu-label" role="presentation">{chosenTracks.length} Titel ausgewählt</span>
+      <button role="menuitem" onClick={() => player.playNext(chosenTracks)}>Als Nächstes spielen</button>
+      <button role="menuitem" onClick={() => player.addToQueue(chosenTracks)}>Ans Ende der Warteschlange</button>
+      {forPlaylist.length > 0 && (
+        <button role="menuitem" onClick={() => addToPlaylist(forPlaylist.map((item) => ({ id: item.Id, name: item.Name })))}>
+          Zur Playlist hinzufügen …
+        </button>
+      )}
+      <button role="menuitem" onClick={() => chosenTracks.forEach((track) => player.toggleFavorite(track, true))}>Zu den Favoriten</button>
+    </>
+  );
+}
 
 // from: Herkunft für den großen Player ({ label, name }), etwa die Playlist, aus der abgespielt wird
 function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove, from, table }) {
@@ -550,7 +543,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
   const chosen = [...selected].sort((a, b) => a - b).filter((n) => tracks[n]);
   const chosenTracks = chosen.map((n) => tracks[n]);
   const forPlaylist = chosen.map((n) => items[n]).filter((item) => !item.spotify);
-  host.current = { player, play, select, onRemove, queued: setQueued };
+  host.current = { player, play, select, onRemove, queued: setQueued, chosenTracks, forPlaylist };
 
   return (
     <>
@@ -594,6 +587,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
             favorite={isFavorite(tracks[i])}
             downloaded={offlineAvailable && Boolean(offline.index.tracks[item.Id])}
             selected={selected.has(i)}
+            bulk={selected.has(i) ? chosen.length : 0}
             queued={queued === i}
             showAlbum={showAlbum}
             showPlays={showPlays}
@@ -2360,7 +2354,11 @@ function TopResult({ hit, term, songs, open }) {
     }
   };
   return (
-    <div className={kind === 'artist' ? 'top-result round' : 'top-result'}>
+    <div
+      className={kind === 'artist' ? 'top-result round' : 'top-result'}
+      onContextMenu={track ? (e) => openContextMenu(e, { atPointer: true }) : undefined}
+    >
+      {track && <TrackContextMenu track={track} />}
       <button className="top-result-main" onClick={onOpen}>
         <Cover id={imageId} size={240} />
         <strong>{item.Name}</strong>

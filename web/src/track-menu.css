@@ -1,0 +1,10 @@
+/* Menü nur per Rechtsklick (TrackMenu.jsx): Der Knopf nimmt keinen Platz ein und ist weder sichtbar noch per Tab
+   erreichbar; er bleibt im Dokument, damit das Aufklappmenü einen Anker hat. */
+button.ctx-only {
+  position: absolute;
+  visibility: hidden;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+}

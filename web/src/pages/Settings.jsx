@@ -536,13 +536,14 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   } else {
     if (desktop?.canAutostart) {
       const hint = 'Im Hintergrund, ohne Fenster.';
+      const title = desktop.platform === 'linux' ? 'Beim Anmelden starten' : 'Mit Windows starten';
       add(
         'app',
         'autostart',
-        'Mit Windows starten',
+        title,
         hint,
-        <Row title="Mit Windows starten" hint={hint}>
-          <Switch checked={desktop.autostart} onChange={(on) => chooseDesktop({ autostart: on })} label="Mit Windows starten" />
+        <Row title={title} hint={hint}>
+          <Switch checked={desktop.autostart} onChange={(on) => chooseDesktop({ autostart: on })} label={title} />
         </Row>,
         { words: 'autostart' }
       );
@@ -588,7 +589,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       'remote',
       'Fernbedienung vom Handy',
       'Pause, Weiter, Lautstärke',
-      <Remote remote={desktop.remote} onChange={(change) => chooseDesktop({ remote: change })} />,
+      <Remote remote={desktop.remote} platform={desktop.platform} onChange={(change) => chooseDesktop({ remote: change })} />,
       { words: 'qr link wlan' }
     );
   }

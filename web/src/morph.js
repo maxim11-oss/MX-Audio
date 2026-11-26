@@ -13,10 +13,13 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 // (Ansichten blenden ein, der große Player gleitet von unten herein, siehe phone.css). Dasselbe gilt am Touch-
 // Tablet (html.touch, main.jsx): Der WebView fotografiert dort die ganze Seite genauso ungern ab.
 const phone = window.matchMedia('(max-width: 760px)');
+// Die Linux-App wechselt ebenfalls ohne: Beim Abfotografieren der Seite scheitert dort die Grafik
+// (SurfaceSavedFrame "copy output result is empty" im Protokoll) und das Bild flackert.
+const linuxApp = /Linux/.test(navigator.userAgent) && /Electron\//.test(navigator.userAgent);
 const visible = (selector) => selector && [...document.querySelectorAll(selector)].find((element) => element.offsetParent);
 
 export function morph(update, { name, from, to, target } = {}) {
-  if (!document.startViewTransition || calm.matches || phone.matches || document.documentElement.classList.contains('touch')) {
+  if (!document.startViewTransition || linuxApp || calm.matches || phone.matches || document.documentElement.classList.contains('touch')) {
     update();
     return;
   }

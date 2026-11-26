@@ -56,7 +56,7 @@ export function Discord({ discord, onChange }) {
 }
 
 // Fernbedienung vom Handy: an, aus, Link und QR-Code zum Abfotografieren
-export function Remote({ remote, onChange }) {
+export function Remote({ remote, platform, onChange }) {
   return (
     <>
       <Row title="Fernbedienung vom Handy" hint="Steuert die Wiedergabe aus dem Browser des Handys: Pause, Weiter, Lautstärke. Das Handy muss im selben WLAN sein.">
@@ -71,7 +71,10 @@ export function Remote({ remote, onChange }) {
                 <p>Mit der Kamera des Handys den Code fotografieren oder diese Adresse im Browser öffnen:</p>
                 <p className="mono set-link">{remote.link}</p>
                 <p className="set-note">
-                  Wer den Link hat, kann die Musik steuern. Fragt Windows beim ersten Mal nach der Firewall, „Private Netzwerke“ erlauben.
+                  Wer den Link hat, kann die Musik steuern.{' '}
+                  {platform === 'linux'
+                    ? 'Erreicht das Handy den PC nicht, muss die Firewall Port 4311 im Heimnetz durchlassen.'
+                    : 'Fragt Windows beim ersten Mal nach der Firewall, „Private Netzwerke“ erlauben.'}
                 </p>
                 <button className="secondary" onClick={() => onChange({ renew: true })}>
                   Neuen Link erstellen

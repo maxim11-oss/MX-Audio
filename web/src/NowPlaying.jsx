@@ -6,7 +6,8 @@ import { DevicesButton } from './Devices.jsx';
 import Dialog from './Dialog.jsx';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';
-import Menu from './Menu.jsx';
+import Menu, { openContextMenu } from './Menu.jsx';
+import { TrackMenuItems } from './TrackMenu.jsx';
 import ArtistLinks, { openArtist, openArtistTarget } from './ArtistLinks.jsx';
 import { artistsOf } from './artistNames.js';
 import { localImage } from './offline.js';
@@ -212,7 +213,7 @@ const LyricLine = memo(function LyricLine({ line, past, current, seek }) {
 // Songtext, der mit der Musik mitläuft. Ein Klick auf eine Zeile springt dorthin.
 // fill: Der Songtext hat eine große Fläche für sich (PC und Tablet im großen Player). Gibt es keinen, steht dort
 // statt einer leeren Seite ein Hinweis mit der Warteschlange darunter.
-export function Lyrics({ track, fill = false }) {
+export function Lyrics({ track, fill = false, go }) {
   const { seek, queue, index } = usePlayer();
   // Erneut suchen: fragt an der Ablage des Servers vorbei noch einmal bei Jellyfin und LrcLib nach
   const [attempt, setAttempt] = useState(0);
@@ -248,7 +249,7 @@ export function Lyrics({ track, fill = false }) {
         {hasNext && (
           <>
             <h3 className="np-nolyrics-title">Als Nächstes</h3>
-            <Upcoming />
+            <Upcoming go={go} />
           </>
         )}
       </div>
@@ -307,7 +308,7 @@ export function QueueActions() {
   );
 }
 
-function Upcoming() {
+function Upcoming({ go }) {
   const p = usePlayer();
   const upcoming = p.queue.slice(p.index + 1, p.index + 41);
   // Am Handy: nach links wischen entfernt, am Griff (≡) ziehen sortiert um (Stellen sind Plätze in dieser Liste)
@@ -329,6 +330,9 @@ function Upcoming() {
           key={`${t.id}-${i}`}
           className={[dragging === i && 'dragging', over === i && dragging !== null && dragging !== i && (dragging < i ? 'drop-after' : 'drop-before')].filter(Boolean).join(' ') || undefined}
           {...touch.row(i)}
+          onContextMenu={(e) => {
+            if (!openContextMenu(e, { atPointer: true })) e.preventDefault();
+          }}
         >
           <button className="np-row" onClick={() => p.jumpTo(p.index + 1 + i)}>
             <Cover id={t.imageId} size={80} />
@@ -339,25 +343,22 @@ function Upcoming() {
             <span className="mono">{clock(t.durationMs / 1000)}</span>
           </button>
           {/* Ziehen geht nur mit der Maus; hier lässt sich die Reihenfolge auch mit Finger und Tastatur ändern */}
-          <Menu label={`${t.name} verschieben oder entfernen`}>
-            {i > 0 && (
-              <button role="menuitem" onClick={() => p.moveInQueue(p.index + 1 + i, p.index + 1)}>
-                Als Nächstes
+          <Menu label={`${t.name}: mehr`} head={{ imageId: t.imageId, title: t.name, subtitle: t.artist }}>
+            <TrackMenuItems track={t} go={go} queue={false} onNext={i > 0 ? () => p.moveInQueue(p.index + 1 + i, p.index + 1) : null}>
+              {i > 0 && (
+                <button role="menuitem" onClick={() => p.moveInQueue(p.index + 1 + i, p.index + i)}>
+                  Nach oben
+                </button>
+              )}
+              {i < upcoming.length - 1 && (
+                <button role="menuitem" onClick={() => p.moveInQueue(p.index + 1 + i, p.index + 2 + i)}>
+                  Nach unten
+                </button>
+              )}
+              <button role="menuitem" onClick={() => p.removeFromQueue(p.index + 1 + i)}>
+                Aus der Warteschlange entfernen
               </button>
-            )}
-            {i > 0 && (
-              <button role="menuitem" onClick={() => p.moveInQueue(p.index + 1 + i, p.index + i)}>
-                Nach oben
-              </button>
-            )}
-            {i < upcoming.length - 1 && (
-              <button role="menuitem" onClick={() => p.moveInQueue(p.index + 1 + i, p.index + 2 + i)}>
-                Nach unten
-              </button>
-            )}
-            <button role="menuitem" onClick={() => p.removeFromQueue(p.index + 1 + i)}>
-              Aus der Warteschlange
-            </button>
+            </TrackMenuItems>
           </Menu>
           <button className="icon-btn queue-grip" aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
             <Icon name="menu" size={18} />
@@ -1149,7 +1150,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               Klang
             </button>
           </div>
-          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} fill={!narrow} /> : view === 'queue' ? <Upcoming /> : <Sound track={track} source={source} />)}
+          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} fill={!narrow} go={go} /> : view === 'queue' ? <Upcoming go={go} /> : <Sound track={track} source={source} />)}
           {sheet && narrow && (
             // Im Songtext steht über den Knöpfen auch der Regler, damit man beim Mitlesen spulen kann
             <footer className="np-sheet-foot">

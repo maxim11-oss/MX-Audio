@@ -15,8 +15,9 @@ import { isTablet, touchWide, useTablet } from './tablet.js';
 import { DevicesButton } from './Devices.jsx';
 import { openInMusic } from './musicNav.js';
 import ArtistLinks from './ArtistLinks.jsx';
-import Menu from './Menu.jsx';
+import Menu, { openContextMenu } from './Menu.jsx';
 import { openAddToPlaylist } from './AddToPlaylist.jsx';
+import { TrackContextMenu, TrackMenuItems } from './TrackMenu.jsx';
 import './player-bar-desktop.css';
 import './player-polish.css';
 
@@ -28,7 +29,7 @@ const MORE = 100;
 // Eine Zeile der Warteschlange; i ist immer der Platz in der ganzen Warteschlange, auch wenn nur ein Teil gezeigt
 // wird. Die Zeile zeichnet nur neu, wenn sich ihr eigener Zustand ändert (state: on/past/leer, mark: Ziehklasse),
 // nicht bei jedem Titelwechsel für die ganze Liste. Alles andere kommt als feste Funktion oder aus einer Ablage.
-const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, drag, setDragging, setOver, endDrag, menu, grab, indexRef }) {
+const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, drag, setDragging, setOver, endDrag, grab }) {
   const { jumpTo, removeFromQueue, moveInQueue } = usePlayerActions();
   const current = state === 'on';
   return (
@@ -56,6 +57,9 @@ const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, dra
       }}
       onDragEnd={endDrag}
       title={!current ? 'Ziehen zum Umsortieren' : undefined}
+      onContextMenu={(e) => {
+        if (!openContextMenu(e, { atPointer: true })) e.preventDefault();
+      }}
     >
       <button className="queue-track" onClick={() => jumpTo(i)} aria-current={current ? 'true' : undefined}>
         <Cover id={t.imageId} size={80} />
@@ -64,19 +68,11 @@ const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, dra
           <small title={t.artist}>{t.artist}</small>
         </span>
       </button>
-      {!current && menu && (
-        <Menu label={`${t.name}: mehr`}>
-          {i > indexRef.current + 1 && (
-            <button role="menuitem" onClick={() => moveInQueue(i, indexRef.current + 1)}>
-              Als Nächstes abspielen
-            </button>
-          )}
-          <button role="menuitem" onClick={() => removeFromQueue(i)}>
-            Aus der Warteschlange entfernen
-          </button>
-        </Menu>
-      )}
-      {!current && !menu && (
+      <Menu label={`${t.name}: mehr`} head={{ imageId: t.imageId, title: t.name, subtitle: t.artist }}>
+        <QueueMenuItems t={t} i={i} />
+      </Menu>
+      {/* Mit der Maus bleibt das Kreuz zum schnellen Entfernen; am Finger entfernt das Wischen nach links */}
+      {!current && !fingers && (
         <button className="icon-btn" onClick={() => removeFromQueue(i)} aria-label={`${t.name} entfernen`}>
           <Icon name="close" size={14} />
         </button>
@@ -89,6 +85,23 @@ const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, dra
     </li>
   );
 });
+
+// Menü einer Zeile der Warteschlange. Ein kommender Titel wird als Nächstes nach vorn geschoben statt ein zweites
+// Mal eingereiht; ein schon gelaufener wird neu eingereiht.
+function QueueMenuItems({ t, i }) {
+  const { removeFromQueue, moveInQueue, playNext } = usePlayerActions();
+  const index = usePlayerValue((p) => p.index);
+  const next = i > index + 1 ? () => moveInQueue(i, index + 1) : i < index ? () => playNext([t]) : null;
+  return (
+    <TrackMenuItems track={t} onNext={next} queue={i < index}>
+      {i !== index && (
+        <button role="menuitem" onClick={() => removeFromQueue(i)}>
+          Aus der Warteschlange entfernen
+        </button>
+      )}
+    </TrackMenuItems>
+  );
+}
 
 // docked: als rechte Spalte neben dem Inhalt (PC) statt als schwebendes Fenster
 function Queue({ onClose, docked = false }) {
@@ -129,9 +142,6 @@ function Queue({ onClose, docked = false }) {
   // Die Gesten hängen am Element (swipe.js) und lesen ihren Stand selbst; für die Zeilen genügt eine feste Hülle
   const gesturesNow = useRef(gestures);
   gesturesNow.current = gestures;
-  // Für das Menü der Zeilen: der laufende Platz zum Klickzeitpunkt, ohne dass jede Zeile bei jedem Titelwechsel neu zeichnet
-  const indexRef = useRef(index);
-  indexRef.current = index;
   const touch = useMemo(() => ({ row: (i) => gesturesNow.current.row(i), grip: (i) => gesturesNow.current.grip(i) }), []);
 
   // Am Handy ein Bottom-Sheet mit zwei Rastpunkten (halbe Höhe und Vollbild, siehe queueSheet in queueGestures.js)
@@ -166,9 +176,7 @@ function Queue({ onClose, docked = false }) {
       setDragging={setDragging}
       setOver={setOver}
       endDrag={endDrag}
-      menu={fingers && docked}
       grab={!(docked && tab === 'past')}
-      indexRef={indexRef}
     />
   );
 
@@ -530,6 +538,7 @@ export default function PlayerBar() {
           <div
             className="player-now"
             onClick={narrow ? () => openNow() : undefined}
+            onContextMenu={(e) => openContextMenu(e, { atPointer: true })}
             {...swipe({
               onLeft: () => {
                 tap();
@@ -542,6 +551,8 @@ export default function PlayerBar() {
               exit: true,
             })}
           >
+            {/* Rechtsklick auf den laufenden Titel: dasselbe Menü wie in den Listen */}
+            <TrackContextMenu track={track} onNext={null} queue={false} />
             <button className="player-cover" onClick={narrow ? undefined : () => openNow()} aria-label={`${track.name} von ${track.artist} groß anzeigen`}>
               <CoverSwap id={track.imageId} size={120} />
             </button>

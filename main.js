@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import electron, { app, BrowserWindow, Menu, Tray, dialog, nativeImage, nativeTheme, screen, shell } from 'electron';
+import electron, { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, nativeTheme, screen, shell } from 'electron';
 import updater from 'electron-updater';
 import { startServer } from './server/index.js';
+import { linuxAutostart } from './server/autostart.js';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import { createPresence } from './server/discord.js';
@@ -223,6 +224,12 @@ function setThumbar(playing) {
 
 let refreshTray = () => {};
 
+// Kurzer Hinweis des Betriebssystems: unter Windows die Sprechblase am Symbol neben der Uhr, sonst eine Mitteilung
+function announce(title, content) {
+  if (process.platform === 'win32') tray?.displayBalloon?.({ title, content, iconType: 'info' });
+  else if (Notification.isSupported()) new Notification({ title, body: content, icon: iconFile }).show();
+}
+
 // Updates: Die installierte App holt neue Versionen selbst aus dem öffentlichen Download-Repo und spielt sie
 // beim nächsten Beenden ein. state: unavailable | idle | checking | downloading | ready | none | error
 const update = { state: 'idle', version: null, error: null };
@@ -255,7 +262,7 @@ function setupUpdates() {
     update.state = 'ready';
     update.version = info.version;
     refreshTray();
-    tray?.displayBalloon?.({ title: `${NAME} ${info.version} ist bereit`, content: 'Das Update wird beim nächsten Beenden eingespielt.', iconType: 'info' });
+    announce(`${NAME} ${info.version} ist bereit`, 'Das Update wird beim nächsten Beenden eingespielt.');
   });
   checkForUpdates();
   setInterval(checkForUpdates, 4 * 60 * 60 * 1000).unref();
@@ -266,13 +273,26 @@ function installUpdate() {
   saveState();
   autoUpdater.quitAndInstall(true, true);
 }
-// Beim Autostart mit Windows öffnet die App ohne Fenster; das Symbol neben der Uhr holt es hervor
+// Beim Autostart öffnet die App ohne Fenster; das Symbol neben der Uhr holt es hervor
 const HIDDEN = '--hidden';
 // Der Autostart-Eintrag in der Registry heißt seit jeher wie die alte Kennung; den Namen festhalten, sonst legte
 // Windows nach dem Wechsel der Kennung einen zweiten Eintrag an und die App startete doppelt
 const LOGIN = { name: 'electron.app.Musikapp', args: [HIDDEN] };
-// Den Autostart kann Electron nur unter Windows eintragen; unter Linux bleibt der Schalter deshalb weg
-const canAutostart = () => app.isPackaged && process.platform === 'win32';
+// Unter Windows trägt Electron den Autostart ein, unter Linux eine Datei in ~/.config/autostart (autostart.js).
+// Das AppImage läuft aus einem wechselnden Ordner unter /tmp; gestartet werden muss die Datei selbst (APPIMAGE).
+const canAutostart = () => app.isPackaged && (process.platform === 'win32' || process.platform === 'linux');
+const linuxStart = () => linuxAutostart({ command: process.env.APPIMAGE || process.execPath, args: [HIDDEN], name: NAME });
+const startsAtLogin = () => (process.platform === 'linux' ? linuxStart().enabled() : app.getLoginItemSettings(LOGIN).openAtLogin);
+function setStartsAtLogin(on) {
+  if (process.platform !== 'linux') return app.setLoginItemSettings({ ...LOGIN, openAtLogin: on });
+  try {
+    linuxStart().set(on);
+  } catch (err) {
+    console.warn('Autostart ließ sich nicht ändern:', err?.message || err);
+  }
+  return undefined;
+}
+const AUTOSTART_LABEL = process.platform === 'win32' ? 'Mit Windows starten' : 'Beim Anmelden starten';
 
 // Was sonst nur im Menü des Symbols neben der Uhr steht, zeigt auch das Einstellungsfenster der Oberfläche
 const desktop = {
@@ -280,7 +300,8 @@ const desktop = {
     update: { ...update },
     version: app.getVersion(),
     background: keepsRunning(),
-    autostart: canAutostart() && app.getLoginItemSettings(LOGIN).openAtLogin,
+    autostart: canAutostart() && startsAtLogin(),
+    platform: process.platform,
     canAutostart: canAutostart(),
     discord: { enabled: Boolean(state.discord?.enabled), clientId: state.discord?.clientId || '', status: presence.status() },
     remote: { enabled: Boolean(state.remote?.enabled), link: remote.link(), qr: remoteQr },
@@ -305,7 +326,7 @@ const desktop = {
     }
     if (patch.checkUpdate) checkForUpdates();
     if (patch.installUpdate) installUpdate();
-    if (typeof patch.autostart === 'boolean' && canAutostart()) app.setLoginItemSettings({ ...LOGIN, openAtLogin: patch.autostart });
+    if (typeof patch.autostart === 'boolean' && canAutostart()) setStartsAtLogin(patch.autostart);
     refreshTray();
   },
   // Was gerade läuft, für den Discord-Status (null: nichts oder pausiert)
@@ -338,11 +359,11 @@ function buildTray() {
       ...(canAutostart()
         ? [
             {
-              label: 'Mit Windows starten',
+              label: AUTOSTART_LABEL,
               type: 'checkbox',
-              checked: app.getLoginItemSettings(LOGIN).openAtLogin,
+              checked: startsAtLogin(),
               click: (item) => {
-                app.setLoginItemSettings({ ...LOGIN, openAtLogin: item.checked });
+                setStartsAtLogin(item.checked);
                 tray.setContextMenu(menu());
               },
             },
@@ -386,11 +407,13 @@ async function createWindow() {
     minWidth: 980,
     minHeight: 640,
     backgroundColor: '#000000',
-    // Windows: keine eigene Fensterleiste, die Leiste der Oberfläche (web/src/TitleBar.jsx) ist die einzige.
-    // 'hidden' mit titleBarOverlay behält den echten Rahmen: Aero Snap, Schatten, Größenänderung am Rand und die
-    // Fensterknöpfe samt Snap-Layouts kommen von Windows. Farbe und Höhe müssen zur Leiste passen (--bar-h in
+    // Windows und Linux: keine eigene Fensterleiste, die Leiste der Oberfläche (web/src/TitleBar.jsx) ist die
+    // einzige. 'hidden' mit titleBarOverlay legt die Fensterknöpfe rechts in diese Leiste; unter Windows bleiben
+    // dabei Aero Snap, Schatten und Snap-Layouts erhalten. Farbe und Höhe müssen zur Leiste passen (--bar-h in
     // desktop.css).
-    ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#ffffff', height: TITLEBAR_HEIGHT } } : {}),
+    ...(process.platform === 'win32' || process.platform === 'linux'
+      ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#ffffff', height: TITLEBAR_HEIGHT } }
+      : {}),
     autoHideMenuBar: true,
     icon: iconFile,
     show: !process.argv.includes(HIDDEN),
@@ -425,7 +448,7 @@ async function createWindow() {
       if (!state.hinted) {
         state.hinted = true;
         saveState();
-        tray.displayBalloon?.({ title: `${NAME} spielt weiter`, content: 'Über dieses Symbol öffnest oder beendest du die App.', iconType: 'info' });
+        announce(`${NAME} spielt weiter`, 'Über das Symbol neben der Uhr öffnest oder beendest du die App.');
       }
     });
   });
