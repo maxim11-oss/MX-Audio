@@ -521,7 +521,8 @@ export function PlayerProvider({ children }) {
     if (pendingLoad.current && pendingLoad.current.id !== track.id) pendingLoad.current = null;
     const sent = pendingLoad.current;
     const resumed = Boolean(sent) || restoring.current || restored.current === track.id;
-    const from = sent ? sent.position : saved.position || 0;
+    // Auf einem frisch eingerichteten Gerät gibt es noch keine gespeicherte Sitzung
+    const from = sent ? sent.position : saved?.position || 0;
     const at = resumed ? Math.max(0, track.durationMs ? Math.min(from, track.durationMs / 1000 - 5) : from) : 0;
     const wantPlay = sent ? sent.playing : !resumed;
     restoring.current = false;

@@ -255,7 +255,7 @@ function setupUpdates() {
     update.state = 'ready';
     update.version = info.version;
     refreshTray();
-    tray?.displayBalloon({ title: `${NAME} ${info.version} ist bereit`, content: 'Das Update wird beim nächsten Beenden eingespielt.', iconType: 'info' });
+    tray?.displayBalloon?.({ title: `${NAME} ${info.version} ist bereit`, content: 'Das Update wird beim nächsten Beenden eingespielt.', iconType: 'info' });
   });
   checkForUpdates();
   setInterval(checkForUpdates, 4 * 60 * 60 * 1000).unref();
@@ -271,6 +271,8 @@ const HIDDEN = '--hidden';
 // Der Autostart-Eintrag in der Registry heißt seit jeher wie die alte Kennung; den Namen festhalten, sonst legte
 // Windows nach dem Wechsel der Kennung einen zweiten Eintrag an und die App startete doppelt
 const LOGIN = { name: 'electron.app.Musikapp', args: [HIDDEN] };
+// Den Autostart kann Electron nur unter Windows eintragen; unter Linux bleibt der Schalter deshalb weg
+const canAutostart = () => app.isPackaged && process.platform === 'win32';
 
 // Was sonst nur im Menü des Symbols neben der Uhr steht, zeigt auch das Einstellungsfenster der Oberfläche
 const desktop = {
@@ -278,8 +280,8 @@ const desktop = {
     update: { ...update },
     version: app.getVersion(),
     background: keepsRunning(),
-    autostart: app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin,
-    canAutostart: app.isPackaged,
+    autostart: canAutostart() && app.getLoginItemSettings(LOGIN).openAtLogin,
+    canAutostart: canAutostart(),
     discord: { enabled: Boolean(state.discord?.enabled), clientId: state.discord?.clientId || '', status: presence.status() },
     remote: { enabled: Boolean(state.remote?.enabled), link: remote.link(), qr: remoteQr },
   }),
@@ -303,7 +305,7 @@ const desktop = {
     }
     if (patch.checkUpdate) checkForUpdates();
     if (patch.installUpdate) installUpdate();
-    if (typeof patch.autostart === 'boolean' && app.isPackaged) app.setLoginItemSettings({ ...LOGIN, openAtLogin: patch.autostart });
+    if (typeof patch.autostart === 'boolean' && canAutostart()) app.setLoginItemSettings({ ...LOGIN, openAtLogin: patch.autostart });
     refreshTray();
   },
   // Was gerade läuft, für den Discord-Status (null: nichts oder pausiert)
@@ -333,7 +335,7 @@ function buildTray() {
         },
       },
       // Nur im installierten Programm: beim Entwickeln würde sich sonst Electron selbst eintragen
-      ...(app.isPackaged
+      ...(canAutostart()
         ? [
             {
               label: 'Mit Windows starten',
@@ -423,7 +425,7 @@ async function createWindow() {
       if (!state.hinted) {
         state.hinted = true;
         saveState();
-        tray.displayBalloon({ title: `${NAME} spielt weiter`, content: 'Über dieses Symbol öffnest oder beendest du die App.', iconType: 'info' });
+        tray.displayBalloon?.({ title: `${NAME} spielt weiter`, content: 'Über dieses Symbol öffnest oder beendest du die App.', iconType: 'info' });
       }
     });
   });

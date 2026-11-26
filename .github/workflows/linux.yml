@@ -1,0 +1,38 @@
+# Baut die Linux-App (AppImage) bei jedem Push auf main und auf Knopfdruck. Die Dateien liegen danach im Lauf
+# unter "Artifacts"; npm run release legt sie von dort zum Windows-Installer ins Download-Repo.
+name: Linux-App
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      # Seit Electron 42 lädt npm ci das Programm nicht mehr selbst mit
+      - run: node node_modules/electron/install.js
+      - run: npm run dist:linux
+
+      - run: echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Musikapp-${{ env.VERSION }}-linux-appimage
+          path: dist/MX-Audio-*.AppImage
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Musikapp-${{ env.VERSION }}-linux-info
+          path: dist/latest-linux.yml
+          retention-days: 14

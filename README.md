@@ -30,6 +30,18 @@ und spielt das Update beim nächsten Beenden ein. Der Stand steht unter Einstell
 Eine neue Version veröffentlichen: Versionsnummer in `package.json` erhöhen, dann `npm run release`. Das baut den
 Installer und lädt ihn als Release hoch. Im Download-Repo liegen nur die Installer; der Quellcode steht hier.
 
+## Linux
+
+Im selben Release liegt `MX-Audio-<Version>.AppImage` samt `latest-linux.yml`. Das AppImage unter einem Namen ohne
+Versionsnummer ablegen (etwa `~/Applications/MX-Audio.AppImage`) und ausführbar machen; Updates ersetzen dann genau
+diese Datei, ein Eintrag im Startmenü bleibt gültig. Braucht FUSE 2.
+
+`npm run release` (Windows) nimmt die AppImage aus GitHub Actions („Linux-App“) mit. Nachreichen zu einem vorhandenen
+Release: `npm run release:linux` (unter Linux wird dafür lokal gebaut). Nur bauen: `npm run dist:linux`.
+
+Unter Linux gibt es keinen Autostart-Schalter und keine Taskleisten-Knöpfe; die Fensterleiste kommt vom System. Ob
+Spotify spielt, ist ungeprüft (die castLabs-Unterschrift gibt es dort nicht).
+
 ## Was drin ist
 
 - **Entdecken**: fertige Mixe, zuletzt Gehörtes, neue Alben

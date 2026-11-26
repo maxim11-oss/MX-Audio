@@ -104,7 +104,8 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
     app.use(express.static(config.webDir, { index: false, maxAge: '1h' }));
     app.get('/{*page}', (req, res) => {
       res.set('Cache-Control', 'no-store');
-      res.sendFile(path.join(config.webDir, 'index.html'));
+      // Mit root: Das AppImage läuft aus /tmp/.mount_…, und Ordner mit Punkt im vollen Pfad weist Express sonst ab
+      res.sendFile('index.html', { root: config.webDir });
     });
   } else {
     app.get('/', (req, res) => res.type('text').send('Oberfläche fehlt. Bitte zuerst "npm run build" ausführen.'));
