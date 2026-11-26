@@ -113,11 +113,18 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
 
   // Der feste Port hält Lautstärke, Warteschlange und Farbschema über Neustarts hinweg (der Browser-Speicher
   // hängt an der Adresse). Ist er belegt, nimmt die App für diesen Lauf irgendeinen freien.
-  const wanted = port ?? config.port;
+  return listenOnFreePort(app, port ?? config.port);
+}
+
+// Express 5 ruft den Rückruf von app.listen auch bei einem Fehler auf (mit dem Fehler als Argument)
+export function listenOnFreePort(app, wanted) {
   return new Promise((resolve, reject) => {
     const listen = (candidate) => {
-      const server = app.listen(candidate, '127.0.0.1', () => resolve({ port: server.address().port, server }));
-      server.once('error', (err) => (err.code === 'EADDRINUSE' && candidate !== 0 ? listen(0) : reject(err)));
+      const server = app.listen(candidate, '127.0.0.1', (err) => {
+        if (!err) resolve({ port: server.address().port, server });
+        else if (err.code === 'EADDRINUSE' && candidate !== 0) listen(0);
+        else reject(err);
+      });
     };
     listen(wanted);
   });
