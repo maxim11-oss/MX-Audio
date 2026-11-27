@@ -4,7 +4,9 @@ import { LIMITS } from './limits.js';
 
 // Playlist-Freigaben, live über Jellyfin. Jellyfin-Endpunkte (aus dem OpenAPI-Dokument des Servers):
 //   GET    /Playlists/{id}/Users            Nutzer einer Playlist (nur Eigentümer und Bearbeiter), Antwort: [{UserId, CanEdit}]
-//   POST   /Playlists/{id}/Users/{userId}   Rechte setzen, Body {"CanEdit": false}
+//   POST   /Playlists/{id}                  Rechte setzen, Body {"Users": [...]} (ersetzt die ganze Liste)
+//          Nicht POST /Playlists/{id}/Users/{userId}: Jellyfin 12.4 stürzt dabei ab (NullReferenceException in
+//          AddUserToShares), solange das Konto die private Playlist noch nicht sehen kann.
 //   DELETE /Playlists/{id}/Users/{userId}   Zugriff entziehen
 // Der Eigentümer taucht in dieser Liste nicht auf, ein Bearbeiter schon: So erkennt der Dienst den Eigentümer.
 
@@ -19,10 +21,34 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     const res = await jf.user(me.token, `/Playlists/${playlistId}/Users`);
     if (res.status >= 500) throw new Error(`Jellyfin meldet Fehler ${res.status}.`);
     if (!res.ok) return { owner: false, users: [] };
-    const users = await res.json();
-    if (!Array.isArray(users)) return { owner: false, users: [] };
-    return { owner: !users.some((user) => norm(user.UserId) === me.id), users: users.map((user) => norm(user.UserId)) };
+    const list = await res.json();
+    if (!Array.isArray(list)) return { owner: false, users: [] };
+    return { owner: !list.some((user) => norm(user.UserId) === me.id), users: list.map((user) => norm(user.UserId)), list };
   }
+
+  // Weil immer die ganze Liste geschrieben wird, kommt je Playlist nur eine Änderung nach der anderen dran, sonst
+  // überschriebe die zweite Freigabe die erste. Gelesen wird deshalb erst, wenn man an der Reihe ist.
+  const queues = new Map();
+  function inTurn(key, task) {
+    const run = (queues.get(key) || Promise.resolve()).then(task);
+    const done = run.catch(() => {}).then(() => queues.get(key) === done && queues.delete(key));
+    queues.set(key, done);
+    return run;
+  }
+
+  // Lesezugriff, nie Bearbeiten; vorhandene Rechte anderer Konten bleiben, wie sie sind
+  const grantRead = (me, playlistId, friendId) =>
+    inTurn(playlistId, async () => {
+      const { owner, list } = await inspect(me, playlistId);
+      if (!owner || !list) return false;
+      const others = list.filter((user) => norm(user.UserId) !== friendId);
+      const res = await jf.user(me.token, `/Playlists/${playlistId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ Users: [...others, { UserId: friendId, CanEdit: false }] }),
+      });
+      return res.ok;
+    });
 
   async function playlistName(me, playlistId) {
     try {
@@ -92,13 +118,7 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     }
     enforce(me.id, LIMITS.shares);
     const name = await playlistName(me, playlistId);
-    // Lesezugriff, nie Bearbeiten
-    const res = await jf.user(me.token, `/Playlists/${playlistId}/Users/${friendId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ CanEdit: false }),
-    });
-    if (!res.ok) throw fail(502, 'Jellyfin hat die Freigabe abgelehnt.');
+    if (!(await grantRead(me, playlistId, friendId))) throw fail(502, 'Jellyfin hat die Freigabe abgelehnt.');
     share ||= { id: crypto.randomBytes(16).toString('hex'), playlistId, name, owner: me.id, friend: friendId, at: Date.now() };
     delete share.revokePending;
     // Endete die Freundschaft währenddessen, wird die Freigabe sofort wieder zurückgenommen

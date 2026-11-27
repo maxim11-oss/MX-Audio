@@ -54,8 +54,8 @@ test('Freigabe: Lesezugriff in Jellyfin mit dem Zugang des Eigentümers, nie Bea
   const posts = mock.calls(/^POST \/Playlists\//);
   assert.equal(posts.length, 1);
   assert.equal(posts[0].who, 'Alice', 'mit dem Token des Eigentümers, nicht mit dem API-Schlüssel');
-  assert.equal(posts[0].path, `/Playlists/${P1}/Users/${bob.id}`);
-  assert.deepEqual(posts[0].body, { CanEdit: false });
+  assert.equal(posts[0].path, `/Playlists/${P1}`, 'nicht .../Users/{id}: damit stürzt Jellyfin 12.4 ab');
+  assert.deepEqual(posts[0].body, { Users: [{ UserId: bob.id, CanEdit: false }] });
   // Nie CanEdit=true, nirgends
   assert.equal(mock.state.log.some((c) => c.body?.CanEdit === true), false);
 
@@ -70,6 +70,15 @@ test('Freigabe: Lesezugriff in Jellyfin mit dem Zugang des Eigentümers, nie Bea
   const again = await s.post('alice', '/v1/shares', { playlistId: P1, friendId: bob.id });
   assert.deepEqual([again.status, again.body.share.id], [200, share.id]);
   assert.equal(mock.calls(/^POST \/Playlists\//).length, 1);
+});
+
+test('Freigabe: die Liste wird ergänzt, Rechte anderer Konten bleiben', async () => {
+  const s = await fresh();
+  mock.state.playlists.get(P1).shares.set(carol.id, true);
+  const res = await s.post('alice', '/v1/shares', { playlistId: P1, friendId: bob.id });
+  assert.equal(res.status, 201);
+  assert.equal(access(P1, bob), false, 'Bob liest');
+  assert.equal(access(P1, carol), true, 'Carol darf weiter bearbeiten');
 });
 
 test('Freigabe: vorhandene Rechte des Freundes werden nicht überschrieben (409, kein POST, keine Freigabe)', async () => {

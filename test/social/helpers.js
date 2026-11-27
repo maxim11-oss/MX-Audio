@@ -99,6 +99,18 @@ export async function startMock() {
       return json(res, 200, { results });
     }
 
+    // Playlist ändern: "Users" ersetzt die ganze Rechteliste
+    const update = req.method === 'POST' && /^\/Playlists\/([0-9a-f]{32})$/.exec(url.pathname);
+    if (update) {
+      const playlist = state.playlists.get(update[1]);
+      if (!playlist) return json(res, 404, { title: 'Playlist not found.' });
+      if (user?.id !== playlist.owner) return json(res, 403, { title: 'Access forbidden.' });
+      if (state.failPost) return json(res, 500, {});
+      if (body?.Users) playlist.shares = new Map(body.Users.map((u) => [u.UserId.replace(/-/g, '').toLowerCase(), Boolean(u.CanEdit)]));
+      if (state.postDelay) await new Promise((resolve) => setTimeout(resolve, state.postDelay));
+      return json(res, 204);
+    }
+
     const pl = /^\/Playlists\/([0-9a-f]{32})\/Users(?:\/([0-9a-f]{32}))?$/.exec(url.pathname);
     if (pl) {
       const [, id, target] = pl;
@@ -114,9 +126,9 @@ export async function startMock() {
       }
       if (req.method === 'POST' && target) {
         if (!isOwner) return json(res, 403, { title: 'Access forbidden.' });
-        if (state.failPost) return json(res, 500, {});
+        // Wie Jellyfin 12.4: Absturz, solange das Konto die private Playlist noch nicht sehen kann
+        if (!playlist.shares.has(target)) return json(res, 500, { title: 'NullReferenceException' });
         playlist.shares.set(target, Boolean(body?.CanEdit));
-        if (state.postDelay) await new Promise((resolve) => setTimeout(resolve, state.postDelay));
         return json(res, 204);
       }
       if (req.method === 'DELETE' && target) {
