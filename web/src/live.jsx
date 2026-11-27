@@ -62,6 +62,8 @@ export function usePulse(analyser, active, targets) {
       frame = requestAnimationFrame(draw);
       if (now - last < gap) return;
       last = now;
+      // Liegt ein Menü-Blatt darüber, ruht der Puls: Neuzeichnen unter der Abdunkelung ließ das Android-WebView flackern
+      if (document.querySelector('dialog.sheet-host')) return;
       const node = analyser.current;
       if (!node) return;
       if (!data) data = new Uint8Array(node.frequencyBinCount);

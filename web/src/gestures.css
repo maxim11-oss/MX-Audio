@@ -226,3 +226,19 @@ dialog.sheet-host.closing::backdrop {
     transition: opacity var(--m-base) linear;
   }
 }
+
+/* Menü über dem großen Player (⋮ oben rechts): Im Android-WebView flackerte es beim Öffnen. Dort blendet die
+   Abdunkelung nicht ein, das Blatt hat von Anfang an eine eigene Ebene und beginnt schon im ersten Bild unten,
+   und darunter ruht die laufende Titelzeile. */
+@media (max-width: 760px) {
+  body:has(dialog.np[open]) dialog.sheet-host::backdrop {
+    animation: none;
+  }
+  body:has(dialog.np[open]) dialog.sheet-host .sheet {
+    will-change: transform;
+    animation-fill-mode: backwards;
+  }
+  body:has(dialog.sheet-host) .np * {
+    animation-play-state: paused !important;
+  }
+}
