@@ -2,25 +2,21 @@ import { refreshDevices } from '../devices.js';
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, cover, isNative, jf, jfRemembered } from '../api.js';
+import { knownWanted, peekPlaylistInfo, peekPlaylistInfoSync, peekPlaylistSync, playlistInfo, scheduleWarmPlaylists, steadyWanted } from '../warmPlaylists.js';
 import { clock } from '../format.js';
 import { Icon } from '../icons.jsx';
 import { Cover } from '../Cover.jsx';
 import { MixArt } from '../MixArt.jsx';
 import Menu, { openContextMenu } from '../Menu.jsx';
 import Dialog from '../Dialog.jsx';
-import Requests, { MissingAlbums } from './Requests.jsx';
-import Import, { loadLibrary, openImport } from './Import.jsx';
+import Deferred from '../Deferred.jsx';
 import '../profile-settings.css';
 import PhoneMenu, { ProfileButton } from './PhoneMenu.jsx';
 import { matcher } from '../importLib.js';
 import { useNarrow } from '../narrow.js';
-import { Recommendations } from './Lastfm.jsx';
-import { SpotifyAlbum, SpotifyHome, SpotifyLiked, SpotifyPlaylist, SpotifySearch } from './Spotify.jsx';
-import { NowListening } from './Friends.jsx';
 import ShareSheet, { ShareItem } from '../ShareSheet.jsx';
 import { startSocial, useSocialAvailable, useUnread } from '../social.js';
 import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
-import { sourceLine } from '../NowPlaying.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { TrackContextMenu, TrackMenuItems } from '../TrackMenu.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
@@ -40,10 +36,13 @@ import SideGrip from '../SideGrip.jsx';
 import '../card-menu.css';
 import { isPinned, isSpecialPin, movePin, setPinOrder, togglePin, usePins } from '../pins.js';
 import { addToLibrary, inLibrary, toggleLibrary, useLibrary } from '../library.js';
-import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
+import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, isDownloaded, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
 const HEAD_COVER = '.detail > .cover';
+
+// Playlists der Bibliothek im Leerlauf vorladen (einmal pro Start, frühestens nach ein paar Sekunden)
+scheduleWarmPlaylists();
 
 const PAGE = 60;
 const TRACK_SORT = 'ParentIndexNumber,IndexNumber,SortName';
@@ -51,16 +50,36 @@ const imageOf = (item) => (item.ImageTags?.Primary ? item.Id : null);
 
 // peek (wahlweise): liefert sofort den zuletzt gespeicherten Stand (api.js). Dann steht die Seite gleich, und der
 // frische Stand ersetzt ihn, sobald er da ist; scheitert das Laden, bleibt der gespeicherte stehen.
-function useLoad(loader, deps, peek) {
-  const [state, setState] = useState({ data: null, error: null });
+// soft: zählt stilles Neuladen hoch (etwa nach app:playlists-changed). Die bisherigen Daten bleiben dabei stehen,
+// bis die neuen da sind (kein Skelett, kein Leerzustand); ändern sich dagegen deps, beginnt die Ansicht von vorn.
+// peekSync (wahlweise): wie peek, aber ohne zu warten. Liefert er etwas, steht es schon im ersten Zeichnen (kein Skelett).
+function useLoad(loader, deps, peek, soft = 0, peekSync) {
+  const seed = useRef(undefined);
+  const [state, setState] = useState(() => {
+    const cached = peekSync?.();
+    seed.current = cached;
+    return { data: cached === undefined ? null : cached, error: null };
+  });
   const [attempt, setAttempt] = useState(0);
+  const hard = useRef(null);
   useEffect(() => {
     let alive = true;
     let fresh = false;
-    setState({ data: null, error: null });
-    peek?.()
-      .then((cached) => alive && !fresh && cached !== undefined && setState({ data: cached, error: null }))
-      .catch(() => {});
+    const key = JSON.stringify(deps);
+    const keep = hard.current === key;
+    hard.current = key;
+    if (!keep) {
+      // Der erste Stand kam schon beim Anlegen des Zustands (peekSync): nichts zurücksetzen
+      const seeded = seed.current;
+      seed.current = undefined;
+      const quick = seeded !== undefined ? seeded : peekSync?.();
+      if (seeded === undefined) setState({ data: quick === undefined ? null : quick, error: null });
+      if (quick === undefined) {
+        peek?.()
+          .then((cached) => alive && !fresh && cached !== undefined && setState({ data: cached, error: null }))
+          .catch(() => {});
+      }
+    }
     loader()
       .then((data) => {
         fresh = true;
@@ -73,7 +92,7 @@ function useLoad(loader, deps, peek) {
     return () => {
       alive = false;
     };
-  }, [...deps, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [...deps, attempt, soft]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Erneut versuchen" unter einer Fehlermeldung lädt alles neu, was gerade gescheitert ist
   const failed = Boolean(state.error);
   useEffect(() => {
@@ -85,6 +104,27 @@ function useLoad(loader, deps, peek) {
   return state;
 }
 const RETRY = 'app:retry';
+// Zählt hoch, wenn sich Playlists geändert haben, gebündelt: mehrere Ereignisse kurz hintereinander ergeben einen
+// Lauf. onEvent sieht jedes Ereignis sofort und liefert false, wenn es diese Ansicht nicht betrifft.
+function usePlaylistsVersion(onEvent, delay = 300) {
+  const [version, setVersion] = useState(0);
+  const handler = useRef(onEvent);
+  handler.current = onEvent;
+  useEffect(() => {
+    let timer = 0;
+    const changed = (e) => {
+      if (handler.current && handler.current(e) === false) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => setVersion((v) => v + 1), delay);
+    };
+    window.addEventListener('app:playlists-changed', changed);
+    return () => {
+      window.removeEventListener('app:playlists-changed', changed);
+      clearTimeout(timer);
+    };
+  }, [delay]);
+  return version;
+}
 // Eine Jellyfin-Abfrage für eine Ansicht: zuerst der gespeicherte Stand, dann der frische
 function useJf(path, params, deps = []) {
   return useLoad(() => jf(path, params), deps, () => jfRemembered(path, params));
@@ -459,6 +499,35 @@ function BulkMenuItems({ host }) {
   );
 }
 
+const NO_IDS = new Set();
+const downloadedIn = (items) => {
+  const out = new Set();
+  for (const item of items) if (!item.Missing && isDownloaded(item.Id)) out.add(item.Id);
+  return out;
+};
+const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+// Menge der heruntergeladenen Titel aus items; bleibt dasselbe Objekt, solange sie sich nicht ändert
+function useDownloaded(items) {
+  const [tick, setTick] = useState(0);
+  const known = useRef(NO_IDS);
+  const latest = useRef(items);
+  latest.current = items;
+  const ids = useMemo(() => {
+    const next = offlineAvailable ? downloadedIn(items) : NO_IDS;
+    if (!sameSet(known.current, next)) known.current = next;
+    return known.current;
+  }, [items, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!offlineAvailable) return undefined;
+    const update = () => {
+      if (!sameSet(known.current, downloadedIn(latest.current))) setTick((n) => n + 1);
+    };
+    window.addEventListener('app:offline', update);
+    return () => window.removeEventListener('app:offline', update);
+  }, []);
+  return ids;
+}
+
 // from: Herkunft für den großen Player ({ label, name }), etwa die Playlist, aus der abgespielt wird
 function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove, from, table }) {
   const player = usePlayerActions();
@@ -476,8 +545,9 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
   // Einträge mit Missing stehen nur als Platzhalter in der Liste (fehlende Titel einer importierten Playlist)
   const tracks = useMemo(() => items.map((item) => (item.Missing ? null : toTrack(item))), [items]);
   const { shown, more } = useChunked(items);
-  // Zeichnet neu, wenn ein Titel fertig heruntergeladen ist (Abzeichen in der Zeile)
-  const offline = useOffline();
+  // Welche Titel dieser Liste heruntergeladen sind (Abzeichen in der Zeile). Die Liste zeichnet nur neu, wenn sich
+  // diese Menge ändert, nicht bei jedem Fortschritt.
+  const downloadedIds = useDownloaded(items);
   // Die Zeilen sind einzeln gemerkt und holen ihre Handler erst beim Antippen von hier: So bleibt eine Zeile
   // unberührt, wenn sich nur der laufende Titel ändert
   const host = useRef(null);
@@ -585,7 +655,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
             current={current}
             playing={current && playing}
             favorite={isFavorite(tracks[i])}
-            downloaded={offlineAvailable && Boolean(offline.index.tracks[item.Id])}
+            downloaded={downloadedIds.has(item.Id)}
             selected={selected.has(i)}
             bulk={selected.has(i) ? chosen.length : 0}
             queued={queued === i}
@@ -919,7 +989,9 @@ function Discover({ open, onRequest }) {
     <>
       {recent.data && <QuickAccess albums={recentAlbums} open={open} />}
       <Mixes />
-      <NowListening open={open} />
+      <Suspense fallback={null}>
+        <NowListening open={open} />
+      </Suspense>
       {recentAlbums.length > 0 && (
         <Shelf title="Zuletzt gehört">
           <AlbumGrid albums={recentAlbums} open={open} swipe />
@@ -939,7 +1011,9 @@ function Discover({ open, onRequest }) {
           <AlbumGrid albums={random.data.Items} open={open} swipe />
         </Shelf>
       )}
-      <Recommendations open={open} onRequest={onRequest} />
+      <Suspense fallback={null}>
+        <Recommendations open={open} onRequest={onRequest} />
+      </Suspense>
     </>
   );
 }
@@ -1714,12 +1788,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   const shape = switchable ? view : 'list';
   const bare = shape === 'compact';
   const [query, setQuery] = useState('');
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    const refresh = () => setVersion((v) => v + 1);
-    window.addEventListener('app:playlists-changed', refresh);
-    return () => window.removeEventListener('app:playlists-changed', refresh);
-  }, []);
+  const version = usePlaylistsVersion();
   // Die Bibliothek enthält nur, was hinzugefügt wurde (library.js). Playlists kommen aus der Liste aller Playlists;
   // Namen und Cover der Alben und Künstler holt ein eigener Abruf je Kennung, einmal und nur für Neues. So bleibt die
   // Liste beim Hinzufügen und Entfernen stehen, statt neu zu laden.
@@ -1755,8 +1824,9 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   ];
   const { data, error } = useLoad(
     () => Promise.all(queries.map(([path, params]) => jf(path, params))),
-    [version],
-    () => peekAll(queries)
+    [],
+    () => peekAll(queries),
+    version
   );
   const chips = side && (
     <div className="tabs shelf side-chips" role="group" aria-label="Bibliothek filtern">
@@ -1932,7 +2002,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
 }
 
 function Playlists({ open }) {
-  const [version, setVersion] = useState(0);
+  const version = usePlaylistsVersion();
   // Auf dem Handy wie bei Spotify zuerst die zuletzt gehörten, am PC nach Namen
   const [sort, setSort] = useState(() => remembered('musikapp.libSort', LIB_SORTS, 'recent'));
   useEffect(() => remember('musikapp.libSort', sort), [sort]);
@@ -1942,16 +2012,13 @@ function Playlists({ open }) {
   const pins = usePins();
   const { data, error } = useLoad(
     () => jf('Items', { includeItemTypes: 'Playlist', recursive: true, ...(byRecent ? { sortBy: 'DatePlayed,SortName', sortOrder: 'Descending' } : { sortBy: 'SortName' }) }),
-    [version, byRecent]
+    [byRecent],
+    undefined,
+    version
   );
   const narrow = useNarrow();
 
-  // Neu laden, wenn anderswo eine Playlist entstanden ist oder Titel dazukamen
-  useEffect(() => {
-    const refresh = () => setVersion((v) => v + 1);
-    window.addEventListener('app:playlists-changed', refresh);
-    return () => window.removeEventListener('app:playlists-changed', refresh);
-  }, []);
+  // Neu laden (gebündelt, ohne Leerzustand), wenn anderswo eine Playlist entstanden ist oder Titel dazukamen: usePlaylistsVersion
 
   if (!data) return <Status error={error} />;
   return (
@@ -2271,7 +2338,9 @@ function News({ open, onRequest }) {
           <h1>Deine Neuigkeiten</h1>
         </div>
       </header>
-      <Recommendations open={open} onRequest={onRequest} />
+      <Suspense fallback={null}>
+        <Recommendations open={open} onRequest={onRequest} />
+      </Suspense>
     </>
   );
 }
@@ -2427,7 +2496,11 @@ function Search({ term, open, onRequest, spotifyFirst }) {
   );
   const [chip, setChip] = useState('all');
   useEffect(() => setChip('all'), [term]);
-  const fromSpotify = <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} first={spotifyFirst} />;
+  const fromSpotify = (
+    <Suspense fallback={null}>
+      <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} first={spotifyFirst} />
+    </Suspense>
+  );
   if (!data) {
     return (
       <>
@@ -2749,7 +2822,11 @@ function ArtistDetail({ id, name, open, preview }) {
           <AlbumGrid albums={singles} open={open} />
         </>
       )}
-      {data && <MissingAlbums key={id} artist={artist.Name || name} have={albumData.Items.map((a) => a.Name)} />}
+      {data && (
+        <Suspense fallback={null}>
+          <MissingAlbums key={id} artist={artist.Name || name} have={albumData.Items.map((a) => a.Name)} />
+        </Suspense>
+      )}
       {others.length > 0 && (
         <>
           <h2 className="section-title">{narrow ? 'Fans mögen auch' : 'Ähnliche Künstler'}</h2>
@@ -2901,47 +2978,94 @@ function sortPlaylistRows(rows, { by, desc }) {
   return sorted.concat(rows.filter((item) => item.Missing));
 }
 
+const sameJson = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+// Gleicher Titel wie zuvor? (flach, bei verschachtelten Werten per JSON)
+function sameItem(a, b) {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((k) => Object.is(a[k], b[k]) || (typeof a[k] === 'object' && a[k] && typeof b[k] === 'object' && JSON.stringify(a[k]) === JSON.stringify(b[k])));
+}
+// Neue Antwort der Playlist: unveränderte Einträge behalten ihr altes Objekt, und ändert sich gar nichts, bleibt das
+// ganze alte Ergebnis. So zeichnen sich nach einem stillen Neuladen weder die gemerkten Zeilen noch die Sortierung neu.
+function settlePlaylist(prev, list, wanted) {
+  if (!prev) return { ...list, wanted };
+  const before = prev.Items || [];
+  const old = new Map(before.map((item) => [item.PlaylistItemId || item.Id, item]));
+  const Items = (list.Items || []).map((item) => {
+    const hit = old.get(item.PlaylistItemId || item.Id);
+    return hit && sameItem(hit, item) ? hit : item;
+  });
+  const others = Object.keys(list).filter((k) => k !== 'Items');
+  const same =
+    wanted === prev.wanted &&
+    Items.length === before.length &&
+    Items.every((item, n) => item === before[n]) &&
+    others.length === Object.keys(prev).length - 2 &&
+    others.every((k) => Object.is(list[k], prev[k]));
+  return same ? prev : { ...list, Items, wanted };
+}
+
 // imageId: das eigene Bild der Playlist aus dem Raster; ohne eines setzt sich der Kopf aus Covern der Titel zusammen
 function PlaylistDetail({ id, name: initialName, imageId }) {
   const [name, setName] = useState(initialName);
   const [editing, setEditing] = useState(null); // 'rename' | 'delete'
-  const [version, setVersion] = useState(0);
   const [problem, setProblem] = useState(null);
   const [note, setNote] = useState(null);
   const [searching, setSearching] = useState(false);
   // Anfragen bei Lidarr: wie weit (done von total), null wenn nichts läuft
   const [asking, setAsking] = useState(null);
+  // Änderungen von außen (Bearbeiten, Titel hinzufügen, Auswahl): Name übernehmen, bei Löschen zurück, sonst gebündelt
+  // still neu laden (nur wenn es diese Playlist trifft). Die Wunschliste des Imports (/import/lists) holt nur ein
+  // Ereignis ohne Kennung (etwa der Import) oder "Fehlende suchen" neu; wantedStale zählt das hoch.
+  const wantedCache = useRef(null); // { id, items, token }
+  const wantedStale = useRef(0);
+  const version = usePlaylistsVersion((e) => {
+    const d = e.detail;
+    if (d?.id && d.id !== id) return false;
+    if (d?.deleted) {
+      window.history.back();
+      return false;
+    }
+    if (d?.name) setName(d.name);
+    if (!d?.id) wantedStale.current += 1;
+    return true;
+  });
   // Die Playlist selbst: Beschreibung und eigenes Bild (kann sich im Bearbeiten ändern)
-  const info = useLoad(() => jf(`Items/${id}`, { fields: 'Overview' }), [id, version]);
+  const info = useLoad(() => playlistInfo(id), [id], () => peekPlaylistInfo(id), version, () => peekPlaylistInfoSync(id));
   const description = info.data?.Overview?.trim();
   const ownImage = info.data ? (info.data.ImageTags?.Primary ? id : null) : imageId;
-  // Änderungen von außen (Bearbeiten, Titel hinzufügen, Auswahl): neu laden, Name übernehmen, bei Löschen zurück
-  useEffect(() => {
-    const onChanged = (e) => {
-      const d = e.detail;
-      if (d?.id && d.id !== id) return;
-      if (d?.deleted) {
-        window.history.back();
-        return;
-      }
-      if (d?.name) setName(d.name);
-      setVersion((v) => v + 1);
-    };
-    window.addEventListener('app:playlists-changed', onChanged);
-    return () => window.removeEventListener('app:playlists-changed', onChanged);
-  }, [id]);
+  const last = useRef(null); // { id, data }
   const { data, error } = useLoad(
+    () => {
+      const token = wantedStale.current;
+      const known = wantedCache.current;
+      const reuse = known && known.id === id && known.token === token;
+      return Promise.all([loadPlaylist(id), reuse ? known : api(`/import/lists/${id}`).catch(() => null)]).then(([list, wanted]) => {
+        // Scheitert die Abfrage der Wunschliste, gilt die zuletzt bekannte
+        let items = wanted ? wanted.items || [] : knownWanted(id);
+        if (!reuse && wanted) {
+          const prev = wantedCache.current;
+          if (prev && prev.id === id && sameJson(prev.items, items)) items = prev.items;
+          wantedCache.current = { id, items, token };
+        }
+        items = steadyWanted(id, items);
+        return settlePlaylist(last.current?.id === id ? last.current.data : null, list, items);
+      });
+    },
+    [id],
     () =>
-      Promise.all([loadPlaylist(id), api(`/import/lists/${id}`).catch(() => ({ items: [] }))]).then(([list, wanted]) => ({ ...list, wanted: wanted.items })),
-    [id, version],
-    () =>
-      peekPlaylist(id).then((list) => list && api(`/import/lists/${id}`).catch(() => ({ items: [] })).then((wanted) => ({ ...list, wanted: wanted.items })))
+      peekPlaylist(id).then((list) => list && api(`/import/lists/${id}`).catch(() => ({ items: [] })).then((wanted) => ({ ...list, wanted: steadyWanted(id, wanted.items || []) }))),
+    version,
+    // Im Arbeitsspeicher (api.js, vorgeladen von warmPlaylists.js): die Zeilen stehen schon im ersten Zeichnen
+    () => {
+      const list = peekPlaylistSync(id);
+      return list && { ...list, wanted: knownWanted(id) };
+    }
   );
-  const last = useRef(null);
-  if (data) last.current = data;
+  if (data) last.current = { id, data };
   // Beim Neuladen nach einer Änderung bleibt die bisherige Liste stehen, statt kurz zu verschwinden
-  const shown = data || last.current;
-  const art = artOf(shown?.Items);
+  const shown = data || (last.current?.id === id ? last.current.data : null);
+  const art = useMemo(() => artOf(shown?.Items), [shown]);
   const tint = useTint(ownImage || art[0]);
   const [headRef, past] = useHeadPast();
   const [query, setQuery] = useState('');
@@ -2959,13 +3083,19 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
       // Ohne Speicher gilt die Wahl nur, bis die Seite schließt
     }
   };
+  // Sortieren und Platzhalter einfügen kostet bei 5000 Titeln: nur neu, wenn sich Daten oder Sortierung ändern
+  const view = useMemo(() => {
+    if (!shown) return null;
+    const rows = sortPlaylistRows(withMissing(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted), { by: sort.by, desc: sort.desc });
+    const tracks = rows.filter((item) => !item.Missing);
+    return { rows, tracks, missing: rows.length - tracks.length };
+  }, [shown, sort.by, sort.desc]);
+  const listItems = useMemo(() => (view ? (query ? view.rows.filter((item) => matchesQuery(item, query)) : view.rows) : null), [view, query]);
   if (!shown) return <Status error={error} />;
   // Angezeigte Reihenfolge: Abspielen (Knopf oben und ab einer Zeile) und Suche folgen ihr. Entfernen trifft den
   // Eintrag über item.PlaylistItemId und bleibt deshalb bei jeder Sortierung richtig; Umsortieren per Ziehen gibt es
   // in dieser Ansicht nicht.
-  const rows = sortPlaylistRows(withMissing(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted), sort);
-  const tracks = rows.filter((item) => !item.Missing);
-  const missing = rows.length - tracks.length;
+  const { rows, tracks, missing } = view;
   // Sucht die fehlenden Titel noch einmal in der Bibliothek und ergänzt, was inzwischen da ist
   const retry = async () => {
     setProblem(null);
@@ -2982,6 +3112,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
       if (ids.length) {
         for (let i = 0; i < ids.length; i += 200) await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: ids.slice(i, i + 200) } });
         await api(`/import/lists/${id}`, { method: 'PUT', body: { items: wanted } });
+        wantedStale.current += 1;
         playlistsChanged({ id });
       }
       setNote(ids.length ? (ids.length === 1 ? '1 Titel ist jetzt da und wurde ergänzt.' : `${ids.length} Titel sind jetzt da und wurden ergänzt.`) : 'Von den fehlenden Titeln ist noch keiner in der Bibliothek.');
@@ -3141,7 +3272,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
               )}
             </div>
           )}
-          <TrackList items={query ? rows.filter((item) => matchesQuery(item, query)) : rows} showAlbum table onRemove={remove} from={{ label: 'Aus der Playlist', name }} />
+          <TrackList items={listItems} showAlbum table onRemove={remove} from={{ label: 'Aus der Playlist', name }} />
         </>
       )}
       {tracks.length > 0 && !query && <PlaylistSuggestions key={id} id={id} have={tracks} />}
@@ -3435,10 +3566,50 @@ const loadSocial = () => import('./Social.jsx');
 const Settings = lazy(loadSettings);
 const Social = lazy(loadSocial);
 const StatsPane = memo(lazy(loadStats));
+// Ebenso selten gebrauchte Teile (je eigene Datei statt im Hauptchunk): Spotify-Ansichten, Anfragen, Last.fm-Vorschläge,
+// Freunde, Import. Der große Player lädt in PlayerBar.jsx, die Fenster in App.jsx.
+const loadSpotify = () => import('./Spotify.jsx');
+const loadRequests = () => import('./Requests.jsx');
+const loadLastfm = () => import('./Lastfm.jsx');
+const loadFriends = () => import('./Friends.jsx');
+const loadImport = () => import('./Import.jsx');
+const named = (load, name) => lazy(() => load().then((module) => ({ default: module[name] })));
+const SpotifyAlbum = named(loadSpotify, 'SpotifyAlbum');
+const SpotifyHome = named(loadSpotify, 'SpotifyHome');
+const SpotifyLiked = named(loadSpotify, 'SpotifyLiked');
+const SpotifyPlaylist = named(loadSpotify, 'SpotifyPlaylist');
+const SpotifySearch = named(loadSpotify, 'SpotifySearch');
+const Requests = lazy(loadRequests);
+const MissingAlbums = named(loadRequests, 'MissingAlbums');
+const Recommendations = named(loadLastfm, 'Recommendations');
+const NowListening = named(loadFriends, 'NowListening');
+const ImportHost = lazy(loadImport);
+const IMPORT_EVENTS = ['app:import-open'];
+// Wie in Import.jsx: Das Fenster hört auf dieses Ereignis (Deferred reicht es nach dem Laden noch einmal weiter)
+const openImport = () => window.dispatchEvent(new Event('app:import-open'));
+const loadLibrary = (fresh) => loadImport().then((module) => module.loadLibrary(fresh));
+// Gleiche Beschreibung wie sourceLine in NowPlaying.jsx, hier eine Kopie, damit Music nicht den ganzen großen Player in die Hauptdatei zieht
+function sourceLine(item, withBitrate = true) {
+  const source = item.MediaSources?.[0];
+  const stream = source?.MediaStreams?.find((s) => s.Type === 'Audio');
+  if (!source || !stream) return null;
+  return [
+    (stream.Codec || source.Container || '').toUpperCase(),
+    stream.SampleRate && `${(stream.SampleRate / 1000).toLocaleString('de')} kHz`,
+    stream.BitDepth && `${stream.BitDepth} Bit`,
+    withBitrate && source.Bitrate && `${Math.round(source.Bitrate / 1000)} kbit/s`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+// Nach dem Start einzeln nacheinander im Leerlauf, damit der Start nicht blockiert und der erste Klick sofort reagiert
 function preloadPages() {
-  const run = () => [loadStats, loadSettings, loadSocial].forEach((load) => load().catch(() => {}));
-  const timer = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 3000 }) : run()), 2500);
-  return () => clearTimeout(timer);
+  const timers = [];
+  [loadStats, loadSettings, loadSocial, loadSpotify, loadRequests, loadImport].forEach((load, i) => {
+    const run = () => load().catch(() => {});
+    timers.push(setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 3000 }) : run()), 2500 + i * 400));
+  });
+  return () => timers.forEach(clearTimeout);
 }
 const SpotifyHomePane = memo(SpotifyHome);
 const SearchPane = memo(Search);
@@ -3998,7 +4169,7 @@ export default function Music() {
 
       {top && (
         <div className={searching ? 'pane' : `view-${view.type.replace('spotify-', '')}`} key={searching ? 'search' : `${view.type}-${view.id}`}>
-          {top}
+          <Suspense fallback={null}>{top}</Suspense>
         </div>
       )}
       {pane('discover', <DiscoverPane open={open} onRequest={onRequest} />)}
@@ -4040,7 +4211,7 @@ export default function Music() {
         </>
       )}
       {pane('stats', <Suspense fallback={null}><StatsPane open={open} TrackList={TrackList} onSearch={setQuery} /></Suspense>)}
-      {pane('spotify', <SpotifyHomePane open={open} ui={SPOTIFY_UI} />)}
+      {pane('spotify', <Suspense fallback={null}><SpotifyHomePane open={open} ui={SPOTIFY_UI} /></Suspense>)}
       {friendsTab && !top && (
         <div className="pane">
           <Suspense fallback={null}>
@@ -4050,13 +4221,17 @@ export default function Music() {
       )}
       {tab === 'requests' && !top && (
         <div className="pane">
-          <Requests term={term} onReady={setLidarrReady} />
+          <Suspense fallback={null}>
+            <Requests term={term} onReady={setLidarrReady} />
+          </Suspense>
         </div>
       )}
       <PlaylistPicker />
       <ShareSheet Frame={PlaylistSheet} />
       <PlaylistCreate open={open} />
-      <Import />
+      <Deferred load={loadImport} events={IMPORT_EVENTS}>
+        <ImportHost />
+      </Deferred>
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
       {menuOpen && (
         <PhoneMenu

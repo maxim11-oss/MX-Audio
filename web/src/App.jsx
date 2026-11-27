@@ -1,10 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { PlayerProvider, usePlayer } from './player.jsx';
 import PlayerBar from './PlayerBar.jsx';
-import Palette from './Palette.jsx';
 import UpdateNotice from './UpdateNotice.jsx';
-import PlaylistEditor from './PlaylistEditor.jsx';
-import AddSongs from './AddSongs.jsx';
 import VideoLayer from './VideoLayer.jsx';
 import Devices from './Devices.jsx';
 import { checkServer, startOffline, useOffline } from './offline.js';
@@ -12,6 +9,17 @@ import { startPinSync } from './pins.js';
 import Music from './pages/Music.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { touchWide } from './tablet.js';
+import Deferred from './Deferred.jsx';
+
+// Selten gebrauchte Fenster laden erst bei Bedarf und kurz nach dem Start gestaffelt im Leerlauf (Hauptdatei bleibt klein)
+const loadPalette = () => import('./Palette.jsx');
+const loadPlaylistEditor = () => import('./PlaylistEditor.jsx');
+const loadAddSongs = () => import('./AddSongs.jsx');
+const Palette = lazy(loadPalette);
+const PlaylistEditor = lazy(loadPlaylistEditor);
+const AddSongs = lazy(loadAddSongs);
+const PLAYLIST_EDIT_EVENTS = ['app:playlist-edit'];
+const ADD_SONGS_EVENTS = ['app:playlist-add-songs'];
 
 // Zusatzfenster und Hilfsteile: Fällt eines aus, soll es nur selbst fehlen und nicht die ganze App mitreißen
 const Safe = ({ name, children }) => (
@@ -95,6 +103,15 @@ export default function App() {
   useEffect(() => startOffline(), []);
   // Angeheftetes am Jellyfin-Konto: auf jedem Gerät mit demselben Konto gleich
   useEffect(() => startPinSync(), []);
+  // Nach dem Start einzeln nacheinander im Leerlauf: Schnellsuche (Strg+K soll sofort aufgehen), Playlist-Fenster
+  useEffect(() => {
+    const timers = [];
+    [loadPalette, loadPlaylistEditor, loadAddSongs].forEach((load, i) => {
+      const run = () => load().catch(() => {});
+      timers.push(setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 3000 }) : run()), 2000 + i * 500));
+    });
+    return () => timers.forEach(clearTimeout);
+  }, []);
 
   // Strg+K öffnet die Schnellsuche, ebenso der Eintrag im Menü
   useEffect(() => {
@@ -160,14 +177,20 @@ export default function App() {
           <UpdateNotice />
         </Safe>
         <Safe name="Playlist-Bearbeitung">
-          <PlaylistEditor />
+          <Deferred load={loadPlaylistEditor} events={PLAYLIST_EDIT_EVENTS}>
+            <PlaylistEditor />
+          </Deferred>
         </Safe>
         <Safe name="Songs hinzufügen">
-          <AddSongs />
+          <Deferred load={loadAddSongs} events={ADD_SONGS_EVENTS}>
+            <AddSongs />
+          </Deferred>
         </Safe>
         {paletteOpen && (
           <Safe name="Schnellsuche">
-            <Palette onClose={() => setPaletteOpen(false)} />
+            <Suspense fallback={null}>
+              <Palette onClose={() => setPaletteOpen(false)} />
+            </Suspense>
           </Safe>
         )}
       </div>

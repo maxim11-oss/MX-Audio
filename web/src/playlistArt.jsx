@@ -23,11 +23,17 @@ export function ListArt({ ids }) {
 export const playlistsChanged = (detail) => window.dispatchEvent(new CustomEvent('app:playlists-changed', { detail }));
 
 // ── Gemeinsamer Zwischenspeicher: Cover-Mosaik und Einträge je Playlist ──
-// Beides gilt, bis app:playlists-changed für die Playlist kommt (ohne Kennung: für alle).
+// Beides gilt, bis app:playlists-changed für die Playlist kommt (ohne Kennung: für alle). Die Einträge je Playlist
+// (Mitgliedschaft) bleiben nach dem eigenen Speichern aus "Zu Playlist hinzufügen" stehen (patchMembers) und werden
+// im Hintergrund nachgelesen, statt verworfen zu werden.
 const STORE = 'musikapp.plArt';
 const FRESH = 6 * 60 * 60 * 1000;
 const mosaics = new Map(); // id -> { ids, t }
-const entries = new Map(); // id -> Promise<[{ item, entry }]>
+const members = new Map(); // id -> { rows: [{ item, entry }], loose, patched } (zuletzt benutzte zuletzt)
+const loading = new Map(); // id -> Promise<{ rows, loose }>
+const versions = new Map(); // id -> Zähler: Änderung während einer Abfrage, deren Antwort dann nicht mehr gilt
+const MEMBER_LIMIT = 80;
+const REFRESH_MAX = 1500;
 const watchers = new Set();
 let loaded = false;
 let saveTimer = 0;
@@ -53,61 +59,126 @@ function save() {
   }, 400);
 }
 
+const bump = (id) => {
+  versions.set(id, (versions.get(id) || 0) + 1);
+  loading.delete(id);
+};
+const putMembers = (id, value) => {
+  members.delete(id);
+  members.set(id, value);
+  if (members.size > MEMBER_LIMIT) members.delete(members.keys().next().value);
+};
+const dropMembers = (id) => {
+  bump(id);
+  members.delete(id);
+};
+
+// Nach dem eigenen Speichern stimmen die Eintragskennungen neuer Titel noch nicht (Jellyfin vergibt sie erst): lose.
+// Ein kurzer Nachlauf liest die Playlist genau einmal neu, lange Listen bleiben lose (Entfernen liest dann frisch).
+const refreshSoon = (id) => {
+  const now = members.get(id);
+  if (!now?.loose || now.rows.length > REFRESH_MAX) return;
+  setTimeout(() => loadMembers(id, { fresh: true }).catch(() => {}), 2500);
+};
+
 window.addEventListener('app:playlists-changed', (e) => {
   const id = e.detail?.id;
   if (id) {
     mosaics.delete(id);
-    entries.delete(id);
+    const own = members.get(id);
+    // Eigenes Speichern (vorher gepatcht): Stand behalten und nachlesen. Echo: Einträge haben sich nicht geändert.
+    if (e.detail.echo) {
+      /* Mitgliedschaft bleibt */
+    } else if (own?.patched && !e.detail.deleted) {
+      putMembers(id, { ...own, patched: false });
+      refreshSoon(id);
+    } else {
+      dropMembers(id);
+    }
   } else {
     mosaics.clear();
-    entries.clear();
+    for (const key of [...members.keys()]) dropMembers(key);
   }
   save();
   watchers.forEach((fn) => fn(id));
-  // Jellyfin baut nach einer Änderung kurz später eine eigene Collage als Cover; der Server verwirft sie (music.js).
-  // Zwei Nachladungen, damit Bibliothek und Playlist-Seite danach wieder das Mosaik zeigen.
-  if (id && !e.detail.echo && !e.detail.deleted) {
-    for (const ms of [4000, 11000]) setTimeout(() => playlistsChanged({ id, echo: true }), ms);
-  }
+  // Jellyfin baut nach einer Änderung kurz später eine eigene Collage als Cover; der Server verwirft sie (music.js,
+  // etwa 5 s danach). Ein Nachlauf danach, damit Bibliothek und Playlist-Seite wieder das Mosaik zeigen.
+  if (id && !e.detail.echo && !e.detail.deleted) setTimeout(() => playlistsChanged({ id, echo: true }), 7000);
 });
 
-// Höchstens drei Abfragen gleichzeitig, damit eine lange Bibliothek Jellyfin nicht überrollt
-const queue = [];
-let running = 0;
-function pump() {
-  while (running < 3 && queue.length) {
-    const job = queue.shift();
-    running += 1;
-    job().finally(() => {
-      running -= 1;
+// Getrennte Warteschlangen: Mitgliedschaft (für "ist schon drin?") geht vor, Mosaik-Bilder laufen nebenher
+function lane(limit) {
+  const queue = [];
+  let running = 0;
+  const pump = () => {
+    while (running < limit && queue.length) {
+      const job = queue.shift();
+      running += 1;
+      job().finally(() => {
+        running -= 1;
+        pump();
+      });
+    }
+  };
+  return (work) =>
+    new Promise((resolve, reject) => {
+      queue.push(() => work().then(resolve, reject));
       pump();
     });
-  }
 }
-const later = (work) =>
-  new Promise((resolve, reject) => {
-    queue.push(() => work().then(resolve, reject));
-    pump();
-  });
+const memberLane = lane(4);
+const mosaicLane = lane(2);
 
 const loadMosaic = (id) =>
-  later(() => jf(`Playlists/${id}/Items`, { limit: 30 })).then((data) => {
+  mosaicLane(() => jf(`Playlists/${id}/Items`, { limit: 30 })).then((data) => {
     const ids = artOf(data.Items);
     mosaics.set(id, { ids, t: Date.now() });
     save();
     return ids;
   });
 
-// Alle Einträge einer Playlist (nur Kennungen): Titel-Id und PlaylistItemId, für "ist schon drin?" und Entfernen
-export function playlistEntries(id) {
-  if (!entries.has(id)) {
-    const job = later(() => jf(`Playlists/${id}/Items`, { limit: 5000, enableImages: false, enableUserData: false })).then((data) =>
-      data.Items.map((item) => ({ item: item.Id, entry: item.PlaylistItemId }))
-    );
-    job.catch(() => entries.get(id) === job && entries.delete(id));
-    entries.set(id, job);
+// Die Einträge einer Playlist (nur Kennungen: Titel-Id und PlaylistItemId) für "ist schon drin?" und Entfernen.
+// Sofort aus dem Speicher, sonst eine Abfrage (nur die nötigen Felder); fresh liest neu und ersetzt den Stand erst,
+// wenn die Antwort da ist. Ergebnis: { rows: [{ item, entry }], loose }
+export const cachedMembers = (id) => {
+  const hit = members.get(id);
+  if (hit) putMembers(id, hit);
+  return hit;
+};
+export function loadMembers(id, { fresh = false, count = 0 } = {}) {
+  if (!fresh && members.has(id)) return Promise.resolve(cachedMembers(id));
+  if (loading.has(id)) return loading.get(id);
+  const version = versions.get(id) || 0;
+  const job = memberLane(() => jf(`Playlists/${id}/Items`, { limit: Math.max(5000, count || 0), enableImages: false, enableUserData: false, enableTotalRecordCount: false })).then((data) => {
+    const value = { rows: (data.Items || []).map((item) => ({ item: item.Id, entry: item.PlaylistItemId })), loose: false, patched: false };
+    if ((versions.get(id) || 0) === version) putMembers(id, value);
+    return value;
+  });
+  const done = () => loading.get(id) === job && loading.delete(id);
+  job.then(done, done);
+  loading.set(id, job);
+  return job;
+}
+export const playlistEntries = (id) => loadMembers(id).then((value) => value.rows);
+
+// Frisch gelesene Einträge übernehmen (exakt)
+export function setMembers(id, rows) {
+  bump(id);
+  putMembers(id, { rows, loose: false, patched: false });
+}
+// Eigenes Speichern: Titel dazu (Eintragskennung noch unbekannt) oder Einträge weg; nur wo schon ein Stand da ist.
+// Eine neue Playlist bekommt gleich ihren Stand (create).
+export function patchMembers(id, { add = [], remove = [], create = false } = {}) {
+  const now = members.get(id);
+  bump(id);
+  if (!now && !create) return;
+  let rows = now?.rows || [];
+  if (remove.length) {
+    const gone = new Set(remove);
+    rows = rows.filter((row) => !gone.has(row.entry));
   }
-  return entries.get(id);
+  if (add.length) rows = rows.concat(add.map((item) => ({ item, entry: null })));
+  putMembers(id, { rows, loose: (now?.loose ?? false) || add.length > 0, patched: true });
 }
 
 // Cover einer Playlist: eigenes Bild, sonst 2x2-Mosaik aus den ersten Alben, leer ein Notensymbol.

@@ -30,7 +30,7 @@ const ActionsContext = createContext(null);
 export const usePlayerActions = () => useContext(ActionsContext);
 const ACTIONS = [
   'setEq', 'setVolume', 'setRepeat', 'toggle', 'next', 'previous', 'seek', 'playTracks', 'playNext', 'addToQueue', 'jumpTo', 'removeFromQueue',
-  'moveInQueue', 'clearUpcoming', 'clearQueue', 'toggleShuffle', 'startRadio', 'toggleFavorite', 'sleepIn', 'toggleMute', 'setVideoMode', 'setNormalize', 'setCrossfade',
+  'moveInQueue', 'clearUpcoming', 'clearQueue', 'toggleShuffle', 'startRadio', 'toggleFavorite', 'markFavorite', 'sleepIn', 'toggleMute', 'setVideoMode', 'setNormalize', 'setCrossfade',
 ];
 // Position und Dauer ändern sich mehrmals pro Sekunde – nur wer sie anzeigt, liest sie hier
 export const useProgress = () => useContext(ProgressContext);
@@ -1238,6 +1238,17 @@ export function PlayerProvider({ children }) {
     [favorites]
   );
 
+  // Nur den Herz-Stand setzen, ohne Anfrage (die Auswahl "Zu Playlist hinzufügen" speichert selbst)
+  const markFavorite = useCallback((ids, wanted) => {
+    const list = Array.isArray(ids) ? ids : [ids];
+    if (!list.length) return;
+    setFavorites((f) => {
+      const next = { ...f };
+      for (const id of list) next[id] = wanted;
+      return next;
+    });
+  }, []);
+
   // Schlummern: nach einer Zeit oder am Ende des Titels anhalten
   useEffect(() => {
     sleepRef.current = sleep;
@@ -1498,14 +1509,14 @@ export function PlayerProvider({ children }) {
     () => ({
       queue, index, track: shown, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize, crossfade, setCrossfade,
       setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
-      clearUpcoming, clearQueue, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute, origin,
+      clearUpcoming, clearQueue, toggleShuffle, startRadio, isFavorite, toggleFavorite, markFavorite, sleepIn, toggleMute, origin,
       // Musikvideo: video ist das gefundene Video zum Titel (oder null), videoActive ob es gerade statt der Datei läuft
       video: videoFor, videoActive, videoMode, setVideoMode,
     }),
     [
       queue, index, shown, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize, crossfade,
       toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
-      clearUpcoming, clearQueue, toggleShuffle, startRadio, isFavorite, toggleFavorite, sleepIn, toggleMute, origin,
+      clearUpcoming, clearQueue, toggleShuffle, startRadio, isFavorite, toggleFavorite, markFavorite, sleepIn, toggleMute, origin,
       videoFor, videoActive, videoMode, setVideoMode,
     ]
   );

@@ -150,10 +150,25 @@ function followDeletes() {
 
 // Playlists, die der Server angelegt hat (Import, Spotify-Spiegelung): abholen und aufnehmen. Erst nach dem
 // Befüllen, denn das nimmt ohnehin alle eigenen Playlists auf.
-async function drainInbox() {
-  if (!seeded()) return;
-  const taken = await api('/music/library-inbox', { method: 'POST' }).catch(() => null);
-  for (const id of taken?.ids || []) addToLibrary({ type: 'playlist', id });
+// Läuft schon ein Abholen, startet kein zweites daneben; kommt währenddessen ein Aufruf, folgt genau ein weiterer Lauf.
+let draining = null;
+let drainAgain = false;
+function drainInbox() {
+  if (!seeded()) return Promise.resolve();
+  if (draining) {
+    drainAgain = true;
+    return draining;
+  }
+  draining = (async () => {
+    do {
+      drainAgain = false;
+      const taken = await api('/music/library-inbox', { method: 'POST' }).catch(() => null);
+      for (const id of taken?.ids || []) addToLibrary({ type: 'playlist', id });
+    } while (drainAgain);
+  })().finally(() => {
+    draining = null;
+  });
+  return draining;
 }
 
 // ── Erster Start je Konto ───────────────────────────────────
@@ -290,7 +305,12 @@ export function startLibrarySync() {
   const visible = () => {
     if (document.visibilityState === 'visible') syncLibrary();
   };
-  const created = () => drainInbox().catch(() => {});
+  // Mehrere Ereignisse kurz hintereinander (Hinzufügen samt Nachläufern) ergeben ein Abholen
+  let drainTimer = null;
+  const created = () => {
+    clearTimeout(drainTimer);
+    drainTimer = setTimeout(() => drainInbox().catch(() => {}), 400);
+  };
   const stopPins = followPins();
   const stopDeletes = followDeletes();
   const first = setTimeout(syncLibrary, 1700);
@@ -304,6 +324,7 @@ export function startLibrarySync() {
     stopDeletes();
     clearTimeout(first);
     clearTimeout(timer);
+    clearTimeout(drainTimer);
     clearInterval(every);
     window.removeEventListener(LOCAL_CHANGE, soon);
     window.removeEventListener('app:playlists-changed', created);

@@ -9,6 +9,7 @@ import {
   choose,
   defaultChoice,
   editable,
+  expectedResults,
   failureText,
   haveFromRows,
   matches,
@@ -311,4 +312,51 @@ test('placePopover: bleibt im Fenster, wählt unten oder oben, sonst Mitte', () 
   assert.ok(tiny.width <= 284 && tiny.maxHeight <= 284 && tiny.left >= 8 && tiny.top >= 8);
   // ohne Anker: Mitte
   assert.ok(placePopover(null, view).top >= 8);
+});
+
+test('applyChanges trusted: nutzt den Stand beim Öffnen, liest nichts neu, Reihenfolge der Titel bleibt', async () => {
+  const ids = Array.from({ length: ADD_CHUNK + 5 }, (_, i) => hex(i + 1));
+  const { io, lists, log } = mockIo({ lists: { p1: [], p2: [{ item: A, entry: 'a1' }] } });
+  const targets = [playlist('p1', 'Eins', have({})), playlist('p2', 'Zwei', have({ [A]: ['a1'] })), { id: FAVORITES, kind: 'favorites', name: 'Lieblingssongs', have: have({}) }];
+  const plan = planChanges(ids, targets, new Map([['p1', 'on'], ['p2', 'off'], [FAVORITES, 'on']]));
+  const results = await applyChanges(plan, ids, io, { trusted: true });
+  assert.deepEqual(results.map((r) => r.status), ['ok', 'ok', 'ok']);
+  assert.equal(log.some((l) => l[0] === 'entries' || l[0] === 'favoriteState'), false);
+  assert.deepEqual(lists.p1.map((r) => r.item), ids);
+  assert.equal(lists.p2.length, 0);
+  assert.equal(results[2].changedIds.length, ids.length);
+});
+
+test('applyChanges: Ziele laufen gleichzeitig, Ergebnisse bleiben in Plan-Reihenfolge', async () => {
+  let running = 0;
+  let peak = 0;
+  const { io } = mockIo();
+  const add = io.add;
+  io.add = async (...args) => {
+    running += 1;
+    peak = Math.max(peak, running);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await add(...args);
+    running -= 1;
+  };
+  const targets = ['p1', 'p2', 'p3', 'p4', 'p5'].map((id) => playlist(id, id, have({})));
+  const plan = planChanges([A], targets, new Map(targets.map((t) => [t.id, 'on'])));
+  const results = await applyChanges(plan, [A], io, { trusted: true, limit: 3 });
+  assert.equal(peak, 3);
+  assert.deepEqual(results.map((r) => r.id), ['p1', 'p2', 'p3', 'p4', 'p5']);
+});
+
+test('applyChanges trusted: Favorit scheitert, failedIds nennt die Titel', async () => {
+  const { io } = mockIo({ failFavorite: [C] });
+  const target = { id: FAVORITES, kind: 'favorites', name: 'Lieblingssongs', have: have({}) };
+  const [r] = await applyChanges(planChanges([A, C], [target], new Map([[FAVORITES, 'on']])), [A, C], io, { trusted: true });
+  assert.equal(r.status, 'failed');
+  assert.deepEqual(r.failedIds, [C]);
+  assert.deepEqual(r.changedIds, [A]);
+});
+
+test('expectedResults: gleiche Meldung wie nach dem Speichern', () => {
+  const targets = [playlist('p1', 'Eins', have({})), playlist('p2', 'Zwei', have({ [A]: ['a1'] }))];
+  const plan = planChanges([A], targets, new Map([['p1', 'on'], ['p2', 'off']]));
+  assert.equal(summarize(expectedResults(plan)).saved, 'Zu „Eins“ hinzugefügt, aus „Zwei“ entfernt');
 });

@@ -1,7 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Cover } from './Cover.jsx';
 import { CoverSwap } from './CoverSwap.jsx';
-import NowPlaying, { Lyrics, saveQueueAsPlaylist } from './NowPlaying.jsx';
+// Die Stylesheets des großen Players bleiben an ihrer bisherigen Stelle in der Hauptdatei: Würden sie erst mit der
+// NowPlaying-Datei nachladen, kämen sie in der Kaskade nach player-polish.css & Co. und könnten deren Regeln überstimmen
+import './track-menu.css';
+import './tablet-player.css';
+import './lyrics-empty.css';
+import './queue-actions.css';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';
 import { slideOut, swipe } from './swipe.js';
@@ -9,7 +14,6 @@ import { tap } from './haptics.js';
 import { useQueueGestures, useQueueSheet } from './queueGestures.js';
 import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
-import NowPanel from './NowPanel.jsx';
 import { useNarrow } from './narrow.js';
 import { isTablet, touchWide, useTablet } from './tablet.js';
 import { DevicesButton } from './Devices.jsx';
@@ -20,6 +24,20 @@ import { openAddToPlaylist } from './AddToPlaylist.jsx';
 import { TrackContextMenu, TrackMenuItems } from './TrackMenu.jsx';
 import './player-bar-desktop.css';
 import './player-polish.css';
+
+// Der große Player (NowPlaying) ist groß und öffnet sich erst auf Klick: Er liegt in einer eigenen Datei, die kurz nach
+// dem Start im Leerlauf vorgeladen wird. Er hängt nicht an React.lazy, sondern an `NowPlaying`, das erst nach dem
+// Laden gesetzt ist: morph() (View Transition) und das Hereingleiten brauchen ihn im selben Durchlauf wie den Klick.
+// Geöffnet wird erst, wenn er da ist (sofort, sobald vorgeladen).
+let NowPlaying = null;
+const loadNow = () =>
+  import('./NowPlaying.jsx').then((module) => {
+    NowPlaying = module.default;
+    return module;
+  });
+const NowPanel = lazy(() => import('./NowPanel.jsx'));
+const Lyrics = lazy(() => loadNow().then((module) => ({ default: module.Lyrics })));
+const saveQueueAsPlaylist = (queue, index) => loadNow().then((module) => module.saveQueueAsPlaylist(queue, index));
 
 // Die Spalte rechts zeigt zuerst so viele Titel; „Weitere N Titel“ holt jeweils MORE nach. Das Zeichnen von
 // Hunderten Zeilen mit Cover ließ das Tablet beim Öffnen der Spalte und bei jedem Titelwechsel ruckeln.
@@ -366,7 +384,9 @@ function LyricsDock({ track, onClose }) {
           <Icon name="close" size={18} />
         </button>
       </header>
-      <Lyrics track={track} key={track.id} />
+      <Suspense fallback={null}>
+        <Lyrics track={track} key={track.id} />
+      </Suspense>
     </aside>
   );
 }
@@ -387,14 +407,23 @@ export default function PlayerBar() {
   // Das kleine Cover der Leiste wächst zum großen Player und kehrt beim Schließen zurück
   const barCover = () => document.querySelector('.player-now .cover');
   const openNow = (view = 'lyrics') => {
-    morph(
-      () => {
-        setNowView(view);
-        setNowOpen(true);
-      },
-      { name: 'np', from: barCover() }
-    );
+    const show = () =>
+      morph(
+        () => {
+          setNowView(view);
+          setNowOpen(true);
+        },
+        { name: 'np', from: barCover() }
+      );
+    if (NowPlaying) show();
+    else loadNow().then(show).catch(() => {});
   };
+  // Der große Player wird nach dem ersten Zeichnen im Leerlauf vorgeladen, damit er beim ersten Öffnen ohne Pause erscheint
+  useEffect(() => {
+    const run = () => loadNow().catch(() => {});
+    const timer = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 2000 }) : run()), 1000);
+    return () => clearTimeout(timer);
+  }, []);
   const closeNow = (how) => {
     // Per Ziehen ist der Player schon hinausgeglitten (NowPlaying, swipe.js): gleich schließen
     if (how === 'drag') {
@@ -522,8 +551,12 @@ export default function PlayerBar() {
   return (
     <>
       {queueOpen && narrow && <Queue onClose={closeQueue} />}
-      {nowOpen && <NowPlaying key={nowView} view={nowView} onClose={closeNow} />}
-      {docked === 'now' && <NowPanel onBig={() => openNow()} onQueue={() => setPanel('queue')} onClose={closePanel} />}
+      {nowOpen && NowPlaying && <NowPlaying key={nowView} view={nowView} onClose={closeNow} />}
+      {docked === 'now' && (
+        <Suspense fallback={null}>
+          <NowPanel onBig={() => openNow()} onQueue={() => setPanel('queue')} onClose={closePanel} />
+        </Suspense>
+      )}
       {docked === 'lyrics' && <LyricsDock track={track} onClose={closePanel} />}
       {docked === 'queue' && <Queue docked onClose={closePanel} />}
       <footer className="player">

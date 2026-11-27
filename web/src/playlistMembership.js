@@ -87,7 +87,12 @@ export function haveFromRows(rows, ids) {
 export function planChanges(ids, targets, selection) {
   const plan = [];
   for (const target of targets) {
-    if (!target.have) continue;
+    // Noch nicht geprüft (Stand fehlt): Angetippt heißt "hinein"; beim Speichern wird frisch gelesen (fresh), damit
+    // nichts doppelt landet
+    if (!target.have) {
+      if (selection.get(target.id) === 'on' && ids.length) plan.push({ target, choice: 'on', add: [...ids], remove: [], fresh: true });
+      continue;
+    }
     const choice = selection.get(target.id) ?? defaultChoice(stateOf(target.have, ids));
     if (choice === 'partial') continue;
     if (choice === 'on') {
@@ -95,7 +100,9 @@ export function planChanges(ids, targets, selection) {
       if (add.length) plan.push({ target, choice, add, remove: [] });
     } else {
       const remove = ids.flatMap((id) => target.have.get(id) || []);
-      if (remove.length) plan.push({ target, choice, add: [], remove });
+      // Titel nach eigenem Speichern: bekannt, aber die Eintragskennung fehlt noch -> beim Speichern frisch lesen
+      const loose = target.kind === 'playlist' && ids.some((id) => target.have.has(id) && !(target.have.get(id) || []).length);
+      if (remove.length || loose) plan.push({ target, choice, add: [], remove, ...(loose ? { fresh: true } : {}) });
     }
   }
   return plan;
@@ -110,25 +117,35 @@ export function chunks(list, size) {
 
 const MESSAGE = (err) => (err && typeof err.message === 'string' && err.message ? err.message : 'Das hat nicht geklappt.');
 
-// Ein Ziel speichern. Vorher werden die Einträge frisch gelesen: Was inzwischen schon drin ist, wird nicht doppelt
-// angelegt, und beim Entfernen verschwinden alle Vorkommen des Titels, die jetzt in der Playlist stehen.
-// Gibt immer ein Ergebnis zurück: { id, name, kind, status: 'ok' | 'noop' | 'failed', added, removed, createdId?, error? }
-async function applyOne(entry, ids, io) {
+// Ein Ziel speichern. Standard: Vorher werden die Einträge frisch gelesen (Was inzwischen schon drin ist, wird nicht
+// doppelt angelegt, beim Entfernen verschwinden alle Vorkommen, die jetzt in der Playlist stehen).
+// trusted: Es zählt der Stand beim Öffnen des Dialogs (entry.add / entry.remove aus planChanges), ohne erneutes Lesen:
+// spart je Playlist eine Anfrage. Nur neue Playlists mit gemerkter Kennung (Wiederholung) und Einträge mit fresh (planChanges: Stand beim
+// Öffnen noch unbekannt oder unvollständig) lesen weiterhin frisch.
+// Gibt immer ein Ergebnis zurück: { id, name, kind, status: 'ok' | 'noop' | 'failed', added, removed, createdId? , error? }
+async function applyOne(entry, ids, io, trusted = false) {
   const { target, choice } = entry;
   const result = { id: target.id, name: target.name, kind: target.kind, status: 'ok', added: 0, removed: 0 };
   try {
     if (target.kind === 'favorites') {
-      const now = await io.favoriteState(ids);
-      const todo = ids.filter((id) => now.has(id) !== (choice === 'on'));
+      let todo;
+      if (trusted && !entry.fresh) todo = (choice === 'on' ? entry.add : entry.remove) || [];
+      else {
+        const now = await io.favoriteState(ids);
+        todo = ids.filter((id) => now.has(id) !== (choice === 'on'));
+      }
       if (!todo.length) return { ...result, status: 'noop' };
       const failed = [];
-      await mapLimit(todo, 4, async (id) => {
+      result.changedIds = [];
+      result.failedIds = [];
+      await mapLimit(todo, 6, async (id) => {
         try {
           await io.setFavorite(id, choice === 'on');
           result[choice === 'on' ? 'added' : 'removed'] += 1;
-          result.changedIds = [...(result.changedIds || []), id];
+          result.changedIds.push(id);
         } catch (err) {
           failed.push(err);
+          result.failedIds.push(id);
         }
       });
       if (failed.length) {
@@ -139,13 +156,18 @@ async function applyOne(entry, ids, io) {
     }
 
     let playlistId = target.kind === 'new' ? target.createdId : target.id;
+    const known = trusted && target.kind !== 'new' && !entry.fresh;
     if (choice === 'on') {
       let todo = ids;
-      if (playlistId) {
+      if (known) {
+        todo = entry.add || [];
+        if (!todo.length) return { ...result, status: 'noop' };
+      } else if (playlistId) {
         const have = haveFromRows(await io.entries(playlistId), ids);
         todo = ids.filter((id) => !have.has(id));
         if (!todo.length) return { ...result, status: 'noop' };
       }
+      // Päckchen nacheinander: Jellyfin hängt sie in der Reihenfolge an, die Reihenfolge der Titel bleibt erhalten
       const parts = chunks(todo, ADD_CHUNK);
       for (const part of parts) {
         if (!playlistId) {
@@ -164,8 +186,12 @@ async function applyOne(entry, ids, io) {
 
     // aus
     if (!playlistId) return { ...result, status: 'noop' };
-    const have = haveFromRows(await io.entries(playlistId), ids);
-    const entries = ids.flatMap((id) => have.get(id) || []);
+    let entries;
+    if (known) entries = entry.remove || [];
+    else {
+      const have = haveFromRows(await io.entries(playlistId), ids);
+      entries = ids.flatMap((id) => have.get(id) || []);
+    }
     if (!entries.length) return { ...result, status: 'noop' };
     for (const part of chunks(entries, REMOVE_CHUNK)) {
       await io.remove(playlistId, part);
@@ -189,11 +215,19 @@ export async function mapLimit(list, limit, work) {
   await Promise.all(Array.from({ length: Math.min(limit, list.length) }, run));
 }
 
-// Alle Ziele nacheinander (schonend für Jellyfin, und die Reihenfolge der Meldung bleibt stabil)
-export async function applyChanges(plan, ids, io) {
-  const results = [];
-  for (const entry of plan) results.push(await applyOne(entry, ids, io));
+// Mehrere Ziele gleichzeitig (limit), die Ergebnisse stehen in der Reihenfolge des Plans.
+// options.trusted: Stand beim Öffnen verwenden statt frisch zu lesen (siehe applyOne)
+export async function applyChanges(plan, ids, io, { trusted = false, limit = 4 } = {}) {
+  const results = new Array(plan.length);
+  await mapLimit(plan, limit, async (entry, at) => {
+    results[at] = await applyOne(entry, ids, io, trusted);
+  });
   return results;
+}
+
+// Vorläufiges Ergebnis aus dem Plan, für die sofortige Bestätigung vor dem Speichern: wie summarize(…).saved nach Erfolg
+export function expectedResults(plan) {
+  return plan.map(({ target, add, remove }) => ({ id: target.id, name: target.name, kind: target.kind, status: 'ok', added: add.length, removed: remove.length }));
 }
 
 const quote = (name) => `„${name}“`;

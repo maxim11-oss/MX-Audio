@@ -129,11 +129,36 @@ function remember(path, data) {
     }
   }, 2000, 300);
 }
+// ── Arbeitsspeicher-Zwischenspeicher ─────────────────────────
+// Playlist-Einträge und -Infos liegen zusätzlich im Arbeitsspeicher (LRU): Eine lange Playlist (900 Titel und mehr)
+// steht so beim Öffnen sofort, ohne das gespeicherte JSON erst aus dem Cache Storage zu lesen und zu parsen. Die
+// Antwort kommt sofort hinein; Text bauen und ablegen (remember) wartet auf eine Leerlaufphase.
+const MEMORY_LIMIT = 40;
+const memory = new Map();
+const memoryKeep = (path) => /^\/music\/jf\/(Playlists\/[^/?]+\/Items|Items\/[^/?]+)\?/.test(path);
+function memoryPut(path, data) {
+  memory.delete(path);
+  memory.set(path, data);
+  if (memory.size > MEMORY_LIMIT) memory.delete(memory.keys().next().value);
+}
+// Sofort, ohne zu warten (undefined, wenn der Stand nicht im Arbeitsspeicher liegt)
+export function rememberedSync(path) {
+  if (!memory.has(path)) return undefined;
+  const data = memory.get(path);
+  // Wer zuletzt benutzt wurde, fliegt als Letzter raus
+  memory.delete(path);
+  memory.set(path, data);
+  return data;
+}
 export async function remembered(path) {
+  const quick = rememberedSync(path);
+  if (quick !== undefined) return quick;
   if (!hasCaches) return undefined;
   try {
     const hit = await (await caches.open(API_CACHE)).match(cacheKey(path));
-    return hit ? await hit.json() : undefined;
+    const data = hit ? await hit.json() : undefined;
+    if (data !== undefined && memoryKeep(path) && !memory.has(path)) memoryPut(path, data);
+    return data;
   } catch {
     return undefined;
   }
@@ -205,7 +230,11 @@ export async function api(path, { method = 'GET', body } = {}) {
     }
     throw new ApiError(data?.error || describe(status), status);
   }
-  if (keep) remember(path, data);
+  if (keep) {
+    // Zuerst in den Arbeitsspeicher (sofort lesbar), die dauerhafte Ablage folgt im Leerlauf
+    if (memoryKeep(path)) memoryPut(path, data);
+    remember(path, data);
+  }
   // Nach erfolgreicher Anmeldung antwortet Jellyfin sicher; die Sperre vom Start sofort aufheben
   if (path === '/music/connect') setReachable(true);
   return data;
@@ -216,6 +245,8 @@ export const jfPath = (path, params = {}) => `/music/jf/${path}?${new URLSearchP
 export const jf = (path, params = {}) => api(jfPath(path, params));
 // Der zuletzt gespeicherte Stand einer Jellyfin-Abfrage, ohne zu laden (undefined, wenn keiner da ist)
 export const jfRemembered = (path, params = {}) => remembered(jfPath(path, params));
+// Dasselbe ohne Warten, nur aus dem Arbeitsspeicher (damit eine Ansicht schon im ersten Zeichnen steht)
+export const jfRememberedSync = (path, params = {}) => rememberedSync(jfPath(path, params));
 
 // Spotify liefert Albumcover in drei Größen (64, 300 und 640 Pixel); die Kennung in der Adresse wählt sie aus
 const spotifyCover = (url, size) => url.replace(/(\/image\/ab67616d0000)(?:b273|1e02|4851)/, (all, head) => head + (size <= 64 ? '4851' : size <= 300 ? '1e02' : 'b273'));

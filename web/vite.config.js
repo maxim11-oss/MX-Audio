@@ -21,7 +21,19 @@ export default defineConfig({
       'node:http': shim('stubs.js'),
     },
   },
-  build: { outDir: 'dist', emptyOutDir: true },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        // React und React DOM ändern sich fast nie: eigene Datei, die parallel zum Hauptchunk lädt und von allen
+        // nachgeladenen Seiten geteilt wird. Pfade bleiben wie bisher (assets/, von der Basis aus), für Capacitor ändert sich nichts.
+        codeSplitting: {
+          groups: [{ name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 10 }],
+        },
+      },
+    },
+  },
   server: {
     port: 5174,
     // MX_API: anderer Server-Teil, etwa ein zweiter zum Testen, während die installierte App 4310 belegt

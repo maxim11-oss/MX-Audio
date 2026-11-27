@@ -1,14 +1,16 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { api, jf, reachability } from './api.js';
+import { api, jf, jfRemembered, reachability } from './api.js';
 import Dialog from './Dialog.jsx';
 import { tap } from './haptics.js';
 import { Icon } from './icons.jsx';
 import { useNarrow } from './narrow.js';
-import { PlaylistArt, playlistEntries, playlistsChanged, recentPlaylists, rememberPlaylists } from './playlistArt.jsx';
+import { PlaylistArt, cachedMembers, loadMembers, patchMembers, playlistsChanged, recentPlaylists, rememberPlaylists, setMembers } from './playlistArt.jsx';
 import {
   FAVORITES,
   applyChanges,
+  expectedResults,
   choose,
+  chunks,
   defaultChoice,
   editable,
   failureText,
@@ -94,20 +96,46 @@ const rectOf = (anchor) => {
 };
 
 const BIG = 5000;
-// Alle Einträge einer Playlist frisch von Jellyfin (für das Speichern); bei sehr langen Playlists mit allen Titeln
+// Alle Einträge einer Playlist frisch von Jellyfin (für das Speichern); bei sehr langen Playlists mit allen Titeln.
+// Der frische Stand ersetzt den Zwischenspeicher gleich mit.
 const freshEntries = async (id, count) => {
-  const data = await jf(`Playlists/${id}/Items`, { limit: Math.max(BIG, count || 0), enableImages: false, enableUserData: false });
-  return (data.Items || []).map((item) => ({ item: item.Id, entry: item.PlaylistItemId }));
+  const data = await jf(`Playlists/${id}/Items`, { limit: Math.max(BIG, count || 0), enableImages: false, enableUserData: false, enableTotalRecordCount: false });
+  const rows = (data.Items || []).map((item) => ({ item: item.Id, entry: item.PlaylistItemId }));
+  setMembers(id, rows);
+  return rows;
 };
-const entriesFor = (list) => ((list.ChildCount || 0) > BIG ? freshEntries(list.Id, list.ChildCount) : playlistEntries(list.Id));
+
+// Beim Öffnen sofort da: letzte Playlist-Liste und Favoriten-Zähler aus dem Speicher (danach im Hintergrund erneuert)
+const LIST_PARAMS = { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName', fields: 'ChildCount,DateLastMediaAdded,DateCreated' };
+const FAV_PARAMS = { includeItemTypes: 'Audio', recursive: true, isFavorite: true, limit: 1, enableImages: false };
+let listsMemory = null;
+const sameLists = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x.Id === b[i].Id && x.Name === b[i].Name && x.ChildCount === b[i].ChildCount && x.DateLastMediaAdded === b[i].DateLastMediaAdded && Boolean(x.ImageTags?.Primary) === Boolean(b[i].ImageTags?.Primary)));
+let favCountMemory = null;
+
+// Mitgliedschaft einer Playlist aus dem Zwischenspeicher: Map Titel-Id -> Eintragskennungen; loose = nach eigenem
+// Speichern ohne Kennungen neuer Titel (Entfernen liest dann beim Speichern frisch)
+const haveOf = (members, ids) => {
+  const value = haveFromRows(members.rows, ids);
+  if (members.loose) value.loose = true;
+  return value;
+};
+const seedHave = (lists, ids) => {
+  const out = new Map();
+  for (const list of lists || []) {
+    const hit = cachedMembers(list.Id);
+    if (hit) out.set(list.Id, haveOf(hit, ids));
+  }
+  return out;
+};
 
 // Welche der Titel sind Favorit? Set der Titel-Ids (frisch von Jellyfin)
 async function favoriteState(ids) {
   const set = new Set();
-  for (let i = 0; i < ids.length; i += 100) {
-    const data = await jf('Items', { ids: ids.slice(i, i + 100).join(','), enableImages: false });
+  const blocks = chunks(ids, 100);
+  await mapLimit(blocks, 4, async (block) => {
+    const data = await jf('Items', { ids: block.join(','), enableImages: false });
     for (const item of data.Items || []) if (item.UserData?.IsFavorite) set.add(item.Id);
-  }
+  });
   return set;
 }
 
@@ -118,6 +146,41 @@ const NEW_PREFIX = 'new:';
 const ROW_H = 60;
 const HEAD_H = 36;
 const OVERSCAN = 320;
+
+// Das eigentliche Speichern, unabhängig vom Dialog (der ist da meist schon zu)
+async function finishSave(plan, ids, io, getPlayer) {
+  let results;
+  try {
+    results = await applyChanges(plan, ids, io, { trusted: true, limit: 4 });
+  } catch (err) {
+    results = plan.map(({ target }) => ({ id: target.id, name: target.name, kind: target.kind, status: 'failed', added: 0, removed: 0, error: err?.message || 'Das hat nicht geklappt.' }));
+  }
+  const summary = summarize(results);
+  // Alle verständigen, die zeigen, was sich geändert hat: Bibliothek, Cover, Seiten, Herz
+  const touched = [];
+  for (const result of results) {
+    const entry = plan.find((job) => job.target.id === result.id);
+    if (result.kind === 'favorites') {
+      // Nicht gespeicherte Titel: Herz zurücknehmen (bei Komplettausfall alle)
+      const undo = result.status === 'failed' ? result.failedIds || [] : [];
+      if (undo.length) getPlayer()?.markFavorite?.(undo, entry?.choice !== 'on');
+      if (result.status !== 'failed' || result.changedIds?.length || undo.length) playlistsChanged({ id: FAVORITES, favorites: true });
+      continue;
+    }
+    if (result.status === 'failed' && !result.added && !result.removed && !result.createdId) {
+      // Es hat nichts geändert, trotzdem die Anzeige am Server ausrichten
+      playlistsChanged({ id: result.id, name: result.name });
+      continue;
+    }
+    const id = result.createdId || result.id;
+    // Neu angelegte Playlists stehen gleich in der Bibliothek
+    if (result.createdId) addToLibrary({ type: 'playlist', id: result.createdId });
+    playlistsChanged({ id, name: result.name });
+    if (result.added > 0) touched.push(id);
+  }
+  if (touched.length) rememberPlaylists(touched);
+  if (!summary.ok) notice(failureText(summary), 6000);
+}
 
 export default AddToPlaylist;
 export function AddToPlaylist({ tracks, anchor, onClose }) {
@@ -136,17 +199,16 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
   const shares = useShares();
 
   const [generation, setGeneration] = useState(0);
-  const [lists, setLists] = useState(null);
+  const [lists, setLists] = useState(() => listsMemory);
   const [loadError, setLoadError] = useState(null);
-  const [fav, setFav] = useState({ count: null, have: null });
-  const [have, setHave] = useState(() => new Map()); // Playlist -> Map | 'error'
+  const [fav, setFav] = useState(() => ({ count: favCountMemory, have: null }));
+  const [have, setHave] = useState(() => seedHave(listsMemory, ids)); // Playlist -> Map | 'error'
   const [sharesChecked, setSharesChecked] = useState(shares.loaded);
   const [selection, setSelection] = useState(() => new Map());
   const [news, setNews] = useState([]);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
   const [offline, setOffline] = useState(() => reachability() === false);
   const [closing, setClosing] = useState(false);
@@ -158,18 +220,10 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
   const search = useRef(null);
   const title = useRef(null);
   const going = useRef(false);
-  const alive = useRef(true);
   const leave = useRef(onClose);
   leave.current = onClose;
   const first = useRef(rectOf(anchor));
   const counts = useRef(new Map()); // Playlist -> Anzahl beim Laden (für freshEntries)
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
 
   // ── Schließen ──
   const close = useCallback(() => {
@@ -219,18 +273,37 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
   }, []);
 
   // ── Laden: Playlists, Favoriten, Freigaben ──
+  // Stand vom letzten Mal steht sofort da und bleibt stehen, bis die frische Antwort kommt (kein Leeren, kein Skelett)
+  const seededFor = useRef(ids);
+  const listsShown = useRef(Boolean(lists));
+  listsShown.current = Boolean(lists);
   useEffect(() => {
     if (!ids.length || offline) return undefined;
     let live = true;
     setLoadError(null);
-    setLists(null);
-    setHave(new Map());
     setFav((now) => ({ ...now, have: null }));
-    jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName', fields: 'ChildCount,DateLastMediaAdded,DateCreated' })
-      .then((data) => live && setLists(data.Items || []))
-      .catch((err) => live && setLoadError(err));
-    jf('Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, limit: 1, enableImages: false })
-      .then((data) => live && setFav((now) => ({ ...now, count: data.TotalRecordCount ?? null })))
+    // Andere Titel als beim ersten Zeichnen: der übernommene Stand gilt nicht mehr
+    if (seededFor.current !== ids) {
+      seededFor.current = ids;
+      setHave(new Map());
+    }
+    if (!listsShown.current) {
+      jfRemembered('Items', LIST_PARAMS)
+        .then((hit) => live && hit?.Items && setLists((now) => now ?? hit.Items))
+        .catch(() => {});
+    }
+    jf('Items', LIST_PARAMS)
+      .then((data) => {
+        const next = data.Items || [];
+        listsMemory = next;
+        if (live) setLists((now) => (sameLists(now, next) ? now : next));
+      })
+      .catch((err) => live && !listsShown.current && setLoadError(err));
+    jf('Items', FAV_PARAMS)
+      .then((data) => {
+        favCountMemory = data.TotalRecordCount ?? null;
+        if (live) setFav((now) => ({ ...now, count: favCountMemory }));
+      })
       .catch(() => {});
     favoriteState(ids)
       .then((set) => live && setFav((now) => ({ ...now, have: mapOfSet(set) })))
@@ -262,7 +335,8 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
     return orderPlaylists(editable(lists, readOnlyKey.split(',').filter(Boolean)), recentPlaylists());
   }, [lists, sharesChecked, readOnlyKey]);
 
-  // Wo liegt der Titel schon? Playlist für Playlist, gesammelt in die Anzeige übernommen
+  // Wo liegt der Titel schon? Aus dem Speicher sofort, den Rest Playlist für Playlist (Mitgliedschaft hat eine eigene
+  // Warteschlange vor den Mosaik-Bildern), gesammelt in die Anzeige übernommen
   useEffect(() => {
     if (!playlists) return undefined;
     let live = true;
@@ -275,13 +349,23 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
       buffer.clear();
       setHave((now) => new Map([...now, ...batch]));
     };
-    for (const list of playlists) counts.current.set(list.Id, list.ChildCount || 0);
-    mapLimit(playlists, 6, async (list) => {
+    const seeded = seedHave(playlists, ids);
+    if (seeded.size) setHave((now) => new Map([...now, ...seeded]));
+    const todo = [];
+    for (const list of playlists) {
+      counts.current.set(list.Id, list.ChildCount || 0);
+      const hit = cachedMembers(list.Id);
+      // Lose Stände (nach eigenem Speichern) bis 1500 Einträge werden still nachgelesen, längere bleiben lose
+      if (!hit || (hit.loose && hit.rows.length <= 1500)) todo.push([list, Boolean(hit)]);
+    }
+    mapLimit(todo, 6, async ([list, again]) => {
       if (!live) return;
       let value;
       try {
-        value = haveFromRows(await entriesFor(list), ids);
+        value = haveOf(await loadMembers(list.Id, { fresh: again, count: list.ChildCount }), ids);
       } catch {
+        // Ein Fehler beim stillen Nachlesen lässt den bisherigen Stand stehen
+        if (again) return;
         value = 'error';
       }
       buffer.set(list.Id, value);
@@ -408,10 +492,9 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
 
   // Antippen: nur die Auswahl ändern. Neue Playlists verschwinden beim Abwählen wieder.
   const latest = useRef({});
-  latest.current = { selection, initialById, busy, news };
+  latest.current = { selection, initialById, news };
   const toggle = useCallback((id) => {
-    const { initialById: initial, busy: working, news: fresh } = latest.current;
-    if (working) return;
+    const { initialById: initial, news: fresh } = latest.current;
     setProblem(null);
     if (id.startsWith(NEW_PREFIX)) {
       setNews(fresh.filter((item) => item.id !== id));
@@ -422,8 +505,11 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
       });
       return;
     }
-    const state = initial.get(id);
-    if (state === undefined || state === 'pending' || state === 'error') return;
+    const known = initial.get(id);
+    if (known === undefined || known === 'error') return;
+    // Noch nicht geprüft: antippbar wie "keiner drin"; beim Speichern wird so eine Playlist frisch gelesen
+    // (planChanges: fresh), damit keine Duplikate entstehen
+    const state = known === 'pending' ? 'none' : known;
     // Aus dem jeweils neuesten Stand weiterrechnen, auch wenn mehrere Tipps vor dem nächsten Zeichnen eintreffen
     setSelection((prev) => choose(prev, id, state, nextChoice(state, prev.get(id) ?? defaultChoice(state))));
   }, []);
@@ -449,74 +535,47 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
   const io = useMemo(
     () => ({
       entries: (id) => freshEntries(id, counts.current.get(id)),
-      create: (listName, part) => api('/music/playlists', { method: 'POST', body: { name: listName, ids: part } }),
-      add: (id, part) => api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: part } }),
-      remove: (id, part) => api(`/music/playlists/${id}/items`, { method: 'DELETE', body: { entryIds: part } }),
+      // Der Zwischenspeicher der Einträge wird nach jedem geklappten Päckchen gezielt nachgeführt (patchMembers)
+      create: async (listName, part) => {
+        const made = await api('/music/playlists', { method: 'POST', body: { name: listName, ids: part } });
+        if (made?.id) patchMembers(made.id, { add: part, create: true });
+        return made;
+      },
+      add: async (id, part) => {
+        const done = await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: part } });
+        patchMembers(id, { add: part });
+        return done;
+      },
+      remove: async (id, part) => {
+        const done = await api(`/music/playlists/${id}/items`, { method: 'DELETE', body: { entryIds: part } });
+        patchMembers(id, { remove: part });
+        return done;
+      },
       favoriteState,
       setFavorite: (id, wanted) => api(`/music/favorite/${id}`, { method: 'POST', body: { favorite: wanted } }),
     }),
     []
   );
 
-  const save = async () => {
-    if (busy || !plan.length) return;
+  // Optimistisch: Dialog zu und Bestätigung sofort, gespeichert wird im Hintergrund (auch nach dem Schließen).
+  // Beim Öffnen geprüfter Stand (have) gilt für Duplikate: kein erneutes Lesen der Playlists oder Favoriten.
+  // Fehler: Hinweis mit der Meldung, Anzeige wird über app:playlists-changed wieder dem Server angeglichen.
+  const save = () => {
+    if (going.current || !plan.length) return;
     if (reachability() === false) {
       setProblem('Offline: Jellyfin ist gerade nicht erreichbar. Playlists lassen sich nur ändern, wenn es erreichbar ist.');
       return;
     }
-    setBusy(true);
-    setProblem(null);
-    const results = await applyChanges(plan, ids, io);
-    const summary = summarize(results);
-    // Alle verständigen, die zeigen, was sich geändert hat: Bibliothek, Cover, Seiten, Herz
-    const touched = [];
-    for (const result of results) {
-      if (result.status === 'failed' && !result.added && !result.removed) continue;
-      if (result.kind === 'favorites') {
-        const wanted = result.added > 0;
-        for (const id of result.changedIds || []) {
-          const track = list.find((t) => t.id === id) || { id };
-          const live = playerRef.current;
-          if (live && live.isFavorite(track) !== wanted) live.toggleFavorite(track, wanted);
-        }
-        playlistsChanged({ id: FAVORITES, favorites: true });
-      } else {
-        const id = result.createdId || result.id;
-        // Neu angelegte Playlists stehen gleich in der Bibliothek
-        if (result.createdId) addToLibrary({ type: 'playlist', id: result.createdId });
-        playlistsChanged({ id, name: result.name });
-        if (result.added > 0) touched.push(id);
-      }
-    }
-    if (touched.length) rememberPlaylists(touched);
-    if (summary.ok) {
-      tap();
-      if (summary.saved) notice(summary.saved, 2400);
-      if (alive.current) close();
-      return;
-    }
-    // Teilerfolg: Der Dialog bleibt offen, nur das Fehlgeschlagene bleibt ausgewählt
-    if (!alive.current) {
-      notice(failureText(summary), 6000);
-      return;
-    }
-    const failedIds = new Set(summary.failed.map((f) => f.id));
-    const keep = new Map();
-    const stillNew = [];
-    for (const [id, choice] of selection) {
-      if (!failedIds.has(id)) continue;
-      const result = results.find((r) => r.id === id);
-      if (id.startsWith(NEW_PREFIX) && result?.createdId) keep.set(result.createdId, 'on');
-      else {
-        keep.set(id, choice);
-        if (id.startsWith(NEW_PREFIX)) stillNew.push(news.find((item) => item.id === id));
-      }
-    }
-    setSelection(keep);
-    setNews(stillNew.filter(Boolean));
-    setProblem(failureText(summary));
-    setBusy(false);
-    setGeneration((n) => n + 1);
+    const jobs = plan;
+    const wanted = ids;
+    const live = playerRef.current;
+    const expected = summarize(expectedResults(jobs)).saved;
+    tap();
+    if (expected) notice(expected, 2400);
+    // Herzen sofort setzen, ohne Anfrage (die macht applyChanges)
+    for (const job of jobs) if (job.target.kind === 'favorites') live?.markFavorite?.(job.choice === 'on' ? job.add : job.remove, job.choice === 'on');
+    close();
+    finishSave(jobs, wanted, io, () => playerRef.current);
   };
 
   // ── Tastatur: Pfeile, Pos1/Ende, Enter im Suchfeld geht zur ersten Zeile ──
@@ -657,7 +716,7 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
                   </button>
                 </form>
               ) : (
-                <button type="button" className="atp-new" data-nav onClick={() => setNaming(true)} disabled={busy}>
+                <button type="button" className="atp-new" data-nav onClick={() => setNaming(true)}>
                   <span className="atp-new-icon">
                     <Icon name="plus" size={20} />
                   </span>
@@ -713,12 +772,12 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
           </p>
         )}
         <footer className="atp-footer">
-          <button type="button" className="atp-cancel" onClick={close} disabled={busy}>
+          <button type="button" className="atp-cancel" onClick={close}>
             {empty ? 'Schließen' : 'Abbrechen'}
           </button>
           {plan.length > 0 && (
-            <button type="button" className="atp-done" onClick={save} disabled={busy || offline}>
-              {busy ? 'Speichert …' : 'Fertig'}
+            <button type="button" className="atp-done" onClick={save} disabled={offline}>
+              Fertig
             </button>
           )}
         </footer>
@@ -732,7 +791,8 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
 const Row = memo(function Row({ id, kind, name, count, imageId, initial, choice, tab, onToggle, onFocusRow }) {
   const pending = initial === 'pending';
   const broken = initial === 'error';
-  const mark = pending ? 'pending' : broken ? 'error' : choice;
+  // Ungeprüfte Zeilen sind antippbar; das Häkchen zeigt "Prüft", bis etwas angetippt ist
+  const mark = pending && choice === 'off' ? 'pending' : broken ? 'error' : choice;
   const sub = kind === 'new' ? 'Wird mit „Fertig“ angelegt' : broken ? 'Konnte nicht geprüft werden' : count != null ? songsText(count) : pending ? 'Prüft …' : '';
   return (
     <button
@@ -740,7 +800,7 @@ const Row = memo(function Row({ id, kind, name, count, imageId, initial, choice,
       className="atp-row"
       role="checkbox"
       aria-checked={choice === 'partial' ? 'mixed' : choice === 'on'}
-      aria-disabled={pending || broken || undefined}
+      aria-disabled={broken || undefined}
       data-nav
       data-row={id}
       tabIndex={tab ? 0 : -1}
@@ -765,7 +825,7 @@ const Row = memo(function Row({ id, kind, name, count, imageId, initial, choice,
         {sub && <small>{sub}</small>}
       </span>
       <span className={`atp-check ${mark}`} aria-hidden="true">
-        {choice === 'on' && !pending && !broken && <Icon name="check" size={13} />}
+        {choice === 'on' && !broken && <Icon name="check" size={13} />}
       </span>
     </button>
   );

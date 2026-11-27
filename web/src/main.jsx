@@ -62,6 +62,11 @@ applyTheme(currentTheme());
 applyAccent(currentAccent());
 installErrorLog();
 
+// Android-App: Der Server-Teil (native/server.js, samt Social) lädt beim ersten api()-Aufruf nach (api.js). Damit das
+// nicht erst dann beginnt, startet das Laden schon jetzt, parallel zum ersten Zeichnen der Oberfläche.
+// Dieselbe Bedingung und derselbe Import wie in api.js; der Browser lädt die Datei nur einmal.
+if (window.Capacitor?.isNativePlatform?.()) import('./native/server.js').catch(() => {});
+
 // Die äußerste Absicherung: Geht in der ganzen App etwas schief, steht der Fehlertext da, statt dass alles schwarz wird
 createRoot(document.getElementById('root')).render(
   <StrictMode>

@@ -224,9 +224,17 @@ export function createMusic(store, defaultUrl, credits) {
       // Ohne Collage-Entfernung bleibt nur das Jellyfin-Bild stehen, nichts geht kaputt
     }
   }
+  // Ein Aufruf nach 5 s; weitere Änderungen derselben Playlist (Päckchen, mehrere Tipps) schieben ihn nach hinten
+  const coverTimers = new Map();
   const dropAutoCoverSoon = (id) => {
     if (!ID.test(String(id))) return;
-    for (const ms of [1500, 5000, 14000]) setTimeout(() => dropAutoCover(id), ms).unref?.();
+    clearTimeout(coverTimers.get(id));
+    const timer = setTimeout(() => {
+      coverTimers.delete(id);
+      dropAutoCover(id);
+    }, 5000);
+    timer.unref?.();
+    coverTimers.set(id, timer);
   };
 
   // Playlists, die es gleich benannt auch bei Spotify gibt, bekommen deren Bild als Cover in Jellyfin (statt der
