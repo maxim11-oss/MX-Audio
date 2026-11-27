@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { api, isNative } from './api.js';
 import { createStartDetector } from './devicesClaim.js';
+import { notice } from './toast.js';
 import { isTablet } from './tablet.js';
 import { sleep } from './util.js';
 
-// Geräte des eigenen Kontos, wie "Connect" bei Spotify: Dieses Gerät meldet dem Vergleichsdienst am Server,
+// MX Connect, die Geräte des eigenen Kontos (wie "Connect" bei Spotify): Dieses Gerät meldet dem Vergleichsdienst am Server,
 // was es spielt (ohne Titel steht es als "idle" bereit), und wartet dort auf Befehle; andere Geräte desselben
 // Kontos sehen es und können es steuern (Pause, Weiter, Lautstärke, Spulen). Die Wiedergabe zieht auch um:
 //   castTo(id)    schickt Warteschlange, Titel und Stelle dieses Geräts per Befehl "load" an das Ziel und pausiert hier
@@ -76,7 +77,8 @@ export function setDeviceName(value) {
 // ── Was die Oberfläche sieht ─────────────────────────────────
 // available: null = noch offen, false = der Dienst fehlt oder ist zu alt (oder die Anmeldung war noch nicht fertig)
 // failed: die letzte Abfrage ging nicht durch (offline, Zeitüberschreitung), der Dienst selbst ist nicht schuld
-let snapshot = { others: [], available: null, failed: false };
+// target: Kennung des Geräts, das man gewählt hat; solange spielt eine Titelwahl dort (Fernbedienung)
+let snapshot = { others: [], available: null, failed: false, target: null };
 const listeners = new Set();
 function set(patch) {
   snapshot = { ...snapshot, ...patch };
@@ -104,7 +106,10 @@ export async function refreshDevices() {
     const data = await api(`/music/devices?self=${deviceId}`);
     if (turn !== listTurn) return;
     misses = 0;
-    set({ others: data.devices || [], available: true, failed: false });
+    const others = data.devices || [];
+    // Ist das gewählte Gerät nicht mehr da, endet die Verbindung
+    const gone = snapshot.target && !others.some((device) => device.id === snapshot.target);
+    set({ others, available: true, failed: false, ...(gone && { target: null }) });
   } catch (err) {
     if (turn !== listTurn) return;
     // 409: Dienst fehlt oder kennt die Geräte nicht. Alles andere (offline, Zeitüberschreitung) geht vorbei.
@@ -124,7 +129,14 @@ export function retryDevices() {
 
 // Ein Befehl an ein anderes Gerät. Die Anzeige springt sofort um und gleicht sich danach mit dem Gerät ab.
 export async function sendToDevice(id, name, arg) {
-  const guess = { play: { playing: true }, pause: { playing: false }, setVolume: { volume: arg }, seek: { position: arg } }[name];
+  const chosen = name === 'load' ? arg.queue[arg.index] : null;
+  const guess = {
+    play: { playing: true },
+    pause: { playing: false },
+    setVolume: { volume: arg },
+    seek: { position: arg },
+    load: chosen && { playing: arg.playing, position: arg.position, track: { name: chosen.name, artist: chosen.artist, album: chosen.album, imageId: chosen.imageId } },
+  }[name];
   if (guess) set({ others: snapshot.others.map((device) => (device.id === id ? { ...device, ...guess } : device)) });
   // Die laufende Abfrage kennt den Befehl noch nicht: Ihr Ergebnis soll die Anzeige nicht zurückwerfen
   listTurn += 1;
@@ -135,6 +147,23 @@ export async function sendToDevice(id, name, arg) {
     throw err;
   }
   settle();
+}
+
+// ── Fernbedienung ────────────────────────────────────────────
+export const connectDevice = (id) => set({ target: id });
+export const disconnectDevice = () => {
+  if (snapshot.target) set({ target: null });
+};
+
+// Eine hier gewählte Reihe auf dem verbundenen Gerät abspielen. false: Es ist keins verbunden, also hier spielen.
+export function playOnTarget({ queue, index }) {
+  const id = snapshot.target;
+  if (!id) return false;
+  sendToDevice(id, 'load', { queue, index, position: 0, playing: true }).catch((err) => {
+    disconnectDevice();
+    notice(err.message || 'Das Gerät antwortet nicht.', 3000);
+  });
+  return true;
 }
 
 // ── Wiedergabe umziehen ──────────────────────────────────────
@@ -174,6 +203,7 @@ export async function pullFrom(id) {
   for (let waited = 0; waited < 9000; waited += 500) {
     await sleep(500);
     if (lastLoadAt >= started) {
+      disconnectDevice();
       settle();
       return { name: snapshot.others.find((device) => device.id === id)?.name || 'dem anderen Gerät' };
     }
@@ -186,6 +216,8 @@ export async function pullFrom(id) {
 // Beginnt die Wiedergabe hier, halten die anderen Geräte an. Das macht das startende Gerät selbst, darum
 // greift es, sobald dieses Gerät die neue Version hat; der Dienst bleibt unverändert.
 async function takeOver() {
+  // Wer hier selbst abspielt, steuert kein anderes Gerät mehr
+  disconnectDevice();
   await refreshDevices();
   await Promise.all(snapshot.others.filter((device) => device.playing).map((device) => sendToDevice(device.id, 'pause').catch(() => {})));
 }

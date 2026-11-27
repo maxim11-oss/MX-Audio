@@ -4,6 +4,8 @@ import { isDownloaded, localAudio } from './offline.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import * as youtube from './youtube.js';
+import { playOnTarget } from './devices.js';
+import { castWindow } from './devicesClaim.js';
 import { coverColorsOn } from './theme.js';
 import { createChangeWriter, createLazyWriter } from './saveLater.js';
 import { noticeAction } from './toast.js';
@@ -1081,12 +1083,8 @@ export function PlayerProvider({ children }) {
     // Ohne laufenden oder geladenen Titel und bei Spotify gibt es nichts zum Mitnehmen
     snapshot: () => {
       if (!track || track.spotify) return null;
-      const start = Math.max(0, Math.min(index - 20, queue.length - CAST_LIMIT));
-      const around = queue.slice(start, start + CAST_LIMIT).map((item, n) => ({ item: castTrack(item), n: start + n }));
-      const kept = around.filter((entry) => entry.item);
-      const at = kept.findIndex((entry) => entry.n === index);
-      if (at < 0) return null;
-      return { queue: kept.map((entry) => entry.item), index: at, position: positionRef.current, playing };
+      const part = castWindow(queue, index, CAST_LIMIT, castTrack);
+      return part && { ...part, position: positionRef.current, playing };
     },
     state: () => ({
       track: shown ? { name: shown.name, artist: shown.artist, album: shown.album, imageId: shown.imageId } : null,
@@ -1103,8 +1101,6 @@ export function PlayerProvider({ children }) {
   const playTracks = useCallback(
     (tracks, startAt = 0, options = {}) => {
       if (!tracks.length) return;
-      orderRef.current = tracks;
-      setOrigin(options.from || null);
       let list = tracks;
       let at = startAt;
       if (options.shuffle) {
@@ -1116,6 +1112,11 @@ export function PlayerProvider({ children }) {
         list = [tracks[startAt], ...shuffled(tracks.filter((_, i) => i !== startAt))];
         at = 0;
       }
+      // MX Connect: Ist ein anderes Gerät gewählt, spielt die Wahl dort; hier ändert sich nichts
+      const remoteList = castWindow(list, at, CAST_LIMIT, castTrack);
+      if (remoteList && playOnTarget(remoteList)) return;
+      orderRef.current = tracks;
+      setOrigin(options.from || null);
       setQueue(list);
       setIndex(at);
       // Ist genau dieser Titel schon geladen (etwa pausiert nach dem Start), wechselt nichts – dann von vorn abspielen
