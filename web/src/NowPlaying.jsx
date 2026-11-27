@@ -956,7 +956,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 aria-pressed={favorite}
                 aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
               >
-                <Icon name={favorite ? 'heart-full' : 'heart'} size={26} />
+                <Icon name={favorite ? 'saved' : 'save'} size={28} />
               </button>
             </div>
           ) : (

@@ -1,6 +1,7 @@
 import { refreshDevices } from '../devices.js';
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { playsFrom } from '../playsFrom.js';
 import { api, cover, isNative, jf, jfRemembered } from '../api.js';
 import { knownWanted, peekPlaylistInfo, peekPlaylistInfoSync, peekPlaylistSync, playlistInfo, scheduleWarmPlaylists, steadyWanted } from '../warmPlaylists.js';
 import { clock } from '../format.js';
@@ -1507,7 +1508,7 @@ const LIB_EMPTY = {
 };
 
 // Die Zeile über der Bibliothek, wie bei Spotify: links Suchen und Sortieren, rechts Raster oder Liste
-function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onView }) {
+function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onView, compact = false }) {
   const [searching, setSearching] = useState(Boolean(query));
   const field = useRef(null);
   useEffect(() => {
@@ -1517,6 +1518,16 @@ function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onVi
     onQuery('');
     setSearching(false);
   };
+  // Am Handy öffnet die Lupe oben im Kopf das Suchfeld dieser Zeile
+  useEffect(() => {
+    if (!compact) return undefined;
+    const openSearch = () => {
+      setSearching(true);
+      field.current?.focus();
+    };
+    window.addEventListener('app:lib-search', openSearch);
+    return () => window.removeEventListener('app:lib-search', openSearch);
+  }, [compact]);
   return (
     <div className="toolbar lib-bar">
       {searching ? (
@@ -1537,7 +1548,7 @@ function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onVi
           </button>
         </label>
       ) : (
-        onQuery && (
+        onQuery && !compact && (
           <button className="icon-btn" onClick={() => setSearching(true)} aria-label="In Bibliothek suchen" title="In Bibliothek suchen">
             <Icon name="search" size={18} />
           </button>
@@ -1551,7 +1562,7 @@ function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onVi
             <select value={sort} onChange={(e) => onSort(e.target.value)} aria-label="Sortieren">
               {LIB_SORTS.map(([id]) => (
                 <option key={id} value={id}>
-                  {LIB_SORT_LABELS[id]}
+                  {compact && id === 'recent' ? 'Zuletzt' : LIB_SORT_LABELS[id]}
                 </option>
               ))}
             </select>
@@ -1728,6 +1739,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     const hit = entry.type === 'playlist' ? /Playlist/.test(label) && origin.name === entry.name : entry.type === 'album' && (!label || /Album/.test(label)) && liveAlbum === entry.id;
     return hit ? (playing ? 'playing' : 'paused') : null;
   };
+  const liveSpecial = (id) => (!side && hasTrack && playsFrom(id, origin) ? (playing ? 'playing' : 'paused') : null);
   // Vollständig auf dem Handy: alle Titel der Sammlung liegen im Speicher
   const savedOf = (entry) => {
     const set = !side && offlineAvailable && offline.sets[`${entry.type}:${entry.id}`];
@@ -1930,6 +1942,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       entry={{ name: 'Heruntergeladen', sub: `${usage().count} Titel auf dem Handy` }}
       pinned
       bare={bare}
+      live={liveSpecial('downloads')}
       onClick={() => open({ type: 'downloads' })}
       art={
         <span className="liked-art dl-art">
@@ -1973,11 +1986,11 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   return (
     <>
       {chips}
-      <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={side ? null : setLayout} query={query} onQuery={setQuery} view={view} onView={switchable ? setView : null} />
+      <LibraryBar compact={!side} sort={sort} onSort={setSort} layout={layout} onLayout={side ? null : setLayout} query={query} onQuery={setQuery} view={view} onView={switchable ? setView : null} />
       <div className={drag.dragging ? `${listClass} reordering` : listClass}>
         {pinnedShown.map(({ id, special, entry }) => {
           if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
-          if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} pinned onClick={special.onClick} art={special.art} drag={drag.props(id)} bare={bare} />;
+          if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} live={liveSpecial(id)} pinned onClick={special.onClick} art={special.art} drag={drag.props(id)} bare={bare} />;
           return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} {...rowExtras(entry)} />;
         })}
         {shownRest.map((entry) => (
@@ -3500,7 +3513,7 @@ const TABS = [
 const PHONE_TABS = [
   ['discover', 'Start', 'start'],
   ['search', 'Suche', 'search'],
-  ['library', 'Bibliothek', 'musik'],
+  ['library', 'Bibliothek', 'shelf'],
 ];
 // Überschrift oben auf dem Handy, solange keine Ebene geöffnet ist
 const PHONE_TITLES = { discover: 'Start', library: 'Bibliothek', stats: 'Statistik', requests: 'Anfragen', friends: 'Freunde' };
@@ -3957,6 +3970,8 @@ export default function Music() {
   const phoneSearch = tab === 'search' || tab === 'requests';
   // In einer geöffneten Ebene steht dort nur der Zurück-Knopf, wie bei Spotify
   const showSearch = !narrow || (phoneSearch && (!view || searching));
+  // Steht am Handy gerade die Liste der Bibliothek da, durchsucht die Lupe im Kopf diese Liste
+  const inShelf = tab === 'library' && !view && !searching && LIST_SHELVES.includes(shelf);
   // Was über der Reiteransicht liegt: Suche oder eine geöffnete Ebene
   let top = null;
   if (searching) top = <SearchPane term={term} open={open} onRequest={onRequestTerm} spotifyFirst={tab === 'spotify'} />;
@@ -4135,6 +4150,11 @@ export default function Music() {
         {/* Auf dem Handy gibt es keine Seitenleiste: Einstellungen und Menü stehen neben der Suche */}
         {narrow && (
           <>
+            {!showSearch && !(view && !searching) && (
+              <button className="icon-btn" onClick={() => window.dispatchEvent(new Event(inShelf ? 'app:lib-search' : 'app:palette'))} aria-label={inShelf ? 'In Bibliothek suchen' : 'Schnellsuche'}>
+                <Icon name="search" size={22} />
+              </button>
+            )}
             {tab === 'library' && !view && !searching && (
               <Menu label="Neu" icon="plus">
                 <button
@@ -4148,11 +4168,6 @@ export default function Music() {
                 </button>
               </Menu>
             )}
-            {!showSearch && !(view && !searching) && (
-              <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('app:palette'))} aria-label="Schnellsuche">
-                <Icon name="search" size={22} />
-              </button>
-            )}
           </>
         )}
       </header>
@@ -4165,6 +4180,24 @@ export default function Music() {
             <span>{label}</span>
           </button>
         ))}
+        {/* Vierter Reiter wie bei Spotify: öffnet ein Blatt zum Anlegen */}
+        <Menu
+          label="Erstellen"
+          className="nav-create"
+          face={
+            <>
+              <Icon name="plus" size={22} />
+              <span>Erstellen</span>
+            </>
+          }
+        >
+          <button role="menuitem" onClick={() => newPlaylist()}>
+            Neue Playlist
+          </button>
+          <button role="menuitem" onClick={openImport}>
+            Playlist importieren
+          </button>
+        </Menu>
       </nav>
 
       {top && (

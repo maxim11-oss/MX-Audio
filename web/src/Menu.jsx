@@ -154,11 +154,11 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', face, ch
   );
 }
 
-function Sheet({ label, icon = 'more', text, className = 'icon-btn', head, children }) {
+function Sheet({ label, icon = 'more', text, className = 'icon-btn', face, head, children }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Trigger label={label} icon={icon} text={text} className={className} aria-haspopup="dialog" onClick={() => setOpen(true)} />
+      <Trigger label={label} icon={icon} text={text} className={className} face={face} aria-haspopup="dialog" onClick={() => setOpen(true)} />
       {open && createPortal(<SheetDialog label={label} head={head} onClose={() => setOpen(false)}>{children}</SheetDialog>, document.body)}
     </>
   );

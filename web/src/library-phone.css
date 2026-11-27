@@ -1,0 +1,104 @@
+/* Bibliothek am Handy wie bei Spotify (27.11.2026). Nur bis 760 px; Tablet und PC bleiben unverändert. */
+@media (max-width: 760px) {
+  /* Kompakter Kopf, schmalerer Rand, kräftige Zeichen oben rechts */
+  .music-head {
+    margin-inline: -4px;
+    margin-bottom: 0.5rem;
+  }
+  .music-head > .icon-btn > svg,
+  .music-head > button.icon-btn[aria-haspopup] > svg {
+    width: 26px;
+    height: 26px;
+    stroke-width: 2.2;
+    color: var(--ink);
+  }
+
+  /* Kleine Chips in einer Zeile, seitlich wischbar; beim Scrollen wächst darunter ein Schatten */
+  .music .tabs.shelf {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -1.25rem;
+    padding: 6px 1rem;
+    gap: 8px;
+  }
+  .music .tabs.shelf::-webkit-scrollbar {
+    display: none;
+  }
+  .music .tabs.shelf button {
+    flex: none;
+    min-height: 30px;
+    padding: 0 12px;
+    font-size: 0.8rem;
+  }
+  @supports (animation-timeline: scroll()) {
+    .music .tabs.shelf {
+      animation: lib-shadow linear both;
+      animation-timeline: scroll(nearest);
+      animation-range: 0 48px;
+    }
+  }
+
+  /* Sortierzeile und Liste: Rand, Cover und Abstände */
+  .lib-bar,
+  .grid.rows:has(> .lib-row) {
+    margin-inline: -4px;
+  }
+  .lib-bar {
+    margin-bottom: 0.25rem;
+  }
+  .lib-bar .lib-sort > svg {
+    margin-left: 2px;
+  }
+  .grid.rows:has(> .lib-row) {
+    gap: 0.25rem;
+  }
+  .grid.rows .lib-row .card {
+    grid-template-columns: 4rem minmax(0, 1fr);
+    column-gap: 0.75rem;
+    padding: 0.25rem 0;
+  }
+  .grid.rows .lib-row .card .cover,
+  .grid.rows .lib-row .card .card-art,
+  .grid.rows .lib-row .card .liked-art,
+  .grid.rows .lib-row .card > :first-child:not(strong, small) {
+    width: 4rem;
+    border-radius: 4px;
+  }
+  .grid.rows .lib-row .card .cover.round {
+    border-radius: 50%;
+  }
+  .grid.rows .lib-row .card small {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* Gespeichert: grüner Haken, auch im großen Player */
+  /* Im großen Player ist --accent die Coverfarbe; der Haken bleibt in der Farbe des Farbschemas */
+  .np .np-title-phone .np-heart.lit {
+    color: var(--theme-accent);
+  }
+
+  /* Untere Leiste: Inhalt läuft sichtbar darunter weg */
+  .bottom-nav {
+    border-top: 0;
+    background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.82) 35%, rgb(0 0 0 / 0.97));
+  }
+  .bottom-nav .nav-create {
+    flex: 1;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    min-height: 3.75rem;
+    color: var(--dim);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+}
+@keyframes lib-shadow {
+  to {
+    box-shadow: 0 8px 14px rgb(0 0 0 / 0.75);
+  }
+}
