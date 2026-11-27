@@ -37,6 +37,53 @@ const ACTIONS = [
 // Position und Dauer ändern sich mehrmals pro Sekunde – nur wer sie anzeigt, liest sie hier
 export const useProgress = () => useContext(ProgressContext);
 
+// Speicher für usePlayerValue: hält den aktuellen Stand und sagt den Abonnenten Bescheid, sobald er sich ändert.
+// Dazu die Funktionen als ein Objekt, das sich nie ändert: Jede ruft die jeweils aktuelle Fassung auf.
+function useHub(value) {
+  const hub = useRef(null);
+  if (!hub.current) {
+    const listeners = new Set();
+    hub.current = {
+      value: null,
+      listeners,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+  }
+  hub.current.value = value;
+  useLayoutEffect(() => {
+    hub.current.listeners.forEach((listener) => listener());
+  }, [value]);
+  const actions = useMemo(() => Object.fromEntries(ACTIONS.map((name) => [name, (...args) => hub.current.value[name](...args)])), []);
+  return [hub.current, actions];
+}
+
+function PlayerContexts({ value, progress, hub, actions, children }) {
+  return (
+    <PlayerContext.Provider value={value}>
+      <StoreContext.Provider value={hub}>
+        <ActionsContext.Provider value={actions}>
+          <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
+        </ActionsContext.Provider>
+      </StoreContext.Provider>
+    </PlayerContext.Provider>
+  );
+}
+
+// MX Connect: Dieselbe Oberfläche zeigt ein anderes Gerät. mirror(real) liefert, was dort anders ist als hier.
+export function PlayerMirror({ mirror, progress, children }) {
+  const real = useContext(PlayerContext);
+  const value = { ...real, ...mirror(real) };
+  const [hub, actions] = useHub(value);
+  return (
+    <PlayerContexts value={value} progress={progress} hub={hub} actions={actions}>
+      {children}
+    </PlayerContexts>
+  );
+}
+
 export const REPEAT_NEXT = { off: 'all', all: 'one', one: 'off' };
 export const REPEAT_LABEL = { off: 'Wiederholen: aus', all: 'Wiederholen: alle', one: 'Wiederholen: dieser Titel' };
 
@@ -1087,7 +1134,15 @@ export function PlayerProvider({ children }) {
       return part && { ...part, position: positionRef.current, playing };
     },
     state: () => ({
-      track: shown ? { name: shown.name, artist: shown.artist, album: shown.album, imageId: shown.imageId } : null,
+      track: shown
+        ? {
+            name: shown.name,
+            artist: shown.artist,
+            album: shown.album,
+            imageId: shown.imageId,
+            ...(!shown.spotify && { id: shown.id, albumId: shown.albumId, artistId: shown.artistId, favorite: isFavorite(shown) }),
+          }
+        : null,
       playing,
       position: positionRef.current,
       duration,
@@ -1523,33 +1578,13 @@ export function PlayerProvider({ children }) {
   );
   const progress = useMemo(() => ({ position, duration }), [position, duration]);
 
-  // Speicher für usePlayerValue: hält den aktuellen Stand und sagt den Abonnenten Bescheid, sobald er sich ändert
-  const hub = useRef(null);
-  if (!hub.current) {
-    const listeners = new Set();
-    hub.current = {
-      value: null,
-      listeners,
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    };
-  }
-  hub.current.value = value;
-  useLayoutEffect(() => {
-    hub.current.listeners.forEach((listener) => listener());
-  }, [value]);
-  // Jede Funktion ruft die jeweils aktuelle Fassung auf; das Objekt selbst bleibt für immer dasselbe
-  const actions = useMemo(() => Object.fromEntries(ACTIONS.map((name) => [name, (...args) => hub.current.value[name](...args)])), []);
+  const [hub, actions] = useHub(value);
 
   return (
-    <PlayerContext.Provider value={value}>
-      <StoreContext.Provider value={hub.current}>
-        <ActionsContext.Provider value={actions}>
-          <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
-        </ActionsContext.Provider>
-      </StoreContext.Provider>
+    <>
+      <PlayerContexts value={value} progress={progress} hub={hub} actions={actions}>
+        {children}
+      </PlayerContexts>
       {/* In der App kommt die Musik direkt von Jellyfin; der Klangregler braucht dafür CORS */}
       <audio
         ref={(deck) => {
@@ -1561,6 +1596,6 @@ export function PlayerProvider({ children }) {
         {...audioEvents}
       />
       <audio ref={deckB} preload="none" crossOrigin={isNative ? 'anonymous' : undefined} {...audioEvents} />
-    </PlayerContext.Provider>
+    </>
   );
 }

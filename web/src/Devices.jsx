@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -6,6 +6,7 @@ import { tap } from './haptics.js';
 import { sleep } from './util.js';
 import { notice } from './toast.js';
 import { usePlayerValue } from './player.jsx';
+import RemotePlayer from './RemotePlayer.jsx';
 import { castTo, connectDevice, defaultDeviceName, disconnectDevice, deviceIsTablet, deviceKind, NAME_MAX, setDeviceName, useDeviceName, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, watchDevicesClosely } from './devices.js';
 
 // Geräte des eigenen Kontos steuern und die Wiedergabe umziehen (devices.js): der Knopf im Player, der Hinweis
@@ -379,7 +380,7 @@ function DevicesSheet({ onClose }) {
 }
 
 // Schmaler Hinweis, solange woanders Musik läuft und hier nicht: Name des Geräts, Titel, Hierher holen, Pause
-function RemoteBar() {
+function RemoteBar({ onOpenPlayer }) {
   const { others, target } = useDevices();
   const playingHere = usePlayerValue((p) => p.playing);
   const [busy, move] = useMove();
@@ -390,7 +391,12 @@ function RemoteBar() {
   const { track } = device;
   return (
     <div className="remote-bar" role="status">
-      <button className="remote-open" onClick={openDevices} aria-label={`${connected ? 'Verbunden mit' : 'Läuft auf'} ${device.name}${track ? `: ${track.name}` : ''}. MX Connect öffnen`}>
+      {/* Am Handy öffnet die Leiste wie der Mini-Player den großen Player, sonst das Fenster MX Connect */}
+      <button
+        className="remote-open"
+        onClick={() => (track && window.matchMedia('(max-width: 760px)').matches ? onOpenPlayer(device.id) : openDevices())}
+        aria-label={`${connected ? 'Verbunden mit' : 'Läuft auf'} ${device.name}${track ? `: ${track.name}. Player öffnen` : '. MX Connect öffnen'}`}
+      >
         <Icon name={iconOf(device.name, device.kind, device.tablet)} size={18} />
         <span>
           <strong>
@@ -428,6 +434,8 @@ function RemoteBar() {
 // Einmal in der App: meldet dieses Gerät, zeigt den Hinweis und auf Wunsch das Fenster
 export default function Devices() {
   const [open, setOpen] = useState(false);
+  const [mirrored, setMirrored] = useState(null);
+  const closeMirror = useCallback(() => setMirrored(null), []);
   useEffect(() => startDevices(), []);
   useEffect(() => {
     const show = () => setOpen(true);
@@ -436,7 +444,8 @@ export default function Devices() {
   }, []);
   return (
     <>
-      <RemoteBar />
+      <RemoteBar onOpenPlayer={setMirrored} />
+      {mirrored && <RemotePlayer id={mirrored} onClose={closeMirror} />}
       {open && <DevicesSheet onClose={() => setOpen(false)} />}
     </>
   );

@@ -1,0 +1,12 @@
+/* Großer Player für ein anderes Gerät (MX Connect): Was sich von hier nicht steuern lässt, bleibt unsichtbar.
+   visibility statt display, damit die übrigen Knöpfe an ihrem Platz stehen. */
+body.mx-remote .np [aria-label='Zufällige Reihenfolge'],
+body.mx-remote .np [aria-label^='Wiederholen'],
+body.mx-remote .np [aria-label='Warteschlange'],
+body.mx-remote .np [aria-label^='Klang'] {
+  visibility: hidden;
+}
+/* Solange er offen ist, liegt die Leiste "Verbunden mit" darunter */
+body.mx-remote .remote-bar {
+  display: none;
+}

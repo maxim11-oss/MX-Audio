@@ -862,7 +862,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                     </button>
                   )
                 )}
-                <SleepEntry sleep={p.sleep} sleepIn={p.sleepIn} />
+                {!p.remote && <SleepEntry sleep={p.sleep} sleepIn={p.sleepIn} />}
               </Menu>
             </header>
           )}

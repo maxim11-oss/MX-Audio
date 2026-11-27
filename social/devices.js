@@ -19,13 +19,23 @@ const number = (value, low, high) => (Number.isFinite(value) ? Math.max(low, Mat
 // Ein Cover ist eine Jellyfin-Kennung oder (bei Spotify-Titeln) eine Adresse bei Spotify
 const image = (value) => (typeof value === 'string' && (/^[0-9a-f]{32}$/i.test(value) || /^https:\/\/i\.scdn\.co\/image\/[0-9a-f]+$/.test(value)) ? value : null);
 
+const TRACK_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const optionalId = (value) => (typeof value === 'string' && TRACK_ID.test(value) ? value : null);
+
 // Ein Gerät ohne Titel ist "idle": Es steht als Ziel bereit, spielt aber nichts
 function cleanState(state) {
   if (!state || typeof state !== 'object') return null;
   const track = state.track;
   if (!track || typeof track !== 'object') return { track: null, playing: false, position: 0, duration: 0, volume: number(state.volume, 0, 1) };
   return {
-    track: { name: text(track.name), artist: text(track.artist), album: text(track.album), imageId: image(track.imageId) },
+    // Die Kennungen und das Herz brauchen andere Geräte, um Songtext, Album und Favorit zum laufenden Titel zu zeigen
+    track: {
+      name: text(track.name),
+      artist: text(track.artist),
+      album: text(track.album),
+      imageId: image(track.imageId),
+      ...(optionalId(track.id) && { id: track.id, albumId: optionalId(track.albumId), artistId: optionalId(track.artistId), favorite: track.favorite === true }),
+    },
     playing: Boolean(state.playing),
     position: number(state.position, 0, 86400),
     duration: number(state.duration, 0, 86400),
@@ -34,8 +44,6 @@ function cleanState(state) {
 }
 
 // Ein Titel der mitziehenden Warteschlange: nur bekannte Felder, begrenzt. null, wenn er unbrauchbar ist.
-const TRACK_ID = /^[A-Za-z0-9_-]{1,64}$/;
-const optionalId = (value) => (typeof value === 'string' && TRACK_ID.test(value) ? value : null);
 function cleanTrack(track) {
   if (!track || typeof track !== 'object' || track.spotify || typeof track.id !== 'string' || !TRACK_ID.test(track.id) || typeof track.name !== 'string') return null;
   return {
