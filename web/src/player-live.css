@@ -1,11 +1,5 @@
-/* Lebendiger Player am Handy (live.jsx, NowPlaying.jsx): drehendes Farbfeld aus der Coverfarbe, Cover und Schein
-   gehen mit dem Bass mit (--beat, 0 bis 1), Songtext im Vollbild. Nur bis 760 px, nur transform und opacity. */
-
-@keyframes np-aura-turn {
-  to {
-    transform: rotate(360deg);
-  }
-}
+/* Lebendiger Player am Handy (live.jsx, NowPlaying.jsx): ruhiges Farbfeld aus der Coverfarbe, der Schein hinter
+   dem Cover geht mit dem Bass mit (--beat, 0 bis 1), Songtext im Vollbild. Nur bis 760 px. */
 
 @media (max-width: 760px) {
   /* Farbfeld: liegt hinter dem Inhalt und läuft nach unten in das Schwarz der App aus */
@@ -18,16 +12,13 @@
   }
   .np-aura canvas {
     position: absolute;
-    left: 50%;
-    top: 34%;
-    /* 150vmax reicht, damit beim Drehen keine Ecke frei wird (Mitte bei 34 % Höhe, weiteste Ecke etwa 0,72 Höhen
-       entfernt). Vorher 190vmax: eine Fläche von rund 3000 × 3000 Pixeln, die sich dauernd dreht; das drückte im
-       Android-WebView andere Ebenen (Knopfreihen) kurz weg, sie blitzten leer auf. */
-    width: 150vmax;
-    height: 150vmax;
-    margin: -75vmax 0 0 -75vmax;
+    left: 0;
+    top: 0;
+    /* Das Feld dreht sich nicht mehr und ist nur so groß wie der Player. Die große drehende Fläche (190vmax, dann
+       150vmax) drückte im Android-WebView andere Ebenen (Knopfreihen, Cover-Ecke) kurz weg. */
+    width: 100%;
+    height: 100%;
     opacity: 0.8;
-    will-change: transform;
   }
   .np-aura::after {
     content: '';
@@ -112,22 +103,9 @@
   }
 }
 
-@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
-  .np-aura canvas {
-    animation: np-aura-turn 70s linear infinite;
-    animation-play-state: paused;
-  }
-  .np-aura.playing canvas {
-    animation-play-state: running;
-  }
-  /* Das Cover wächst mit dem Schlag um höchstens 2 %. Ohne CSS-Übergang: usePulse (live.jsx) glättet den Wert selbst, und
-     ein Übergang finge bei jedem der etwa 30 Schritte pro Sekunde neu an (Messung: 74 gestartete und 69 abgebrochene
-     Übergänge in 4 Sekunden, je für Cover und Schein). Dieses ständige Neustarten von Animationen auf der Compositor-
-     Ebene ließ im Android-WebView andere Ebenen des Players kurz schwarz aufblitzen. */
-  /* Das Cover pulsiert nicht mehr (25.11.2026): Im Handyvideo fehlte für ein Bild die linke obere Kachel des Covers
-     (dunkler Grund schien durch). Die Skalierung mit dem Schlag, rund 30 Mal pro Sekunde auf einer eigenen Ebene,
-     war der letzte Dauerwechsel genau an dieser Stelle. Den Takt zeigt weiter der Schein hinter dem Cover. */
-}
+/* Cover und Schein haben bewusst keinen CSS-Übergang: usePulse (live.jsx) glättet den Wert selbst, ein Übergang
+   finge bei jedem Schritt neu an und ließ im Android-WebView andere Ebenen kurz schwarz aufblitzen. Das Cover
+   pulsiert seit dem 25.11.2026 nicht mehr; den Takt zeigt der Schein dahinter. */
 
 /* Knopfreihen (Zufällig, Zurück, Abspielen, Weiter, Wiederholen und die untere Reihe) auf einer eigenen Ebene. Der Regler
    direkt darüber zeichnet sich vier Mal pro Sekunde neu (Fortschritt, Zeit); ohne eigene Ebene teilen sich Regler und

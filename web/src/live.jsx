@@ -34,7 +34,7 @@ export function useLive() {
   return on;
 }
 
-// Schreibt den Bass-Ausschlag (0 bis 1) als --beat an die übergebenen Elemente. Etwa 30 Mal pro Sekunde, und nur
+// Schreibt den Bass-Ausschlag (0 bis 1) als --beat an die übergebenen Elemente. 15 bis 30 Mal pro Sekunde, und nur
 // an diese Elemente statt an den ganzen Player: Eine geerbte Variable weiter oben ließe bei jedem Bild alle
 // Kinder neu berechnen.
 export function usePulse(analyser, active, targets) {
@@ -52,8 +52,12 @@ export function usePulse(analyser, active, targets) {
     let average = 0;
     let level = 0;
     let shown = -1;
-    // Am Touch-Tablet nur etwa 20 Mal pro Sekunde statt 30: Das Auge merkt es kaum, der Akku schon
-    const gap = document.documentElement.classList.contains('touch') ? 50 : 32;
+    // Am Handy etwa 15 Schritte pro Sekunde (weniger Neuzeichnen im Android-WebView), am Tablet 20, sonst 30
+    const phone = window.matchMedia('(max-width: 760px)').matches;
+    const gap = phone ? 66 : document.documentElement.classList.contains('touch') ? 50 : 32;
+    // Die Glättung unten ist auf 50 ms je Schritt abgestimmt; bei längeren Schritten pro Schritt mehr nachziehen,
+    // damit der Schein zeitlich gleich schnell anspringt und abklingt
+    const smooth = (factor) => (phone ? 1 - (1 - factor) ** (gap / 50) : factor);
     const draw = (now) => {
       frame = requestAnimationFrame(draw);
       if (now - last < gap) return;
@@ -66,10 +70,10 @@ export function usePulse(analyser, active, targets) {
       const energy = (data[0] * 2 + data[1]) / 765;
       // Gemessen wird der Ausschlag über dem Mittel der letzten Sekunden. So pumpt auch ein Titel sichtbar,
       // dessen Bass durchgehend laut ist, und ein leiser Titel zappelt nicht.
-      average += (energy - average) * 0.03;
+      average += (energy - average) * smooth(0.03);
       const hit = Math.min(1, Math.max(0, (energy - average) * 5));
       const target = Math.min(1, energy * 0.3 + hit * 0.7);
-      level += (target - level) * (target > level ? 0.6 : 0.14);
+      level += (target - level) * smooth(target > level ? 0.6 : 0.14);
       const rounded = Math.round(level * 50) / 50;
       if (rounded !== shown) {
         shown = rounded;
@@ -96,7 +100,7 @@ function coverColor() {
 }
 
 const SIZE = 64;
-// Vier Felder rund um die Mitte: Verschiebung des Farbtons und Helligkeit. Dunkel genug für weiße Schrift.
+// Vier Felder von links oben nach rechts unten: Verschiebung des Farbtons und Helligkeit. Dunkel genug für weiße Schrift.
 const FIELDS = [
   [0, 38],
   [24, 26],
@@ -105,15 +109,15 @@ const FIELDS = [
 ];
 
 function paint(ctx, { hue, sat }) {
-  const gradient = ctx.createConicGradient(0, SIZE / 2, SIZE / 2);
-  FIELDS.forEach(([shift, light], i) => gradient.addColorStop(i / FIELDS.length, `hsl(${(hue + shift + 360) % 360} ${sat}% ${light}%)`));
-  gradient.addColorStop(1, `hsl(${hue} ${sat}% ${FIELDS[0][1]}%)`);
+  // Schräger Verlauf: Ein Farbkegel zeigte stehend einen harten Mittelpunkt und eine dunkle Naht
+  const gradient = ctx.createLinearGradient(0, 0, SIZE, SIZE * 0.6);
+  FIELDS.forEach(([shift, light], i) => gradient.addColorStop(i / (FIELDS.length - 1), `hsl(${(hue + shift + 360) % 360} ${sat}% ${light}%)`));
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, SIZE, SIZE);
 }
 
-// Das Farbfeld: eine Leinwand mit 64 × 64 Pixeln, vom Browser auf Bildschirmgröße gestreckt. Das Strecken macht
-// die Übergänge weich und kostet nichts; gedreht wird die fertige Fläche (nur transform).
+// Das Farbfeld: eine Leinwand mit 64 × 64 Pixeln, vom Browser auf Playergröße gestreckt. Das Strecken macht
+// die Übergänge weich und kostet nichts; neu gezeichnet wird nur beim Farbwechsel.
 export function Aura({ innerRef, playing }) {
   const canvas = useRef(null);
   useEffect(() => {

@@ -281,9 +281,6 @@
   .np.closing {
     will-change: transform;
   }
-  .np.closing .np-aura canvas {
-    animation-play-state: paused;
-  }
   .np-heart.pop svg {
     animation: np-heart-pop 0.28s ease-out;
   }
