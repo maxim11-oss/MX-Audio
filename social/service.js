@@ -11,6 +11,7 @@ import { createDirectory, createFriends } from './friends.js';
 import { createChat } from './chat.js';
 import { createShares } from './shares.js';
 import { createUploads } from './upload.js';
+import { MAX_WISHLIST_BODY, createWishlists } from './wishlists.js';
 
 // Der Vergleichsdienst der Musikapp. Jellyfin gibt die Hördaten nur an Admin-Konten heraus; dieser Dienst
 // fragt deshalb mit einem API-Schlüssel und reicht nur fertige Auswertungen weiter. Wer fragt, weist sich
@@ -329,6 +330,9 @@ const uploads = createUploads({
   jellyfin: jellyfin.admin,
 });
 
+// Wunschlisten importierter Playlists (wishlists.js)
+const wishlists = createWishlists({ dir: DATA_DIR, jf: jellyfin });
+
 // Die Routen unter /v1. Jede bekommt das Konto aus whoIs() (me) und den Body; Wegen nach Muster.
 const STATUS = Symbol('status');
 const V1 = [
@@ -410,6 +414,13 @@ const server = http.createServer(async (req, res) => {
         limits.enforce(who.id, LIMITS.uploads);
         return send(201, await uploads.receive(who, url.searchParams.get('name'), req, { review: url.searchParams.get('review') === '1' }));
       }
+    }
+    const wishlist = /^\/wishlists\/([^/]+)$/.exec(pathname);
+    if (wishlist && (req.method === 'GET' || req.method === 'PUT')) {
+      const me = { ...who, token: (req.headers.authorization || '').replace(/^Bearer /, '') };
+      limits.enforce(me.id, LIMITS.requests);
+      if (req.method === 'GET') return send(200, await wishlists.read(me, wishlist[1]));
+      return send(200, await wishlists.write(me, wishlist[1], await readJson(req, MAX_WISHLIST_BODY)));
     }
     // Eine wartende Datei bestätigen (mit Künstler, Album, Titel) oder verwerfen
     if (route === 'POST /upload/finish') return send(201, await uploads.finish(who, url.searchParams.get('id'), await readJson(req)));

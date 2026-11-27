@@ -128,20 +128,6 @@
     font-size: 14px;
     line-height: 20px;
   }
-
-  /* Fußlinks Freunde und Einstellungen: 44 px hoch, Text 16 px, Symbole 20 px */
-  html:not(.touch) .side-nav:not(.collapsed) .side-foot .side-link {
-    min-height: 44px;
-    font-size: 16px;
-  }
-  html:not(.touch) .side-nav:not(.collapsed) .side-foot .side-link > svg {
-    width: 20px;
-    height: 20px;
-  }
-  html:not(.touch) .side-nav:not(.collapsed) .side-foot .side-link {
-    gap: 12px;
-    padding-inline: 8px;
-  }
 }
 
 /* Schmale Leiste: das runde Plus ist ebenfalls 36 px */

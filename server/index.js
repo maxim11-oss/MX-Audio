@@ -10,6 +10,7 @@ import { createPins } from './pins.js';
 import { createLibrary } from './library.js';
 import { createCredits } from './credits.js';
 import { createSpotify } from './spotify.js';
+import { createWishlists } from './wishlists.js';
 import { createSpotifyMirror } from './spotifyMirror.js';
 import { createCovers } from './covers.js';
 import { createVideos } from './videos.js';
@@ -67,6 +68,7 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   app.use('/api/pins', createPins(music.social));
   app.use('/api/library', createLibrary(music.social));
   app.use('/api/import/mirror', mirror.router);
+  app.use('/api/import/lists', createWishlists(store, music.social).router);
   app.use('/api/import', spotify.router);
   app.use('/api/spotify', spotify.account);
   app.use('/api/videos', videos.router);

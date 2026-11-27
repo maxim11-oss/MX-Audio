@@ -107,16 +107,6 @@
 .side-link[aria-current='page'] svg {
   color: var(--accent);
 }
-.side-foot {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-top: auto;
-  padding-top: 1rem;
-}
-.side-foot .side-link {
-  flex: 1;
-}
 @media (min-width: 761px) {
   /* Eingeklappt: Die Leiste schiebt sich zu; erst danach verschwindet sie auch für Tastatur und Vorleser */
   .side:has(.side-nav.collapsed) {

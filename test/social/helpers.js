@@ -111,6 +111,15 @@ export async function startMock() {
       return json(res, 204);
     }
 
+    // Titel einer Playlist: nur für den Eigentümer und alle, mit denen sie geteilt ist
+    const titles = req.method === 'GET' && /^\/Playlists\/([0-9a-f]{32})\/Items$/.exec(url.pathname);
+    if (titles) {
+      const playlist = state.playlists.get(titles[1]);
+      if (!playlist) return json(res, 404, { title: 'Playlist not found.' });
+      if (user?.id !== playlist.owner && !playlist.shares.has(user?.id)) return json(res, 403, { title: 'Access forbidden.' });
+      return json(res, 200, { Items: [] });
+    }
+
     const pl = /^\/Playlists\/([0-9a-f]{32})\/Users(?:\/([0-9a-f]{32}))?$/.exec(url.pathname);
     if (pl) {
       const [, id, target] = pl;

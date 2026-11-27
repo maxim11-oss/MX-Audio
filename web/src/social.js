@@ -90,6 +90,19 @@ export const useUserSearch = () => use((s) => s.search);
 export const useProfile = (id) => use((s) => s.profiles[id]);
 export const useChat = (friendId) => use((s) => s.chats[friendId]);
 
+// „Profil“ im Kontomenü: Der Bereich Freunde soll das eigene Profil zeigen. Er wird erst bei Bedarf geladen und
+// ist beim Klick vielleicht noch nicht da, deshalb merkt sich dieses Modul den Wunsch, bis er ihn abholt.
+let ownProfileWanted = false;
+export function wantOwnProfile() {
+  ownProfileWanted = true;
+  window.dispatchEvent(new Event('app:own-profile'));
+}
+export function takeOwnProfile() {
+  const wanted = ownProfileWanted;
+  ownProfileWanted = false;
+  return wanted;
+}
+
 // ── Anfragen ─────────────────────────────────────────────────
 function describe(status, code) {
   if (code === 'social_unavailable') return 'Freunde und Chat sind auf diesem Server nicht eingerichtet.';

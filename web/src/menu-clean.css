@@ -117,11 +117,10 @@
   }
 }
 
-/* ── Tablet: linke Bibliothek nur noch Liste. Filter-Chips und Fußzeile (Freunde, Einstellungen) fallen weg;
-   beides steht im Konto-Menü oben rechts, die Chips ersetzt der Umschalter der großen Bibliothek ── */
+/* ── Tablet: linke Bibliothek nur noch Liste. Die Filter-Chips fallen weg,
+   sie ersetzt der Umschalter der großen Bibliothek ── */
 @media (min-width: 761px) {
-  html.touch .side-nav .side-chips,
-  html.touch .side-nav .side-foot {
+  html.touch .side-nav .side-chips {
     display: none;
   }
 }

@@ -111,6 +111,12 @@ stündlich erneut versucht, außerdem mit dem Zugang des Eigentümers bei dessen
 API-Schlüssel nicht ausprobiert: Meldet Jellyfin beim Entzug mit dem Schlüssel 403, bleibt die Freigabe offen, bis sich der Eigentümer meldet, und der
 Dienst meldet das im Log („konnten in Jellyfin noch nicht entzogen werden").
 
+### Wunschlisten (fehlende Titel)
+
+`GET` und `PUT /wishlists/{playlistId}` halten je Playlist die Titelliste des Imports, auch die fehlenden Titel.
+Lesen darf, wer in Jellyfin die Titel der Playlist sehen darf; schreiben nur, wer auch ihre Nutzerliste lesen darf
+(Eigentümer und Bearbeiter). Gemerkt wird das in `data/wishlists.json`.
+
 ### Speicher
 
 `data/social.json` (Profile, Beziehungen, Zähler), `data/shares.json` und `data/chat/`. Geschrieben wird in eine

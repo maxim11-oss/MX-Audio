@@ -46,6 +46,14 @@ export function steadyWanted(id, items) {
   return items;
 }
 
+// Playlists, die jemand anderes mit einem geteilt hat (nur lesen): Dort gibt es nichts nachzutragen
+const readOnly = new Set();
+export function noteAccess(id, answer) {
+  if (answer.canEdit === false) readOnly.add(id);
+  else readOnly.delete(id);
+}
+export const mayEdit = (id) => !readOnly.has(id);
+
 const online = () => document.visibilityState === 'visible' && navigator.onLine !== false && reachability() !== false;
 
 // Welche Playlists zuerst: Angeheftetes (in der Reihenfolge der Pins), dann nach zuletzt gespielt, dann zuletzt
@@ -84,7 +92,10 @@ async function warmOne(id) {
     warmed.add(id);
     await playlistInfo(id).catch(() => {});
     const wanted = await api(`/import/lists/${id}`).catch(() => null);
-    if (wanted) steadyWanted(id, wanted.items || []);
+    if (wanted) {
+      noteAccess(id, wanted);
+      steadyWanted(id, wanted.items || []);
+    }
   } catch {
     // Wird beim Öffnen eben normal geladen
   }

@@ -1,6 +1,7 @@
 import '../profile-settings.css';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api, isNative } from '../api.js';
+import { APP_ICONS } from '../appIcons.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { CROSSFADE_CHOICES, usePlayer } from '../player.jsx';
@@ -119,6 +120,23 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     api('/desktop', { method: 'PUT', body: patch }).then(setDesktop).catch(() => {});
     // Die Verbindung zu Discord und der Link der Fernbedienung stehen erst einen Moment später
     if (patch.discord || patch.remote) setTimeout(() => api('/desktop').then(setDesktop).catch(() => {}), 1500);
+  };
+  // Farbe des App-Icons: am PC merkt sie sich das Programmfenster, am Handy Android selbst. Im Browser gibt es keins.
+  const [phoneIcon, setPhoneIcon] = useState(null);
+  useEffect(() => {
+    if (isNative) import('../native/appIcon.js').then((icons) => icons.getAppIcon()).then(setPhoneIcon).catch(() => {});
+  }, []);
+  const appIcon = isNative ? phoneIcon : desktop?.icon;
+  const chooseAppIcon = (id) => {
+    if (!isNative) return chooseDesktop({ icon: id });
+    const before = phoneIcon;
+    setPhoneIcon(id);
+    return import('../native/appIcon.js')
+      .then((icons) => icons.setAppIcon(id))
+      .catch(() => {
+        setPhoneIcon(before);
+        notice('Das Icon ließ sich nicht ändern.');
+      });
   };
   // Solange gesucht oder geladen wird, den Stand nachfragen, damit die Zeile mitläuft
   const updateState = desktop?.update?.state;
@@ -312,6 +330,23 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     </Row>,
     { words: 'farbe grün blau pink' }
   );
+  if (appIcon) {
+    const iconHint = isNative ? 'Auf dem Startbildschirm kann das Symbol kurz verschwinden.' : '';
+    add(
+      'look',
+      'app-icon',
+      'App-Symbol',
+      iconHint,
+      <Row title="App-Symbol" stack hint={iconHint}>
+        <span className="set-accents" role="radiogroup" aria-label="App-Symbol">
+          {APP_ICONS.map(({ id, name, background }) => (
+            <button key={id} role="radio" aria-checked={appIcon === id} className="set-accent" style={{ '--swatch': background }} onClick={() => chooseAppIcon(id)} title={name} aria-label={name} />
+          ))}
+        </span>
+      </Row>,
+      { words: 'icon farbe blau orange logo' }
+    );
+  }
   const coverHint = 'Der große Player trägt die Farbe des Covers.';
   add(
     'look',

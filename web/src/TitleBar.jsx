@@ -28,15 +28,11 @@ const Label = ({ children }) => (
     {children}
   </span>
 );
-const Rule = () => <hr className="menu-rule" role="separator" />;
 
-// Das Konto ganz rechts in der Leiste, bewusst kurz: Konto und Server, Freunde, Statistik, Einstellungen und die
-// große Bibliothek. Profilbild steht in den Einstellungen unter Profil, Anfragen und Playlist-Import unter
-// Konto und Server; die Schnellsuche ist hier nicht mehr (am PC bleibt Strg+K).
-// go(id) wechselt den Bereich, settings(section) öffnet die Einstellungen, spotify: Eintrag für Spotify (nur PC)
-export function AccountMenu({ name, social, unread = 0, spotify = false, go, settings, shortcuts }) {
-  // Am Tablet gibt es keine Tastatur: Tastenkürzel fallen weg (html.touch setzt main.jsx)
-  const touch = document.documentElement.classList.contains('touch');
+// Das Konto ganz rechts in der Leiste, bewusst kurz: Profil, Freunde, Statistik, Einstellungen und die große
+// Bibliothek. Konto und Server stehen in den Einstellungen, Anfragen und Playlist-Import ebenfalls dort.
+// go(id) wechselt den Bereich, profile() zeigt das eigene Profil, settings() öffnet die Einstellungen
+export function AccountMenu({ name, social, unread = 0, go, profile, settings }) {
   const item = (label, action, extra) => (
     <button key={label} role="menuitem" onClick={action}>
       {label}
@@ -50,7 +46,7 @@ export function AccountMenu({ name, social, unread = 0, spotify = false, go, set
           <strong>{name || 'Jellyfin'}</strong>
           <small>Angemeldet</small>
         </span>
-        {item('Konto und Server', () => settings('accounts'))}
+        {item('Profil', profile)}
         {social &&
           item(
             'Freunde',
@@ -62,11 +58,8 @@ export function AccountMenu({ name, social, unread = 0, spotify = false, go, set
             )
           )}
         {item('Statistik', () => go('stats'))}
-        {item('Einstellungen', () => settings(null))}
-        <Rule />
+        {item('Einstellungen', settings)}
         {item('Bibliothek', () => go('albums'))}
-        {spotify && item('Spotify', () => go('spotify'))}
-        {!touch && shortcuts && item('Tastenkürzel', shortcuts)}
       </Menu>
       {social && unread > 0 && <i className="soc-dot" role="img" aria-label="Ungelesene Nachrichten" />}
     </span>

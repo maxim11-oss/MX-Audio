@@ -3,7 +3,7 @@ import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo,
 import { createPortal } from 'react-dom';
 import { playsFrom } from '../playsFrom.js';
 import { api, cover, isNative, jf, jfRemembered } from '../api.js';
-import { knownWanted, peekPlaylistInfo, peekPlaylistInfoSync, peekPlaylistSync, playlistInfo, scheduleWarmPlaylists, steadyWanted } from '../warmPlaylists.js';
+import { knownWanted, mayEdit, noteAccess, peekPlaylistInfo,peekPlaylistInfoSync, peekPlaylistSync, playlistInfo, scheduleWarmPlaylists, steadyWanted } from '../warmPlaylists.js';
 import { clock } from '../format.js';
 import { Icon } from '../icons.jsx';
 import { Cover } from '../Cover.jsx';
@@ -16,7 +16,7 @@ import PhoneMenu, { ProfileButton } from './PhoneMenu.jsx';
 import { matcher } from '../importLib.js';
 import { useNarrow } from '../narrow.js';
 import ShareSheet, { ShareItem } from '../ShareSheet.jsx';
-import { startSocial, useSocialAvailable, useUnread } from '../social.js';
+import { startSocial, useSocialAvailable, useUnread, wantOwnProfile } from '../social.js';
 import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { TrackContextMenu, TrackMenuItems } from '../TrackMenu.jsx';
@@ -3085,6 +3085,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
           const prev = wantedCache.current;
           if (prev && prev.id === id && sameJson(prev.items, items)) items = prev.items;
           wantedCache.current = { id, items, token };
+          noteAccess(id, wanted);
         }
         items = steadyWanted(id, items);
         return settlePlaylist(last.current?.id === id ? last.current.data : null, list, items);
@@ -3092,7 +3093,16 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
     },
     [id],
     () =>
-      peekPlaylist(id).then((list) => list && api(`/import/lists/${id}`).catch(() => ({ items: [] })).then((wanted) => ({ ...list, wanted: steadyWanted(id, wanted.items || []) }))),
+      peekPlaylist(id).then(
+        (list) =>
+          list &&
+          api(`/import/lists/${id}`)
+            .catch(() => ({ items: [] }))
+            .then((wanted) => {
+              noteAccess(id, wanted);
+              return { ...list, wanted: steadyWanted(id, wanted.items || []) };
+            })
+      ),
     version,
     // Im Arbeitsspeicher (api.js, vorgeladen von warmPlaylists.js): die Zeilen stehen schon im ersten Zeichnen
     () => {
@@ -3273,9 +3283,11 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
                 <button className="chip-action" onClick={requestMissing} disabled={searching || Boolean(asking)}>
                   <Icon name="rdt" size={16} /> {asking ? `Frage an … ${asking.done}/${asking.total}` : 'Fehlende anfragen'}
                 </button>
-                <button className="chip-action" onClick={retry} disabled={searching || Boolean(asking)}>
-                  <Icon name="search" size={16} /> {searching ? 'Suche …' : 'Fehlende suchen'}
-                </button>
+                {mayEdit(id) && (
+                  <button className="chip-action" onClick={retry} disabled={searching || Boolean(asking)}>
+                    <Icon name="search" size={16} /> {searching ? 'Suche …' : 'Fehlende suchen'}
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -4075,19 +4087,6 @@ export default function Music() {
               </header>
               <LibraryPane side open={open} current={view?.id} onFavorites={onFavoritesSide} />
             </section>
-            <div className="side-foot">
-              {social === true && (
-                <button className="side-link side-friends" onClick={() => go('friends')} aria-current={friendsTab && !view && !searching ? 'page' : undefined} title="Freunde">
-                  <Icon name="friends" size={18} />
-                  <span>Freunde</span>
-                  {unreadTotal > 0 && <b className="soc-count" aria-label={`${unreadTotal} ungelesen`}>{unreadTotal > 99 ? '99+' : unreadTotal}</b>}
-                </button>
-              )}
-              <button className="side-link" onClick={() => setSettingsOpen(true)} title="Einstellungen (Strg+,)">
-                <Icon name="settings" size={18} />
-                <span>Einstellungen</span>
-              </button>
-            </div>
           </nav>
           </>,
           side
@@ -4163,19 +4162,27 @@ export default function Music() {
           <kbd className="wide-only">/</kbd>
         </label>
         )}
-        {/* Am PC oben rechts das Konto: Profil, Freunde, Statistik, Einstellungen und alles, was nicht in der Bibliothek links steht */}
+        {/* Am PC oben rechts das Konto: Profil, Freunde, Statistik, Einstellungen und die große Bibliothek */}
         {!narrow && (
           <AccountMenu
             name={status.userName}
             social={social === true}
             unread={unreadTotal}
-            spotify={AREAS.some(([id]) => id === 'spotify')}
             go={go}
-            settings={(section) => {
-              setSettingsSection(section);
+            // Ohne Vergleichsdienst gibt es keine Profilseite, dann der Bereich Profil in den Einstellungen
+            profile={() => {
+              if (social === true) {
+                wantOwnProfile();
+                go('friends');
+              } else {
+                setSettingsSection('profile');
+                setSettingsOpen(true);
+              }
+            }}
+            settings={() => {
+              setSettingsSection(null);
               setSettingsOpen(true);
             }}
-            shortcuts={() => setShortcutsOpen(true)}
           />
         )}
         {/* Auf dem Handy gibt es keine Seitenleiste: Einstellungen und Menü stehen neben der Suche */}

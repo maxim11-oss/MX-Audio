@@ -8,6 +8,9 @@ import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import { createPresence } from './server/discord.js';
 import { createRemote } from './server/remote.js';
+import { execFile } from 'node:child_process';
+import { setLauncherIcon, setShortcutIcons } from './server/appIcon.js';
+import { appIconId, appIconName } from './web/src/appIcons.js';
 
 const { autoUpdater } = updater;
 
@@ -44,7 +47,9 @@ let quitting = false;
 // Höhe der Leiste oben (und der Fensterknöpfe darin) in Pixeln; dieselbe Zahl steht als --bar-h in desktop.css
 const TITLEBAR_HEIGHT = 69;
 
-const iconFile = path.join(import.meta.dirname, 'build', 'icon.png');
+// Das Icon in der gewählten Farbe (state.icon, siehe web/src/appIcons.js)
+const iconFile = (type = 'png') => path.join(import.meta.dirname, 'build', `${appIconName(state.icon)}.${type}`);
+const trayImage = () => nativeImage.createFromPath(iconFile()).resize({ width: 32, height: 32, quality: 'best' });
 const thumbIcon = (name) => nativeImage.createFromPath(path.join(import.meta.dirname, 'build', `thumb-${name}.png`));
 
 // Größe und Lage des Fensters und die Wahl "im Hintergrund weiterlaufen" überdauern den Neustart
@@ -227,7 +232,41 @@ let refreshTray = () => {};
 // Kurzer Hinweis des Betriebssystems: unter Windows die Sprechblase am Symbol neben der Uhr, sonst eine Mitteilung
 function announce(title, content) {
   if (process.platform === 'win32') tray?.displayBalloon?.({ title, content, iconType: 'info' });
-  else if (Notification.isSupported()) new Notification({ title, body: content, icon: iconFile }).show();
+  else if (Notification.isSupported()) new Notification({ title, body: content, icon: iconFile() }).show();
+}
+
+// Verknüpfungen und Startmenü brauchen eine echte Datei, im Programmpaket liegt das Icon nicht erreichbar
+function exportIcon(type) {
+  const target = path.join(app.getPath('userData'), path.basename(iconFile(type)));
+  fs.writeFileSync(target, fs.readFileSync(iconFile(type)));
+  return target;
+}
+
+// Die eigenen Verknüpfungen unter Windows: Desktop, Startmenü und an die Taskleiste geheftet
+function setWindowsIcon(icon) {
+  const roaming = app.getPath('appData');
+  const folders = [
+    app.getPath('desktop'),
+    path.join(roaming, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    path.join(roaming, 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar'),
+  ];
+  const changed = setShortcutIcons({ shell, folders, target: process.execPath, icon });
+  // Sonst zeigt Windows oft noch lange das gemerkte alte Bild
+  if (changed) execFile('ie4uinit.exe', ['-show'], () => {});
+}
+
+// Setzt die gewählte Farbe am Fenster und am Symbol neben der Uhr; im installierten Programm auch außen.
+// Ohne eigene Wahl bleiben Verknüpfungen und Startmenü, wie sie sind.
+function applyIcon() {
+  win?.setIcon(nativeImage.createFromPath(iconFile()));
+  tray?.setImage(trayImage());
+  if (!app.isPackaged || !state.icon) return;
+  try {
+    if (process.platform === 'win32') setWindowsIcon(exportIcon('ico'));
+    if (process.platform === 'linux') setLauncherIcon({ icon: exportIcon('png'), ownDir: app.getPath('userData') });
+  } catch (err) {
+    console.warn('Das Icon ließ sich nicht ändern:', err?.message || err);
+  }
 }
 
 // Updates: Die installierte App holt neue Versionen selbst aus dem öffentlichen Download-Repo und spielt sie
@@ -302,6 +341,7 @@ const desktop = {
     background: keepsRunning(),
     autostart: canAutostart() && startsAtLogin(),
     platform: process.platform,
+    icon: appIconId(state.icon),
     canAutostart: canAutostart(),
     discord: { enabled: Boolean(state.discord?.enabled), clientId: state.discord?.clientId || '', status: presence.status() },
     remote: { enabled: Boolean(state.remote?.enabled), link: remote.link(), qr: remoteQr },
@@ -320,6 +360,11 @@ const desktop = {
       saveState();
       applyRemote().catch(() => {});
     }
+    if (typeof patch.icon === 'string') {
+      state.icon = appIconId(patch.icon);
+      saveState();
+      applyIcon();
+    }
     if (typeof patch.background === 'boolean') {
       state.background = patch.background;
       saveState();
@@ -334,7 +379,7 @@ const desktop = {
 };
 
 function buildTray() {
-  tray = new Tray(nativeImage.createFromPath(iconFile).resize({ width: 32, height: 32, quality: 'best' }));
+  tray = new Tray(trayImage());
   tray.setToolTip(NAME);
   tray.on('click', showWindow);
   const menu = () =>
@@ -415,8 +460,8 @@ async function createWindow() {
       ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#ffffff', height: TITLEBAR_HEIGHT } }
       : {}),
     autoHideMenuBar: true,
-    icon: iconFile,
-    show: !process.argv.includes(HIDDEN),
+    icon: iconFile(),
+    show:!process.argv.includes(HIDDEN),
     // backgroundThrottling: Auch mit verborgenem Fenster (Musik im Hintergrund) muss der Player pünktlich
     // zum nächsten Titel überblenden; sonst bremst Chromium seine Zeitgeber auf einmal pro Minute
     webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
@@ -470,6 +515,8 @@ async function createWindow() {
   addContextMenu(win.webContents);
   buildMenu();
   buildTray();
+  // Nach einem Update legt der Installer die Verknüpfungen neu an: die gewählte Farbe wieder eintragen
+  applyIcon();
   setupUpdates();
   win.loadURL(home);
 }

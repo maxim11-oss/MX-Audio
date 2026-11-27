@@ -10,6 +10,7 @@ import { createPins } from '../../../server/pins.js';
 import { createLibrary } from '../../../server/library.js';
 import { createCredits } from '../../../server/credits.js';
 import { createSpotify } from '../../../server/spotify.js';
+import { createWishlists } from '../../../server/wishlists.js';
 import { createVideos } from '../../../server/videos.js';
 import { createResponse } from './node/express.js';
 import { DATA_DIR } from './files.js';
@@ -32,6 +33,7 @@ const mounts = [
   ['/lastfm', lastfm.router],
   ['/pins', createPins(music.social)],
   ['/library', createLibrary(music.social)],
+  ['/import/lists', createWishlists(store, music.social).router],
   ['/import', spotify.router],
   ['/spotify', spotify.account],
 ];

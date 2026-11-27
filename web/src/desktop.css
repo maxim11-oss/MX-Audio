@@ -71,8 +71,7 @@
     visibility: visible;
     transition: width var(--m-slow) var(--m-ease-out);
   }
-  .side-nav.collapsed .side-link span,
-  .side-nav.collapsed .side-foot > .icon-btn {
+  .side-nav.collapsed .side-link span {
     display: none;
   }
   .side-nav.collapsed .side-link {

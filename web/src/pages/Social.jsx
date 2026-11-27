@@ -3,7 +3,7 @@ import { Icon } from '../icons.jsx';
 import { useNarrow } from '../narrow.js';
 import { MyAvatar } from '../MyAvatar.jsx';
 import { Avatar } from '../ShareSheet.jsx';
-import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, unblockUser, useFriends, useMyProfile, useSocialAvailable, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
+import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, takeOwnProfile, unblockUser,useFriends, useMyProfile, useSocialAvailable, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
 import { notice } from '../toast.js';
 import Chat from './Chat.jsx';
 import Profile from './Profile.jsx';
@@ -64,6 +64,14 @@ export default function Social({ open }) {
       return next.length === now.length ? now : next;
     });
   }, [loaded, me.loaded, friends, myId]);
+  // „Profil“ im Kontomenü: sofort, wenn der Wunsch schon vorliegt, sonst sobald er kommt
+  useEffect(() => {
+    if (!myId) return undefined;
+    const show = () => takeOwnProfile() && setStack([{ type: 'profile', id: myId }]);
+    show();
+    window.addEventListener('app:own-profile', show);
+    return () => window.removeEventListener('app:own-profile', show);
+  }, [myId]);
 
   const nameOf = (id) => (id === myId ? me.profile?.name : friends.find((friend) => friend.id === id)?.name) || 'Freund';
   const push = (view) => setStack((now) => [...now, view]);

@@ -1,11 +1,12 @@
-// Erzeugt aus build/icon.svg die Dateien build/icon.png (512 px) und build/icon.ico (16 bis 256 px),
-// die Symbole der Android-App für ältere Geräte (mipmap-*/ic_launcher*.png)
+// Erzeugt aus build/icon.svg je Farbe aus web/src/appIcons.js die Dateien build/icon[-farbe].png (512 px) und
+// .ico (16 bis 256 px), die Symbole der Android-App für ältere Geräte (mipmap-*/ic_launcher*.png)
 // und die Knopf-Symbole für die Taskleisten-Vorschau (build/thumb-*.png).
 // Die Vorlage liegt in branding/app-icon.svg; neuere Android-Geräte zeichnen das Symbol aus res/drawable.
 // Aufruf: npm run icon
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const dir = path.join(__dirname, '..', 'build');
 const SIZES = [16, 24, 32, 48, 64, 128, 256];
@@ -40,23 +41,31 @@ function ico(pngs) {
 
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
-  const svg = fs.readFileSync(path.join(dir, 'icon.svg'), 'utf8').replace('<svg ', '<svg width="512" height="512" style="display:block" ');
+  const { APP_ICONS, appIconName } = await import(pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'appIcons.js')));
+  const template = fs.readFileSync(path.join(dir, 'icon.svg'), 'utf8').replace('<svg ', '<svg width="512" height="512" style="display:block" ');
   const win = new BrowserWindow({ width: 512, height: 512, show: false, frame: false, transparent: true, webPreferences: { offscreen: true } });
-  await win.loadURL('data:text/html,' + encodeURIComponent(`<body style="margin:0;background:transparent;overflow:hidden">${svg}</body>`));
-  await new Promise((done) => setTimeout(done, 500));
-  let image = await win.webContents.capturePage();
-  // Auf Bildschirmen mit Skalierung kommt das Bild größer zurück
-  if (image.getSize().width !== 512) image = image.resize({ width: 512, height: 512, quality: 'best' });
-  fs.writeFileSync(path.join(dir, 'icon.png'), image.toPNG());
-  fs.writeFileSync(path.join(dir, 'icon.ico'), ico(SIZES.map((size) => image.resize({ width: size, height: size, quality: 'best' }).toPNG())));
-  // Android: einmal mit den runden Ecken der Vorlage, einmal als Kreis
-  await win.loadURL('data:text/html,' + encodeURIComponent(`<body style="margin:0;background:transparent;overflow:hidden"><div style="width:512px;height:512px;border-radius:50%;overflow:hidden">${svg}</div></body>`));
-  await new Promise((done) => setTimeout(done, 500));
-  let round = await win.webContents.capturePage();
-  if (round.getSize().width !== 512) round = round.resize({ width: 512, height: 512, quality: 'best' });
-  for (const [density, size] of Object.entries(MIPMAPS)) {
-    fs.writeFileSync(path.join(res, `mipmap-${density}`, 'ic_launcher.png'), image.resize({ width: size, height: size, quality: 'best' }).toPNG());
-    fs.writeFileSync(path.join(res, `mipmap-${density}`, 'ic_launcher_round.png'), round.resize({ width: size, height: size, quality: 'best' }).toPNG());
+  const render = async (body) => {
+    await win.loadURL('data:text/html,' + encodeURIComponent(`<body style="margin:0;background:transparent;overflow:hidden">${body}</body>`));
+    await new Promise((done) => setTimeout(done, 500));
+    const image = await win.webContents.capturePage();
+    // Auf Bildschirmen mit Skalierung kommt das Bild größer zurück
+    return image.getSize().width === 512 ? image : image.resize({ width: 512, height: 512, quality: 'best' });
+  };
+  const scaled = (image, size) => image.resize({ width: size, height: size, quality: 'best' }).toPNG();
+  for (const { id, background, bars } of APP_ICONS) {
+    // Die Vorlage trägt die Farben des ersten Icons
+    const svg = template.replace(/#D97757/gi, background).replace(/#FAF9F5/gi, bars);
+    const name = appIconName(id);
+    const image = await render(svg);
+    fs.writeFileSync(path.join(dir, `${name}.png`), image.toPNG());
+    fs.writeFileSync(path.join(dir, `${name}.ico`), ico(SIZES.map((size) => scaled(image, size))));
+    // Android: einmal mit den runden Ecken der Vorlage, einmal als Kreis
+    const round = await render(`<div style="width:512px;height:512px;border-radius:50%;overflow:hidden">${svg}</div>`);
+    const launcher = name.replace('icon', 'ic_launcher').replace('-', '_');
+    for (const [density, size] of Object.entries(MIPMAPS)) {
+      fs.writeFileSync(path.join(res, `mipmap-${density}`, `${launcher}.png`), scaled(image, size));
+      fs.writeFileSync(path.join(res, `mipmap-${density}`, `${launcher}_round.png`), scaled(round, size));
+    }
   }
   for (const [name, shape] of Object.entries(THUMBS)) {
     const glyph = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="#fff" style="display:block">${shape}</svg>`;
