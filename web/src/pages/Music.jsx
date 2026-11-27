@@ -126,6 +126,27 @@ function usePlaylistsVersion(onEvent, delay = 300) {
   }, [delay]);
   return version;
 }
+// Zählt hoch, wenn eine Ansicht wieder in den Blick kommt (erneut geöffnet, Fenster oder App wieder vorn), damit
+// sie holt, was inzwischen auf einem anderen Gerät dazukam. Den ersten Aufbau lädt die Ansicht ohnehin selbst.
+function useReturns(active) {
+  const [count, setCount] = useState(0);
+  const seen = useRef(false);
+  useEffect(() => {
+    if (!active) return undefined;
+    const again = () => {
+      if (document.visibilityState === 'visible') setCount((n) => n + 1);
+    };
+    if (seen.current) again();
+    seen.current = true;
+    window.addEventListener('focus', again);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      window.removeEventListener('focus', again);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [active]);
+  return count;
+}
 // Eine Jellyfin-Abfrage für eine Ansicht: zuerst der gespeicherte Stand, dann der frische
 function useJf(path, params, deps = []) {
   return useLoad(() => jf(path, params), deps, () => jfRemembered(path, params));
@@ -1283,8 +1304,11 @@ function ArtistGrid({ artists, open }) {
   );
 }
 
-function Favorites() {
-  const { data, error } = useLoad(loadFavorites, [], peekFavorites);
+function Favorites({ active }) {
+  // Die Seite bleibt verdeckt stehen; ohne diese Anstöße zeigte sie den Stand vom ersten Öffnen
+  const changes = usePlaylistsVersion((e) => Boolean(e.detail?.favorites));
+  const returns = useReturns(active);
+  const { data, error } = useLoad(loadFavorites, [], peekFavorites, changes + returns);
   const art = artOf(data?.Items);
   const tint = useTint(art[0]);
   const [headRef, past] = useHeadPast();
@@ -4221,7 +4245,7 @@ export default function Music() {
           {!narrow && shelfPane('albums', <AlbumsPane open={open} />)}
           {!narrow && shelfPane('artists', <ArtistsPane open={open} />)}
           {!narrow && shelfPane('playlists', <PlaylistsPane open={open} />)}
-          {shelfPane('favorites', <FavoritesPane />)}
+          {shelfPane('favorites', <FavoritesPane active={tab === 'library' && shelf === 'favorites'} />)}
           {shelfPane('genres', <GenresPane open={open} />)}
         </>
       )}

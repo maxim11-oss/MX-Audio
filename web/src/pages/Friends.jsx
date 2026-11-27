@@ -28,20 +28,38 @@ function Listening({ users, open }) {
 // Dieselbe Zeile auf „Entdecken“: erscheint nur, wenn bei jemand anderem etwas läuft oder lief
 export function NowListening({ open }) {
   const [users, setUsers] = useState([]);
+  const root = useRef(null);
+  // „Entdecken“ bleibt verdeckt stehen und die App oft stundenlang offen: deshalb wie im Vergleich unten alle
+  // halbe Minute neu holen, solange die Zeile zu sehen ist, und gleich, wenn das Fenster nach vorn kommt
   useEffect(() => {
     let alive = true;
-    api('/music/friends?range=30')
-      .then((data) => alive && setUsers((data.users || []).filter((user) => !user.me && user.now)))
-      .catch(() => {});
+    const load = () =>
+      api('/music/friends?range=30')
+        .then((data) => alive && setUsers((data.users || []).filter((user) => !user.me && user.now)))
+        .catch(() => {});
+    const again = () => !document.hidden && root.current?.offsetParent && load();
+    load();
+    const timer = setInterval(again, 30000);
+    window.addEventListener('focus', again);
+    document.addEventListener('visibilitychange', again);
     return () => {
       alive = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', again);
+      document.removeEventListener('visibilitychange', again);
     };
   }, []);
-  if (!users.length) return null;
+  // Die leere Marke zeigt, ob die Stelle gerade sichtbar ist. Sie steht neben dem Inhalt statt um ihn herum,
+  // sonst wäre die Überschrift erstes Kind und verlöre ihren Abstand nach oben.
   return (
     <>
-      <h2 className="section-title">Bei den anderen läuft</h2>
-      <Listening users={users} open={open} />
+      <div ref={root} />
+      {users.length > 0 && (
+        <>
+          <h2 className="section-title">Bei den anderen läuft</h2>
+          <Listening users={users} open={open} />
+        </>
+      )}
     </>
   );
 }

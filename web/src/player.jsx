@@ -11,6 +11,7 @@ import { createChangeWriter, createLazyWriter } from './saveLater.js';
 import { noticeAction } from './toast.js';
 import { artistsFromItem } from './artistNames.js';
 import { warmCover } from './CoverSwap.jsx';
+import { playlistsChanged } from './playlistArt.jsx';
 
 const PlayerContext = createContext(null);
 const ProgressContext = createContext({ position: 0, duration: 0 });
@@ -1286,7 +1287,11 @@ export function PlayerProvider({ children }) {
       setFavorites((f) => ({ ...f, [item.id]: wanted }));
       try {
         if (item.spotify) await spotify.setSaved(item.id, wanted);
-        else await api(`/music/favorite/${item.id}`, { method: 'POST', body: { favorite: wanted } });
+        else {
+          await api(`/music/favorite/${item.id}`, { method: 'POST', body: { favorite: wanted } });
+          // Erst nach dem Speichern: Favoritenseite und Zähler in der Bibliothek laden dann neu
+          playlistsChanged({ id: 'favorites', favorites: true });
+        }
       } catch {
         setFavorites((f) => ({ ...f, [item.id]: !wanted }));
       }

@@ -310,7 +310,8 @@ export function createMusic(store, defaultUrl, credits) {
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((id) => ID.test(id)).slice(0, 500) : [];
     if (!name) return res.status(400).json({ error: 'Die Playlist braucht einen Namen.' });
     try {
-      const created = await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio' });
+      // IsPublic: false, sonst legt Jellyfin die Liste für alle Konten sichtbar an; Freunde bekommen sie über "Teilen"
+      const created = await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio', IsPublic: false });
       noteCreated(created?.Id);
       if (ids.length) dropAutoCoverSoon(created?.Id);
       res.json({ id: created?.Id, name });
@@ -780,7 +781,7 @@ export function createMusic(store, defaultUrl, credits) {
     tracks: libraryTracks,
     all: async () => (await jellyfin(`/Items?userId=${store.data.jellyfin.userId}&includeItemTypes=Playlist&recursive=true`, 'GET', null, 30000))?.Items || [],
     create: async (name, ids) => {
-      const id = (await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio' }, 30000))?.Id;
+      const id = (await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio', IsPublic: false }, 30000))?.Id;
       noteCreated(id);
       return id;
     },
