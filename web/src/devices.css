@@ -385,6 +385,17 @@ dialog.dev-sheet::backdrop {
   .shell.nav-hidden .remote-bar {
     translate: 0 3.75rem;
   }
+  /* Wie bei Spotify nur eine Leiste: Spielt ein anderes Gerät, steht sie an der Stelle des Mini-Players */
+  body:has(.remote-bar) .shell footer.player {
+    display: none;
+  }
+  body:has(.remote-bar) .shell:has(.player) .remote-bar {
+    bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px) + 0.4rem);
+  }
+  /* Ohne Mini-Player reicht die Seite bis ganz unten: Der Abdeckstreifen dahinter läge dann über der Leiste unten */
+  body:has(.remote-bar) .shell:has(.bottom-nav) .stage::after {
+    display: none;
+  }
 }
 @keyframes dev-up {
   from {

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { api, isNative } from './api.js';
+import { createStartDetector } from './devicesClaim.js';
 import { isTablet } from './tablet.js';
 import { sleep } from './util.js';
 
@@ -181,6 +182,14 @@ export async function pullFrom(id) {
   throw new Error('Von dort kam nichts an. Läuft dort ein Spotify-Titel oder ist die App geschlossen, geht das nicht.');
 }
 
+// ── Pro Konto spielt nur ein Gerät ───────────────────────────
+// Beginnt die Wiedergabe hier, halten die anderen Geräte an. Das macht das startende Gerät selbst, darum
+// greift es, sobald dieses Gerät die neue Version hat; der Dienst bleibt unverändert.
+async function takeOver() {
+  await refreshDevices();
+  await Promise.all(snapshot.others.filter((device) => device.playing).map((device) => sendToDevice(device.id, 'pause').catch(() => {})));
+}
+
 // ── Dieses Gerät melden und Befehle ausführen ────────────────
 function run({ name, arg }) {
   const p = player();
@@ -264,6 +273,11 @@ export function startDevices() {
   };
 
   const reporter = setInterval(() => report(), 2000);
+  const startedHere = createStartDetector();
+  const claimer = setInterval(() => {
+    const now = state();
+    if (now && startedHere(Boolean(now.playing), Date.now())) takeOver();
+  }, 1000);
 
   // Auf Befehle warten: Die Anfrage bleibt beim Dienst offen, bis einer kommt (höchstens 25 s)
   (async () => {
@@ -335,6 +349,7 @@ export function startDevices() {
     stopped = true;
     nudge = () => {};
     clearInterval(reporter);
+    clearInterval(claimer);
     clearInterval(lister);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('pagehide', leave);

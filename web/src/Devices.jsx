@@ -304,7 +304,9 @@ function DevicesSheet({ onClose }) {
   const canCast = Boolean(track && !track.spotify);
   const spotify = Boolean(track?.spotify);
   const [busy, move] = useMove();
-  const [open, setOpen] = useState(null);
+  // Spielt gerade ein anderes Gerät, steht dessen Steuerung (Pause, Lautstärke, Stelle) gleich offen
+  const [picked, setPicked] = useState(undefined);
+  const open = picked === undefined ? (!playing && others.find((device) => device.playing)?.id) || null : picked;
   useEffect(() => {
     watchDevicesClosely(true);
     return () => watchDevicesClosely(false);
@@ -329,7 +331,7 @@ function DevicesSheet({ onClose }) {
           <h3 className="dev-label">Geräte in deinem Konto</h3>
           <ul className="dev-list">
             {others.map((device) => (
-              <DeviceRow key={device.id} device={device} canCast={canCast} spotify={spotify} busy={busy} move={move} open={open === device.id} toggle={() => setOpen(open === device.id ? null : device.id)} />
+              <DeviceRow key={device.id} device={device} canCast={canCast} spotify={spotify} busy={busy} move={move} open={open === device.id} toggle={() => setPicked(open === device.id ? null : device.id)} />
             ))}
           </ul>
         </>
