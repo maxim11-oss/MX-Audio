@@ -59,6 +59,9 @@ app.whenReady().then(async () => {
     const image = await render(svg);
     fs.writeFileSync(path.join(dir, `${name}.png`), image.toPNG());
     fs.writeFileSync(path.join(dir, `${name}.ico`), ico(SIZES.map((size) => scaled(image, size))));
+    // Linux-Taskleiste: Die Kachel füllt 79 % der Fläche, so wirkt sie so groß wie die Symbole daneben
+    const padded = await render(svg.replace('viewBox="28 28 144 144"', 'viewBox="8.86 8.86 182.28 182.28"'));
+    fs.writeFileSync(path.join(dir, `${name}-linux.png`), padded.toPNG());
     // Android: einmal mit den runden Ecken der Vorlage, einmal als Kreis
     const round = await render(`<div style="width:512px;height:512px;border-radius:50%;overflow:hidden">${svg}</div>`);
     const launcher = name.replace('icon', 'ic_launcher').replace('-', '_');

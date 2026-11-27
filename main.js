@@ -48,7 +48,7 @@ let quitting = false;
 const TITLEBAR_HEIGHT = 69;
 
 // Das Icon in der gewählten Farbe (state.icon, siehe web/src/appIcons.js)
-const iconFile = (type = 'png') => path.join(import.meta.dirname, 'build', `${appIconName(state.icon)}.${type}`);
+const iconFile = (ending = '.png') => path.join(import.meta.dirname, 'build', `${appIconName(state.icon)}${ending}`);
 const trayImage = () => nativeImage.createFromPath(iconFile()).resize({ width: 32, height: 32, quality: 'best' });
 const thumbIcon = (name) => nativeImage.createFromPath(path.join(import.meta.dirname, 'build', `thumb-${name}.png`));
 
@@ -236,9 +236,9 @@ function announce(title, content) {
 }
 
 // Verknüpfungen und Startmenü brauchen eine echte Datei, im Programmpaket liegt das Icon nicht erreichbar
-function exportIcon(type) {
-  const target = path.join(app.getPath('userData'), path.basename(iconFile(type)));
-  fs.writeFileSync(target, fs.readFileSync(iconFile(type)));
+function exportIcon(ending) {
+  const target = path.join(app.getPath('userData'), path.basename(iconFile(ending)));
+  fs.writeFileSync(target, fs.readFileSync(iconFile(ending)));
   return target;
 }
 
@@ -255,6 +255,11 @@ function setWindowsIcon(icon) {
   if (changed) execFile('ie4uinit.exe', ['-show'], () => {});
 }
 
+// KDE liest geänderte Startmenü-Einträge erst nach dem Neuaufbau seines Verzeichnisses sicher ein
+function setLinuxIcon(icon) {
+  if (setLauncherIcon({ icon, ownDir: app.getPath('userData') })) execFile('kbuildsycoca6', [], () => {});
+}
+
 // Setzt die gewählte Farbe am Fenster und am Symbol neben der Uhr; im installierten Programm auch außen.
 // Ohne eigene Wahl bleiben Verknüpfungen und Startmenü, wie sie sind.
 function applyIcon() {
@@ -262,8 +267,8 @@ function applyIcon() {
   tray?.setImage(trayImage());
   if (!app.isPackaged || !state.icon) return;
   try {
-    if (process.platform === 'win32') setWindowsIcon(exportIcon('ico'));
-    if (process.platform === 'linux') setLauncherIcon({ icon: exportIcon('png'), ownDir: app.getPath('userData') });
+    if (process.platform === 'win32') setWindowsIcon(exportIcon('.ico'));
+    if (process.platform === 'linux') setLinuxIcon(exportIcon('-linux.png'));
   } catch (err) {
     console.warn('Das Icon ließ sich nicht ändern:', err?.message || err);
   }

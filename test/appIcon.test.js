@@ -35,7 +35,7 @@ test('Windows: nur Verknüpfungen auf dieses Programm bekommen das Icon', () => 
   assert.deepEqual(written, [['MX Audio.lnk', 'update', { target: 'C:\\Apps\\MUSIKAPP.exe', icon: 'C:\\x.ico', iconIndex: 0 }]]);
 });
 
-test('Linux: ersetzt Standard und eigene Icons, ein selbst gesetztes bleibt', () => {
+test('Linux: ersetzt Standard, eigene und das Taskleisten-Icon, ein anderes selbst gesetztes bleibt', () => {
   const home = temp();
   const folder = path.join(home, '.local', 'share', 'applications');
   const file = path.join(folder, 'musikapp.desktop');
@@ -47,5 +47,8 @@ test('Linux: ersetzt Standard und eigene Icons, ein selbst gesetztes bleibt', ()
   assert.equal(set('musikapp'), true);
   assert.match(fs.readFileSync(file, 'utf8'), /^Icon=\/daten\/icon-blau\.png$/m);
   assert.equal(set('/daten/icon.png'), true);
-  assert.equal(set('/anderswo/taskbar-musikapp.png'), false);
+  assert.equal(set('/anderswo/taskbar-musikapp.png'), true);
+  assert.equal(set('/anderswo/mein-symbol.png'), false);
+  // Für den Startmenü-Eintrag liegt jede Farbe auch mit Rand bereit, so groß wie die Nachbarn in der Taskleiste
+  for (const id of ['orange', 'blau']) assert.ok(fs.existsSync(path.join(import.meta.dirname, '..', 'build', `${appIconName(id)}-linux.png`)));
 });
