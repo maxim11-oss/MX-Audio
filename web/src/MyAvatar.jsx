@@ -129,6 +129,36 @@ export function pickMyAvatar() {
   input.click();
 }
 
+// Die Bilder der anderen Konten dieses Servers: je Konto einmal geladen und von allen Stellen geteilt, nach zehn
+// Minuten beim nächsten Anzeigen erneut (so kommt ein neues Bild ohne Neustart an)
+const FRESH = 10 * 60 * 1000;
+const others = new Map(); // Kennung -> { src, at }
+const watching = new Set();
+const watch = (fn) => {
+  watching.add(fn);
+  return () => watching.delete(fn);
+};
+
+function loadOther(id) {
+  const known = others.get(id);
+  if (known && Date.now() - known.at < FRESH) return;
+  const src = known?.src || null;
+  others.set(id, { src, at: Date.now() });
+  api(`/music/profile/image?user=${encodeURIComponent(id)}`)
+    .then((res) => others.set(id, { src: res?.data || null, at: Date.now() }))
+    // Gescheitert: beim nächsten Anzeigen noch einmal versuchen
+    .catch(() => others.set(id, { src, at: 0 }))
+    .finally(() => watching.forEach((fn) => fn()));
+}
+
+// Das Bild eines Kontos als Data-URL, sonst null
+export function useUserImage(id) {
+  useEffect(() => {
+    if (id) loadOther(id);
+  }, [id]);
+  return useSyncExternalStore(watch, () => others.get(id)?.src || null);
+}
+
 // Der runde Platzhalter oder das Bild; className/Größe regeln die Stellen selbst wie beim übrigen .avatar
 export function MyAvatar({ name, className = '' }) {
   const { src } = useMyAvatar();

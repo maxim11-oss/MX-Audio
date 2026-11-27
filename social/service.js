@@ -10,6 +10,7 @@ import { LIMITS, MAX_BODY, clientIp, createLimits } from './limits.js';
 import { createDirectory, createFriends } from './friends.js';
 import { createChat } from './chat.js';
 import { createShares } from './shares.js';
+import { createUploads } from './upload.js';
 
 // Der Vergleichsdienst der Musikapp. Jellyfin gibt die Hördaten nur an Admin-Konten heraus; dieser Dienst
 // fragt deshalb mit einem API-Schlüssel und reicht nur fertige Auswertungen weiter. Wer fragt, weist sich
@@ -319,6 +320,14 @@ hooks.onEnd = async (me, other) => {
 shares.retryPending();
 setInterval(() => shares.retryPending(), REVOKE_RETRY_MS).unref();
 
+// Songs hochladen (upload.js): nur die in UPLOAD_USERS genannten Konten, nur in den Ordner UPLOAD_DIR
+const uploads = createUploads({
+  dir: process.env.UPLOAD_DIR,
+  users: process.env.UPLOAD_USERS,
+  ffprobePath: process.env.FFPROBE || undefined,
+  jellyfin: jellyfin.admin,
+});
+
 // Die Routen unter /v1. Jede bekommt das Konto aus whoIs() (me) und den Body; Wegen nach Muster.
 const STATUS = Symbol('status');
 const V1 = [
@@ -393,6 +402,14 @@ const server = http.createServer(async (req, res) => {
     const userId = who.id;
     // Ausstehende Entzüge dieses Kontos mit seinem Zugang nachholen, im Hintergrund
     shares.sweepOwner({ id: who.id, token: (req.headers.authorization || '').replace(/^Bearer /, '') });
+
+    if (pathname === '/upload') {
+      if (req.method === 'GET') return send(200, uploads.status(who));
+      if (req.method === 'POST') {
+        limits.enforce(who.id, LIMITS.uploads);
+        return send(201, await uploads.receive(who, url.searchParams.get('name'), req));
+      }
+    }
 
     if (pathname.startsWith('/v1/')) {
       const me = { ...who, token: (req.headers.authorization || '').replace(/^Bearer /, '') };
@@ -511,6 +528,8 @@ const server = http.createServer(async (req, res) => {
     }
     send(404, { error: 'Unbekannte Anfrage.' });
   } catch (err) {
+    // Eine abgelehnte Datei trotzdem zu Ende lesen, sonst kommt die Begründung beim Absender nicht an
+    if (!req.complete) req.resume();
     // Eigene Fehler (404, 400, 429 …) gehen mit ihrem Status durch, alles andere ist ein Problem mit Jellyfin
     if (err.expose) return send(err.status, { error: err.message }, err.retryAfter ? { 'Retry-After': String(err.retryAfter) } : {});
     console.error(err.message);

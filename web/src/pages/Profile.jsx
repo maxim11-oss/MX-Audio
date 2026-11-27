@@ -146,7 +146,7 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
               </span>
             </button>
           ) : (
-            <Avatar name={first} />
+            <Avatar id={id} name={first} />
           )}
           <div className="prof-hero-text">
             <p className="prof-kind">{isMe ? 'Dein Profil' : 'Profil'}</p>

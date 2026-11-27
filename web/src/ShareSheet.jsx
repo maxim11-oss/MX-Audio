@@ -6,6 +6,7 @@ import { PlaylistArt } from './playlistArt.jsx';
 import { createShare, sendPlaylist, sendTrack, socialErrorText, useFriends, useSocialAvailable, watchLists } from './social.js';
 import { notice } from './toast.js';
 import { initial } from './util.js';
+import { useUserImage } from './MyAvatar.jsx';
 
 // „Mit Freund teilen“: ein Titel geht als Karte in den Chat, eine Playlist wird live freigegeben (nur Lesezugriff
 // über die Jellyfin-Freigabe) und als Karte in den Chat gelegt. Die Menüs rufen shareWithFriend(target) auf; Music.jsx
@@ -14,11 +15,15 @@ import { initial } from './util.js';
 
 export const shareWithFriend = (target) => window.dispatchEvent(new CustomEvent('app:share', { detail: target }));
 
-export const Avatar = ({ name }) => (
-  <span className="avatar" aria-hidden="true">
-    {initial(name)}
-  </span>
-);
+// Ein anderes Konto: sein Bild, ohne Bild der Anfangsbuchstabe
+export function Avatar({ id, name }) {
+  const src = useUserImage(id);
+  return (
+    <span className="avatar" aria-hidden="true">
+      {src ? <img src={src} alt="" draggable="false" /> : initial(name)}
+    </span>
+  );
+}
 
 // Der Eintrag in den Menüs von Titeln und Playlists; ohne Dienst gibt es ihn nicht
 export function ShareItem({ target }) {
@@ -103,7 +108,7 @@ function Body({ target, Frame, onClose }) {
                 {friends.map((friend) => (
                   <li key={friend.id}>
                     <button className="pm-pick-row" onClick={() => share(friend, close)} disabled={busy !== null}>
-                      <Avatar name={friend.name} />
+                      <Avatar id={friend.id} name={friend.name} />
                       <span className="pm-pick-text">
                         <strong>{friend.name}</strong>
                         {busy === friend.id && <small>Wird gesendet …</small>}

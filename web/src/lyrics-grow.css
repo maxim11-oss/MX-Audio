@@ -1,0 +1,24 @@
+/* Songtext wie bei Beautiful Lyrics: Die Zeile, die gerade läuft, wird groß, und wenn sie vorbei ist, wieder klein.
+   Nur über transform: Die Zeilen darunter rücken dabei nicht, das Mitscrollen (NowPlaying.jsx) bleibt ruhig.
+   Gilt überall, wo der Songtext mitläuft: großer Player, Vollbild am Handy, Songtext neben dem Cover, Leiste am PC. */
+
+.np-lyrics.synced {
+  overflow-x: hidden;
+}
+/* Rechts Platz lassen, sonst ragt die vergrößerte Zeile über den Rand: 1,12 × (Breite − 12 %) passt hinein */
+.np-lyrics.synced button,
+.np-side.open.lyrics-full .np-lyrics.synced button {
+  padding-inline-end: 12%;
+  transform-origin: left center;
+  /* Kleiner werden: ruhig und ohne Nachfedern */
+  transition: color var(--m-slow) var(--m-ease-out), transform 0.45s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .np-lyrics.synced button[aria-current='true'],
+  .np-side.open.lyrics-full .np-lyrics.synced button[aria-current='true'] {
+    transform: scale(1.12);
+    /* Groß werden: etwas langsamer, mit einem leichten Nachfedern am Ende */
+    transition: color var(--m-slow) var(--m-ease-out), transform 0.6s cubic-bezier(0.22, 1.25, 0.36, 1);
+  }
+}

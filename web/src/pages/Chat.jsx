@@ -90,7 +90,7 @@ function Frame({ name, friendId, single, onBack, onProfile, children }) {
           </button>
         )}
         <button className="chat-who" onClick={() => onProfile(friendId)} title={`Profil von ${name}`}>
-          <Avatar name={name} />
+          <Avatar id={friendId} name={name} />
           <span className="chat-who-text">
             <strong>{name}</strong>
             <small>Profil ansehen</small>
@@ -229,7 +229,7 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
         )}
         {!chat?.loading && !loadFailed && !gone && chat && !messages.length && (
           <div className="chat-first">
-            <Avatar name={name} />
+            <Avatar id={friendId} name={name} />
             <strong>{name}</strong>
             <p>Noch keine Nachrichten. Schreib die erste oder schick einen Song.</p>
           </div>

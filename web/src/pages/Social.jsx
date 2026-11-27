@@ -225,7 +225,7 @@ function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
               const relation = state(user);
               return (
                 <li key={user.id} className="soc-row">
-                  <Avatar name={user.name} />
+                  <Avatar id={user.id} name={user.name} />
                   <span className="soc-who">
                     <strong>{user.name}</strong>
                   </span>
@@ -259,7 +259,7 @@ function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
           <ul>
             {incoming.map((user) => (
               <li key={user.id} className="soc-row">
-                <Avatar name={user.name} />
+                <Avatar id={user.id} name={user.name} />
                 <span className="soc-who">
                   <strong>{user.name}</strong>
                   <small>möchte dein Freund sein</small>
@@ -276,7 +276,7 @@ function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
             ))}
             {outgoing.map((user) => (
               <li key={user.id} className="soc-row">
-                <Avatar name={user.name} />
+                <Avatar id={user.id} name={user.name} />
                 <span className="soc-who">
                   <strong>{user.name}</strong>
                   <small>wartet auf Antwort</small>
@@ -312,7 +312,7 @@ function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
             return (
               <li key={friend.id}>
                 <button className={count > 0 ? 'soc-friend unread' : 'soc-friend'} onClick={() => onChat(friend.id)} aria-current={selected?.id === friend.id ? 'true' : undefined}>
-                  <Avatar name={friend.name} />
+                  <Avatar id={friend.id} name={friend.name} />
                   <span className="soc-who">
                     <strong>{friend.name}</strong>
                     <small className={thread ? undefined : 'dim'}>{preview(thread)}</small>
@@ -341,7 +341,7 @@ function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
             <ul>
               {blocked.map((user) => (
                 <li key={user.id} className="soc-row">
-                  <Avatar name={user.name} />
+                  <Avatar id={user.id} name={user.name} />
                   <span className="soc-who">
                     <strong>{user.name}</strong>
                   </span>

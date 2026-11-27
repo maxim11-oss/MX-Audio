@@ -7,6 +7,7 @@ import { ago, span } from '../format.js';
 import Friends from './Friends.jsx';
 import Art from '../Art.jsx';
 import { LastfmConnect, useLastfm } from './Lastfm.jsx';
+import { useUserImage } from '../MyAvatar.jsx';
 import { useTint } from '../tint.js';
 import '../stats-recap.css';
 
@@ -265,15 +266,23 @@ function rangeLine(range, since) {
   return `${short(from)} – ${short(today)}`;
 }
 
-// Wer einen Titel gehört hat: kleine runde Zeichen mit dem Anfangsbuchstaben, ab drei mit „+n“
+// Ein Konto als rundes Zeichen: sein Bild, ohne Bild der Anfangsbuchstabe auf einer Farbe aus dem Namen
+function Face({ person, className = 'stat-avatar' }) {
+  const src = useUserImage(person.id);
+  return (
+    <span className={className} style={{ '--hue-shift': `${[...person.name].reduce((n, c) => n + c.charCodeAt(0), 0) % 360}deg` }}>
+      {src ? <img src={src} alt="" draggable="false" /> : person.name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+// Wer einen Titel gehört hat: die ersten zwei als Zeichen, ab drei mit „+n“
 function Listeners({ people }) {
   const shown = people.slice(0, 2);
   return (
     <span className="stat-listeners" title={people.map((p) => p.name).join(', ')}>
       {shown.map((person) => (
-        <span key={person.id} className="stat-avatar" style={{ '--hue-shift': `${[...person.name].reduce((n, c) => n + c.charCodeAt(0), 0) % 360}deg` }}>
-          {person.name.slice(0, 1).toUpperCase()}
-        </span>
+        <Face key={person.id} person={person} />
       ))}
       {people.length > 2 && <span className="stat-avatar more">+{people.length - 2}</span>}
     </span>
@@ -330,9 +339,7 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
         <ul className="stat-friends">
           {friends.users.map((user) => (
             <li key={user.id}>
-              <span className={user.now?.playing ? 'stat-avatar big live' : 'stat-avatar big'} style={{ '--hue-shift': `${[...user.name].reduce((n, c) => n + c.charCodeAt(0), 0) % 360}deg` }}>
-                {user.name.slice(0, 1).toUpperCase()}
-              </span>
+              <Face person={user} className={user.now?.playing ? 'stat-avatar big live' : 'stat-avatar big'} />
               <strong>{user.me ? 'Du' : user.name}</strong>
               <small>{user.now?.item?.name || (user.me ? 'Aktivität' : '–')}</small>
             </li>

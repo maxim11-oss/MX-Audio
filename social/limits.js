@@ -8,6 +8,7 @@ export const LIMITS = {
   messages: ['Nachrichten', 20, 60_000],
   friendRequests: ['Freundschaftsanfragen', 10, 3_600_000],
   shares: ['Freigaben', 5, 3_600_000],
+  uploads: ['Uploads', 300, 3_600_000],
 };
 export const MAX_FRIENDS = 100;
 export const MAX_OPEN_REQUESTS = 20;

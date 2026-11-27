@@ -136,7 +136,7 @@ export default function Friends({ range, period, open }) {
               {users.map((user, i) => (
                 <li key={user.id} className={`rank-row${user.me ? ' me' : ''}`}>
                   <span className="mono rank-no">{i + 1}</span>
-                  <Avatar name={user.name} />
+                  <Avatar id={user.id} name={user.name} />
                   <span className="rank-name">
                     <strong>
                       {user.name}

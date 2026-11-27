@@ -23,6 +23,7 @@ import { TrackContextMenu, TrackMenuItems } from '../TrackMenu.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
 import { openArtist } from '../ArtistLinks.jsx';
 import { AddToPlaylistHost, openAddToPlaylist } from '../AddToPlaylist.jsx';
+import { UploadHost, openUpload, useMayUpload } from '../Upload.jsx';
 import { artistParts, artistsOf, singleArtists } from '../artistNames.js';
 import { morph } from '../morph.js';
 import { slideOut, swipe } from '../swipe.js';
@@ -3667,6 +3668,7 @@ function warmFromCard(e) {
 export default function Music() {
   const [status, setStatus] = useState(null);
   // Reiter und Regal vom letzten Mal
+  const mayUpload = useMayUpload();
   const [tab, setTab] = useState(() => remembered('musikapp.tab', isNative ? [...TABS, ['search']] : [...TABS, ['spotify'], ['search']], 'discover'));
   // Auf dem Handy beginnt die Bibliothek wie bei Spotify ohne gewählten Chip ("all"); am PC beim letzten Regal
   const [shelf, setShelf] = useState(() => (window.matchMedia('(max-width: 760px)').matches ? 'all' : remembered('musikapp.shelf', SHELVES, 'albums')));
@@ -4064,6 +4066,11 @@ export default function Music() {
                   <button role="menuitem" onClick={openImport}>
                     Playlist importieren
                   </button>
+                  {mayUpload && (
+                    <button role="menuitem" onClick={openUpload}>
+                      Songs hochladen
+                    </button>
+                  )}
                 </Menu>
               </header>
               <LibraryPane side open={open} current={view?.id} onFavorites={onFavoritesSide} />
@@ -4190,6 +4197,11 @@ export default function Music() {
                 <button role="menuitem" onClick={openImport}>
                   Playlist importieren
                 </button>
+                {mayUpload && (
+                  <button role="menuitem" onClick={openUpload}>
+                    Songs hochladen
+                  </button>
+                )}
               </Menu>
             )}
           </>
@@ -4268,6 +4280,7 @@ export default function Music() {
       <PlaylistPicker />
       <ShareSheet Frame={PlaylistSheet} />
       <PlaylistCreate open={open} />
+      <UploadHost />
       <Deferred load={loadImport} events={IMPORT_EVENTS}>
         <ImportHost />
       </Deferred>

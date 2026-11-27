@@ -81,5 +81,27 @@ export function createSocial(store, base) {
     return { status: res.status, data, retryAfter: res.headers.get('retry-after') };
   }
 
-  return { call, available, forward };
+  // Eine Datei roh an den Dienst weiterreichen (stream: die laufende Anfrage der Oberfläche). Liefert Status und
+  // JSON, null ohne Dienst oder Anmeldung. Große Dateien dürfen eine Viertelstunde brauchen.
+  async function upload(name, stream, length) {
+    const url = (await locate())?.url;
+    const token = store.data.jellyfin?.token;
+    if (!url || !token) return null;
+    let res;
+    try {
+      res = await fetch(`${url}/upload?name=${encodeURIComponent(name)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'Content-Length': String(length) },
+        body: stream,
+        duplex: 'half',
+        signal: AbortSignal.timeout(15 * 60 * 1000),
+      });
+    } catch {
+      found = null;
+      throw new Error('Der Upload ist abgebrochen.');
+    }
+    return { status: res.status, data: await res.json().catch(() => null) };
+  }
+
+  return { call, available, forward, upload };
 }

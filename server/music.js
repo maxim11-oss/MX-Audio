@@ -422,10 +422,13 @@ export function createMusic(store, defaultUrl, credits) {
 
   // Profilbild des Kontos: Es liegt bei Jellyfin am Benutzer, so sieht man es auf jedem Gerät. Gelesen wird es als
   // Data-URL (data: null, wenn keins gesetzt ist), geschrieben als JPEG in Base64 (die App verkleinert auf 256 Pixel).
-  const userImage = () => `/Users/${store.data.jellyfin.userId}/Images/Primary`;
+  const userImage = (id = store.data.jellyfin.userId) => `/Users/${id}/Images/Primary`;
+  // ?user=<Kennung> liest das Bild eines anderen Kontos; geschrieben und gelöscht wird nur das eigene
   router.get('/profile/image', requireJellyfin, async (req, res) => {
+    const other = req.query.user === undefined ? undefined : String(req.query.user);
+    if (other !== undefined && !ID.test(other)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
     try {
-      const upstream = await fetch(`${base()}${userImage()}?maxWidth=256&maxHeight=256&quality=90`, {
+      const upstream = await fetch(`${base()}${userImage(other)}?maxWidth=256&maxHeight=256&quality=90`, {
         headers: { Authorization: authHeader() },
         signal: AbortSignal.timeout(10000),
       });
@@ -702,6 +705,25 @@ export function createMusic(store, defaultUrl, credits) {
   router.post('/devices/:id/cmd', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/cmd`, (req) => ({ method: 'POST', body: req.body || {}, timeout: 10000 })));
 
   mountFriends(router, { social, requireJellyfin });
+
+  // Songs hochladen: Ob das Konto darf, sagt der Vergleichsdienst; die Datei geht durch bis zu ihm
+  router.get('/upload', requireJellyfin, async (req, res) => {
+    const status = await social.call('/upload').catch(() => null);
+    res.json({ allowed: status?.allowed === true });
+  });
+  router.post('/upload', requireJellyfin, async (req, res) => {
+    const length = Number(req.headers['content-length']);
+    if (req.headers['content-type'] !== 'application/octet-stream' || !(length > 0)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
+    try {
+      const result = await social.upload(String(req.query.name || ''), req, length);
+      if (!result) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst von MX Audio laufen.' });
+      // Ein 401 würde die App abmelden (web/src/api.js)
+      const status = result.status === 401 ? 403 : result.status;
+      res.status(status).json(result.data ?? { error: `Der Server meldet Fehler ${result.status}.` });
+    } catch (err) {
+      res.status(502).json({ error: err.message });
+    }
+  });
 
   router.get('/jf/*rest', requireJellyfin, async (req, res) => {
     const pathname = req.path.slice('/jf'.length);

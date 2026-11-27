@@ -1,0 +1,27 @@
+/* Songs hochladen (Upload.jsx): nutzt das Aussehen der kleinen Fenster (.picker), dazu nur die Dateiliste */
+.upload-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: -8px;
+}
+.upload .upload-list li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.upload-list li:last-child {
+  border-bottom: 0;
+}
+.upload-list strong,
+.upload-list small {
+  overflow-wrap: anywhere;
+}
+.upload-list small {
+  color: var(--dim);
+}
+.upload-list .done small {
+  color: var(--accent);
+}
+.upload-list .failed small {
+  color: #ff8a7a;
+}
