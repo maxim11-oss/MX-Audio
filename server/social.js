@@ -89,7 +89,9 @@ export function createSocial(store, base) {
     if (!url || !token) return null;
     let res;
     try {
-      res = await fetch(`${url}/upload?name=${encodeURIComponent(name)}`, {
+      // review=1: Der Dienst behält die Datei, bis Künstler, Album und Titel bestätigt sind. Ein älterer Dienst
+      // überliest das und legt sie gleich ab.
+      res = await fetch(`${url}/upload?name=${encodeURIComponent(name)}&review=1`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'Content-Length': String(length) },
         body: stream,

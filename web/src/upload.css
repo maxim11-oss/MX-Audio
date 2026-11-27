@@ -3,6 +3,40 @@
   outline: 2px dashed var(--accent);
   outline-offset: -8px;
 }
+/* Viele Dateien mit Feldern: Das ganze Fenster scrollt und bleibt im Bild, statt unten hinauszuragen */
+.picker.upload {
+  margin-top: 8vh;
+}
+.upload .picker-body {
+  max-height: 84vh;
+  overflow-y: auto;
+  grid-auto-rows: max-content;
+}
+.upload .upload-list {
+  max-height: none;
+  overflow: visible;
+}
+.upload .upload-list form {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+.upload .upload-list form label {
+  display: grid;
+  gap: 0.15rem;
+  max-width: none;
+  flex: none;
+  font-size: 0.82rem;
+}
+.upload-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+/* .picker macht Knöpfe in Listen zu breiten Zeilen; hier sind es normale Knöpfe */
+.upload .upload-list li .upload-actions button {
+  width: auto;
+  justify-content: center;
+}
 .upload .upload-list li {
   display: grid;
   gap: 0.15rem;

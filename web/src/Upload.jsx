@@ -4,9 +4,16 @@ import Dialog from './Dialog.jsx';
 import './upload.css';
 
 // Songs auf den Server legen (social/upload.js). Den Eintrag im Menü sehen nur Konten, die der Server freigeschaltet
-// hat. Eine Datei nach der anderen; wer das Fenster schließt, lädt im Hintergrund weiter.
+// hat. Eine Datei nach der anderen; wer das Fenster schließt, lädt im Hintergrund weiter. Ist eine Datei oben,
+// prüft man Künstler, Album und Titel (vorausgefüllt vom Server) und speichert sie erst dann in die Bibliothek.
 
 const TYPES = ['.mp3', '.flac', '.m4a', '.ogg', '.opus', '.wav'];
+const FIELDS = [
+  ['artist', 'Künstler'],
+  ['album', 'Album'],
+  ['title', 'Titel'],
+];
+const doneText = (done) => [done?.artist, done?.title].filter(Boolean).join(' – ') || 'Hochgeladen';
 
 export const openUpload = () => window.dispatchEvent(new Event('app:upload-open'));
 
@@ -75,7 +82,9 @@ export function UploadHost() {
       change(key, { state: 'busy', text: progressText(0) });
       try {
         const done = await send(file, (percent) => change(key, { text: progressText(percent) }));
-        change(key, { state: 'done', text: [done?.artist, done?.title].filter(Boolean).join(' – ') || 'Hochgeladen' });
+        // Ohne "pending" hat ein älterer Dienst die Datei gleich abgelegt
+        if (done?.pending) change(key, { state: 'review', text: 'Angaben prüfen', pending: done.pending, fields: { artist: done.artist, album: done.album, title: done.title } });
+        else change(key, { state: 'done', text: doneText(done) });
       } catch (err) {
         change(key, { state: 'failed', text: err.message });
       }
@@ -94,7 +103,28 @@ export function UploadHost() {
     work();
   };
 
+  // Bestätigen: erst jetzt landet die Datei in der Bibliothek. Klappt es nicht, bleiben die Felder stehen.
+  const save = async (row) => {
+    change(row.key, { state: 'saving', text: 'Wird gespeichert …' });
+    try {
+      const done = await api(`/music/upload/finish?id=${row.pending}`, { method: 'POST', body: row.fields });
+      change(row.key, { state: 'done', text: doneText(done) });
+    } catch (err) {
+      change(row.key, { state: 'review', text: err.message, problem: true });
+    }
+  };
+  const saveAll = async () => {
+    for (const row of rows.filter((one) => one.state === 'review')) await save(row);
+  };
+  const discard = async (row) => {
+    // Auch wenn der Server sie schon vergessen hat, verschwindet die Zeile
+    await api(`/music/upload/pending?id=${row.pending}`, { method: 'DELETE' }).catch(() => {});
+    setRows((list) => list.filter((one) => one.key !== row.key));
+  };
+
   if (!open) return null;
+  const unsaved = rows.filter((row) => row.state === 'review').length;
+  const saving = rows.some((row) => row.state === 'saving');
   const running = rows.some((row) => row.state === 'waiting' || row.state === 'busy');
   const finished = rows.some((row) => row.state === 'done');
   return (
@@ -102,11 +132,14 @@ export function UploadHost() {
       <div
         className={over ? 'picker-body upload-over' : 'picker-body'}
         onDragOver={(e) => {
+          // Nur Dateien; markierter Text lässt sich weiter in die Felder ziehen
+          if (!e.dataTransfer.types.includes('Files')) return;
           e.preventDefault();
           setOver(true);
         }}
         onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setOver(false)}
         onDrop={(e) => {
+          if (!e.dataTransfer.files.length) return;
           e.preventDefault();
           setOver(false);
           add(e.dataTransfer.files);
@@ -131,13 +164,40 @@ export function UploadHost() {
         {rows.length > 0 && (
           <ul className="upload-list" aria-live="polite">
             {rows.map((row) => (
-              <li key={row.key} className={row.state}>
+              <li key={row.key} className={row.problem && row.state === 'review' ? 'failed' : row.state}>
                 <strong>{row.name}</strong>
                 <small>{row.text}</small>
+                {row.state === 'review' && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      save(row);
+                    }}
+                  >
+                    {FIELDS.map(([id, label]) => (
+                      <label key={id}>
+                        {label}
+                        <input value={row.fields[id]} maxLength={200} onChange={(e) => change(row.key, { fields: { ...row.fields, [id]: e.target.value } })} />
+                      </label>
+                    ))}
+                    <span className="upload-actions">
+                      <button className="secondary">Speichern</button>
+                      <button type="button" className="ghost" onClick={() => discard(row)}>
+                        Verwerfen
+                      </button>
+                    </span>
+                  </form>
+                )}
               </li>
             ))}
           </ul>
         )}
+        {unsaved > 1 && !running && !saving && (
+          <button className="secondary" onClick={saveAll}>
+            Alle {unsaved} speichern
+          </button>
+        )}
+        {unsaved > 0 && <p className="dim">Noch nicht gespeicherte Dateien verwirft der Server nach 6 Stunden.</p>}
         {finished && !running && <p className="dim">Neue Titel erscheinen nach etwa einer Minute in der Bibliothek.</p>}
         <button className="ghost" onClick={() => setOpen(false)}>
           {running ? 'Im Hintergrund weiterladen' : 'Schließen'}

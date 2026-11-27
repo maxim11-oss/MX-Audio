@@ -725,6 +725,19 @@ export function createMusic(store, defaultUrl, credits) {
     }
   });
 
+  // Die wartende Datei bestätigen oder verwerfen
+  const pendingCall = (pathname, options) => async (req, res) => {
+    try {
+      const data = await social.call(`${pathname}?id=${encodeURIComponent(String(req.query.id || ''))}`, options(req));
+      if (!data) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst von MX Audio laufen.' });
+      res.json(data);
+    } catch (err) {
+      res.status(err.status === 401 ? 403 : err.status || 502).json({ error: err.message });
+    }
+  };
+  router.post('/upload/finish', requireJellyfin, pendingCall('/upload/finish', (req) => ({ method: 'POST', body: req.body || {}, timeout: 3 * 60 * 1000 })));
+  router.delete('/upload/pending', requireJellyfin, pendingCall('/upload/pending', () => ({ method: 'DELETE' })));
+
   router.get('/jf/*rest', requireJellyfin, async (req, res) => {
     const pathname = req.path.slice('/jf'.length);
     if (!ALLOWED.test(pathname)) return res.status(404).json({ error: 'Unbekannte Anfrage.' });

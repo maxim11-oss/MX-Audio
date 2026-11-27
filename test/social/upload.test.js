@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Readable } from 'node:stream';
-import { createUploads, pruefeUpload, readAudio, safeName } from '../../social/upload.js';
+import { createUploads, pruefeUpload, readAudio, safeName, suggest } from '../../social/upload.js';
 import { startMock, startService, USERS } from './helpers.js';
 
 const { alice, bob } = USERS;
@@ -42,6 +42,7 @@ const setup = (options = {}) => {
     dir,
     users: alice.id,
     ffprobePath: 'ffprobe',
+    ffmpegPath: 'ffmpeg',
     check: () => null,
     notifyAfter: 10,
     jellyfin: async (route, init) => {
@@ -105,6 +106,70 @@ test('Upload: keine Musik, Video, falsche Endung und abgeschnittene Datei werden
   await rejects(uploads.receive(me, 'kurz.mp3', request(Buffer.from('abc'), 100)), 400);
   await rejects(uploads.receive(me, 'leer.mp3', Object.assign(Readable.from([]), { headers: {} })), 411);
   assert.deepEqual(fs.readdirSync(dir, { recursive: true }), ['.incoming'], 'nichts liegen geblieben');
+});
+
+const probe = (file) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags:stream_tags', '-of', 'json', file]));
+const audioBytes = (file) => execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:a', '-c', 'copy', '-f', 'md5', '-']).toString();
+const tagsOf = (file) => {
+  const info = probe(file);
+  return Object.fromEntries(Object.entries({ ...info.streams?.[0]?.tags, ...info.format?.tags }).map(([key, value]) => [key.toLowerCase(), value]));
+};
+
+for (const ext of ['mp3', 'flac', 'm4a', 'ogg', 'opus', 'wav']) {
+  test(`Upload prüfen (${ext}): erst nach dem Bestätigen in der Bibliothek, Änderungen stehen in der Datei`, { skip }, async () => {
+    const { uploads, dir } = setup();
+    const data = sound(`review.${ext}`, ['-metadata', 'title=Alt']);
+    const first = await uploads.receive(me, `01 Band - Lied.${ext}`, request(data), { review: true });
+    assert.match(first.pending, /^[0-9a-f]{32}$/);
+    assert.deepEqual([first.artist, first.title], ['Band', 'Alt'], 'Datei vor Dateiname');
+    assert.equal(fs.existsSync(path.join(dir, 'Alice')), false, 'noch nicht in der Bibliothek');
+
+    const result = await uploads.finish(me, first.pending, { artist: 'Neue Band', album: 'Neues Album', title: 'Neuer Titel' });
+    assert.deepEqual(result, { title: 'Neuer Titel', artist: 'Neue Band', album: 'Neues Album' });
+    const target = path.join(dir, 'Alice', 'Neue Band', 'Neues Album', `01 Band - Lied.${ext}`);
+    const tags = tagsOf(target);
+    assert.deepEqual([tags.artist, tags.album, tags.title], ['Neue Band', 'Neues Album', 'Neuer Titel']);
+    assert.equal(audioBytes(target), audioBytes(path.join(work, `review.${ext}`)), 'Ton unverändert');
+    assert.deepEqual(fs.readdirSync(path.join(dir, '.incoming')), [], 'keine Reste');
+    await rejects(uploads.finish(me, first.pending, {}), 404);
+  });
+}
+
+test('Upload prüfen: ohne Änderung bleibt die Datei Byte für Byte, Cover bleibt beim Ändern erhalten', { skip }, async () => {
+  const { uploads, dir } = setup();
+  const data = sound('gleich.flac', ['-metadata', 'artist=A', '-metadata', 'album=B', '-metadata', 'title=C']);
+  const first = await uploads.receive(me, 'gleich.flac', request(data), { review: true });
+  await uploads.finish(me, first.pending, { artist: 'A', album: 'B', title: 'C' });
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'Alice', 'A', 'B', 'gleich.flac')), data);
+
+  const covered = sound('cover.mp3', ['-f', 'lavfi', '-i', 'color=red:size=32x32:duration=0.1', '-map', '0:a', '-map', '1:v', '-frames:v', '1', '-c:v', 'png', '-disposition:v', 'attached_pic']);
+  const second = await uploads.receive(me, 'cover.mp3', request(covered), { review: true });
+  await uploads.finish(me, second.pending, { artist: 'Mit', album: 'Bild', title: 'Da' });
+  const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', path.join(dir, 'Alice', 'Mit', 'Bild', 'cover.mp3')]).toString();
+  assert.match(streams, /video/);
+});
+
+test('Upload prüfen: nur das eigene Konto, Verwerfen löscht, vorhandene Datei bleibt', { skip }, async () => {
+  const { uploads, dir } = setup({ users: `${alice.id},${bob.id}` });
+  const data = sound('meins.mp3', ['-metadata', 'artist=A']);
+  const first = await uploads.receive(me, 'meins.mp3', request(data), { review: true });
+  await rejects(uploads.finish({ id: bob.id, name: 'Bob' }, first.pending, {}), 404);
+  await rejects(uploads.discard({ id: bob.id, name: 'Bob' }, first.pending), 404);
+  await uploads.discard(me, first.pending);
+  assert.deepEqual(fs.readdirSync(path.join(dir, '.incoming')), []);
+
+  await uploads.receive(me, 'meins.mp3', request(data));
+  const again = await uploads.receive(me, 'meins.mp3', request(data), { review: true });
+  await rejects(uploads.finish(me, again.pending, {}), 409);
+  // Die Datei wartet weiter: mit anderem Album klappt es
+  assert.equal((await uploads.finish(me, again.pending, { album: 'Zweites' })).album, 'Zweites');
+});
+
+test('Vorschlag aus dem Dateinamen, Angaben der Datei haben Vorrang', () => {
+  const empty = { artist: '', album: '', title: '' };
+  assert.deepEqual(suggest(empty, '03 - Band - Lied'), { artist: 'Band', album: '', title: 'Lied' });
+  assert.deepEqual(suggest(empty, 'Nur ein Name'), { artist: '', album: '', title: 'Nur ein Name' });
+  assert.deepEqual(suggest({ artist: 'X', album: 'Y', title: 'Z' }, 'A - B'), { artist: 'X', album: 'Y', title: 'Z' });
 });
 
 test('Upload: die Mengen-Regel entscheidet, bevor etwas gespeichert wird', async () => {

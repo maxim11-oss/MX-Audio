@@ -325,6 +325,7 @@ const uploads = createUploads({
   dir: process.env.UPLOAD_DIR,
   users: process.env.UPLOAD_USERS,
   ffprobePath: process.env.FFPROBE || undefined,
+  ffmpegPath: process.env.FFMPEG || undefined,
   jellyfin: jellyfin.admin,
 });
 
@@ -407,9 +408,12 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET') return send(200, uploads.status(who));
       if (req.method === 'POST') {
         limits.enforce(who.id, LIMITS.uploads);
-        return send(201, await uploads.receive(who, url.searchParams.get('name'), req));
+        return send(201, await uploads.receive(who, url.searchParams.get('name'), req, { review: url.searchParams.get('review') === '1' }));
       }
     }
+    // Eine wartende Datei bestätigen (mit Künstler, Album, Titel) oder verwerfen
+    if (route === 'POST /upload/finish') return send(201, await uploads.finish(who, url.searchParams.get('id'), await readJson(req)));
+    if (route === 'DELETE /upload/pending') return send(200, await uploads.discard(who, url.searchParams.get('id')));
 
     if (pathname.startsWith('/v1/')) {
       const me = { ...who, token: (req.headers.authorization || '').replace(/^Bearer /, '') };
