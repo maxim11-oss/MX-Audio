@@ -1,18 +1,10 @@
 /* Bibliothek am Handy wie bei Spotify (27.11.2026). Nur bis 760 px; Tablet und PC bleiben unverändert. */
 @media (max-width: 760px) {
-  /* Kompakter Kopf, schmalerer Rand, kräftige Zeichen oben rechts */
+  /* Kompakter Kopf, schmalerer Rand */
   .music-head {
     margin-inline: -4px;
     margin-bottom: 0.5rem;
   }
-  .music-head > .icon-btn > svg,
-  .music-head > button.icon-btn[aria-haspopup] > svg {
-    width: 26px;
-    height: 26px;
-    stroke-width: 2.2;
-    color: var(--ink);
-  }
-
   /* Kleine Chips in einer Zeile, seitlich wischbar; beim Scrollen wächst darunter ein Schatten */
   .music .tabs.shelf {
     flex-wrap: nowrap;
@@ -72,29 +64,6 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-
-  /* Gespeichert: grüner Haken, auch im großen Player */
-  /* Im großen Player ist --accent die Coverfarbe; der Haken bleibt in der Farbe des Farbschemas */
-  .np .np-title-phone .np-heart.lit {
-    color: var(--theme-accent);
-  }
-
-  /* Untere Leiste: Inhalt läuft sichtbar darunter weg */
-  .bottom-nav {
-    border-top: 0;
-    background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.82) 35%, rgb(0 0 0 / 0.97));
-  }
-  .bottom-nav .nav-create {
-    flex: 1;
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 3px;
-    min-height: 3.75rem;
-    color: var(--dim);
-    font-size: 0.75rem;
-    font-weight: 600;
   }
 }
 @keyframes lib-shadow {

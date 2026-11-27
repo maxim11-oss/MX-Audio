@@ -3513,7 +3513,7 @@ const TABS = [
 const PHONE_TABS = [
   ['discover', 'Start', 'start'],
   ['search', 'Suche', 'search'],
-  ['library', 'Bibliothek', 'shelf'],
+  ['library', 'Bibliothek', 'musik'],
 ];
 // Überschrift oben auf dem Handy, solange keine Ebene geöffnet ist
 const PHONE_TITLES = { discover: 'Start', library: 'Bibliothek', stats: 'Statistik', requests: 'Anfragen', friends: 'Freunde' };
@@ -4180,24 +4180,6 @@ export default function Music() {
             <span>{label}</span>
           </button>
         ))}
-        {/* Vierter Reiter wie bei Spotify: öffnet ein Blatt zum Anlegen */}
-        <Menu
-          label="Erstellen"
-          className="nav-create"
-          face={
-            <>
-              <Icon name="plus" size={22} />
-              <span>Erstellen</span>
-            </>
-          }
-        >
-          <button role="menuitem" onClick={() => newPlaylist()}>
-            Neue Playlist
-          </button>
-          <button role="menuitem" onClick={openImport}>
-            Playlist importieren
-          </button>
-        </Menu>
       </nav>
 
       {top && (

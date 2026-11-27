@@ -453,6 +453,32 @@ const SLEEP_CHOICES = [
   ['track', 'Ende des Titels'],
 ];
 
+// Schlummern als eine Zeile im Menü; erst ein Tipp zeigt die Zeiten. Die erste Zeile ist bewusst kein
+// "menuitem", sonst schlösse das Blatt.
+function SleepEntry({ sleep, sleepIn }) {
+  const [open, setOpen] = useState(false);
+  if (sleep) {
+    return (
+      <button role="menuitem" onClick={() => sleepIn(null)}>
+        Schlummern ausschalten
+      </button>
+    );
+  }
+  if (!open) {
+    return (
+      <button aria-expanded="false" onClick={() => setOpen(true)}>
+        Schlummern
+      </button>
+    );
+  }
+  return SLEEP_CHOICES.map(([value, label]) => (
+    <button key={value} role="menuitem" onClick={() => sleepIn(value)}>
+      Schlummern: {label}
+    </button>
+  ));
+}
+
+
 function SleepButton() {
   const { sleep, sleepIn } = usePlayer();
   const [, tick] = useState(0);
@@ -813,49 +839,30 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 <span />
               )}
               <Menu label="Mehr zum Titel" icon="more">
+                {!track.spotify && (
+                  <button role="menuitem" onClick={() => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: [{ id: track.id, name: track.name }] }))}>
+                    Zur Playlist hinzufügen
+                  </button>
+                )}
                 {track.albumId && (
                   <button role="menuitem" onClick={() => go({ type: 'album', id: track.albumId })}>
                     Zum Album
                   </button>
                 )}
-                {/* Mehrere Künstler: jeder bekommt seinen Eintrag, "Zum Künstler" allein wäre eine Vorauswahl */}
-                {artists.length > 1 ? (
-                  artists.map((a, i) => (
-                    <button key={`${i}:${a.name}`} role="menuitem" onClick={() => openArtist(a, go)}>
-                      Zum Künstler: {a.name}
-                    </button>
-                  ))
-                ) : artists.length === 1 ? (
+                {/* Bei mehreren Künstlern führt jeder Name unter dem Titel selbst zu seiner Seite */}
+                {artists.length === 1 ? (
                   <button role="menuitem" onClick={() => openArtist(artists[0], go)}>
                     Zum Künstler
                   </button>
                 ) : (
+                  !artists.length &&
                   track.artistId && (
                     <button role="menuitem" onClick={() => go({ type: 'artist', id: track.artistId, name: track.mainArtist || track.artist.split(', ')[0] })}>
                       Zum Künstler
                     </button>
                   )
                 )}
-                {!track.spotify && (
-                  <button role="menuitem" onClick={() => p.startRadio(track.id)}>
-                    Radio starten
-                  </button>
-                )}
-                {!track.spotify && (
-                  <button role="menuitem" onClick={() => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: [{ id: track.id, name: track.name }] }))}>
-                    Zur Playlist hinzufügen …
-                  </button>
-                )}
-                {SLEEP_CHOICES.map(([value, label]) => (
-                  <button key={value} role="menuitem" onClick={() => p.sleepIn(value)}>
-                    Schlummern: {label}
-                  </button>
-                ))}
-                {p.sleep && (
-                  <button role="menuitem" onClick={() => p.sleepIn(null)}>
-                    Schlummern ausschalten
-                  </button>
-                )}
+                <SleepEntry sleep={p.sleep} sleepIn={p.sleepIn} />
               </Menu>
             </header>
           )}
@@ -956,7 +963,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 aria-pressed={favorite}
                 aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
               >
-                <Icon name={favorite ? 'saved' : 'save'} size={28} />
+                <Icon name={favorite ? 'heart-full' : 'heart'} size={26} />
               </button>
             </div>
           ) : (
@@ -1059,7 +1066,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
  tap();
  p.toggle();
  }} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
-              <Icon key={p.playing ? 'pause' : 'play'} name={p.playing ? 'pause' : 'play'} size={30} />
+              <Icon name={p.playing ? 'pause' : 'play'} size={30} />
             </button>
             <button className="icon-btn np-skip" onClick={() => {
               tap();
@@ -1163,7 +1170,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
  tap();
  p.toggle();
  }} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
-                <Icon key={p.playing ? 'pause' : 'play'} name={p.playing ? 'pause' : 'play'} size={24} />
+                <Icon name={p.playing ? 'pause' : 'play'} size={24} />
               </button>
               <button className="icon-btn" onClick={() => p.next()} aria-label="Weiter">
                 <Icon name="next" size={24} />

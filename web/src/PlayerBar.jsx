@@ -604,8 +604,6 @@ export default function PlayerBar() {
               </small>
             </span>
           </div>
-          {/* Am Handy wie bei Spotify: Geräte, Gespeichert, Abspielen */}
-          {narrow && <DevicesButton size={22} />}
           <button
             className={favorite ? 'icon-btn lit' : 'icon-btn'}
             onClick={(e) => {
@@ -619,7 +617,7 @@ export default function PlayerBar() {
             aria-label={favorite ? (!narrow && !track.spotify ? 'Gespeichert, zu Playlist hinzufügen' : 'Aus den Favoriten entfernen') : 'Zu den Favoriten'}
             title={favorite ? (!narrow && !track.spotify ? 'Zu Playlist hinzufügen' : 'Aus den Favoriten entfernen (F)') : 'Zu den Favoriten (F)'}
           >
-            <Icon name={narrow ? (favorite ? 'saved' : 'save') : favorite ? 'heart-full' : 'heart'} size={narrow ? 24 : 20} />
+            <Icon name={favorite ? 'heart-full' : 'heart'} />
           </button>
         </div>
 
@@ -643,7 +641,7 @@ export default function PlayerBar() {
               }}
               aria-label={playing ? 'Pause' : 'Abspielen'}
             >
-              <Icon key={playing ? 'pause' : 'play'} name={playing ? 'pause' : 'play'} size={22} />
+              <Icon name={playing ? 'pause' : 'play'} size={22} />
             </button>
             <button className="icon-btn player-next" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">
               <Icon name="next" />
