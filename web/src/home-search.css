@@ -96,7 +96,7 @@
     overflow: hidden;
     border-radius: 4px;
     background: rgba(255, 255, 255, 0.07);
-    transition: background 0.2s;
+    transition: background var(--m-base) var(--m-ease-out);
   }
   .hs-tile:hover,
   .hs-tile:focus-within {
@@ -140,7 +140,7 @@
     color: var(--on-accent);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     opacity: 0;
-    transition: opacity 0.2s;
+    transition: opacity var(--m-base) var(--m-ease-out);
   }
   .hs-tile:hover .hs-tile-play,
   .hs-tile-play:focus-visible,
@@ -199,7 +199,7 @@
     padding: 12px;
     border-radius: 6px;
     background: transparent;
-    transition: background 0.25s;
+    transition: background var(--m-slow) var(--m-ease-out);
   }
   .hs-shelf .card-wrap {
     container-type: inline-size;
@@ -240,7 +240,7 @@
     height: 48px;
     box-shadow: 0 8px 8px rgba(0, 0, 0, 0.3);
     transform: translateY(8px);
-    transition: opacity 0.2s, transform 0.25s var(--ease-out);
+    transition: opacity var(--m-base) var(--m-ease-out), transform var(--m-slow) var(--m-ease-out);
   }
   .hs-shelf .card-wrap:hover .card-play,
   .hs-shelf .card-wrap:focus-within .card-play,
@@ -264,10 +264,10 @@
 @media (min-width: 761px) and (prefers-reduced-motion: reduce) {
   .hs-shelf .card-play {
     transform: none;
-    transition: opacity 0.2s;
+    transition: opacity var(--m-base) var(--m-ease-out);
   }
   .hs-shelf .mix-play {
     translate: 0 0;
-    transition: opacity 0.2s;
+    transition: opacity var(--m-base) var(--m-ease-out);
   }
 }

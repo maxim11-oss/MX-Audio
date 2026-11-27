@@ -186,7 +186,7 @@ dialog.dev-sheet::backdrop {
   border-bottom: 2px solid var(--dim);
   rotate: 45deg;
   translate: 0 -2px;
-  transition: rotate 0.15s;
+  transition: rotate var(--m-fast) var(--m-ease-out);
 }
 .dev-help details[open] summary::after {
   rotate: 225deg;
@@ -377,7 +377,7 @@ dialog.dev-sheet::backdrop {
     right: 0.5rem;
     bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px) + 0.4rem);
     width: auto;
-    transition: translate 0.25s var(--ease-out);
+    transition: translate var(--m-slow) var(--m-ease-out);
   }
   .shell:has(.player) .remote-bar {
     bottom: calc(3.75rem + var(--mini-h, 4rem) + env(safe-area-inset-bottom, 0px) + 0.4rem);

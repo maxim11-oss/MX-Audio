@@ -37,12 +37,12 @@
   html.touch .topbar:not(:empty) {
     box-sizing: border-box;
     height: calc(72px + var(--safe-top));
-    transition: height 0.25s var(--ease-out);
+    transition: height var(--m-slow) var(--m-ease-out);
   }
   html.touch .topbar .music-head.top-head {
     transition:
-      translate 0.25s var(--ease-out),
-      opacity 0.2s,
+      translate var(--m-slow) var(--m-ease-out),
+      opacity var(--m-base) var(--m-ease-out),
       visibility 0s;
   }
   html.touch .shell.nav-hidden .topbar:not(:empty) {
@@ -53,9 +53,9 @@
     opacity: 0;
     visibility: hidden;
     transition:
-      translate 0.25s var(--ease-out),
-      opacity 0.2s,
-      visibility 0s 0.25s;
+      translate var(--m-slow) var(--m-ease-out),
+      opacity var(--m-base) var(--m-ease-out),
+      visibility 0s var(--m-slow) var(--m-ease-out);
   }
 }
 

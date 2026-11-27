@@ -142,7 +142,7 @@
     height: 12px;
     margin-top: -4px;
     background: #fff;
-    transition: width 0.1s, height 0.1s, margin-top 0.1s;
+    transition: width var(--m-fast) var(--m-ease-out), height var(--m-fast) var(--m-ease-out), margin-top var(--m-fast) var(--m-ease-out);
   }
   .np .np-seek input::-moz-range-thumb {
     width: 12px;

@@ -146,7 +146,7 @@
     font: 700 1.3rem/1.25 var(--body);
     color: color-mix(in srgb, var(--ink) 55%, transparent);
     text-wrap: balance;
-    transition: color 0.3s;
+    transition: color var(--m-slow) var(--m-ease-out);
   }
   .np-card-lines p {
     color: var(--ink);
@@ -296,10 +296,10 @@
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
   .np-mini {
     opacity: 0;
-    transition: opacity 0.18s ease-out, visibility 0s 0.18s;
+    transition: opacity var(--m-base) var(--m-ease-out), visibility 0s var(--m-base) var(--m-ease-out);
   }
   .np-mini.shown {
     opacity: 1;
-    transition: opacity 0.18s ease-out;
+    transition: opacity var(--m-base) var(--m-ease-out);
   }
 }

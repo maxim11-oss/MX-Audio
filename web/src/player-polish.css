@@ -53,7 +53,7 @@
 
   /* Gedrückt: kurze Rückmeldung auf allen Symbolen der Leiste */
   html:not(.touch) footer.player .icon-btn {
-    transition: color 0.12s, scale 0.1s;
+    transition: color var(--m-fast) var(--m-ease-out), scale var(--m-fast) var(--m-ease-out);
   }
   html:not(.touch) footer.player .icon-btn:active {
     scale: 0.92;
@@ -91,7 +91,7 @@
     height: 32px;
     color: var(--dim);
     background: none;
-    transition: color 0.12s, scale 0.1s;
+    transition: color var(--m-fast) var(--m-ease-out), scale var(--m-fast) var(--m-ease-out);
   }
   html:not(.touch) .now-panel-title > .icon-btn:hover {
     color: var(--ink);
@@ -107,7 +107,7 @@
   }
   html:not(.touch) .now-panel-next .link {
     text-decoration: none;
-    transition: color 0.12s;
+    transition: color var(--m-fast) var(--m-ease-out);
   }
   html:not(.touch) .now-panel-next .link:hover {
     color: var(--ink);
@@ -119,7 +119,7 @@
     height: 32px;
     color: var(--dim);
     background: none;
-    transition: color 0.12s;
+    transition: color var(--m-fast) var(--m-ease-out);
   }
   html:not(.touch) :is(.now-panel, .queue.docked, .lyrics-dock) :is(.panel-head, header) > .icon-btn:hover {
     color: var(--ink);
@@ -128,7 +128,7 @@
     flex: none;
     color: var(--dim);
     background: none;
-    transition: color 0.12s, opacity 0.12s;
+    transition: color var(--m-fast) var(--m-ease-out), opacity var(--m-fast) var(--m-ease-out);
   }
   html:not(.touch) .queue.docked li > .icon-btn:hover {
     color: var(--ink);
@@ -187,14 +187,14 @@
   /* Regler: Punkt erst beim Zeigen, Fokus oder Ziehen, wie in der Leiste */
   html:not(.touch) .np .np-seek input::-webkit-slider-thumb {
     opacity: 0;
-    transition: opacity 0.12s;
+    transition: opacity var(--m-fast) var(--m-ease-out);
   }
   html:not(.touch) .np .np-seek input:is(:hover, :focus-visible, :active)::-webkit-slider-thumb {
     opacity: 1;
   }
   html:not(.touch) .np .np-seek .np-time {
     color: inherit;
-    transition: color 0.12s;
+    transition: color var(--m-fast) var(--m-ease-out);
   }
   html:not(.touch) .np .np-seek .np-time:hover {
     color: var(--ink);
@@ -202,7 +202,7 @@
   html:not(.touch) .np .np-buttons .icon-btn,
   html:not(.touch) .np .np-buttons .play-btn {
     flex: none;
-    transition: color 0.12s, background 0.12s, scale 0.1s;
+    transition: color var(--m-fast) var(--m-ease-out), background var(--m-fast) var(--m-ease-out), scale var(--m-fast) var(--m-ease-out);
   }
   html:not(.touch) .np .np-buttons .icon-btn:active,
   html:not(.touch) .np .np-buttons .play-btn:active {

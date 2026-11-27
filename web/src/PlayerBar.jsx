@@ -643,7 +643,7 @@ export default function PlayerBar() {
               }}
               aria-label={playing ? 'Pause' : 'Abspielen'}
             >
-              <Icon name={playing ? 'pause' : 'play'} size={22} />
+              <Icon key={playing ? 'pause' : 'play'} name={playing ? 'pause' : 'play'} size={22} />
             </button>
             <button className="icon-btn player-next" onClick={() => p.next()} aria-label="Weiter" title="Weiter (N)">
               <Icon name="next" />

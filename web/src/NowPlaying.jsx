@@ -1059,7 +1059,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
  tap();
  p.toggle();
  }} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
-              <Icon name={p.playing ? 'pause' : 'play'} size={30} />
+              <Icon key={p.playing ? 'pause' : 'play'} name={p.playing ? 'pause' : 'play'} size={30} />
             </button>
             <button className="icon-btn np-skip" onClick={() => {
               tap();
@@ -1163,7 +1163,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
  tap();
  p.toggle();
  }} aria-label={p.playing ? 'Pause' : 'Abspielen'}>
-                <Icon name={p.playing ? 'pause' : 'play'} size={24} />
+                <Icon key={p.playing ? 'pause' : 'play'} name={p.playing ? 'pause' : 'play'} size={24} />
               </button>
               <button className="icon-btn" onClick={() => p.next()} aria-label="Weiter">
                 <Icon name="next" size={24} />

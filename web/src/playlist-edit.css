@@ -211,7 +211,7 @@
   position: relative;
 }
 .pl-list li {
-  transition: transform 0.15s var(--ease-out);
+  transition: transform var(--m-fast) var(--m-ease-out);
 }
 .pl-list li.dragging {
   transition: none;

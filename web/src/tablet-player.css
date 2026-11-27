@@ -252,7 +252,7 @@
   /* Schließen: 220 ms nach unten hinaus (wie phone.css); will-change steht nur, solange der Player geht */
   html.touch .np.closing {
     transform: translateY(100%) !important;
-    transition: transform 0.22s cubic-bezier(0.3, 0, 1, 1) !important;
+    transition: transform var(--m-base) cubic-bezier(0.3, 0, 1, 1) !important;
     pointer-events: none;
     will-change: transform;
   }

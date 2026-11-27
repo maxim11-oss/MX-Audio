@@ -126,7 +126,7 @@
     height: 36px;
     color: var(--bar-grey);
     background: none;
-    transition: color 0.12s;
+    transition: color var(--m-fast) var(--m-ease-out);
   }
   html:not(.touch) footer.player .icon-btn:hover {
     color: #fff;
@@ -181,7 +181,7 @@
     margin: 0 6px;
     background: #fff;
     color: #000;
-    transition: scale 0.1s;
+    transition: scale var(--m-fast) var(--m-ease-out);
   }
   html:not(.touch) footer.player .play-btn svg {
     width: 20px;

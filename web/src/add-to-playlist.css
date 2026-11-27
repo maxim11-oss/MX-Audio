@@ -68,7 +68,7 @@ dialog.atp-host.atp-sheet-mode::backdrop {
 }
 dialog.atp-host.atp-sheet-mode.closing::backdrop {
   opacity: 0;
-  transition: opacity var(--m-base, 0.2s) linear;
+  transition: opacity var(--m-base) linear;
 }
 .atp-sheet-mode .atp-panel {
   width: min(100%, 560px);

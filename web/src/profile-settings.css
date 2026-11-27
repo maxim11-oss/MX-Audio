@@ -219,7 +219,7 @@ html.touch .set-pc .set-theme {
   background: rgb(0 0 0 / 0.55);
   color: #fff;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--m-fast) var(--m-ease-out);
 }
 .prof-avatar-edit:hover .prof-avatar-hint,
 .prof-avatar-edit:focus-visible .prof-avatar-hint {

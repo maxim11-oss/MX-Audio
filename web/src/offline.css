@@ -43,7 +43,7 @@
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
   pointer-events: none;
-  transition: --dl 0.3s;
+  transition: --dl var(--m-slow) var(--m-ease-out);
 }
 
 /* Am Handy wie die anderen runden Symbolknöpfe der Knopfzeile */

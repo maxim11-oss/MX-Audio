@@ -1,0 +1,71 @@
+/* Kleine Bewegungen am Handy, wo vorher nichts passierte. Nur opacity und transform, Zeiten und Kurve aus
+   motion-phone.css. Kein "to" und höchstens fill-mode backwards: Danach gilt wieder der eigene Zustand des Elements.
+   Entwurf mit der lokalen KI (gpt-oss), geprüft und gekürzt. */
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Chips der Bibliothek: Farbe wechselt weich, beim Antippen kurz nachgeben */
+  .music .tabs.shelf button {
+    transition: transform var(--m-fast) var(--m-ease-out), background-color var(--m-base) var(--m-ease-out), color var(--m-base) var(--m-ease-out);
+  }
+  .music .tabs.shelf button:active {
+    transform: scale(0.95);
+  }
+
+  /* Leisten kommen von unten */
+  .selection-bar,
+  .eb-bar {
+    animation: mx-rise var(--m-base) var(--m-ease-out) backwards;
+  }
+  /* Suchfeld der Bibliothek ersetzt die Sortierzeile */
+  .lib-bar .lib-search {
+    animation: mx-slide-in var(--m-base) var(--m-ease-out) backwards;
+  }
+  /* Gespeichert, Play/Pause und der gewählte Reiter geben kurz nach */
+  footer.player .player-left > .icon-btn.lit svg,
+  .play-btn svg {
+    animation: mx-pop-icon var(--m-base) var(--m-ease-out) backwards;
+  }
+  .bottom-nav button[aria-pressed='true'] svg {
+    animation: mx-tab var(--m-base) var(--m-ease-out) backwards;
+  }
+  /* Bibliothek: Wechsel zwischen Liste und Raster. Zwei Namen, damit die Bewegung beim Umschalten neu beginnt.
+     Nur opacity, damit lange Listen nicht verschoben werden müssen. */
+  .grid.rows:has(> .lib-row) {
+    animation: mx-fade-rows var(--m-base) linear backwards;
+  }
+  .grid:not(.rows):has(> .lib-row) {
+    animation: mx-fade-grid var(--m-base) linear backwards;
+  }
+}
+@keyframes mx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes mx-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes mx-pop-icon {
+  from {
+    opacity: 0.4;
+    transform: scale(0.75);
+  }
+}
+@keyframes mx-tab {
+  from {
+    transform: scale(0.82);
+  }
+}
+@keyframes mx-fade-rows {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mx-fade-grid {
+  from {
+    opacity: 0;
+  }
+}

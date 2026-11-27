@@ -308,7 +308,7 @@ form.pm-create input.pm-create-name:focus {
   margin: 0;
   padding: 0;
   list-style: none;
-  transition: opacity 0.2s;
+  transition: opacity var(--m-base) var(--m-ease-out);
 }
 .pm-sug-list.busy {
   opacity: 0.5;

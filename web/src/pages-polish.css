@@ -100,7 +100,7 @@
   html:not(.touch) .music .grid:not(.rows, .side-lib) > .card-wrap {
     padding: 12px;
     border-radius: 6px;
-    transition: background 0.2s;
+    transition: background var(--m-base) var(--m-ease-out);
   }
   html:not(.touch) .music .grid:not(.rows, .side-lib) > .card-wrap {
     container-type: inline-size;
@@ -136,7 +136,7 @@
     width: 48px;
     height: 48px;
     transform: translateY(8px);
-    transition: opacity 0.2s, transform 0.25s var(--ease-out);
+    transition: opacity var(--m-base) var(--m-ease-out), transform var(--m-slow) var(--m-ease-out);
   }
   html:not(.touch) .music .grid:not(.rows, .side-lib) .card-wrap:hover .card-play,
   html:not(.touch) .music .grid:not(.rows, .side-lib) .card-wrap:focus-within .card-play,
@@ -372,7 +372,7 @@
   }
   html:not(.touch) .music .top-result-main {
     padding: 1.25rem;
-    transition: background 0.2s;
+    transition: background var(--m-base) var(--m-ease-out);
   }
   @container pages (min-width: 820px) {
     html:not(.touch) .music .search-top.has-songs {
@@ -440,6 +440,6 @@
 @media (min-width: 761px) and (prefers-reduced-motion: reduce) {
   html:not(.touch) .music .grid:not(.rows, .side-lib) .card-play {
     transform: none;
-    transition: opacity 0.2s;
+    transition: opacity var(--m-base) var(--m-ease-out);
   }
 }

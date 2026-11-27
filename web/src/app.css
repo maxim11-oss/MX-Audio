@@ -62,7 +62,7 @@
   background: color-mix(in srgb, var(--ambient) 7%, var(--deep));
   border-right: 1px solid var(--line);
   overflow-x: hidden;
-  transition: width 0.28s var(--ease-out), visibility 0s;
+  transition: width var(--m-slow) var(--m-ease-out), visibility 0s;
 }
 .side:empty {
   display: none;
@@ -87,14 +87,14 @@
   color: var(--dim);
   font-weight: 500;
   position: relative;
-  transition: color 0.15s, background 0.15s, transform 0.1s;
+  transition: color var(--m-fast) var(--m-ease-out), background var(--m-fast) var(--m-ease-out), transform var(--m-fast) var(--m-ease-out);
 }
 .side-link:active {
   transform: scale(0.98);
 }
 .side-link svg {
   flex: none;
-  transition: color 0.2s;
+  transition: color var(--m-base) var(--m-ease-out);
 }
 .side-link:hover {
   background: var(--panel);
@@ -123,7 +123,7 @@
     width: 0;
     border-right-width: 0;
     visibility: hidden;
-    transition: width 0.28s var(--ease-out), border-right-width 0s 0.28s, visibility 0s 0.28s;
+    transition: width var(--m-slow) var(--m-ease-out), border-right-width 0s var(--m-slow) var(--m-ease-out), visibility 0s var(--m-slow) var(--m-ease-out);
   }
 }
 /* Ansichten blenden beim Erscheinen kurz ein */
@@ -137,7 +137,7 @@
   }
 }
 .tracks li {
-  transition: background 0.12s;
+  transition: background var(--m-fast) var(--m-ease-out);
 }
 /* ── Das Cover trägt den Wechsel ─────────────────────────────
    Aus dem Raster ins Album und zurück, aus der Player-Leiste in den großen Player und zurück (morph.js).
@@ -182,7 +182,7 @@
 /* Knöpfe geben beim Drücken nach */
 .icon-btn,
 .play-btn {
-  transition: transform 0.12s, color 0.15s, background 0.15s;
+  transition: transform var(--m-fast) var(--m-ease-out), color var(--m-fast) var(--m-ease-out), background var(--m-fast) var(--m-ease-out);
 }
 .icon-btn:active,
 .play-btn:active,
@@ -649,7 +649,7 @@ dialog.settings {
   border-radius: 999px;
   background: var(--bg);
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--m-fast) var(--m-ease-out), border-color var(--m-fast) var(--m-ease-out);
 }
 .switch::after {
   content: '';
@@ -660,7 +660,7 @@ dialog.settings {
   height: calc(1.5rem - 6px);
   border-radius: 50%;
   background: var(--dim);
-  transition: transform 0.15s var(--ease-out), background 0.15s;
+  transition: transform var(--m-fast) var(--m-ease-out), background var(--m-fast) var(--m-ease-out);
 }
 .switch:checked {
   background: var(--accent);
@@ -796,7 +796,7 @@ dialog.settings {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
   opacity: 0;
   transform: translateY(6px);
-  transition: opacity 0.15s, transform 0.15s;
+  transition: opacity var(--m-fast) var(--m-ease-out), transform var(--m-fast) var(--m-ease-out);
 }
 .card-wrap:hover .card-play,
 .card-play:focus-visible {
@@ -2214,7 +2214,7 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 .bottom-nav button svg {
-  transition: transform 0.12s;
+  transition: transform var(--m-fast) var(--m-ease-out);
 }
 .bottom-nav button:active svg {
   transform: scale(0.86);

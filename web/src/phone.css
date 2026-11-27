@@ -37,7 +37,7 @@
   }
   .np.closing {
     transform: translateY(100%) !important;
-    transition: transform 0.22s cubic-bezier(0.3, 0, 1, 1) !important;
+    transition: transform var(--m-base) cubic-bezier(0.3, 0, 1, 1) !important;
     pointer-events: none;
   }
   @keyframes phone-sheet-in {
@@ -772,7 +772,7 @@
    Streifen dahinter), und das erledigt die Grafikkarte. */
 @media (max-width: 760px) {
   .bottom-nav {
-    transition: transform 0.25s var(--ease-out);
+    transition: transform var(--m-slow) var(--m-ease-out);
   }
   .shell.nav-hidden .bottom-nav {
     transform: translateY(100%);
@@ -789,7 +789,7 @@
     translate: 0 -3.75rem;
     transition:
       background 1.2s,
-      translate 0.25s var(--ease-out);
+      translate var(--m-slow) var(--m-ease-out);
   }
   /* Deckt den Inhalt hinter dem Mini-Player ab, damit neben und unter ihm keine Zeilen durchscheinen */
   .shell:has(.bottom-nav) .stage::after {
@@ -802,7 +802,7 @@
     height: 3.75rem;
     background: var(--bg);
     pointer-events: none;
-    transition: translate 0.25s var(--ease-out);
+    transition: translate var(--m-slow) var(--m-ease-out);
   }
   /* Ohne Mini-Player (noch nichts gespielt) gibt es nichts abzudecken; der Streifen läge sonst über der Leiste unten
      (die Seite bildet mit ihrer Einblendung eine eigene Ebene, z-index 30 der Leiste gilt nur darin) und ließe ein schwarzes Band */

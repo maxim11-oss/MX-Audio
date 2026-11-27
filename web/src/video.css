@@ -78,7 +78,7 @@
   color: var(--dim);
   font-size: 0.85rem;
   font-weight: 600;
-  transition: color 0.15s, background 0.15s;
+  transition: color var(--m-fast) var(--m-ease-out), background var(--m-fast) var(--m-ease-out);
 }
 .video-switch button:hover {
   color: var(--ink);

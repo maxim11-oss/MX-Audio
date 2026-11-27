@@ -71,7 +71,7 @@
     letter-spacing: -0.015em;
     color: rgb(255 255 255 / 0.5);
     transform: none;
-    transition: color 0.3s ease-out, opacity 0.3s ease-out;
+    transition: color var(--m-slow) var(--m-ease-out), opacity var(--m-slow) var(--m-ease-out);
   }
   .np-side.open.lyrics-full .np-lyrics.synced button.past {
     color: rgb(255 255 255 / 0.28);

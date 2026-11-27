@@ -272,12 +272,12 @@
     background: color-mix(in srgb, var(--dd-tint, #4a4a4a) 62%, #000);
     opacity: 0;
     visibility: hidden;
-    transition: opacity 0.2s, visibility 0s 0.2s;
+    transition: opacity var(--m-base) var(--m-ease-out), visibility 0s var(--m-base) var(--m-ease-out);
   }
   .dd-bar.on {
     opacity: 1;
     visibility: visible;
-    transition: opacity 0.2s;
+    transition: opacity var(--m-base) var(--m-ease-out);
   }
   .dd-bar-play {
     display: grid;
@@ -499,7 +499,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .music .dd-head.dd-head.dd-head .actions > .primary {
-      transition: transform 0.12s, filter 0.15s;
+      transition: transform var(--m-fast) var(--m-ease-out), filter var(--m-fast) var(--m-ease-out);
     }
     .music .dd-head.dd-head.dd-head .actions > .primary:hover:not(:disabled) {
       transform: scale(1.06);

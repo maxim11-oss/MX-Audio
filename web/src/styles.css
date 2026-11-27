@@ -124,7 +124,7 @@ button:disabled {
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
-  transition: background 0.15s, color 0.15s, transform 0.15s;
+  transition: background var(--m-fast) var(--m-ease-out), color var(--m-fast) var(--m-ease-out), transform var(--m-fast) var(--m-ease-out);
 }
 .primary {
   background: var(--channel);
@@ -336,7 +336,7 @@ input[type='range']::-moz-range-thumb {
 .shelf .cover,
 .card .cover {
   margin-bottom: 0.45rem;
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition: transform var(--m-base) var(--m-ease-out), box-shadow var(--m-base) var(--m-ease-out);
 }
 .shelf button:hover .cover,
 .card:hover .cover {
@@ -453,7 +453,7 @@ input[type='range']::-moz-range-thumb {
   border-radius: var(--radius);
   background: var(--panel-2);
   text-align: left;
-  transition: background 0.15s;
+  transition: background var(--m-fast) var(--m-ease-out);
 }
 .genre:hover,
 .genre:focus-visible {
@@ -624,7 +624,7 @@ input[type='range']::-moz-range-thumb {
   width: 52px;
   flex: none;
   border-radius: 5px;
-  transition: transform 0.2s;
+  transition: transform var(--m-base) var(--m-ease-out);
 }
 .player-now span {
   display: grid;
@@ -657,7 +657,7 @@ input[type='range']::-moz-range-thumb {
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
-  transition: transform 0.15s;
+  transition: transform var(--m-fast) var(--m-ease-out);
 }
 .play-btn:hover {
   filter: brightness(1.1);
@@ -1216,7 +1216,7 @@ dialog::backdrop {
   letter-spacing: -0.01em;
   color: color-mix(in srgb, var(--ink) 42%, transparent);
   transform-origin: left center;
-  transition: color 0.35s, transform 0.5s var(--ease-out);
+  transition: color var(--m-slow) var(--m-ease-out), transform 0.5s var(--ease-out);
   text-wrap: balance;
 }
 .np-lyrics.synced button.past {
@@ -1870,7 +1870,7 @@ dialog::backdrop {
   border-radius: 6px;
   overflow: hidden;
   background: var(--panel-2);
-  transition: transform 0.25s var(--ease-out), box-shadow 0.25s;
+  transition: transform var(--m-slow) var(--m-ease-out), box-shadow var(--m-slow) var(--m-ease-out);
 }
 .mix-art img {
   width: 100%;
@@ -1902,7 +1902,7 @@ dialog::backdrop {
   box-shadow: 0 8px 18px -6px #000;
   opacity: 0;
   translate: 0 6px;
-  transition: opacity 0.2s, translate 0.25s var(--ease-out);
+  transition: opacity var(--m-base) var(--m-ease-out), translate var(--m-slow) var(--m-ease-out);
 }
 .mix:hover .mix-art,
 .mix:focus-visible .mix-art {
@@ -2001,7 +2001,7 @@ dialog::backdrop {
   text-decoration: none;
   font-weight: 600;
   font-size: 0.9rem;
-  transition: border-color 0.15s, color 0.15s;
+  transition: border-color var(--m-fast) var(--m-ease-out), color var(--m-fast) var(--m-ease-out);
 }
 .links a:hover {
   border-color: var(--accent);
