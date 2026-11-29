@@ -3863,6 +3863,15 @@ export default function Music() {
     return () => window.removeEventListener('app:music-open', onOpen);
   }, [open]);
 
+  // Ein Tipp auf einen Freund in Vergleich oder Menü (showProfile in social.js): in den Bereich Freunde wechseln,
+  // der das Profil dann zeigt
+  const goRef = useRef(null);
+  useEffect(() => {
+    const show = () => goRef.current?.('friends');
+    window.addEventListener('app:friend-profile', show);
+    return () => window.removeEventListener('app:friend-profile', show);
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => setTerm(query.trim()), 300);
     return () => clearTimeout(timer);
@@ -3945,6 +3954,7 @@ export default function Music() {
     setQuery('');
     setTerm('');
   };
+  goRef.current = go;
   // Die Leiste unten auf dem Handy führt aus jeder Ebene zurück in den gewählten Bereich
   // Ein zweiter Tipp auf den gewählten Bereich scrollt nach oben; steht man schon oben, hebt er in der
   // Bibliothek den gewählten Chip auf (wie bei Spotify)

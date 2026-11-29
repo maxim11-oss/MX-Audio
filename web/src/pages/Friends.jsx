@@ -3,24 +3,44 @@ import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import { ago, count, span } from '../format.js';
 import { Avatar } from '../ShareSheet.jsx';
+import { showProfile, useFriends } from '../social.js';
 
+
+// Der Name eines Freundes als Tipp-Ziel für sein Profil; Konten, die keine Freunde sind, haben kein Profil zum Öffnen
+function Who({ user, known, className }) {
+  if (!known.has(user.id)) return user.name;
+  return (
+    <button className={className} onClick={() => showProfile(user.id)} aria-label={`Profil von ${user.name}`}>
+      {user.name}
+    </button>
+  );
+}
 
 // Was bei den anderen gerade läuft oder zuletzt lief
 function Listening({ users, open }) {
+  const { friends } = useFriends();
+  const known = new Set(friends.map((friend) => friend.id));
   return (
     <div className="listening">
-      {users.map((user) => (
-        <button key={user.id} onClick={() => user.now.item.albumId && open({ type: 'album', id: user.now.item.albumId })} title="Album öffnen">
-          <Cover id={user.now.item.hasImage ? user.now.item.albumId : null} size={160} />
-          <span className="track-title">
-            <small className={user.now.playing && !user.now.paused ? 'live' : ''}>
-              {user.name} · {user.now.playing ? (user.now.paused ? 'pausiert' : 'hört gerade') : ago(Date.now() - user.now.secondsAgo * 1000)}
-            </small>
-            <strong>{user.now.item.name}</strong>
-            <small>{user.now.item.artist}</small>
-          </span>
-        </button>
-      ))}
+      {users.map((user) => {
+        const album = () => user.now.item.albumId && open({ type: 'album', id: user.now.item.albumId });
+        return (
+          <div key={user.id} className="listening-tile">
+            <button onClick={album} title="Album öffnen" aria-label={`Album zu ${user.now.item.name} öffnen`}>
+              <Cover id={user.now.item.hasImage ? user.now.item.albumId : null} size={160} />
+            </button>
+            <span className="track-title">
+              <small className={user.now.playing && !user.now.paused ? 'live' : ''}>
+                <Who user={user} known={known} className="link" /> · {user.now.playing ? (user.now.paused ? 'pausiert' : 'hört gerade') : ago(Date.now() - user.now.secondsAgo * 1000)}
+              </small>
+              <button onClick={album} title="Album öffnen">
+                <strong>{user.now.item.name}</strong>
+                <small>{user.now.item.artist}</small>
+              </button>
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -70,6 +90,8 @@ export default function Friends({ range, period, open }) {
   const [state, setState] = useState({ data: null, error: null });
   const [busy, setBusy] = useState(false);
   const root = useRef(null);
+  const { friends: mine } = useFriends();
+  const known = new Set(mine.map((friend) => friend.id));
 
   useEffect(() => {
     let alive = true;
@@ -136,10 +158,16 @@ export default function Friends({ range, period, open }) {
               {users.map((user, i) => (
                 <li key={user.id} className={`rank-row${user.me ? ' me' : ''}`}>
                   <span className="mono rank-no">{i + 1}</span>
-                  <Avatar id={user.id} name={user.name} />
+                  {known.has(user.id) ? (
+                    <button className="rank-pic" onClick={() => showProfile(user.id)} aria-label={`Profil von ${user.name}`} title={`Profil von ${user.name}`}>
+                      <Avatar id={user.id} name={user.name} />
+                    </button>
+                  ) : (
+                    <Avatar id={user.id} name={user.name} />
+                  )}
                   <span className="rank-name">
                     <strong>
-                      {user.name}
+                      <Who user={user} known={known} className="link" />
                       {user.me && <span className="dim"> · du</span>}
                     </strong>
                     <span className="rank-bar">

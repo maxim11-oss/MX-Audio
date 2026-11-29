@@ -157,6 +157,20 @@
   flex: none;
 }
 
+/* Tipp aufs Bild eines Freundes in der Liste: unsichtbare Fläche genau über dem Bild (Zeilenpolster 0.5rem) */
+.soc-friend-item {
+  position: relative;
+}
+.soc-friend-pic {
+  position: absolute;
+  left: 0.5rem;
+  top: 50%;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  border-radius: 50%;
+}
+
 /* Zähler: eckig mit 4 px Radius, keine Pille */
 .soc-count {
   display: inline-grid;

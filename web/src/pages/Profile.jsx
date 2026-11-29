@@ -15,7 +15,8 @@ import { blockUser, loadProfile, removeFriend, saveMe, socialErrorText, useFrien
 import { notice } from '../toast.js';
 import { playTrackById } from './Chat.jsx';
 
-// Das Profil: Kopf mit Name, Zahlen und Bio, darunter Lieblingssong, „Hört gerade“, „Zuletzt gehört“ und Playlists.
+// Das Profil: Kopf mit Name, Zahlen und Bio, darunter Lieblingssong, „Hört gerade“, „Zuletzt gehört“, „Diesen Monat“ (Top-Künstler
+// und Top-Songs) und Playlists. Angeheftete Playlists öffnet der Dienst für alle Freunde (nur Lesen).
 // Das eigene Profil lässt sich bearbeiten (Dialog) und zeigt, was Freunde sehen, mit je einem Schalter. Bei Freunden
 // gibt es Nachricht; Freund entfernen und Blockieren stehen im Menü (beide mit Bestätigung). Leere Abschnitte
 // verschwinden bei fremden Profilen; beim eigenen steht dort ein kurzer Hinweis mit der passenden Aktion.
@@ -42,7 +43,7 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
 
   const profile = state?.profile;
   const pinned = profile?.pinnedPlaylistIds;
-  // Lieblingssong und angeheftete Playlists nachschlagen: Playlists sieht man nur, wenn sie mit einem geteilt sind
+  // Lieblingssong und angeheftete Playlists nachschlagen: Der Dienst gibt Freunden Lesezugriff auf angeheftete Playlists
   const wanted = useMemo(() => [profile?.favoriteTrackId, ...(pinned || [])].filter(Boolean).join(','), [profile?.favoriteTrackId, pinned]);
   const [items, setItems] = useState({});
   useEffect(() => {
@@ -95,6 +96,10 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
   const favorite = items[profile.favoriteTrackId];
   const playlists = (pinned || []).map((pid) => items[pid]).filter(Boolean);
   const recent = state.recent || [];
+  // Top des Monats: nur, wenn der Dienst es kennt (showTop im Profil) und es etwas zu zeigen gibt
+  const top = state.top;
+  const hasTopData = Boolean(top && (top.artists.length || top.tracks.length));
+  const topKnown = profile.showTop !== undefined;
   const first = profile.name;
   const now = profile.now;
   const share = (patch) => saveMe(patch).then(() => loadProfile(id)).catch((err) => notice(socialErrorText(err), 3000));
@@ -131,7 +136,9 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
   const showNow = hasNow || isMe;
   const showRecent = hasRecent || loadingRecent || isMe;
   const showLists = playlists.length > 0 || isMe;
-  const nothing = !isMe && !favorite && !hasNow && !hasRecent && !loadingRecent && !playlists.length;
+  const loadingTop = topKnown && profile.showTop === true && state.loading && !top;
+  const showTop = topKnown && (hasTopData || loadingTop || isMe);
+  const nothing = !isMe && !favorite && !hasNow && !hasRecent && !loadingRecent && !hasTopData && !loadingTop && !playlists.length;
 
   return (
     <section className={single ? 'prof single' : 'prof'} aria-label={`Profil von ${first}`}>
@@ -257,6 +264,62 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
           </section>
         )}
 
+        {showTop && (
+          <section className="prof-block" aria-label="Diesen Monat">
+            <div className="prof-block-head">
+              <h3>Diesen Monat</h3>
+              {isMe && <Visible name="Diesen Monat" checked={profile.showTop !== false} onChange={(on) => share({ showTop: on })} />}
+            </div>
+            {profile.showTop === false ? (
+              <Empty text="Deine Freunde sehen deine Top-Künstler und Top-Songs nicht. Mit dem Schalter änderst du das." />
+            ) : loadingTop ? (
+              <p className="widget-note" role="status">Diesen Monat wird geladen …</p>
+            ) : !hasTopData ? (
+              <Empty text="Diesen Monat noch nichts gehört. Sobald du Musik hörst, stehen hier deine Top-Künstler und Top-Songs." />
+            ) : (
+              <>
+                {top.artists.length > 0 && (
+                  <div className="prof-group">
+                    <h4>Künstler</h4>
+                    <ul className="prof-recent">
+                      {top.artists.map((artist) => (
+                        <li key={artist.id}>
+                          <button onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title="Künstler öffnen">
+                            <Cover id={artist.hasImage ? artist.id : null} size={96} className="round" />
+                            <span className="track-title">
+                              <strong>{artist.name}</strong>
+                            </span>
+                            <Plays n={artist.plays} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {top.tracks.length > 0 && (
+                  <div className="prof-group">
+                    <h4>Songs</h4>
+                    <ul className="prof-recent">
+                      {top.tracks.map((track) => (
+                        <li key={track.id}>
+                          <button onClick={() => playTrackById(player, track.id, track, { label: 'Von ' + first, name: first })} title="Abspielen">
+                            <Cover id={track.hasImage ? track.albumId : null} size={96} />
+                            <span className="track-title">
+                              <strong>{track.name}</strong>
+                              <small>{track.artist}</small>
+                            </span>
+                            <Plays n={track.plays} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
         {showLists && (
           <section className="prof-block" aria-label="Playlists">
             <h3>Playlists</h3>
@@ -270,7 +333,7 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
                 ))}
               </div>
             ) : (
-              <Empty text="Heft Playlists an dein Profil. Freunde sehen nur die, die du mit ihnen teilst.">
+              <Empty text="Heft Playlists an dein Profil. Deine Freunde können sie öffnen und anhören, aber nicht ändern.">
                 <button className="secondary" onClick={() => setEditing(true)}>
                   Playlists wählen
                 </button>
@@ -303,6 +366,16 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
         </Dialog>
       )}
     </section>
+  );
+}
+
+// Wiedergaben dieses Monats, klein und gedämpft rechts in der Zeile (ältere Antworten ohne Zahl: nichts)
+function Plays({ n }) {
+  if (!Number.isFinite(n)) return null;
+  return (
+    <span className="mono dim prof-plays" title={`${n} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`}>
+      {n.toLocaleString('de-DE')}×
+    </span>
   );
 }
 
@@ -436,7 +509,7 @@ function EditDialog({ profile, favorite, onClose, onSaved }) {
 
           <div className="prof-field">
             <strong>Playlists im Profil</strong>
-            <small className="dim">Freunde sehen nur Playlists, die du mit ihnen teilst. {picked.size} von 12 gewählt.</small>
+            <small className="dim">Deine Freunde können angeheftete Playlists öffnen und anhören, aber nicht ändern. Das gilt für Playlists, die dir gehören. {picked.size} von 12 gewählt.</small>
             {!lists && !listsFailed && <p className="widget-note" role="status">Playlists werden geladen …</p>}
             {!lists && listsFailed && (
               <div className="prof-state inline">

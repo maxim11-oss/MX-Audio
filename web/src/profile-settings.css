@@ -301,6 +301,18 @@ html.touch .set-pc .set-theme {
   font-size: 0.85rem;
   cursor: pointer;
 }
+.prof-group + .prof-group {
+  margin-top: 1rem;
+}
+.prof-block h4 {
+  margin: 0 0 0.3rem;
+  color: var(--dim);
+  font: 600 0.95rem/1.3 var(--body);
+}
+.prof-plays {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
 .prof-empty {
   display: flex;
   flex-wrap: wrap;

@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
-import { useSocialAvailable, useUnread } from '../social.js';
+import { showProfile, useFriends, useSocialAvailable, useUnread, watchLists } from '../social.js';
 import { MyAvatar } from '../MyAvatar.jsx';
 
 
@@ -24,6 +24,9 @@ export function ProfileButton({ name, onClick }) {
 // go(target): 'stats' | 'requests' | 'history' | 'news'; settings(section) öffnet die Einstellungen.
 export default function PhoneMenu({ account, onClose, go, settings, importList, open }) {
   const [friends, setFriends] = useState([]);
+  const mine = useFriends().friends;
+  // Die Freundesliste lädt sonst erst auf der Freunde-Seite; ohne sie wäre kein Name als Freund erkennbar
+  useEffect(() => watchLists(), []);
   const available = useSocialAvailable();
   const { total } = useUnread();
   useEffect(() => {
@@ -73,17 +76,27 @@ export default function PhoneMenu({ account, onClose, go, settings, importList, 
       </ul>
       {friends.length > 0 && (
         <section className="phone-menu-friends" aria-label="Bei den anderen läuft">
-          {friends.map((user) => (
-            <button
-              key={user.id}
-              onClick={then(() => user.now.item.albumId && open({ type: 'album', id: user.now.item.albumId }))}
-              title={`${user.name}: ${user.now.item.name}`}
-            >
-              <Cover id={user.now.item.hasImage ? user.now.item.albumId : null} size={120} />
-              <strong>{user.name}</strong>
-              <small className={user.now.playing && !user.now.paused ? 'live' : ''}>{user.now.item.name}</small>
-            </button>
-          ))}
+          {friends.map((user) => {
+            const album = then(() => user.now.item.albumId && open({ type: 'album', id: user.now.item.albumId }));
+            const known = mine.some((friend) => friend.id === user.id);
+            return (
+              <div key={user.id}>
+                <button onClick={album} title={`${user.name}: ${user.now.item.name}`} aria-label={`Album zu ${user.now.item.name} öffnen`}>
+                  <Cover id={user.now.item.hasImage ? user.now.item.albumId : null} size={120} />
+                </button>
+                {known ? (
+                  <button onClick={then(() => showProfile(user.id))} aria-label={`Profil von ${user.name}`}>
+                    <strong>{user.name}</strong>
+                  </button>
+                ) : (
+                  <strong>{user.name}</strong>
+                )}
+                <button onClick={album} title={`${user.name}: ${user.now.item.name}`}>
+                  <small className={user.now.playing && !user.now.paused ? 'live' : ''}>{user.now.item.name}</small>
+                </button>
+              </div>
+            );
+          })}
         </section>
       )}
     </Dialog>

@@ -298,7 +298,7 @@ function readBody(req) {
 const store = createStore(DATA_DIR, { refresh: Number(process.env.BACKUP_REFRESH_MS) || undefined });
 const limits = createLimits({ loginMax: LOGIN_FAIL_MAX });
 const directory = createDirectory(jellyfin.admin);
-const hooks = { onEnd: async () => {} };
+const hooks = { onEnd: async () => {}, onFriend: async () => {}, onPins: async () => {} };
 
 // Ein Titel muss mit dem Zugang des fragenden Kontos in der Bibliothek stehen
 async function lookupTrack(me, id) {
@@ -310,13 +310,17 @@ async function lookupTrack(me, id) {
   return { id, name: String(item.Name || '').slice(0, 150), artist: String(item.Artists?.[0] || item.AlbumArtist || '').slice(0, 150), albumId: item.AlbumId || null };
 }
 
-const friends = createFriends({ store, directory, hooks, enforce: limits.enforce, lookupTrack, stats });
+const friends = createFriends({ store, directory, hooks, enforce: limits.enforce, lookupTrack, stats, isHidden: (id) => hidden.has(id) });
 const chat = createChat({ store, directory, friends, enforce: limits.enforce, lookupTrack, holdMs: WAIT_MS });
 const shares = createShares({ store, jf: jellyfin, directory, friends, enforce: limits.enforce, sweepEvery: Number(process.env.SWEEP_MS) || undefined });
 hooks.onEnd = async (me, other) => {
   chat.deleteThread(me.id, other);
   await shares.revokeBetween(me.id, other, me);
+  await shares.pinsEnded(me, other).catch((err) => console.error(`Angeheftete Playlists: ${err.message}`));
 };
+// Angeheftete Playlists öffnen sich für Freunde (Lesezugriff, siehe shares.js); Jellyfin-Fehler bremsen nichts
+hooks.onFriend = (me, other) => shares.pinsBefriended(me, other).catch((err) => console.error(`Angeheftete Playlists: ${err.message}`));
+hooks.onPins = (me) => shares.syncPins(me).catch((err) => console.error(`Angeheftete Playlists: ${err.message}`));
 // Freigaben, die sich nicht entziehen ließen, beim Start und dann stündlich erneut versuchen
 shares.retryPending();
 setInterval(() => shares.retryPending(), REVOKE_RETRY_MS).unref();
@@ -348,6 +352,7 @@ const V1 = [
   ['DELETE', /^\/blocks\/([^/]+)$/, ({ me }, id) => friends.unblock(me, id)],
   ['GET', /^\/profiles\/([^/]+)$/, ({ me }, id) => friends.profile(me, id)],
   ['GET', /^\/profiles\/([^/]+)\/recent$/, ({ me }, id) => friends.recent(me, id)],
+  ['GET', /^\/profiles\/([^/]+)\/top$/, ({ me }, id) => friends.top(me, id)],
   ['GET', /^\/threads$/, async ({ me }) => ({ threads: await chat.threads(me) })],
   ['GET', /^\/threads\/([^/]+)\/messages$/, ({ me, url }, id) => chat.messages(me, id, url.searchParams.get('after'), url.searchParams.get('before'))],
   ['GET', /^\/threads\/([^/]+)\/wait$/, ({ me, url, cancelled }, id) => chat.wait(me, id, url.searchParams.get('after'), cancelled)],

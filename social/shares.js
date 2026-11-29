@@ -9,6 +9,12 @@ import { LIMITS } from './limits.js';
 //          AddUserToShares), solange das Konto die private Playlist noch nicht sehen kann.
 //   DELETE /Playlists/{id}/Users/{userId}   Zugriff entziehen
 // Der Eigentümer taucht in dieser Liste nicht auf, ein Bearbeiter schon: So erkennt der Dienst den Eigentümer.
+//
+// Zwei Wege setzen Lesezugriff auf dieselbe Rechteliste: die ausdrückliche Freigabe (shares.json: shares) und die
+// angeheftete Playlist im Profil (shares.json: pins.granted, je Playlist die Freunde, denen der Dienst deshalb Zugriff
+// gegeben hat). Beide gehen durch dieselbe Warteschlange je Playlist und schreiben immer die ganze Liste. Zugriff, der
+// aus beiden Gründen besteht, bleibt, bis beide entfallen. Rechte, die jemand von Hand in Jellyfin gesetzt hat, fasst
+// der Dienst nie an.
 
 const bad = () => fail(400, 'Ungültige Anfrage.');
 
@@ -34,6 +40,109 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     const done = run.catch(() => {}).then(() => queues.get(key) === done && queues.delete(key));
     queues.set(key, done);
     return run;
+  }
+
+  // ── Angeheftete Playlists ──
+  // pins.granted[playlistId] = { owner, friends: [Konto-Ids] }: Wem der Dienst wegen des Profils Lesezugriff gegeben hat.
+  // pins.dirty: Konten, deren Rechte noch nachzuziehen sind (Zugang des Eigentümers fehlte oder Jellyfin hat abgelehnt).
+  const pins = () => (store.shares.pins ||= { granted: {}, dirty: [] });
+  const grantedTo = (playlistId, friendId) => Boolean(pins().granted[playlistId]?.friends.includes(friendId));
+  function setDirty(ownerId, on) {
+    const list = pins().dirty;
+    if (on === list.includes(ownerId)) return;
+    pins().dirty = on ? [...list, ownerId] : list.filter((id) => id !== ownerId);
+    store.saveShares();
+  }
+  // Steht die Playlist gerade im Profil des Eigentümers und ist der Freund noch sein Freund, deckt das den Zugriff
+  const pinCovers = (share) =>
+    friends.profileOf(share.owner).pinnedPlaylistIds.includes(share.playlistId) && friends.isFriends(share.owner, share.friend) && grantedTo(share.playlistId, share.friend);
+
+  // Gleicht die Rechte einer Playlist mit dem Profil ab (in der Reihe der Playlist, der Eigentümer ist me).
+  // Wirft bei Fehlern von Jellyfin; der Stand in pins.granted ändert sich dann nicht.
+  async function reconcile(me, playlistId) {
+    const pinned = friends.profileOf(me.id).pinnedPlaylistIds.includes(playlistId);
+    const wanted = pinned ? friends.friendIds(me.id) : [];
+    const record = pins().granted[playlistId];
+    const mine = new Set(record?.owner === me.id ? record.friends : []);
+    if (!wanted.length && !mine.size) return;
+    const { owner, list } = await inspect(me, playlistId);
+    const write = (friendIds) => {
+      const before = JSON.stringify(record || null);
+      if (friendIds.length) pins().granted[playlistId] = { owner: me.id, friends: friendIds };
+      else delete pins().granted[playlistId];
+      if (JSON.stringify(pins().granted[playlistId] || null) !== before) store.saveShares();
+    };
+    // Nicht seine Playlist (oder gelöscht): nichts zu setzen, und was wir vermerkt hatten, gibt es nicht mehr
+    if (!owner || !list) return write([]);
+    const present = new Set(list.map((user) => norm(user.UserId)));
+    const explicit = new Set(
+      Object.values(data())
+        .filter((share) => share.owner === me.id && share.playlistId === playlistId && !share.revokePending)
+        .map((share) => share.friend)
+    );
+    const keep = [];
+    const add = [];
+    for (const id of wanted) {
+      if (!present.has(id)) add.push(id);
+      // Schon da: vom Dienst gesetzt oder ausdrücklich geteilt, dann gehört der Zugriff auch dem Profil. Von Hand
+      // in Jellyfin gesetzte Rechte bleiben unberührt und unvermerkt.
+      else if (mine.has(id) || explicit.has(id)) keep.push(id);
+    }
+    // Nicht mehr gewollt: weg, außer die Playlist ist ihnen ausdrücklich geteilt
+    const drop = [...mine].filter((id) => !wanted.includes(id) && !explicit.has(id) && present.has(id));
+    if (add.length || drop.length) {
+      const res = await jf.user(me.token, `/Playlists/${playlistId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ Users: [...list.filter((user) => !drop.includes(norm(user.UserId))), ...add.map((UserId) => ({ UserId, CanEdit: false }))] }),
+      });
+      // Jellyfin lässt nur den Eigentümer ändern: ein Admin, der die Playlist nur sehen kann, ist hier nicht gemeint
+      if (res.status === 403 || res.status === 404) return write([]);
+      if (!res.ok) throw new Error(`Jellyfin meldet Fehler ${res.status}.`);
+    }
+    write([...keep, ...add]);
+  }
+
+  // Alle angehefteten Playlists des Kontos (me braucht den Zugang) und alles, was der Dienst für es vermerkt hat.
+  // Ein Fehler bei einer Playlist hält die anderen nicht auf; das Konto bleibt vorgemerkt und wird beim nächsten
+  // Speichern des Profils oder bei seiner nächsten Anfrage erneut versucht.
+  async function syncPins(me) {
+    const noted = Object.entries(pins().granted).filter(([, entry]) => entry.owner === me.id).map(([id]) => id);
+    let failed = false;
+    for (const playlistId of new Set([...friends.profileOf(me.id).pinnedPlaylistIds, ...noted])) {
+      try {
+        await inTurn(playlistId, () => reconcile(me, playlistId));
+      } catch (err) {
+        failed = true;
+        log.error(`Angeheftete Playlist ${playlistId} konnte in Jellyfin nicht abgeglichen werden: ${err.cause?.code || err.message}`);
+      }
+    }
+    setDirty(me.id, failed);
+  }
+
+  // Neue Freundschaft: me öffnet seine Playlists sofort; die des anderen folgen, sobald dieser sich meldet
+  async function pinsBefriended(me, other) {
+    if (friends.profileOf(other).pinnedPlaylistIds.length) setDirty(other, true);
+    await syncPins(me);
+  }
+
+  // Freundschaft beendet oder Block: me schließt seine Playlists sofort. Die des anderen für me schließt der Dienst
+  // mit dem API-Schlüssel (kann Jellyfin ablehnen), sonst folgt es, sobald der andere sich meldet.
+  async function pinsEnded(me, other) {
+    for (const [playlistId, entry] of Object.entries(pins().granted)) {
+      if (entry.owner !== other || !entry.friends.includes(me.id)) continue;
+      await inTurn(playlistId, async () => {
+        const current = pins().granted[playlistId];
+        if (!current?.friends.includes(me.id)) return;
+        if (!(await revoke({ playlistId, friend: me.id, owner: other }))) setDirty(other, true);
+        else {
+          current.friends = current.friends.filter((id) => id !== me.id);
+          if (!current.friends.length) delete pins().granted[playlistId];
+          store.saveShares();
+        }
+      }).catch(() => setDirty(other, true));
+    }
+    await syncPins(me);
   }
 
   // Lesezugriff, nie Bearbeiten; vorhandene Rechte anderer Konten bleiben, wie sie sind
@@ -62,6 +171,8 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
 
   // true, wenn der Zugriff danach weg ist (auch wenn es ihn schon nicht mehr gab)
   async function revoke(share, send = jf.admin) {
+    // Steht die Playlist im Profil und ist der Freund noch Freund, bleibt der Zugriff; nur die Freigabe endet
+    if (share.owner && pinCovers(share)) return true;
     // Das DELETE ist wiederholbar: Bei einem Netzwerkfehler (etwa eine abgelaufene Verbindung) einmal neu versuchen
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -113,12 +224,14 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     const { owner, users } = await inspect(me, playlistId);
     if (!owner) throw notFound();
     // Hat der Freund schon Rechte (von Hand in Jellyfin gesetzt), würde der Dienst sie herabstufen und beim Entzug entfernen
-    if (users.includes(friendId) && !share?.revokePending) {
+    // Hat der Dienst ihn wegen des angehefteten Profils gesetzt, ist er schon Lesezugriff und gehört ab jetzt auch der Freigabe
+    const viaPin = users.includes(friendId) && grantedTo(playlistId, friendId);
+    if (users.includes(friendId) && !share?.revokePending && !viaPin) {
       throw fail(409, 'Dieses Konto hat auf die Playlist schon Zugriff, zum Beispiel direkt in Jellyfin eingerichtet. Entziehe ihn dort zuerst, wenn du sie über MX Audio teilen willst.');
     }
     enforce(me.id, LIMITS.shares);
     const name = await playlistName(me, playlistId);
-    if (!(await grantRead(me, playlistId, friendId))) throw fail(502, 'Jellyfin hat die Freigabe abgelehnt.');
+    if (!viaPin && !(await grantRead(me, playlistId, friendId))) throw fail(502, 'Jellyfin hat die Freigabe abgelehnt.');
     share ||= { id: crypto.randomBytes(16).toString('hex'), playlistId, name, owner: me.id, friend: friendId, at: Date.now() };
     delete share.revokePending;
     // Endete die Freundschaft währenddessen, wird die Freigabe sofort wieder zurückgenommen
@@ -132,6 +245,8 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     }
     data()[share.id] = share;
     store.saveShares();
+    // Wurde die Playlist währenddessen abgeheftet, ist der Zugriff mit weg: dann trägt ihn jetzt die Freigabe
+    if (viaPin && !grantedTo(playlistId, friendId)) await grantRead(me, playlistId, friendId);
     return { share: await view(share), created: true };
   }
 
@@ -177,10 +292,15 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
   const swept = new Map();
   function sweepOwner(me, now = Date.now()) {
     const pending = Object.values(data()).filter((s) => s.owner === me.id && s.revokePending);
-    if (!pending.length || now - (swept.get(me.id) || 0) < sweepEvery) return Promise.resolve();
+    const dirty = pins().dirty.includes(me.id);
+    if ((!pending.length && !dirty) || now - (swept.get(me.id) || 0) < sweepEvery) return Promise.resolve();
     swept.set(me.id, now);
     if (swept.size > 2000) swept.clear();
-    return settle(pending, userSend(me)).catch(() => {});
+    return (async () => {
+      // Erst die Entzüge, dann die angehefteten Playlists (die Entzüge berücksichtigen sie schon)
+      if (pending.length) await settle(pending, userSend(me));
+      if (dirty) await syncPins(me);
+    })().catch(() => {});
   }
 
   let retrying = false;
@@ -199,5 +319,5 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     }
   }
 
-  return { create, list, remove, revokeBetween, retryPending, sweepOwner };
+  return { create, list, remove, revokeBetween, retryPending, sweepOwner, syncPins, pinsBefriended, pinsEnded };
 }

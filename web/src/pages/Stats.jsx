@@ -8,6 +8,7 @@ import Friends from './Friends.jsx';
 import Art from '../Art.jsx';
 import { LastfmConnect, useLastfm } from './Lastfm.jsx';
 import { useUserImage } from '../MyAvatar.jsx';
+import { showProfile, useFriends, watchLists } from '../social.js';
 import { useTint } from '../tint.js';
 import '../stats-recap.css';
 
@@ -308,6 +309,9 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
     onClose();
     setTimeout(action, 60);
   };
+  const { friends: mine } = useFriends();
+  // Die Freundesliste lädt sonst erst auf der Freunde-Seite
+  useEffect(() => watchLists(), []);
   const totals = fm?.totals || {};
   const title = { tracks: 'Top-Songs', artists: 'Top-Künstler', albums: 'Top-Alben', friends: 'Top-Songs mit Freunden' }[kind];
   const count = {
@@ -339,8 +343,17 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
         <ul className="stat-friends">
           {friends.users.map((user) => (
             <li key={user.id}>
-              <Face person={user} className={user.now?.playing ? 'stat-avatar big live' : 'stat-avatar big'} />
-              <strong>{user.me ? 'Du' : user.name}</strong>
+              {mine.some((friend) => friend.id === user.id) ? (
+                <button onClick={() => go(() => showProfile(user.id))} aria-label={`Profil von ${user.name}`}>
+                  <Face person={user} className={user.now?.playing ? 'stat-avatar big live' : 'stat-avatar big'} />
+                  <strong>{user.name}</strong>
+                </button>
+              ) : (
+                <>
+                  <Face person={user} className={user.now?.playing ? 'stat-avatar big live' : 'stat-avatar big'} />
+                  <strong>{user.me ? 'Du' : user.name}</strong>
+                </>
+              )}
               <small>{user.now?.item?.name || (user.me ? 'Aktivität' : '–')}</small>
             </li>
           ))}

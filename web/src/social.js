@@ -14,13 +14,14 @@ import { sleep } from './util.js';
 //
 // Hooks (alle geben stabile Objekte zurück, solange sich nichts ändert):
 //   useSocialAvailable()  null = noch offen, false = Dienst fehlt/zu alt (Einstiege ausblenden), true = da
-//   useMyProfile()        { profile, loaded }   profile = { bio, favoriteTrackId, showNow, showRecent, pinnedPlaylistIds, ... }
+//   useMyProfile()        { profile, loaded }   profile = { bio, favoriteTrackId, showNow, showRecent, showTop, pinnedPlaylistIds, ... }
 //   useFriends()          { friends, incoming, outgoing, blocked, loaded }
 //   useUnread()           { total, byFriend }
 //   useThreads()          { threads, loaded }
 //   useShares()           { outgoing, incoming, loaded }
 //   useUserSearch()       { query, results, loading, error }
-//   useProfile(id)        undefined | { profile, recent, loading, error, gone }
+//   useProfile(id)        undefined | { profile, recent, top, loading, error, gone }   (top: { artists, tracks } oder null,
+//                         wenn der Dienst es nicht kennt oder das Konto es nicht zeigt)
 //   useChat(friendId)     undefined | { messages, loading, loadingOlder, hasMore, sending, error, gone }   (nach den Daten sortiert;
 //                         beim Öffnen kommen die neuesten Nachrichten, hasMore sagt, ob es ältere gibt)
 //
@@ -31,7 +32,8 @@ import { sleep } from './util.js';
 //   clearSearch()
 //   sendRequest(userId)  acceptRequest(userId)  declineRequest(userId)  removeFriend(friendId)
 //   blockUser(userId)    unblockUser(userId)
-//   loadProfile(id)      lädt Profil und Verlauf (Verlauf nur, wenn das Profil ihn freigibt)
+//   loadProfile(id)      lädt Profil, Verlauf und Top des Monats (je nur, wenn das Profil es freigibt)
+//   showProfile(id)      öffnet das Profil eines Freundes im Bereich Freunde, von jeder Seite aus
 //   loadOlder(friendId)     lädt die nächste ältere Seite und fügt sie ohne Duplikate oben ein (liefert die Anzahl neuer)
 //   openChat(friendId)   -> close()   lädt die Nachrichten, markiert gelesen, hält den Long-Poll (nur ein Chat zugleich)
 //   sendText(friendId, text)  sendTrack(friendId, trackId)  sendPlaylist(friendId, shareId)
@@ -100,6 +102,18 @@ export function wantOwnProfile() {
 export function takeOwnProfile() {
   const wanted = ownProfileWanted;
   ownProfileWanted = false;
+  return wanted;
+}
+// Das Profil eines Freundes von einer anderen Seite aus (Vergleich, Menü): gleiche Bauart. Die Musik-Seite wechselt in
+// den Bereich Freunde, der den Wunsch beim Start oder beim Ereignis abholt.
+let profileWanted = null;
+export function showProfile(id) {
+  profileWanted = id;
+  window.dispatchEvent(new Event('app:friend-profile'));
+}
+export function takeWantedProfile() {
+  const wanted = profileWanted;
+  profileWanted = null;
   return wanted;
 }
 
@@ -338,10 +352,24 @@ export async function loadProfile(id) {
   set({ profiles: { ...snapshot.profiles, [id]: { ...old, loading: true, error: null } } });
   try {
     const profile = await act(`/profiles/${id}`);
-    let recent = null;
-    // Der Verlauf ist nur sichtbar, wenn das Profil ihn freigibt
-    if (profile?.showRecent !== false) recent = await act(`/profiles/${id}/recent`).catch(() => null);
-    set({ profiles: { ...snapshot.profiles, [id]: { profile, recent: recent?.items || recent?.tracks || recent?.recent || (Array.isArray(recent) ? recent : []), loading: false, error: null } } });
+    // Verlauf und Top des Monats sind nur sichtbar, wenn das Profil sie freigibt. Ein älterer Dienst kennt showTop
+    // und /top nicht (profile.showTop fehlt): Dann gibt es den Bereich nicht.
+    const [recent, top] = await Promise.all([
+      profile?.showRecent !== false ? act(`/profiles/${id}/recent`).catch(() => null) : null,
+      profile?.showTop === true ? act(`/profiles/${id}/top`).catch(() => null) : null,
+    ]);
+    set({
+      profiles: {
+        ...snapshot.profiles,
+        [id]: {
+          profile,
+          recent: recent?.items || recent?.tracks || recent?.recent || (Array.isArray(recent) ? recent : []),
+          top: top?.visible && Array.isArray(top.artists) && Array.isArray(top.tracks) ? top : null,
+          loading: false,
+          error: null,
+        },
+      },
+    });
     return profile;
   } catch (err) {
     set({ profiles: { ...snapshot.profiles, [id]: { ...old, loading: false, gone: err?.status === 404, error: socialErrorText(err) } } });

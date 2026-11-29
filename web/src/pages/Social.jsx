@@ -3,7 +3,7 @@ import { Icon } from '../icons.jsx';
 import { useNarrow } from '../narrow.js';
 import { MyAvatar } from '../MyAvatar.jsx';
 import { Avatar } from '../ShareSheet.jsx';
-import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, takeOwnProfile, unblockUser,useFriends, useMyProfile, useSocialAvailable, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
+import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, takeOwnProfile, takeWantedProfile, unblockUser, useFriends, useMyProfile, useSocialAvailable, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
 import { notice } from '../toast.js';
 import Chat from './Chat.jsx';
 import Profile from './Profile.jsx';
@@ -73,6 +73,17 @@ export default function Social({ open }) {
     return () => window.removeEventListener('app:own-profile', show);
   }, [myId]);
 
+  // Das Profil eines Freundes von einer anderen Seite (Vergleich, Menü): wie beim eigenen, nur mit seiner Kennung
+  useEffect(() => {
+    const show = () => {
+      const id = takeWantedProfile();
+      if (id) setStack([{ type: 'profile', id }]);
+    };
+    show();
+    window.addEventListener('app:friend-profile', show);
+    return () => window.removeEventListener('app:friend-profile', show);
+  }, []);
+
   const nameOf = (id) => (id === myId ? me.profile?.name : friends.find((friend) => friend.id === id)?.name) || 'Freund';
   const push = (view) => setStack((now) => [...now, view]);
   const pop = () => setStack((now) => now.slice(0, -1));
@@ -95,7 +106,7 @@ export default function Social({ open }) {
   const top = stack.at(-1);
   return (
     <div className={single ? 'soc single' : 'soc'}>
-      <FriendList selected={!single ? top : null} onChat={(id) => select({ type: 'chat', id })} onOwn={() => myId && select({ type: 'profile', id: myId })} own={me.profile?.name} ownOpen={Boolean(myId) && !single && top?.type === 'profile' && top.id === myId} />
+      <FriendList selected={!single ? top : null} onChat={(id) => select({ type: 'chat', id })} onProfile={(id) => select({ type: 'profile', id })} onOwn={() => myId && select({ type: 'profile', id: myId })} own={me.profile?.name} ownOpen={Boolean(myId) && !single && top?.type === 'profile' && top.id === myId} />
       {!single && (
         <div className="soc-detail">
           {top ? (
@@ -160,7 +171,7 @@ function Sheet({ label, onClose, children }) {
   );
 }
 
-function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
+function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
   const { friends, incoming, outgoing, blocked, loaded } = useFriends();
   const { threads } = useThreads();
   const unread = useUnread();
@@ -318,7 +329,7 @@ function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
             const thread = last.get(friend.id);
             const count = unread.byFriend[friend.id] || 0;
             return (
-              <li key={friend.id}>
+              <li key={friend.id} className="soc-friend-item">
                 <button className={count > 0 ? 'soc-friend unread' : 'soc-friend'} onClick={() => onChat(friend.id)} aria-current={selected?.id === friend.id ? 'true' : undefined}>
                   <Avatar id={friend.id} name={friend.name} />
                   <span className="soc-who">
@@ -334,6 +345,8 @@ function FriendList({ selected, onChat, onOwn, own, ownOpen }) {
                     )}
                   </span>
                 </button>
+                {/* Liegt über dem Bild der Zeile: ein Tipp aufs Bild öffnet das Profil, der Rest der Zeile den Chat */}
+                <button className="soc-friend-pic" onClick={() => onProfile(friend.id)} aria-label={`Profil von ${friend.name}`} title={`Profil von ${friend.name}`} />
               </li>
             );
           })}

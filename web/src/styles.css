@@ -1646,6 +1646,10 @@ dialog::backdrop {
 .rank button:hover {
   background: var(--panel);
 }
+.rank-pic {
+  display: block;
+  border-radius: 50%;
+}
 .rank-no {
   color: var(--faint);
   text-align: right;
@@ -1737,7 +1741,7 @@ dialog::backdrop {
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
   gap: 0.75rem;
 }
-.listening button {
+.listening-tile {
   display: grid;
   grid-template-columns: 4rem minmax(0, 1fr);
   align-items: center;
@@ -1748,8 +1752,22 @@ dialog::backdrop {
   border: 1px solid var(--line);
   text-align: left;
 }
-.listening button:hover {
+.listening-tile:hover {
   background: var(--panel-2);
+}
+/* Cover und Titel öffnen das Album, der Name davor das Profil */
+.listening-tile button {
+  min-width: 0;
+  text-align: left;
+}
+.listening-tile > button {
+  display: block;
+}
+.listening-tile .track-title button {
+  display: grid;
+}
+.listening-tile .link {
+  display: inline;
 }
 .listening .track-title {
   display: grid;

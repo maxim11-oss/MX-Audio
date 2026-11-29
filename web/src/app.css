@@ -2161,12 +2161,19 @@ dialog.phone-menu::backdrop {
   overflow-x: auto;
   scrollbar-width: none;
 }
-.phone-menu-friends button {
+.phone-menu-friends > div {
   flex: none;
   display: grid;
   justify-items: center;
+  align-content: start;
   gap: 0.2rem;
   width: 4.75rem;
+  text-align: center;
+}
+.phone-menu-friends button {
+  display: grid;
+  justify-items: center;
+  max-width: 100%;
   text-align: center;
 }
 .phone-menu-friends .cover {
@@ -2182,6 +2189,7 @@ dialog.phone-menu::backdrop {
   white-space: nowrap;
 }
 .phone-menu-friends strong {
+  display: block;
   font-size: 0.85rem;
   font-weight: 600;
 }

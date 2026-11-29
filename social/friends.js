@@ -6,9 +6,11 @@ import { LIMITS, MAX_FRIENDS, MAX_OPEN_REQUESTS, cleanText } from './limits.js';
 
 const BIO_MAX = 160;
 const PINNED_MAX = 12;
+const TOP_DAYS = 30;
+const TOP_MAX = 10;
 const SEARCH_MIN = 2;
 const SEARCH_MAX = 8;
-const DEFAULTS = Object.freeze({ bio: '', favoriteTrackId: null, showNow: true, showRecent: false, pinnedPlaylistIds: [] });
+const DEFAULTS = Object.freeze({ bio: '', favoriteTrackId: null, showNow: true, showRecent: false, showTop: true, pinnedPlaylistIds: [] });
 const bad = () => fail(400, 'Ungültige Anfrage.');
 
 // Alle Jellyfin-Konten mit aktiv/deaktiviert, über den API-Schlüssel des Dienstes und kurz gemerkt
@@ -37,7 +39,10 @@ export function createDirectory(fetchAdmin, ttl = 30_000) {
 }
 
 // hooks.onEnd(me, anderes Konto): läuft, wenn eine Beziehung endet (Thread löschen, Freigaben entziehen)
-export function createFriends({ store, directory, hooks, enforce, lookupTrack, stats }) {
+// hooks.onFriend(me, anderes Konto): läuft, wenn eine Freundschaft entsteht (angeheftete Playlists öffnen)
+// hooks.onPins(me): läuft nach dem Speichern des Profils (angeheftete Playlists für Freunde öffnen oder schließen)
+// Alle drei sind freiwillig und dürfen nie werfen. isHidden(id): das Konto teilt seine Hördaten nicht (Vergleich).
+export function createFriends({ store, directory, hooks, enforce, lookupTrack, stats, isHidden = () => false }) {
   const { social } = store;
   const rel = (a, b) => social.relations[pairKey(a, b)] || null;
   const isFriends = (a, b) => rel(a, b)?.state === 'friends';
@@ -56,6 +61,8 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
     social.relations[pairKey(a, b)] = { state: 'friends', since: Date.now() };
     store.saveSocial();
   }
+  // Nach einer neuen Freundschaft: Der Dienst-Haken öffnet die angehefteten Playlists (Fehler dort bremsen nichts)
+  const befriended = (me, other) => hooks.onFriend?.(me, other);
 
   // ── eigenes Profil ──
   const ownView = (me) => ({ id: me.id, name: me.name, ...profileOf(me.id) });
@@ -67,7 +74,7 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
       next.bio = cleanText(body.bio);
       if ([...next.bio].length > BIO_MAX) throw bad();
     }
-    for (const key of ['showNow', 'showRecent']) {
+    for (const key of ['showNow', 'showRecent', 'showTop']) {
       if (key in body) {
         if (typeof body[key] !== 'boolean') throw bad();
         next[key] = body[key];
@@ -90,6 +97,8 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
     }
     social.profiles[me.id] = next;
     store.saveSocial();
+    // Playlists im Profil für Freunde öffnen oder wieder schließen; scheitert Jellyfin, bleibt das Profil gespeichert
+    if ('pinnedPlaylistIds' in body) await hooks.onPins?.(me);
     return ownView(me);
   }
 
@@ -144,6 +153,7 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
       // Gegenanfrage: Beide wollen, also gilt es sofort
       if (friendIds(target).length >= MAX_FRIENDS) throw fail(409, 'Die Freundesliste dieses Kontos ist voll.');
       makeFriends(me.id, target);
+      await befriended(me, target);
       return { state: 'friends' };
     }
     if (entries(me.id).filter(([, e]) => e.state === 'pending' && e.from === me.id).length >= MAX_OPEN_REQUESTS) {
@@ -166,6 +176,7 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
     if (!(await directory.get(fromId))?.active) throw notFound();
     if (friendIds(me.id).length >= MAX_FRIENDS || friendIds(fromId).length >= MAX_FRIENDS) throw fail(409, 'Die Freundesliste ist voll.');
     makeFriends(me.id, fromId);
+    await befriended(me, fromId);
     return { ok: true };
   }
 
@@ -219,7 +230,7 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
       user = await directory.get(id);
     }
     const p = profileOf(id);
-    const out = { id, name: user.name, bio: p.bio, favoriteTrackId: p.favoriteTrackId, pinnedPlaylistIds: p.pinnedPlaylistIds, showNow: p.showNow, showRecent: p.showRecent };
+    const out = { id, name: user.name, bio: p.bio, favoriteTrackId: p.favoriteTrackId, pinnedPlaylistIds: p.pinnedPlaylistIds, showNow: p.showNow, showRecent: p.showRecent, showTop: p.showTop };
     if (id !== me.id) out.since = rel(me.id, id).since;
     // Was gerade läuft, steht nur da, wenn das Konto es zeigt
     if (p.showNow) out.now = await stats.nowOf(id).catch(() => null);
@@ -233,5 +244,29 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
     return { visible: true, items: await stats.recent(id) };
   }
 
-  return { requireFriend, isFriends, friendIds, ownView, updateMe, search, list, request, accept, decline, remove, block, unblock, profile, recent, profileOf };
+  // Top-Künstler und Top-Songs der letzten 30 Tage (dieselbe Quelle wie die eigene Statistik). Für Freunde nur, wenn das
+  // Konto sie zeigt (showTop) und seine Hördaten teilt; sonst { visible: false } wie beim Verlauf.
+  async function top(me, id) {
+    if (typeof id !== 'string' || !ID.test(id)) throw notFound();
+    if (id !== me.id) {
+      await requireFriend(me.id, id);
+      if (!profileOf(id).showTop || isHidden(id)) return { visible: false, days: TOP_DAYS, artists: [], tracks: [] };
+    }
+    const data = await stats.own(id, String(TOP_DAYS));
+    return {
+      visible: true,
+      days: TOP_DAYS,
+      artists: data.topArtists.slice(0, TOP_MAX).map((artist) => ({ id: artist.id, name: artist.name, hasImage: Boolean(artist.hasImage), plays: artist.plays })),
+      tracks: data.topTracks.slice(0, TOP_MAX).map(({ item, plays }) => ({
+        id: item.Id,
+        name: item.Name,
+        artist: item.Artists?.[0] || item.AlbumArtist || '',
+        albumId: item.AlbumId || null,
+        hasImage: Boolean(item.AlbumPrimaryImageTag),
+        plays,
+      })),
+    };
+  }
+
+  return { requireFriend, isFriends, friendIds, ownView, updateMe, search, list, request, accept, decline, remove, block, unblock, profile, recent, top, profileOf };
 }
