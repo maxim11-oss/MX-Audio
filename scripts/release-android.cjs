@@ -62,9 +62,36 @@ async function findArtifact() {
   );
 }
 
+// Seit dem 29.11.2026 legt GitHub Actions die signierte APK als Datei der internen Vorabversion "android-build"
+// im Code-Repo ab (Musikapp-<Version>-<Stand>.apk); der Speicher für Artifacts war voll. Wartet darauf, bricht aber
+// sofort ab, wenn der Bau zu diesem Stand gescheitert ist. Ältere Stände ohne diese Datei: über das Artifact.
+async function findApk() {
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const name = `Musikapp-${version}-${commit.slice(0, 7)}.apk`;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const release = await github(`/repos/${SOURCE}/releases/tags/android-build`);
+    const asset = (release?.assets || []).find((item) => item.name === name);
+    if (asset) {
+      const res = await fetch(asset.url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/octet-stream' } });
+      if (!res.ok) throw new Error(`GitHub meldet Fehler ${res.status} beim Laden von ${name}`);
+      return Buffer.from(await res.arrayBuffer());
+    }
+    const runs = await github(`/repos/${SOURCE}/actions/runs?head_sha=${commit}&per_page=20`);
+    const run = (runs?.workflow_runs || []).find((item) => item.name === 'Android-App');
+    if (run?.status === 'completed') {
+      if (run.conclusion !== 'success') throw new Error(`Der Bau „Android-App“ zu ${commit.slice(0, 7)} ist gescheitert (${run.conclusion}). Unter Actions nachsehen: ${run.html_url}`);
+      // Grün, aber ohne interne Datei: ein älterer Ablauf, der nur das Artifact kannte
+      const artifact = await findArtifact();
+      return unzipSingle(await github(artifact.archive_download_url, { raw: true }));
+    }
+    if (attempt === 0) console.log(`Warte auf die Android-App ${version} von GitHub Actions (Stand ${commit.slice(0, 7)}) …`);
+    await new Promise((resolve) => setTimeout(resolve, 20 * 1000));
+  }
+  throw new Error(`GitHub hat die Android-App zu Version ${version} (Stand ${commit.slice(0, 7)}) nicht rechtzeitig gebaut.`);
+}
+
 async function main() {
-  const artifact = await findArtifact();
-  const apk = unzipSingle(await github(artifact.archive_download_url, { raw: true }));
+  const apk = await findApk();
   if (apk.readUInt32LE(0) !== 0x04034b50) throw new Error('Im Artifact steckt keine APK.');
 
   let release = await github(`/repos/${TARGET}/releases/tags/${TAG}`);

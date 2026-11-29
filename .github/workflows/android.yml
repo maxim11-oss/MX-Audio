@@ -1,11 +1,16 @@
-# Baut die Android-App (APK) bei jedem Push und auf Knopfdruck. Die fertige Datei liegt danach im
-# Lauf unter "Artifacts" zum Herunterladen; npm run release legt sie von dort ins Download-Repo.
+# Baut die Android-App (APK) bei jedem Push und auf Knopfdruck. Die signierte APK liegt danach in der internen
+# Vorabversion "android-build" dieses Repos (Musikapp-<Version>-<Stand>.apk); npm run release legt sie von dort
+# ins Download-Repo. Release-Dateien zählen nicht zum knappen Speicher für Artifacts, der am 29.11.2026 voll war
+# und den Android-Release blockiert hat. Das Artifact gibt es zusätzlich, nur kurz und ohne den Bau scheitern zu lassen.
 name: Android-App
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   apk:
@@ -52,7 +57,22 @@ jobs:
           # Ohne den Schlüssel der App taugt die APK nur zum Testen; npm run release nimmt sie dann nicht
           if [ -f android/app/musikapp.keystore ] && [ -n "${{ secrets.MUSIKAPP_KEYSTORE_PASSWORD }}" ]; then echo "KIND=android" >> "$GITHUB_ENV"; else echo "KIND=android-test" >> "$GITHUB_ENV"; fi
 
+      # Nur signierte Bauten aus Pushes (keine Pull Requests). Es bleiben die letzten 6 APKs, ältere fallen weg.
+      - name: APK intern ablegen
+        if: env.KIND == 'android' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="Musikapp-${VERSION}-${GITHUB_SHA::7}.apk"
+          mv "Musikapp-${VERSION}.apk" "$name"
+          gh release view android-build >/dev/null 2>&1 || gh release create android-build --prerelease --title "Android-Bauten (intern)" --notes "Zwischenablage der signierten APKs aus GitHub Actions. Veröffentlicht wird nur über npm run release."
+          gh release upload android-build "$name" --clobber
+          gh release view android-build --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[6:] | .[].name' | while read -r old; do gh release delete-asset android-build "$old" --yes; done
+          mv "$name" "Musikapp-${VERSION}.apk"
+
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Musikapp-${{ env.VERSION }}-${{ env.KIND }}
           path: Musikapp-*.apk
+          retention-days: 3

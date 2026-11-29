@@ -25,14 +25,17 @@ jobs:
 
       - run: echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
 
+      # Ein voller Artifact-Speicher soll den Bau nicht rot machen; der Release baut die Linux-App ohnehin selbst
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Musikapp-${{ env.VERSION }}-linux-appimage
           path: dist/MX-Audio-*.AppImage
-          retention-days: 14
+          retention-days: 2
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Musikapp-${{ env.VERSION }}-linux-info
           path: dist/latest-linux.yml
-          retention-days: 14
+          retention-days: 2
