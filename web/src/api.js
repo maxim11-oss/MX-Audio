@@ -1,5 +1,6 @@
 import { jellyfinSession } from './native/files.js';
 import { idleLater } from './saveLater.js';
+import { IMAGE_TAG_CHANGED, imageTag, noteImageTags } from './imageTags.js';
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -14,7 +15,7 @@ export const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
 let nativeServer = null;
 const localServer = () => (nativeServer ??= import('./native/server.js'));
 
-async function request(path, method, body) {
+async function request(path, method, body, timeout = TIMEOUT) {
   if (isNative) {
     const { handle } = await localServer();
     return handle(method, path, body);
@@ -24,7 +25,7 @@ async function request(path, method, body) {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT),
+    signal: AbortSignal.timeout(timeout),
   });
   return { status: res.status, data: await res.json().catch(() => null) };
 }
@@ -141,6 +142,11 @@ function memoryPut(path, data) {
   memory.set(path, data);
   if (memory.size > MEMORY_LIMIT) memory.delete(memory.keys().next().value);
 }
+// Playlist-Cover-Kennungen aus einer Antwort merken und Bescheid sagen (erst nach dem laufenden Zeichnen)
+function announceImageTags(data, options) {
+  const changed = noteImageTags(data, options);
+  if (changed.length) queueMicrotask(() => changed.forEach((id) => window.dispatchEvent(new CustomEvent(IMAGE_TAG_CHANGED, { detail: id }))));
+}
 // Sofort, ohne zu warten (undefined, wenn der Stand nicht im Arbeitsspeicher liegt)
 export function rememberedSync(path) {
   if (!memory.has(path)) return undefined;
@@ -148,6 +154,7 @@ export function rememberedSync(path) {
   // Wer zuletzt benutzt wurde, fliegt als Letzter raus
   memory.delete(path);
   memory.set(path, data);
+  announceImageTags(data, { old: true });
   return data;
 }
 export async function remembered(path) {
@@ -158,6 +165,7 @@ export async function remembered(path) {
     const hit = await (await caches.open(API_CACHE)).match(cacheKey(path));
     const data = hit ? await hit.json() : undefined;
     if (data !== undefined && memoryKeep(path) && !memory.has(path)) memoryPut(path, data);
+    announceImageTags(data, { old: true });
     return data;
   } catch {
     return undefined;
@@ -198,7 +206,8 @@ function firstCheck(ms) {
   });
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+// timeout nur für Anfragen, die auf einen Menschen warten (Spotify-Login im Browser)
+export async function api(path, { method = 'GET', body, timeout } = {}) {
   const keep = cacheable(path, method);
   if (keep && reachable === null) await firstCheck(4000);
   if (reachable === false && needsJellyfin(path)) {
@@ -209,7 +218,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
     // Jellyfin-Listen warten höchstens 12 Sekunden; danach zählt der letzte bekannte Stand
-    res = await (keep ? withTimeout(request(path, method, body), 12000) : request(path, method, body));
+    res = await (keep ? withTimeout(request(path, method, body), 12000) : request(path, method, body, timeout));
   } catch (err) {
     if (keep) {
       onTrouble();
@@ -231,6 +240,7 @@ export async function api(path, { method = 'GET', body } = {}) {
     throw new ApiError(data?.error || describe(status), status);
   }
   if (keep) {
+    announceImageTags(data);
     // Zuerst in den Arbeitsspeicher (sofort lesbar), die dauerhafte Ablage folgt im Leerlauf
     if (memoryKeep(path)) memoryPut(path, data);
     remember(path, data);
@@ -265,7 +275,8 @@ export const cover = (id, size = 300, exact = false) => {
   // Bei Spotify-Titeln ist die Kennung des Bildes schon seine Adresse
   if (id.startsWith('https://')) return spotifyCover(id, size);
   const px = exact ? size : pixels(size);
-  const query = `fillWidth=${px}&fillHeight=${px}&quality=92`;
+  const tag = imageTag(id);
+  const query = `fillWidth=${px}&fillHeight=${px}&quality=92${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`;
   if (!isNative) return `/api/music/jf/Items/${id}/Images/Primary?${query}`;
   const session = jellyfinSession();
   return session ? `${session.server}/Items/${id}/Images/Primary?${query}` : null;

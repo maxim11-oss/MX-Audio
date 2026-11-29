@@ -3,6 +3,7 @@ import { cover, isNative, jf, jfRemembered, pingJellyfin, pixels, reachability, 
 import { jellyfinSession } from './native/files.js';
 import { toTrack } from './player.jsx';
 import { readPins } from './pins.js';
+import { IMAGE_TAG_CHANGED, imageTag, offlineCoverOutdated } from './imageTags.js';
 import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutText, storeRemove, storeRequestAccess, storeStatus, storeWipe } from './native/store.js';
 
 // ── Offline hören (vor allem am Handy) ───────────────────────
@@ -154,10 +155,14 @@ export const IMAGE_CHANGED = 'app:offline-image';
 const imageUrls = new Map();
 const imageJobs = new Map();
 // images: { [Id]: true (nur klein, aus älteren Versionen) | 2 (klein und scharf) }
+// imageTags: { [Id]: ImageTag beim Herunterladen } (nur Playlists)
+const staleImage = (data, id) => offlineCoverOutdated(data.imageTags?.[id], imageTag(id));
 const variantFor = (id, size) => {
   if (!id || !offlineAvailable) return null;
   const have = load().images?.[id];
   if (!have) return null;
+  // Veraltete Kopie: mit Netz das neue Bild von Jellyfin zeigen, ohne Netz lieber das alte als keines
+  if (staleImage(load(), id) && reachability() !== false) return null;
   if (pixels(size) <= SMALL) return 'image';
   if (have === 2) return 'image-hd';
   // Noch kein scharfes Bild: das kleine nur, wenn es sonst gar keins gibt
@@ -242,12 +247,16 @@ async function storeImage(id, variant, size) {
 async function fetchImage(id) {
   const data = load();
   data.images ??= {};
-  if (!id || data.images[id] === 2 || id.startsWith('https://')) return;
+  if (!id || id.startsWith('https://')) return;
+  const stale = staleImage(data, id);
+  if (data.images[id] === 2 && !stale) return;
+  const tag = imageTag(id);
   try {
-    if (!data.images[id] && !(await storeImage(id, 'image', SMALL))) return;
+    if ((!data.images[id] || stale) && !(await storeImage(id, 'image', SMALL))) return;
     data.images[id] = true;
     if (!(await storeImage(id, 'image-hd', HD))) return;
     data.images[id] = 2;
+    if (tag) (data.imageTags ??= {})[id] = tag;
     // Wer das Bild schon zeigt, holt sich die neue Fassung
     for (const variant of ['image', 'image-hd']) {
       const k = `${variant}:${id}`;
@@ -261,17 +270,27 @@ async function fetchImage(id) {
   }
 }
 
+// Neue Kennung: ein heruntergeladenes, jetzt veraltetes Cover gleich nachladen
+if (typeof window !== 'undefined') {
+  window.addEventListener(IMAGE_TAG_CHANGED, (e) => {
+    const data = load();
+    if (!offlineAvailable || !data.images?.[e.detail] || !staleImage(data, e.detail)) return;
+    if (reachability() === false || (offlineSettings().wifiOnly && cellular())) return;
+    fetchImage(e.detail).then(save);
+  });
+}
+
 // Cover aus älteren Versionen (nur 300 Pixel) scharf nachladen, ebenso fehlende Cover geladener Titel und Sammlungen
 async function upgradeImages() {
   const data = load();
   data.images ??= {};
   const ids = new Set([
-    ...Object.keys(data.images).filter((id) => data.images[id] !== 2),
+    ...Object.keys(data.images),
     ...Object.values(data.tracks).map((t) => t.track.imageId),
     ...Object.values(data.sets).map((s) => s.imageId),
   ]);
   for (const id of ids) {
-    if (!id || data.images[id] === 2) continue;
+    if (!id || (data.images[id] === 2 && !staleImage(data, id))) continue;
     if (reachability() === false || (offlineSettings().wifiOnly && cellular())) return;
     await fetchImage(id);
     save();

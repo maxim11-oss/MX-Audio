@@ -118,7 +118,8 @@ export default function Import() {
     e.preventDefault();
     guard(async () => {
       setBusy('Warte auf den Spotify-Login im Browser …');
-      const data = await api('/import/spotify', { method: 'POST', body: { clientId, link } });
+      // Der Server wartet bis zu zwei Minuten auf den Login und liest danach die Seiten der Playlist
+      const data = await api('/import/spotify', { method: 'POST', body: { clientId, link }, timeout: 180000 });
       if (!data.tracks.length) throw new Error('Die Playlist ist leer.');
       await review(data.name, data.tracks);
     });

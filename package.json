@@ -13,7 +13,7 @@
     "build": "vite build --config web/vite.config.js",
     "dev": "vite --config web/vite.config.js",
     "server": "node server/index.js",
-    "test": "node test/importLib.test.js && node --test test/devicesClaim.test.js test/appIcon.test.js test/wishlists.test.js \"test/social/*.test.js\"",
+    "test": "node test/importLib.test.js && node --test test/devicesClaim.test.js test/appIcon.test.js test/wishlists.test.js test/imageTags.test.js \"test/social/*.test.js\"",
     "icon": "electron scripts/make-icon.cjs",
     "dist": "npm run build && electron-builder --win --publish never",
     "release": "node scripts/release.cjs",

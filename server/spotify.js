@@ -12,6 +12,18 @@ function playlistIdFromLink(link) {
   return m ? m[1] : null;
 }
 
+// Spotifys eigene Begründung zu einer abgelehnten Anfrage, als JSON ({ error: { message } }) oder reiner Text
+async function reason(res) {
+  const text = await res.text().catch(() => '');
+  let message = text;
+  try {
+    message = JSON.parse(text).error?.message || '';
+  } catch {
+    // reiner Text
+  }
+  return `Spotify-Fehler ${res.status}${message ? `: ${message.trim().slice(0, 200)}` : ''}`;
+}
+
 // Was die Wiedergabe im eigenen Fenster braucht: Spotifys Player (streaming), die eigenen Playlists und
 // Lieblingssongs lesen, Lieblingssongs setzen
 const PLAY_SCOPE = [
@@ -96,7 +108,7 @@ export function createSpotify(store, openExternal) {
     const headers = { Authorization: `Bearer ${token}` };
 
     const infoRes = await fetch(`https://api.spotify.com/v1/playlists/${id}?fields=name`, { headers });
-    if (!infoRes.ok) throw new Error('Playlist nicht gefunden oder kein Zugriff darauf.');
+    if (!infoRes.ok) throw new Error(`Playlist nicht gefunden oder kein Zugriff darauf. ${await reason(infoRes)}`);
     const name = (await infoRes.json()).name || 'Spotify-Import';
 
     // Spotify hat die Titelliste schon unter zwei Adressen ausgeliefert; die zweite ist der Ersatz
@@ -120,7 +132,7 @@ export function createSpotify(store, openExternal) {
         url = data.next;
       }
       if (!failed) break;
-      if (kind === 'items') throw new Error('Spotify hat die Titelliste nicht herausgegeben.');
+      if (kind === 'items') throw new Error('Spotify gibt die Titel nur bei eigenen und gemeinsamen Playlists heraus. Für fremde nimm eine CSV-Datei von exportify.net.');
     }
     return { name, tracks };
   }
