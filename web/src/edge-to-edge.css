@@ -34,16 +34,20 @@
     padding-top: var(--edge-top);
   }
   /* Sobald die Seite scrollt, deckt ein Streifen in Seitenfarbe die Statusleiste ab (Bildlauf-Zeitleiste;
-     wo sie fehlt, bleibt der Streifen aus und der Inhalt läuft hinter der Statusleiste weiter) */
+     wo sie fehlt, bleibt der Streifen aus und der Inhalt läuft hinter der Statusleiste weiter). Unter der
+     Statusleiste läuft er weich aus: Eine harte Kante wirkte wie eine Lücke, an der der Inhalt abgeschnitten wird. */
   .page-wrap::before {
+    --edge-fade: 28px;
     content: '';
     display: block;
     position: sticky;
-    top: 0;
+    /* sticky zählt ab dem Innenabstand der Seite (padding-top = Statusleiste); ohne den Ausgleich klebte der
+       Streifen unter der Statusleiste statt darauf */
+    top: calc(-1 * var(--edge-top));
     z-index: 5;
-    height: var(--edge-top);
-    margin-bottom: calc(-1 * var(--edge-top));
-    background: var(--bg);
+    height: calc(var(--edge-top) + var(--edge-fade));
+    margin-bottom: calc(-1 * (var(--edge-top) + var(--edge-fade)));
+    background: linear-gradient(var(--bg) var(--edge-top), transparent);
     opacity: 0;
     pointer-events: none;
   }
@@ -59,9 +63,11 @@
       opacity: 1;
     }
   }
-  /* Chips der Bibliothek bleiben unter der Statusleiste stehen; Sprungziel der Buchstabenleiste und die Leiste selbst rücken mit */
+  /* Chips der Bibliothek bleiben unter der Statusleiste stehen; Sprungziel der Buchstabenleiste und die Leiste selbst
+     rücken mit. Die Chips brauchen dafür kein eigenes top: sticky zählt schon ab dem Innenabstand (.page-wrap), ein
+     zusätzliches --edge-top ließ eine Lücke über ihnen. */
   .music .tabs.shelf {
-    top: var(--edge-top);
+    top: 0;
   }
   .lib-row {
     scroll-margin-top: calc(64px + var(--edge-top));
@@ -87,9 +93,8 @@
     height: calc(100dvh - 1.4rem - env(safe-area-inset-bottom, 0px) - var(--edge-top));
   }
   /* Mitlaufende Kopfzeile: Die Fläche reicht nach oben hinter die Statusleiste, Titel und Knopf bleiben darunter */
-  .np-mini {
-    top: calc(var(--edge-top) - 0.5rem);
-  }
+  /* Kein eigenes top: sticky zählt schon ab dem Innenabstand von .np-main, der die Statusleiste enthält; das
+     top: -0.5rem aus player-depth.css setzt die Zeile damit direkt unter die Statusleiste */
   .np-mini::before {
     inset: calc(-1 * var(--edge-top)) 0 auto;
     height: calc(52px + var(--edge-top));
