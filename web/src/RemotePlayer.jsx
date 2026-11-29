@@ -1,8 +1,8 @@
 // MX Connect: der große Player für ein anderes Gerät. Er ist derselbe wie für die eigene Wiedergabe; Titel,
 // Stelle und Zustand kommen vom anderen Gerät (devices.js), und die Knöpfe schicken ihm Befehle.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { PlayerMirror } from './player.jsx';
-import { sendToDevice, useDevices, watchDevicesClosely } from './devices.js';
+import { castTrack, PlayerMirror } from './player.jsx';
+import { queueOnDevice, sendToDevice, useDevices, watchDevicesClosely } from './devices.js';
 import { notice } from './toast.js';
 import './remote-player.css';
 
@@ -36,6 +36,9 @@ function asTrack(device) {
   };
 }
 
+// Ein kommender Titel des anderen Geräts in der Form des Players
+const asUpcoming = (item) => ({ ...item, mainArtist: String(item.artist || '').split(', ')[0] });
+
 const onlyThere = () => notice('Das geht nur direkt an dem Gerät.', 2500);
 const analyser = { current: null };
 
@@ -45,15 +48,27 @@ function Mirror({ device, onClose }) {
   const audible = useRef(device.volume || 1);
   if (device.volume) audible.current = device.volume;
   const send = (name, arg) => sendToDevice(device.id, name, arg).catch((err) => notice(err.message || 'Das Gerät antwortet nicht.', 2500));
+  // Meldet das Gerät keine Warteschlange, hat es eine ältere App und kennt die Befehle dazu nicht
+  const queueKnown = Array.isArray(device.upcoming);
+  // Für remote-player.css: Bei einer älteren App bleiben Zufall, Wiederholen und Warteschlange verborgen
+  useEffect(() => {
+    document.body.classList.toggle('mx-remote-old', !queueKnown);
+    return () => document.body.classList.remove('mx-remote-old');
+  }, [queueKnown]);
+  const needsUpdate = () => notice('Das Gerät braucht ein Update.', 2500);
+  // Mit Warteschlange: nur der Befehl bei bekannter Warteschlange, sonst der Hinweis
+  const ifQueue = (run) => (queueKnown ? run : needsUpdate);
+  // Der laufende Titel und danach die kommenden: Eintrag n steht n Titel hinter dem laufenden
+  const queue = [track, ...(queueKnown ? device.upcoming.map(asUpcoming) : [])];
   const mirror = () => ({
     remote: true,
-    queue: [track],
+    queue,
     index: 0,
     track,
     playing: device.playing,
     volume: device.volume,
-    shuffle: false,
-    repeat: 'off',
+    shuffle: device.shuffle === true,
+    repeat: device.repeat || 'off',
     sleep: null,
     error: null,
     analyser,
@@ -66,13 +81,14 @@ function Mirror({ device, onClose }) {
     seek: (seconds) => send('seek', seconds),
     setVolume: (volume) => send('setVolume', volume),
     toggleMute: () => send('setVolume', device.volume > 0 ? 0 : audible.current),
-    toggleShuffle: onlyThere,
-    setRepeat: onlyThere,
+    toggleShuffle: ifQueue(() => send('toggleShuffle')),
+    setRepeat: ifQueue((mode) => send('setRepeat', mode)),
     sleepIn: onlyThere,
-    jumpTo: onlyThere,
-    playNext: onlyThere,
-    addToQueue: onlyThere,
-    removeFromQueue: onlyThere,
+    // Das Zielgerät prüft, ob an der Stelle noch dieser Titel steht
+    jumpTo: ifQueue((i) => queue[i] && i > 0 && send('jumpTo', { id: queue[i].id, offset: i })),
+    playNext: ifQueue((tracks) => queueOnDevice(device.id, 'next', tracks, castTrack)),
+    addToQueue: ifQueue((tracks) => queueOnDevice(device.id, 'end', tracks, castTrack)),
+    removeFromQueue: ifQueue((i) => queue[i] && i > 0 && send('removeFromQueue', { id: queue[i].id, offset: i })),
     moveInQueue: onlyThere,
     clearUpcoming: onlyThere,
     clearQueue: onlyThere,

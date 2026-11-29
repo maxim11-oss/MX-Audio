@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { api, isNative } from './api.js';
-import { createStartDetector } from './devicesClaim.js';
+import { createStartDetector, prepareQueueTracks, queueSignature, queueTargetIndex, standToTake } from './devicesClaim.js';
 import { notice } from './toast.js';
 import { isTablet } from './tablet.js';
 import { sleep } from './util.js';
@@ -78,7 +78,7 @@ export function setDeviceName(value) {
 // available: null = noch offen, false = der Dienst fehlt oder ist zu alt (oder die Anmeldung war noch nicht fertig)
 // failed: die letzte Abfrage ging nicht durch (offline, Zeitüberschreitung), der Dienst selbst ist nicht schuld
 // target: Kennung des Geräts, das man gewählt hat; solange spielt eine Titelwahl dort (Fernbedienung)
-let snapshot = { others: [], available: null, failed: false, target: null };
+let snapshot = { others: [], available: null, failed: false, target: null, listedAt: 0 };
 const listeners = new Set();
 function set(patch) {
   snapshot = { ...snapshot, ...patch };
@@ -109,7 +109,7 @@ export async function refreshDevices() {
     const others = data.devices || [];
     // Ist das gewählte Gerät nicht mehr da, endet die Verbindung
     const gone = snapshot.target && !others.some((device) => device.id === snapshot.target);
-    set({ others, available: true, failed: false, ...(gone && { target: null }) });
+    set({ others, available: true, failed: false, listedAt: Date.now(), ...(gone && { target: null }) });
   } catch (err) {
     if (turn !== listTurn) return;
     // 409: Dienst fehlt oder kennt die Geräte nicht. Alles andere (offline, Zeitüberschreitung) geht vorbei.
@@ -128,6 +128,9 @@ export function retryDevices() {
 }
 
 // Ein Befehl an ein anderes Gerät. Die Anzeige springt sofort um und gleicht sich danach mit dem Gerät ab.
+// Befehle, die erst neuere Dienste und Apps kennen: Lehnt der ältere Dienst sie ab, soll das verständlich gemeldet werden
+const NEWER = new Set(['queueNext', 'queueAdd', 'toggleShuffle', 'setRepeat', 'jumpTo', 'removeFromQueue']);
+const UPDATE_TEXT = 'Das Gerät oder der Server braucht ein Update.';
 export async function sendToDevice(id, name, arg) {
   const chosen = name === 'load' ? arg.queue[arg.index] : null;
   const guess = {
@@ -135,6 +138,12 @@ export async function sendToDevice(id, name, arg) {
     pause: { playing: false },
     setVolume: { volume: arg },
     seek: { position: arg },
+    toggleShuffle: { shuffle: !snapshot.others.find((device) => device.id === id)?.shuffle },
+    setRepeat: { repeat: arg },
+    removeFromQueue: (() => {
+      const upcoming = snapshot.others.find((device) => device.id === id)?.upcoming;
+      return Array.isArray(upcoming) && { upcoming: upcoming.filter((_, n) => n !== arg?.offset - 1) };
+    })(),
     load: chosen && { playing: arg.playing, position: arg.position, track: { name: chosen.name, artist: chosen.artist, album: chosen.album, imageId: chosen.imageId } },
   }[name];
   if (guess) set({ others: snapshot.others.map((device) => (device.id === id ? { ...device, ...guess } : device)) });
@@ -144,6 +153,8 @@ export async function sendToDevice(id, name, arg) {
     await api(`/music/devices/${id}/cmd`, { method: 'POST', body: arg === undefined ? { name } : { name, arg } });
   } catch (err) {
     await refreshDevices();
+    // Der ältere Dienst kennt den neuen Befehl nicht und antwortet mit 400
+    if (NEWER.has(name) && err.status === 400) throw new Error(UPDATE_TEXT);
     throw err;
   }
   settle();
@@ -163,6 +174,31 @@ export function playOnTarget({ queue, index }) {
     disconnectDevice();
     notice(err.message || 'Das Gerät antwortet nicht.', 3000);
   });
+  return true;
+}
+
+// "Als Nächstes spielen" und "Ans Ende der Warteschlange" auf einem anderen Gerät. map macht aus einem Titel das,
+// was verschickt wird, oder null (Spotify-Titel gehen nicht mit). Meldet selbst per Hinweis, was daraus wurde.
+const QUEUE_SEND_LIMIT = 100;
+export async function queueOnDevice(id, where, tracks, map) {
+  const { tracks: list, skipped } = prepareQueueTracks(tracks, map, QUEUE_SEND_LIMIT);
+  if (!list.length) return notice('Spotify-Titel lassen sich nicht auf ein anderes Gerät schicken.', 3000);
+  const device = snapshot.others.find((other) => other.id === id);
+  // Ein Gerät mit Titel, das keine Warteschlange meldet, hat eine ältere App und würde den Befehl übergehen
+  if (device?.track && !Array.isArray(device.upcoming)) return notice(UPDATE_TEXT, 3000);
+  try {
+    await sendToDevice(id, where === 'next' ? 'queueNext' : 'queueAdd', { tracks: list });
+    notice(`Auf ${device?.name || 'dem anderen Gerät'} ${where === 'next' ? 'als Nächstes' : 'ans Ende der Warteschlange'}${skipped ? ' (ohne Spotify-Titel)' : ''}`, 2500);
+  } catch (err) {
+    notice(err.message || 'Das Gerät antwortet nicht.', 3000);
+  }
+}
+
+// Ist ein Gerät verbunden, landen die Titel dort. false: Es ist keins verbunden, also hier einreihen.
+export function queueOnTarget(where, tracks, map) {
+  const id = snapshot.target;
+  if (!id) return false;
+  queueOnDevice(id, where, tracks, map);
   return true;
 }
 
@@ -222,12 +258,72 @@ async function takeOver() {
   await Promise.all(snapshot.others.filter((device) => device.playing).map((device) => sendToDevice(device.id, 'pause').catch(() => {})));
 }
 
+// ── Stelle übernehmen ────────────────────────────────────────
+// Wie bei Spotify ist das Gerät aktiv, das zuletzt gespielt hat. Dieses Gerät merkt sich, wann es zuletzt gespielt
+// hat (auch über einen Neustart); der Dienst kennt es für die anderen (playedAgo in der Geräteliste).
+const PLAYED_KEY = 'musikapp.lastPlayedAt';
+let lastPlayedAt = Number(read(PLAYED_KEY)) || 0;
+let savedPlayedAt = lastPlayedAt;
+function notePlayed() {
+  lastPlayedAt = Date.now();
+  // Nicht bei jedem Takt schreiben
+  if (lastPlayedAt - savedPlayedAt < 10000) return;
+  savedPlayedAt = lastPlayedAt;
+  try {
+    localStorage.setItem(PLAYED_KEY, String(lastPlayedAt));
+  } catch {
+    // Ohne Speicher gilt es bis zum Neuladen
+  }
+}
+// Befehle von außen dürfen keine Übernahme auslösen: Solange ein solcher Befehl läuft (oder hier selbst
+// weitergespielt wird), steht das hier höher als 0
+let outside = 0;
+let claiming = false;
+// Wird vom Player aufgerufen, wenn der Nutzer hier von pausiert auf Play drückt, noch bevor etwas anspielt.
+// true: Der Stand eines anderen Geräts wird geholt (das übernimmt die Wiedergabe); false: hier ganz normal abspielen.
+export function claimStand() {
+  if (outside || claiming) return false;
+  const { others, listedAt } = snapshot;
+  const device = standToTake(others, lastPlayedAt ? Date.now() - lastPlayedAt : null, listedAt ? Date.now() - listedAt : 0);
+  if (!device) return false;
+  claiming = true;
+  notice(`Holt den Stand von ${device.name}`, 2500);
+  pullFrom(device.id)
+    .catch((err) => {
+      // Ging es nicht, spielt dieses Gerät wie gewünscht seinen eigenen Stand
+      notice(err.message || 'Das hat nicht geklappt.', 3500);
+      outside += 1;
+      try {
+        player()?.toggle();
+      } finally {
+        outside -= 1;
+      }
+    })
+    .finally(() => {
+      claiming = false;
+    });
+  return true;
+}
+
 // ── Dieses Gerät melden und Befehle ausführen ────────────────
-function run({ name, arg }) {
+function run(command) {
+  outside += 1;
+  try {
+    runCommand(command);
+  } finally {
+    outside -= 1;
+  }
+}
+function runCommand({ name, arg }) {
   const p = player();
   if (!p) return;
   if (name === 'load') {
-    if (p.load(arg)) lastLoadAt = Date.now();
+    if (p.load(arg)) {
+      lastLoadAt = Date.now();
+      // Wer eine spielende Wiedergabe geschickt bekommt, ist jetzt das aktive Gerät, auch wenn der Browser das
+      // Abspielen erst nach einem Tipp erlaubt
+      if (arg?.playing) notePlayed();
+    }
   } else if (name === 'handoff') {
     // Wer die Wiedergabe holen will, nennt sich: Der Stand geht dorthin
     castTo(arg).catch(() => {});
@@ -237,6 +333,9 @@ function run({ name, arg }) {
     if (!p.playing()) p.toggle();
   } else if (name === 'next' || name === 'previous') p[name]();
   else if (name === 'setVolume' || name === 'seek') p.command(name, arg);
+  // Warteschlange und Modi: Der Player prüft und führt aus (ältere Apps übergehen diese Befehle einfach)
+  else if (name === 'toggleShuffle') p.command('shuffle');
+  else if (name === 'queueNext' || name === 'queueAdd' || name === 'setRepeat' || name === 'jumpTo' || name === 'removeFromQueue') p.command(name, arg);
 }
 
 // Läuft, solange die App offen ist. fast(): Das Geräte-Fenster ist offen, dann öfter nachsehen.
@@ -276,7 +375,8 @@ export function startDevices() {
     }
     if (idle && Date.now() < idleOffUntil) return;
     // Der eigene Name gehört in den Schlüssel, damit eine Umbenennung neu gemeldet wird
-    const key = idle ? `idle|${now.volume}|${ownName}` : [ownName, now.track.name, now.track.artist, now.playing, now.volume, Math.round(now.duration || 0)].join('|');
+    // Die Warteschlange zählt nur über eine kurze Signatur (Länge und erste Kennungen), Modi ganz
+    const key = idle ? `idle|${now.volume}|${ownName}` : [ownName, now.track.name, now.track.artist, now.playing, now.volume, Math.round(now.duration || 0), now.shuffle, now.repeat, queueSignature(now.upcoming)].join('|');
     // Wo der Titel nach der letzten Meldung jetzt stehen müsste: Weicht es ab, wurde gespult
     const expected = reported ? reported.position + (reported.playing ? (Date.now() - reported.at) / 1000 : 0) : null;
     const jumped = !idle && expected !== null && Math.abs(expected - now.position) > 3;
@@ -308,6 +408,7 @@ export function startDevices() {
   const startedHere = createStartDetector();
   const claimer = setInterval(() => {
     const now = state();
+    if (now?.playing) notePlayed();
     if (now && startedHere(Boolean(now.playing), Date.now())) takeOver();
   }, 1000);
 

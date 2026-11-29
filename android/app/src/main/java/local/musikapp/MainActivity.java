@@ -1,6 +1,7 @@
 package local.musikapp;
 
 import android.os.Bundle;
+import android.view.KeyEvent;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -11,8 +12,30 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppUpdatePlugin.class);
         registerPlugin(OfflineStorePlugin.class);
         registerPlugin(AppIconPlugin.class);
+        registerPlugin(VolumeKeysPlugin.class);
         super.onCreate(savedInstanceState);
         // Der nächste Titel startet von selbst, auch wenn die App gerade im Hintergrund läuft
         getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+    }
+
+    @Override
+    public void onPause() {
+        // Nur im Vordergrund steuern die Tasten ein anderes Gerät; das Web schaltet es danach wieder ein
+        VolumeKeysPlugin.release();
+        super.onPause();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        if ((code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)
+                && VolumeKeysPlugin.isCapturing()) {
+            // Drücken und Wiederholen beim Gedrückthalten melden, Loslassen nur verschlucken
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                VolumeKeysPlugin.report(code == KeyEvent.KEYCODE_VOLUME_UP ? "up" : "down");
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 }

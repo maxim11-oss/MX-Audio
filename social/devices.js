@@ -9,9 +9,17 @@ const STALE = 60_000;
 const HOLD = 25_000;
 const MAX_DEVICES = 8;
 const MAX_PENDING = 20;
-const COMMANDS = new Set(['play', 'pause', 'next', 'previous', 'setVolume', 'seek', 'load', 'handoff']);
 // Höchstens so viele Titel zieht eine Warteschlange mit um
 const MAX_QUEUE = 100;
+const COMMANDS = new Set(['play', 'pause', 'next', 'previous', 'setVolume', 'seek', 'load', 'handoff', 'queueNext', 'queueAdd', 'toggleShuffle', 'setRepeat', 'jumpTo', 'removeFromQueue']);
+// Von diesen Befehlen zählt im Wartefach nur der letzte (Regler schicken viele Werte, load/handoff ersetzen einander).
+// Alle anderen (Titel einreihen, springen, entfernen) bleiben der Reihe nach erhalten.
+const REPLACING = new Set(['setVolume', 'seek', 'load', 'handoff', 'setRepeat']);
+const REPEATS = new Set(['off', 'all', 'one']);
+// So viele kommende Titel meldet das spielende Gerät höchstens (Anzeige der Warteschlange auf anderen Geräten)
+const MAX_UPCOMING = 30;
+// So weit darf ein Befehl vor oder hinter dem laufenden Titel der Warteschlange zielen
+const MAX_OFFSET = MAX_QUEUE;
 const ID = /^[A-Za-z0-9_-]{8,40}$/;
 
 const text = (value, max = 200) => String(value ?? '').slice(0, max);
@@ -27,6 +35,7 @@ function cleanState(state) {
   if (!state || typeof state !== 'object') return null;
   const track = state.track;
   if (!track || typeof track !== 'object') return { track: null, playing: false, position: 0, duration: 0, volume: number(state.volume, 0, 1) };
+  const known = optionalId(track.id);
   return {
     // Die Kennungen und das Herz brauchen andere Geräte, um Songtext, Album und Favorit zum laufenden Titel zu zeigen
     track: {
@@ -40,7 +49,23 @@ function cleanState(state) {
     position: number(state.position, 0, 86400),
     duration: number(state.duration, 0, 86400),
     volume: number(state.volume, 0, 1),
+    // Optional (ältere Apps melden sie nicht): Zufallswiedergabe, Wiederholen und die nächsten Titel der Warteschlange
+    ...(known && typeof state.shuffle === 'boolean' && { shuffle: state.shuffle }),
+    ...(known && REPEATS.has(state.repeat) && { repeat: state.repeat }),
+    ...(known && Array.isArray(state.upcoming) && { upcoming: cleanUpcoming(state.upcoming) }),
   };
+}
+
+// Die nächsten Titel in Kurzform. Sie müssen lückenlos hintereinander folgen, weil andere Geräte per Abstand zum
+// laufenden Titel darauf zeigen: Beim ersten unbrauchbaren (Spotify) ist Schluss.
+function cleanUpcoming(list) {
+  const out = [];
+  for (const item of list.slice(0, MAX_UPCOMING)) {
+    const track = cleanTrack(item);
+    if (!track) break;
+    out.push(track);
+  }
+  return out;
 }
 
 // Ein Titel der mitziehenden Warteschlange: nur bekannte Felder, begrenzt. null, wenn er unbrauchbar ist.
@@ -104,6 +129,9 @@ export function createDevices() {
     }
     if (!known && devices.size >= MAX_DEVICES) return false;
     const device = known || { pending: [], waiter: null };
+    // Wann das Gerät zuletzt gespielt hat (Serverzeit): Solange es spielt, bei jeder Meldung; endet das Spielen, mit
+    // der Meldung der Pause. So erkennt die App, welches Gerät "aktiv" ist, wenn man irgendwo Play drückt.
+    if (state.playing || known?.state?.playing) device.playedAt = Date.now();
     Object.assign(device, { name: text(body.name, 40) || 'Gerät', kind: body.kind === 'phone' ? 'phone' : 'computer', tablet: body.tablet === true, state, at: Date.now(), seen: Date.now() });
     devices.set(id, device);
     return true;
@@ -118,7 +146,7 @@ export function createDevices() {
       .map(([id, device]) => {
         const { state } = device;
         const position = state.playing ? Math.min(state.duration || Infinity, state.position + (Date.now() - device.at) / 1000) : state.position;
-        return { id, name: device.name, kind: device.kind, ...(device.tablet && { tablet: true }), ...state, position };
+        return { id, name: device.name, kind: device.kind, ...(device.tablet && { tablet: true }), ...state, position, playedAgo: device.playedAt ? Date.now() - device.playedAt : null };
       });
   }
 
@@ -161,6 +189,24 @@ export function createDevices() {
       arg = cleanLoad(body.arg);
       if (!arg) return null;
     }
+    if (name === 'queueNext' || name === 'queueAdd') {
+      // { tracks: [...] }: höchstens 100 Titel, jeder geprüft; ein unbrauchbarer (auch Spotify) lässt den Befehl scheitern
+      const list = body.arg?.tracks;
+      if (!Array.isArray(list) || !list.length || list.length > MAX_QUEUE) return null;
+      const tracks = list.map(cleanTrack);
+      if (tracks.some((track) => !track)) return null;
+      arg = { tracks };
+    }
+    if (name === 'setRepeat') {
+      if (!REPEATS.has(body.arg)) return null;
+      arg = body.arg;
+    }
+    if (name === 'jumpTo' || name === 'removeFromQueue') {
+      // Titel-Kennung plus Abstand zum laufenden Titel: Das Zielgerät prüft, ob dort wirklich dieser Titel steht
+      const { id: trackId, offset } = body.arg || {};
+      if (typeof trackId !== 'string' || !TRACK_ID.test(trackId) || !Number.isInteger(offset) || Math.abs(offset) > MAX_OFFSET) return null;
+      arg = { id: trackId, offset };
+    }
     if (name === 'handoff') {
       // Das Ziel muss ein anderes, gemeldetes Gerät desselben Kontos sein
       if (typeof body.arg !== 'string' || !ID.test(body.arg) || body.arg === id || !devicesOf(userId)?.has(body.arg)) return null;
@@ -170,7 +216,7 @@ export function createDevices() {
     if (device.waiter) device.waiter([command]);
     else {
       // Regler schicken viele Werte hintereinander und load/handoff ersetzen einander: Nur der letzte zählt
-      if (arg !== null) device.pending = device.pending.filter((old) => old.name !== name);
+      if (REPLACING.has(name)) device.pending = device.pending.filter((old) => old.name !== name);
       device.pending.push(command);
       device.pending.splice(0, Math.max(0, device.pending.length - MAX_PENDING));
     }

@@ -301,7 +301,7 @@ export function QueueActions() {
       <button type="button" className="link" onClick={save}>
         Als Playlist speichern
       </button>
-      <button type="button" className="link" onClick={clearQueue}>
+      <button type="button" className="link" onClick={clearQueue} data-local-only>
         Warteschlange leeren
       </button>
     </div>
@@ -360,7 +360,7 @@ function Upcoming({ go }) {
               </button>
             </TrackMenuItems>
           </Menu>
-          <button className="icon-btn queue-grip" aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
+          <button className="icon-btn queue-grip" data-local-only aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
             <Icon name="menu" size={18} />
           </button>
         </li>
@@ -1094,7 +1094,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             // rechts Songtext (schaltet auf kleines Cover mit Songtext, das kann die Karte darunter nicht) und Warteschlange
             <div className="np-extras np-extras-phone">
               {/* In der Android-App regeln die Tasten die Lautstärke; der Knopf führt dort nur zum Equalizer */}
-              <button className="icon-btn" onClick={() => show('sound')} aria-label={isNative ? 'Equalizer' : 'Klang und Lautstärke'}>
+              <button className="icon-btn" onClick={() => show('sound')} aria-label={isNative ? 'Equalizer' : 'Klang und Lautstärke'} data-local-only>
                 <Icon name={isNative ? 'filter' : 'volume'} size={22} />
               </button>
               {/* Andere Geräte des Kontos steuern (Devices.jsx) */}
@@ -1153,7 +1153,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             <button aria-pressed={(!narrow || sheet) && view === 'queue'} onClick={() => show('queue')}>
               Als Nächstes
             </button>
-            <button aria-pressed={(!narrow || sheet) && view === 'sound'} onClick={() => show('sound')}>
+            <button aria-pressed={(!narrow || sheet) && view === 'sound'} onClick={() => show('sound')} data-local-only>
               Klang
             </button>
           </div>

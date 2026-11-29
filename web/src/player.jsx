@@ -4,8 +4,8 @@ import { isDownloaded, localAudio } from './offline.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import * as youtube from './youtube.js';
-import { playOnTarget } from './devices.js';
-import { castWindow } from './devicesClaim.js';
+import { claimStand, playOnTarget, queueOnTarget } from './devices.js';
+import { castWindow, queueTargetIndex, upcomingShort } from './devicesClaim.js';
 import { coverColorsOn } from './theme.js';
 import { createChangeWriter, createLazyWriter } from './saveLater.js';
 import { noticeAction } from './toast.js';
@@ -147,7 +147,7 @@ function blockedHint(err) {
 // Spotify-Titel gehen nicht mit, weil das andere Gerät sie nicht spielen könnte.
 const CAST_LIMIT = 100;
 const castText = (value, max) => String(value ?? '').slice(0, max);
-function castTrack(t) {
+export function castTrack(t) {
   if (!t || t.spotify || typeof t.id !== 'string' || typeof t.name !== 'string') return null;
   return {
     id: t.id,
@@ -1070,6 +1070,9 @@ export function PlayerProvider({ children }) {
   const toggle = useCallback(() => {
     const audio = audioRef.current;
     if (!track) return;
+    // MX Connect: Hat ein anderes Gerät jünger gespielt und steht dort pausiert, holt Play dessen Stand,
+    // statt hier den alten anzuspielen
+    if (!remote.current.playing && claimStand()) return;
     const v = vid.current;
     if (v.owns) {
       if (!v.paused) return pauseNow();
@@ -1148,6 +1151,10 @@ export function PlayerProvider({ children }) {
       position: positionRef.current,
       duration,
       volume,
+      // Für die Anzeige und Steuerung auf anderen Geräten (optional, ältere Dienste ignorieren es)
+      shuffle,
+      repeat,
+      upcoming: upcomingShort(queue, index, 30, 7000, castTrack),
     }),
   };
 
@@ -1200,7 +1207,8 @@ export function PlayerProvider({ children }) {
     setShuffle(!shuffle);
   }, [queue, index, shuffle]);
 
-  const addToQueue = useCallback(
+  // Hier einreihen (auch für Befehle von einem anderen Gerät); addToQueue und playNext leiten bei einem verbundenen Gerät dorthin
+  const addToQueueHere = useCallback(
     (tracks) => {
       orderRef.current = [...orderRef.current, ...tracks];
       setQueue((q) => [...q, ...tracks]);
@@ -1208,14 +1216,26 @@ export function PlayerProvider({ children }) {
     },
     [index]
   );
+  const addToQueue = useCallback(
+    (tracks) => {
+      if (!queueOnTarget('end', tracks, castTrack)) addToQueueHere(tracks);
+    },
+    [addToQueueHere]
+  );
 
-  const playNext = useCallback(
+  const playNextHere = useCallback(
     (tracks) => {
       orderRef.current = [...orderRef.current, ...tracks];
       setQueue((q) => [...q.slice(0, index + 1), ...tracks, ...q.slice(index + 1)]);
       if (index === -1) setIndex(0);
     },
     [index]
+  );
+  const playNext = useCallback(
+    (tracks) => {
+      if (!queueOnTarget('next', tracks, castTrack)) playNextHere(tracks);
+    },
+    [playNextHere]
   );
 
   const jumpTo = useCallback((i) => setIndex(i), []);
@@ -1339,6 +1359,25 @@ export function PlayerProvider({ children }) {
     sleep: sleepIn,
     setVolume: (value) => setVolume(Math.max(0, Math.min(1, Math.round(value * 100) / 100))),
     seek: (seconds) => seek(seconds),
+    // Befehle eines anderen Geräts (devices.js): Titel kommen geprüft vom Dienst, hier nochmal in die Form des Players
+    queueNext: (arg) => {
+      const list = (arg?.tracks || []).slice(0, CAST_LIMIT).map(castTrack).filter(Boolean);
+      if (list.length) playNextHere(list);
+    },
+    queueAdd: (arg) => {
+      const list = (arg?.tracks || []).slice(0, CAST_LIMIT).map(castTrack).filter(Boolean);
+      if (list.length) addToQueueHere(list);
+    },
+    setRepeat: (mode) => REPEAT_NEXT[mode] && setRepeat(mode),
+    // Springen und Entfernen nur, wenn an der Stelle noch dieser Titel steht
+    jumpTo: (arg) => {
+      const at = queueTargetIndex(queue, index, arg);
+      if (at >= 0) setIndex(at);
+    },
+    removeFromQueue: (arg) => {
+      const at = queueTargetIndex(queue, index, arg);
+      if (at >= 0 && at !== index) removeFromQueue(at);
+    },
   };
 
   // Fortschritt alle 10 Sekunden melden, solange etwas läuft

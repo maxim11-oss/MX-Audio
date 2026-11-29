@@ -3,6 +3,10 @@ let element = null;
 let timer = 0;
 
 function show(ms) {
+  // Ein offener modaler Dialog (großer Player, Blätter) liegt in der obersten Ebene über allem, was an <body>
+  // hängt. Der Hinweis zieht deshalb in den obersten offenen Dialog um, sonst bliebe er dahinter unsichtbar.
+  const host = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).pop() || document.body;
+  if (element.parentNode !== host) host.append(element);
   // Neu einblenden, auch wenn der Hinweis gerade noch steht
   element.classList.remove('show');
   void element.offsetWidth;

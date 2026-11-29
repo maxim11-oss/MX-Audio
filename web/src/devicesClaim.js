@@ -26,3 +26,77 @@ export function castWindow(list, at, limit, map) {
   const index = kept.findIndex((entry) => entry.n === at);
   return index < 0 ? null : { queue: kept.map((entry) => entry.item), index };
 }
+
+// ── Warteschlange fernsteuern ────────────────────────────────
+// Titel für "Als Nächstes" und "Ans Ende" auf einem anderen Gerät: höchstens limit Titel; map macht aus einem Titel
+// das, was verschickt wird, oder null (Spotify). skipped zählt, was nicht mitkonnte.
+export function prepareQueueTracks(tracks, map, limit) {
+  const kept = [];
+  let skipped = 0;
+  for (const track of tracks) {
+    const sent = map(track);
+    if (sent) kept.push(sent);
+    else skipped += 1;
+  }
+  return { tracks: kept.slice(0, limit), skipped };
+}
+
+// Die nächsten Titel hinter dem laufenden in Kurzform für die Meldung an andere Geräte. Sie folgen lückenlos
+// aufeinander (beim ersten Titel, den map nicht kennt, ist Schluss), damit der Abstand zum laufenden Titel stimmt.
+// budget begrenzt die Größe der Meldung in Zeichen, weil der Dienst nur kleine Meldungen annimmt.
+export function upcomingShort(queue, index, limit = 30, budget = 7000, map = (track) => track) {
+  const out = [];
+  let size = 0;
+  for (const item of queue.slice(index + 1, index + 1 + limit)) {
+    const track = item && !item.spotify && typeof item.id === 'string' ? map(item) : null;
+    if (!track) break;
+    const short = {
+      id: track.id,
+      name: String(track.name ?? '').slice(0, 80),
+      artist: String(track.artist ?? '').slice(0, 60),
+      albumId: track.albumId || null,
+      artistId: track.artistId || null,
+      imageId: track.imageId || null,
+      durationMs: Number.isFinite(track.durationMs) ? track.durationMs : 0,
+    };
+    size += JSON.stringify(short).length + 1;
+    if (size > budget) break;
+    out.push(short);
+  }
+  return out;
+}
+
+// Kurze Signatur der Warteschlange für den Vergleichsschlüssel beim Melden: Länge und die ersten Kennungen
+export const queueSignature = (upcoming) => (Array.isArray(upcoming) ? `${upcoming.length}:${upcoming.slice(0, 5).map((t) => t.id).join(',')}` : '');
+
+// Wohin zeigt ein Befehl jumpTo oder removeFromQueue ({ id, offset })? Der Abstand zählt vom laufenden Titel;
+// -1, wenn an der Stelle nicht dieser Titel steht (die Warteschlange hat sich inzwischen geändert).
+export function queueTargetIndex(queue, index, arg) {
+  if (!arg || typeof arg.id !== 'string' || !Number.isInteger(arg.offset) || !Array.isArray(queue)) return -1;
+  const at = index + arg.offset;
+  return at >= 0 && at < queue.length && queue[at]?.id === arg.id ? at : -1;
+}
+
+// ── Stelle übernehmen ────────────────────────────────────────
+// Wie bei Spotify: Das Gerät, das zuletzt gespielt hat, ist das aktive. Drückt man hier Play, und ein anderes Gerät
+// mit geladenem, pausiertem Titel hat jünger gespielt als dieses, geht dessen Stand vor.
+// others: die Geräteliste (playedAgo in ms bei der Abfrage), listedAge: wie lange die Abfrage her ist, ownAgo: wie
+// lange dieses Gerät her ist, dass es gespielt hat (null = nie). Liefert das Gerät, dessen Stand zu übernehmen ist, oder null.
+// Fehlt playedAgo (älterer Dienst) oder spielt irgendwo etwas, bleibt alles beim Alten.
+export const STAND_MARGIN = 5000;
+export function standToTake(others, ownAgo, listedAge = 0) {
+  if (!Array.isArray(others) || others.some((device) => device.playing)) return null;
+  let best = null;
+  let bestAgo = Infinity;
+  for (const device of others) {
+    // Ohne Kennung (altes Gerät oder Spotify) lässt sich der Stand nicht holen
+    if (!device.track?.id || !Number.isFinite(device.playedAgo)) continue;
+    const ago = device.playedAgo + listedAge;
+    if (ago < bestAgo) {
+      best = device;
+      bestAgo = ago;
+    }
+  }
+  if (!best) return null;
+  return ownAgo === null || ownAgo === undefined || bestAgo + STAND_MARGIN < ownAgo ? best : null;
+}

@@ -7,6 +7,8 @@ import { sleep } from './util.js';
 import { notice } from './toast.js';
 import { usePlayerValue } from './player.jsx';
 import RemotePlayer from './RemotePlayer.jsx';
+import { isNative } from './api.js';
+import { captureVolumeKeys, onVolumeKey, stepVolume } from './native/volumeKeys.js';
 import { castTo, connectDevice, defaultDeviceName, disconnectDevice, deviceIsTablet, deviceKind, NAME_MAX, setDeviceName, useDeviceName, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, watchDevicesClosely } from './devices.js';
 
 // Geräte des eigenen Kontos steuern und die Wiedergabe umziehen (devices.js): der Knopf im Player, der Hinweis
@@ -431,8 +433,46 @@ function RemoteBar({ onOpenPlayer }) {
   );
 }
 
+// Lautstärketasten am Handy (wie bei Spotify Connect): Steuert man ein anderes Gerät und spielt hier nichts, regeln
+// sie dessen Lautstärke. Es gilt dasselbe Gerät wie in der Leiste. Android setzt das Abfangen beim Wechsel in den
+// Hintergrund zurück, darum beim Zurückkehren neu einschalten.
+function useVolumeKeys() {
+  const { others, target } = useDevices();
+  const playingHere = usePlayerValue((p) => p.playing);
+  const connected = others.find((other) => other.id === target) || null;
+  const device = connected || (!playingHere && others.find((other) => other.playing)) || null;
+  const steer = device?.track && !playingHere ? device : null;
+  const current = useRef(null);
+  current.current = steer;
+  const sent = useRef(null);
+  const on = Boolean(steer);
+  useEffect(() => {
+    if (!isNative) return undefined;
+    captureVolumeKeys(on);
+    if (!on) return undefined;
+    const again = () => !document.hidden && captureVolumeKeys(true);
+    document.addEventListener('visibilitychange', again);
+    const off = onVolumeKey(({ direction }) => {
+      const dev = current.current;
+      if (!dev) return;
+      // Beim Gedrückthalten kommen die Tasten schneller als neue Stände: auf dem zuletzt geschickten Wert aufbauen
+      const recent = sent.current?.id === dev.id && Date.now() - sent.current.at < 2000;
+      const value = stepVolume(recent ? sent.current.value : dev.volume, direction);
+      sent.current = { id: dev.id, value, at: Date.now() };
+      send(dev.id, 'setVolume', value);
+      notice(`Lautstärke ${dev.name}: ${Math.round(value * 100)} %`, 1200);
+    });
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', again);
+      captureVolumeKeys(false);
+    };
+  }, [on]);
+}
+
 // Einmal in der App: meldet dieses Gerät, zeigt den Hinweis und auf Wunsch das Fenster
 export default function Devices() {
+  useVolumeKeys();
   const [open, setOpen] = useState(false);
   const [mirrored, setMirrored] = useState(null);
   const closeMirror = useCallback(() => setMirrored(null), []);
