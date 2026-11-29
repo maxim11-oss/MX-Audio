@@ -37,6 +37,7 @@ import './menu-clean.css';
 import './queue-sheet.css';
 import './library-phone.css';
 import './lyrics-grow.css';
+import './edge-to-edge.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';
@@ -54,7 +55,7 @@ const forced = () => {
 };
 // Android-App: kein Zwei-Finger-Zoom der Oberfläche (im Browser und am PC bleibt der Viewport unverändert)
 if (window.Capacitor?.isNativePlatform?.()) {
-  document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
+  document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
 }
 const markTouch = () => document.documentElement.classList.toggle('touch', Boolean(window.Capacitor?.isNativePlatform?.()) || coarse.matches || forced());
 markTouch();

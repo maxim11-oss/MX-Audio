@@ -1,0 +1,149 @@
+/* ── Von Rand zu Rand (Android-App) ──────────────────────────
+   index.html setzt viewport-fit=cover: Die WebView zeichnet hinter Statusleiste und Gestenleiste, Capacitor legt
+   kein Fensterpolster mehr darum (bei WebView ab 140; ältere behalten das Polster, dann sind beide Werte 0 und hier
+   ändert sich nichts). Verläufe und Flächen laufen so bis an den Rand, alles Bedienbare weicht den Leisten aus.
+   Lädt als Letztes. Am PC (Maus) sind beide Werte 0; die Regeln greifen dort nicht sichtbar.
+   Vorschau ohne Handy: --edge-top und --edge-bottom an :root überschreiben, z. B. in den Entwicklerwerkzeugen
+   `document.documentElement.style.setProperty('--edge-top', '28px')` und `--edge-bottom` mit 24px.
+   Schon vorhandene env(safe-area-inset-*)-Regeln (Einstellungen, Statistik-Seiten, Seitenmenü, Playlist-Bearbeitung,
+   Freunde/Chat, Leiste unten, Blätter von unten, Hinweis "offline") bleiben, hier steht nur, was fehlte. */
+:root {
+  --edge-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --edge-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+
+/* ── Überall (Handy und Tablet) ─────────────────────────────── */
+/* Hinweis auf eine neue Version: unter der Statusleiste */
+.update-notice {
+  top: calc(0.75rem + var(--edge-top));
+}
+/* Fehlerseite der ganzen App: Inhalt weicht beiden Leisten aus (doppelte Klasse: error-boundary.css lädt später) */
+.eb-root.eb-root {
+  padding-top: calc(32px + var(--edge-top));
+  padding-bottom: calc(32px + var(--edge-bottom));
+}
+/* Statistik-Seiten (Kopf mit Statusleiste steht schon in phone.css): unten Luft für die Gestenleiste */
+.stat-page {
+  padding-bottom: calc(2rem + var(--edge-bottom));
+}
+
+/* ── Handy ──────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  /* Hauptseite: Der Inhalt beginnt unter der Statusleiste, scrollt aber dahinter weg */
+  .page-wrap {
+    padding-top: var(--edge-top);
+  }
+  /* Sobald die Seite scrollt, deckt ein Streifen in Seitenfarbe die Statusleiste ab (Bildlauf-Zeitleiste;
+     wo sie fehlt, bleibt der Streifen aus und der Inhalt läuft hinter der Statusleiste weiter) */
+  .page-wrap::before {
+    content: '';
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: var(--edge-top);
+    margin-bottom: calc(-1 * var(--edge-top));
+    background: var(--bg);
+    opacity: 0;
+    pointer-events: none;
+  }
+  @supports (animation-timeline: scroll()) {
+    .page-wrap::before {
+      animation: edge-strip linear both;
+      animation-timeline: scroll(nearest);
+      animation-range: 0 3rem;
+    }
+  }
+  @keyframes edge-strip {
+    to {
+      opacity: 1;
+    }
+  }
+  /* Chips der Bibliothek bleiben unter der Statusleiste stehen; Sprungziel der Buchstabenleiste und die Leiste selbst rücken mit */
+  .music .tabs.shelf {
+    top: var(--edge-top);
+  }
+  .lib-row {
+    scroll-margin-top: calc(64px + var(--edge-top));
+  }
+  .alpha-rail {
+    top: calc(132px + var(--edge-top));
+    bottom: calc(152px + var(--edge-bottom));
+  }
+  /* Farbverlauf von Album und Playlist reicht weiter nach oben, damit er auch hinter der Statusleiste anfängt */
+  .detail[style*='--head-tint']::before,
+  .album-main[style*='--head-tint']::before {
+    top: calc(-6rem - var(--edge-top));
+    height: calc(100vw + 14rem + var(--edge-top));
+    max-height: calc(38rem + var(--edge-top));
+  }
+
+  /* Großer Player: Der Verlauf (.np) läuft hinter der Statusleiste weiter, Pfeil, Quelle und Menü stehen darunter.
+     Die Höhe des ersten Bildschirms (player-depth.css) verliert den Abstand oben, damit unten nichts herausragt. */
+  .np .np-main {
+    padding-top: calc(0.5rem + var(--edge-top));
+  }
+  .np-first {
+    height: calc(100dvh - 1.4rem - env(safe-area-inset-bottom, 0px) - var(--edge-top));
+  }
+  /* Mitlaufende Kopfzeile: Die Fläche reicht nach oben hinter die Statusleiste, Titel und Knopf bleiben darunter */
+  .np-mini {
+    top: calc(var(--edge-top) - 0.5rem);
+  }
+  .np-mini::before {
+    inset: calc(-1 * var(--edge-top)) 0 auto;
+    height: calc(52px + var(--edge-top));
+  }
+  /* Seiten über dem Player (Songtext, Warteschlange, Klang): oben unter der Statusleiste */
+  .np-side.open {
+    padding-top: calc(0.75rem + var(--edge-top));
+  }
+  .np-side.open.lyrics-full {
+    padding-top: calc(12px + var(--edge-top));
+  }
+  .np-side.open.queue-sheet {
+    padding-top: var(--edge-top);
+  }
+  /* Warteschlange aus der Player-Leiste: der Griff steht ganz oben, wenn das Blatt Vollbild ist */
+  .queue.queue-sheet {
+    padding-top: var(--edge-top);
+  }
+
+  /* Einstellungen: unten Luft für die Gestenleiste (der Kopf mit Statusleiste steht schon in app.css) */
+  .set-body {
+    padding-bottom: calc(2rem + var(--edge-bottom));
+  }
+  /* Profil bearbeiten (Vollbild): Kopf unter der Statusleiste, Knopfreihe über der Gestenleiste; doppelte Klasse,
+     weil profile-settings.css später lädt */
+  .prof-edit-head.prof-edit-head {
+    padding-top: calc(1rem + var(--edge-top));
+  }
+  .prof-edit-foot.prof-edit-foot {
+    padding-bottom: calc(0.9rem + var(--edge-bottom));
+  }
+  /* Profil im Blatt (Freunde/Chat/Profil; social.css gehört einer anderen Baustelle): unten über der Gestenleiste */
+  dialog.soc-sheet > .prof {
+    padding-bottom: var(--edge-bottom);
+  }
+}
+
+/* ── Tablet (Touch, ab 761 px) ──────────────────────────────
+   Rahmen, großer Player und Leisten rechnen dort schon mit --safe-* (tablet.css). Hier die schwebenden Teile,
+   die unten über der Player-Leiste (88 px plus Gestenleiste) stehen */
+@media (min-width: 761px) {
+  html.touch .video-host.mini {
+    bottom: calc(96px + var(--edge-bottom));
+  }
+  html.touch .queue {
+    bottom: calc(6rem + var(--edge-bottom));
+  }
+  html.touch .shell:has(.player) .remote-bar {
+    bottom: calc(6.25rem + var(--edge-bottom));
+  }
+  html.touch dialog.dev-sheet {
+    margin-bottom: calc(6.5rem + var(--edge-bottom));
+  }
+  html.touch .eb-bar {
+    bottom: calc(8px + var(--edge-bottom));
+  }
+}
