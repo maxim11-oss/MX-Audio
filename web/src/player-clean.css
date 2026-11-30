@@ -211,7 +211,7 @@
     color: color-mix(in srgb, var(--ink) 70%, transparent);
   }
   .np .np-extras-phone .icon-btn.lit {
-    color: var(--accent);
+    color: var(--theme-accent);
   }
   .np .np-extras-phone > .icon-btn:first-child:not(:last-child) {
     margin-left: -10px;

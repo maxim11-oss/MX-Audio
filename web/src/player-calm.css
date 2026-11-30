@@ -1,0 +1,344 @@
+/* ── Großer Player an Handy und Tablet, ruhiger (30.11.2026) ─────────────────
+   Nur weglassen und ausrichten, nichts Neues:
+   - Reiter als Text statt als Kasten mit weißer Fläche
+   - Warteschlange ohne Zeiten und Unterstriche, Symbole leiser
+   - Tablet: Regler wie am Handy (volle Breite, Zeiten darunter), Titel nutzt die ganze Breite, Knöpfe schließen bündig mit
+     dem Cover ab, „Song / Video“ als Text in der unteren Reihe
+   - Handy: Menüpunkt auf derselben Kante wie Herz und Warteschlange, Farbfeld und Schein leiser
+   Der PC mit Maus bleibt, wie er ist. Lädt nach player-spotify-phone.css. */
+
+/* ── Reiter: Songtext, Als Nächstes, Klang ── */
+@media (max-width: 760px) {
+  .np .np-side .tabs {
+    display: flex;
+    gap: 1.5rem;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .np .np-side .tabs button {
+    position: relative;
+    min-height: 44px;
+    padding: 0;
+    background: none;
+    color: color-mix(in srgb, var(--ink) 60%, transparent);
+    font: 700 1rem/1.2 var(--body);
+  }
+  .np .np-side .tabs button[aria-pressed='true'] {
+    background: none;
+    color: var(--ink);
+  }
+}
+@media (min-width: 761px) {
+  html.touch .np.np .np-side .tabs {
+    display: flex;
+    gap: 1.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  html.touch .np.np .np-side .tabs button {
+    position: relative;
+    min-height: 48px;
+    padding: 0;
+    background: none;
+    color: color-mix(in srgb, var(--ink) 60%, transparent);
+    font: 700 1.0625rem/1.2 var(--body);
+  }
+  html.touch .np.np .np-side .tabs button[aria-pressed='true'] {
+    background: none;
+    color: var(--ink);
+  }
+}
+/* Der Strich sagt auch ohne Farbe, was gewählt ist */
+@media (max-width: 760px) {
+  .np .np-side .tabs button[aria-pressed='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 6px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--ink);
+  }
+}
+@media (min-width: 761px) {
+  html.touch .np.np .np-side .tabs button[aria-pressed='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 7px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--ink);
+  }
+}
+
+/* ── Warteschlange ── */
+@media (max-width: 760px) {
+  .np .queue-actions {
+    padding: 0;
+  }
+  .np.np .queue-actions .link {
+    padding: 0;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+    opacity: 1;
+  }
+  .np .np-queue .np-row {
+    padding-inline: 0;
+  }
+  .np .np-queue .np-row > .mono {
+    display: none;
+  }
+  .np .np-queue li > .icon-btn {
+    color: color-mix(in srgb, var(--ink) 55%, transparent);
+  }
+  .np .np-queue li > .queue-grip {
+    margin-right: -10px;
+  }
+}
+@media (min-width: 761px) {
+  html.touch .np .queue-actions {
+    padding: 0;
+  }
+  html.touch .np.np .queue-actions .link {
+    padding: 0;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    opacity: 1;
+  }
+  html.touch .np .np-queue .np-row {
+    padding-inline: 0;
+  }
+  html.touch .np .np-queue .np-row > .mono {
+    display: none;
+  }
+  html.touch .np .np-queue li > .icon-btn {
+    color: color-mix(in srgb, var(--ink) 55%, transparent);
+  }
+  html.touch .np .np-queue li > .queue-grip {
+    margin-right: -12px;
+  }
+}
+
+/* ── Handy ── */
+@media (max-width: 760px) {
+  /* Die drei Punkte standen 10 px neben Herz, Wiederholen und Warteschlange: Am Handy ist der Auslöser kein
+     popovertarget-Knopf, die Regel in player-clean.css griff nicht */
+  .np .np-top > .icon-btn:last-of-type {
+    justify-self: end;
+    margin-right: -10px;
+    color: var(--ink);
+  }
+  .np .np-sheet-head > .icon-btn {
+    margin-right: -10px;
+  }
+  /* „Mehr“ in den Karten: fett genügt */
+  .np .np-card-more {
+    text-decoration: none;
+  }
+  /* Das Farbfeld bleibt, aber als Ahnung: Der ruhige Verlauf des Players trägt den Grund */
+  .np .np-aura canvas {
+    opacity: 0.35;
+  }
+  .np.live .np-cover::before {
+    opacity: calc(0.1 + var(--beat, 0) * 0.3);
+  }
+}
+
+/* ── Tablet ── */
+@media (min-width: 761px) {
+  /* Titel über die ganze Breite, Herz und Menü dicht daneben; der Künstler wird erst am Ende der Zeile gekürzt */
+  html.touch .np:not(.np-kino) .np-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 0;
+    align-items: center;
+    width: 100%;
+    padding: 0;
+    text-align: left;
+  }
+  html.touch .np:not(.np-kino) .np-title > div:first-child {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    padding-right: 0.75rem;
+  }
+  html.touch .np:not(.np-kino) .np-title h1 {
+    font-size: 1.625rem;
+    line-height: 1.2;
+  }
+  html.touch .np:not(.np-kino) .np-title h1 .player-clamp {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+  html.touch .np:not(.np-kino) .np-title p {
+    max-width: none;
+    font-size: 0.9375rem;
+  }
+  html.touch .np:not(.np-kino) .np-title .link {
+    text-decoration: none;
+  }
+  html.touch .np:not(.np-kino) .np-title > :is(.icon-btn, .menu-wrap .icon-btn) {
+    width: 48px;
+    height: 48px;
+  }
+  html.touch .np:not(.np-kino) .np-title > .icon-btn:last-of-type {
+    margin-right: -12px;
+  }
+
+  /* Regler wie am Handy */
+  html.touch .np:not(.np-kino) .np-seek {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: 'bar bar' 'cur dur';
+    gap: 0;
+    width: 100%;
+    padding: 0;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+  }
+  html.touch .np:not(.np-kino) .np-seek input[type='range'] {
+    grid-area: bar;
+    width: 100%;
+    height: 40px;
+    margin: 0;
+  }
+  html.touch .np:not(.np-kino) .np-seek input[type='range']::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+  }
+  html.touch .np:not(.np-kino) .np-seek input[type='range']::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+  }
+  html.touch .np:not(.np-kino) .np-seek input[type='range']:active::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -8px;
+  }
+  html.touch .np:not(.np-kino) .np-seek > :first-child {
+    grid-area: cur;
+    text-align: left;
+  }
+  html.touch .np:not(.np-kino) .np-seek > :last-child {
+    grid-area: dur;
+    text-align: right;
+  }
+  html.touch .np:not(.np-kino) .np-seek .mono {
+    margin-top: -10px;
+    font: 500 0.8125rem/1.2 var(--body);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+
+  /* Knöpfe: äußere Symbole bündig mit Cover und Regler */
+  html.touch .np:not(.np-kino) .np-buttons {
+    justify-content: space-between;
+    width: 100%;
+    gap: 0;
+  }
+  html.touch .np:not(.np-kino) .np-buttons > .icon-btn:first-child {
+    margin-left: -15px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons > .icon-btn:last-child {
+    margin-right: -15px;
+  }
+
+  /* Untere Reihe: links die Geräte, rechts Song oder Video */
+  html.touch .np:not(.np-kino) .np-extras-tablet {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.25rem;
+    width: 100%;
+    margin: 0;
+  }
+  html.touch .np:not(.np-kino) .np-extras-tablet > .icon-btn:first-child {
+    margin-left: -13px;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+  }
+  html.touch .np .np-extras-tablet .video-switch {
+    gap: 1.25rem;
+    margin-left: auto;
+    padding: 0;
+    background: none;
+  }
+  html.touch .np .np-extras-tablet .video-switch button {
+    min-height: 48px;
+    padding: 0;
+    background: none;
+    color: color-mix(in srgb, var(--ink) 60%, transparent);
+    font: 600 0.9375rem/1.2 var(--body);
+  }
+  html.touch .np .np-extras-tablet .video-switch button[aria-pressed='true'] {
+    background: none;
+    color: var(--ink);
+  }
+  html.touch .np .np-extras-tablet .video-switch svg {
+    display: none;
+  }
+
+  /* Songtext auf derselben Kante wie die Reiter */
+  html.touch .np .np-side .np-lyrics.synced button {
+    padding-inline: 0;
+  }
+
+  /* Ohne Songtext: ein Satz auf der Kante der Reiter statt eines Kastens mit Symbol */
+  html.touch .np .np-nolyrics {
+    gap: 1.5rem;
+    padding: 0.75rem 0 2rem;
+  }
+  html.touch .np .np-nolyrics-card {
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding: 0;
+    background: none;
+    text-align: left;
+  }
+  html.touch .np .np-nolyrics-icon {
+    display: none;
+  }
+  html.touch .np .np-nolyrics-card .link {
+    margin: 0;
+    padding: 0;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  html.touch .np .np-nolyrics-title {
+    margin: 0;
+    color: var(--ink);
+    letter-spacing: 0;
+  }
+  html.touch .np .np-nolyrics .np-queue-wrap {
+    margin-top: -1rem;
+  }
+
+  /* Klang beginnt oben wie Songtext und Warteschlange */
+  html.touch .np .np-sound {
+    align-self: start;
+    max-width: 36rem;
+    padding-top: 0.75rem;
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  /* Rechts oben liegt der Schließen-Knopf nur über der ersten Zeile */
+  html.touch .np:not(.np-kino) .np-main .np-title {
+    padding-right: 0;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-stage {
+    padding-top: 2.5rem;
+  }
+}
+/* Quer auf niedrigem Bildschirm (Xiaomi Pad): Der Schalter unter dem Cover ist weg, das Cover darf wieder wachsen */
+@media (min-width: 761px) and (orientation: landscape) and (max-height: 820px) {
+  html.touch .np.np:not(.np-kino) .np-main .np-stage {
+    width: min(100%, 49dvh);
+  }
+}

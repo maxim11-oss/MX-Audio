@@ -1077,10 +1077,11 @@ dialog::backdrop {
   color: color-mix(in srgb, var(--ink) 78%, transparent);
 }
 /* Aktiv ist grün wie in der Player-Leiste und am Handy (wie Spotify). Vorher die Coverfarbe: Bei hellgrauen Covern
-   sahen Zufall, Wiederholen und Herz dann aus wie aus */
+   sahen Zufall, Wiederholen und Herz dann aus wie aus. --accent ist im Player selbst die Coverfarbe (app.css), die
+   gewählte Akzentfarbe heißt hier --theme-accent. */
 .np .icon-btn.lit,
 .np .ghost.lit {
-  color: var(--accent);
+  color: var(--theme-accent);
 }
 .np-main {
   position: relative;
@@ -1145,7 +1146,7 @@ dialog::backdrop {
   text-decoration-color: currentColor;
 }
 .np .np-heart.lit {
-  color: var(--ambient);
+  color: var(--theme-accent);
 }
 .np-visualizer {
   display: block;

@@ -397,7 +397,7 @@
     color: var(--ink);
   }
   .np-title-phone .np-heart.lit {
-    color: var(--accent);
+    color: var(--theme-accent);
   }
   .np .np-buttons {
     justify-content: space-between;
@@ -407,7 +407,7 @@
     color: var(--ink);
   }
   .np .np-buttons .icon-btn.lit {
-    color: var(--accent);
+    color: var(--theme-accent);
   }
   .np .np-buttons .play-btn.big {
     width: 66px;

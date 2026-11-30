@@ -910,7 +910,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             )}
           </div>
           {/* Am Handy keine Musikvideos, also auch kein Umschalter unter dem Cover */}
-          {p.video && !narrow && <VideoSwitch className="video-switch np-video-switch" />}
+          {/* Am Tablet steht er als Text in der unteren Reihe; nur neben einem laufenden Video bleibt er hier */}
+          {p.video && !narrow && (!tablet || p.videoActive) && <VideoSwitch className="video-switch np-video-switch" />}
           {narrow && inlineLyrics && (
             <div className="np-inline-lyrics">
               <Lyrics track={track} key={track.id} />
@@ -990,7 +991,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 ) : (
                   track.artist
                 )}
-                {track.albumId && (
+                {/* Am Tablet führt schon der Titel zum Album */}
+                {track.albumId && !tablet && (
                   <>
                     {' · '}
                     <button className="link" onClick={() => go({ type: 'album', id: track.albumId })}>
@@ -1017,7 +1019,6 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             {/* Am Tablet stehen Radio und Schlummern nicht mehr als Knöpfe unter dem Player, sondern hier im Menü */}
             {tablet && (
               <>
-                {p.sleep && <SleepButton />}
                 <Menu label="Mehr zum Titel" icon="more">
                   {!track.spotify && (
                     <button role="menuitem" onClick={() => p.startRadio(track.id)}>
@@ -1026,19 +1027,11 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                   )}
                   {!track.spotify && (
                     <button role="menuitem" onClick={() => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: [{ id: track.id, name: track.name }] }))}>
-                      Zur Playlist hinzufügen …
+                      Zur Playlist hinzufügen
                     </button>
                   )}
-                  {SLEEP_CHOICES.map(([value, label]) => (
-                    <button key={value} role="menuitem" onClick={() => p.sleepIn(value)}>
-                      Schlummern: {label}
-                    </button>
-                  ))}
-                  {p.sleep && (
-                    <button role="menuitem" onClick={() => p.sleepIn(null)}>
-                      Schlummern ausschalten
-                    </button>
-                  )}
+                  {/* Wie am Handy eine Zeile; erst ein Tipp zeigt die Zeiten */}
+                  {!p.remote && <SleepEntry sleep={p.sleep} sleepIn={p.sleepIn} />}
                 </Menu>
               </>
             )}
@@ -1112,6 +1105,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             <div className="np-extras np-extras-tablet">
               <DevicesButton size={22} />
               {p.remote && <span className="np-device-name">{p.remote.name}</span>}
+              {p.sleep && <SleepButton />}
+              {p.video && !p.videoActive && <VideoSwitch />}
             </div>
           ) : (
             <div className="np-extras">

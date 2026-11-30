@@ -130,6 +130,19 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', face, ch
     };
   }, []);
 
+  // Ein Eintrag schließt das Menü; eine Zeile, die nur aufklappt (aria-expanded, etwa „Schlummern“), lässt es offen.
+  // Wird es dabei höher als der Platz darunter, rückt es nach oben.
+  const choose = (e) => {
+    const element = menu.current;
+    if (!e.target.closest('[aria-expanded]')) return element.hidePopover();
+    requestAnimationFrame(() => {
+      const box = element.getBoundingClientRect();
+      if (box.bottom > window.innerHeight - 8) element.style.top = `${Math.max(8, window.innerHeight - box.height - 8)}px`;
+      visibleItems(element)[0]?.focus();
+    });
+    return undefined;
+  };
+
   return (
     <>
       <Trigger ref={button} label={label} icon={icon} text={text} className={className} face={face} popoverTarget={id} />
@@ -145,7 +158,7 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', face, ch
         onPointerMove={own}
         onPointerUp={own}
         onPointerCancel={own}
-        onClick={() => menu.current.hidePopover()}
+        onClick={choose}
         onKeyDown={(e) => arrowKeys(menu.current, e)}
       >
         {open && children}
