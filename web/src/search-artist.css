@@ -51,6 +51,7 @@
   margin: 0.4rem 3.6rem 0 0;
   color: var(--dim);
   font-size: 0.9rem;
+  overflow-wrap: anywhere;
 }
 .top-result-play {
   position: absolute;
@@ -132,6 +133,14 @@
   }
   .view-artist .detail.dd-head:not(.plain) h1 {
     top: var(--hero);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    padding-bottom: 0;
+    margin-bottom: 0;
+    translate: 0 calc(-100% - 0.9rem);
     font-weight: 800;
   }
   /* Ohne Künstlerbild füllt die Coverfarbe die Fläche */

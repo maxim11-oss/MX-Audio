@@ -14,7 +14,8 @@ const LOCAL_CHANGE = 'app:pins-local-change';
 function read() {
   try {
     const list = JSON.parse(localStorage.getItem(KEY) || '[]');
-    return Array.isArray(list) ? list.filter((e) => e && e.id && e.type) : [];
+    // Alte Einträge tragen im Untertitel ein kaputtes Zeichen statt des Punktes („Playlist � 65 Titel“)
+    return Array.isArray(list) ? list.filter((e) => e && e.id && e.type).map((e) => (/\uFFFD/.test(e.sub) ? { ...e, sub: e.sub.replace(/\s*\uFFFD+\s*/g, ' · ') } : e)) : [];
   } catch {
     return [];
   }

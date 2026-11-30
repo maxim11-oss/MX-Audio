@@ -34,6 +34,7 @@ let kept = [];
 
 const clock = (at) => {
   const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return '';
   const today = new Date();
   if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   const yesterday = new Date(today);
@@ -198,8 +199,9 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
   const state = (user) => (friends.some((f) => f.id === user.id) ? 'friends' : outgoing.some((o) => o.id === user.id) ? 'outgoing' : incoming.some((i) => i.id === user.id) ? 'incoming' : blocked.some((b) => b.id === user.id) ? 'blocked' : user.relation || 'none');
 
   const preview = (thread) => {
-    if (!thread) return 'Noch keine Nachrichten';
-    const { type, preview: text, from } = thread.last;
+    if (!thread?.last) return 'Noch keine Nachrichten';
+    const { type, from } = thread.last;
+    const text = thread.last.preview || 'Nachricht';
     const body = type === 'track' ? `Song: ${text}` : type === 'playlist' ? `Playlist: ${text}` : text;
     return `${from === thread.friendId ? '' : 'Du: '}${body}`;
   };

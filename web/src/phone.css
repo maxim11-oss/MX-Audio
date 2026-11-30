@@ -308,6 +308,7 @@
 }
 .stat-tile {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.45rem;
   width: 100%;
   margin-bottom: 0.75rem;
@@ -336,6 +337,7 @@
 .stat-tile span {
   color: var(--dim);
   font-size: 0.85rem;
+  overflow-wrap: anywhere;
 }
 .stat-tile .cover {
   width: 100%;
@@ -847,6 +849,11 @@
   .view-album .detail.album-head h1 {
     font-size: clamp(1.75rem, 8.5vw, 2rem);
     line-height: 1.1;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow-wrap: anywhere;
   }
   .section-title {
     font-size: 1.5rem;

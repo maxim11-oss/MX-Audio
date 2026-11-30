@@ -642,13 +642,15 @@ function buildRecap(data, fm) {
 
   // Genres stehen nur da, wo Jellyfin sie an den Titeln mitliefert; nach Wiedergaben gewichtet
   const genreCount = new Map();
-  for (const { item, plays } of data.topTracks || []) for (const genre of item.Genres || []) genreCount.set(genre, (genreCount.get(genre) || 0) + plays);
+  for (const { item, plays } of data.topTracks || []) for (const genre of item?.Genres || []) genreCount.set(genre, (genreCount.get(genre) || 0) + plays);
   const genres = [...genreCount].sort((a, b) => b[1] - a[1]).slice(0, 3);
 
   // Aktivster Monat und Wochentag aus der Hörzeit je Tag
   const months = new Map();
   const weekdays = new Array(7).fill(0);
   for (const day of data.perDay || []) {
+    // Ein Tag ohne Datum (älterer Dienst) zählt nicht, statt die ganze Seite mitzureißen
+    if (!day?.date) continue;
     months.set(day.date.slice(0, 7), (months.get(day.date.slice(0, 7)) || 0) + day.seconds);
     weekdays[(new Date(`${day.date}T12:00:00`).getDay() + 6) % 7] += day.seconds;
   }

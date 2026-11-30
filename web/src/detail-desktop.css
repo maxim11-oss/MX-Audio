@@ -116,6 +116,10 @@
     font-size: clamp(2.25rem, 5vw, 4.25rem);
   }
   .music .dd-head.dd-head.dd-head :is(h1, h2).dd-long {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
     font-size: clamp(1.75rem, 3.5vw, 2.75rem);
     line-height: 1.1;
     letter-spacing: -0.03em;
@@ -129,6 +133,12 @@
     color: #fff;
   }
   .music .dd-head.dd-head.dd-head .dd-meta .link {
+    max-width: 100%;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
     font: inherit;
     font-weight: 700;
     color: #fff;

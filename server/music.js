@@ -738,6 +738,19 @@ export function createMusic(store, defaultUrl, credits) {
   router.post('/upload/finish', requireJellyfin, pendingCall('/upload/finish', (req) => ({ method: 'POST', body: req.body || {}, timeout: 3 * 60 * 1000 })));
   router.delete('/upload/pending', requireJellyfin, pendingCall('/upload/pending', () => ({ method: 'DELETE' })));
 
+  // Lehnt Jellyfin den gespeicherten Zugang ab? Nur ein klares 401 zählt; ohne Antwort bleibt er erhalten.
+  let asking = null;
+  const accessLost = () =>
+    (asking ??= fetch(`${base()}/Users/Me`, { headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(8000) })
+      .then((res) => {
+        res.body?.cancel().catch(() => {});
+        return res.status === 401;
+      })
+      .catch(() => false)
+      .finally(() => {
+        asking = null;
+      }));
+
   router.get('/jf/*rest', requireJellyfin, async (req, res) => {
     const pathname = req.path.slice('/jf'.length);
     if (!ALLOWED.test(pathname)) return res.status(404).json({ error: 'Unbekannte Anfrage.' });
@@ -762,7 +775,11 @@ export function createMusic(store, defaultUrl, credits) {
     }
     if (!upstream) return res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
     if (upstream.status === 401) {
-      // Der gespeicherte Zugang gilt nicht mehr (etwa nach einer Wiederherstellung von Jellyfin):
+      // Ein einzelnes 401 kann auch von einem Server kommen, der gerade startet, oder von einer Sperre davor. Erst wenn
+      // Jellyfin den Zugang auf Nachfrage ausdrücklich ablehnt (etwa nach einer Wiederherstellung), gilt er als verloren.
+      const token = store.data.jellyfin?.token;
+      if (!(await accessLost())) return res.status(503).json({ error: 'Jellyfin hat die Anfrage abgelehnt. Versuch es gleich noch einmal.' });
+      if (store.data.jellyfin?.token !== token) return res.status(503).json({ error: 'Die Anmeldung hat gerade gewechselt. Versuch es noch einmal.' });
       // verwerfen, damit die App wieder das Anmeldeformular zeigt
       store.data.jellyfin = null;
       store.save();

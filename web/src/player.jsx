@@ -8,7 +8,8 @@ import { claimStand, playOnTarget, queueOnTarget } from './devices.js';
 import { castWindow, queueTargetIndex, upcomingShort } from './devicesClaim.js';
 import { coverColorsOn } from './theme.js';
 import { createChangeWriter, createLazyWriter } from './saveLater.js';
-import { noticeAction } from './toast.js';
+import { notice, noticeAction } from './toast.js';
+import { STALL_MS, nextPlayable, nextStep, troubleKind } from './playTrouble.js';
 import { artistsFromItem, tidyArtists } from './artistNames.js';
 import { warmCover } from './CoverSwap.jsx';
 import { playlistsChanged } from './playlistArt.jsx';
@@ -353,6 +354,8 @@ export function PlayerProvider({ children }) {
   // Titel kommen einen Augenblick später, siehe Titelwechsel)
   const startWanted = useRef(false);
   const srcTurn = useRef(0);
+  // Störung bei der Wiedergabe (playTrouble.js): Versuche für diesen Titel, übersprungene in Folge, was als Nächstes ansteht
+  const trouble = useRef({ wants: false, tries: 0, skips: 0, timer: 0, stall: 0, run: null });
   const positionRef = useRef(0);
   const shownAt = useRef(0);
   const trackRef = useRef(null);
@@ -511,23 +514,31 @@ export function PlayerProvider({ children }) {
       return;
     }
     api(`/music/report/${event}`, { method: 'POST', body }).catch((err) => {
-      if (event === 'stop' && err?.status === 0) laterReport(body);
+      // Keine Antwort oder Jellyfin gerade weg: später nachmelden, sonst fehlt der Titel in Verlauf und Last.fm
+      if (event === 'stop' && (err?.status === 0 || err?.status >= 500)) laterReport(body);
     });
   }, []);
   // Nachgemeldet wird je Titel Start und Ende, damit Jellyfin eine ganze Wiedergabe sieht
   useEffect(() => {
+    let running = false;
     const flush = async () => {
-      if (reachability() === false) return;
-      const pending = stored(LATER_KEY, []);
-      if (!pending.length) return;
-      store(LATER_KEY, []);
-      for (const body of pending) {
-        try {
-          await api('/music/report/start', { method: 'POST', body: { ...body, positionMs: 0 } });
-          await api('/music/report/stop', { method: 'POST', body });
-        } catch {
-          laterReport(body);
+      if (running) return;
+      running = true;
+      try {
+        // Eine Meldung nach der anderen; erst wenn sie angekommen ist, verschwindet sie aus der Ablage. Schließt jemand
+        // die App mittendrin, geht so nichts verloren.
+        for (let body = stored(LATER_KEY, [])[0]; body && reachability() !== false; body = stored(LATER_KEY, [])[0]) {
+          try {
+            await api('/music/report/start', { method: 'POST', body: { ...body, positionMs: 0 } });
+            await api('/music/report/stop', { method: 'POST', body });
+          } catch (err) {
+            // Jellyfin ist wieder weg: beim nächsten Mal weiter. Lehnt es die Meldung selbst ab (Titel gelöscht), fällt sie weg.
+            if (!(err?.status >= 400 && err.status < 500)) break;
+          }
+          store(LATER_KEY, stored(LATER_KEY, []).slice(1));
         }
+      } finally {
+        running = false;
       }
     };
     flush();
@@ -538,6 +549,9 @@ export function PlayerProvider({ children }) {
   // Neuer Titel: laden, abspielen, den alten bei Jellyfin abmelden
   useEffect(() => {
     const audio = audioRef.current;
+    clearTimeout(trouble.current.timer);
+    clearTimeout(trouble.current.stall);
+    Object.assign(trouble.current, { tries: 0, run: null });
     if (reported.current && reported.current.id !== track?.id) {
       report('stop', reported.current);
       reported.current = null;
@@ -593,6 +607,7 @@ export function PlayerProvider({ children }) {
     // Heruntergeladen: die Kopie auf dem Handy (offline.js), sonst von Jellyfin. Die Kopie kommt einen Augenblick
     // später; bis dahin merkt sich startWanted, ob der Titel gleich spielen soll (das Musikvideo fragt danach).
     startWanted.current = wantPlay;
+    trouble.current.wants = wantPlay;
     if (sent && !wantPlay) {
       audio.pause();
       setPlaying(false);
@@ -1063,10 +1078,21 @@ export function PlayerProvider({ children }) {
     }
     if (!trackRef.current?.spotify) {
       if (fading.current) stopFading();
+      trouble.current.wants = false;
       return audioRef.current.pause();
     }
     sp.current.wantPause = true;
     spotify.pause();
+  }, []);
+
+  // Den Titel noch einmal von Jellyfin holen und an der letzten Stelle weiterspielen
+  const reload = useCallback((id) => {
+    const audio = audioRef.current;
+    if (trackRef.current?.id !== id || vid.current.owns) return;
+    const at = positionRef.current;
+    audio.src = streamUrl(id);
+    if (at > 0) audio.currentTime = at;
+    audio.play().catch(() => {});
   }, []);
 
   const toggle = useCallback(() => {
@@ -1090,14 +1116,29 @@ export function PlayerProvider({ children }) {
       } else pauseNow();
       return;
     }
-    if (audio.paused) {
+    // Während einer Störung steht der Knopf auf Pause, obwohl nichts läuft: Drücken heißt „nicht weiter versuchen“
+    const t = trouble.current;
+    if (t.run) {
+      clearTimeout(t.timer);
+      Object.assign(t, { run: null, wants: false });
+      audio.pause();
+      setPlaying(false);
+      setError(null);
+      return;
+    }
+    if (audio.paused || audio.error) {
       // Im Hintergrund hält Android den Audiokontext nach dem Pausieren an: Ohne Fortsetzen bliebe das Abspielen
       // über die Benachrichtigung stumm
       const context = contextRef.current;
       if (context && context.state !== 'running') context.resume().catch(() => {});
-      audio.play().catch(() => {});
+      // Nach einem Fehler spielt das Element nie wieder von selbst: neu laden und an der Stelle weitermachen
+      if (audio.error) {
+        Object.assign(t, { wants: true, tries: 0, skips: 0 });
+        setError(null);
+        reload(track.id);
+      } else audio.play().catch(() => {});
     } else pauseNow();
-  }, [track, startSpotify, pauseNow]);
+  }, [track, startSpotify, pauseNow, reload]);
   // Eine von einem anderen Gerät geschickte Wiedergabe übernehmen: Warteschlange ersetzen, an der Stelle
   // weitermachen, spielen oder pausiert bereitstehen. Liefert false, wenn die Daten nicht brauchbar sind.
   const loadSent = useCallback(
@@ -1567,6 +1608,87 @@ export function PlayerProvider({ children }) {
     next(true);
   };
 
+  // ── Störungen (playTrouble.js) ──
+  const bufferedEnd = (audio) => (audio.buffered.length ? audio.buffered.end(audio.buffered.length - 1) : 0);
+  // Hängt ein Titel, ohne dass noch Daten kommen und ohne dass der Browser einen Fehler meldet, gilt das als Störung
+  const watchStall = (audio) => {
+    const t = trouble.current;
+    clearTimeout(t.stall);
+    if (!t.wants || t.run) return;
+    const before = bufferedEnd(audio);
+    const turn = srcTurn.current;
+    t.stall = setTimeout(() => {
+      if (audio !== audioRef.current || turn !== srcTurn.current || !t.wants || audio.readyState > 2 || audio.error || vid.current.owns) return;
+      if (bufferedEnd(audio) > before) watchStall(audio);
+      else troubled(2);
+    }, STALL_MS);
+  };
+  const troubled = async (code) => {
+    const audio = audioRef.current;
+    const item = trackRef.current;
+    const t = trouble.current;
+    clearTimeout(t.timer);
+    clearTimeout(t.stall);
+    if (!item) return;
+    // Angehalten heißt auch wirklich angehalten: Sonst hielte der nächste Druck auf Play das Element für laufend
+    const halt = (text) => {
+      Object.assign(t, { run: null, wants: false });
+      audio.pause();
+      setPlaying(false);
+      setError(text);
+    };
+    const after = (delay, run) => {
+      t.run = () => {
+        clearTimeout(t.timer);
+        t.run = null;
+        if (trackRef.current?.id === item.id && audioRef.current === audio && t.wants) run();
+      };
+      t.timer = setTimeout(() => t.run?.(), delay);
+    };
+    // Ohne Verbindung spielt nur Heruntergeladenes: dorthin springen, wenn es noch etwas gibt
+    if (reachability() === false && !isDownloaded(item.id) && t.wants) {
+      const at = nextPlayable(queue, index, (q) => q && isDownloaded(q.id), repeat === 'all');
+      if (at >= 0) {
+        setError(`„${item.name}“ ist nicht heruntergeladen.`);
+        return after(600, () => setIndex(at));
+      }
+    }
+    let kind = 'network';
+    // Spielt die lokale Kopie nicht, hilft vielleicht das Original vom Server
+    const localCopy = (audio.getAttribute('src') || '').startsWith('blob:');
+    if (code !== 2 && !localCopy) {
+      const turn = srcTurn.current;
+      const status = await fetch(streamUrl(item.id), { headers: { Range: 'bytes=0-0' }, signal: AbortSignal.timeout(8000) })
+        .then((res) => {
+          res.body?.cancel().catch(() => {});
+          return res.status;
+        })
+        .catch(() => null);
+      if (trackRef.current?.id !== item.id || turn !== srcTurn.current || audioRef.current !== audio) return undefined;
+      kind = troubleKind(code, status);
+    }
+    const hasNext = index + 1 < queue.length || (repeat === 'all' && queue.length > 1);
+    const step = nextStep({ kind, wants: t.wants, tries: t.tries, skips: t.skips, hasNext });
+    if (step.action === 'retry') {
+      t.tries += 1;
+      setPlaying(true);
+      setError('Verbindung unterbrochen. Neuer Versuch …');
+      return after(step.delay, () => reload(item.id));
+    }
+    if (step.action === 'skip') {
+      t.skips += 1;
+      notice(`„${item.name}“ lässt sich nicht abspielen. Weiter mit dem nächsten Titel.`, 4000);
+      return after(step.delay, () => next());
+    }
+    return halt(kind === 'network' ? `„${item.name}“ lädt gerade nicht. Prüf die Verbindung und drück auf Abspielen.` : `„${item.name}“ lässt sich nicht abspielen.`);
+  };
+  // Ist Jellyfin wieder da, den anstehenden Versuch sofort machen
+  useEffect(() => {
+    const back = (e) => e.detail === true && trouble.current.run?.();
+    window.addEventListener('app:reachability', back);
+    return () => window.removeEventListener('app:reachability', back);
+  }, []);
+
   // Beide Decks melden ihre Ereignisse; zählen tut nur das, das gerade spielt (nicht das ausklingende).
   // Spielt das Musikvideo, ruht die Datei, und was sie meldet, zählt nicht.
   const mine = (e) => e.currentTarget === audioRef.current && !vid.current.owns;
@@ -1574,6 +1696,7 @@ export function PlayerProvider({ children }) {
     onPlay: (e) => {
       ensureAnalyser();
       if (!mine(e)) return;
+      trouble.current.wants = true;
       setPlaying(true);
       // Nach einer Übergabe meldet der Titelwechsel selbst den neuen Titel an
       if (!track || handoff.current) return;
@@ -1584,12 +1707,25 @@ export function PlayerProvider({ children }) {
       }
     },
     onPause: (e) => {
-      if (!mine(e)) return;
+      // Ein Fehler hält das Element auch an; darum kümmert sich troubled(), gewollt ist die Pause nicht
+      if (!mine(e) || audioRef.current.error) return;
       setPlaying(false);
+      clearTimeout(trouble.current.timer);
+      clearTimeout(trouble.current.stall);
+      Object.assign(trouble.current, { wants: false, run: null });
       if (track && reported.current?.id === track.id && !audioRef.current.ended) report('progress', track, true);
     },
+    onWaiting: (e) => mine(e) && watchStall(e.currentTarget),
+    onStalled: (e) => mine(e) && watchStall(e.currentTarget),
+    onPlaying: (e) => mine(e) && clearTimeout(trouble.current.stall),
     onTimeUpdate: (e) => {
       if (!mine(e)) return;
+      // Es läuft wieder: Zähler zurück, Hinweis weg
+      const t = trouble.current;
+      if ((t.tries || t.skips) && !e.currentTarget.paused && e.currentTarget.readyState > 2 && e.currentTarget.currentTime > positionRef.current) {
+        if (t.tries) setError(null);
+        Object.assign(t, { tries: 0, skips: 0 });
+      }
       positionRef.current = e.currentTarget.currentTime;
       // Im Hintergrund sieht niemand die Leiste: nur alle 5 Sekunden neu zeichnen (die Stelle selbst stimmt immer)
       if (document.hidden && Math.abs(positionRef.current - shownAt.current) < 5) return;
@@ -1603,14 +1739,7 @@ export function PlayerProvider({ children }) {
     onEnded: (e) => mine(e) && endedRef.current(),
     onError: (e) => {
       if (!mine(e) || !track || track.spotify || !audioRef.current.getAttribute('src')) return;
-      setPlaying(false);
-      // Offline und nicht heruntergeladen: weiter zum nächsten Titel, statt stehen zu bleiben
-      if (reachability() === false && !isDownloaded(track.id)) {
-        setError(`„${track.name}“ ist nicht heruntergeladen.`);
-        if (startWanted.current) setTimeout(() => endedRef.current(), 600);
-        return;
-      }
-      setError(`„${track.name}“ lässt sich nicht abspielen.`);
+      troubled(audioRef.current.error?.code);
     },
   };
 

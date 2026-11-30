@@ -5,6 +5,7 @@ import UpdateNotice from './UpdateNotice.jsx';
 import VideoLayer from './VideoLayer.jsx';
 import Devices from './Devices.jsx';
 import { checkServer, startOffline, useOffline } from './offline.js';
+import { isNative } from './api.js';
 import { startPinSync } from './pins.js';
 import Music from './pages/Music.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
@@ -90,7 +91,7 @@ function OfflineBar() {
   if (reachable !== false) return null;
   return (
     <div className="offline-bar" role="status">
-      Offline · Heruntergeladenes spielt weiter
+      {isNative ? 'Offline · Heruntergeladenes spielt weiter' : 'Jellyfin ist nicht erreichbar'}
       <button className="link" onClick={() => checkServer()}>
         Erneut prüfen
       </button>

@@ -27,8 +27,15 @@ async function request(path, method, body, timeout = TIMEOUT) {
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(timeout),
   });
-  return { status: res.status, data: await res.json().catch(() => null) };
+  return { status: res.status, data: await res.json().catch(() => (res.ok ? GARBLED : null)) };
 }
+// Antwort ohne lesbares JSON: Dann hat nicht der Server geantwortet, sondern etwas davor (Anmeldeseite eines WLANs,
+// Wartungsseite). Ungeprüft weitergereicht risse sie die Ansichten mit und landete im Zwischenspeicher.
+const GARBLED = Symbol('unlesbar');
+const FOREIGN = 'Statt Jellyfin hat etwas anderes geantwortet. Bist du in einem WLAN mit Anmeldeseite?';
+// Diese Abfragen liefern immer eine Liste unter Items (Items/Latest ein bloßes Feld)
+const LISTS = /^\/music\/jf\/(Items|Artists\/AlbumArtists|MusicGenres|UserItems\/Resume|(Artists|Playlists|Items)\/[0-9a-f]{32}\/(Similar|Items|InstantMix))(\?|$)/;
+const usable = (path, data) => Boolean(data) && typeof data === 'object' && (!LISTS.test(path) || Array.isArray(data.Items));
 
 const TIMEOUT = 45000;
 // Was los ist und was hilft, wenn der Server selbst keinen Text mitliefert
@@ -164,6 +171,7 @@ export async function remembered(path) {
   try {
     const hit = await (await caches.open(API_CACHE)).match(cacheKey(path));
     const data = hit ? await hit.json() : undefined;
+    if (data !== undefined && !usable(path, data)) return undefined;
     if (data !== undefined && memoryKeep(path) && !memory.has(path)) memoryPut(path, data);
     announceImageTags(data, { old: true });
     return data;
@@ -178,14 +186,16 @@ const cacheable = (path, method) => method === 'GET' && path.startsWith('/music/
 // gespeichert, die Startprüfung schlägt dann zwangsläufig fehl und würde die Anmeldung sonst mit "Offline" absagen
 const alwaysAllowed = /^\/music\/(status|connect|discover|disconnect)(\?|$)/;
 const needsJellyfin = (path) => ((path.startsWith('/music/') && !alwaysAllowed.test(path)) || path.startsWith('/videos/'));
-const OFFLINE = 'Offline: Jellyfin ist gerade nicht erreichbar. Heruntergeladenes spielt trotzdem.';
+// Am PC gibt es nichts Heruntergeladenes
+const OFFLINE = isNative ? 'Offline: Jellyfin ist gerade nicht erreichbar. Heruntergeladenes spielt trotzdem.' : 'Jellyfin ist gerade nicht erreichbar. Läuft der Server, und bist du im richtigen Netz?';
 const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), ms))]);
 
 // Ein kurzer Blick, ob Jellyfin antwortet (für offline.js); true oder false
 export async function pingJellyfin(ms = 2500) {
   try {
     const res = await withTimeout(request('/music/jf/System/Info/Public?userId=me', 'GET'), ms);
-    return res.status >= 200 && res.status < 300;
+    // Auch eine Anmeldeseite antwortet mit 200: Es zählt nur, was nach Jellyfin aussieht
+    return res.status >= 200 && res.status < 300 && Boolean(res.data?.ServerName || res.data?.Version || res.data?.Id);
   } catch {
     return false;
   }
@@ -228,11 +238,21 @@ export async function api(path, { method = 'GET', body, timeout } = {}) {
     if (err?.name === 'TimeoutError') throw new ApiError('Der Server braucht zu lange für eine Antwort.', 0);
     throw new ApiError(navigator.onLine === false ? 'Keine Verbindung zum Netzwerk.' : 'Die App antwortet nicht.', 0);
   }
-  const { status, data } = res;
+  const { status, data: raw } = res;
+  const garbled = raw === GARBLED || (keep && status >= 200 && status < 300 && !usable(path, raw));
+  const data = raw === GARBLED ? null : raw;
+  if (garbled) {
+    if (keep) {
+      onTrouble();
+      const hit = await remembered(path);
+      if (hit !== undefined) return hit;
+    }
+    throw new ApiError(FOREIGN, 502);
+  }
   if (status < 200 || status > 299) {
     if (status === 401) window.dispatchEvent(new Event(path.startsWith('/music') ? 'app:jellyfin-rejected' : 'app:signed-out'));
-    // Jellyfin nicht erreichbar (der eingebaute Server meldet 502): letzter bekannter Stand
-    if (keep && status === 502) {
+    // Jellyfin nicht erreichbar (502) oder startet gerade (503, 504): letzter bekannter Stand
+    if (keep && (status === 502 || status === 503 || status === 504)) {
       onTrouble();
       const hit = await remembered(path);
       if (hit !== undefined) return hit;

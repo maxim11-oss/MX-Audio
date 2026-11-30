@@ -18,6 +18,7 @@ import { useNarrow } from '../narrow.js';
 import ShareSheet, { ShareItem } from '../ShareSheet.jsx';
 import { startSocial, useSocialAvailable, useUnread, wantOwnProfile } from '../social.js';
 import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
+import ErrorBoundary from '../ErrorBoundary.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { TrackContextMenu, TrackMenuItems } from '../TrackMenu.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
@@ -849,7 +850,8 @@ const tintStyle = (tint) => (tint ? { '--head-tint': tint } : undefined);
 const ddStyle = (tint) => (tint ? { '--dd-tint': tint } : undefined);
 // Titelgröße nach Länge: lange Titel werden kleiner, kurze bleiben riesig
 // Auch das längste Einzelwort zählt: „Lieblingssongs“ ist kurz, bricht aber nicht um und lief rechts aus dem Bild
-const titleStep = (name = '') => {
+const titleStep = (text) => {
+  const name = text || '';
   const word = name.split(/\s+/).reduce((max, w) => Math.max(max, w.length), 0);
   return name.length > 40 || word > 18 ? 'dd-long' : name.length > 22 || word > 11 ? 'dd-mid' : undefined;
 };
@@ -1981,7 +1983,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     return (
       <>
         {chips}
-        {downloads && <div className="grid rows">{downloads}</div>}
+        {downloads && <div className={side ? `grid rows side-lib view-${shape}` : 'grid rows'}>{downloads}</div>}
         <Status error={error} />
       </>
     );
@@ -2725,7 +2727,7 @@ function AlbumDetail({ id, open, preview }) {
           </section>
         ))
       ) : (
-        data && <TrackList items={tracks} numbered table from={{ label: 'Aus dem Album', name: album.Name }} />
+        data && (tracks.length ? <TrackList items={tracks} numbered table from={{ label: 'Aus dem Album', name: album.Name }} /> : <p className="widget-note">In diesem Album sind keine Titel.</p>)
       )}
       </div>
       {others.length > 0 && (
@@ -4060,8 +4062,8 @@ export default function Music() {
 
   // Die Klasse "pane" blendet eine Ansicht beim Erscheinen sanft ein. Die Bibliothek trägt sie nicht selbst,
   // weil dort schon das gewählte Regal einblendet.
-  const pane = (id, children) => (seen.has(id) || tab === id ? <div className={id === 'library' ? undefined : 'pane'} hidden={Boolean(top) || tab !== id}>{children}</div> : null);
-  const shelfPane = (id, children) => (seen.has(id) || shelf === id ? <div className="pane" hidden={shelf !== id}>{children}</div> : null);
+  const pane = (id, children) => (seen.has(id) || tab === id ? <div className={id === 'library' ? undefined : 'pane'} hidden={Boolean(top) || tab !== id}><ErrorBoundary name="Ansicht">{children}</ErrorBoundary></div> : null);
+  const shelfPane = (id, children) => (seen.has(id) || shelf === id ? <div className="pane" hidden={shelf !== id}><ErrorBoundary name="Ansicht">{children}</ErrorBoundary></div> : null);
 
   return (
     <div ref={root} className="page music" onPointerDownCapture={warmFromCard}>
@@ -4109,7 +4111,9 @@ export default function Music() {
                   )}
                 </Menu>
               </header>
+              <ErrorBoundary name="Bibliothek">
               <LibraryPane side open={open} current={view ? (view.type === 'downloads' ? 'downloads' : view.id) : here === 'favorites' && !searching ? 'favorites' : undefined} onFavorites={onFavoritesSide} />
+              </ErrorBoundary>
             </section>
           </nav>
           </>,
@@ -4251,7 +4255,10 @@ export default function Music() {
 
       {top && (
         <div className={searching ? 'pane' : `view-${view.type.replace('spotify-', '')}`} key={searching ? 'search' : `${view.type}-${view.id}`}>
-          <Suspense fallback={null}>{top}</Suspense>
+          {/* Fällt eine Ansicht aus, bleiben Seitenleiste, Suche und Zurück bedienbar; die nächste Ansicht beginnt frisch (key oben) */}
+          <ErrorBoundary name="Ansicht">
+            <Suspense fallback={null}>{top}</Suspense>
+          </ErrorBoundary>
         </div>
       )}
       {pane('discover', <DiscoverPane open={open} onRequest={onRequest} />)}

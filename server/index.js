@@ -102,6 +102,9 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   });
   app.use('/api', (req, res) => res.status(404).json({ error: 'Unbekannte Anfrage.' }));
 
+  // Was eine Route wirft, kommt als lesbarer Text an statt als HTML-Seite mit Programmzeilen
+  app.use('/api', apiError);
+
   if (fs.existsSync(config.webDir)) {
     app.use(express.static(config.webDir, { index: false, maxAge: '1h' }));
     app.get('/{*page}', (req, res) => {
@@ -116,6 +119,23 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   // Der feste Port hält Lautstärke, Warteschlange und Farbschema über Neustarts hinweg (der Browser-Speicher
   // hängt an der Adresse). Ist er belegt, nimmt die App für diesen Lauf irgendeinen freien.
   return listenOnFreePort(app, port ?? config.port);
+}
+
+export function apiError(err, req, res, next) {
+  if (res.headersSent) return next(err);
+  const status = err.status >= 400 && err.status < 600 ? err.status : 500;
+  const text =
+    err.code === 'ENOSPC'
+      ? 'Speichern nicht möglich: Auf dem Laufwerk ist kein Platz mehr.'
+      : err.code === 'EACCES' || err.code === 'EROFS' || err.code === 'EPERM'
+        ? 'Speichern nicht möglich: Der Einstellungsordner ist schreibgeschützt.'
+        : status === 413
+          ? 'Das ist zu viel auf einmal.'
+          : status < 500
+            ? 'Die Anfrage war unvollständig.'
+            : 'In der App ist etwas schiefgegangen. Versuch es noch einmal.';
+  if (status >= 500) console.error(`${req.method} ${req.path}:`, err?.stack || err);
+  return res.status(status).json({ error: text });
 }
 
 // Express 5 ruft den Rückruf von app.listen auch bei einem Fehler auf (mit dem Fehler als Argument)

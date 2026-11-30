@@ -1742,6 +1742,7 @@ dialog.settings {
     font-size: 0.82rem;
     font-weight: 600;
     line-height: 1.25;
+    overflow-wrap: anywhere;
   }
   .quick-tile:active {
     background: color-mix(in srgb, var(--ink) 10%, var(--panel-2));

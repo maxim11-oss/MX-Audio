@@ -606,10 +606,6 @@ html.win-overlay {
     height: var(--bar-h);
     -webkit-app-region: drag;
   }
-  /* Der Hinweis „Offline“ steht sonst mitten auf der Suche */
-  html.win-overlay .offline-bar {
-    top: calc(var(--bar-h) + 8px);
-  }
   /* Großer Player und Kino-Ansicht: Das Schließen-Kreuz wandert neben die Fensterknöpfe, der Inhalt beginnt darunter */
   html.win-overlay .np {
     padding-top: max(clamp(1.25rem, 3.5vw, 3.5rem), var(--bar-h));

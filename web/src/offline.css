@@ -20,6 +20,12 @@
   box-shadow: 0 10px 30px -10px #000;
   animation: appear 0.25s both;
 }
+/* PC und Tablet: unter der Leiste oben, sonst verdeckt der Hinweis die Suche */
+@media (min-width: 761px) {
+  .offline-bar {
+    top: calc(var(--bar-h, 69px) + 8px);
+  }
+}
 .offline-bar .link {
   color: var(--dim);
   font-weight: 600;
