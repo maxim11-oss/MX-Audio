@@ -4,6 +4,7 @@ import { jellyfinSession } from './native/files.js';
 import { toTrack } from './player.jsx';
 import { readPins } from './pins.js';
 import { IMAGE_TAG_CHANGED, imageTag, offlineCoverOutdated } from './imageTags.js';
+import { audioType, copyState, entryState } from './downloadCheck.js';
 import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutText, storeRemove, storeRequestAccess, storeStatus, storeWipe } from './native/store.js';
 
 // ── Offline hören (vor allem am Handy) ───────────────────────
@@ -64,6 +65,8 @@ export function setOfflineSetting(name, value) {
 }
 
 // ── Liste der Downloads ──
+// Offene Adressen der lokalen Kopien (localAudio)
+const urls = new Map();
 let index = null;
 function load() {
   if (index) return index;
@@ -73,7 +76,31 @@ function load() {
     index = null;
   }
   index ??= { tracks: {}, sets: {} };
+  dropEmpty();
   return index;
+}
+// Leere Kopien (downloadCheck.js) gehören nicht in die Liste: Sie stehen als heruntergeladen da und spielen nie. Die
+// Titel bleiben in ihren Sammlungen und laden beim nächsten Abgleich neu; bis dahin kommen sie vom Server.
+function dropEmpty() {
+  for (const [id, entry] of Object.entries(index.tracks)) if (entryState(entry) === 'empty') forget(id);
+}
+function forget(id) {
+  const file = index.tracks[id]?.file;
+  delete index.tracks[id];
+  const url = urls.get(id);
+  if (url) URL.revokeObjectURL(url);
+  urls.delete(id);
+  if (file) storeRemove(`Audio/${file}`);
+  if (hasCaches) caches.open(AUDIO).then((cache) => cache.delete(key('audio', id))).catch(() => {});
+}
+// Die lokale Kopie spielt nicht (player.jsx): verwerfen und neu laden lassen. true, wenn es eine gab.
+export function dropBroken(id) {
+  if (!load().tracks[id]) return false;
+  forget(id);
+  save();
+  changed();
+  scheduleSync(5000);
+  return true;
 }
 function save() {
   try {
@@ -120,17 +147,26 @@ export function useOffline() {
 }
 
 // ── Lokale Kopien abspielen und zeigen ──
-const urls = new Map();
 // Adresse der lokalen Kopie eines Titels (oder null). Die letzten paar bleiben offen, ältere gibt die App frei.
 export async function localAudio(id) {
   if (!isDownloaded(id)) return null;
-  if (urls.has(id)) return urls.get(id);
+  if (urls.has(id)) {
+    // Wer zuletzt gebraucht wurde, wird als Letzter freigegeben: Sonst verlöre ein gerade geladener Titel seine Adresse
+    const url = urls.get(id);
+    urls.delete(id);
+    urls.set(id, url);
+    return url;
+  }
   try {
     const hit = hasCaches ? await (await caches.open(AUDIO)).match(key('audio', id)) : null;
     // Nicht im Speicher der App (nach dem Neuinstallieren): die Kopie im Ordner MX Audio
     const entry = load().tracks[id];
     const blob = hit ? await hit.blob() : entry?.file ? await storeGet(`Audio/${entry.file}`, entry.type || 'audio/mpeg') : null;
-    if (!blob) return null;
+    // Nicht (mehr) da oder leer: vom Server spielen und neu laden
+    if (!blob || copyState({ bytes: blob.size }) === 'empty') {
+      dropBroken(id);
+      return null;
+    }
     const url = URL.createObjectURL(blob);
     urls.set(id, url);
     while (urls.size > 6) {
@@ -213,12 +249,15 @@ function audioUrl(id, quality) {
 let queue = [];
 let running = 0;
 const PARALLEL = 2;
+const MAX_FAILS = 6;
+let failsInRow = 0;
 
 function cellular() {
   const type = navigator.connection?.type;
   return type === 'cellular';
 }
 
+const short = new Map(); // Id → Größe des letzten zu kurzen Downloads
 async function fetchTrack(job) {
   const { track } = job;
   const quality = offlineSettings().quality;
@@ -228,9 +267,20 @@ async function fetchTrack(job) {
   if (!res.ok) throw new Error(`Jellyfin meldet ${res.status}`);
   const type = res.headers.get('content-type') || (quality === 'original' ? 'audio/flac' : 'audio/mpeg');
   const blob = await res.blob();
+  // Jellyfin meldet auch dann 200, wenn es nichts oder nur den Anfang schickt; ein WLAN mit Anmeldeseite schickt HTML
+  if (!audioType(type)) throw new Error('Das ist keine Musik.');
+  const state = copyState({ bytes: blob.size, durationMs: track.durationMs, quality });
+  if (state === 'empty') throw new Error('Jellyfin hat eine leere Datei geschickt.');
+  // Zu kurz: einmal neu versuchen. Kommt genau dieselbe Größe wieder, ist die Datei wirklich so (falsche Längenangabe).
+  const seen = short.get(track.id) ?? index.tracks[track.id]?.bytes;
+  if (state === 'short' && seen !== blob.size) {
+    short.set(track.id, blob.size);
+    throw new Error('Der Download ist abgerissen.');
+  }
+  short.delete(track.id);
   const cache = await caches.open(AUDIO);
   await cache.put(key('audio', track.id), new Response(blob, { headers: { 'Content-Type': type } }));
-  return { bytes: blob.size, blob, type };
+  return { bytes: blob.size, blob, type, checked: state === 'short' };
 }
 
 async function storeImage(id, variant, size) {
@@ -239,6 +289,7 @@ async function storeImage(id, variant, size) {
   const res = await webFetch(url, { signal: AbortSignal.timeout(60000) });
   if (!res.ok) return false;
   const blob = await res.blob();
+  if (!blob.size) return false;
   await (await caches.open(IMAGES)).put(key(variant, id), new Response(blob, { headers: { 'Content-Type': res.headers.get('content-type') || 'image/jpeg' } }));
   return true;
 }
@@ -309,19 +360,29 @@ function pump() {
     progress = { ...progress, active: job.track.name };
     changed();
     fetchTrack(job)
-      .then(async ({ bytes, blob, type }) => {
+      .then(async ({ bytes, blob, type, checked }) => {
         const data = load();
-        data.tracks[job.track.id] = { track: job.track, bytes, quality: offlineSettings().quality, type };
+        data.tracks[job.track.id] = { track: job.track, bytes, quality: offlineSettings().quality, type, ...(checked && { checked }) };
+        // Eine offene Adresse zeigt noch auf die alte, kaputte Kopie
+        urls.delete(job.track.id);
         // Zusätzlich in den Ordner MX Audio, falls erlaubt
         await mirrorTrack(job.track.id, blob, type);
         await fetchImage(job.track.imageId);
         save();
         progress = { ...progress, done: progress.done + 1 };
+        failsInRow = 0;
       })
       .catch(() => {
         // Nicht geklappt (Server weg, kein Platz): beim nächsten Abgleich neu versuchen
         job.failed = true;
+        failsInRow += 1;
         checkServer();
+        // Geht gerade gar nichts (Server kann nicht umrechnen), nicht noch hunderte Titel anfragen: Pause bis zum
+        // nächsten Abgleich. Laufende Aufträge melden sich noch selbst ab.
+        if (failsInRow >= MAX_FAILS) {
+          queue = queue.filter((j) => j.busy);
+          failsInRow = 0;
+        }
       })
       .finally(() => {
         queue = queue.filter((j) => j !== job);
@@ -335,7 +396,8 @@ function pump() {
 
 function enqueue(set, tracks, manual) {
   for (const track of tracks) {
-    if (index.tracks[track.id]) continue;
+    // Abgerissene Kopien laden neu; bis dahin spielt der vorhandene Anfang
+    if (index.tracks[track.id] && entryState(index.tracks[track.id]) === 'ok') continue;
     const existing = queue.find((j) => j.track.id === track.id);
     if (existing) {
       existing.sets.add(set.key);
@@ -512,7 +574,9 @@ async function restoreMirror() {
   const files = new Map((await storeList('Audio')).map((f) => [f.name, f.size]));
   for (const [id, entry] of Object.entries(saved.tracks || {})) {
     if (data.tracks[id] || !entry?.track || !entry.file || !files.has(entry.file)) continue;
-    data.tracks[id] = { track: entry.track, bytes: files.get(entry.file) || entry.bytes || 0, quality: entry.quality, type: entry.type, file: entry.file };
+    // Auch im Ordner können leere Dateien liegen: nicht zurückholen
+    if (copyState({ bytes: files.get(entry.file) ?? 0 }) === 'empty') continue;
+    data.tracks[id] = { track: entry.track, bytes: files.get(entry.file), quality: entry.quality, type: entry.type, file: entry.file, ...(entry.checked && { checked: true }) };
   }
   for (const [k, set] of Object.entries(saved.sets || {})) {
     if (!data.sets[k] && Array.isArray(set?.ids)) data.sets[k] = set;

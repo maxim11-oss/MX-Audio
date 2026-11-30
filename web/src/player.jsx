@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { api, cover, isNative, jf, reachability, streamUrl } from './api.js';
-import { isDownloaded, localAudio } from './offline.js';
+import { dropBroken, isDownloaded, localAudio } from './offline.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import * as youtube from './youtube.js';
@@ -1645,6 +1645,12 @@ export function PlayerProvider({ children }) {
       };
       t.timer = setTimeout(() => t.run?.(), delay);
     };
+    // Spielt die heruntergeladene Kopie nicht, ist sie kaputt: verwerfen (sie lädt neu) und gleich vom Server spielen
+    const localCopy = (audio.getAttribute('src') || '').startsWith('blob:');
+    if (localCopy && code !== 2) {
+      dropBroken(item.id);
+      if (t.wants && reachability() !== false) return after(0, () => reload(item.id));
+    }
     // Ohne Verbindung spielt nur Heruntergeladenes: dorthin springen, wenn es noch etwas gibt
     if (reachability() === false && !isDownloaded(item.id) && t.wants) {
       const at = nextPlayable(queue, index, (q) => q && isDownloaded(q.id), repeat === 'all');
@@ -1654,8 +1660,6 @@ export function PlayerProvider({ children }) {
       }
     }
     let kind = 'network';
-    // Spielt die lokale Kopie nicht, hilft vielleicht das Original vom Server
-    const localCopy = (audio.getAttribute('src') || '').startsWith('blob:');
     if (code !== 2 && !localCopy) {
       const turn = srcTurn.current;
       const status = await fetch(streamUrl(item.id), { headers: { Range: 'bytes=0-0' }, signal: AbortSignal.timeout(8000) })
