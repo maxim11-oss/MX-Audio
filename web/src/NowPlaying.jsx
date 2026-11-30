@@ -1115,12 +1115,18 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             </div>
           ) : (
             <div className="np-extras">
-              {!track.spotify && (
+              {/* MX Connect: Wie bei Spotify steht in Grün, wo es spielt. Radio und Schlummern gingen nur hier am
+                  Gerät (Radio hätte hier statt dort angefangen), deshalb fallen sie dann weg */}
+              {p.remote ? (
+                <span className="np-device-name">
+                  <Icon name="devices" size={16} /> Wiedergabe auf {p.remote.name}
+                </span>
+              ) : !track.spotify && (
                 <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen" aria-label="Radio starten">
                   <Icon name="radio" size={18} /> Radio starten
                 </button>
               )}
-              <SleepButton />
+              {!p.remote && <SleepButton />}
             </div>
           )}
           </div>

@@ -2528,6 +2528,17 @@ function Search({ term, open, onRequest, spotifyFirst }) {
       ]);
       // Nie ein Sammeleintrag ("Kanye West, Ty Dolla $ign"): nur Einzelkünstler, dazu Vorschläge (oft zusammen)
       const { artists, suggested } = await singleArtists({ term, artists: [...albumArtists.Items, ...guests.Items], songs: songs.Items, lookup: jf }).catch(() => ({ artists: albumArtists.Items.filter((a) => artistParts(a.Name).length < 2), suggested: [] }));
+      // Jellyfin sucht Titel nur nach ihrem Namen: "kanye" fand nur "… (feat. Kanye West)". Ist das Top-Ergebnis ein
+      // Künstler, kommen wie bei Spotify seine meistgehörten Songs zuerst und seine Alben dazu
+      const hit = topResult(term, { artists, albums: albums.Items, songs: songs.Items, playlists: playlists.Items });
+      if (hit?.kind === 'artist') {
+        const [own, ownAlbums] = await Promise.all([
+          jf('Items', { artistIds: hit.item.Id, includeItemTypes: 'Audio', recursive: true, sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 10 }).catch(() => ({ Items: [] })),
+          jf('Items', { albumArtistIds: hit.item.Id, includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'ProductionYear,SortName', sortOrder: 'Descending', limit: 12 }).catch(() => ({ Items: [] })),
+        ]);
+        const merge = (first, rest) => [...first, ...rest.filter((item) => !first.some((f) => f.Id === item.Id))];
+        return [{ Items: merge(albums.Items, ownAlbums.Items) }, { Items: merge(own.Items, songs.Items) }, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
+      }
       return [albums, songs, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
     },
     [term]
@@ -2786,7 +2797,9 @@ function ArtistDetail({ id, name, open, preview }) {
     <>
       <DetailBar title={artist.Name || name} tint={tint} past={past} onPlay={() => playAll(false)} />
       <header ref={headRef} className={(art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain') + ' dd-head' + (data && !photo ? ' no-photo' : '')} style={ddStyle(tint)}>
-        {art.id && <Cover id={art.id} size={data ? 520 : 360} />}
+        {/* Immer dieselbe Größe: Mit 360 beim Laden und 520 danach war es eine neue Adresse, das Bild lud neu und
+            der Kreis stand kurz leer */}
+        {art.id && <Cover id={art.id} size={520} eager />}
         <div>
           <p className="dd-kind">Künstler</p>
           <h1 className={titleStep(artist.Name || name)}>{artist.Name || name}</h1>

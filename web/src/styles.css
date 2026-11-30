@@ -1077,9 +1077,11 @@ dialog::backdrop {
 .np .ghost {
   color: color-mix(in srgb, var(--ink) 78%, transparent);
 }
+/* Aktiv ist grün wie in der Player-Leiste und am Handy (wie Spotify). Vorher die Coverfarbe: Bei hellgrauen Covern
+   sahen Zufall, Wiederholen und Herz dann aus wie aus */
 .np .icon-btn.lit,
 .np .ghost.lit {
-  color: var(--ambient);
+  color: var(--accent);
 }
 .np-main {
   position: relative;

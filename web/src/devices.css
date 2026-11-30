@@ -443,3 +443,9 @@ dialog.dev-sheet::backdrop {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Am PC steht die Zeile mit Symbol allein unter den Knöpfen */
+.np-extras > .np-device-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
