@@ -1,0 +1,22 @@
+/* Zufall im Kopf von Album, Playlist, Künstler usw. ist ein Umschalter (Music.jsx, ShuffleButton). An: Akzentfarbe mit
+   Punkt darunter, wie im Player. Die Selektoren schlagen die Grau- und Weißregeln aus app.css und detail-desktop.css. */
+.actions > .shuffle {
+  position: relative;
+}
+.actions > .shuffle[aria-pressed='true'],
+.detail .actions > .shuffle[aria-pressed='true'],
+.music .dd-head.dd-head.dd-head .actions > .shuffle[aria-pressed='true'],
+.music .dd-head.dd-head.dd-head .actions > .shuffle[aria-pressed='true']:hover:not(:disabled) {
+  color: var(--accent);
+}
+.actions > .shuffle[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: currentColor;
+}

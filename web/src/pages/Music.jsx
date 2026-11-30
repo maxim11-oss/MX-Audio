@@ -1,4 +1,4 @@
-import { refreshDevices } from '../devices.js';
+import { refreshDevices, sendToDevice, useDevices } from '../devices.js';
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { playsFrom } from '../playsFrom.js';
@@ -794,20 +794,43 @@ function LibraryButton({ entry }) {
   );
 }
 
+// Zufall wie bei Spotify: Der Knopf im Kopf schaltet nur um, gespielt wird allein über den Abspielknopf. Ist ein
+// anderes Gerät gewählt (MX Connect), gilt dessen Zustand wie in der Player-Leiste, und der eigene zieht mit.
+function useShuffle() {
+  const local = usePlayerValue((p) => p.shuffle);
+  const { toggleShuffle } = usePlayerActions();
+  const { others, target } = useDevices();
+  const remote = others.find((device) => device.id === target && device.track);
+  const on = remote ? remote.shuffle === true : local;
+  const toggle = () => {
+    tap();
+    if (remote) sendToDevice(remote.id, 'toggleShuffle').catch((err) => notice(err.message || 'Das Gerät antwortet nicht.', 2500));
+    if (!remote || local === on) toggleShuffle();
+  };
+  return [on, toggle];
+}
+
+function ShuffleButton({ on, onClick }) {
+  return (
+    <button className="secondary shuffle" onClick={onClick} aria-pressed={on} aria-label="Zufällige Reihenfolge" title="Zufällige Reihenfolge">
+      <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
+    </button>
+  );
+}
+
 function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
   const pins = usePins();
   const player = usePlayerActions();
+  const [shuffle, toggleShuffle] = useShuffle();
   const tracks = items.map(toTrack);
   return (
     <div className="actions">
       {/* Auf dem Handy werden daraus runde Symbolknöpfe, Abspielen groß am rechten Rand (wie bei Spotify).
           Zufällig steht überall direkt links neben Abspielen (Reihenfolge per CSS, app.css) */}
-      <button className="primary" onClick={() => player.playTracks(tracks, 0, { from })} disabled={!tracks.length} aria-label="Abspielen">
+      <button className="primary" onClick={() => player.playTracks(tracks, 0, { shuffle, from })} disabled={!tracks.length} aria-label="Abspielen">
         <Icon name="play" size={16} /> <span className="btn-text">Abspielen</span>
       </button>
-      <button className="secondary shuffle" onClick={() => player.playTracks(tracks, 0, { shuffle: true, from })} disabled={!tracks.length} aria-label="Zufällig">
-        <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
-      </button>
+      <ShuffleButton on={shuffle} onClick={toggleShuffle} />
       {pin && <LibraryButton entry={pin} />}
       <DownloadButton desc={download} />
       {radioId && (
@@ -879,11 +902,12 @@ function useHeadPast() {
 // Am Handy ausgeblendet (detail-desktop.css). onPlay ersetzt das Abspielen der Titel (Künstlerseite).
 function DetailBar({ title, tint, past, items, from, onPlay }) {
   const player = usePlayerActions();
+  const [shuffle] = useShuffle();
   const empty = !onPlay && !items?.length;
   return (
     <div className="dd-bar-wrap">
       <div className={past ? 'dd-bar on' : 'dd-bar'} style={ddStyle(tint)} inert={!past}>
-        <button className="dd-bar-play" onClick={onPlay || (() => player.playTracks(items.map(toTrack), 0, { from }))} disabled={empty} aria-label={`${title}: Abspielen`}>
+        <button className="dd-bar-play" onClick={onPlay || (() => player.playTracks(items.map(toTrack), 0, { shuffle, from }))} disabled={empty} aria-label={`${title}: Abspielen`}>
           <Icon name="play" size={18} />
         </button>
         <strong>{title}</strong>
@@ -1698,6 +1722,7 @@ function usePinDrag(onMove) {
 function Downloads() {
   const { index, progress } = useOffline();
   const player = usePlayerActions();
+  const [shuffle, toggleShuffle] = useShuffle();
   const tracks = Object.values(index.tracks).map((entry) => entry.track);
   // Der Speicher kennt die Titel im Format des Players; die Liste zeichnet Jellyfin-Einträge: Felder zurückübersetzen
   const items = useMemo(
@@ -1733,9 +1758,10 @@ function Downloads() {
             {left > 0 && ` · lädt noch ${left}`}
           </p>
           <div className="actions">
-            <button className="primary" onClick={() => player.playTracks(tracks, 0, { shuffle: true, from: { label: 'Offline', name: 'Heruntergeladen' } })} disabled={!tracks.length} aria-label="Alle zufällig">
-              <Icon name="shuffle" size={16} /> <span className="btn-text">Alle zufällig</span>
+            <button className="primary" onClick={() => player.playTracks(tracks, 0, { shuffle, from: { label: 'Offline', name: 'Heruntergeladen' } })} disabled={!tracks.length} aria-label="Abspielen">
+              <Icon name="play" size={16} /> <span className="btn-text">Abspielen</span>
             </button>
+            <ShuffleButton on={shuffle} onClick={toggleShuffle} />
           </div>
         </div>
       </header>
@@ -2756,7 +2782,8 @@ function ArtistDetail({ id, name, open, preview }) {
   const tint = useTint(art.id);
   const [headRef, past] = useHeadPast();
   const [problem, setProblem] = useState(null);
-  const playAll = async (shuffle) => {
+  const [shuffle, toggleShuffle] = useShuffle();
+  const playAll = async () => {
     setProblem(null);
     try {
       const songs = await jf('Items', { albumArtistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT, limit: 500 });
@@ -2785,7 +2812,7 @@ function ArtistDetail({ id, name, open, preview }) {
   const pin = data && { type: 'artist', id, name: artist.Name || name, imageId: imageOf(artist) || null, sub: 'Künstler' };
   return (
     <>
-      <DetailBar title={artist.Name || name} tint={tint} past={past} onPlay={() => playAll(false)} />
+      <DetailBar title={artist.Name || name} tint={tint} past={past} onPlay={playAll} />
       <header ref={headRef} className={(art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain') + ' dd-head' + (data && !photo ? ' no-photo' : '')} style={ddStyle(tint)}>
         {/* Immer dieselbe Größe: Mit 360 beim Laden und 520 danach war es eine neue Adresse, das Bild lud neu und
             der Kreis stand kurz leer */}
@@ -2803,12 +2830,10 @@ function ArtistDetail({ id, name, open, preview }) {
             {singles.length > 0 && ` · ${singles.length} Singles und EPs`}
           </p>
           <div className="actions">
-            <button className="primary" onClick={() => playAll(false)} aria-label="Alles abspielen">
+            <button className="primary" onClick={playAll} aria-label="Alles abspielen">
               <Icon name="play" size={16} /> <span className="btn-text">Alles abspielen</span>
             </button>
-            <button className="secondary shuffle" onClick={() => playAll(true)} aria-label="Zufällig">
-              <Icon name="shuffle" size={16} /> <span className="btn-text">Zufällig</span>
-            </button>
+            <ShuffleButton on={shuffle} onClick={toggleShuffle} />
             {/* Wie Folgen bei Spotify: der Künstler kommt in die Bibliothek */}
             {pin && <LibraryButton entry={pin} />}
             <button className="secondary" onClick={() => player.startRadio(id)} title="Ähnliche Titel abspielen" aria-label="Radio">

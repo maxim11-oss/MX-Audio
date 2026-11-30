@@ -39,6 +39,7 @@ import './library-phone.css';
 import './lyrics-grow.css';
 import './player-spotify-phone.css';
 import './player-calm.css';
+import './shuffle-toggle.css';
 import './edge-to-edge.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
