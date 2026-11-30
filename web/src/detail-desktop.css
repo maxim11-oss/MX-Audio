@@ -22,14 +22,15 @@
     --dd-cover: clamp(8rem, 17vw, 232px);
     --dd-grey: #b3b3b3;
   }
-  /* Den Verlauf zeichnet der Kopf selbst; der Schimmer vom laufenden Titel würde ihn stören */
-  .page-wrap:has(.dd-head) {
+  /* Den Verlauf zeichnet der Kopf selbst; der Schimmer vom laufenden Titel würde ihn stören. Nur ein sichtbarer Kopf
+     zählt: Die Favoriten bleiben versteckt stehen und nahmen sonst auch der Startseite die Farbe. */
+  .page-wrap:has(.dd-head:not([hidden] *)) {
     background-image: none;
   }
 
   /* ── Kopf ─────────────────────────────────────────────── */
   .music .dd-head.dd-head.dd-head {
-    --dd-top: color-mix(in srgb, var(--dd-tint, #4a4a4a) 72%, #000);
+    --dd-top: var(--dd-tint, #3a3a3a);
     position: relative;
     display: grid;
     grid-template-columns: var(--dd-cover) minmax(0, 1fr);
@@ -279,7 +280,7 @@
     align-items: center;
     gap: 1rem;
     padding: 0 var(--dd-pad);
-    background: color-mix(in srgb, var(--dd-tint, #4a4a4a) 62%, #000);
+    background: color-mix(in srgb, var(--dd-tint, #3a3a3a) 86%, #000);
     opacity: 0;
     visibility: hidden;
     transition: opacity var(--m-base) var(--m-ease-out), visibility 0s var(--m-base) var(--m-ease-out);

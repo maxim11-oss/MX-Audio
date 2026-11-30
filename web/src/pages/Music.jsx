@@ -1313,7 +1313,7 @@ function Favorites({ active }) {
   const returns = useReturns(active);
   const { data, error } = useLoad(loadFavorites, [], peekFavorites, changes + returns);
   const art = artOf(data?.Items);
-  const tint = useTint(art[0]);
+  const tint = useTint(art);
   const [headRef, past] = useHeadPast();
   if (!data) return <Status error={error} />;
   if (!data.Items.length) return <Status empty="Noch keine Favoriten. Das Herz neben einem Titel merkt ihn hier vor." />;
@@ -3130,7 +3130,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   // Beim Neuladen nach einer Änderung bleibt die bisherige Liste stehen, statt kurz zu verschwinden
   const shown = data || (last.current?.id === id ? last.current.data : null);
   const art = useMemo(() => artOf(shown?.Items), [shown]);
-  const tint = useTint(ownImage || art[0]);
+  const tint = useTint(ownImage || art);
   const [headRef, past] = useHeadPast();
   const [query, setQuery] = useState('');
   // Sortierung: wechselt die Playlist, wird die gemerkte der neuen gelesen

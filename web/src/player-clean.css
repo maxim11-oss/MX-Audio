@@ -16,8 +16,8 @@
   /* Grund: ruhiger senkrechter Verlauf von der Coverfarbe nach fast Schwarz, ohne Lichtfleck (das verschwommene
      Cover als Hintergrund entfällt in NowPlaying.jsx) */
   .np {
-    --np-top: color-mix(in srgb, var(--ambient, #3a3a3a) 78%, #121212);
-    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 40%, #121212) 40%, #121212 80%);
+    --np-top: var(--ambient, #3a3a3a);
+    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 46%, #121212) 45%, #121212 80%);
   }
   .np .np-backdrop {
     display: none;
@@ -31,7 +31,7 @@
     margin-inline: -24px;
   }
   .np-mini::before {
-    background: color-mix(in srgb, var(--ambient, #3a3a3a) 55%, #121212);
+    background: color-mix(in srgb, var(--ambient, #3a3a3a) 86%, #000);
   }
   .np-mini-text {
     padding-inline: 24px;
@@ -235,7 +235,7 @@
     padding: 0;
   }
   .np .np-card-lyrics {
-    --card: color-mix(in srgb, var(--ambient, #3a3a3a) 62%, #121212);
+    --card: var(--ambient, #3a3a3a);
   }
   .np .np-card h2 {
     margin: 0 0 12px;

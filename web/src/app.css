@@ -7,7 +7,7 @@
 @property --ambient {
   syntax: '<color>';
   inherits: true;
-  initial-value: #808080;
+  initial-value: #4a4a4a;
 }
 @property --bg {
   syntax: '<color>';
@@ -1016,7 +1016,7 @@ dialog.settings {
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     gap: 0.9rem;
     padding: 0.75rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
-    background: color-mix(in srgb, var(--ambient, var(--deep)) 16%, var(--deep));
+    background: color-mix(in srgb, var(--ambient, var(--deep)) 38%, #0c0c0c);
     animation: rise 0.25s var(--ease-out) both;
   }
   .np-side.open > .tabs {
@@ -1847,7 +1847,7 @@ dialog.settings {
      Fortschritt, die Knöpfe und eine Reihe Symbole. Dahinter liegt das Cover, verschwommen und abgedunkelt;
      solange es lädt, trägt der Grund schon seine Farbe. */
   .np {
-    background: color-mix(in srgb, var(--ambient, var(--deep)) 42%, var(--deep));
+    background: var(--ambient, var(--deep));
   }
   .np-backdrop {
     inset: -20%;
@@ -2052,7 +2052,7 @@ dialog.settings {
 @media (max-width: 760px) {
   /* Der Mini-Player behält die Farbe des Covers, auch wenn die übrige App schwarz bleibt */
   .player {
-    background: color-mix(in srgb, var(--cover-ambient, var(--ambient)) 34%, var(--deep));
+    background: var(--cover-ambient, var(--ambient));
   }
 }
 

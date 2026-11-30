@@ -1,6 +1,6 @@
 /* ── „Dein Jahr“: Geschichte wie Spotify Wrapped (Neubau 30.11.2026) ─────────
    Jede Karte eine Aussage in großer, fetter Schrift auf einer ruhigen Fläche in der Farbe ihres Covers (--recap,
-   aus tint.js, abgedunkelt). Keine Verläufe, keine Knöpfe zum Blättern: Tippen rechts/links, Balken oben. */
+   aus tint.js). Keine Verläufe, keine Knöpfe zum Blättern: Tippen rechts/links, Balken oben. */
 
 /* Einstieg in der Statistik: eine ruhige Zeile mit dem Bild des Top-Künstlers */
 .recap-entry {
@@ -137,7 +137,7 @@ html:not(.touch) .recap-entry:hover {
   display: flex;
   height: 100%;
   overflow: hidden;
-  background: color-mix(in srgb, var(--recap) 62%, #000);
+  background: color-mix(in srgb, var(--recap) 90%, #000);
   transition: background 400ms ease;
 }
 .recap-content {

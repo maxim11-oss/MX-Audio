@@ -102,12 +102,13 @@ function coverColor() {
 }
 
 const SIZE = 64;
-// Vier Felder von links oben nach rechts unten: Verschiebung des Farbtons und Helligkeit. Dunkel genug für weiße Schrift.
+// Vier Felder von links oben nach rechts unten: Verschiebung des Farbtons (klein, sonst passt es nicht mehr zum Cover) und
+// Helligkeit. Dunkel genug für weiße Schrift.
 const FIELDS = [
   [0, 38],
-  [24, 26],
-  [-20, 33],
-  [10, 20],
+  [5, 26],
+  [-5, 33],
+  [0, 20],
 ];
 
 function paint(ctx, { hue, sat }) {

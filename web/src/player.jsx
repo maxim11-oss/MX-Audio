@@ -7,6 +7,7 @@ import * as youtube from './youtube.js';
 import { claimStand, playOnTarget, queueOnTarget } from './devices.js';
 import { castWindow, queueTargetIndex, upcomingShort } from './devicesClaim.js';
 import { coverColorsOn } from './theme.js';
+import { measureCover } from './tint.js';
 import { createChangeWriter, createLazyWriter } from './saveLater.js';
 import { notice, noticeAction } from './toast.js';
 import { STALL_MS, nextPlayable, nextStep, troubleKind } from './playTrouble.js';
@@ -252,64 +253,6 @@ function shuffled(list) {
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
-}
-
-// Wie hell eine Farbe wirkt (relative Leuchtdichte, 0 bis 1)
-function luminance(h, s, l) {
-  const a = s * Math.min(l, 1 - l);
-  const channel = (n) => {
-    const k = (n + h / 30) % 12;
-    const value = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(0) + 0.7152 * channel(8) + 0.0722 * channel(4);
-}
-
-// Mittlere Farbe des Covers, auf eine feste Helligkeit gebracht – färbt den Hintergrund der App
-export function ambientFrom(image) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 24;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(image, 0, 0, 24, 24);
-  const { data } = ctx.getImageData(0, 0, 24, 24);
-  let r = 0, g = 0, b = 0, weight = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    const max = Math.max(data[i], data[i + 1], data[i + 2]);
-    const min = Math.min(data[i], data[i + 1], data[i + 2]);
-    const w = (max - min) / 255 + 0.02; // kräftige Farben zählen mehr als Grau
-    r += data[i] * w;
-    g += data[i + 1] * w;
-    b += data[i + 2] * w;
-    weight += w;
-  }
-  r /= weight * 255;
-  g /= weight * 255;
-  b /= weight * 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const d = max - min;
-  let h = 0;
-  if (d > 0.001) {
-    if (max === r) h = ((g - b) / d) % 6;
-    else if (max === g) h = (b - r) / d + 2;
-    else h = (r - g) / d + 4;
-  }
-  const l = (max + min) / 2;
-  const s = d < 0.001 ? 0 : d / (1 - Math.abs(2 * l - 1));
-  const hue = Math.round(h * 60 + 360) % 360;
-  const saturation = Math.round(Math.min(90, Math.max(35, s * 100)));
-  // Blau und Violett wirken bei gleicher Helligkeit dunkler als Gelb: so weit aufhellen, dass die dunkle Schrift
-  // auf Knöpfen in dieser Farbe lesbar bleibt (Kontrast mindestens 4,5:1)
-  let light = 58;
-  while (light < 84 && luminance(hue, saturation / 100, light / 100) < 0.21) light += 2;
-  // Fast graue Cover haben keinen eigenen Farbton: Ihre Akzentfarbe ist ein helles Grau
-  // hue und tone färben die Flächen der Oberfläche (siehe :root in styles.css); tone 0 heißt grau
-  return {
-    color: `hsl(${hue} ${saturation}% ${light}%)`,
-    accent: s >= 0.18 ? `hsl(${hue} ${saturation}% ${light}%)` : `hsl(${hue} 6% 80%)`,
-    hue,
-    tone: s >= 0.18 ? 1 : Math.round((s / 0.18) * 100) / 100,
-  };
 }
 
 // Überblenden: so viele Sekunden laufen zwei Titel ineinander (0: lückenlos aneinander)
@@ -911,29 +854,21 @@ export function PlayerProvider({ children }) {
       return undefined;
     }
     let alive = true;
-    const image = new Image();
-    // In der App kommt das Bild direkt von Jellyfin, bei Spotify-Titeln von Spotify; ohne CORS bliebe die
-    // Leinwand für ambientFrom gesperrt
-    if (isNative || shown.imageId.startsWith('https://')) image.crossOrigin = 'anonymous';
-    image.onload = () => {
+    measureCover(shown.imageId).then((found) => {
       if (!alive) return;
-      try {
-        const { color, accent, hue, tone } = ambientFrom(image);
-        const values = { ambient: color, accent, hue, sat: tone };
-        paint(() => {
-          for (const name of names) {
-            if (applied.state === 'set' && applied[name] === values[name]) continue;
-            root.style.setProperty(`--cover-${name}`, values[name]);
-            root.style.removeProperty(`--${name}`);
-            applied[name] = values[name];
-          }
-          applied.state = 'set';
-        });
-      } catch {
-        neutral();
-      }
-    };
-    image.src = cover(shown.imageId, 64);
+      if (!found) return neutral();
+      const { color, accent, hue, tone } = found;
+      const values = { ambient: color, accent, hue, sat: tone };
+      paint(() => {
+        for (const name of names) {
+          if (applied.state === 'set' && applied[name] === values[name]) continue;
+          root.style.setProperty(`--cover-${name}`, values[name]);
+          root.style.removeProperty(`--${name}`);
+          applied[name] = values[name];
+        }
+        applied.state = 'set';
+      });
+    });
     return () => {
       alive = false;
     };

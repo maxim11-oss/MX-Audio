@@ -52,7 +52,7 @@
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 8px;
     padding: 12px 24px calc(16px + env(safe-area-inset-bottom, 0px));
-    background: color-mix(in srgb, var(--ambient, #3a3a3a) 62%, #121212);
+    background: var(--ambient, #3a3a3a);
   }
   .np-side.open.lyrics-full > .tabs {
     display: none;

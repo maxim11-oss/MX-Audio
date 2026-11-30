@@ -223,8 +223,8 @@
   /* Grund: ruhiger senkrechter Verlauf von der Coverfarbe nach fast Schwarz (player-clean.css). Das verschwommene
      Cover (124 % groß, blur 70 px, 1 s Einblenden) kostet bei jedem Bild Rechenzeit und entfällt. */
   html.touch .np {
-    --np-top: color-mix(in srgb, var(--ambient, #3a3a3a) 78%, #121212);
-    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 40%, #121212) 40%, #121212 80%);
+    --np-top: var(--ambient, #3a3a3a);
+    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 46%, #121212) 45%, #121212 80%);
   }
   html.touch .np .np-backdrop {
     display: none;

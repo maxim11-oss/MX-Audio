@@ -30,7 +30,7 @@
     overflow: hidden;
   }
   .page-wrap {
-    background: linear-gradient(color-mix(in srgb, var(--cover-ambient, #3a3a3a) 32%, transparent), transparent 20rem) no-repeat local;
+    background: linear-gradient(color-mix(in srgb, var(--cover-ambient, #3a3a3a) 60%, transparent), transparent 20rem) no-repeat local;
   }
 
   /* Suche oben im Inhalt: rund und flächig wie bei Spotify */

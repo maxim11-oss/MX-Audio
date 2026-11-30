@@ -123,6 +123,12 @@ components:
 > Strg+B schmal (nur Symbole und Cover) oder breit. Rechts: „Läuft gerade“, Songtext oder Warteschlange.
 > Umgesetzt in `web/src/desktop.css` und `web/src/NowPanel.jsx`. Wo der Text unten davon abweicht, gilt das hier.
 
+> **Stand 30.11.2026: Coverfarben.** Album-, Playlist- und Künstlerköpfe färben sich nach ihrem Cover (wie der große
+> Player, der Mini-Player und der Verlauf am PC). Die Farbe kommt überall aus `web/src/coverColor.js`: die Farbe, die
+> man im Cover wirklich sieht, Grau bleibt grau, weiße Schrift ist immer lesbar (4,5:1). Flächen nehmen sie unverändert
+> (`--ambient`, `--dd-tint`, `--head-tint`), statt sie je Stelle anders abzudunkeln. Helle Zeichen nehmen
+> `--cover-accent`. Im großen Player ist `--accent` die Coverfarbe; die gewählte Akzentfarbe heißt dort `--theme-accent`.
+
 ## Overview
 
 **Creative North Star: "Die Plattenhülle"**

@@ -27,7 +27,7 @@
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --radius: 7px;
   color-scheme: dark;
-  --ambient: #808080;
+  --ambient: #4a4a4a;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --field-line: #7c7c7c;
   accent-color: var(--accent);
@@ -784,7 +784,7 @@ input[type='range']::-moz-range-thumb {
 }
 .clock b {
   font-weight: 300;
-  color: var(--ambient);
+  color: var(--cover-accent, var(--accent));
   animation: blink 2s steps(2, jump-none) infinite;
   transition: color 1.2s;
 }
@@ -836,7 +836,7 @@ input[type='range']::-moz-range-thumb {
   top: -1px;
   height: 2px;
   width: var(--fill);
-  background: var(--ambient);
+  background: var(--cover-accent, var(--accent));
   transition: background 1.2s;
 }
 .player-now:hover .cover {
@@ -1152,7 +1152,7 @@ dialog::backdrop {
   display: block;
   width: 100%;
   height: 56px;
-  color: var(--ambient);
+  color: var(--accent);
 }
 .np-seek {
   color: color-mix(in srgb, var(--ink) 70%, transparent);
@@ -1465,13 +1465,13 @@ dialog::backdrop {
 .set-swatch[data-swatch='mitternacht'] {
   --hue: 213;
   --accent: #7fc4ff;
-  --ambient: #3b78b8;
+  --ambient: #2b5a8c;
 }
 :root[data-theme='wald'],
 .set-swatch[data-swatch='wald'] {
   --hue: 130;
   --accent: #b9e06a;
-  --ambient: #4f8a4a;
+  --ambient: #3b6a37;
 }
 
 /* ── Statistik ───────────────────────────────────────────── */
