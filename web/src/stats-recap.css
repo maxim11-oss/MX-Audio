@@ -1,31 +1,52 @@
-/* „Dein Jahr“: Rückblick in großen Karten. Die Farbe (--recap) kommt aus dem Cover des Top-Elements. */
+/* ── „Dein Jahr“: Geschichte wie Spotify Wrapped (Neubau 30.11.2026) ─────────
+   Jede Karte eine Aussage in großer, fetter Schrift auf einer ruhigen Fläche in der Farbe ihres Covers (--recap,
+   aus tint.js, abgedunkelt). Keine Verläufe, keine Knöpfe zum Blättern: Tippen rechts/links, Balken oben. */
+
+/* Einstieg in der Statistik: eine ruhige Zeile mit dem Bild des Top-Künstlers */
 .recap-entry {
-  display: grid;
-  gap: 0.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
   width: 100%;
-  margin: 0 0 1.25rem;
-  padding: 1.1rem 1.25rem;
-  border-radius: 12px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 35%, #000), var(--panel-2));
+  margin: 1rem 0 0;
+  padding: 0.6rem 1rem 0.6rem 0.6rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--panel-2);
   color: var(--ink);
   text-align: left;
 }
-.recap-entry small {
-  color: color-mix(in srgb, var(--ink) 88%, transparent);
-  font-size: 0.8rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+html:not(.touch) .recap-entry:hover {
+  background: color-mix(in srgb, var(--ink) 9%, var(--panel-2));
 }
-.recap-entry strong {
-  font: 400 clamp(1.8rem, 5vw, 2.6rem) / 1 var(--display);
-  letter-spacing: -0.02em;
+.recap-entry-pic {
+  flex: none;
+  width: 56px;
+  height: 56px;
 }
-.recap-entry span {
-  color: color-mix(in srgb, var(--ink) 88%, transparent);
+.recap-entry-pic .cover,
+.recap-entry-pic img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.recap-entry-text {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.recap-entry-text strong {
+  font: 700 1.15rem/1.2 var(--body);
+}
+.recap-entry-text small {
+  color: var(--dim);
+  font-size: 0.875rem;
 }
 
+/* Vollbild */
 .recap {
-  --recap: var(--accent);
+  --recap: #2a2a2a;
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -35,244 +56,252 @@
   margin: 0;
   padding: 0;
   border: 0;
-  background: var(--bg);
-  color: var(--ink);
+  background: #000;
+  color: #fff;
 }
 .recap::backdrop {
-  background: var(--bg);
+  background: #000;
 }
 .recap-stage {
   position: relative;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  width: min(100%, 34rem);
+  width: min(100%, 30rem);
   height: 100%;
   margin: 0 auto;
-  padding: calc(1.5rem + env(safe-area-inset-top, 0px)) 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
-  box-sizing: border-box;
-  touch-action: pan-y;
 }
+/* Am PC steht die Geschichte als hohe Karte in der Mitte, am Handy füllt sie den Bildschirm */
+@media (min-width: 761px) {
+  .recap-stage {
+    height: min(100%, 52rem);
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .recap-card {
+    border-radius: 12px;
+  }
+}
+
+/* Balken oben: einer je Karte, der laufende füllt sich */
 .recap-progress {
   position: absolute;
-  top: calc(0.6rem + env(safe-area-inset-top, 0px));
-  left: 1rem;
-  right: 1rem;
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  left: 0.75rem;
+  right: 0.75rem;
   z-index: 2;
   display: flex;
   gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
+  pointer-events: none;
 }
 .recap-progress li {
   flex: 1;
   height: 3px;
+  overflow: hidden;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.25);
+  background: rgb(255 255 255 / 0.3);
 }
-.recap-progress li.on {
+.recap-progress li i {
+  display: block;
+  height: 100%;
   background: #fff;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.recap-progress li.done i {
+  transform: scaleX(1);
+}
+.recap-progress li.now i {
+  animation: recap-fill linear forwards;
+}
+@keyframes recap-fill {
+  to {
+    transform: scaleX(1);
+  }
 }
 .recap-close {
   position: absolute;
-  top: calc(1.1rem + env(safe-area-inset-top, 0px));
-  left: 0.5rem;
-  z-index: 2;
-}
-.recap-card {
-  display: grid;
-  align-content: center;
-  min-height: 0;
-  margin-top: 2.5rem;
-  padding: clamp(1.25rem, 5vw, 2rem);
-  overflow-y: auto;
-  border-radius: 16px;
-  background: linear-gradient(165deg, color-mix(in srgb, var(--recap) 70%, #000), color-mix(in srgb, var(--recap) 25%, #000));
-  animation: recap-in 0.2s ease-out both;
-}
-.recap-card > div {
-  display: grid;
-  gap: 0.9rem;
-}
-.recap-card small {
-  color: rgba(255, 255, 255, 0.75);
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-.recap-card p {
-  margin: 0;
+  top: calc(1.25rem + env(safe-area-inset-top, 0px));
+  right: 0.5rem;
+  z-index: 3;
   color: #fff;
-  font-size: 1.05rem;
-}
-.recap-card .recap-note {
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 0.9rem;
-}
-.recap-hero,
-.recap-title {
-  margin: 0;
-  font: 400 clamp(2.4rem, 11vw, 3.6rem) / 1 var(--display);
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.recap-title {
-  font-size: clamp(1.8rem, 8vw, 2.6rem);
-}
-.recap-big {
-  display: block;
-  font: 400 clamp(2.4rem, 12vw, 4rem) / 1.05 var(--display);
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.recap-card .recap-big {
-  font-size: clamp(2.4rem, 12vw, 4rem);
-}
-.recap-big span {
-  font-size: 0.5em;
-}
-.recap-pic {
-  width: min(70%, 16rem);
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: 6px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-}
-.recap-pic.round {
-  border-radius: 50%;
-}
-.recap-pic img,
-.recap-pic > * {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.recap-pair {
-  display: grid;
-  gap: 1.5rem;
-}
-.recap-list {
-  display: grid;
-  gap: 0.7rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.recap-list li {
-  display: grid;
-  grid-template-columns: 1.4rem 3rem minmax(0, 1fr) auto;
-  gap: 0.75rem;
-  align-items: center;
-}
-.recap-no {
-  font: 400 1.4rem / 1 var(--display);
-  text-align: center;
-}
-.recap-pic-s {
-  width: 3rem;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: 4px;
-}
-.recap-pic-s > * {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.recap-li-text {
-  display: grid;
-  min-width: 0;
-}
-.recap-li-text strong,
-.recap-li-text small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.recap-li-text small {
-  letter-spacing: 0;
-  text-transform: none;
-  font-weight: 400;
-}
-.recap-li-n {
-  font-size: 0.9rem;
-  opacity: 0.85;
-}
-.recap-sum {
-  display: grid;
-  gap: 0.6rem;
-  margin: 0;
-}
-.recap-sum div {
-  display: flex;
-  gap: 1rem;
-  justify-content: space-between;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-}
-.recap-sum dt {
-  color: rgba(255, 255, 255, 0.75);
-}
-.recap-sum dd {
-  margin: 0;
-  font-weight: 700;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-.recap-nav {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 0.75rem;
-  align-items: center;
-  padding-top: 1rem;
-}
-.recap-nav span {
-  color: var(--dim);
-  font-size: 0.85rem;
 }
 
+.recap-tap {
+  height: 100%;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.recap-card {
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--recap) 62%, #000);
+  transition: background 400ms ease;
+}
+.recap-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  padding: calc(3.75rem + env(safe-area-inset-top, 0px)) 1.5rem calc(2rem + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  animation: recap-in 320ms ease-out;
+}
 @keyframes recap-in {
   from {
-    opacity: 0.4;
-    transform: translateX(12px);
+    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .recap-card {
+  .recap-content {
     animation: none;
   }
 }
 
-@media (min-width: 761px) {
-  .recap {
-    background: color-mix(in srgb, var(--recap) 18%, #000);
-  }
-  .recap::backdrop {
-    background: color-mix(in srgb, var(--recap) 18%, #000);
-  }
-  .recap-stage {
-    width: min(100%, calc(min(88vh, 900px) * 9 / 16 + 2rem), 520px);
-    max-height: 100dvh;
-    padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
-  }
-  .recap-card {
-    padding: clamp(1.5rem, 4vh, 2.5rem);
-  }
-  .recap-card p {
-    font-size: clamp(1.05rem, 2.2vh, 1.3rem);
-  }
-  .recap-card small {
-    font-size: clamp(0.8rem, 1.7vh, 1rem);
-  }
-  .recap-hero,
-  .recap-title {
-    font-size: clamp(2.4rem, 6vh, 4rem);
-  }
-  .recap-title {
-    font-size: clamp(1.8rem, 4.5vh, 3rem);
-  }
-  .recap-card .recap-big {
-    font-size: clamp(2.4rem, 7vh, 4.6rem);
-  }
+/* Schrift: fett und groß wie bei Wrapped */
+.recap-center {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+.recap-kicker {
+  margin: 0 0 0.5rem;
+  font: 700 1.05rem/1.2 var(--body);
+}
+.recap-giant {
+  margin: 0;
+  font: 800 clamp(4.5rem, 24vw, 8rem)/0.9 var(--body);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.recap-name {
+  margin: 0.75rem 0 0;
+  font: 800 clamp(2.2rem, 10vw, 3.2rem)/1 var(--body);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.recap-line {
+  margin: 0;
+  font: 600 1.25rem/1.3 var(--body);
+}
+.recap-small {
+  margin: 0.75rem 0 0;
+  color: rgb(255 255 255 / 0.8);
+  font-size: 1rem;
+}
+
+/* Großes Bild */
+.recap-pic {
+  width: min(68vw, 17rem);
+  aspect-ratio: 1;
+}
+.recap-pic .cover,
+.recap-pic img,
+.recap-thumb .cover,
+.recap-thumb img,
+.recap-summary-pic .cover,
+.recap-summary-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+  box-shadow: 0 20px 40px -16px rgb(0 0 0 / 0.8);
+}
+.recap-pic.round .cover,
+.recap-pic.round img,
+.recap-thumb.round .cover,
+.recap-thumb.round img {
+  border-radius: 50%;
+}
+
+/* Top 5 */
+.recap-top {
+  display: grid;
+  gap: 1.1rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.recap-top li {
+  display: grid;
+  grid-template-columns: 1.6rem 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+}
+.recap-no {
+  font: 800 1.5rem/1 var(--body);
+  font-variant-numeric: tabular-nums;
+}
+.recap-thumb {
+  width: 56px;
+  height: 56px;
+}
+.recap-top strong {
+  overflow: hidden;
+  font: 700 1.3rem/1.2 var(--body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recap-top-text {
+  display: grid;
+  min-width: 0;
+}
+.recap-top-text small {
+  overflow: hidden;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Zusammenfassung zum Schluss */
+.recap-summary {
+  display: grid;
+  gap: 1.5rem;
+}
+.recap-summary-pic {
+  width: min(52vw, 13rem);
+  aspect-ratio: 1;
+  justify-self: center;
+}
+.recap-summary-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.recap-summary h3 {
+  margin: 0 0 0.35rem;
+  color: rgb(255 255 255 / 0.75);
+  font: 600 0.9rem/1.2 var(--body);
+}
+.recap-summary ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: recap;
+}
+.recap-summary li {
+  overflow: hidden;
+  font: 700 1rem/1.5 var(--body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  counter-increment: recap;
+}
+.recap-summary li::before {
+  content: counter(recap) ' ';
+}
+.recap-summary-big {
+  margin: 0;
+  font: 800 1.9rem/1.1 var(--body);
+  overflow-wrap: anywhere;
+}
+.recap-summary-foot {
+  margin: 0;
+  color: rgb(255 255 255 / 0.7);
+  font-size: 0.85rem;
 }

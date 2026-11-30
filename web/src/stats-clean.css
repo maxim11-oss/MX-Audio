@@ -23,7 +23,7 @@
 @media (min-width: 761px) {
   .stats .stat-tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
     gap: 0.75rem;
     columns: auto;
   }
@@ -40,33 +40,66 @@
   top: -1.5rem;
 }
 
-/* Abstand zwischen den Schaltern oben und dem Rückblick */
-.stats .recap-entry {
-  margin-top: 1rem;
-}
 
-/* Kopf am Handy: Ich/Freunde und Last.fm in einer Reihe, die Zeiträume darunter in voller Breite.
-   Die Leiste scrollt seitlich; rechts blendet sie weich aus, damit man sieht, dass es weitergeht. */
+/* Kopf am Handy: Der Kopfsatz bleibt, nur kleiner */
 @media (max-width: 760px) {
-  .stats .stats-head {
-    gap: 0.6rem;
-  }
-  .stats .stats-head .tabs[aria-label='Zeitraum'] {
-    flex: 0 0 100%;
-    padding-right: 1.75rem;
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent);
-  }
-  .stats .stats-head .tabs[aria-label='Zeitraum'] button {
-    flex: none;
-    white-space: nowrap;
-  }
-  /* Der Kopfsatz bleibt auch am Handy, nur kleiner */
   .stats .stat-lead {
     display: block;
     margin-top: 1.25rem;
-    font-size: clamp(1.9rem, 8.5vw, 2.2rem);
+    font: 700 clamp(1.9rem, 8.5vw, 2.2rem)/1.05 var(--body);
+    letter-spacing: -0.03em;
   }
+}
+
+/* Kopf: zwei Reihen Chips wie in Suche und Bibliothek, ohne Kästen drumherum. Reihen laufen seitlich weiter. */
+.stats .stats-head {
+  display: grid;
+  gap: 0.6rem;
+}
+.stats .stat-chips {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.stats .stat-chips::-webkit-scrollbar {
+  display: none;
+}
+.stats .stat-chips button {
+  flex: none;
+  height: 32px;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+html.touch .stats .stat-chips button {
+  height: 36px;
+}
+html:not(.touch) .stats .stat-chips button:hover {
+  background: color-mix(in srgb, var(--ink) 12%, var(--panel-2));
+}
+.stats .stat-chips button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+/* Last.fm steht rechts, getrennt von der Wahl Ich/Freunde */
+.stats .stat-chips .stat-chip-fm {
+  margin-left: auto;
+}
+/* Fenster wie „Gehörte Minuten“: kein Fokusrahmen um das ganze Fenster */
+.stat-sheet:focus,
+.stat-sheet:focus-visible,
+.stat-page:focus,
+.stat-page:focus-visible,
+.recap:focus,
+.recap:focus-visible {
+  outline: none;
 }
 
 /* Vollbild-Top-Liste am PC: der Inhalt steht in einer schmalen Spalte (Hintergrund bleibt Vollbild) */

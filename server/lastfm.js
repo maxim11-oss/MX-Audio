@@ -186,6 +186,53 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
     return [all[0].slice(0, 10), all[1].slice(0, 12).map(named), all[2].slice(0, 10).map(named), { artists: all[0].length, albums: all[1].length, tracks: all[2].length }];
   }
 
+  // Anzahl der Scrobbles zwischen zwei Zeitpunkten (Sekunden): Last.fm nennt sie bei limit=1 als Gesamtzahl
+  async function scrobbleCount(user, from, to) {
+    const data = await call('user.getrecenttracks', { user, from, to, limit: 1 });
+    return Number(data.recenttracks?.['@attr']?.total || 0);
+  }
+  // Die letzten `days` Tage ab Tagesbeginn (Ortszeit), `offset` Tage weiter zurück
+  function dayWindow(days, offset = 0) {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - (days - 1) - offset);
+    const end = new Date(start);
+    end.setDate(end.getDate() + days);
+    return { from: Math.floor(start / 1000), to: Math.min(Math.floor(end / 1000), Math.floor(Date.now() / 1000)) };
+  }
+
+  // Scrobbles je Woche (Montag bis Sonntag, Ortszeit), die jüngste zuletzt: für die Minuten je Woche.
+  // Die laufende Woche zählt bis jetzt; dazu dieselbe Spanne der Vorwoche für einen fairen Vergleich.
+  router.get('/weeks', async (req, res) => {
+    const count = Math.min(12, Math.max(1, Number(req.query.count) || 8));
+    const user = store.data.lastfm.username;
+    try {
+      const data = await cached(`weeks:${user}:${count}`, 5 * 60 * 1000, async () => {
+        const monday = new Date();
+        monday.setHours(0, 0, 0, 0);
+        monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+        const now = Date.now();
+        const sec = (date) => Math.floor(date / 1000);
+        const weeks = Array.from({ length: count }, (_, i) => {
+          const start = new Date(monday);
+          start.setDate(start.getDate() - (count - 1 - i) * 7);
+          const end = new Date(start);
+          end.setDate(end.getDate() + 7);
+          return { start, end: Math.min(end, now) };
+        });
+        const sinceMonday = now - monday;
+        const plays = await Promise.all(weeks.map((w) => scrobbleCount(user, sec(w.start), sec(w.end))));
+        const lastStart = weeks.length > 1 ? weeks.at(-2).start : null;
+        const sameSpan = lastStart ? await scrobbleCount(user, sec(lastStart), sec(Number(lastStart) + sinceMonday)) : null;
+        const day = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        return { weeks: weeks.map((w, i) => ({ start: day(w.start), plays: plays[i] })), previousSoFar: sameSpan };
+      });
+      res.json(data);
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
   router.get('/overview', async (req, res) => {
     const days = Object.hasOwn(DAY_PERIODS, req.query.days) || /^\d{1,4}$/.test(req.query.days || '') ? req.query.days : null;
     const period = days ? DAY_PERIODS[days] || null : PERIODS.includes(req.query.period) ? req.query.period : '1month';
@@ -194,10 +241,13 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
     const user = store.data.lastfm.username;
     try {
       const data = await cached(`overview:${user}:${period || `${days}d`}:${before}`, 5 * 60 * 1000, async () => {
-        const [info, [artistList, albumList, trackList, totals], recent] = await Promise.all([
+        // Wie oft im Zeitraum gescrobbelt wurde (für die Hörzeit). Ab Tagesbeginn wie die Statistik des Servers
+        const span = days && days !== 'all' ? dayWindow(Number(days), before) : null;
+        const [info, [artistList, albumList, trackList, totals], recent, inRange] = await Promise.all([
           call('user.getinfo', { user }),
           tops(user, period, Number(days === 'all' ? 0 : days), before),
           call('user.getrecenttracks', { user, limit: 15 }),
+          span ? scrobbleCount(user, span.from, span.to) : null,
         ]);
         const artists = { topartists: { artist: artistList } };
         const albums = { topalbums: { album: albumList } };
@@ -207,6 +257,8 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
           totals,
           username: info.user.name,
           scrobbles: Number(info.user.playcount || 0),
+          // Scrobbles im gewählten Zeitraum (bei „alles“ die Gesamtzahl)
+          plays: inRange ?? Number(info.user.playcount || 0),
           since: Number(info.user.registered?.unixtime || info.user.registered?.['#text'] || 0) * 1000,
           artistCount: Number(info.user.artist_count || 0),
           trackCount: Number(info.user.track_count || 0),
