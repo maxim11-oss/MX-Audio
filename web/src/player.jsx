@@ -1432,8 +1432,11 @@ export function PlayerProvider({ children }) {
 
   // Tastatur: Leertaste Pause, Pfeile spulen, Strg+Pfeile regeln die Lautstärke, N/P Titel, M stumm, F Favorit – außer beim Tippen
   useEffect(() => {
+    // Nur wo man tippt oder ein Menü mit der Tastatur bedient, gehören die Tasten dem Feld. Regler, Schalter und
+    // Kästchen zählen nicht dazu: Nach dem Ziehen am Lautstärkeregler soll die Leertaste trotzdem pausieren.
+    const TYPING = 'input:not([type="range"], [type="checkbox"], [type="radio"], [type="button"], [type="submit"]), textarea, select, [contenteditable], [role="menu"], dialog.palette';
     const onKey = (e) => {
-      const typing = e.target.closest?.('input, textarea, select, [contenteditable], [role="menu"], dialog.palette');
+      const typing = e.target.closest?.(TYPING);
       // Strg+Pfeil hoch/runter regelt die Lautstärke; die Pfeile allein blättern weiter durch die Seite
       if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (typing) return;
@@ -1442,15 +1445,18 @@ export function PlayerProvider({ children }) {
         e.preventDefault();
         return;
       }
-      if (!track || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-      if (typing) return;
-      const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey || e.altKey || typing) return;
+      // Leertaste ist immer Play/Pause (Maxims Wunsch vom 30.11.2026), auch wenn ein Knopf oder Link den Fokus hat:
+      // Nach jedem Klick stünde der Fokus dort, und die Leertaste drückte sonst diesen Knopf erneut. Knöpfe gehen
+      // mit der Tastatur weiter über Enter. Gedrückt halten löst nur einmal aus und scrollt die Seite nicht.
       if (e.code === 'Space') {
-        // Auf einem Knopf drückt die Leertaste diesen Knopf – außer auf einer Titelzeile: Dort stünde der Fokus
-        // nach jedem Klick, und die Leertaste würde den Titel neu starten, statt zu pausieren
-        if (e.target.closest?.('button, a') && !e.target.closest('.track')) return;
-        toggle();
-      } else if (key === 'arrowright') seek(positionRef.current + 10);
+        e.preventDefault();
+        if (!e.repeat && track) toggle();
+        return;
+      }
+      if (!track || e.repeat) return;
+      const key = e.key.toLowerCase();
+      if (key === 'arrowright') seek(positionRef.current + 10);
       else if (key === 'arrowleft') seek(positionRef.current - 10);
       else if (key === 'n') next();
       else if (key === 'p') previous();
@@ -1459,15 +1465,16 @@ export function PlayerProvider({ children }) {
       else return;
       e.preventDefault();
     };
-    // Knöpfe lösen bei der Leertaste erst beim Loslassen aus; auf Titelzeilen bleibt es beim Pausieren
+    // Knöpfe lösen bei der Leertaste erst beim Loslassen aus: auch das verhindern, sonst klickte der Knopf zusätzlich
     const onKeyUp = (e) => {
-      if (e.code === 'Space' && e.target.closest?.('.track')) e.preventDefault();
+      if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.(TYPING)) e.preventDefault();
     };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('keyup', onKeyUp);
+    // In der Einfangphase, damit kein Knopf oder Element darunter die Taste vorher für sich behält
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKeyUp, true);
     return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKeyUp, true);
     };
   }, [track, toggle, seek, next, previous, toggleMute, toggleFavorite]);
 
