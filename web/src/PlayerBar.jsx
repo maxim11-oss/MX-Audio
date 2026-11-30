@@ -173,7 +173,8 @@ function Queue({ onClose, docked = false }) {
     const list = on?.closest('ol');
     // Im Sheet liegt die Liste außerhalb des Bildes: Nur die Liste scrollen, nicht die Seite
     if (sheetMode && list) list.scrollTop = on.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-    else on?.scrollIntoView({ block: 'start' });
+    // In der Spalte steht der laufende Titel immer ganz oben: Scrollen schöbe nur „Aktueller Titel“ aus dem Bild
+    else if (!docked) on?.scrollIntoView({ block: 'start' });
   }, [docked, sheetMode]);
 
   const mark = (i) => {

@@ -209,10 +209,12 @@
   html:not(.touch) .music .dd-head.dd-head.dd-head:has(.pm-desc) .detail-source {
     display: none;
   }
+  /* Höchstens zwei Zeilen: Im schmalen Fenster bricht „18 nicht vorhanden“ um, statt abgeschnitten zu werden */
   html:not(.touch) .music .dd-head.dd-head.dd-head .dd-meta {
+    display: -webkit-box;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
   html:not(.touch) .music .dd-head.dd-head.dd-head .actions {
     gap: clamp(0.25rem, 1.5cqi, 1rem);

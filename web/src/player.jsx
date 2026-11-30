@@ -9,7 +9,7 @@ import { castWindow, queueTargetIndex, upcomingShort } from './devicesClaim.js';
 import { coverColorsOn } from './theme.js';
 import { createChangeWriter, createLazyWriter } from './saveLater.js';
 import { noticeAction } from './toast.js';
-import { artistsFromItem } from './artistNames.js';
+import { artistsFromItem, tidyArtists } from './artistNames.js';
 import { warmCover } from './CoverSwap.jsx';
 import { playlistsChanged } from './playlistArt.jsx';
 
@@ -170,15 +170,17 @@ export function toTrack(item) {
   // Spotify-Titel bringen die Felder des Players schon mit (siehe toItem in spotify.js)
   if (item.spotify) return item;
   const artists = artistsFromItem(item);
+  const names = (artists.length ? artists : tidyArtists((item.Artists || []).map((name) => ({ id: null, name })))).map((a) => a.name);
   return {
     id: item.Id,
     name: item.Name,
-    artist: item.Artists?.join(', ') || item.AlbumArtist || '',
+    artist: names.join(', ') || item.AlbumArtist || '',
     // Nur der erste Name: Windows, Android und damit Scrobbler sehen sonst "A, B" als einen einzigen Künstler
-    mainArtist: item.Artists?.[0] || item.AlbumArtist || '',
+    mainArtist: names[0] || item.AlbumArtist || '',
     album: item.Album || '',
     albumId: item.AlbumId || null,
-    artistId: item.ArtistItems?.[0]?.Id || item.AlbumArtists?.[0]?.Id || null,
+    // Gehört immer zu mainArtist; ein aus einem Sammelnamen gelöster Künstler ohne Id wird beim Klick über den Namen gesucht
+    artistId: artists.length ? artists[0].id : item.ArtistItems?.[0]?.Id || item.AlbumArtists?.[0]?.Id || null,
     // Alle Künstler einzeln mit Id, in der Reihenfolge von Jellyfin (für die Links im Player, siehe ArtistLinks.jsx).
     // Fehlt das Feld (Jellyfin ohne ArtistItems, gemerkte Sitzung), gilt der Weg über artist und artistId.
     ...(artists.length ? { artists } : {}),

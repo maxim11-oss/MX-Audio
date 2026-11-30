@@ -44,6 +44,9 @@ const WHOLE_NAMES = [
 const clean = (value) => String(value ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
 const fold = (value) => clean(value).toLocaleLowerCase();
 
+// Vergleichsform ohne Akzente: "Réma" und "Rema" sind derselbe Künstler
+const plain = (name) => fold(name).normalize('NFD').replace(/\p{M}/gu, '');
+
 // Gleicher Name, ohne auf Groß- und Kleinschreibung oder doppelte Leerzeichen zu achten
 export const sameName = (a, b) => {
   const left = fold(a);
@@ -160,10 +163,50 @@ export async function resolveArtist(entry, lookup) {
 // Jellyfin-Eintrag → Künstlerliste für track.artists (Reihenfolge von ArtistItems). Leer, wenn es keine gibt;
 // dann gilt der alte Weg über artist, mainArtist und artistId.
 export function artistsFromItem(item) {
-  const items = Array.isArray(item?.ArtistItems) ? item.ArtistItems : [];
-  return items
-    .filter((a) => a && typeof a.Name === 'string' && clean(a.Name))
-    .map((a) => ({ id: typeof a.Id === 'string' && a.Id ? a.Id : null, name: clean(a.Name) }));
+  const entries = (list) =>
+    (Array.isArray(list) ? list : [])
+      .filter((a) => a && typeof a.Name === 'string' && clean(a.Name))
+      .map((a) => ({ id: typeof a.Id === 'string' && a.Id ? a.Id : null, name: clean(a.Name) }));
+  const items = entries(item?.ArtistItems);
+  if (!items.length) return [];
+  // ArtistItems ist nicht immer vollständig (Suche, Favoriten: nur der erste) und schreibt Namen manchmal anders
+  // ("Réma" statt "Rema"). Reihenfolge und Schreibweise kommen deshalb aus Artists, die Ids aus ArtistItems.
+  const names = (Array.isArray(item.Artists) ? item.Artists : []).filter((name) => typeof name === 'string' && clean(name)).map(clean);
+  const list = names.map((name) => ({ id: (items.find((a) => sameName(a.name, name)) || items.find((a) => plain(a.name) === plain(name)))?.id || null, name }));
+  const missing = items.filter((a) => !names.some((name) => plain(name) === plain(a.name)));
+  return tidyArtists([...list, ...missing], entries(item.AlbumArtists));
+}
+
+// ── Sammelnamen neben ihren Teilen ───────────────────────────────────────────────────────────────────────────
+// Aus schlecht getaggten Dateien liefert Jellyfin den Sammelnamen und zusätzlich die einzelnen Künstler:
+// "Bonez MC/DJ MAC/CrashDummy", "DJ MAC", "CrashDummy". Angezeigt wird jeder nur einmal.
+const LIST_SEPARATOR = /\s+w\/\s+|\s*[/;]\s*|,\s*&\s+|,\s+|\s+&\s+|\s+(?:feat|ft)\.?\s+/i;
+const TAG_SEPARATOR = /\s+w\/\s+|\s*[/;]\s*/;
+const isWhole = (name) => WHOLE_NAMES.some((whole) => sameName(whole, name));
+
+// list: [{ id, name }]. Zerlegt wird nur mit Beweis: Ein Teil des Sammelnamens steht noch einmal als eigener Eintrag
+// in der Liste oder ist (nur bei "/" und ";") der Albumkünstler. "AC/DC" oder "Mumford & Sons" bleiben so ganz.
+// known: Einträge mit Id (Albumkünstler), aus denen ein herausgelöster Teil seine Id bekommt.
+export function tidyArtists(list, known = []) {
+  const entries = list.map((a) => ({ ...a, name: clean(a.name).replace(/^&\s+/, '') })).filter((a) => a.name);
+  const out = [];
+  const add = (entry) => {
+    const at = out.findIndex((o) => plain(o.name) === plain(entry.name));
+    if (at < 0) out.push(entry);
+    else if (!out[at].id && entry.id) out[at] = { ...entry, name: out[at].name };
+  };
+  entries.forEach((entry, i) => {
+    const others = entries.filter((o, j) => j !== i && !sameName(o.name, entry.name));
+    const parts = (separator, proof) => {
+      const names = entry.name.split(separator).map(clean).filter(Boolean);
+      return names.length > 1 && names.some((name) => proof.some((o) => sameName(o.name, name))) ? names : null;
+    };
+    const names = isWhole(entry.name) ? null : parts(LIST_SEPARATOR, others) || parts(TAG_SEPARATOR, known);
+    if (!names) return add(entry);
+    const ids = [...others, ...known];
+    names.forEach((name) => add({ ...entry, id: ids.find((o) => o.id && sameName(o.name, name))?.id || null, name }));
+  });
+  return out;
 }
 
 // ── Suche: nur einzelne Künstler ─────────────────────────────────────────────────────────────────────────────

@@ -1191,7 +1191,9 @@ export default function Stats({ open, TrackList, onSearch }) {
                 <strong title={tracks[0].name}>{tracks[0].name}</strong>
                 {tracks[0].item?.AlbumId && <Cover id={tracks[0].item.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null} size={360} />}
                 <span>
-                  {tracks[0].artist} · {playsText(tracks[0].plays)}
+                  {tracks[0].artist}
+                  <br />
+                  {playsText(tracks[0].plays)}
                 </span>
               </button>
             )}
@@ -1209,7 +1211,9 @@ export default function Stats({ open, TrackList, onSearch }) {
                 <strong>{albums[0].name}</strong>
                 {albums[0].id ? <Cover id={albums[0].hasImage ? albums[0].id : null} size={360} /> : <Art src={albums[0].image} />}
                 <span>
-                  {albums[0].artist} · {playsText(albums[0].plays)}
+                  {albums[0].artist}
+                  <br />
+                  {playsText(albums[0].plays)}
                 </span>
               </button>
             )}
@@ -1219,7 +1223,9 @@ export default function Stats({ open, TrackList, onSearch }) {
                 <strong>{friends.group.top[0].name}</strong>
                 <Cover id={friends.group.top[0].hasImage ? friends.group.top[0].albumId : null} size={360} />
                 <span>
-                  {friends.group.top[0].artist} · {playsText(friends.group.top[0].plays)}
+                  {friends.group.top[0].artist}
+                  <br />
+                  {playsText(friends.group.top[0].plays)}
                 </span>
               </button>
             )}

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
-import { ago } from '../format.js';
+import { ago, serverTime } from '../format.js';
 import { Icon } from '../icons.jsx';
 import Menu from '../Menu.jsx';
 import { PlaylistArt } from '../playlistArt.jsx';
@@ -21,11 +21,6 @@ import { playTrackById } from './Chat.jsx';
 // gibt es Nachricht; Freund entfernen und Blockieren stehen im Menü (beide mit Bestätigung). Leere Abschnitte
 // verschwinden bei fremden Profilen; beim eigenen steht dort ein kurzer Hinweis mit der passenden Aktion.
 
-// Jellyfins Zeitstempel kommen ohne Zone (UTC)
-const when = (at) => {
-  const text = String(at || '');
-  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(text) ? text : `${text.replace(' ', 'T')}Z`);
-};
 const since = (at) => new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -255,7 +250,7 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
                         <strong>{entry.track.name}</strong>
                         <small>{entry.track.artist}</small>
                       </span>
-                      <span className="mono dim">{ago(when(entry.at))}</span>
+                      <span className="mono dim">{ago(serverTime(entry.at))}</span>
                     </button>
                   </li>
                 ))}

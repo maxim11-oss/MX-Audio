@@ -80,6 +80,7 @@
   }
   html.touch footer.player .player-now small .link {
     display: inline-block;
+    text-decoration: none;
     white-space: nowrap;
     margin-block: -4px -12px;
     padding-block: 4px 12px;

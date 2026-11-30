@@ -82,7 +82,8 @@
     color: var(--ink);
     font: 500 0.9rem var(--body);
   }
-  .lib-switch button[aria-pressed='true'] {
+  .tabs.shelf.lib-switch button[aria-pressed='true'] {
+    border-color: var(--ink);
     background: var(--ink);
     color: var(--bg, #000);
   }

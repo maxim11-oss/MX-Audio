@@ -51,7 +51,24 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 0 12px;
-  margin-left: auto;
+}
+/* Passt beides nicht nebeneinander, rutschen die Aktionen links unter die Überschrift */
+.queue.docked .queue-sub {
+  gap: 0 12px;
+  margin-bottom: 8px;
+}
+.queue.docked .queue-sub h3 {
+  margin-block: 1rem 4px;
+}
+.queue.docked .queue-sub-actions {
+  margin-left: 0.5rem;
+}
+/* Mit der Maus nehmen Menü und Kreuz erst Platz, wenn man sie sieht: Titel und Künstler nutzen die ganze Zeile */
+html:not(.touch) .queue.docked li:not(:hover, :focus-within) > :is(.icon-btn, .menu-wrap):not(:has([aria-expanded='true'])) {
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
 }
 html.touch .queue-actions .link,
 .np-side .queue-actions .link {

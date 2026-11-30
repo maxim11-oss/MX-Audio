@@ -15,18 +15,22 @@
   pointer-events: none;
 }
 
-/* Sortierung in der Playlist-Ansicht (PlaylistDetail) */
-.pl-sort-bar {
+/* Sortierung in der Knopfreihe der Playlist (PlaylistDetail): am PC rechts über der Tabelle, am Handy vorn */
+.pl-sort {
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.4rem;
-  margin: 0.5rem 0;
+  gap: 0.25rem;
 }
-.pl-sort-bar .pl-sort-btn {
-  min-height: 0;
-  padding: 0.4rem 0.8rem;
-  font-size: 0.85rem;
+@media (min-width: 761px) {
+  .pl-sort {
+    margin-left: auto;
+  }
+}
+@media (max-width: 760px) {
+  .pl-sort {
+    order: -1;
+  }
 }
 .pl-sort-dir {
   padding: 0.35rem;

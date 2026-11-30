@@ -72,6 +72,7 @@
     font-size: 14px;
   }
   html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar .lib-sort > svg {
+    flex: none;
     width: 16px;
     height: 16px;
   }

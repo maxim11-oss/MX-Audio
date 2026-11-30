@@ -21,6 +21,13 @@ export function ago(date) {
   return '';
 }
 
+// Zeitstempel aus dem Verlauf (Playback Reporting): ohne Zone, in der Ortszeit des Servers (siehe social/stats.js), mit
+// sieben Nachkommastellen. Steht eine Zone dabei, gilt sie.
+export function serverTime(at) {
+  const text = String(at || '').trim().replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1');
+  return new Date(text);
+}
+
 // Hördauer in Worten
 export function span(seconds) {
   const minutes = Math.round(seconds / 60);

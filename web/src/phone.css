@@ -851,6 +851,10 @@
   .section-title {
     font-size: 1.5rem;
   }
+  /* Beginnt eine Seite mit einer Überschrift (Suche), bleibt Luft zum Suchfeld */
+  .pane > .section-title:first-child {
+    margin-top: 1rem;
+  }
   .tabs.shelf button {
     border-radius: 999px;
   }

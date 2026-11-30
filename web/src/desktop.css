@@ -504,6 +504,9 @@
   border-radius: 5px;
   background: var(--panel-2);
 }
+.lib-search ~ .lib-gap {
+  display: none;
+}
 .lib-search input {
   flex: 1;
   min-width: 0;

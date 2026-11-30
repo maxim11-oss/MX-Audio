@@ -1964,8 +1964,9 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   // "Heruntergeladen" bleibt immer erreichbar, auch wenn die Liste offline nicht lädt
   const downloads = offlineAvailable && (filter === 'all' || filter === 'playlists') && (!query.trim() || 'heruntergeladen'.includes(query.trim().toLowerCase())) && (
     <LibRow
-      entry={{ name: 'Heruntergeladen', sub: `${usage().count} Titel auf dem Handy` }}
+      entry={{ name: 'Heruntergeladen', sub: `${usage().count} Titel` }}
       pinned
+      current={current === 'downloads'}
       bare={bare}
       live={liveSpecial('downloads')}
       onClick={() => open({ type: 'downloads' })}
@@ -2015,7 +2016,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       <div className={drag.dragging ? `${listClass} reordering` : listClass}>
         {pinnedShown.map(({ id, special, entry }) => {
           if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
-          if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} live={liveSpecial(id)} pinned onClick={special.onClick} art={special.art} drag={drag.props(id)} bare={bare} />;
+          if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} live={liveSpecial(id)} pinned current={current === id} onClick={special.onClick} art={special.art} drag={drag.props(id)} bare={bare} />;
           return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} {...rowExtras(entry)} />;
         })}
         {shownRest.map((entry) => (
@@ -3303,6 +3304,25 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
                 )}
               </>
             )}
+            {rows.length > 1 && (
+              <div className="pl-sort">
+                <Menu label="Sortieren" icon="sort" text={`Sortieren: ${PLAYLIST_SORTS[sort.by].label}`} className="chip-action">
+                  {Object.entries(PLAYLIST_SORTS).map(([by, { label }]) => (
+                    <button key={by} role="menuitem" className={sort.by === by ? 'pl-sort-on' : undefined} aria-current={sort.by === by || undefined} onClick={() => chooseSort(by)}>
+                      <span>{label}</span>
+                      {sort.by === by && by !== 'custom' && (
+                        <Icon name={sort.desc ? 'chevron-down' : 'chevron-up'} size={14} />
+                      )}
+                    </button>
+                  ))}
+                </Menu>
+                {sort.by !== 'custom' && (
+                  <button className="ghost pl-sort-dir" onClick={() => chooseSort(sort.by)} aria-label={sort.desc ? 'Absteigend, Richtung ändern' : 'Aufsteigend, Richtung ändern'} title="Richtung ändern">
+                    <Icon name={sort.desc ? 'chevron-down' : 'chevron-up'} size={16} />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           {note && <p className="dim playlist-note" role="status">{note}</p>}
           {problem && <p className="error" role="alert">{problem}</p>}
@@ -3316,25 +3336,6 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
         </div>
       ) : (
         <>
-          {rows.length > 1 && (
-            <div className="pl-sort-bar">
-              <Menu label="Sortieren" icon="sort" text={`Sortieren: ${PLAYLIST_SORTS[sort.by].label}`} className="secondary pl-sort-btn">
-                {Object.entries(PLAYLIST_SORTS).map(([by, { label }]) => (
-                  <button key={by} role="menuitem" className={sort.by === by ? 'pl-sort-on' : undefined} aria-current={sort.by === by || undefined} onClick={() => chooseSort(by)}>
-                    <span>{label}</span>
-                    {sort.by === by && by !== 'custom' && (
-                      <Icon name={sort.desc ? 'chevron-down' : 'chevron-up'} size={14} />
-                    )}
-                  </button>
-                ))}
-              </Menu>
-              {sort.by !== 'custom' && (
-                <button className="ghost pl-sort-dir" onClick={() => chooseSort(sort.by)} aria-label={sort.desc ? 'Absteigend, Richtung ändern' : 'Aufsteigend, Richtung ändern'} title="Richtung ändern">
-                  <Icon name={sort.desc ? 'chevron-down' : 'chevron-up'} size={16} />
-                </button>
-              )}
-            </div>
-          )}
           <TrackList items={listItems} showAlbum table onRemove={remove} from={{ label: 'Aus der Playlist', name }} />
         </>
       )}
@@ -4108,7 +4109,7 @@ export default function Music() {
                   )}
                 </Menu>
               </header>
-              <LibraryPane side open={open} current={view?.id} onFavorites={onFavoritesSide} />
+              <LibraryPane side open={open} current={view ? (view.type === 'downloads' ? 'downloads' : view.id) : here === 'favorites' && !searching ? 'favorites' : undefined} onFavorites={onFavoritesSide} />
             </section>
           </nav>
           </>,

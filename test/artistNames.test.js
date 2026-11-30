@@ -1,7 +1,7 @@
 // Aufruf: node --test test/artistNames.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { artistsFromItem, artistsOf, resolveArtist, sameName, splitArtistNames } from '../web/src/artistNames.js';
+import { artistsFromItem, artistsOf, resolveArtist, sameName, splitArtistNames, tidyArtists } from '../web/src/artistNames.js';
 
 const names = (text, known) => splitArtistNames(text, known).map((p) => p.name);
 
@@ -230,4 +230,38 @@ test('singleArtists: Abfragefehler schaden nicht', async () => {
   const { artists, suggested } = await singleArtists({ term: 'kanye', artists: [A('Kanye West'), A('Kanye West, Ty Dolla $ign')], songs: [song(['Ty Dolla $ign', 'Kanye West'])], lookup });
   assert.deepEqual(artists.map((a) => a.Name), ['Kanye West']);
   assert.deepEqual(suggested, []);
+});
+
+const tidy = (list, known) => tidyArtists(list.map((name) => ({ id: `id:${name}`, name })), (known || []).map((name) => ({ id: `id:${name}`, name }))).map((a) => `${a.name}${a.id ? '' : '?'}`);
+
+test('tidyArtists: Sammelname neben seinen Teilen erscheint nur einmal', () => {
+  assert.deepEqual(tidy(['Bonez MC/DJ MAC/CrashDummy', 'DJ MAC', 'CrashDummy']), ['Bonez MC?', 'DJ MAC', 'CrashDummy']);
+  assert.deepEqual(tidy(['Jay-Z & Kanye West', 'Kanye West', 'Frank Ocean']), ['Jay-Z?', 'Kanye West', 'Frank Ocean']);
+  assert.deepEqual(tidy(['Kanye West & Lil Pump', 'Lil Pump', 'Adele Givens']), ['Kanye West?', 'Lil Pump', 'Adele Givens']);
+  // Der Albumkünstler liefert Beweis und Id
+  assert.deepEqual(tidy(['Bonez MC/JUGGLERZ'], ['Bonez MC']), ['Bonez MC', 'JUGGLERZ?']);
+  assert.deepEqual(tidy(['Bonez MC; Lucry & Suena'], ['Bonez MC']), ['Bonez MC', 'Lucry & Suena?']);
+  // Rest eines zerlegten Feldes
+  assert.deepEqual(tidy(['Ant Clemons', '& Kid Cudi']), ['Ant Clemons', 'Kid Cudi']);
+  assert.deepEqual(tidy(['A', 'a']), ['A']);
+  assert.deepEqual(tidy(['Yung Lean', 'Yung Lean w/ Dave Chappelle', 'Dave Chappelle']), ['Yung Lean', 'Dave Chappelle']);
+});
+
+test('tidyArtists: ohne Beweis bleibt jeder Name ganz', () => {
+  assert.deepEqual(tidy(['AC/DC']), ['AC/DC']);
+  assert.deepEqual(tidy(['AC/DC'], ['AC/DC']), ['AC/DC']);
+  assert.deepEqual(tidy(['Mumford & Sons', 'Baaba Maal']), ['Mumford & Sons', 'Baaba Maal']);
+  assert.deepEqual(tidy(['Bob Marley & The Wailers', 'Bob Marley']), ['Bob Marley & The Wailers', 'Bob Marley']);
+  assert.deepEqual(tidy(['Nick Cave & The Bad Seeds'], ['Nick Cave']), ['Nick Cave & The Bad Seeds']);
+  assert.deepEqual(tidy([]), []);
+});
+
+test('artistsFromItem: Namen aus Artists, die in ArtistItems fehlen, gehen nicht verloren', () => {
+  const item = { Artists: ['Kanye West', 'John Legend'], ArtistItems: [{ Id: 'k', Name: 'Kanye West' }] };
+  assert.deepEqual(artistsFromItem(item), [{ id: 'k', name: 'Kanye West' }, { id: null, name: 'John Legend' }]);
+  const shared = { Artists: ['Jay-Z & Kanye West', 'Kanye West', 'Frank Ocean'], ArtistItems: [{ Id: 'jk', Name: 'Jay-Z & Kanye West' }], AlbumArtists: [{ Id: 'j', Name: 'Jay-Z' }] };
+  assert.deepEqual(artistsFromItem(shared), [{ id: 'j', name: 'Jay-Z' }, { id: null, name: 'Kanye West' }, { id: null, name: 'Frank Ocean' }]);
+  assert.deepEqual(artistsFromItem({ Artists: ['Don Toliver', 'Rema'], ArtistItems: [{ Id: 'd', Name: 'Don Toliver' }, { Id: 'r', Name: 'Réma' }] }), [{ id: 'd', name: 'Don Toliver' }, { id: 'r', name: 'Rema' }]);
+  // Gemerkte Titel ohne Namen in ArtistItems: der alte Weg
+  assert.deepEqual(artistsFromItem({ Artists: ['A', 'B'], ArtistItems: [{ Id: 'x' }] }), []);
 });
