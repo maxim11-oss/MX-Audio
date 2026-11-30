@@ -5,7 +5,8 @@
 body.mx-remote .np .np-extras [data-local-only] {
   visibility: hidden;
 }
-body.mx-remote .np :not(.np-extras) > [data-local-only] {
+/* Gilt auch für die rechte Spalte und die Player-Leiste am PC, die das andere Gerät spiegeln */
+body.mx-remote :is(.np, .now-panel, .queue, footer.player) :not(.np-extras) > [data-local-only] {
   display: none;
 }
 /* Zufall, Wiederholen und Warteschlange gehen erst, wenn das andere Gerät eine neuere App hat (es meldet dann
@@ -14,8 +15,4 @@ body.mx-remote-old .np [aria-label='Zufällige Reihenfolge'],
 body.mx-remote-old .np [aria-label^='Wiederholen'],
 body.mx-remote-old .np [aria-label='Warteschlange'] {
   visibility: hidden;
-}
-/* Solange er offen ist, liegt die Leiste "Verbunden mit" darunter */
-body.mx-remote .remote-bar {
-  display: none;
 }

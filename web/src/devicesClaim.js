@@ -100,3 +100,51 @@ export function standToTake(others, ownAgo, listedAge = 0) {
   if (!best) return null;
   return ownAgo === null || ownAgo === undefined || bestAgo + STAND_MARGIN < ownAgo ? best : null;
 }
+
+// ── Welches Gerät ist das aktive? ────────────────────────────
+// Das verbundene Gerät bleibt stehen, auch pausiert. Sonst gilt das andere Gerät, das spielt, solange hier nichts
+// läuft. null: Dieses Gerät ist das aktive. Leiste, Player, Fenster und Lautstärketasten fragen alle dasselbe.
+export function activeDevice(others, target, playingHere) {
+  if (!Array.isArray(others)) return null;
+  return others.find((device) => device.id === target) || (!playingHere && others.find((device) => device.playing)) || null;
+}
+
+// ── Antippen in der Geräteliste (MX Connect) ─────────────────
+// Wie bei Spotify zieht ein Tipp die Wiedergabe immer zum angetippten Gerät. tapped: Kennung des Geräts oder 'self'
+// für dieses Gerät; active: das aktive andere Gerät ({ id, hasTrack }) oder null, wenn dieses Gerät das aktive ist;
+// canCast: Hier ist ein übertragbarer Titel (nicht Spotify) geladen.
+//   cast        von hier auf das Gerät
+//   pull        vom aktiven anderen Gerät hierher
+//   handoff     vom aktiven anderen Gerät auf das angetippte dritte
+//   connect     nur verbinden: Die nächste Titelwahl spielt dort
+//   disconnect  die Verbindung lösen (zurück auf dieses Gerät, dort läuft nichts mit)
+//   none        schon das aktive Gerät
+export function tapAction({ tapped, active, canCast }) {
+  if (!active) return tapped === 'self' ? 'none' : canCast ? 'cast' : 'connect';
+  if (tapped === 'self') return active.hasTrack ? 'pull' : 'disconnect';
+  if (tapped === active.id) return 'none';
+  return active.hasTrack ? 'handoff' : canCast ? 'cast' : 'connect';
+}
+
+// ── Schnell reagieren ────────────────────────────────────────
+// Was die Anzeige eines anderen Geräts sofort zeigt, bevor es antwortet: bei "next" und "previous" springt die Stelle
+// auf 0, bei "next" mit bekannter Warteschlange steht gleich der nächste Titel da (und die Warteschlange ist um einen
+// kürzer). Liefert die zu ändernden Felder oder null (kein Titel, anderer Befehl).
+export function optimisticStep(device, name) {
+  if ((name !== 'next' && name !== 'previous') || !device?.track) return null;
+  if (name === 'previous') return { position: 0 };
+  const [first, ...rest] = Array.isArray(device.upcoming) ? device.upcoming : [];
+  if (!first) return { position: 0 };
+  return {
+    position: 0,
+    upcoming: rest,
+    duration: Number.isFinite(first.durationMs) && first.durationMs > 0 ? first.durationMs / 1000 : device.duration,
+    track: {
+      name: first.name,
+      artist: first.artist,
+      album: device.track.album && first.albumId && first.albumId === device.track.albumId ? device.track.album : first.album || '',
+      imageId: first.imageId ?? null,
+      ...(first.id && { id: first.id, albumId: first.albumId ?? null, artistId: first.artistId ?? null }),
+    },
+  };
+}

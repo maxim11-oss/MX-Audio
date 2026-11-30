@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { api, isNative } from './api.js';
-import { createStartDetector, prepareQueueTracks, queueSignature, queueTargetIndex, standToTake } from './devicesClaim.js';
+import { createStartDetector, optimisticStep, prepareQueueTracks, queueSignature, queueTargetIndex, standToTake } from './devicesClaim.js';
 import { notice } from './toast.js';
 import { isTablet } from './tablet.js';
 import { sleep } from './util.js';
@@ -144,6 +144,9 @@ export async function sendToDevice(id, name, arg) {
       const upcoming = snapshot.others.find((device) => device.id === id)?.upcoming;
       return Array.isArray(upcoming) && { upcoming: upcoming.filter((_, n) => n !== arg?.offset - 1) };
     })(),
+    // Weiter und Zurück: Stelle auf 0, bei Weiter gleich der nächste Titel (optimisticStep)
+    next: optimisticStep(snapshot.others.find((device) => device.id === id), name),
+    previous: optimisticStep(snapshot.others.find((device) => device.id === id), name),
     load: chosen && { playing: arg.playing, position: arg.position, track: { name: chosen.name, artist: chosen.artist, album: chosen.album, imageId: chosen.imageId } },
   }[name];
   if (guess) set({ others: snapshot.others.map((device) => (device.id === id ? { ...device, ...guess } : device)) });
@@ -204,9 +207,11 @@ export function queueOnTarget(where, tracks, map) {
 
 // ── Wiedergabe umziehen ──────────────────────────────────────
 let lastLoadAt = 0;
+// Nach einem Befehl zweimal nachsehen: gleich (das Gerät hat meist schon reagiert) und noch einmal zur Sicherheit
+const SETTLE_AFTER = [350, 1200];
 function settle() {
-  clearTimeout(sendToDevice.timer);
-  sendToDevice.timer = setTimeout(refreshDevices, 700);
+  (sendToDevice.timers || []).forEach(clearTimeout);
+  sendToDevice.timers = SETTLE_AFTER.map((wait) => setTimeout(refreshDevices, wait));
 }
 
 // Die Wiedergabe dieses Geräts auf ein anderes umziehen. Wirft einen Error mit Text für die Oberfläche, wenn
@@ -230,6 +235,27 @@ export async function castTo(id) {
     }
   }
   throw new Error(`${target} hat noch nicht geantwortet. Die Musik läuft hier weiter.`);
+}
+
+// Die Wiedergabe von einem Gerät auf ein drittes umziehen (beide nicht dieses): Das Quellgerät bekommt "handoff" mit der
+// Kennung des Ziels und schickt seinen Stand dorthin. Danach steuert dieses Gerät das Ziel. Wirft einen Error mit
+// Text für die Oberfläche, wenn es nicht geklappt hat.
+export async function handoffTo(sourceId, targetId) {
+  const source = snapshot.others.find((device) => device.id === sourceId);
+  const wanted = source?.track?.name;
+  const name = snapshot.others.find((device) => device.id === targetId)?.name || 'Das andere Gerät';
+  await sendToDevice(sourceId, 'handoff', targetId);
+  for (let waited = 0; waited < 9000; waited += 700) {
+    await sleep(700);
+    await refreshDevices();
+    const device = snapshot.others.find((other) => other.id === targetId);
+    if (device?.playing && (!wanted || device.track?.name === wanted)) {
+      connectDevice(targetId);
+      settle();
+      return { name: device.name };
+    }
+  }
+  throw new Error(`${name} hat noch nicht geantwortet.`);
 }
 
 // Die Wiedergabe von einem anderen Gerät hierher holen: Das Quellgerät bekommt "handoff" mit unserer Kennung
@@ -338,17 +364,37 @@ function runCommand({ name, arg }) {
   else if (name === 'queueNext' || name === 'queueAdd' || name === 'setRepeat' || name === 'jumpTo' || name === 'removeFromQueue') p.command(name, arg);
 }
 
-// Läuft, solange die App offen ist. fast(): Das Geräte-Fenster ist offen, dann öfter nachsehen.
-let fast = false;
+// Läuft, solange die App offen ist. watchers: Fenster, Player oder Leiste sind zu sehen, dann öfter nachsehen (alle 1,5 s).
+// Mehrere Ansichten können gleichzeitig genau hinsehen (Fenster, Player, Leiste): Es zählt, wie viele es sind.
+let watchers = 0;
 export const watchDevicesClosely = (on) => {
-  fast = on;
+  watchers = Math.max(0, watchers + (on ? 1 : -1));
   // Beim Öffnen des Fensters sofort alles neu versuchen, auch wenn der Dienst eben noch gefehlt hat
-  if (on) {
+  if (on && !document.hidden) {
     misses = 0;
     nudge();
     refreshDevices();
   }
 };
+// Genau hinsehen, solange active gilt und die App zu sehen ist (am Handy im Hintergrund kostet es nur Akku)
+export function useWatchDevices(active) {
+  useEffect(() => {
+    if (!active) return undefined;
+    let on = false;
+    const sync = () => {
+      const want = !document.hidden;
+      if (want === on) return;
+      on = want;
+      watchDevicesClosely(want);
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      if (on) watchDevicesClosely(false);
+    };
+  }, [active]);
+}
 
 export function startDevices() {
   let stopped = false;
@@ -443,18 +489,18 @@ export function startDevices() {
     }
   })();
 
-  // Was auf den anderen Geräten läuft: nur nachsehen, solange die App zu sehen ist. Ein kurzer Takt, der
+  // Was auf den anderen Geräten läuft: nur nachsehen, solange die App zu sehen ist. Ein kurzer Takt (halbe Sekunde), der
   // prüft, ob die nächste Abfrage fällig ist; so greift ein Wechsel (Fenster offen, Dienst gefunden) sofort.
   let looked = 0;
   const look = (force) => {
     if (stopped || document.hidden) return;
     // Fehlt der Dienst, wird schnell erneut versucht (nicht erst nach Minuten); bei offenem Fenster alle 8 s
-    const every = snapshot.available === false ? (fast ? 8000 : backoff()) : fast ? 4000 : 15000;
+    const every = snapshot.available === false ? (watchers ? 8000 : backoff()) : watchers ? 1500 : 15000;
     if (!force && Date.now() - looked < every) return;
     looked = Date.now();
     refreshDevices();
   };
-  const lister = setInterval(look, 2000);
+  const lister = setInterval(look, 500);
   const onVisible = () => {
     // Wechsel in den Hintergrund: letzten Stand melden. Zurück in der App: sofort wieder anmelden (am Handy wurde
     // im Hintergrund kaum gemeldet) und nachsehen.

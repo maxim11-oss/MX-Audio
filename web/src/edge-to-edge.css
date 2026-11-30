@@ -142,9 +142,6 @@
   html.touch .queue {
     bottom: calc(6rem + var(--edge-bottom));
   }
-  html.touch .shell:has(.player) .remote-bar {
-    bottom: calc(6.25rem + var(--edge-bottom));
-  }
   html.touch dialog.dev-sheet {
     margin-bottom: calc(6.5rem + var(--edge-bottom));
   }

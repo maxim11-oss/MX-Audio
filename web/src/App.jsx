@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { PlayerProvider, usePlayer } from './player.jsx';
-import PlayerBar from './PlayerBar.jsx';
+import PlayerSlot from './PlayerSlot.jsx';
 import UpdateNotice from './UpdateNotice.jsx';
 import VideoLayer from './VideoLayer.jsx';
 import Devices from './Devices.jsx';
@@ -164,7 +164,7 @@ export default function App() {
           </div>
         </main>
         <ErrorBoundary name="Player" variant="bar">
-          <PlayerBar />
+          <PlayerSlot />
         </ErrorBoundary>
         <Safe name="Video">
           <VideoLayer />

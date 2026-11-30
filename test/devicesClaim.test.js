@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { castWindow, createStartDetector, GAP, prepareQueueTracks, queueSignature, queueTargetIndex, standToTake, STAND_MARGIN, upcomingShort } from '../web/src/devicesClaim.js';
+import { activeDevice, castWindow, createStartDetector, GAP, optimisticStep, prepareQueueTracks, queueSignature, queueTargetIndex, standToTake, STAND_MARGIN, tapAction, upcomingShort } from '../web/src/devicesClaim.js';
 
 test('erstes Abspielen zaehlt, laufende Wiedergabe nicht noch einmal', () => {
   const started = createStartDetector();
@@ -99,4 +99,59 @@ test('Stelle uebernehmen: nur wenn ein pausiertes Geraet juenger gespielt hat', 
   assert.equal(standToTake([], null), null);
   // Die Liste war schon aelter: die Zeiten wandern mit
   assert.equal(standToTake([other('pc', { playedAgo: 1000 })], 30000, 40000), null);
+});
+
+test('aktives Geraet: verbundenes zuerst, sonst das spielende, solange hier nichts laeuft', () => {
+  const others = [{ id: 'a', playing: false }, { id: 'b', playing: true }];
+  assert.equal(activeDevice(others, 'a', false).id, 'a');
+  assert.equal(activeDevice(others, 'a', true).id, 'a');
+  assert.equal(activeDevice(others, null, false).id, 'b');
+  assert.equal(activeDevice(others, null, true), null);
+  assert.equal(activeDevice(others, 'weg', true), null);
+  assert.equal(activeDevice(undefined, null, false), null);
+});
+
+test('Tipp in der Geraeteliste: von hier auf ein Geraet, sonst nur verbinden', () => {
+  assert.equal(tapAction({ tapped: 'pc', active: null, canCast: true }), 'cast');
+  assert.equal(tapAction({ tapped: 'pc', active: null, canCast: false }), 'connect');
+  assert.equal(tapAction({ tapped: 'self', active: null, canCast: true }), 'none');
+});
+
+test('Tipp in der Geraeteliste: anderes Geraet aktiv, dann zieht es um', () => {
+  const active = { id: 'pc', hasTrack: true };
+  assert.equal(tapAction({ tapped: 'self', active, canCast: false }), 'pull');
+  assert.equal(tapAction({ tapped: 'tablet', active, canCast: true }), 'handoff');
+  assert.equal(tapAction({ tapped: 'pc', active, canCast: true }), 'none');
+});
+
+test('Tipp in der Geraeteliste: verbundenes Geraet ohne Titel', () => {
+  const active = { id: 'pc', hasTrack: false };
+  assert.equal(tapAction({ tapped: 'self', active, canCast: true }), 'disconnect');
+  assert.equal(tapAction({ tapped: 'tablet', active, canCast: false }), 'connect');
+  assert.equal(tapAction({ tapped: 'tablet', active, canCast: true }), 'cast');
+});
+
+test('optimistisches Weiter: naechster Titel steht sofort da, Warteschlange kuerzer', () => {
+  const device = {
+    track: { id: 'a', name: 'Eins', artist: 'X', album: 'Alb', albumId: 'al1', imageId: 'i1' },
+    duration: 200,
+    upcoming: [{ id: 'b', name: 'Zwei', artist: 'Y', albumId: 'al2', artistId: 'ar2', imageId: 'i2', durationMs: 180000 }, { id: 'c', name: 'Drei', artist: 'Z' }],
+  };
+  const step = optimisticStep(device, 'next');
+  assert.equal(step.position, 0);
+  assert.equal(step.track.name, 'Zwei');
+  assert.equal(step.track.id, 'b');
+  assert.equal(step.track.album, '');
+  assert.equal(step.duration, 180);
+  assert.deepEqual(step.upcoming.map((t) => t.id), ['c']);
+  assert.equal(device.upcoming.length, 2);
+});
+
+test('optimistisches Weiter: ohne Warteschlange nur die Stelle, Zurueck immer nur die Stelle', () => {
+  const device = { track: { name: 'Eins', artist: 'X' }, duration: 200 };
+  assert.deepEqual(optimisticStep(device, 'next'), { position: 0 });
+  assert.deepEqual(optimisticStep({ ...device, upcoming: [] }, 'next'), { position: 0 });
+  assert.deepEqual(optimisticStep({ ...device, upcoming: [{ id: 'b', name: 'B', artist: 'Y' }] }, 'previous'), { position: 0 });
+  assert.equal(optimisticStep(device, 'pause'), null);
+  assert.equal(optimisticStep({ track: null }, 'next'), null);
 });

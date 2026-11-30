@@ -16,7 +16,7 @@ import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
 import { useNarrow } from './narrow.js';
 import { isTablet, touchWide, useTablet } from './tablet.js';
-import { DevicesButton } from './Devices.jsx';
+import { DeviceLine, DevicesButton } from './Devices.jsx';
 import { openInMusic } from './musicNav.js';
 import ArtistLinks from './ArtistLinks.jsx';
 import Menu, { openContextMenu } from './Menu.jsx';
@@ -400,6 +400,8 @@ export default function PlayerBar() {
   const repeat = usePlayerValue((p) => p.repeat);
   const volume = usePlayerValue((p) => p.volume);
   const favorite = usePlayerValue((p) => (p.track ? p.isFavorite(p.track) : false));
+  // MX Connect: Zeigt die Leiste ein anderes Gerät, steht hier dessen Name (siehe RemotePlayer.jsx), sonst null
+  const remote = usePlayerValue((p) => p.remote) || null;
   const p = usePlayerActions();
   const [queueOpen, setQueueOpen] = useState(false);
   const [nowOpen, setNowOpen] = useState(false);
@@ -598,27 +600,35 @@ export default function PlayerBar() {
               >
                 <strong title={track.name}>{track.name}</strong>
               </button>
-              <small role={error ? 'alert' : undefined} title={error || track.artist}>
+              {/* Am Handy steht bei einem anderen Gerät wie bei Spotify statt des Künstlers das Gerät in Grün */}
+              <small
+                className={remote && narrow && !error ? 'player-device' : undefined}
+                role={error ? 'alert' : undefined}
+                title={error || (remote && narrow ? remote.name : track.artist)}
+              >
                 {/* Am Handy öffnet die ganze Zeile den großen Player, dort bleibt es Text */}
-                {error || (narrow ? track.artist : <ArtistLinks track={track} inherit />)}
+                {error || (remote && narrow ? <DeviceLine name={remote.name} kind={remote.kind} tablet={remote.tablet} /> : narrow ? track.artist : <ArtistLinks track={track} inherit />)}
               </small>
             </span>
           </div>
-          <button
-            className={favorite ? 'icon-btn lit' : 'icon-btn'}
-            onClick={(e) => {
-              tap();
-              // Wie bei Spotify: Der erste Klick speichert, danach öffnet das Herz die Auswahl der Playlists
-              if (favorite && !narrow && !track.spotify) openAddToPlaylist([{ id: track.id, name: track.name }], e.currentTarget);
-              else p.toggleFavorite(track);
-            }}
-            aria-pressed={favorite}
-            aria-haspopup={favorite && !narrow && !track.spotify ? 'dialog' : undefined}
-            aria-label={favorite ? (!narrow && !track.spotify ? 'Gespeichert, zu Playlist hinzufügen' : 'Aus den Favoriten entfernen') : 'Zu den Favoriten'}
-            title={favorite ? (!narrow && !track.spotify ? 'Zu Playlist hinzufügen' : 'Aus den Favoriten entfernen (F)') : 'Zu den Favoriten (F)'}
-          >
-            <Icon name={favorite ? 'heart-full' : 'heart'} />
-          </button>
+          {/* Am Handy bei einem anderen Gerät nur Abspielen rechts, wie bei Spotify */}
+          {!(remote && narrow) && (
+            <button
+              className={favorite ? 'icon-btn lit' : 'icon-btn'}
+              onClick={(e) => {
+                tap();
+                // Wie bei Spotify: Der erste Klick speichert, danach öffnet das Herz die Auswahl der Playlists
+                if (favorite && !narrow && !track.spotify) openAddToPlaylist([{ id: track.id, name: track.name }], e.currentTarget);
+                else p.toggleFavorite(track);
+              }}
+              aria-pressed={favorite}
+              aria-haspopup={favorite && !narrow && !track.spotify ? 'dialog' : undefined}
+              aria-label={favorite ? (!narrow && !track.spotify ? 'Gespeichert, zu Playlist hinzufügen' : 'Aus den Favoriten entfernen') : 'Zu den Favoriten'}
+              title={favorite ? (!narrow && !track.spotify ? 'Zu Playlist hinzufügen' : 'Aus den Favoriten entfernen (F)') : 'Zu den Favoriten (F)'}
+            >
+              <Icon name={favorite ? 'heart-full' : 'heart'} />
+            </button>
+          )}
         </div>
 
         <button className="icon-btn narrow-only" onClick={() => openNow()} aria-label="Songtext anzeigen">

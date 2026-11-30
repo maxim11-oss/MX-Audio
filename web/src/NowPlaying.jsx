@@ -1096,6 +1096,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             <div className="np-extras np-extras-phone">
               {/* Andere Geräte des Kontos steuern (Devices.jsx) */}
               <DevicesButton size={22} />
+              {/* Läuft die Wiedergabe auf einem anderen Gerät, steht sein Name in Grün daneben (wie bei Spotify) */}
+              {p.remote && <span className="np-device-name">{p.remote.name}</span>}
               <span className="np-extras-gap" />
               {p.sleep && <SleepButton />}
               <button className={inlineLyrics ? 'icon-btn lit' : 'icon-btn'} onClick={toggleLyrics} aria-pressed={inlineLyrics} aria-label="Songtext">
@@ -1109,6 +1111,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             // Tablet: sonst keine Extras, aber Geräte steuern gehört dazu (Devices.jsx)
             <div className="np-extras np-extras-tablet">
               <DevicesButton size={22} />
+              {p.remote && <span className="np-device-name">{p.remote.name}</span>}
             </div>
           ) : (
             <div className="np-extras">

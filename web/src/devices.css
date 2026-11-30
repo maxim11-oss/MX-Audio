@@ -1,5 +1,6 @@
 /* ── Geräte steuern (Devices.jsx) ────────────────────────────
-   Fenster mit den Geräten des Kontos und der schmale Hinweis "Läuft auf …". */
+   Fenster "MX Connect" mit den Geräten des Kontos, der grüne Streifen unter der Player-Leiste (PC und Tablet) und die
+   schlichte Leiste "Verbunden mit …" am Handy. Die Leiste für ein anderes Gerät selbst ist die Player-Leiste (PlayerBar.jsx). */
 dialog.dev-sheet {
   width: min(26rem, calc(100vw - 2rem));
   max-height: min(42rem, calc(100dvh - 2rem));
@@ -56,8 +57,7 @@ dialog.dev-sheet::backdrop {
   text-transform: uppercase;
 }
 .dev-here p,
-.dev-track p,
-.remote-open span {
+.remote-bar span {
   display: grid;
   min-width: 0;
   margin: 0;
@@ -69,13 +69,12 @@ dialog.dev-sheet::backdrop {
 .dev-here.current strong {
   color: var(--accent);
 }
-:is(.dev-here, .dev-track, .remote-open) :is(strong, small) {
+:is(.dev-here, .remote-bar) :is(strong, small) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dev-here small,
-.dev-track small {
+.dev-here small {
   color: var(--dim);
   font-size: 0.85rem;
 }
@@ -85,43 +84,6 @@ dialog.dev-sheet::backdrop {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.dev-track {
-  display: grid;
-  grid-template-columns: 3.5rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.75rem;
-}
-.dev-track .cover {
-  width: 3.5rem;
-  border-radius: 4px;
-}
-.dev-track strong {
-  font-weight: 600;
-}
-.dev-progress {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--line);
-  overflow: hidden;
-}
-.dev-progress i {
-  display: block;
-  height: 100%;
-  background: var(--ink);
-}
-.dev-times {
-  display: flex;
-  justify-content: space-between;
-  margin-top: -0.4rem;
-  color: var(--dim);
-  font-size: 0.72rem;
-}
-.dev-buttons {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.5rem;
 }
 .dev-volume {
   display: grid;
@@ -248,14 +210,6 @@ dialog.dev-sheet::backdrop {
 .dev-row.playing .dev-row-pick small {
   color: var(--accent);
 }
-.dev-ctl {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0.25rem 0 0.5rem;
-  padding: 0.9rem;
-  border-radius: 7px;
-  background: var(--panel-2);
-}
 .dev-here {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
@@ -298,11 +252,6 @@ dialog.dev-sheet::backdrop {
   font-size: 0.82rem;
   line-height: 1.4;
 }
-.remote-pull:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 /* Am PC und Tablet: Fenster unten rechts über der Player-Leiste, wie bei Spotify */
 @media (min-width: 761px) {
   dialog.dev-sheet {
@@ -313,51 +262,53 @@ dialog.dev-sheet::backdrop {
   }
 }
 
-/* Hinweis: am PC unten rechts über der Player-Leiste */
+/* Grüner Streifen unter der Player-Leiste, solange ein anderes Gerät spielt oder verbunden ist (PC und Tablet). Er ist
+   Teil des Gerüsts: eine eigene Zeile unter der Leiste, nichts schwebt über dem Inhalt. */
+.connect-strip {
+  display: none;
+}
+@media (min-width: 761px) {
+  .connect-strip {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-width: 0;
+    height: 26px;
+    padding: 0 1rem;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .connect-strip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Am Tablet liegt die Gestenleiste unter dem Streifen statt unter der Player-Leiste */
+  html.touch .connect-strip {
+    height: calc(26px + var(--safe-bottom, 0px));
+    padding-bottom: var(--safe-bottom, 0px);
+    align-items: flex-start;
+    padding-top: 5px;
+  }
+  html.touch .shell:has(.connect-strip) footer.player {
+    padding-bottom: 0.4rem;
+  }
+  /* Das Fenster steht über Leiste und Streifen */
+  .shell:has(.connect-strip) dialog.dev-sheet {
+    margin-bottom: calc(6.5rem + 26px);
+  }
+  html.touch .shell:has(.connect-strip) dialog.dev-sheet {
+    margin-bottom: calc(6.5rem + 26px + var(--edge-bottom, 0px));
+  }
+}
+
+/* Schlichte Leiste "Verbunden mit …" (nur Handy, nur ohne Titel auf dem anderen Gerät) */
 .remote-bar {
-  position: fixed;
-  right: 1rem;
-  bottom: 1rem;
-  z-index: 35;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 0.25rem;
-  width: min(26rem, calc(100vw - 2rem));
-  padding: 0.35rem 0.4rem 0.35rem 0.75rem;
-  border-radius: 7px;
-  background: var(--panel-2);
-  color: var(--accent);
-  box-shadow: 0 10px 30px -12px #000;
-}
-.shell:has(.player) .remote-bar {
-  bottom: 6.25rem;
-}
-.remote-open {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 2.5rem;
-  padding: 0;
-  color: inherit;
-  text-align: left;
-}
-.remote-open strong {
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-.remote-open small {
-  color: var(--dim);
-  font-size: 0.78rem;
-}
-.remote-bar .icon-btn {
-  color: var(--ink);
-}
-.remote-pull {
-  min-height: 44px;
-  padding: 0.4rem 0.8rem;
-  font-size: 0.85rem;
+  display: none;
 }
 
 @media (max-width: 760px) {
@@ -371,26 +322,39 @@ dialog.dev-sheet::backdrop {
     border-radius: 12px 12px 0 0;
     animation: dev-up 0.26s var(--ease-out) both;
   }
-  /* Der Hinweis liegt über der Leiste unten (und über dem Mini-Player, wenn einer da ist) und weicht mit ihr */
+  /* Die schlichte Leiste steht an der Stelle des Mini-Players (über der Leiste unten) und weicht mit ihr; wie bei
+     Spotify nur eine Leiste, darum ist der eigene Mini-Player dann weg */
   .remote-bar {
+    position: fixed;
     left: 0.5rem;
     right: 0.5rem;
     bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px) + 0.4rem);
-    width: auto;
+    z-index: 35;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 56px;
+    padding: 0.4rem 0.75rem;
+    border-radius: 5px;
+    background: var(--panel-2);
+    color: var(--accent);
+    text-align: left;
     transition: translate var(--m-slow) var(--m-ease-out);
   }
-  .shell:has(.player) .remote-bar {
-    bottom: calc(3.75rem + var(--mini-h, 4rem) + env(safe-area-inset-bottom, 0px) + 0.4rem);
+  .remote-bar strong {
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .remote-bar small {
+    color: var(--dim);
+    font-size: 0.8rem;
   }
   .shell.nav-hidden .remote-bar {
     translate: 0 3.75rem;
   }
-  /* Wie bei Spotify nur eine Leiste: Spielt ein anderes Gerät, steht sie an der Stelle des Mini-Players */
   body:has(.remote-bar) .shell footer.player {
     display: none;
-  }
-  body:has(.remote-bar) .shell:has(.player) .remote-bar {
-    bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px) + 0.4rem);
   }
   /* Ohne Mini-Player reicht die Seite bis ganz unten: Der Abdeckstreifen dahinter läge dann über der Leiste unten */
   body:has(.remote-bar) .shell:has(.bottom-nav) .stage::after {
@@ -411,7 +375,7 @@ dialog.dev-sheet::backdrop {
   }
 }
 
-/* Gerät umbenennen (Stift in der Karte "Dieses Gerät"); Ziele mindestens 40 px */
+/* Gerät umbenennen (Stift in der Karte und der Zeile "Dieses Gerät"); Ziele mindestens 40 px */
 .dev-rename {
   min-width: 40px;
   min-height: 40px;
@@ -443,9 +407,39 @@ dialog.dev-sheet::backdrop {
   outline: none;
 }
 
-/* MX Connect: "Hier abspielen" in der Karte dieses Geräts, solange ein anderes verbunden ist */
-.dev-back {
-  grid-column: 1 / -1;
-  justify-self: stretch;
-  min-height: 44px;
+/* Lautstärke des aktiven anderen Geräts, gleich unter seiner grünen Karte */
+.dev-here + .dev-volume {
+  margin: -0.25rem 0.25rem 1rem;
+}
+/* Umbenennen in der Zeile "Dieses Gerät" */
+.dev-row-main > .dev-rename-form {
+  flex: 1;
+  padding: 0.4rem 0.5rem;
+}
+/* Grüne Zeile mit Gerät im Mini-Player am Handy (PlayerBar.jsx), statt des Künstlers */
+@media (max-width: 760px) {
+  .player .player-now small.player-device {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--accent);
+  }
+  .player .player-now small.player-device svg {
+    flex: none;
+  }
+  .player .player-now small.player-device span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+/* Gerätename in Grün neben dem Geräte-Knopf im großen Player */
+.np-device-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
