@@ -41,11 +41,26 @@ const WHOLE_NAMES = [
   'Bruce Springsteen & The E Street Band',
 ];
 
-const clean = (value) => String(value ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
-const fold = (value) => clean(value).toLocaleLowerCase();
+// Namen und ihre Vergleichsformen werden pro Titel dutzendfach gebraucht (jede Playlist, jede Suche). normalize()
+// und die Regex sind am Handy teuer, deshalb merkt sich ein kleiner Speicher die Ergebnisse je Ausgangstext.
+const memo = (fn) => {
+  const cache = new Map();
+  return (value) => {
+    const key = typeof value === 'string' ? value : String(value ?? '');
+    let out = cache.get(key);
+    if (out === undefined) {
+      if (cache.size >= 5000) cache.clear();
+      out = fn(key);
+      cache.set(key, out);
+    }
+    return out;
+  };
+};
+const clean = memo((value) => value.normalize('NFC').replace(/\s+/g, ' ').trim());
+const fold = memo((value) => clean(value).toLocaleLowerCase());
 
 // Vergleichsform ohne Akzente: "Réma" und "Rema" sind derselbe Künstler
-const plain = (name) => fold(name).normalize('NFD').replace(/\p{M}/gu, '');
+const plain = memo((name) => fold(name).normalize('NFD').replace(/\p{M}/gu, ''));
 
 // Gleicher Name, ohne auf Groß- und Kleinschreibung oder doppelte Leerzeichen zu achten
 export const sameName = (a, b) => {
@@ -182,7 +197,8 @@ export function artistsFromItem(item) {
 // "Bonez MC/DJ MAC/CrashDummy", "DJ MAC", "CrashDummy". Angezeigt wird jeder nur einmal.
 const LIST_SEPARATOR = /\s+w\/\s+|\s*[/;]\s*|,\s*&\s+|,\s+|\s+&\s+|\s+(?:feat|ft)\.?\s+/i;
 const TAG_SEPARATOR = /\s+w\/\s+|\s*[/;]\s*/;
-const isWhole = (name) => WHOLE_NAMES.some((whole) => sameName(whole, name));
+const WHOLE_FOLDED = new Set(WHOLE_NAMES.map((name) => fold(name)));
+const isWhole = (name) => WHOLE_FOLDED.has(fold(name));
 
 // list: [{ id, name }]. Zerlegt wird nur mit Beweis: Ein Teil des Sammelnamens steht noch einmal als eigener Eintrag
 // in der Liste oder ist (nur bei "/" und ";") der Albumkünstler. "AC/DC" oder "Mumford & Sons" bleiben so ganz.
@@ -198,6 +214,8 @@ export function tidyArtists(list, known = []) {
   entries.forEach((entry, i) => {
     const others = entries.filter((o, j) => j !== i && !sameName(o.name, entry.name));
     const parts = (separator, proof) => {
+      // Ohne Beweis wird nie zerlegt; das Aufteilen selbst kostet bei jedem Titel Zeit
+      if (!proof.length) return null;
       const names = entry.name.split(separator).map(clean).filter(Boolean);
       return names.length > 1 && names.some((name) => proof.some((o) => sameName(o.name, name))) ? names : null;
     };

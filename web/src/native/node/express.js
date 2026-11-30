@@ -77,6 +77,9 @@ export function createResponse(resolve) {
     statusCode: 200,
     headers: {},
     finished: false,
+    // locals.fresh: Die Daten gehören nur dieser Antwort (frisch geparst, nirgends gemerkt). Dann entfällt die
+    // Kopie unten, die bei großen Playlists am Handy länger dauert als Parsen und Anreichern zusammen.
+    locals: {},
     status(code) {
       res.statusCode = code;
       return res;
@@ -89,7 +92,9 @@ export function createResponse(resolve) {
     json(data) {
       if (res.finished) return res;
       res.finished = true;
-      resolve({ status: res.statusCode, data: data === undefined ? null : JSON.parse(JSON.stringify(data)) });
+      // Sonst wie über HTTP: eine eigene Kopie, damit die Oberfläche nie gemerkte Objekte des Server-Teils verändert
+      const copy = data === undefined ? null : res.locals.fresh ? data : JSON.parse(JSON.stringify(data));
+      resolve({ status: res.statusCode, data: copy });
       return res;
     },
     end() {

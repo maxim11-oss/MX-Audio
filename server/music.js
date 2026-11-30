@@ -792,7 +792,10 @@ export function createMusic(store, defaultUrl, credits, device = 'PC') {
     // Titellisten bekommen ihre Gastkünstler, bevor sie weitergehen
     if (upstream.ok && upstream.headers.get('content-type')?.includes('application/json')) {
       try {
-        return res.json(credits.enrichAll(await upstream.json()));
+        const data = credits.enrichAll(await upstream.json());
+        // Frisch von Jellyfin und nirgends gemerkt: Am Handy (native/node/express.js) muss nichts kopiert werden
+        res.locals.fresh = true;
+        return res.json(data);
       } catch {
         return abort.signal.aborted ? undefined : res.status(502).json({ error: 'Jellyfin antwortet unverständlich.' });
       }
