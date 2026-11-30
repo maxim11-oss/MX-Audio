@@ -1,0 +1,98 @@
+/* ── Statistik aufgeräumt (30.11.2026) ───────────────────────
+   Kommt nach phone.css und styles.css und korrigiert nur, was dort schief stand. */
+
+/* Die Minuten passen immer in eine Zeile: die Schrift richtet sich nach der Breite der Kachel
+   (vorher brach „4.709“ in „4.70“ und „9“ um) */
+.stats .stat-tile {
+  container-type: inline-size;
+  align-content: start;
+}
+.stats .stat-tile .stat-big {
+  font-size: min(3.6rem, 26cqi);
+  white-space: nowrap;
+}
+/* Lange Titel höchstens zwei Zeilen, damit die Kacheln nicht ungleich lang werden */
+.stats .stat-tile strong:not(.stat-big) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* PC und Tablet: Kacheln in einer Reihe, gleich hoch, statt versetzt in Spalten */
+@media (min-width: 761px) {
+  .stats .stat-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.75rem;
+    columns: auto;
+  }
+  .stats .stat-tiles > .stat-tile {
+    margin: 0;
+  }
+}
+
+/* Der Höchstwert steht über den Säulen statt auf der höchsten Säule */
+.stats .bars {
+  margin-top: 1.9rem;
+}
+.stats .bars-max {
+  top: -1.5rem;
+}
+
+/* Abstand zwischen den Schaltern oben und dem Rückblick */
+.stats .recap-entry {
+  margin-top: 1rem;
+}
+
+/* Kopf am Handy: Ich/Freunde und Last.fm in einer Reihe, die Zeiträume darunter in voller Breite.
+   Die Leiste scrollt seitlich; rechts blendet sie weich aus, damit man sieht, dass es weitergeht. */
+@media (max-width: 760px) {
+  .stats .stats-head {
+    gap: 0.6rem;
+  }
+  .stats .stats-head .tabs[aria-label='Zeitraum'] {
+    flex: 0 0 100%;
+    padding-right: 1.75rem;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent);
+  }
+  .stats .stats-head .tabs[aria-label='Zeitraum'] button {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* Der Kopfsatz bleibt auch am Handy, nur kleiner */
+  .stats .stat-lead {
+    display: block;
+    margin-top: 1.25rem;
+    font-size: clamp(1.9rem, 8.5vw, 2.2rem);
+  }
+}
+
+/* Vollbild-Top-Liste am PC: der Inhalt steht in einer schmalen Spalte (Hintergrund bleibt Vollbild) */
+@media (min-width: 761px) {
+  .stat-page {
+    padding-inline: max(1.25rem, calc((100vw - 45rem) / 2));
+  }
+  .stat-page-head {
+    margin-inline: calc(-1 * max(1.25rem, calc((100vw - 45rem) / 2)));
+    padding-inline: max(0.75rem, calc((100vw - 45rem) / 2));
+  }
+}
+
+/* Meistgehörte Alben: sechs Stück in vollen Reihen (breit 6, schmaler 3), kein einzelnes Album in einer zweiten Reihe */
+/* (pages-polish.css setzt für alle Kartenraster auto-fill; hier braucht es mehr Gewicht) */
+@media (min-width: 761px) {
+  html .stats .grid.stat-albums.stat-albums:not(.rows) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  html .stats .grid.stat-albums.stat-albums:not(.rows) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+/* Wiedergaben bei Titeln, die nur Last.fm kennt: gleiche Schrift wie in der Titelliste darüber */
+.stats .stat-plays {
+  font-size: 0.85rem;
+}

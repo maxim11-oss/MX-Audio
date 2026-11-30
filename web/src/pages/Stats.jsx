@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
@@ -11,6 +11,7 @@ import { useUserImage } from '../MyAvatar.jsx';
 import { showProfile, useFriends, watchLists } from '../social.js';
 import { useTint } from '../tint.js';
 import '../stats-recap.css';
+import '../stats-clean.css';
 
 // Wie bei Spotify von der Woche bis zum Jahr (server: social/stats.js, Last.fm: server/lastfm.js)
 const RANGES = [
@@ -25,7 +26,30 @@ const RANGES = [
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const WEEKDAYS_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const number = new Intl.NumberFormat('de');
+const playsText = (n) => `${number.format(n)} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`;
 
+// Ob Last.fm in die Ranglisten einfließt; bleibt auf diesem Gerät gespeichert (Standard: an)
+const LASTFM_KEY = 'musikapp.stats.lastfm';
+function useLastfmChoice() {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(LASTFM_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const set = (value) => {
+    setOn(value);
+    try {
+      localStorage.setItem(LASTFM_KEY, value ? '1' : '0');
+    } catch {
+      /* ohne Speicher gilt die Wahl bis zum Schließen */
+    }
+  };
+  return [on, set];
+}
+
+const SHORT = { artists: 5, albums: 6, tracks: 8, recent: 5 };
 const hoursOf = (seconds) => number.format(Math.round(seconds / 3600));
 const dayLabel = (date, options) => new Date(`${date}T12:00:00`).toLocaleDateString('de', options);
 
@@ -167,7 +191,7 @@ function Heatmap({ stats }) {
               <i
                 key={hour}
                 className={shown.row === r && shown.hour === hour ? 'on' : ''}
-                style={{ '--level': seconds ? 0.12 + 0.88 * Math.sqrt(seconds / max) : 0 }}
+                style={{ '--level': seconds ? 0.22 + 0.78 * Math.sqrt(seconds / max) : 0 }}
                 onMouseEnter={() => setActive({ row: r, hour, seconds })}
               />
             ))}
@@ -406,7 +430,8 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
                   <strong>{entry.name}</strong>
                   {kind !== 'artists' && entry.artist && <small>{entry.artist}</small>}
                   <span>
-                    {number.format(entry.plays)} {entry.plays === 1 ? 'Wiedergabe' : 'Wiedergaben'}
+                    {playsText(entry.plays)}
+                    {kind === 'artists' && entry.seconds ? ` · ${span(entry.seconds)}` : ''}
                   </span>
                 </span>
                 {kind === 'friends' && <Listeners people={entry.listeners || []} />}
@@ -931,8 +956,16 @@ export default function Stats({ open, TrackList, onSearch }) {
   const [who, setWho] = useState('me');
   const [state, setState] = useState({ data: null, error: null });
   const { status: lastfmStatus, reload: reloadLastfm } = useLastfm();
+  const [withLastfm, setWithLastfm] = useLastfmChoice();
+  // Last.fm zählt nur mit, wenn es verbunden ist und der Schalter im Kopf an ist
+  const useFm = Boolean(lastfmStatus?.connected) && withLastfm;
   const [scrobbles, setScrobbles] = useState(null);
   const [connecting, setConnecting] = useState(false);
+  // Am Handy läuft die Zeitraum-Leiste seitlich: der gewählte Zeitraum bleibt in Sicht
+  const rangeBar = useRef(null);
+  useEffect(() => {
+    rangeBar.current?.querySelector('button[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [range]);
 
   useEffect(() => {
     let alive = true;
@@ -947,7 +980,7 @@ export default function Stats({ open, TrackList, onSearch }) {
 
   useEffect(() => {
     setScrobbles(null);
-    if (!lastfmStatus?.connected) return undefined;
+    if (!useFm) return undefined;
     let alive = true;
     api(`/lastfm/overview?days=${range}`)
       .then((data) => alive && setScrobbles(data))
@@ -955,10 +988,10 @@ export default function Stats({ open, TrackList, onSearch }) {
     return () => {
       alive = false;
     };
-  }, [range, lastfmStatus?.connected]);
+  }, [range, useFm]);
 
   const { data, error } = state;
-  const fm = scrobbles && !scrobbles.error ? scrobbles : null;
+  const fm = useFm && scrobbles && !scrobbles.error ? scrobbles : null;
   const [sheet, setSheet] = useState(null); // 'minutes' | 'tracks' | 'artists' | 'albums' | 'friends'
   // Für „Top-Songs mit Freunden“: alle Konten auf dem Server im selben Zeitraum
   const [friends, setFriends] = useState(null);
@@ -1004,6 +1037,9 @@ export default function Stats({ open, TrackList, onSearch }) {
   const playable = tracks.filter((t) => t.item);
   const elsewhere = tracks.filter((t) => !t.item);
   const plays = useMemo(() => Object.fromEntries(playable.map((t) => [t.item.Id, t.plays])), [playable]);
+  // Auf der Seite selbst nur die ersten Einträge, die ganze Liste steht hinter „Alle anzeigen“
+  const shownPlayable = playable.slice(0, SHORT.tracks);
+  const shownElsewhere = elsewhere.slice(0, Math.max(0, SHORT.tracks - shownPlayable.length));
   const maxArtist = Math.max(1, ...artists.map((a) => a.plays));
 
   const [leaving, setLeaving] = useState(false);
@@ -1024,7 +1060,14 @@ export default function Stats({ open, TrackList, onSearch }) {
             Freunde
           </button>
         </div>
-        <div className="tabs" role="group" aria-label="Zeitraum">
+        {lastfmStatus?.connected && who === 'me' && (
+          <div className="tabs" role="group" aria-label="Quellen">
+            <button aria-pressed={withLastfm} onClick={() => setWithLastfm(!withLastfm)} title={withLastfm ? 'Last.fm zählt mit. Antippen: nur dieser Server' : 'Nur dieser Server. Antippen: Last.fm dazunehmen'}>
+              {withLastfm ? 'Last.fm an' : 'Last.fm aus'}
+            </button>
+          </div>
+        )}
+        <div className="tabs" role="group" aria-label="Zeitraum" ref={rangeBar}>
           {RANGES.map(([id, label]) => (
             <button key={id} aria-pressed={range === id} onClick={() => setRange(id)}>
               {label}
@@ -1035,7 +1078,7 @@ export default function Stats({ open, TrackList, onSearch }) {
 
       {who === 'friends' && <Friends range={range} period={period} open={open} />}
       <div hidden={who !== 'me'}>
-      <RecapEntry lastfm={Boolean(lastfmStatus?.connected)} />
+      <RecapEntry lastfm={useFm} />
       {error && <p className="widget-note">{error}</p>}
       {!data && !error && <p className="widget-note">Statistik wird berechnet …</p>}
       {data && data.plays === 0 && !fm?.artists.length && <p className="widget-note">In diesem Zeitraum wurde keine gehörte Musik aufgezeichnet.</p>}
@@ -1045,8 +1088,8 @@ export default function Stats({ open, TrackList, onSearch }) {
             <em>{hoursOf(data.seconds)} Stunden</em> Musik {period}.
           </p>
           <p className="stat-sub">
-            {number.format(data.plays)} Wiedergaben über diesen Server · {number.format(data.tracks)} verschiedene Titel · an {number.format(data.activeDays)} Tagen gehört
-            {fm && ` · ${number.format(fm.scrobbles)} Scrobbles bei Last.fm insgesamt`}
+            {number.format(data.plays)} Wiedergaben · {number.format(data.tracks)} verschiedene Titel · an {number.format(data.activeDays)} Tagen
+            {fm ? ' · Hörzeit nur über diesen Server, Ranglisten mit Last.fm' : ''}
           </p>
           {scrobbles?.error && <p className="widget-note">Last.fm: {scrobbles.error}</p>}
 
@@ -1064,7 +1107,7 @@ export default function Stats({ open, TrackList, onSearch }) {
               tracks={tracks}
               albums={albums}
               friends={friends}
-              lastfm={Boolean(lastfmStatus?.connected)}
+              lastfm={useFm}
               open={open}
               onSearch={onSearch}
               onClose={() => setSheet(null)}
@@ -1079,10 +1122,10 @@ export default function Stats({ open, TrackList, onSearch }) {
             {tracks[0] && (
               <button className="stat-tile" onClick={() => setSheet('tracks')}>
                 <small>Top-Song</small>
-                <strong>{tracks[0].name}</strong>
+                <strong title={tracks[0].name}>{tracks[0].name}</strong>
                 {tracks[0].item?.AlbumId && <Cover id={tracks[0].item.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null} size={360} />}
                 <span>
-                  {tracks[0].artist} · {number.format(tracks[0].plays)}×
+                  {tracks[0].artist} · {playsText(tracks[0].plays)}
                 </span>
               </button>
             )}
@@ -1091,7 +1134,7 @@ export default function Stats({ open, TrackList, onSearch }) {
                 <small>Top-Künstler</small>
                 <strong>{artists[0].name}</strong>
                 {artists[0].id && <Cover id={artists[0].hasImage ? artists[0].id : null} size={360} className="round" />}
-                <span>{number.format(artists[0].plays)} Wiedergaben</span>
+                <span>{playsText(artists[0].plays)}</span>
               </button>
             )}
             {albums[0] && (
@@ -1100,7 +1143,7 @@ export default function Stats({ open, TrackList, onSearch }) {
                 <strong>{albums[0].name}</strong>
                 {albums[0].id ? <Cover id={albums[0].hasImage ? albums[0].id : null} size={360} /> : <Art src={albums[0].image} />}
                 <span>
-                  {albums[0].artist} · {number.format(albums[0].plays)}×
+                  {albums[0].artist} · {playsText(albums[0].plays)}
                 </span>
               </button>
             )}
@@ -1110,7 +1153,7 @@ export default function Stats({ open, TrackList, onSearch }) {
                 <strong>{friends.group.top[0].name}</strong>
                 <Cover id={friends.group.top[0].hasImage ? friends.group.top[0].albumId : null} size={360} />
                 <span>
-                  {friends.group.top[0].artist} · {number.format(friends.group.top[0].plays)}×
+                  {friends.group.top[0].artist} · {playsText(friends.group.top[0].plays)}
                 </span>
               </button>
             )}
@@ -1123,9 +1166,14 @@ export default function Stats({ open, TrackList, onSearch }) {
             <section className="stat-block">
               <header>
                 <h2 className="section-title">Meistgehörte Künstler</h2>
+                {artists.length > SHORT.artists && (
+                  <button className="ghost" onClick={() => setSheet('artists')}>
+                    Alle anzeigen
+                  </button>
+                )}
               </header>
               <ol className="rank">
-                {artists.map((artist, i) => (
+                {artists.slice(0, SHORT.artists).map((artist, i) => (
                   <li key={artist.id || artist.name}>
                     <button onClick={() => (artist.id ? open({ type: 'artist', id: artist.id, name: artist.name }) : onSearch(artist.name))} title={sources(artist)}>
                       <span className="mono rank-no">{i + 1}</span>
@@ -1137,8 +1185,8 @@ export default function Stats({ open, TrackList, onSearch }) {
                         </span>
                       </span>
                       <span className="rank-value">
-                        {number.format(artist.plays)} Wiedergaben
-                        <small>{artist.seconds ? span(artist.seconds) : 'bei Last.fm'}</small>
+                        {playsText(artist.plays)}
+                        <small>{artist.seconds ? span(artist.seconds) : 'nur Last.fm'}</small>
                       </span>
                     </button>
                   </li>
@@ -1151,14 +1199,19 @@ export default function Stats({ open, TrackList, onSearch }) {
             <section className="stat-block">
               <header>
                 <h2 className="section-title">Meistgehörte Alben</h2>
+                {albums.length > SHORT.albums && (
+                  <button className="ghost" onClick={() => setSheet('albums')}>
+                    Alle anzeigen
+                  </button>
+                )}
               </header>
               <div className="grid stat-albums">
-                {albums.map((album) => (
+                {albums.slice(0, SHORT.albums).map((album) => (
                   <button key={album.id || `${album.artist}-${album.name}`} className="card" onClick={() => (album.id ? open({ type: 'album', id: album.id }) : onSearch(album.name))} title={sources(album)}>
                     {album.id ? <Cover id={album.hasImage ? album.id : null} size={360} /> : <Art src={album.image} />}
                     <strong>{album.name}</strong>
                     <small>
-                      {album.artist} · {number.format(album.plays)}×
+                      {album.artist} · {playsText(album.plays)}
                     </small>
                   </button>
                 ))}
@@ -1170,11 +1223,16 @@ export default function Stats({ open, TrackList, onSearch }) {
             <section className="stat-block">
               <header>
                 <h2 className="section-title">Meistgehörte Titel</h2>
+                {tracks.length > SHORT.tracks && (
+                  <button className="ghost" onClick={() => setSheet('tracks')}>
+                    Alle anzeigen
+                  </button>
+                )}
               </header>
-              {playable.length > 0 && <TrackList items={playable.map((t) => t.item)} showAlbum showPlays plays={plays} />}
-              {elsewhere.length > 0 && (
+              {shownPlayable.length > 0 && <TrackList items={shownPlayable.map((t) => t.item)} showAlbum showPlays plays={plays} />}
+              {shownElsewhere.length > 0 && (
                 <ol className="plain-tracks">
-                  {elsewhere.map((track) => (
+                  {shownElsewhere.map((track) => (
                     <li key={`${track.artist}-${track.name}`}>
                       <button onClick={() => onSearch(track.name)} title="Bei Last.fm gezählt. In der Bibliothek suchen">
                         <span className="mono rank-no" />
@@ -1182,7 +1240,7 @@ export default function Stats({ open, TrackList, onSearch }) {
                           <strong>{track.name}</strong>
                           <small>{track.artist}</small>
                         </span>
-                        <span className="mono">{number.format(track.plays)}×</span>
+                        <span className="dim stat-plays">{playsText(track.plays)}</span>
                       </button>
                     </li>
                   ))}
@@ -1197,7 +1255,7 @@ export default function Stats({ open, TrackList, onSearch }) {
                 <h2 className="section-title">Zuletzt gehört</h2>
               </header>
               <ol className="plain-tracks with-art">
-                {fm.recent.map((track, i) => (
+                {fm.recent.slice(0, SHORT.recent).map((track, i) => (
                   <li key={`${track.at}-${track.name}-${i}`}>
                     <button onClick={() => onSearch(track.name)} title="In der Bibliothek suchen">
                       <Art src={track.image} />
@@ -1219,7 +1277,9 @@ export default function Stats({ open, TrackList, onSearch }) {
         <footer className="stats-sources">
           {lastfmStatus.connected ? (
             <p>
-              Quellen: dieser Server (Jellyfin) und Last.fm als {lastfmStatus.username}. Je Eintrag gilt die höhere der beiden Zahlen.{' '}
+              {withLastfm
+                ? `Quellen: dieser Server (Jellyfin) und Last.fm als ${lastfmStatus.username}${fm ? ` (${number.format(fm.scrobbles)} Scrobbles insgesamt)` : ''}. Je Eintrag gilt die höhere der beiden Zahlen. Hörzeit und Diagramme kennen nur diesen Server.`
+                : `Quelle: nur dieser Server (Jellyfin). Last.fm als ${lastfmStatus.username} ist verbunden, zählt aber gerade nicht mit.`}{' '}
               {leaving ? (
                 <span className="set-confirm">
                   <button className="secondary danger" onClick={disconnect}>

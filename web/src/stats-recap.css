@@ -6,12 +6,12 @@
   margin: 0 0 1.25rem;
   padding: 1.1rem 1.25rem;
   border-radius: 12px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 55%, #000), var(--panel-2));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 35%, #000), var(--panel-2));
   color: var(--ink);
   text-align: left;
 }
 .recap-entry small {
-  color: var(--dim);
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
   font-size: 0.8rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -21,7 +21,7 @@
   letter-spacing: -0.02em;
 }
 .recap-entry span {
-  color: var(--dim);
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
 }
 
 .recap {
@@ -88,7 +88,7 @@
   overflow-y: auto;
   border-radius: 16px;
   background: linear-gradient(165deg, color-mix(in srgb, var(--recap) 70%, #000), color-mix(in srgb, var(--recap) 25%, #000));
-  animation: recap-in 0.35s ease-out both;
+  animation: recap-in 0.2s ease-out both;
 }
 .recap-card > div {
   display: grid;
@@ -126,8 +126,11 @@
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
+.recap-card .recap-big {
+  font-size: clamp(2.4rem, 12vw, 4rem);
+}
 .recap-big span {
-  font-size: 0.4em;
+  font-size: 0.5em;
 }
 .recap-pic {
   width: min(70%, 16rem);
@@ -231,12 +234,45 @@
 
 @keyframes recap-in {
   from {
-    opacity: 0;
-    transform: translateX(24px);
+    opacity: 0.4;
+    transform: translateX(12px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .recap-card {
     animation: none;
+  }
+}
+
+@media (min-width: 761px) {
+  .recap {
+    background: color-mix(in srgb, var(--recap) 18%, #000);
+  }
+  .recap::backdrop {
+    background: color-mix(in srgb, var(--recap) 18%, #000);
+  }
+  .recap-stage {
+    width: min(100%, calc(min(88vh, 900px) * 9 / 16 + 2rem), 520px);
+    max-height: 100dvh;
+    padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
+  }
+  .recap-card {
+    padding: clamp(1.5rem, 4vh, 2.5rem);
+  }
+  .recap-card p {
+    font-size: clamp(1.05rem, 2.2vh, 1.3rem);
+  }
+  .recap-card small {
+    font-size: clamp(0.8rem, 1.7vh, 1rem);
+  }
+  .recap-hero,
+  .recap-title {
+    font-size: clamp(2.4rem, 6vh, 4rem);
+  }
+  .recap-title {
+    font-size: clamp(1.8rem, 4.5vh, 3rem);
+  }
+  .recap-card .recap-big {
+    font-size: clamp(2.4rem, 7vh, 4.6rem);
   }
 }
