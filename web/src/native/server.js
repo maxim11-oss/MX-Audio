@@ -17,7 +17,10 @@ import { DATA_DIR } from './files.js';
 
 const store = new Store(DATA_DIR);
 const credits = createCredits(DATA_DIR);
-const music = createMusic(store, '', credits);
+// Gleiche Regel wie isTablet() in tablet.js (kürzere Bildschirmseite ab 600 px); hier ohne Import, weil tablet.js
+// über api.js wieder hierher führt
+const device = Math.min(window.screen.width, window.screen.height) >= 600 ? 'Tablet' : 'Handy';
+const music = createMusic(store, '', credits, device);
 credits.start(music.library);
 const requests = createRequests(store, { url: '', apiKey: '' }, music.social);
 requests.start();

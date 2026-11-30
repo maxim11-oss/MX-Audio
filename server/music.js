@@ -79,7 +79,9 @@ function discover(timeout = 1500) {
   });
 }
 
-export function createMusic(store, defaultUrl, credits) {
+// device: Name, unter dem Jellyfin dieses Gerät führt (Dashboard, Aktivität). Am PC "PC", in der Handy-App
+// "Handy" oder "Tablet" (web/src/native/server.js).
+export function createMusic(store, defaultUrl, credits, device = 'PC') {
   // Die Adresse des Jellyfin-Servers gibt man beim Verbinden an; bis dahin gilt der Vorschlag
   const base = () => store.data.server || defaultUrl;
 
@@ -91,7 +93,7 @@ export function createMusic(store, defaultUrl, credits) {
   function authHeader() {
     const token = store.data.jellyfin?.token;
     return (
-      `MediaBrowser Client="MX Audio", Device="PC", DeviceId="${store.data.deviceId}", Version="1.0.0"` +
+      `MediaBrowser Client="MX Audio", Device="${device}", DeviceId="${store.data.deviceId}", Version="1.0.0"` +
       (token ? `, Token="${token}"` : '')
     );
   }
