@@ -42,7 +42,7 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
     const query = new URLSearchParams({ method, api_key: credentials.apiKey, format: 'json', ...params });
     let response;
     try {
-      response = await fetch(`${API}?${query}`, { headers: { 'User-Agent': 'Musikapp/1.0' }, signal: AbortSignal.timeout(15000) });
+      response = await fetch(`${API}?${query}`, { headers: { 'User-Agent': 'MX-Audio/1.0' }, signal: AbortSignal.timeout(15000) });
     } catch {
       throw new Error('Last.fm ist nicht erreichbar.');
     }

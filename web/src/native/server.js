@@ -1,4 +1,4 @@
-// Der Server-Teil der Musikapp, wie er auf dem Handy läuft: dieselben Module aus server/, aber ohne eigenen
+// Der Server-Teil von MX Audio, wie er auf dem Handy läuft: dieselben Module aus server/, aber ohne eigenen
 // HTTP-Server. Node-Bausteine ersetzt Vite durch die kleinen Gegenstücke in ./node (siehe vite.config.js);
 // Anfragen ins Netz gehen über das native HTTP von Capacitor und kennen deshalb keine CORS-Grenzen.
 import './polyfills.js';

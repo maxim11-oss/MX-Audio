@@ -27,12 +27,12 @@ public class PlaybackLockPlugin extends Plugin {
         Context context = getContext().getApplicationContext();
         PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         if (power != null) {
-            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Musikapp:Wiedergabe");
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MXAudio:Wiedergabe");
             wakeLock.setReferenceCounted(false);
         }
         WifiManager wifi = (WifiManager) context.getSystemService(Context.WIFI_SERVICE);
         if (wifi != null) {
-            wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Musikapp:Wiedergabe");
+            wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "MXAudio:Wiedergabe");
             wifiLock.setReferenceCounted(false);
         }
     }

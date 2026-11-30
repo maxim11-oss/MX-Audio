@@ -1,0 +1,92 @@
+/* ── Feinschliff an PC, Handy und Tablet (30.11. und 1.12.2026) ──
+   Nichts Neues zu sehen, nur wie es sich anfühlt:
+   1. Scrollleisten am PC wie in einem Programm, nicht wie im Browser: schmal, ohne Pfeile, nur sichtbar, solange
+      die Maus über dem Bereich ist. Handy und Tablet haben ohnehin die schmalen des Systems.
+   2. Doppelklick (PC) oder langes Drücken (Handy, Tablet) auf einen Titel markiert keinen Text und öffnet kein
+      Bildmenü des Systems. Markieren geht nur dort, wo man Text wirklich kopieren will (Eingaben, Chat,
+      Künstlertext, Fehlermeldungen).
+   3. Die großen Knöpfe (Abspielen, Radio, Zurück, Chips) geben beim Klicken oder Tippen leicht nach, wie die
+      Symbole schon. Am Tablet auch Kacheln und Titelzeilen, wie am Handy (motion-phone.css).
+   4. Cover blenden in 0,18 s ein, statt aufzuploppen (Cover.jsx setzt data-wait, bis das Bild geladen ist). */
+
+/* 1. Scrollleisten */
+html:not(.touch) {
+  scrollbar-color: auto;
+}
+html:not(.touch) * {
+  scrollbar-color: auto !important;
+}
+html:not(.touch) :is(.now-panel-body, .side-lib, .queue-body, .acct .menu, .atp-scroll) {
+  scrollbar-width: auto !important;
+}
+html:not(.touch) ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background: transparent;
+}
+html:not(.touch) ::-webkit-scrollbar-button,
+html:not(.touch) ::-webkit-scrollbar-corner {
+  display: none;
+}
+html:not(.touch) ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: padding-box;
+  background-color: transparent;
+  min-height: 40px;
+}
+html:not(.touch) :hover::-webkit-scrollbar-thumb {
+  background-color: rgb(255 255 255 / 0.2);
+}
+html:not(.touch) ::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(255 255 255 / 0.35);
+}
+html:not(.touch) ::-webkit-scrollbar-thumb:active {
+  background-color: rgb(255 255 255 / 0.45);
+}
+
+/* 2. Kein Markieren beim Klicken, Doppelklicken und langen Drücken */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+html.touch :is(img, .card, .track, .tracks li, .quick-tile, .mix) {
+  -webkit-touch-callout: none;
+}
+:is(input, textarea, [contenteditable='true'], .msg, .now-panel-about, .artist-about, .error-boundary) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 3. Nachgeben beim Klicken und Tippen. `scale` statt `transform`, damit vorhandene Verschiebungen erhalten
+   bleiben. Am Handy geben .primary, .ghost und Chips schon über transform nach (motion-phone.css), deshalb dort
+   nur die übrigen, sonst würden sie doppelt kleiner. */
+:is(.secondary, .dd-bar-play):active:not(:disabled) {
+  scale: 0.97;
+}
+@media (min-width: 761px) {
+  :is(.primary, .ghost, .chips button):active:not(:disabled) {
+    scale: 0.97;
+  }
+  html.touch :is(.card, .mix, .quick-tile, .stat-tile):active {
+    scale: 0.97;
+  }
+  html.touch :is(.tracks li, .track, .lib-row):active {
+    background-color: color-mix(in srgb, var(--ink) 9%, transparent);
+  }
+}
+
+/* 4. Cover einblenden */
+img.cover {
+  transition-property: opacity, transform, box-shadow;
+  transition-duration: 0.18s, 0.2s, 0.2s;
+  transition-timing-function: var(--ease-out), cubic-bezier(0.2, 0, 0, 1), cubic-bezier(0.2, 0, 0, 1);
+}
+img.cover[data-wait] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  img.cover {
+    transition-duration: 0s;
+  }
+}

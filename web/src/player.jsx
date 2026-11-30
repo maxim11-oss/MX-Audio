@@ -590,7 +590,7 @@ export function PlayerProvider({ children }) {
           now.started = true;
           now.first = uri;
         } else if (uri && uri !== now.first) {
-          // Spotify ist von sich aus zum nächsten Titel gegangen: Die Reihenfolge bestimmt die Musikapp
+          // Spotify ist von sich aus zum nächsten Titel gegangen: Die Reihenfolge bestimmt MX Audio
           now.started = false;
           endedRef.current();
           return;

@@ -1,4 +1,4 @@
-# Vergleichsdienst der Musikapp
+# Vergleichsdienst von MX Audio
 
 Damit alle Konten eines Jellyfin-Servers ihre Hörstatistik sehen und sich vergleichen können (Statistik → Freunde).
 
@@ -11,7 +11,7 @@ Ohne den Dienst sieht nur ein Admin-Konto Statistik und Vergleich.
 
 ## Einrichten
 
-1. In Jellyfin: Dashboard → API-Schlüssel → neuen Schlüssel anlegen (Name etwa „Musikapp").
+1. In Jellyfin: Dashboard → API-Schlüssel → neuen Schlüssel anlegen (Name etwa „MX Audio").
 2. Diesen Ordner (`social`) auf den Rechner kopieren, auf dem Jellyfin läuft.
 3. `.env.example` zu `.env` kopieren und Adresse und Schlüssel eintragen.
 4. Starten:

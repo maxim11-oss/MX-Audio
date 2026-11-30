@@ -13,7 +13,7 @@ import { createShares } from './shares.js';
 import { createUploads } from './upload.js';
 import { MAX_WISHLIST_BODY, createWishlists } from './wishlists.js';
 
-// Der Vergleichsdienst der Musikapp. Jellyfin gibt die Hördaten nur an Admin-Konten heraus; dieser Dienst
+// Der Vergleichsdienst von MX Audio. Jellyfin gibt die Hördaten nur an Admin-Konten heraus; dieser Dienst
 // fragt deshalb mit einem API-Schlüssel und reicht nur fertige Auswertungen weiter. Wer fragt, weist sich
 // mit seinem eigenen Jellyfin-Zugang aus – ohne gültiges Konto auf diesem Server gibt es keine Antwort.
 // Seit Version 6 kommen Freunde, Chat, Profil und Playlist-Freigaben dazu (alles unter /v1).

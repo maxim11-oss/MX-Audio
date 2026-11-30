@@ -15,7 +15,7 @@ import { createSpotifyMirror } from './spotifyMirror.js';
 import { createCovers } from './covers.js';
 import { createVideos } from './videos.js';
 
-// Der eingebaute Server der Musikapp, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
+// Der eingebaute Server von MX Audio, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
 // und kommt deshalb ohne eigenes Passwort aus.
 // openExternal öffnet eine Adresse im Browser des Rechners (für den Spotify-Login)
 // desktop: liest und setzt die Einstellungen des Programmfensters (im Hintergrund weiterspielen, Autostart)

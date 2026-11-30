@@ -69,7 +69,7 @@
   html:not(.touch) footer.player .player-now .cover {
     width: 72px;
     height: 72px;
-    border-radius: 5px;
+    border-radius: 4px;
     object-fit: cover;
     transition: none;
   }

@@ -1,5 +1,5 @@
 @echo off
-title Musikapp
+title MX Audio
 cd /d "%~dp0"
 
 where node >nul 2>nul
@@ -17,7 +17,7 @@ call npm run build
 if errorlevel 1 goto fail
 
 :run
-echo Starte Musikapp ... Dieses Fenster bitte offen lassen.
+echo Starte MX Audio ... Dieses Fenster bitte offen lassen.
 call npm start
 if errorlevel 1 goto fail
 exit /b 0

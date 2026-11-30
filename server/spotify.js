@@ -40,7 +40,7 @@ const PLAY_SCOPE = [
 ].join(' ');
 const CLIENT_ID = /^[0-9a-f]{32}$/i;
 
-// Spotify in der Musikapp (PKCE, kein Client-Secret nötig): der Playlist-Import, der nur Titel, Künstler und
+// Spotify in MX Audio (PKCE, kein Client-Secret nötig): der Playlist-Import, der nur Titel, Künstler und
 // Album liest, und die Anmeldung, mit der die App Musik direkt von Spotify abspielt.
 export function createSpotify(store, openExternal) {
   function waitForCode(authUrl, state) {

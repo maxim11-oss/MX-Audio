@@ -41,7 +41,7 @@ public class AppUpdatePlugin extends Plugin {
         if (file.exists()) file.delete();
 
         DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url))
-            .setTitle("Musikapp-Update")
+            .setTitle("MX-Audio-Update")
             .setDescription(call.getString("version", ""))
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)

@@ -1,6 +1,6 @@
 import { api } from './api.js';
 
-// Spotify in der Musikapp: Abfragen an Spotifys Web-API und der Player, der die Musik im eigenen Fenster
+// Spotify in MX Audio: Abfragen an Spotifys Web-API und der Player, der die Musik im eigenen Fenster
 // abspielt (Web Playback SDK). Der Ton ist geschützt und läuft an Klangregler und Anzeige vorbei.
 
 let cached = null;
@@ -137,7 +137,7 @@ function loadSdk() {
   });
 }
 
-// Meldet die Musikapp bei Spotify als Abspielgerät an; liefert dessen Kennung
+// Meldet MX Audio bei Spotify als Abspielgerät an; liefert dessen Kennung
 function connect() {
   if (device) return Promise.resolve(device);
   connecting ??= (async () => {

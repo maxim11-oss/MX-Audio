@@ -106,7 +106,7 @@ export function createCredits(dataDir) {
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     last = Date.now();
     const response = await fetch(`${MUSICBRAINZ}/${pathname}`, {
-      headers: { 'User-Agent': 'Musikapp/1.0 (private music player)', Accept: 'application/json' },
+      headers: { 'User-Agent': 'MX-Audio/1.0 (private music player)', Accept: 'application/json' },
       signal: AbortSignal.timeout(20000),
     });
     // 503 heißt dort: gerade zu viele Anfragen, kurz warten

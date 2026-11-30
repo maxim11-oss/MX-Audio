@@ -91,7 +91,7 @@ export function createMusic(store, defaultUrl, credits) {
   function authHeader() {
     const token = store.data.jellyfin?.token;
     return (
-      `MediaBrowser Client="Musikapp", Device="PC", DeviceId="${store.data.deviceId}", Version="1.0.0"` +
+      `MediaBrowser Client="MX Audio", Device="PC", DeviceId="${store.data.deviceId}", Version="1.0.0"` +
       (token ? `, Token="${token}"` : '')
     );
   }
@@ -522,7 +522,7 @@ export function createMusic(store, defaultUrl, credits) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const upstream = await fetch(`https://lrclib.net/api/${path}?${new URLSearchParams(params)}`, {
-          headers: { 'User-Agent': 'Musikapp (Heimnetz)' },
+          headers: { 'User-Agent': 'MX Audio (Heimnetz)' },
           signal: AbortSignal.timeout(10000),
         });
         if (upstream.ok) return await upstream.json();

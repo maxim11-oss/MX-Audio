@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cover } from './api.js';
 import { Icon } from './icons.jsx';
 import { IMAGE_CHANGED, imageReady, localImage } from './offline.js';
@@ -58,8 +58,27 @@ export function Cover({ id, size = 300, className = '', eager = false, sync = fa
     if (useLocal) setLocalBad(local);
     else setFailed(true);
   };
+  // Weich einblenden statt aufploppen: ein Bild, das erst aus dem Netz kommt, steht bis zum Laden unsichtbar über
+  // seinem dunklen Grund. Liegt es schon im Speicher (zurück auf eine Seite, Neuzeichnen), ist es sofort da.
+  // Das große Cover (sync) blendet nie, dort sähe es wie Blinken aus.
+  const img = useRef(null);
+  const [shown, setShown] = useState(null);
+  useLayoutEffect(() => {
+    if (img.current?.complete && img.current.naturalWidth) setShown(src);
+  }, [src]);
+  const waiting = !sync && shown !== src;
   return src && !failed ? (
-    <img className={`cover ${className}`} src={src} alt="" loading={eager || useLocal ? 'eager' : 'lazy'} decoding={sync ? 'sync' : 'async'} onError={onError} />
+    <img
+      ref={img}
+      className={`cover ${className}`}
+      src={src}
+      alt=""
+      loading={eager || useLocal ? 'eager' : 'lazy'}
+      decoding={sync ? 'sync' : 'async'}
+      data-wait={waiting ? '' : undefined}
+      onLoad={() => setShown(src)}
+      onError={onError}
+    />
   ) : (
     <span className={`cover cover-empty ${className}`}>
       <Icon name="musik" />

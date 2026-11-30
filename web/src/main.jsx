@@ -41,6 +41,7 @@ import './player-spotify-phone.css';
 import './player-calm.css';
 import './shuffle-toggle.css';
 import './edge-to-edge.css';
+import './finish.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';

@@ -88,7 +88,7 @@ ListenBrainz-Plugins wie gewohnt mitschreiben.
 
 ## Android
 
-Die Musikapp gibt es auch fürs Handy. Es ist dieselbe Oberfläche, verpackt mit [Capacitor](https://capacitorjs.com).
+MX Audio gibt es auch fürs Handy. Es ist dieselbe Oberfläche, verpackt mit [Capacitor](https://capacitorjs.com).
 Der Server-Teil läuft dort in der App selbst mit (`web/src/native/`), Bilder und Musik kommen direkt von Jellyfin.
 
 ### Offline (nur Handy, `web/src/offline.js`)
@@ -206,7 +206,7 @@ Was Spotify nicht hergibt: Die Titel fremder Playlists (nur eigene und gemeinsam
 Art und den Ton selbst. Klangregler, Anzeige und „Lautstärke angleichen“ wirken deshalb nur auf die eigene Musik, und
 in der Jellyfin-Statistik tauchen Spotify-Titel nicht auf.
 
-**Technik:** Spotify spielt nur in einem Programm mit Widevine. Deshalb läuft die Musikapp auf dem Electron von
+**Technik:** Spotify spielt nur in einem Programm mit Widevine. Deshalb läuft MX Audio auf dem Electron von
 [castLabs](https://github.com/castlabs/electron-releases), und der Installer wird beim Bauen bei castLabs
 unterschrieben (`scripts/vmp-sign.cjs`). Einmal einrichten (kostenlos, braucht Python):
 
