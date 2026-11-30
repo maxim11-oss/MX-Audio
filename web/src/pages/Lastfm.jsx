@@ -144,13 +144,15 @@ function ArtistRow({ artist, note, onRequest, ready }) {
 }
 
 // ── Empfehlungen: ähnlich zu dem, was du hörst, getrennt nach "fehlt auf dem Server" und "liegt schon da" ──
-export function Recommendations({ open, onRequest }) {
+// ownOnly (Handy und Tablet): nur Künstler, die schon auf dem Server liegen; nichts zum Anfragen, keine Hinweise
+export function Recommendations({ open, onRequest, ownOnly = false }) {
   const { status, reload } = useLastfm();
   const [state, setState] = useState({ data: null, error: null });
   const [connecting, setConnecting] = useState(false);
   // Ohne eingerichtetes Lidarr gibt es nichts anzufragen: Dann stehen die Vorschläge ohne Knöpfe da
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    if (ownOnly) return undefined;
     let alive = true;
     api('/requests/status')
       .then((lidarr) => alive && setReady(Boolean(lidarr.ready)))
@@ -158,7 +160,7 @@ export function Recommendations({ open, onRequest }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [ownOnly]);
 
   useEffect(() => {
     if (!status?.connected) return undefined;
@@ -173,6 +175,7 @@ export function Recommendations({ open, onRequest }) {
   }, [status?.connected]);
 
   if (!status) return null;
+  if (ownOnly && !(status.connected && state.data?.shelved.length)) return null;
   if (!status.connected) {
     return (
       <section className="stat-block">
@@ -198,6 +201,23 @@ export function Recommendations({ open, onRequest }) {
   if (!data) return <p className="widget-note">Empfehlungen werden zusammengestellt …</p>;
 
   const withAlbum = data.fresh.filter((a) => a.album);
+  const shelved = data.shelved.length > 0 && (
+    <section className="stat-block">
+      <header>
+        <h2 className="section-title">Schon auf dem Server, kaum gehört</h2>
+      </header>
+      <div className="grid round">
+        {data.shelved.map((artist) => (
+          <button key={artist.id} className="card" onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })}>
+            <Cover id={artist.hasImage ? artist.id : null} size={360} />
+            <strong>{artist.name}</strong>
+            <small>wie {artist.because[0]}</small>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+  if (ownOnly) return <div className="foryou">{shelved}</div>;
   const nothing = !data.fresh.length && !data.shelved.length && !data.missing.length;
   return (
     <div className="foryou">
@@ -254,22 +274,7 @@ export function Recommendations({ open, onRequest }) {
         </section>
       )}
 
-      {data.shelved.length > 0 && (
-        <section className="stat-block">
-          <header>
-            <h2 className="section-title">Schon auf dem Server, kaum gehört</h2>
-          </header>
-          <div className="grid round">
-            {data.shelved.map((artist) => (
-              <button key={artist.id} className="card" onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })}>
-                <Cover id={artist.hasImage ? artist.id : null} size={360} />
-                <strong>{artist.name}</strong>
-                <small>wie {artist.because[0]}</small>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      {shelved}
     </div>
   );
 }

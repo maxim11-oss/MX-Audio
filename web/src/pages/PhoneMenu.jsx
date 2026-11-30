@@ -21,8 +21,9 @@ export function ProfileButton({ name, onClick }) {
 
 // Das Seitenmenü auf dem Handy, wie bei Spotify: oben das Konto, darunter die Bereiche, die nicht in der Leiste
 // unten stehen und darunter, was bei den anderen läuft.
-// go(target): 'stats' | 'requests' | 'history' | 'news'; settings(section) öffnet die Einstellungen.
-export default function PhoneMenu({ account, onClose, go, settings, importList, open }) {
+// go(target): 'friends' | 'stats' | 'history'; settings(section) öffnet die Einstellungen. Musik anfragen und Playlist
+// importieren stehen dort unter „Konto und Server“, MX Connect hat seinen Knopf im Player.
+export default function PhoneMenu({ account, onClose, go, settings, open }) {
   const [friends, setFriends] = useState([]);
   const mine = useFriends().friends;
   // Die Freundesliste lädt sonst erst auf der Freunde-Seite; ohne sie wäre kein Name als Freund erkennbar
@@ -48,10 +49,6 @@ export default function PhoneMenu({ account, onClose, go, settings, importList, 
     ...(available === true ? [['friends', 'Freunde', 'friends', then(() => go('friends'))]] : []),
     ['stats', 'Statistik', 'stats', then(() => go('stats'))],
     ['history', 'Zuletzt gehört', 'clock', then(() => go('history'))],
-    ['news', 'Deine Neuigkeiten', 'compass', then(() => go('news'))],
-    ['devices', 'Geräte', 'devices', then(() => window.dispatchEvent(new Event('app:devices')))],
-    ['requests', 'Musik anfragen', 'rdt', then(() => go('requests'))],
-    ['import', 'Playlist importieren', 'plus', then(importList)],
     ['settings', 'Einstellungen', 'settings', then(() => settings())],
   ];
   return (

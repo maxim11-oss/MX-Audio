@@ -32,7 +32,7 @@ import { tap } from '../haptics.js';
 import { notice, noticeAction } from '../toast.js';
 import { ListArt, PlaylistArt, artOf, playlistEntries, playlistsChanged, recentPlaylists, rememberPlaylists } from '../playlistArt.jsx';
 import { useTint, warmTint } from '../tint.js';
-import { touchWide } from '../tablet.js';
+import { touchWide, useTablet } from '../tablet.js';
 import { AccountMenu, ViewMenu, useWindowFrame } from '../TitleBar.jsx';
 import '../tablet-nav.css';
 import SideGrip from '../SideGrip.jsx';
@@ -1002,6 +1002,9 @@ function QuickAccess({ albums, open }) {
 }
 
 function Discover({ open, onRequest }) {
+  // Handy und Tablet: auf der Startseite nur eigene Musik, keine Vorschläge zum Anfragen
+  const narrow = useNarrow();
+  const tablet = useTablet();
   const latest = useJf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'DateCreated', sortOrder: 'Descending', limit: 12 });
   const random = useJf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'Random', limit: 12 });
   const recent = useJf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 80 });
@@ -1037,7 +1040,7 @@ function Discover({ open, onRequest }) {
         </Shelf>
       )}
       <Suspense fallback={null}>
-        <Recommendations open={open} onRequest={onRequest} />
+        <Recommendations open={open} onRequest={onRequest} ownOnly={narrow || tablet} />
       </Suspense>
     </>
   );
@@ -2366,22 +2369,6 @@ function History() {
         </div>
       </header>
       {data ? data.Items.length ? <TrackList items={data.Items} showAlbum from={{ label: 'Aus deinem Verlauf', name: 'Zuletzt gehört' }} /> : <Status empty="Du hast noch nichts gehört." /> : <Status error={error} />}
-    </>
-  );
-}
-
-// Deine Neuigkeiten (aus dem Seitenmenü am Handy): die Empfehlungen von Last.fm
-function News({ open, onRequest }) {
-  return (
-    <>
-      <header className="detail plain">
-        <div>
-          <h1>Deine Neuigkeiten</h1>
-        </div>
-      </header>
-      <Suspense fallback={null}>
-        <Recommendations open={open} onRequest={onRequest} />
-      </Suspense>
     </>
   );
 }
@@ -4048,7 +4035,6 @@ export default function Music() {
   else if (view?.type === 'spotify-liked') top = <SpotifyLiked ui={SPOTIFY_UI} />;
   else if (view?.type === 'history') top = <History />;
   else if (view?.type === 'wanted') top = <WantedAlbum key={view.id} artist={view.artist} title={view.title} album={view.album} open={open} />;
-  else if (view?.type === 'news') top = <News open={open} onRequest={request} />;
   else if (view?.type === 'downloads')
     top = (
       <Downloads
@@ -4327,12 +4313,11 @@ export default function Music() {
         <PhoneMenu
           account={status}
           onClose={() => setMenuOpen(false)}
-          go={(target) => (target === 'history' || target === 'news' ? open({ type: target, id: target }) : chooseFromNav(target))}
+          go={(target) => (target === 'history' ? open({ type: target, id: target }) : chooseFromNav(target))}
           settings={(section = null) => {
             setSettingsSection(section);
             setSettingsOpen(true);
           }}
-          importList={openImport}
           open={open}
         />
       )}
