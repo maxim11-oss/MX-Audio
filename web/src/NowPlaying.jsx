@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { api, cover, isNative, jf } from './api.js';
+import { api, cover, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import { DevicesButton } from './Devices.jsx';
 import Dialog from './Dialog.jsx';
@@ -1090,13 +1090,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
 
           {/* Auf dem Handy unten nur Symbole; Radio, Schlummern, Album und Künstler stehen im Menü oben rechts */}
           {narrow ? (
-            // Wie bei Spotify nur Symbole: links der Klang (in der App entfällt er, dort gelten die Lautstärketasten),
-            // rechts Songtext (schaltet auf kleines Cover mit Songtext, das kann die Karte darunter nicht) und Warteschlange
+            // Wie bei Spotify nur Symbole: links die Geräte, rechts Songtext (schaltet auf kleines Cover mit Songtext,
+            // das kann die Karte darunter nicht) und Warteschlange. Klang und Equalizer liegen auf der Seite über dem
+            // Player beim Reiter "Klang" (seit 29.11.2026 nicht mehr in dieser Reihe, Spotify hat dort keinen).
             <div className="np-extras np-extras-phone">
-              {/* In der Android-App regeln die Tasten die Lautstärke; der Knopf führt dort nur zum Equalizer */}
-              <button className="icon-btn" onClick={() => show('sound')} aria-label={isNative ? 'Equalizer' : 'Klang und Lautstärke'} data-local-only>
-                <Icon name={isNative ? 'filter' : 'volume'} size={22} />
-              </button>
               {/* Andere Geräte des Kontos steuern (Devices.jsx) */}
               <DevicesButton size={22} />
               <span className="np-extras-gap" />

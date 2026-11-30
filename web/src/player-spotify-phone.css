@@ -1,0 +1,36 @@
+/* ── Großer Player am Handy und im schmalen Fenster (Tablet-Popup) wie bei Spotify ──
+   Maxims Wunsch vom 29.11.2026 nach einem Bildvergleich (links Spotify, rechts MX Audio). Nur Angleichungen an
+   Vorhandenem, keine neuen Teile:
+   - Kopf "Wiedergabe aus Playlist" in normaler Schrift statt in gesperrten Großbuchstaben
+   - Künstler unter dem Titel grau und ohne Unterstrich (bleibt antippbar)
+   - Zufall und Wiederholen leuchten grün, wenn sie an sind
+   - kein Fokusrahmen um den runden Play-Knopf nach dem Antippen
+   Lädt nach player-clean.css und polish-phone.css; edge-to-edge.css kommt danach. */
+@media (max-width: 760px) {
+  /* Kopf ist ein Knopf (zum Album) oder ein Absatz (Playlist, anderes Gerät) */
+  .np .np-top :is(.np-origin, p) small {
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: normal;
+    color: color-mix(in srgb, var(--ink) 85%, transparent);
+  }
+
+  /* Die Links erben die Farbe (color: inherit im Element), darum gilt die Farbe am Behälter */
+  .np .np-artist {
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+  }
+  .np .np-artist .link {
+    text-decoration: none;
+  }
+
+  .np .np-buttons .icon-btn.lit {
+    color: var(--accent);
+  }
+}
+
+/* Touch-Geräte zeigen den Fokusrahmen nach einem Tipp stehen (Ring um Play); mit Tastatur am Tablet bleibt ein
+   heller Fokus über die Füllung des Knopfs erkennbar */
+html.touch .np .play-btn.big:focus-visible {
+  outline: none;
+}
