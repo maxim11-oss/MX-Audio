@@ -28,59 +28,19 @@ dialog.dev-sheet::backdrop {
   font-size: 1.25rem;
   font-weight: 700;
 }
-/* Karte "Dieses Gerät": grün hinterlegt, solange es das aktive Gerät ist */
-.dev-here {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-  padding: 0.85rem 0.9rem;
-  border-radius: 8px;
-  background: var(--panel-2);
-  color: var(--dim);
-}
-.dev-here.current {
-  background: color-mix(in srgb, var(--accent) 16%, var(--panel-2));
-}
-.dev-here.current,
-.dev-here.current small {
-  color: var(--accent);
-}
-.dev-label {
-  margin: 0 0.25rem 0.4rem;
-  color: var(--dim);
-  font-family: var(--body);
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.dev-here p,
 .remote-bar span {
   display: grid;
   min-width: 0;
   margin: 0;
 }
-.dev-here strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-.dev-here.current strong {
-  color: var(--accent);
-}
-:is(.dev-here, .remote-bar) :is(strong, small) {
+.remote-bar :is(strong, small) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dev-here small {
-  color: var(--dim);
-  font-size: 0.85rem;
-}
 .dev-list {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -119,102 +79,147 @@ dialog.dev-sheet::backdrop {
   cursor: default;
 }
 
-/* Hilfe unten wie bei Spotify: "Gerät nicht dabei?" klappt eine kurze Erklärung auf */
-.dev-help {
-  margin-top: 0.75rem;
-  border-top: 1px solid var(--line);
-}
-.dev-help details {
-  border-bottom: 1px solid var(--line);
-}
-.dev-help summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 48px;
-  padding: 0 0.25rem;
-  cursor: pointer;
-  list-style: none;
-  font-weight: 600;
-}
-.dev-help summary::-webkit-details-marker {
-  display: none;
-}
-.dev-help summary::after {
-  content: '';
-  width: 0.5rem;
-  height: 0.5rem;
-  border-right: 2px solid var(--dim);
-  border-bottom: 2px solid var(--dim);
-  rotate: 45deg;
-  translate: 0 -2px;
-  transition: rotate var(--m-fast) var(--m-ease-out);
-}
-.dev-help details[open] summary::after {
-  rotate: 225deg;
-  translate: 0 2px;
-}
-.dev-help p {
-  margin: 0;
-  padding: 0 0.25rem 0.9rem;
-  color: var(--dim);
-  font-size: 0.88rem;
-  line-height: 1.45;
-}
-
-/* Eine Zeile pro Gerät wie bei Spotify Connect */
+/* ── Auswahl: eine Zeile je Gerät, genau eine ist markiert ── */
 .dev-row {
-  border-radius: 7px;
+  border-radius: 10px;
 }
-.dev-row-main {
-  display: flex;
-  align-items: center;
+.dev-row.current {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
 }
 .dev-row-pick {
   display: grid;
-  flex: 1;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.9rem;
-  min-height: 56px;
-  padding: 0.4rem 0.5rem;
-  border-radius: 7px;
+  width: 100%;
+  min-height: 64px;
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
   color: var(--ink);
   text-align: left;
 }
-.dev-row-pick:hover:not(:disabled) {
+.dev-row-pick > svg {
+  justify-self: center;
+  color: var(--dim);
+}
+.dev-row.current .dev-row-pick > svg {
+  color: var(--accent);
+}
+.dev-row:not(.current) .dev-row-pick:hover:not(:disabled) {
   background: var(--panel-2);
 }
 .dev-row-pick:disabled {
   opacity: 0.5;
   cursor: default;
 }
-.dev-row-pick span {
+.dev-row-pick > span {
   display: grid;
+  gap: 2px;
   min-width: 0;
 }
 .dev-row-pick strong {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: 1rem;
   font-weight: 600;
+  white-space: nowrap;
+}
+.dev-row-pick strong > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dev-row-pick em {
+  flex: none;
+  color: var(--dim);
+  font-size: 0.8rem;
+  font-style: normal;
+  font-weight: 500;
 }
 .dev-row-pick small {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
   color: var(--dim);
-  font-size: 0.82rem;
+  font-size: 0.875rem;
 }
-:is(.dev-row-pick) :is(strong, small) {
+.dev-row-pick small > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dev-row.playing .dev-row-pick,
-.dev-row.playing .dev-row-pick strong,
-.dev-row.playing .dev-row-pick small {
+.dev-row.current small {
   color: var(--accent);
 }
-.dev-here {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+/* Der Kreis sagt „Auswahl“: leer wählbar, gefüllt gewählt */
+.dev-dot {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--field-line);
+  border-radius: 50%;
+  color: var(--on-accent);
 }
-.dev-row.playing .dev-row-pick {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+.dev-row.current .dev-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+/* Lautstärke gehört zum gewählten Gerät und liegt in seiner Fläche */
+.dev-row .dev-volume {
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 0.9rem;
+  padding: 0 0.9rem 0.75rem;
+}
+.dev-row .dev-volume > svg {
+  justify-self: center;
+}
+
+/* Fuß: selten gebraucht, darum leise */
+.dev-foot {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  column-gap: 1.5rem;
+  margin-top: 0.75rem;
+  padding-inline: 0.25rem;
+}
+.dev-foot :is(button, summary) {
+  min-height: 44px;
+  align-content: center;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.dev-foot :is(button, summary):hover:not(:disabled) {
+  color: var(--ink);
+}
+.dev-foot button:disabled {
+  opacity: 0.5;
+}
+.dev-foot details {
+  display: contents;
+}
+.dev-foot summary {
+  justify-self: end;
+  list-style: none;
+}
+.dev-foot summary::-webkit-details-marker {
+  display: none;
+}
+.dev-foot details::details-content {
+  grid-column: 1 / -1;
+}
+.dev-foot p {
+  grid-column: 1 / -1;
+  margin: 0 0 0.5rem;
+  color: var(--dim);
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 .dev-eq {
   display: inline-flex;
@@ -245,12 +250,6 @@ dialog.dev-sheet::backdrop {
   50% {
     transform: scaleY(1);
   }
-}
-.dev-hint {
-  margin: 0 0.25rem 0.75rem;
-  color: var(--dim);
-  font-size: 0.82rem;
-  line-height: 1.4;
 }
 /* Am PC und Tablet: Fenster unten rechts über der Player-Leiste, wie bei Spotify */
 @media (min-width: 761px) {
@@ -375,7 +374,7 @@ dialog.dev-sheet::backdrop {
   }
 }
 
-/* Gerät umbenennen (Stift in der Karte und der Zeile "Dieses Gerät"); Ziele mindestens 40 px */
+/* Gerät umbenennen; Ziele mindestens 40 px */
 .dev-rename {
   min-width: 40px;
   min-height: 40px;
@@ -386,9 +385,6 @@ dialog.dev-sheet::backdrop {
   align-items: center;
   gap: 0.25rem;
   min-width: 0;
-}
-.dev-here:has(.dev-rename-form) .dev-eq {
-  display: none;
 }
 .dev-rename-input {
   flex: 1;
@@ -407,14 +403,8 @@ dialog.dev-sheet::backdrop {
   outline: none;
 }
 
-/* Lautstärke des aktiven anderen Geräts, gleich unter seiner grünen Karte */
-.dev-here + .dev-volume {
-  margin: -0.25rem 0.25rem 1rem;
-}
-/* Umbenennen in der Zeile "Dieses Gerät" */
-.dev-row-main > .dev-rename-form {
-  flex: 1;
-  padding: 0.4rem 0.5rem;
+.dev-row > .dev-rename-form {
+  padding: 0.6rem 0.9rem;
 }
 /* Grüne Zeile mit Gerät im Mini-Player am Handy (PlayerBar.jsx), statt des Künstlers */
 @media (max-width: 760px) {
@@ -437,7 +427,8 @@ dialog.dev-sheet::backdrop {
 .np-device-name {
   min-width: 0;
   overflow: hidden;
-  color: var(--accent);
+  /* Im großen Player ist --accent die Coverfarbe */
+  color: var(--theme-accent);
   font-size: 0.85rem;
   font-weight: 600;
   text-overflow: ellipsis;

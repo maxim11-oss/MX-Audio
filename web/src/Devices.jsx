@@ -8,11 +8,11 @@ import { usePlayerValue } from './player.jsx';
 import { isNative } from './api.js';
 import { captureVolumeKeys, onVolumeKey, stepVolume } from './native/volumeKeys.js';
 import { castTo, connectDevice, defaultDeviceName, disconnectDevice, deviceIsTablet, deviceKind, handoffTo, NAME_MAX, setDeviceName, useDeviceName, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, useWatchDevices } from './devices.js';
-import { activeDevice, tapAction } from './devicesClaim.js';
+import { activeDevice, deviceText, tapAction } from './devicesClaim.js';
 
 // Geräte des eigenen Kontos steuern und die Wiedergabe umziehen (devices.js): der Knopf im Player, der Hinweis
-// und das Fenster "MX Connect" mit allen Geräten, gebaut wie Spotify Connect: oben das aktuelle Gerät, darunter
-// "Geräte auswählen". Tippen zieht die Wiedergabe immer dorthin um; danach spielt jede Titelwahl dort. Öffnet über
+// und das Fenster "MX Connect" mit allen Geräten, eine Liste wie eine Auswahl: genau ein Gerät ist markiert.
+// Tippen zieht die Wiedergabe immer dorthin um; danach spielt jede Titelwahl dort. Öffnet über
 // app:devices. Die Leiste unten für ein anderes Gerät ist die Player-Leiste selbst (PlayerSlot.jsx).
 
 const openDevices = () => window.dispatchEvent(new Event('app:devices'));
@@ -110,40 +110,37 @@ function DeviceVolume({ device }) {
   );
 }
 
-// Was in der Zeile eines Geräts unter dem Namen steht
-function deviceStatus(device, { moving, connected, hint }) {
-  const { track } = device;
-  let status = 'Bereit';
-  if (moving) status = moving;
-  else if (track) status = device.playing ? `${track.name} · ${track.artist}` : `Pausiert · ${track.name}`;
-  else if (hint) status = hint;
-  if (connected && !moving && !track) status = 'Verbunden · Wähle einen Titel';
-  return status;
-}
-
-// Ein Gerät als Zeile: Tippen zieht die Wiedergabe dorthin (was dabei geschieht, entscheidet tapAction)
-function DeviceRow({ device, action, hint, connected, disabled, moving, onPick }) {
+// Ein Gerät als Zeile: Symbol, Name, was dort läuft oder was ein Tipp bewirkt, rechts der Kreis der Auswahl. Genau
+// eines ist gewählt; Tippen zieht die Wiedergabe dorthin (was dabei geschieht, entscheidet tapAction).
+function DeviceRow({ icon, name, self, current, playing, text, label, disabled, onPick, children }) {
   return (
-    <li className={device.playing || connected ? 'dev-row playing' : 'dev-row'}>
-      <div className="dev-row-main">
-        <button
-          className="dev-row-pick"
-          disabled={disabled}
-          aria-pressed={connected}
-          onClick={() => {
-            tap();
-            onPick();
-          }}
-          aria-label={action === 'connect' ? `Mit ${device.name} verbinden` : `Auf ${device.name} abspielen`}
-        >
-          <Icon name={iconOf(device.name, device.kind, device.tablet)} size={24} />
-          <span>
-            <strong>{device.name}</strong>
-            <small>{deviceStatus(device, { moving, connected, hint })}</small>
-          </span>
-          {device.playing && <Equalizer />}
-        </button>
-      </div>
+    <li className={current ? 'dev-row current' : 'dev-row'}>
+      <button
+        className="dev-row-pick"
+        disabled={disabled}
+        aria-pressed={current}
+        onClick={() => {
+          tap();
+          if (!current) onPick();
+        }}
+        aria-label={`${label}. ${text}`}
+      >
+        <Icon name={icon} size={24} />
+        <span>
+          <strong>
+            <span>{name}</span>
+            {self && <em>Dieses Gerät</em>}
+          </strong>
+          <small>
+            {current && playing && <Equalizer />}
+            <span>{text}</span>
+          </small>
+        </span>
+        <i className="dev-dot" aria-hidden="true">
+          {current && <Icon name="check" size={14} />}
+        </i>
+      </button>
+      {children}
     </li>
   );
 }
@@ -238,12 +235,6 @@ function RenameForm({ name, onDone }) {
   );
 }
 
-const RenameButton = ({ onClick }) => (
-  <button className="icon-btn dev-rename" onClick={onClick} aria-label="Gerät umbenennen" title="Gerät umbenennen">
-    <Icon name="edit" size={20} />
-  </button>
-);
-
 function DevicesSheet({ onClose }) {
   const deviceName = useDeviceName();
   const { others, available, failed, target } = useDevices();
@@ -260,7 +251,6 @@ function DevicesSheet({ onClose }) {
   const active = activeDevice(others, target, playing);
   const activeInfo = active && { id: active.id, hasTrack: Boolean(active.track) };
   const hereIcon = iconOf(defaultDeviceName, deviceKind, deviceIsTablet);
-  const hereStatus = track ? `${playing ? 'Läuft' : 'Pausiert'}: ${track.name}` : 'Hier läuft nichts';
   // Ein Tipp zieht die Wiedergabe dorthin; was dabei geschieht, steht in tapAction (devicesClaim.js)
   const pick = (tapped, device) => {
     const action = tapAction({ tapped, active: activeInfo, canCast });
@@ -273,105 +263,66 @@ function DevicesSheet({ onClose }) {
       notice(`Verbunden mit ${device.name}`, 2500);
     }
   };
-  const list = active ? others.filter((device) => device.id !== active.id) : others;
   return (
     <Dialog className="dev-sheet" label="MX Connect" onClose={onClose} closeOnBackdrop>
       <header className="dev-head">
-        <h2>MX Connect</h2>
+        <h2>Wo soll die Musik spielen?</h2>
         <button className="icon-btn" onClick={onClose} aria-label="Schließen">
           <Icon name="close" size={22} />
         </button>
       </header>
-      <h3 className="dev-label">Aktuelles Gerät</h3>
-      {/* Das aktive Gerät in Grün: ein anderes (mit Lautstärke) oder dieses */}
-      {active ? (
-        <>
-          <div className="dev-here current">
-            <Icon name={iconOf(active.name, active.kind, active.tablet)} size={26} />
-            <p>
-              <strong>{active.name}</strong>
-              <small>{deviceStatus(active, { connected: active.id === target })}</small>
-            </p>
-            {active.playing && <Equalizer />}
-          </div>
-          <DeviceVolume device={active} />
-        </>
-      ) : (
-        <div className="dev-here current">
-          <Icon name={hereIcon} size={26} />
-          {renaming ? (
+      {/* Eine Liste in fester Reihenfolge, dieses Gerät zuerst: Beim Wechsel wandert nur die Markierung */}
+      <ul className="dev-list">
+        {renaming ? (
+          <li className="dev-row">
             <RenameForm name={deviceName} onDone={() => setRenaming(false)} />
-          ) : (
-            <>
-              <p>
-                <strong>{deviceName}</strong>
-                <small>{`Dieses Gerät · ${hereStatus}`}</small>
-              </p>
-              {playing && <Equalizer />}
-              <RenameButton onClick={() => setRenaming(true)} />
-            </>
-          )}
-        </div>
-      )}
-      {spotify && !active && <p className="dev-hint">Spotify-Titel lassen sich nicht auf ein anderes Gerät mitnehmen.</p>}
-      {others.length > 0 ? (
-        <>
-          <h3 className="dev-label">Geräte auswählen</h3>
-          <ul className="dev-list">
-            {/* Ist ein anderes Gerät aktiv, steht dieses Gerät in der Liste: Tippen holt die Wiedergabe zurück */}
-            {active && (
-              <li className="dev-row">
-                <div className="dev-row-main">
-                  {renaming ? (
-                    <RenameForm name={deviceName} onDone={() => setRenaming(false)} />
-                  ) : (
-                    <>
-                      <button className="dev-row-pick" disabled={Boolean(busy)} onClick={() => { tap(); pick('self'); }} aria-label={`Hier auf ${deviceName} abspielen`}>
-                        <Icon name={hereIcon} size={24} />
-                        <span>
-                          <strong>{deviceName}</strong>
-                          <small>{busy?.startsWith('pull') ? 'Wird geholt …' : `Dieses Gerät · ${hereStatus}`}</small>
-                        </span>
-                      </button>
-                      <RenameButton onClick={() => setRenaming(true)} />
-                    </>
-                  )}
-                </div>
-              </li>
-            )}
-            {list.map((device) => {
-              const moving = busy === `cast:${device.id}` ? 'Wird gesendet …' : busy === `handoff:${device.id}` ? 'Wird umgezogen …' : null;
-              const action = tapAction({ tapped: device.id, active: activeInfo, canCast });
-              return (
-                <DeviceRow
-                  key={device.id}
-                  device={device}
-                  action={action}
-                  hint={canCast && !active ? 'Tippen zum Abspielen' : null}
-                  connected={false}
-                  disabled={Boolean(busy) || (spotify && !active && !device.track)}
-                  moving={moving}
-                  onPick={() => pick(device.id, device)}
-                />
-              );
-            })}
-          </ul>
-        </>
-      ) : (
-        <DevicesState available={available} failed={failed} />
-      )}
-      <div className="dev-help">
-        <details>
-          <summary>Gerät nicht dabei?</summary>
-          <p>
-            Auf dem anderen Gerät muss MX Audio offen sein, mit demselben Konto. Handy und Tablet melden sich, solange die App offen ist oder dort Musik läuft; ein pausiertes Gerät bleibt im Hintergrund noch kurz in der Liste.
-          </p>
-        </details>
-        <details>
-          <summary>So funktioniert MX Connect</summary>
-          <p>Es spielt immer nur ein Gerät. Tippe eins an, dann zieht die Wiedergabe dorthin, und was du danach wählst, spielt auch dort. Das Handy darf dabei ausgehen. Mit „Dieses Gerät“ kommt die Wiedergabe zurück.</p>
-        </details>
-      </div>
+          </li>
+        ) : (
+          <DeviceRow
+            self
+            icon={hereIcon}
+            name={deviceName}
+            current={!active}
+            playing={playing}
+            text={deviceText({ self: true, current: !active, track, playing, action: tapAction({ tapped: 'self', active: activeInfo, canCast }), moving: busy?.startsWith('pull') ? 'Wird geholt …' : null })}
+            label={active ? `Hier auf ${deviceName} abspielen` : `${deviceName}, dieses Gerät, ausgewählt`}
+            disabled={Boolean(busy)}
+            onPick={() => pick('self')}
+          />
+        )}
+        {others.map((device) => {
+          const current = device.id === active?.id;
+          const action = tapAction({ tapped: device.id, active: activeInfo, canCast });
+          const blocked = spotify && !active && !device.track;
+          const moving = busy === `cast:${device.id}` ? 'Wird gesendet …' : busy === `handoff:${device.id}` ? 'Wird umgezogen …' : null;
+          return (
+            <DeviceRow
+              key={device.id}
+              icon={iconOf(device.name, device.kind, device.tablet)}
+              name={device.name}
+              current={current}
+              playing={device.playing}
+              text={deviceText({ current, track: device.track, playing: device.playing, connected: device.id === target, action, moving, blocked })}
+              label={current ? `${device.name}, ausgewählt` : action === 'connect' ? `Mit ${device.name} verbinden` : `Auf ${device.name} abspielen`}
+              disabled={Boolean(busy) || blocked}
+              onPick={() => pick(device.id, device)}
+            >
+              {current && <DeviceVolume device={device} />}
+            </DeviceRow>
+          );
+        })}
+      </ul>
+      {!others.length && <DevicesState available={available} failed={failed} />}
+      <footer className="dev-foot">
+        <button onClick={() => setRenaming(true)} disabled={renaming}>
+          Dieses Gerät umbenennen
+        </button>
+        {/* Ohne anderes Gerät steht die Erklärung schon darüber */}
+        {others.length > 0 && <details>
+          <summary>Gerät fehlt?</summary>
+          <p>Öffne MX Audio dort mit demselben Konto. Handy und Tablet erscheinen, solange die App offen ist oder Musik läuft. Es spielt immer nur ein Gerät; das andere darf dabei ausgehen.</p>
+        </details>}
+      </footer>
     </Dialog>
   );
 }

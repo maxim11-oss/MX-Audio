@@ -235,7 +235,8 @@
     padding: 0;
   }
   .np .np-card-lyrics {
-    --card: var(--ambient, #3a3a3a);
+    /* Etwas dunkler als der Grund: Kommende Zeilen stehen halb durchsichtig darauf */
+    --card: color-mix(in srgb, var(--ambient, #3a3a3a) 80%, #000);
   }
   .np .np-card h2 {
     margin: 0 0 12px;

@@ -126,6 +126,21 @@ export function tapAction({ tapped, active, canCast }) {
   return active.hasTrack ? 'handoff' : canCast ? 'cast' : 'connect';
 }
 
+// ── Was unter dem Namen eines Geräts steht (MX Connect) ──────
+// Beim gewählten Gerät, was dort läuft; bei allen anderen, was ein Tipp bewirkt. Ein zweiter Titel, der irgendwo pausiert,
+// steht nur da, wenn ein Tipp ihn auch fortsetzt: Sonst fragt man sich, welcher von beiden gemeint ist.
+export function deviceText({ current, track, playing, connected, self, action, moving, blocked }) {
+  if (moving) return moving;
+  if (current) {
+    if (track) return playing ? [track.name, track.artist].filter(Boolean).join(' · ') : `Pausiert · ${track.name}`;
+    if (connected) return 'Verbunden. Wähle einen Titel.';
+    return self ? 'Hier läuft gerade nichts' : 'Bereit';
+  }
+  if (blocked) return 'Geht nicht mit Spotify-Titeln';
+  if (action === 'connect' && track) return `Pausiert · ${track.name}`;
+  return action === 'cast' || action === 'pull' || action === 'handoff' ? 'Hier weiterhören' : 'Hier hören';
+}
+
 // ── Schnell reagieren ────────────────────────────────────────
 // Was die Anzeige eines anderen Geräts sofort zeigt, bevor es antwortet: bei "next" und "previous" springt die Stelle
 // auf 0, bei "next" mit bekannter Warteschlange steht gleich der nächste Titel da (und die Warteschlange ist um einen
