@@ -1,0 +1,185 @@
+/* ── Antippen an Handy und Tablet: eine Regel für alles (1.12.2026) ──
+   Gemessen an 430 tippbaren Stellen: rund 70 reagierten gar nicht (Genre-Kacheln, Reiter, Sortieren, Profilknopf,
+   „Als Nächstes“, Namen im Player), der Rest gab mal auf 0,98, 0,97, 0,92, 0,9 oder 0,86 nach, „Zurück“ und
+   „Zufällig“ sprangen ohne Übergang (finish.css setzt `scale`, übergeblendet wurde nur `transform`), Titelzeilen
+   wurden doppelt dunkel (Zeile und Knopf darin), Zeilen der Bibliothek schrumpften als Liste mit.
+   Jetzt gibt es genau drei Arten, und alle drücken schnell ein (70 ms) und kommen ruhig zurück (220 ms), damit
+   auch ein kurzes Tippen sichtbar ist:
+   1. Flächen mit Text (Kacheln, Chips, Knöpfe): 0,97.
+   2. Symbole (Herz, Play, Weiter, ⋯, Profil): 0,9.
+   3. Zeilen (Titel, Bibliothek als Liste, Menüs, „Als Nächstes“) und Namen: nur heller Hintergrund oder blasser,
+      nichts wird kleiner.
+   Gilt nur mit Touch (`html.touch`), der PC bleibt wie er ist. Weniger Bewegung: nichts schrumpft, nur Deckkraft. */
+
+html.touch {
+  --press-in: 70ms;
+  --press-out: 220ms;
+  --press-ease: cubic-bezier(0.2, 0, 0, 1);
+  --press-row: color-mix(in srgb, var(--ink, #fff) 9%, transparent);
+}
+
+/* 1. Flächen mit Text */
+html.touch
+  :is(
+    .card,
+    .mix,
+    .quick-tile,
+    .stat-tile,
+    .gt-tile,
+    .listening-tile > button,
+    .chips button,
+    .tabs button,
+    .chip-action,
+    .primary,
+    .ghost,
+    .secondary,
+    .notice-action,
+    .np-card-more,
+    .dd-bar-play
+  ) {
+  transition:
+    transform var(--press-out) var(--press-ease),
+    scale var(--press-out) var(--press-ease),
+    opacity var(--press-out) var(--press-ease),
+    background-color var(--press-out) var(--press-ease),
+    color var(--press-out) var(--press-ease);
+}
+html.touch
+  :is(
+    .card,
+    .mix,
+    .quick-tile,
+    .stat-tile,
+    .gt-tile,
+    .listening-tile > button,
+    .chips button,
+    .tabs button,
+    .chip-action,
+    .primary,
+    .ghost,
+    .secondary,
+    .notice-action,
+    .np-card-more,
+    .dd-bar-play
+  ):active:not(:disabled) {
+  transform: scale(0.97);
+  scale: none;
+  opacity: 1;
+  transition-duration: var(--press-in);
+}
+
+/* 2. Symbole */
+html.touch :is(.icon-btn, .play-btn, .card-play, .profile-btn) {
+  transition:
+    transform var(--press-out) var(--press-ease),
+    scale var(--press-out) var(--press-ease),
+    opacity var(--press-out) var(--press-ease),
+    background-color var(--press-out) var(--press-ease),
+    color var(--press-out) var(--press-ease);
+}
+html.touch :is(.icon-btn, .play-btn, .card-play, .profile-btn):active:not(:disabled) {
+  transform: scale(0.9);
+  scale: none;
+  transition-duration: var(--press-in);
+}
+html.touch .bottom-nav button svg {
+  transition: transform var(--press-out) var(--press-ease);
+}
+html.touch .bottom-nav button:active svg {
+  transform: scale(0.9);
+  transition-duration: var(--press-in);
+}
+
+/* 3. Zeilen: heller Hintergrund, keine Verkleinerung */
+html.touch
+  :is(
+    .tracks li,
+    .lib-row,
+    .np-next-row,
+    .sheet-list button,
+    .pm-pick-row,
+    .pm-add,
+    .phone-menu-links button,
+    .soc-friend
+  ) {
+  transition: background-color var(--press-out) var(--press-ease);
+}
+html.touch
+  :is(
+    .tracks li,
+    .lib-row,
+    .np-next-row,
+    .sheet-list button,
+    .pm-pick-row,
+    .pm-add:not(:disabled),
+    .phone-menu-links button,
+    .soc-friend
+  ):active {
+  background-color: var(--press-row);
+  transition-duration: var(--press-in);
+}
+/* Der Knopf in der Titelzeile färbt nicht noch einmal (sonst doppelt so dunkel wie jede andere Zeile) */
+html.touch .tracks li .track:active {
+  background-color: transparent;
+}
+/* Bibliothek als Liste: die Zeile wird hell, das Cover darin schrumpft nicht */
+html.touch .grid.rows .lib-row .card:active {
+  transform: none;
+}
+/* Ausgewählte Zeilen behalten ihre Farbe und werden beim Tippen nur etwas heller */
+html.touch .tracks li.selected:active {
+  background-color: color-mix(in srgb, var(--ink, #fff) 6%, color-mix(in srgb, var(--accent) 12%, var(--panel-2)));
+}
+
+/* Namen und Text-Links: blasser beim Tippen, wie bei Spotify */
+html.touch :is(.link, .np-name, .np-artist-name, .player-title, .track-title button, .np-time) {
+  transition: opacity var(--press-out) var(--press-ease);
+}
+html.touch :is(.link, .np-name, .np-artist-name, .player-title, .track-title button, .np-time):active {
+  opacity: 0.6;
+  transition-duration: var(--press-in);
+}
+
+/* Mini-Player: als Ganzes leicht nach, gleiche Zeiten wie alles andere */
+html.touch .player-left .player-now {
+  transition:
+    transform var(--press-out) var(--press-ease),
+    opacity var(--press-out) var(--press-ease);
+}
+html.touch .player-left .player-now:active {
+  transform: scale(0.98);
+  opacity: 0.85;
+  transition-duration: var(--press-in);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.touch
+    :is(
+      .card,
+      .mix,
+      .quick-tile,
+      .stat-tile,
+      .gt-tile,
+      .listening-tile > button,
+      .chips button,
+      .tabs button,
+      .chip-action,
+      .primary,
+      .ghost,
+      .secondary,
+      .notice-action,
+      .np-card-more,
+      .dd-bar-play,
+      .icon-btn,
+      .play-btn,
+      .card-play,
+      .profile-btn,
+      .player-left .player-now
+    ):active:not(:disabled) {
+    transform: none;
+    opacity: 0.7;
+  }
+  html.touch .bottom-nav button:active svg {
+    transform: none;
+  }
+}
