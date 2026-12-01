@@ -5,6 +5,11 @@
 
 // Nach dieser Zeit ohne Lebenszeichen gilt ein Gerät als weg
 const STALE = 60_000;
+// Ein spielendes Gerät meldet sich mindestens alle 20 s. Bleibt es länger still, oder reißt seine wartende Anfrage ab
+// und es kommt nicht gleich zurück, ist die App vermutlich weg (abgeschossen, abgestürzt): Dann gilt es nicht mehr
+// als spielend, sonst zeigen die anderen Geräte noch bis zu einer Minute eine Wiedergabe, die es nicht gibt.
+const SILENT = 45_000;
+const LOST = 8_000;
 // So lange bleibt eine wartende Anfrage offen, bis sie leer zurückkommt (unter den 60 s der üblichen Proxys)
 const HOLD = 25_000;
 const MAX_DEVICES = 8;
@@ -132,7 +137,7 @@ export function createDevices() {
     // Wann das Gerät zuletzt gespielt hat (Serverzeit): Solange es spielt, bei jeder Meldung; endet das Spielen, mit
     // der Meldung der Pause. So erkennt die App, welches Gerät "aktiv" ist, wenn man irgendwo Play drückt.
     if (state.playing || known?.state?.playing) device.playedAt = Date.now();
-    Object.assign(device, { name: text(body.name, 40) || 'Gerät', kind: body.kind === 'phone' ? 'phone' : 'computer', tablet: body.tablet === true, state, at: Date.now(), seen: Date.now() });
+    Object.assign(device, { name: text(body.name, 40) || 'Gerät', kind: body.kind === 'phone' ? 'phone' : 'computer', tablet: body.tablet === true, state, at: Date.now(), seen: Date.now(), lostAt: null });
     devices.set(id, device);
     return true;
   }
@@ -144,9 +149,13 @@ export function createDevices() {
     return [...devices]
       .filter(([id]) => id !== self)
       .map(([id, device]) => {
-        const { state } = device;
-        const position = state.playing ? Math.min(state.duration || Infinity, state.position + (Date.now() - device.at) / 1000) : state.position;
-        return { id, name: device.name, kind: device.kind, ...(device.tablet && { tablet: true }), ...state, position, playedAgo: device.playedAt ? Date.now() - device.playedAt : null };
+        const now = Date.now();
+        // Verschwundene App: steht still an der Stelle, an der sie zuletzt sicher noch lief
+        const gone = device.state.playing && ((device.lostAt && now - device.lostAt > LOST) || now - device.at > SILENT);
+        const until = gone ? Math.min(now, device.lostAt ?? device.at) : now;
+        const state = gone ? { ...device.state, playing: false } : device.state;
+        const position = device.state.playing ? Math.min(state.duration || Infinity, state.position + (until - device.at) / 1000) : state.position;
+        return { id, name: device.name, kind: device.kind, ...(device.tablet && { tablet: true }), ...state, position, playedAgo: device.playedAt ? now - device.playedAt : null };
       });
   }
 
@@ -155,6 +164,7 @@ export function createDevices() {
     const device = devicesOf(userId)?.get(id);
     if (!device) return Promise.resolve(null);
     device.seen = Date.now();
+    device.lostAt = null;
     // Nur eine wartende Anfrage je Gerät: Die ältere kommt leer zurück
     device.waiter?.([]);
     if (device.pending.length) return Promise.resolve(device.pending.splice(0));
@@ -169,7 +179,11 @@ export function createDevices() {
       device.waiter = done;
       cancelled(() => {
         clearTimeout(timer);
-        if (device.waiter === done) device.waiter = null;
+        // Wartete die Anfrage noch, ist die Verbindung abgerissen (nach einer Antwort meldet close nur das Ende)
+        if (device.waiter === done) {
+          device.waiter = null;
+          device.lostAt = Date.now();
+        }
       });
     });
   }
