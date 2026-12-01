@@ -44,6 +44,16 @@ const audio = (page) => page.run(() => {
   const a = decks.find((x) => !x.paused) || decks.sort((x, y) => y.currentTime - x.currentTime)[0];
   return { paused: decks.every((x) => x.paused), time: a.currentTime, src: a.src };
 });
+// Seite schließen: vorher anhalten und den Stand melden lassen. Sonst steht sie beim Dienst noch eine Weile als
+// spielendes Gerät, und andere Seiten zeigen sie in der Leiste (MX Connect)
+async function closePage(page) {
+  if (await page.run(() => [...document.querySelectorAll('audio')].some((a) => !a.paused)).catch(() => false)) {
+    await page.click('footer.player .play-btn').catch(() => {});
+    await page.waitFor(PAUSED, 'angehalten', 5000).catch(() => {});
+    await sleep(2500);
+  }
+  await page.close();
+}
 const text = (page, selector = 'body') => page.run((s) => document.querySelector(s)?.innerText || '', selector);
 
 // Farbe als [r, g, b]; color(srgb …) und rgb(…)
@@ -271,7 +281,7 @@ test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach 
   await page.waitFor(`document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'wieder mit Last.fm');
   await openStats(page);
   assert.equal(await chip(), 'true');
-  await page.close();
+  await closePage(page);
 });
 
 test('Profil eines Freundes: „Zuletzt gehört“ mit „vor …“ (nicht in der Zukunft), „Diesen Monat“ gefüllt', { skip }, async () => {
@@ -299,7 +309,7 @@ test('Profil eines Freundes: „Zuletzt gehört“ mit „vor …“ (nicht in d
   assert.match(recent, /Stronger[\s\S]*vor 5 Minuten/);
   assert.match(recent, /vor 2 Stunden/);
   assert.doesNotMatch(recent, /\bin \d/, 'Zeitangabe in der Zukunft');
-  await page.close();
+  await closePage(page);
 });
 
 // Funkloch: Die Musik kommt nur tröpfchenweise (wie über Mobilfunk), dann reißt die Verbindung ab und Jellyfin ist für
@@ -330,7 +340,7 @@ test('Störung: nach kurzem Ausfall läuft die Musik an derselben Stelle weiter'
   } finally {
     stack.fake.fault.slow = false;
     stack.fake.fault.audio = null;
-    await page.close();
+    await closePage(page);
   }
 });
 
@@ -342,8 +352,12 @@ test('Störung: Pause während „Neuer Versuch …“ hält wirklich an', { ski
     await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 4)`, '4 Sekunden gespielt', 20000);
     await dropConnection(page, 0);
     // Der Knopf zeigt während des Wartens „Pause“; ein Druck darauf muss den nächsten Versuch abbestellen
+    const state = () => page.run(() => `Knopf ${document.querySelector('footer.player .play-btn')?.getAttribute('aria-label')}, Decks ${[...document.querySelectorAll('audio')].map((a) => (a.paused ? 'P' : 'S') + a.currentTime.toFixed(1)).join(' ')}, Leiste „${document.querySelector('footer.player')?.innerText.replace(/\n/g, ' / ')}“`);
+    const before = await state();
     await page.click('footer.player .play-btn');
-    await page.waitFor(`document.querySelector('footer.player .play-btn').getAttribute('aria-label') === 'Abspielen'`, 'Knopf zeigt Abspielen');
+    await page.waitFor(`document.querySelector('footer.player .play-btn').getAttribute('aria-label') === 'Abspielen'`, 'Knopf zeigt Abspielen', 5000).catch(async (err) => {
+      throw new Error(`${err.message}\nvor dem Klick: ${before}\nnachher: ${await state()}`);
+    });
     stack.fake.fault.audio = null;
     // Die Versuche kommen nach 1, 3 und 8 Sekunden: lange genug warten, dass einer hätte zuschlagen können
     await sleep(14000);
@@ -353,6 +367,219 @@ test('Störung: Pause während „Neuer Versuch …“ hält wirklich an', { ski
   } finally {
     stack.fake.fault.slow = false;
     stack.fake.fault.audio = null;
-    await page.close();
+    await closePage(page);
   }
+});
+
+// ── Downloads (offline.js, downloadCheck.js) ──
+// Im Browser läuft Offline nur in der Entwicklungsfassung (Vite) mit, genau die nutzt der Teststand.
+const offlineIndex = (page) => page.run(() => JSON.parse(localStorage.getItem('musikapp.offline') || '{"tracks":{},"sets":{}}'));
+const albumTracks = [IDS.hellsBells, IDS.backInBlack];
+const mp3Requests = () => stack.fake.log.filter((line) => /\/stream\.mp3/.test(line));
+
+test('Downloads: leere Antworten von Jellyfin gelten nicht als heruntergeladen und laden später neu', { skip }, async () => {
+  const page = await browser.newPage({ width: 1180, height: 820, mobile: true });
+  stack.fake.fault.download = 'empty';
+  try {
+    const asked = mp3Requests().length;
+    await openAlbum(page, 'Back in Black');
+    await page.click('button.dl-btn[aria-label="Herunterladen"]');
+    // Beide Titel wurden angefragt und kamen leer (200 ohne Inhalt, wie am 24.11.2026)
+    const end = Date.now() + 20000;
+    while (mp3Requests().length < asked + 2 && Date.now() < end) await sleep(200);
+    await sleep(1500);
+    let data = await offlineIndex(page);
+    assert.ok(data.sets[`album:${IDS.hells}`], 'Das Album steht als gewünscht in der Liste');
+    for (const id of albumTracks) assert.equal(data.tracks[id], undefined, `leere Kopie von ${id} gilt als heruntergeladen`);
+    assert.notEqual(await page.run(() => document.querySelector('.dl-btn')?.innerText.trim()), 'Heruntergeladen');
+
+    // Jellyfin kann wieder umrechnen: Beim nächsten Start (Abgleich nach 10 s) laden die Titel neu
+    stack.fake.fault.download = null;
+    await page.reload();
+    await page.waitFor(`(() => { const d = JSON.parse(localStorage.getItem('musikapp.offline') || '{}'); return ${JSON.stringify(albumTracks)}.every((id) => d.tracks?.[id]?.bytes > 1e6); })()`, 'Titel neu geladen', 40000);
+    data = await offlineIndex(page);
+    for (const id of albumTracks) assert.ok(data.tracks[id].bytes >= 240 * 32000 * 0.9, `${id}: ${data.tracks[id].bytes} Byte`);
+  } finally {
+    stack.fake.fault.download = null;
+    await closePage(page);
+  }
+});
+
+test('Downloads: leere Altbestände verschwinden beim Start und laden neu', { skip }, async () => {
+  const page = await browser.newPage({ width: 1180, height: 820, mobile: true });
+  try {
+    await page.goto(stack.web);
+    // Stand eines Tablets vor 0.9.70: zwei Titel als „heruntergeladen“, aber 0 Byte
+    await page.run((ids, albumId) => {
+      const track = (id, name) => ({ id, name, artist: 'AC/DC', album: 'Back in Black', albumId, imageId: albumId, durationMs: 240000 });
+      const tracks = Object.fromEntries(ids.map((id, i) => [id, { track: track(id, `Titel ${i + 1}`), bytes: 0, quality: 'small' }]));
+      const sets = { [`album:${albumId}`]: { key: `album:${albumId}`, type: 'album', id: albumId, name: 'Back in Black', imageId: albumId, sub: 'AC/DC', ids, manual: true, auto: false } };
+      localStorage.setItem('musikapp.offline', JSON.stringify({ tracks, sets }));
+    }, albumTracks, IDS.hells);
+    const asked = mp3Requests().length;
+    await page.reload();
+    // Sofort beim Start: Die leeren Einträge sind weg …
+    await page.waitFor(`(() => { const d = JSON.parse(localStorage.getItem('musikapp.offline') || '{}'); return ${JSON.stringify(albumTracks)}.every((id) => !d.tracks?.[id] || d.tracks[id].bytes > 0); })()`, 'leere Einträge entfernt', 15000);
+    // … und beim Abgleich kommen sie vollständig neu
+    await page.waitFor(`(() => { const d = JSON.parse(localStorage.getItem('musikapp.offline') || '{}'); return ${JSON.stringify(albumTracks)}.every((id) => d.tracks?.[id]?.bytes > 1e6); })()`, 'Titel neu geladen', 40000);
+    assert.ok(mp3Requests().length >= asked + 2, 'Die Titel wurden nicht neu angefragt');
+  } finally {
+    await closePage(page);
+  }
+});
+
+// ── MX Connect mit nachgebauten Geräten ──
+// Jedes Gerät ist ein eigener Browser-Kontext (eigene Gerätekennung). PC: die Seite pc von oben. Die Lautstärketasten
+// des Handys gibt es nur in der Android-App, die Lautstärke wird hier über den Regler im Fenster geprüft.
+let phone;
+let tablet;
+const accentOf = (page) => page.run(() => getComputedStyle(document.documentElement).getPropertyValue('--theme-accent').trim());
+// Zeile im MX-Connect-Fenster nach dem sichtbaren Gerätenamen (erste Zeile)
+const rowOf = (name) => `js:[...document.querySelectorAll(".dev-sheet button.dev-row-pick")].find((b) => b.innerText.split("\\n")[0].trim() === ${JSON.stringify(name)})`;
+const devices = async () => (await stack.service.get('alice', '/devices?self=pruefliste')).body.devices;
+const deviceNamed = async (name) => (await devices()).find((d) => d.name === name);
+
+// Großen Player öffnen und warten, bis er steht (er fährt animiert herein; Klicks davor gehen daneben)
+async function openBig(page) {
+  if (!(await page.run(() => Boolean(document.querySelector('dialog[open] .play-btn.big'))))) await page.click('footer.player .player-cover');
+  await page.waitFor(`!!document.querySelector('dialog[open] .play-btn.big')`, 'großer Player offen');
+  await sleep(900);
+}
+async function openConnect(page) {
+  if (!(await page.run(() => Boolean(document.querySelector('.dev-sheet'))))) {
+    await openBig(page);
+    await page.click('dialog[open] .dev-btn');
+  }
+  await page.waitFor(`document.querySelector('.dev-sheet')?.innerText.includes('Wo soll die Musik spielen?')`, 'MX Connect offen');
+}
+// Offene Fenster wie ein Mensch schließen (Esc), damit die Oberfläche es mitbekommt
+async function closeAll(page) {
+  for (let i = 0; i < 4 && (await page.run(() => Boolean(document.querySelector('dialog[open]')))); i++) {
+    await page.press('Escape');
+    await sleep(400);
+  }
+}
+
+test('MX Connect: Handy zeigt den Titel des PCs mit grüner Gerätezeile; Weiter und Pause steuern den PC', { skip }, async () => {
+  phone = await device('Handy', { width: 390, height: 844, mobile: true });
+  await playFromHome(pc, 'Stronger');
+  await phone.waitFor(`document.querySelector('footer.player .player-device')?.innerText.trim() === 'PC'`, 'Mini-Player zeigt den PC', 40000);
+  assert.match(await text(phone, 'footer.player'), /Stronger/);
+  const line = await phone.run(() => getComputedStyle(document.querySelector('footer.player .player-device')).color);
+  assert.deepEqual(rgb(line), rgb(await accentOf(phone)), `Gerätezeile ${line}`);
+
+  // „Weiter“ hat am Handy nur der große Player
+  await openBig(phone);
+  await phone.click('dialog[open] button.np-skip[aria-label="Weiter"]');
+  await pc.waitFor(`document.querySelector('footer.player')?.innerText.includes('Good Life')`, 'PC springt zum nächsten Titel', 20000);
+  await closeAll(phone);
+  // Pause zuletzt: Danach verschwindet der Mini-Player am Handy (siehe nächster Test)
+  await phone.click('footer.player .play-btn');
+  await pc.waitFor(PAUSED, 'PC pausiert vom Handy', 20000);
+  await pc.click('footer.player .play-btn');
+  await pc.waitFor(PLAYING, 'PC spielt wieder');
+});
+
+test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt sich fortsetzen', { skip, todo: 'Fehler gefunden: Nach „Pause“ im gespiegelten Mini-Player verschwindet er am Handy (activeDevice nimmt ein nicht verbundenes Gerät nur, solange es spielt), weiterspielen geht nur noch am PC' }, async () => {
+  await pc.waitFor(PLAYING, 'PC spielt');
+  await phone.waitFor(`!!document.querySelector('footer.player .player-device')`, 'Mini-Player zeigt den PC', 40000);
+  await phone.click('footer.player .play-btn');
+  await pc.waitFor(PAUSED, 'PC pausiert vom Handy', 20000);
+  try {
+    await sleep(4000);
+    assert.ok(await phone.run(() => Boolean(document.querySelector('footer.player .player-device'))), 'Mini-Player zeigt den pausierten PC nicht mehr');
+    await phone.click('footer.player .play-btn');
+    await pc.waitFor(PLAYING, 'PC spielt nach Abspielen am Handy', 20000);
+  } finally {
+    // Für die nächsten Tests: PC spielt wieder
+    if (await pc.run(() => [...document.querySelectorAll('audio')].every((a) => a.paused))) await pc.click('footer.player .play-btn');
+  }
+});
+
+test('MX Connect: Regler im Fenster ändert die Lautstärke des gewählten Geräts; Umbenennen steht unten', { skip }, async () => {
+  await pc.waitFor(PLAYING, 'PC spielt');
+  await phone.waitFor(`!!document.querySelector('footer.player .player-device')`, 'Mini-Player zeigt den PC', 40000);
+  await openConnect(phone);
+  const sheet = await text(phone, '.dev-sheet');
+  // Dieses Gerät zuerst, das gewählte mit Titel, Umbenennen und „Gerät fehlt?“ unten
+  assert.ok(sheet.indexOf('Handy') < sheet.indexOf('PC'), sheet);
+  assert.match(sheet, /Dieses Gerät umbenennen[\s\S]*Gerät fehlt\?$/m);
+  await phone.run(() => {
+    const range = document.querySelector('input[aria-label="Lautstärke auf PC"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(range, '0.3');
+    range.dispatchEvent(new Event('input', { bubbles: true }));
+    range.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const end = Date.now() + 15000;
+  while ((await deviceNamed('PC'))?.volume !== 0.3 && Date.now() < end) await sleep(300);
+  assert.equal((await deviceNamed('PC')).volume, 0.3);
+  assert.equal((await deviceNamed('Handy')).volume !== 0.3, true, 'Die Lautstärke des Handys darf sich nicht ändern');
+});
+
+test('MX Connect: „Dieses Gerät“ holt die Musik ans Handy an derselben Stelle, PC antippen schickt sie zurück', { skip }, async () => {
+  await openConnect(phone);
+  const before = (await audio(pc)).time;
+  await phone.click('button[aria-label^="Hier auf Handy abspielen"]');
+  await phone.waitFor(PLAYING, 'Handy spielt', 20000);
+  await pc.waitFor(PAUSED, 'PC pausiert', 20000);
+  const onPhone = await audio(phone);
+  assert.ok(Math.abs(onPhone.time - before) < 6, `PC war bei ${before.toFixed(1)} s, Handy beginnt bei ${onPhone.time.toFixed(1)} s`);
+
+  // Am PC: großer Player zeigt „Wiedergabe auf Handy“, kein Radio-Knopf, aktive Knöpfe grün wie in der Leiste
+  await pc.waitFor(`document.querySelector('footer.player')?.innerText.length > 0 && !!document.querySelector('.connect-strip')`, 'PC zeigt die Wiedergabe am Handy', 40000);
+  await openBig(pc);
+  await pc.waitFor(`document.querySelector('dialog[open]')?.innerText.includes('Wiedergabe auf Handy')`, 'großer Player: Wiedergabe auf Handy');
+  const labels = await pc.run(() => [...document.querySelectorAll('dialog button')].map((b) => b.getAttribute('aria-label') || b.innerText));
+  assert.ok(!labels.some((l) => /radio/i.test(l)), `Radio-Knopf im großen Player: ${labels.join(', ')}`);
+  const green = rgb(await accentOf(pc));
+  for (const label of ['Zufällige Reihenfolge', 'Wiederholen: aus', 'Zu den Favoriten']) {
+    // Den Knopf markieren: Sein Name ändert sich beim Umschalten (Wiederholen: alle, Aus den Favoriten …)
+    await pc.run((l) => document.querySelector(`dialog button[aria-label="${l}"]`).setAttribute('data-probe', l), label);
+    await pc.click(`dialog button[data-probe="${label}"]`);
+    // Der Befehl geht übers Handy und kommt als Zustand zurück
+    await pc.waitFor(`(() => { const b = document.querySelector('dialog button[data-probe="${label}"]'); return b && (b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-label') !== ${JSON.stringify(label)}); })()`, `${label} an`, 20000);
+    // Farbe erst nach dem Übergang lesen, vom Browser in RGB umgerechnet (er notiert sie sonst etwa als oklab)
+    await sleep(1200);
+    const color = await pc.run((l) => {
+      const css = getComputedStyle(document.querySelector(`dialog button[data-probe="${l}"]`)).color;
+      const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    }, label);
+    assert.ok(color.every((v, i) => Math.abs(v - green[i]) <= 3), `${label}: rgb(${color}), erwartet --theme-accent rgb(${green})`);
+  }
+  await closeAll(pc);
+
+  // Zurück: PC antippen
+  await openConnect(phone);
+  const there = (await audio(phone)).time;
+  await phone.click(rowOf('PC'));
+  await pc.waitFor(PLAYING, 'PC spielt wieder', 20000);
+  await phone.waitFor(PAUSED, 'Handy pausiert', 20000);
+  const back = await audio(pc);
+  assert.ok(Math.abs(back.time - there) < 6, `Handy war bei ${there.toFixed(1)} s, PC macht bei ${back.time.toFixed(1)} s weiter`);
+  await closeAll(phone);
+});
+
+test('MX Connect: Tablet als drittes Gerät, vom Handy aus geht die Wiedergabe vom PC aufs Tablet', { skip }, async () => {
+  tablet = await device('Tablet', { width: 1180, height: 820, mobile: true });
+  await pc.waitFor(PLAYING, 'PC spielt');
+  await phone.waitFor(`!!document.querySelector('footer.player .player-device')`, 'Handy zeigt den PC', 40000);
+  await openConnect(phone);
+  await phone.waitFor(`!!${rowOf('Tablet').slice(3)}`, 'Tablet in der Liste', 30000);
+  // Die Liste ordnet sich beim neuen Gerät noch um; erst klicken, wenn sie steht
+  await sleep(1500);
+  const before = (await audio(pc)).time;
+  await phone.click(rowOf('Tablet'));
+  await tablet.waitFor(PLAYING, 'Tablet spielt', 30000).catch(async (err) => {
+    const list = (await devices()).map((d) => `${d.name}: ${d.playing ? 'spielt' : 'pausiert'} ${d.track?.name || '–'} bei ${Math.round(d.position)} s`).join('; ');
+    const shown = await phone.run(() => `${document.querySelector('.dev-sheet')?.innerText.replace(/\n/g, ' / ')} | Hinweis: ${document.querySelector('[role=status]')?.innerText || '–'}`);
+    throw new Error(`${err.message}\nGeräte beim Dienst: ${list}\nHandy: ${shown}`);
+  });
+  await pc.waitFor(PAUSED, 'PC pausiert', 20000);
+  assert.equal((await audio(phone)).paused, true, 'Das Handy selbst spielt nicht');
+  const onTablet = await audio(tablet);
+  assert.ok(Math.abs(onTablet.time - before) < 8, `PC war bei ${before.toFixed(1)} s, Tablet bei ${onTablet.time.toFixed(1)} s`);
+  await closeAll(phone);
 });

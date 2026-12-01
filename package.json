@@ -14,6 +14,7 @@
     "dev": "vite --config web/vite.config.js",
     "server": "node server/index.js",
     "test": "node test/importLib.test.js && node --test test/devicesClaim.test.js test/appIcon.test.js test/wishlists.test.js test/imageTags.test.js test/artistNames.test.js test/format.test.js test/playTrouble.test.js test/store.test.js test/apiError.test.js test/accessLost.test.js test/downloadCheck.test.js test/coverColor.test.js test/deviceText.test.js \"test/social/*.test.js\"",
+    "test:ui": "node --test --test-concurrency=1 --test-reporter=spec test/ui/checklist.test.mjs",
     "icon": "electron scripts/make-icon.cjs",
     "dist": "npm run build && electron-builder --win --publish never",
     "release": "node scripts/release.cjs",
