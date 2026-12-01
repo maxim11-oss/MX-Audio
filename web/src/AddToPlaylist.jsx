@@ -672,7 +672,7 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
               <input
                 ref={search}
                 className="bare"
-                type="search"
+                type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);

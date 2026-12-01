@@ -221,7 +221,7 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
         <Icon name="search" size={18} />
         <input
           className="bare"
-          type="search"
+          type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
           value={text}
           onChange={(e) => {
             setText(e.target.value);

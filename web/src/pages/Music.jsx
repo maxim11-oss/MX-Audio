@@ -8,7 +8,7 @@ import { clock } from '../format.js';
 import { Icon } from '../icons.jsx';
 import { Cover } from '../Cover.jsx';
 import { MixArt } from '../MixArt.jsx';
-import Menu, { openContextMenu } from '../Menu.jsx';
+import Menu, { cancelContextMenu, openContextMenu } from '../Menu.jsx';
 import Dialog from '../Dialog.jsx';
 import Deferred from '../Deferred.jsx';
 import '../profile-settings.css';
@@ -17,7 +17,7 @@ import { matcher } from '../importLib.js';
 import { useNarrow } from '../narrow.js';
 import ShareSheet, { ShareItem } from '../ShareSheet.jsx';
 import { startSocial, useSocialAvailable, useUnread, wantOwnProfile } from '../social.js';
-import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
+import { GenreTiles, QuickTiles, Shelf, groupGenres } from '../HomeShelf.jsx';
 import ErrorBoundary from '../ErrorBoundary.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { TrackContextMenu, TrackMenuItems } from '../TrackMenu.jsx';
@@ -1151,7 +1151,7 @@ function Albums({ open }) {
   if (error) return <Status error={error} />;
   if (total === null) return <Status shape="grid" />;
   if (total === 0 && !filtered) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
-  const count = <span className="mono dim">{total === 1 ? '1 Album' : `${total} Alben`}</span>;
+  const count = <span className="dim">{total === 1 ? '1 Album' : `${total} Alben`}</span>;
   const sorting = (
     <label className="select">
       Sortieren
@@ -1257,19 +1257,20 @@ function Albums({ open }) {
 }
 
 function Genres({ open }) {
-  const { data, error } = useLoad(() => jf('MusicGenres', { sortBy: 'SortName' }), []);
+  const { data, error } = useLoad(() => jf('MusicGenres', { sortBy: 'SortName', fields: 'ItemCounts' }), []);
+  // Schreibweisen desselben Genres ("Hip Hop", "Hip-Hop") stehen wie in der Suche als ein Eintrag da, hier nach Namen
+  const groups = useMemo(() => groupGenres(data?.Items || []).sort((a, b) => DE.compare(a.name, b.name)), [data]);
   if (!data) return <Status error={error} shape="grid" />;
   if (!data.Items.length) return <Status empty="Jellyfin kennt in deiner Bibliothek keine Genres." />;
   return (
     <>
       <div className="toolbar">
-        <span className="mono dim">{data.Items.length} Genres</span>
+        <span className="dim">{groups.length} Genres</span>
       </div>
       <div className="genres">
-        {data.Items.map((genre) => (
-          <button key={genre.Id} className="genre" onClick={() => open({ type: 'genre', id: genre.Id, name: genre.Name })}>
-            <strong>{genre.Name}</strong>
-            {genre.AlbumCount > 0 && <small>{genre.AlbumCount === 1 ? '1 Album' : `${genre.AlbumCount} Alben`}</small>}
+        {groups.map((group) => (
+          <button key={group.key} className="genre" onClick={() => open({ type: 'genre', id: group.ids.join(','), name: group.name })}>
+            <strong>{group.name}</strong>
           </button>
         ))}
       </div>
@@ -1368,7 +1369,8 @@ function Favorites({ active }) {
 // live: 'playing' oder 'paused', wenn gerade aus diesem Album oder dieser Playlist gehört wird; saved: liegt
 // vollständig auf dem Handy; onPlay(entry, next) spielt den Eintrag ab oder reiht ihn als Nächstes ein
 // Gemerkt wie die Titelzeilen: In einer Liste mit 800 Alben zeichnet nur neu, was sich an der Zeile selbst ändert
-const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload, bare }) {
+// onMove(id, delta): verschiebt angeheftete Einträge in der Reihenfolge, wie sie dastehen (sonst die gemerkte)
+const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload, bare, onMove = movePin }) {
   const inside = inLibrary(useLibrary(), entry.id);
   return (
     <div
@@ -1406,7 +1408,11 @@ const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSi
         </small>
       </button>
       {entry.type && (
-        <Menu label={`Mehr zu ${entry.name}`} className="icon-btn lib-row-menu">
+        <Menu
+          label={`Mehr zu ${entry.name}`}
+          className="icon-btn lib-row-menu"
+          head={{ imageId: entry.imageId, title: entry.name, subtitle: entry.sub, round: entry.type === 'artist' }}
+        >
           {onPlay && entry.type !== 'artist' && (
             <>
               <button role="menuitem" onClick={() => onPlay(entry, 'play')}>
@@ -1439,10 +1445,10 @@ const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSi
           {/* Dasselbe wie Ziehen, ohne Geste (für Bedienungshilfen und unruhige Hände) */}
           {pinned && (
             <>
-              <button role="menuitem" onClick={() => movePin(entry.id, -1)}>
+              <button role="menuitem" onClick={() => onMove(entry.id, -1)}>
                 Nach vorne
               </button>
-              <button role="menuitem" onClick={() => movePin(entry.id, 1)}>
+              <button role="menuitem" onClick={() => onMove(entry.id, 1)}>
                 Nach hinten
               </button>
             </>
@@ -1544,8 +1550,10 @@ function pinnedFirst(entries, pins) {
 
 const NO_ROWS = [];
 const SIDE_VIEWS = [['compact'], ['list'], ['grid']];
-const LIB_SORTS = [['recent'], ['added'], ['name'], ['creator']];
-const LIB_SORT_LABELS = { recent: 'Zuletzt gespielt', added: 'Zuletzt hinzugefügt', name: 'Alphabetisch', creator: 'Ersteller' };
+// „Eigene Reihenfolge“ wie bei Spotify: Angeheftetes steht, wie es gezogen wurde; bei allen anderen Sortierungen
+// gilt die Sortierung auch unter den angehefteten Einträgen (sie bleiben aber oben)
+const LIB_SORTS = [['recent'], ['added'], ['name'], ['creator'], ['custom']];
+const LIB_SORT_LABELS = { recent: 'Zuletzt gespielt', added: 'Zuletzt hinzugefügt', name: 'Alphabetisch', creator: 'Ersteller', custom: 'Eigene Reihenfolge' };
 // Die Chips der Bibliothek in Spotifys Reihenfolge (Genres nur in der großen Ansicht am Handy)
 const LIB_FILTERS = [
   ['playlists', 'Playlists'],
@@ -1590,7 +1598,7 @@ function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onVi
           <input
             ref={field}
             className="bare"
-            type="search"
+            type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
             value={query}
             onChange={(e) => onQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && close()}
@@ -1653,18 +1661,19 @@ function usePinDrag(onMove) {
       navigator.vibrate?.(12);
       setDrag({ id, dx: 0, dy: 0, over: id });
     };
-    // Am Touch-Tablet hebt langes Drücken die Kachel nicht sofort: Es "hält" nur (held), und das Menü der Zeile
-    // (contextmenu, Menu.jsx) darf aufgehen. Erst wenn der Finger sich nach dem Halten bewegt, beginnt das Verschieben.
-    // Am Handy und mit der Maus bleibt es beim bisherigen Ablauf.
-    const hold = !s.mouse && touchWide();
-    const timer = s.mouse ? null : setTimeout(hold ? () => (s.held = true) : activate, 380);
+    // Mit dem Finger hebt langes Drücken die Kachel nicht sofort: Es "hält" nur (held), und das Menü der Zeile
+    // (contextmenu, Menu.jsx) geht beim Loslassen auf, wie bei Spotify. Bewegt sich der Finger nach dem Halten,
+    // wird daraus Verschieben, und das wartende Menü bleibt zu. Mit der Maus wird sofort gezogen.
+    const hold = !s.mouse;
+    const timer = s.mouse ? null : setTimeout(() => (s.held = true), 380);
     const move = (ev) => {
       const dx = ev.clientX - s.x;
       const dy = ev.clientY - s.y;
       if (!s.active) {
         if (s.mouse && Math.hypot(dx, dy) > 6) activate();
         else if (hold && s.held && Math.hypot(dx, dy) > 10) {
-          // Das Menü, falls schon offen, bleibt nicht unter der Kachel stehen
+          // Das Menü, falls schon offen oder beim Loslassen fällig, bleibt nicht unter der Kachel stehen
+          cancelContextMenu();
           document.querySelector('[popover="auto"]:popover-open')?.hidePopover?.();
           activate();
         } else if (!s.mouse && !s.held && Math.hypot(dx, dy) > 10) finish(false);
@@ -1709,8 +1718,8 @@ function usePinDrag(onMove) {
     },
     // Langes Drücken öffnet sonst das Menü der Kachel
     onContextMenu: (e) => {
-      // Am Touch-Tablet nur, wenn die Kachel schon gehoben ist; sonst öffnet langes Drücken das Menü der Zeile
-      if (state.current && !state.current.mouse && (state.current.active || !touchWide())) e.preventDefault();
+      // Nur, wenn die Kachel schon gehoben ist; sonst öffnet langes Drücken das Menü der Zeile
+      if (state.current && !state.current.mouse && state.current.active) e.preventDefault();
     },
   });
   return { dragging: Boolean(drag), props };
@@ -1779,7 +1788,8 @@ function Downloads() {
 // Favoriten und Heruntergeladen, dann Angeheftetes in eigener Reihenfolge, dann der Rest sortiert. Ohne Chip
 // stehen Playlists und zuletzt gehörte Alben gemischt da; mit Chip nur Playlists, alle Alben oder alle Künstler.
 // filter kommt am Handy von den Chips über der Seite, am PC wählt die Seitenleiste selbst.
-function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, current }) {
+// compact: Handy (die Lupe steht oben im Kopf, „Zuletzt“ kurz)
+function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, current, compact = !side }) {
   const pins = usePins();
   const player = usePlayerActions();
   // Nur was die Markierung "läuft gerade" braucht; alles andere am Player lässt die Liste in Ruhe
@@ -1830,16 +1840,31 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     }
   }, []);
   const rowExtras = (entry) => ({ live: liveOf(entry), saved: savedOf(entry), onPlay: playEntry, onDownload: !side && offlineAvailable ? downloadEntry : undefined });
-  // Gezogen: an die Stelle der Kachel darunter (in der ganzen gemerkten Reihenfolge, auch was der Chip ausblendet)
+  // Reihenfolge aller Angehefteten, wie sie gerade dasteht (auch was der Chip ausblendet); unten gesetzt.
+  // Verschieben geht von dieser Reihenfolge aus und schaltet auf „Eigene Reihenfolge“, wie bei Spotify.
+  const shownOrder = useRef([]);
+  const reorder = (ids) => {
+    setPinOrder(ids);
+    if (sort !== 'custom') setSort('custom');
+  };
+  // Gezogen: an die Stelle der Kachel darunter
   const drag = usePinDrag((from, to) => {
-    const ids = pins.map((pin) => pin.id);
-    for (const id of ['downloads', 'favorites']) if (!ids.includes(id)) ids.unshift(id);
+    const ids = [...shownOrder.current];
     const at = ids.indexOf(to);
     if (ids.indexOf(from) === -1 || at === -1) return;
     ids.splice(ids.indexOf(from), 1);
     ids.splice(at, 0, from);
-    setPinOrder(ids);
+    reorder(ids);
   });
+  // Dasselbe über das Menü: einen Platz nach vorn (-1) oder hinten (1)
+  const movePinShown = (id, delta) => {
+    const ids = [...shownOrder.current];
+    const at = ids.indexOf(id);
+    const to = at + delta;
+    if (at === -1 || to < 0 || to >= ids.length) return;
+    [ids[at], ids[to]] = [ids[to], ids[at]];
+    reorder(ids);
+  };
   const [ownFilter, setOwnFilter] = useState(() => (side ? remembered('musikapp.sideFilter', [['all'], ...LIB_FILTERS], 'all') : 'all'));
   useEffect(() => {
     if (side) remember('musikapp.sideFilter', ownFilter);
@@ -1913,7 +1938,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   // Die sortierte Liste entsteht nur neu, wenn Daten, Chip oder Sortierung wechseln, nicht bei jedem Zeichnen.
   // So bleiben die Einträge dieselben Objekte, und die gemerkten Zeilen erkennen, dass sich nichts geändert hat.
   const ready = Boolean(data && data.length === queries.length);
-  const entries = useMemo(() => {
+  const sorted = useMemo(() => {
     if (!ready) return null;
     const [lists, played] = data;
     // Wann zuletzt gehört: je Album und je Künstler der jüngste gespielte Titel
@@ -1959,10 +1984,10 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       added: addedAt(artist.Id),
       creator: artist.Name,
     });
-    // Nur was in der Bibliothek steht; was es bei Jellyfin nicht mehr gibt, fällt weg
+    // Nur was in der Bibliothek steht; was es bei Jellyfin nicht mehr gibt, fällt weg. Sortiert wird alles (auch
+    // was der Chip ausblendet), damit die Angehefteten ihren Platz in der Sortierung haben (rank).
     const entries = [];
     for (const item of library) {
-      if (filter !== 'all' && `${item.type}s` !== filter) continue;
       if (item.type === 'playlist') {
         const list = playlistById.get(item.id);
         if (list) entries.push(playlistEntry(list));
@@ -1979,8 +2004,10 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     };
     const byName = (a, b) => DE.compare(a.name, b.name);
     entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => DE.compare(a.creator || a.name, b.creator || b.name) || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
-    return entries;
+    const rank = new Map(entries.map((entry, i) => [entry.id, i]));
+    return { entries: filter === 'all' ? entries : entries.filter((entry) => `${entry.type}s` === filter), rank };
   }, [ready, data, filter, sort, library, details]);
+  const entries = sorted?.entries || null;
   const q = query.trim().toLowerCase();
   // Was nicht angeheftet ist und zur Suche passt, dazu die Anfangsbuchstaben für die Leiste am Rand
   const listed = useMemo(() => {
@@ -2026,9 +2053,14 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     favorites: showFavorites && { name: 'Favoriten', sub: `Playlist · ${favorites.TotalRecordCount} Titel`, onClick: onFavorites, art: <span className="liked-art"><Icon name="heart-full" size={side ? 18 : 26} /></span> },
     downloads: downloads && { special: downloads },
   };
-  // Reihenfolge aller Angehefteten, wie gemerkt; Favoriten und Heruntergeladen ohne Platz stehen vorn
-  const orderIds = pins.map((pin) => pin.id);
-  for (const id of ['downloads', 'favorites']) if (!orderIds.includes(id)) orderIds.unshift(id);
+  // Reihenfolge aller Angehefteten: bei „Eigene Reihenfolge“ wie gemerkt (Favoriten und Heruntergeladen ohne Platz
+  // stehen vorn), sonst in der gewählten Sortierung. Favoriten und Heruntergeladen bleiben dann vorn, Angeheftetes,
+  // das nicht in der Bibliothek steht, kommt dahinter in der gemerkten Folge (sort ist stabil).
+  const storedIds = pins.map((pin) => pin.id);
+  for (const id of ['downloads', 'favorites']) if (!storedIds.includes(id)) storedIds.unshift(id);
+  const place = (id) => (isSpecialPin(id) ? -1 : sorted.rank.get(id) ?? Number.MAX_SAFE_INTEGER);
+  const orderIds = sort === 'custom' ? storedIds : [...storedIds].sort((a, b) => place(a) - place(b));
+  shownOrder.current = orderIds;
   const pinnedShown = orderIds
     .map((id) => (isSpecialPin(id) ? (specials[id] ? { id, special: specials[id] } : null) : (() => {
       const pin = pins.find((p) => p.id === id);
@@ -2043,12 +2075,12 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   return (
     <>
       {chips}
-      <LibraryBar compact={!side} sort={sort} onSort={setSort} layout={layout} onLayout={side ? null : setLayout} query={query} onQuery={setQuery} view={view} onView={switchable ? setView : null} />
+      <LibraryBar compact={compact} sort={sort} onSort={setSort} layout={layout} onLayout={side ? null : setLayout} query={query} onQuery={setQuery} view={view} onView={switchable ? setView : null} />
       <div className={drag.dragging ? `${listClass} reordering` : listClass}>
         {pinnedShown.map(({ id, special, entry }) => {
           if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
           if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} live={liveSpecial(id)} pinned current={current === id} onClick={special.onClick} art={special.art} drag={drag.props(id)} bare={bare} />;
-          return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} {...rowExtras(entry)} />;
+          return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} onMove={movePinShown} {...rowExtras(entry)} />;
         })}
         {shownRest.map((entry) => (
           <LibRow
@@ -2531,36 +2563,66 @@ function PlaylistRow({ lists, open }) {
 // In "Alle" ein Regal mit Überschrift, in einer gewählten Art nur die Liste
 const Block = ({ all, title, children }) => (all ? <Shelf title={title}>{children}</Shelf> : children);
 
+// Alles, was die Suche zu einem Begriff zeigt: Alben, Songs, Künstler, Playlists, Vorschläge
+async function searchAll(term) {
+  const [albums, songs, albumArtists, playlists, guests] = await Promise.all([
+    jf('Items', { searchTerm: term, includeItemTypes: 'MusicAlbum', recursive: true, limit: 12 }),
+    jf('Items', { searchTerm: term, includeItemTypes: 'Audio', recursive: true, limit: 30 }),
+    jf('Artists/AlbumArtists', { searchTerm: term, limit: 12 }),
+    jf('Items', { searchTerm: term, includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount', limit: 12 }).catch(() => ({ Items: [] })),
+    // Alle Künstler mit dem Namen, auch ohne eigenes Album: damit sind Sammeleinträge ("A, B") sicher erkennbar
+    jf('Items', { searchTerm: term, includeItemTypes: 'MusicArtist', recursive: true, limit: 60 }).catch(() => ({ Items: [] })),
+  ]);
+  // Nie ein Sammeleintrag ("Kanye West, Ty Dolla $ign"): nur Einzelkünstler, dazu Vorschläge (oft zusammen)
+  const { artists, suggested } = await singleArtists({ term, artists: [...albumArtists.Items, ...guests.Items], songs: songs.Items, lookup: jf }).catch(() => ({ artists: albumArtists.Items.filter((a) => artistParts(a.Name).length < 2), suggested: [] }));
+  // Jellyfin sucht Titel nur nach ihrem Namen: "kanye" fand nur "… (feat. Kanye West)". Ist das Top-Ergebnis ein
+  // Künstler, kommen wie bei Spotify seine meistgehörten Songs zuerst und seine Alben dazu
+  const hit = topResult(term, { artists, albums: albums.Items, songs: songs.Items, playlists: playlists.Items });
+  if (hit?.kind === 'artist') {
+    const [own, ownAlbums] = await Promise.all([
+      jf('Items', { artistIds: hit.item.Id, includeItemTypes: 'Audio', recursive: true, sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 10 }).catch(() => ({ Items: [] })),
+      jf('Items', { albumArtistIds: hit.item.Id, includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'ProductionYear,SortName', sortOrder: 'Descending', limit: 12 }).catch(() => ({ Items: [] })),
+    ]);
+    const merge = (first, rest) => [...first, ...rest.filter((item) => !first.some((f) => f.Id === item.Id))];
+    return [{ Items: merge(albums.Items, ownAlbums.Items) }, { Items: merge(own.Items, songs.Items) }, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
+  }
+  return [albums, songs, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
+}
+
+// Die letzten Suchen mit Ergebnis und gewähltem Chip: Wer einen Treffer öffnet und zurückgeht, sieht sofort
+// dieselben Ergebnisse am selben Chip (die Ebene scrollt dann an ihre alte Stelle), statt 1,6 s Platzhalter und "Alle"
+const searchSeen = new Map();
+const SEARCH_SEEN = 6;
+function seeSearch(term, change) {
+  const entry = { ...searchSeen.get(term), ...change };
+  searchSeen.delete(term);
+  searchSeen.set(term, entry);
+  if (searchSeen.size > SEARCH_SEEN) searchSeen.delete(searchSeen.keys().next().value);
+}
+
 function Search({ term, open, onRequest, spotifyFirst }) {
   const { data, error } = useLoad(
     async () => {
-      const [albums, songs, albumArtists, playlists, guests] = await Promise.all([
-        jf('Items', { searchTerm: term, includeItemTypes: 'MusicAlbum', recursive: true, limit: 12 }),
-        jf('Items', { searchTerm: term, includeItemTypes: 'Audio', recursive: true, limit: 30 }),
-        jf('Artists/AlbumArtists', { searchTerm: term, limit: 12 }),
-        jf('Items', { searchTerm: term, includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount', limit: 12 }).catch(() => ({ Items: [] })),
-        // Alle Künstler mit dem Namen, auch ohne eigenes Album: damit sind Sammeleinträge ("A, B") sicher erkennbar
-        jf('Items', { searchTerm: term, includeItemTypes: 'MusicArtist', recursive: true, limit: 60 }).catch(() => ({ Items: [] })),
-      ]);
-      // Nie ein Sammeleintrag ("Kanye West, Ty Dolla $ign"): nur Einzelkünstler, dazu Vorschläge (oft zusammen)
-      const { artists, suggested } = await singleArtists({ term, artists: [...albumArtists.Items, ...guests.Items], songs: songs.Items, lookup: jf }).catch(() => ({ artists: albumArtists.Items.filter((a) => artistParts(a.Name).length < 2), suggested: [] }));
-      // Jellyfin sucht Titel nur nach ihrem Namen: "kanye" fand nur "… (feat. Kanye West)". Ist das Top-Ergebnis ein
-      // Künstler, kommen wie bei Spotify seine meistgehörten Songs zuerst und seine Alben dazu
-      const hit = topResult(term, { artists, albums: albums.Items, songs: songs.Items, playlists: playlists.Items });
-      if (hit?.kind === 'artist') {
-        const [own, ownAlbums] = await Promise.all([
-          jf('Items', { artistIds: hit.item.Id, includeItemTypes: 'Audio', recursive: true, sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 10 }).catch(() => ({ Items: [] })),
-          jf('Items', { albumArtistIds: hit.item.Id, includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'ProductionYear,SortName', sortOrder: 'Descending', limit: 12 }).catch(() => ({ Items: [] })),
-        ]);
-        const merge = (first, rest) => [...first, ...rest.filter((item) => !first.some((f) => f.Id === item.Id))];
-        return [{ Items: merge(albums.Items, ownAlbums.Items) }, { Items: merge(own.Items, songs.Items) }, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
-      }
-      return [albums, songs, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
+      const result = await searchAll(term);
+      seeSearch(term, { data: result });
+      return result;
     },
-    [term]
+    [term],
+    undefined,
+    0,
+    () => searchSeen.get(term)?.data
   );
-  const [chip, setChip] = useState('all');
-  useEffect(() => setChip('all'), [term]);
+  const [chip, setChipNow] = useState(() => searchSeen.get(term)?.chip || 'all');
+  const setChip = (id) => {
+    setChipNow(id);
+    seeSearch(term, { chip: id });
+  };
+  const first = useRef(true);
+  useEffect(() => {
+    // Beim ersten Zeichnen gilt der gemerkte Chip; erst ein neuer Suchbegriff setzt zurück
+    if (first.current) first.current = false;
+    else setChipNow(searchSeen.get(term)?.chip || 'all');
+  }, [term]);
   const fromSpotify = (
     <Suspense fallback={null}>
       <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} first={spotifyFirst} />
@@ -2767,7 +2829,7 @@ function ArtistDetail({ id, name, open, preview }) {
         // Kennt Jellyfin keine Ähnlichen, gelten Künstler aus denselben Genres der Bibliothek
         const genres = (all[0].GenreItems || []).slice(0, 3).map((g) => g.Id);
         if (!all[3].Items.some((a) => a.Id !== id && a.Name !== all[0].Name) && genres.length) {
-          all[3] = await jf('Artists/AlbumArtists', { genreIds: genres.join('|'), limit: 14 }).catch(() => ({ Items: [] }));
+          all[3] = await jf('Artists/AlbumArtists', { genreIds: genres.join(','), limit: 14 }).catch(() => ({ Items: [] }));
         }
         return all;
       }),
@@ -3251,7 +3313,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
         {rows.length > 8 && (
           <label className="list-filter">
             <Icon name="search" size={18} />
-            <input className="bare" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="In Playlist suchen" aria-label="In Playlist suchen" />
+            <input className="bare" type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="In Playlist suchen" aria-label="In Playlist suchen" />
           </label>
         )}
         {ownImage ? <Cover id={ownImage} size={520} /> : art.length > 0 ? <ListArt ids={art} /> : <span className="mix-art list-art pm-art empty pm-art-head"><Icon name="musik" size={48} /></span>}
@@ -3710,10 +3772,12 @@ export default function Music() {
   // Reiter und Regal vom letzten Mal
   const mayUpload = useMayUpload();
   const [tab, setTab] = useState(() => remembered('musikapp.tab', isNative ? [...TABS, ['search']] : [...TABS, ['spotify'], ['search']], 'discover'));
-  // Auf dem Handy beginnt die Bibliothek wie bei Spotify ohne gewählten Chip ("all"); am PC beim letzten Regal
-  const [shelf, setShelf] = useState(() => (window.matchMedia('(max-width: 760px)').matches ? 'all' : remembered('musikapp.shelf', SHELVES, 'albums')));
+  // Auf Handy und Tablet beginnt die Bibliothek wie bei Spotify ohne gewählten Chip ("all"); am PC beim letzten Regal
+  const [shelf, setShelf] = useState(() => (window.matchMedia('(max-width: 760px)').matches || touchWide() ? 'all' : remembered('musikapp.shelf', SHELVES, 'albums')));
   // Auf dem Handy kürzere Texte, wo der Platz knapp ist
   const narrow = useNarrow();
+  // Die Seite „Bibliothek“ zeigt am Handy und am Tablet die eigene Bibliothek mit Chips (wie Spotify), am PC die große
+  const ownLibrary = narrow || touchWide();
   useEffect(preloadPages, []);
   useEffect(() => remember('musikapp.tab', tab), [tab]);
   // Den Bereich Suche gibt es nur auf dem Handy; am PC steht das Suchfeld immer oben
@@ -3723,10 +3787,10 @@ export default function Music() {
   useEffect(() => {
     if (shelf !== 'all') remember('musikapp.shelf', shelf);
   }, [shelf]);
-  // Die gemischte Ansicht gibt es nur auf dem Handy
+  // Die gemischte Ansicht gibt es nur auf Handy und Tablet
   useEffect(() => {
-    if (!narrow && shelf === 'all') setShelf(remembered('musikapp.shelf', SHELVES, 'albums'));
-  }, [narrow, shelf]);
+    if (!ownLibrary && shelf === 'all') setShelf(remembered('musikapp.shelf', SHELVES, 'albums'));
+  }, [ownLibrary, shelf]);
   // Einmal geöffnete Ansichten bleiben geladen: beim Zurückkommen stehen Liste und Sortierung noch da
   const [seen, setSeen] = useState(() => new Set([tab, shelf]));
   const [stack, setStack] = useState([]);
@@ -3967,7 +4031,7 @@ export default function Music() {
   };
   // Auf dem Handy hebt ein zweites Antippen des gewählten Chips die Auswahl wieder auf
   const chooseShelf = (id) => {
-    if (narrow && id === shelf) id = 'all';
+    if (ownLibrary && id === shelf) id = 'all';
     setShelf(id);
     setSeen((current) => (current.has(id) ? current : new Set(current).add(id)));
   };
@@ -4089,6 +4153,13 @@ export default function Music() {
           >
             {/* Wie bei Spotify: oben Start, darunter die ganze Bibliothek als Liste. Statistik, Anfragen und die
                 großen Ansichten stehen im Menü oben rechts (Strg+1 … 9 gehen weiter). */}
+            {/* Am Tablet öffnet dieser Eintrag die Seite „Bibliothek“ mit den Filtern (eigene Bibliothek, wie am Handy) */}
+            {locked && (
+              <button className="side-link" aria-current={tab === 'library' && !view && !searching ? 'page' : undefined} onClick={() => chooseFromNav('library')}>
+                <Icon name="musik" size={22} />
+                <span>Bibliothek</span>
+              </button>
+            )}
             <section className="side-library" aria-label="Deine Bibliothek">
               <header className="side-library-head">
                 {/* Am PC klappt der Titel der Bibliothek die Leiste ein und aus (Strg+B); am Tablet ist sie fest ausgeklappt */}
@@ -4186,7 +4257,7 @@ export default function Music() {
           <input
             ref={search}
             className="bare"
-            type="search"
+            type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -4277,7 +4348,7 @@ export default function Music() {
       {pane(
         'library',
         <>
-          {narrow && (
+          {ownLibrary && (
             <div className="tabs shelf" role="group" aria-label="Bibliothek">
               {shelf !== 'all' && (
                 <button className="shelf-clear" onClick={() => chooseShelf(shelf)} aria-label="Auswahl aufheben">
@@ -4292,9 +4363,9 @@ export default function Music() {
             </div>
           )}
           {/* Am Handy eine Liste für alles (wie Spotify); die Favoriten öffnen sich über ihre Kachel */}
-          {narrow && LIST_SHELVES.includes(shelf) && <LibraryPane open={open} filter={shelf} onFavorites={onFavoritesShelf} />}
-          {/* Am PC und Tablet: eine große Bibliothek, in der man zwischen Alben, Künstlern, Playlists, Favoriten und Genres wechselt */}
-          {!narrow && (
+          {ownLibrary && LIST_SHELVES.includes(shelf) && <LibraryPane open={open} filter={shelf} onFavorites={onFavoritesShelf} compact={narrow} />}
+          {/* Am PC: eine große Bibliothek, in der man zwischen Alben, Künstlern, Playlists, Favoriten und Genres wechselt */}
+          {!ownLibrary && (
             <div className="tabs shelf lib-switch" role="group" aria-label="Bibliothek">
               {SHELVES.map(([id]) => (
                 <button key={id} aria-pressed={shelf === id} onClick={() => go(id)}>
@@ -4303,9 +4374,9 @@ export default function Music() {
               ))}
             </div>
           )}
-          {!narrow && shelfPane('albums', <AlbumsPane open={open} />)}
-          {!narrow && shelfPane('artists', <ArtistsPane open={open} />)}
-          {!narrow && shelfPane('playlists', <PlaylistsPane open={open} />)}
+          {!ownLibrary && shelfPane('albums', <AlbumsPane open={open} />)}
+          {!ownLibrary && shelfPane('artists', <ArtistsPane open={open} />)}
+          {!ownLibrary && shelfPane('playlists', <PlaylistsPane open={open} />)}
           {shelfPane('favorites', <FavoritesPane active={tab === 'library' && shelf === 'favorites'} />)}
           {shelfPane('genres', <GenresPane open={open} />)}
         </>

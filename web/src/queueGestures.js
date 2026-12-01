@@ -125,7 +125,10 @@ export function useQueueGestures({ move, remove, setDragging, setOver }) {
     onPointerCancel: (e) => finish(e, true),
     onLostPointerCapture: () => finish(null, true),
     // Langes Drücken am Griff soll nicht das Android-Menü öffnen
-    onContextMenu: (e) => e.preventDefault(),
+    onContextMenu: (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    },
     onClick: (e) => e.stopPropagation(),
   });
 

@@ -44,28 +44,55 @@ if (typeof window !== 'undefined') {
 // Für onContextMenu von Zeilen und Kacheln: öffnet das Aufklappmenü (.menu) darin; true, wenn es eines gab.
 // atPointer: das Menü geht auch mit der Maus an deren Position auf (wie bei Spotify), nicht am Knopf. Kommt das
 // Ereignis von der Tastatur (Menütaste, Umschalt+F10: Position 0,0), bleibt es beim Knopf.
+// Wartet ein Menü auf das Loslassen des Fingers, steht hier, wie man das abbricht (wenn aus dem Halten ein Ziehen wird)
+let pending = null;
+export function cancelContextMenu() {
+  pending?.();
+  pending = null;
+}
+
 export function openContextMenu(e, { atPointer = false } = {}) {
+  // Ein Griff oder eine gehobene Kachel hat das Ereignis schon für sich beansprucht
+  if (e.defaultPrevented) return false;
   const menu = e.currentTarget.querySelector('.menu');
-  if (!menu) return false;
+  // Am Handy ist das Menü ein Bottom-Sheet ohne .menu: dann dessen Knopf drücken
+  const sheet = menu ? null : e.currentTarget.querySelector('[data-sheet]');
+  if (!menu && !sheet) return false;
   e.preventDefault();
-  if (finger || (atPointer && (e.clientX || e.clientY))) menu.dataset.at = `${e.clientX},${e.clientY}`;
-  else delete menu.dataset.at;
+  if (menu) {
+    if (finger || (atPointer && (e.clientX || e.clientY))) menu.dataset.at = `${e.clientX},${e.clientY}`;
+    else delete menu.dataset.at;
+  }
   const show = () => {
+    pending = null;
+    if (sheet) {
+      if (sheet.isConnected) sheet.click();
+      return;
+    }
     try {
       menu.showPopover();
     } catch {
       // Schon offen oder nicht mehr im Dokument
     }
   };
+  cancelContextMenu();
   if (!finger || !down) show();
   else {
-    const wait = () => {
+    let timer = 0;
+    const off = () => {
       window.removeEventListener('pointerup', wait, true);
       window.removeEventListener('pointercancel', wait, true);
-      setTimeout(show, 30);
+    };
+    const wait = () => {
+      off();
+      timer = setTimeout(show, 30);
     };
     window.addEventListener('pointerup', wait, true);
     window.addEventListener('pointercancel', wait, true);
+    pending = () => {
+      off();
+      clearTimeout(timer);
+    };
   }
   return true;
 }
@@ -171,7 +198,7 @@ function Sheet({ label, icon = 'more', text, className = 'icon-btn', face, head,
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Trigger label={label} icon={icon} text={text} className={className} face={face} aria-haspopup="dialog" onClick={() => setOpen(true)} />
+      <Trigger label={label} icon={icon} text={text} className={className} face={face} aria-haspopup="dialog" data-sheet="" onClick={() => setOpen(true)} />
       {open && createPortal(<SheetDialog label={label} head={head} onClose={() => setOpen(false)}>{children}</SheetDialog>, document.body)}
     </>
   );

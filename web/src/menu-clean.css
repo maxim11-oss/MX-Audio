@@ -118,10 +118,102 @@
   }
 }
 
-/* ── Tablet: linke Bibliothek nur noch Liste. Die Filter-Chips fallen weg,
-   sie ersetzt der Umschalter der großen Bibliothek ── */
+/* ── Tablet: linke Bibliothek nur als Liste, ohne Filter-Chips. Die Chips stehen auf der Seite „Bibliothek“,
+   die der Eintrag oben in der Seitenleiste öffnet (eigene Bibliothek wie am Handy) ── */
 @media (min-width: 761px) {
   html.touch .side-nav .side-chips {
     display: none;
+  }
+}
+
+/* ── Tablet: Sortierzeile der Seite „Bibliothek“ wie am Handy, in einer Zeile: Lupe, die gewählte Sortierung als
+   Text mit Pfeil, rechts Liste oder Raster. Am PC steht dort die große Bibliothek ohne diese Zeile ── */
+@media (min-width: 761px) {
+  html.touch main.stage .lib-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+  }
+  html.touch main.stage .lib-sort {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    color: var(--ink);
+  }
+  /* Das Wort „Sortieren“ bleibt für Screenreader, zu sehen ist nur die gewählte Sortierung */
+  html.touch main.stage .lib-sort .select {
+    gap: 0;
+    font-size: 0;
+  }
+  html.touch main.stage .lib-sort select {
+    field-sizing: content;
+    min-height: 44px;
+    padding: 0 0.3rem;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: 600 0.9rem var(--body);
+  }
+  html.touch main.stage .lib-gap {
+    flex: 1;
+  }
+  html.touch main.stage .lib-bar .lib-search {
+    flex: 1;
+  }
+  html.touch main.stage .lib-bar .lib-search input {
+    flex: 1;
+    min-width: 0;
+  }
+  /* Favoriten und Heruntergeladen als quadratische Kachel wie die Cover daneben */
+  html.touch main.stage .liked-art {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: 4px;
+  }
+  html.touch main.stage .grid:not(.rows) .liked-art {
+    width: 100%;
+    margin-bottom: 0.45rem;
+  }
+  /* Liste wie am Handy: kleines Cover links, Name und Angaben rechts */
+  html.touch main.stage .grid.rows:has(> .lib-row, > .lib-pin) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+  html.touch main.stage .grid.rows .lib-row .card {
+    grid-template-columns: 4rem minmax(0, 1fr);
+    column-gap: 0.75rem;
+    align-items: center;
+    align-content: center;
+    padding: 0.25rem 0;
+  }
+  html.touch main.stage .grid.rows .lib-row .card .cover,
+  html.touch main.stage .grid.rows .lib-row .card .card-art,
+  html.touch main.stage .grid.rows .lib-row .card .liked-art,
+  html.touch main.stage .grid.rows .lib-row .card > :first-child:not(strong, small) {
+    grid-row: 1 / span 2;
+    width: 4rem;
+    margin: 0;
+    border-radius: 4px;
+  }
+  html.touch main.stage .grid.rows .lib-row .card .cover.round {
+    border-radius: 50%;
+  }
+  html.touch main.stage .grid.rows .lib-row .card strong {
+    align-self: end;
+  }
+  html.touch main.stage .grid.rows .lib-row .card small {
+    align-self: start;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  /* × vor dem gewählten Chip hebt die Auswahl auf */
+  html.touch main.stage .tabs.shelf .shelf-clear {
+    flex: none;
+    justify-content: center;
+    width: 44px;
+    padding: 0;
   }
 }

@@ -738,7 +738,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                 <input
                   ref={search}
                   className="bare"
-                  type="search"
+                  type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
