@@ -8,7 +8,7 @@ import { clock } from '../format.js';
 import { Icon } from '../icons.jsx';
 import { Cover } from '../Cover.jsx';
 import { MixArt } from '../MixArt.jsx';
-import Menu, { openContextMenu } from '../Menu.jsx';
+import Menu, { cancelContextMenu, openContextMenu } from '../Menu.jsx';
 import Dialog from '../Dialog.jsx';
 import Deferred from '../Deferred.jsx';
 import '../profile-settings.css';
@@ -1151,7 +1151,7 @@ function Albums({ open }) {
   if (error) return <Status error={error} />;
   if (total === null) return <Status shape="grid" />;
   if (total === 0 && !filtered) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
-  const count = <span className="mono dim">{total === 1 ? '1 Album' : `${total} Alben`}</span>;
+  const count = <span className="dim">{total === 1 ? '1 Album' : `${total} Alben`}</span>;
   const sorting = (
     <label className="select">
       Sortieren
@@ -1263,7 +1263,7 @@ function Genres({ open }) {
   return (
     <>
       <div className="toolbar">
-        <span className="mono dim">{data.Items.length} Genres</span>
+        <span className="dim">{data.Items.length} Genres</span>
       </div>
       <div className="genres">
         {data.Items.map((genre) => (
@@ -1406,7 +1406,11 @@ const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSi
         </small>
       </button>
       {entry.type && (
-        <Menu label={`Mehr zu ${entry.name}`} className="icon-btn lib-row-menu">
+        <Menu
+          label={`Mehr zu ${entry.name}`}
+          className="icon-btn lib-row-menu"
+          head={{ imageId: entry.imageId, title: entry.name, subtitle: entry.sub, round: entry.type === 'artist' }}
+        >
           {onPlay && entry.type !== 'artist' && (
             <>
               <button role="menuitem" onClick={() => onPlay(entry, 'play')}>
@@ -1590,7 +1594,7 @@ function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onVi
           <input
             ref={field}
             className="bare"
-            type="search"
+            type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
             value={query}
             onChange={(e) => onQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && close()}
@@ -1653,18 +1657,19 @@ function usePinDrag(onMove) {
       navigator.vibrate?.(12);
       setDrag({ id, dx: 0, dy: 0, over: id });
     };
-    // Am Touch-Tablet hebt langes Drücken die Kachel nicht sofort: Es "hält" nur (held), und das Menü der Zeile
-    // (contextmenu, Menu.jsx) darf aufgehen. Erst wenn der Finger sich nach dem Halten bewegt, beginnt das Verschieben.
-    // Am Handy und mit der Maus bleibt es beim bisherigen Ablauf.
-    const hold = !s.mouse && touchWide();
-    const timer = s.mouse ? null : setTimeout(hold ? () => (s.held = true) : activate, 380);
+    // Mit dem Finger hebt langes Drücken die Kachel nicht sofort: Es "hält" nur (held), und das Menü der Zeile
+    // (contextmenu, Menu.jsx) geht beim Loslassen auf, wie bei Spotify. Bewegt sich der Finger nach dem Halten,
+    // wird daraus Verschieben, und das wartende Menü bleibt zu. Mit der Maus wird sofort gezogen.
+    const hold = !s.mouse;
+    const timer = s.mouse ? null : setTimeout(() => (s.held = true), 380);
     const move = (ev) => {
       const dx = ev.clientX - s.x;
       const dy = ev.clientY - s.y;
       if (!s.active) {
         if (s.mouse && Math.hypot(dx, dy) > 6) activate();
         else if (hold && s.held && Math.hypot(dx, dy) > 10) {
-          // Das Menü, falls schon offen, bleibt nicht unter der Kachel stehen
+          // Das Menü, falls schon offen oder beim Loslassen fällig, bleibt nicht unter der Kachel stehen
+          cancelContextMenu();
           document.querySelector('[popover="auto"]:popover-open')?.hidePopover?.();
           activate();
         } else if (!s.mouse && !s.held && Math.hypot(dx, dy) > 10) finish(false);
@@ -1709,8 +1714,8 @@ function usePinDrag(onMove) {
     },
     // Langes Drücken öffnet sonst das Menü der Kachel
     onContextMenu: (e) => {
-      // Am Touch-Tablet nur, wenn die Kachel schon gehoben ist; sonst öffnet langes Drücken das Menü der Zeile
-      if (state.current && !state.current.mouse && (state.current.active || !touchWide())) e.preventDefault();
+      // Nur, wenn die Kachel schon gehoben ist; sonst öffnet langes Drücken das Menü der Zeile
+      if (state.current && !state.current.mouse && state.current.active) e.preventDefault();
     },
   });
   return { dragging: Boolean(drag), props };
@@ -2531,36 +2536,66 @@ function PlaylistRow({ lists, open }) {
 // In "Alle" ein Regal mit Überschrift, in einer gewählten Art nur die Liste
 const Block = ({ all, title, children }) => (all ? <Shelf title={title}>{children}</Shelf> : children);
 
+// Alles, was die Suche zu einem Begriff zeigt: Alben, Songs, Künstler, Playlists, Vorschläge
+async function searchAll(term) {
+  const [albums, songs, albumArtists, playlists, guests] = await Promise.all([
+    jf('Items', { searchTerm: term, includeItemTypes: 'MusicAlbum', recursive: true, limit: 12 }),
+    jf('Items', { searchTerm: term, includeItemTypes: 'Audio', recursive: true, limit: 30 }),
+    jf('Artists/AlbumArtists', { searchTerm: term, limit: 12 }),
+    jf('Items', { searchTerm: term, includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount', limit: 12 }).catch(() => ({ Items: [] })),
+    // Alle Künstler mit dem Namen, auch ohne eigenes Album: damit sind Sammeleinträge ("A, B") sicher erkennbar
+    jf('Items', { searchTerm: term, includeItemTypes: 'MusicArtist', recursive: true, limit: 60 }).catch(() => ({ Items: [] })),
+  ]);
+  // Nie ein Sammeleintrag ("Kanye West, Ty Dolla $ign"): nur Einzelkünstler, dazu Vorschläge (oft zusammen)
+  const { artists, suggested } = await singleArtists({ term, artists: [...albumArtists.Items, ...guests.Items], songs: songs.Items, lookup: jf }).catch(() => ({ artists: albumArtists.Items.filter((a) => artistParts(a.Name).length < 2), suggested: [] }));
+  // Jellyfin sucht Titel nur nach ihrem Namen: "kanye" fand nur "… (feat. Kanye West)". Ist das Top-Ergebnis ein
+  // Künstler, kommen wie bei Spotify seine meistgehörten Songs zuerst und seine Alben dazu
+  const hit = topResult(term, { artists, albums: albums.Items, songs: songs.Items, playlists: playlists.Items });
+  if (hit?.kind === 'artist') {
+    const [own, ownAlbums] = await Promise.all([
+      jf('Items', { artistIds: hit.item.Id, includeItemTypes: 'Audio', recursive: true, sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 10 }).catch(() => ({ Items: [] })),
+      jf('Items', { albumArtistIds: hit.item.Id, includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'ProductionYear,SortName', sortOrder: 'Descending', limit: 12 }).catch(() => ({ Items: [] })),
+    ]);
+    const merge = (first, rest) => [...first, ...rest.filter((item) => !first.some((f) => f.Id === item.Id))];
+    return [{ Items: merge(albums.Items, ownAlbums.Items) }, { Items: merge(own.Items, songs.Items) }, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
+  }
+  return [albums, songs, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
+}
+
+// Die letzten Suchen mit Ergebnis und gewähltem Chip: Wer einen Treffer öffnet und zurückgeht, sieht sofort
+// dieselben Ergebnisse am selben Chip (die Ebene scrollt dann an ihre alte Stelle), statt 1,6 s Platzhalter und "Alle"
+const searchSeen = new Map();
+const SEARCH_SEEN = 6;
+function seeSearch(term, change) {
+  const entry = { ...searchSeen.get(term), ...change };
+  searchSeen.delete(term);
+  searchSeen.set(term, entry);
+  if (searchSeen.size > SEARCH_SEEN) searchSeen.delete(searchSeen.keys().next().value);
+}
+
 function Search({ term, open, onRequest, spotifyFirst }) {
   const { data, error } = useLoad(
     async () => {
-      const [albums, songs, albumArtists, playlists, guests] = await Promise.all([
-        jf('Items', { searchTerm: term, includeItemTypes: 'MusicAlbum', recursive: true, limit: 12 }),
-        jf('Items', { searchTerm: term, includeItemTypes: 'Audio', recursive: true, limit: 30 }),
-        jf('Artists/AlbumArtists', { searchTerm: term, limit: 12 }),
-        jf('Items', { searchTerm: term, includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount', limit: 12 }).catch(() => ({ Items: [] })),
-        // Alle Künstler mit dem Namen, auch ohne eigenes Album: damit sind Sammeleinträge ("A, B") sicher erkennbar
-        jf('Items', { searchTerm: term, includeItemTypes: 'MusicArtist', recursive: true, limit: 60 }).catch(() => ({ Items: [] })),
-      ]);
-      // Nie ein Sammeleintrag ("Kanye West, Ty Dolla $ign"): nur Einzelkünstler, dazu Vorschläge (oft zusammen)
-      const { artists, suggested } = await singleArtists({ term, artists: [...albumArtists.Items, ...guests.Items], songs: songs.Items, lookup: jf }).catch(() => ({ artists: albumArtists.Items.filter((a) => artistParts(a.Name).length < 2), suggested: [] }));
-      // Jellyfin sucht Titel nur nach ihrem Namen: "kanye" fand nur "… (feat. Kanye West)". Ist das Top-Ergebnis ein
-      // Künstler, kommen wie bei Spotify seine meistgehörten Songs zuerst und seine Alben dazu
-      const hit = topResult(term, { artists, albums: albums.Items, songs: songs.Items, playlists: playlists.Items });
-      if (hit?.kind === 'artist') {
-        const [own, ownAlbums] = await Promise.all([
-          jf('Items', { artistIds: hit.item.Id, includeItemTypes: 'Audio', recursive: true, sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 10 }).catch(() => ({ Items: [] })),
-          jf('Items', { albumArtistIds: hit.item.Id, includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'ProductionYear,SortName', sortOrder: 'Descending', limit: 12 }).catch(() => ({ Items: [] })),
-        ]);
-        const merge = (first, rest) => [...first, ...rest.filter((item) => !first.some((f) => f.Id === item.Id))];
-        return [{ Items: merge(albums.Items, ownAlbums.Items) }, { Items: merge(own.Items, songs.Items) }, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
-      }
-      return [albums, songs, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
+      const result = await searchAll(term);
+      seeSearch(term, { data: result });
+      return result;
     },
-    [term]
+    [term],
+    undefined,
+    0,
+    () => searchSeen.get(term)?.data
   );
-  const [chip, setChip] = useState('all');
-  useEffect(() => setChip('all'), [term]);
+  const [chip, setChipNow] = useState(() => searchSeen.get(term)?.chip || 'all');
+  const setChip = (id) => {
+    setChipNow(id);
+    seeSearch(term, { chip: id });
+  };
+  const first = useRef(true);
+  useEffect(() => {
+    // Beim ersten Zeichnen gilt der gemerkte Chip; erst ein neuer Suchbegriff setzt zurück
+    if (first.current) first.current = false;
+    else setChipNow(searchSeen.get(term)?.chip || 'all');
+  }, [term]);
   const fromSpotify = (
     <Suspense fallback={null}>
       <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} first={spotifyFirst} />
@@ -3251,7 +3286,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
         {rows.length > 8 && (
           <label className="list-filter">
             <Icon name="search" size={18} />
-            <input className="bare" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="In Playlist suchen" aria-label="In Playlist suchen" />
+            <input className="bare" type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="In Playlist suchen" aria-label="In Playlist suchen" />
           </label>
         )}
         {ownImage ? <Cover id={ownImage} size={520} /> : art.length > 0 ? <ListArt ids={art} /> : <span className="mix-art list-art pm-art empty pm-art-head"><Icon name="musik" size={48} /></span>}
@@ -4186,7 +4221,7 @@ export default function Music() {
           <input
             ref={search}
             className="bare"
-            type="search"
+            type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {

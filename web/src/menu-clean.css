@@ -118,10 +118,5 @@
   }
 }
 
-/* ── Tablet: linke Bibliothek nur noch Liste. Die Filter-Chips fallen weg,
-   sie ersetzt der Umschalter der großen Bibliothek ── */
-@media (min-width: 761px) {
-  html.touch .side-nav .side-chips {
-    display: none;
-  }
-}
+/* ── Tablet: die linke Bibliothek behält ihre Filter-Chips (Playlists, Alben, Künstler, Genres) wie am Handy;
+   bis 1.12. waren sie hier ausgeblendet und nur über das Kontomenü als große Bibliothek erreichbar ── */

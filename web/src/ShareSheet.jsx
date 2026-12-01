@@ -162,7 +162,7 @@ export function ItemPicker({ kind, onPick, disabled, label }) {
     <div className="soc-pick">
       <label className="search soc-pick-search">
         <Icon name="search" size={18} />
-        <input className="bare" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={label || (kind === 'track' ? 'Titel suchen' : 'Playlists filtern')} aria-label={label || (kind === 'track' ? 'Titel suchen' : 'Playlists filtern')} />
+        <input className="bare" type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={label || (kind === 'track' ? 'Titel suchen' : 'Playlists filtern')} aria-label={label || (kind === 'track' ? 'Titel suchen' : 'Playlists filtern')} />
       </label>
       <div className="soc-pick-list">
         {state.error && (
