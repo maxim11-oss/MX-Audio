@@ -164,7 +164,9 @@ export async function sendToDevice(id, name, arg) {
 }
 
 // ── Fernbedienung ────────────────────────────────────────────
-export const connectDevice = (id) => set({ target: id });
+export const connectDevice = (id) => {
+  if (snapshot.target !== id) set({ target: id });
+};
 export const disconnectDevice = () => {
   if (snapshot.target) set({ target: null });
 };

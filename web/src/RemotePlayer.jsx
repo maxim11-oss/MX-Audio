@@ -3,7 +3,7 @@
 // und die Knöpfe schicken ihm Befehle. useRemoteMirror baut dafür das Player-Objekt, RemoteMirror legt es um die Kinder.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { castTrack, PlayerMirror } from './player.jsx';
-import { queueOnDevice, sendToDevice } from './devices.js';
+import { connectDevice, queueOnDevice, sendToDevice } from './devices.js';
 import { notice } from './toast.js';
 import './remote-player.css';
 
@@ -63,7 +63,12 @@ export function useRemoteMirror(device) {
     []
   );
   const id = device.id;
-  const send = (name, arg) => sendToDevice(id, name, arg).catch((err) => notice(err.message || 'Das Gerät antwortet nicht.', 2500));
+  // Wer ein anderes Gerät hier steuert, hat es gewählt (wie bei Spotify): Es bleibt in Leiste und großem Player, auch
+  // pausiert. Sonst zeigte activeDevice es nur, solange es spielt, und nach „Pause“ ließe es sich hier nicht fortsetzen.
+  const send = (name, arg) => {
+    connectDevice(id);
+    return sendToDevice(id, name, arg).catch((err) => notice(err.message || 'Das Gerät antwortet nicht.', 2500));
+  };
   // Meldet das Gerät keine Warteschlange, hat es eine ältere App und kennt die Befehle dazu nicht
   const queueKnown = Array.isArray(device.upcoming);
   useEffect(() => {
