@@ -484,12 +484,16 @@ test('MX Connect: Handy zeigt den Titel des PCs mit grüner Gerätezeile; Weiter
 // das Gerät (RemotePlayer.jsx), und es bleibt auch pausiert sichtbar.
 test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt sich fortsetzen', { skip }, async () => {
   await pc.waitFor(PLAYING, 'PC spielt');
-  await phone.waitFor(`!!document.querySelector('footer.player .player-device')`, 'Mini-Player zeigt den PC', 40000);
+  // Das Handy ist seit dem letzten Test mit dem PC verbunden: Die Leiste steht immer, erst warten, bis sie weiß, dass der
+  // PC wieder spielt (sonst schickt der Knopf noch „Abspielen“)
+  const button = (label) => `document.querySelector('footer.player .player-device') && document.querySelector('footer.player .play-btn')?.getAttribute('aria-label') === '${label}'`;
+  await phone.waitFor(button('Pause'), 'Mini-Player zeigt den spielenden PC', 40000);
   await phone.click('footer.player .play-btn');
   await pc.waitFor(PAUSED, 'PC pausiert vom Handy', 20000);
   try {
     await sleep(4000);
     assert.ok(await phone.run(() => Boolean(document.querySelector('footer.player .player-device'))), 'Mini-Player zeigt den pausierten PC nicht mehr');
+    await phone.waitFor(button('Abspielen'), 'Mini-Player zeigt den pausierten PC', 20000);
     await phone.click('footer.player .play-btn');
     await pc.waitFor(PLAYING, 'PC spielt nach Abspielen am Handy', 20000);
   } finally {
