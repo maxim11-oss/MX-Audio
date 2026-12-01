@@ -185,3 +185,73 @@
 .grid.round.swipe .card .cover {
   border-radius: 50%;
 }
+
+/* ── Suche an Handy und Tablet (1.12.2026) ───────────────── */
+/* Handy: Das Suchfeld bleibt beim Scrollen oben, die Chips stehen direkt darunter */
+@media (max-width: 760px) {
+  .music > .music-head:has(.search) {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin-bottom: 0;
+    padding-block: 6px;
+    background: var(--bg);
+  }
+  .music > .music-head:has(.search) ~ .pane > .tabs.shelf.search-chips {
+    top: var(--search-head, 56px);
+  }
+}
+/* Tablet: kleinere Künstlerkreise (drei statt zwei nebeneinander), Chips rund wie links in der Bibliothek */
+@media (min-width: 761px) {
+  html.touch .music .grid.round:not(.swipe) {
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  }
+  html.touch .music .pane:has(> .search-top) .hs-body > .grid.round {
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+    column-gap: 1.1rem;
+    margin-inline: 0;
+  }
+  html.touch .music .tabs.shelf.search-chips button {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--panel-2);
+    color: var(--ink);
+  }
+  html.touch .music .tabs.shelf.search-chips button[aria-pressed='true'] {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  /* Top-Ergebnis links, Songs rechts, sobald die mittlere Fläche breit genug ist (nicht neben der offenen rechten Spalte) */
+  html.touch .music .pane:has(> .search-top) {
+    container: search / inline-size;
+  }
+}
+@container search (min-width: 760px) {
+  html.touch .music .search-top.has-songs {
+    display: grid;
+    grid-template-columns: minmax(15rem, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto auto auto;
+    column-gap: 1.5rem;
+  }
+  html.touch .music .search-top.has-songs > .section-title {
+    grid-row: 1;
+    margin-top: 0;
+  }
+  html.touch .music .search-top.has-songs > .top-result {
+    grid-column: 1;
+    grid-row: 2;
+    max-width: none;
+    align-self: start;
+  }
+  html.touch .music .search-top.has-songs > .tracks {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  html.touch .music .search-top.has-songs > .selection-bar {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}

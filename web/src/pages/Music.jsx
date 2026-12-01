@@ -17,7 +17,7 @@ import { matcher } from '../importLib.js';
 import { useNarrow } from '../narrow.js';
 import ShareSheet, { ShareItem } from '../ShareSheet.jsx';
 import { startSocial, useSocialAvailable, useUnread, wantOwnProfile } from '../social.js';
-import { GenreTiles, QuickTiles, Shelf } from '../HomeShelf.jsx';
+import { GenreTiles, QuickTiles, Shelf, groupGenres } from '../HomeShelf.jsx';
 import ErrorBoundary from '../ErrorBoundary.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { TrackContextMenu, TrackMenuItems } from '../TrackMenu.jsx';
@@ -1257,19 +1257,20 @@ function Albums({ open }) {
 }
 
 function Genres({ open }) {
-  const { data, error } = useLoad(() => jf('MusicGenres', { sortBy: 'SortName' }), []);
+  const { data, error } = useLoad(() => jf('MusicGenres', { sortBy: 'SortName', fields: 'ItemCounts' }), []);
+  // Schreibweisen desselben Genres ("Hip Hop", "Hip-Hop") stehen wie in der Suche als ein Eintrag da, hier nach Namen
+  const groups = useMemo(() => groupGenres(data?.Items || []).sort((a, b) => DE.compare(a.name, b.name)), [data]);
   if (!data) return <Status error={error} shape="grid" />;
   if (!data.Items.length) return <Status empty="Jellyfin kennt in deiner Bibliothek keine Genres." />;
   return (
     <>
       <div className="toolbar">
-        <span className="dim">{data.Items.length} Genres</span>
+        <span className="dim">{groups.length} Genres</span>
       </div>
       <div className="genres">
-        {data.Items.map((genre) => (
-          <button key={genre.Id} className="genre" onClick={() => open({ type: 'genre', id: genre.Id, name: genre.Name })}>
-            <strong>{genre.Name}</strong>
-            {genre.AlbumCount > 0 && <small>{genre.AlbumCount === 1 ? '1 Album' : `${genre.AlbumCount} Alben`}</small>}
+        {groups.map((group) => (
+          <button key={group.key} className="genre" onClick={() => open({ type: 'genre', id: group.ids.join(','), name: group.name })}>
+            <strong>{group.name}</strong>
           </button>
         ))}
       </div>
@@ -2828,7 +2829,7 @@ function ArtistDetail({ id, name, open, preview }) {
         // Kennt Jellyfin keine Ähnlichen, gelten Künstler aus denselben Genres der Bibliothek
         const genres = (all[0].GenreItems || []).slice(0, 3).map((g) => g.Id);
         if (!all[3].Items.some((a) => a.Id !== id && a.Name !== all[0].Name) && genres.length) {
-          all[3] = await jf('Artists/AlbumArtists', { genreIds: genres.join('|'), limit: 14 }).catch(() => ({ Items: [] }));
+          all[3] = await jf('Artists/AlbumArtists', { genreIds: genres.join(','), limit: 14 }).catch(() => ({ Items: [] }));
         }
         return all;
       }),

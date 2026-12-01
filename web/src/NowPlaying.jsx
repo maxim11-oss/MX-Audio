@@ -879,19 +879,28 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                     p.toggle();
                   },
                 }
-              : tablet && !p.videoActive
-                ? // Tablet: Cover nach links oder rechts wischen = Weiter oder Zurück (Cover gleitet hinaus, das neue steigt auf)
-                  fingerSwipe({
-                    exit: true,
-                    onLeft: () => {
+              : !p.videoActive
+                ? {
+                    // Tablet und PC wie am Handy: Antippen oder Klicken hält an und spielt weiter
+                    onClick: () => {
                       tap();
-                      p.next();
+                      p.toggle();
                     },
-                    onRight: () => {
-                      tap();
-                      p.previous();
-                    },
-                  })
+                    // Tablet: Cover nach links oder rechts wischen = Weiter oder Zurück (Cover gleitet hinaus, das neue steigt auf)
+                    ...(tablet
+                      ? fingerSwipe({
+                          exit: true,
+                          onLeft: () => {
+                            tap();
+                            p.next();
+                          },
+                          onRight: () => {
+                            tap();
+                            p.previous();
+                          },
+                        })
+                      : {}),
+                  }
                 : {})}
           >
             {/* Läuft das Musikvideo, liegt es über diesem Platz (VideoLayer.jsx) */}
