@@ -473,14 +473,16 @@ test('MX Connect: Handy zeigt den Titel des PCs mit grüner Gerätezeile; Weiter
   await phone.click('dialog[open] button.np-skip[aria-label="Weiter"]');
   await pc.waitFor(`document.querySelector('footer.player')?.innerText.includes('Good Life')`, 'PC springt zum nächsten Titel', 20000);
   await closeAll(phone);
-  // Pause zuletzt: Danach verschwindet der Mini-Player am Handy (siehe nächster Test)
+  // Pause vom Handy, fortsetzen am PC (umgekehrt prüft der nächste Test)
   await phone.click('footer.player .play-btn');
   await pc.waitFor(PAUSED, 'PC pausiert vom Handy', 20000);
   await pc.click('footer.player .play-btn');
   await pc.waitFor(PLAYING, 'PC spielt wieder');
 });
 
-test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt sich fortsetzen', { skip, todo: 'Fehler gefunden: Nach „Pause“ im gespiegelten Mini-Player verschwindet er am Handy (activeDevice nimmt ein nicht verbundenes Gerät nur, solange es spielt), weiterspielen geht nur noch am PC' }, async () => {
+// Bis 1.12.2026 verschwand der Mini-Player nach „Pause“ am Handy, weiterspielen ging nur noch am PC. Jetzt wählt Steuern
+// das Gerät (RemotePlayer.jsx), und es bleibt auch pausiert sichtbar.
+test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt sich fortsetzen', { skip }, async () => {
   await pc.waitFor(PLAYING, 'PC spielt');
   await phone.waitFor(`!!document.querySelector('footer.player .player-device')`, 'Mini-Player zeigt den PC', 40000);
   await phone.click('footer.player .play-btn');
