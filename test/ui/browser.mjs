@@ -54,8 +54,16 @@ export async function launchBrowser() {
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const call = (method, params) => send(method, params, sessionId);
     const errors = [];
+    const fakes = [];
     listeners.add((msg) => {
       if (msg.sessionId !== sessionId) return;
+      if (msg.method === 'Fetch.requestPaused') {
+        const { requestId, request } = msg.params;
+        const hit = fakes.find(([pattern]) => pattern.test(request.url));
+        if (!hit) return call('Fetch.continueRequest', { requestId }).catch(() => {});
+        const body = Buffer.from(JSON.stringify(hit[1](request.url))).toString('base64');
+        return call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body }).catch(() => {});
+      }
       if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text);
     });
     await call('Runtime.enable');
@@ -65,6 +73,17 @@ export async function launchBrowser() {
     await call('Network.setBlockedURLs', { urls: ['*/api/videos/*', '*/api/music/lyrics*'] });
     const page = {
       errors,
+      // Antworten des App-Servers im Browser ersetzen: page.fake('*/api/lastfm/status*', (url) => ({ … })). Muster wie
+      // bei DevTools (* passt auf alles)
+      async fake(glob, reply) {
+        const regex = new RegExp(`^${glob.split('*').map((part) => part.replace(/[.?+^$()[\]{}|\\]/g, '\\$&')).join('.*')}$`);
+        fakes.push([regex, reply, glob]);
+        await call('Fetch.enable', { patterns: fakes.map(([, , urlPattern]) => ({ urlPattern })) });
+      },
+      // Zeitzone des Browsers, z. B. 'Europe/Berlin'
+      async timezone(timezoneId) {
+        await call('Emulation.setTimezoneOverride', { timezoneId });
+      },
       async resize(w, h, isMobile = mobile) {
         await call('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: isMobile });
         await call('Emulation.setTouchEmulationEnabled', isMobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });

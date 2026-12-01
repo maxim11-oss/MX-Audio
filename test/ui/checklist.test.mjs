@@ -218,3 +218,141 @@ test('Coverfarben: Schwarz-Weiß-Cover gibt grauen Kopf, helles Cover bleibt mit
   const ratio = contrast(rgb(surface), rgb(light.title));
   assert.ok(ratio >= 4.5, `Titel auf hellem Cover: Kontrast ${ratio.toFixed(2)} (${light.tint} / ${light.title})`);
 });
+
+// Last.fm ist im Teststand nicht verbunden (kein Zugriff nach draußen): Der Browser bekommt nachgebaute Antworten
+// des App-Servers. Ein Künstler, den nur Last.fm kennt, zeigt, ob Last.fm mitzählt.
+async function fakeLastfm(page) {
+  await page.fake('*/api/lastfm/status*', () => ({ connected: true, username: 'testfm', suggestedUser: '' }));
+  await page.fake('*/api/lastfm/overview*', () => ({
+    period: '30d', totals: {}, username: 'testfm', scrobbles: 5000, plays: 900, since: 0, artistCount: 1, trackCount: 1,
+    artists: [{ name: 'Nur Bei Lastfm', plays: 777 }],
+    albums: [{ name: 'Lastfm Album', artist: 'Nur Bei Lastfm', plays: 500, image: '' }],
+    tracks: [{ name: 'Lastfm Song', artist: 'Nur Bei Lastfm', plays: 300 }],
+    recent: [],
+  }));
+  await page.fake('*/api/lastfm/weeks*', () => ({ weeks: [] }));
+}
+async function openStats(page) {
+  await page.goto(stack.web);
+  await page.click('button[aria-label="Konto und Menü"]');
+  await page.click('js:[...document.querySelectorAll("[role=menuitem], [role=menu] button")].find((e) => e.innerText.trim() === "Statistik")');
+  await page.waitFor('!!document.querySelector(".stat-chip-fm")', 'Statistik mit Last.fm-Schalter');
+  await sleep(1500);
+}
+
+test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach Neustart; Kacheln gleich hoch, Minuten in einer Zeile', { skip }, async () => {
+  const page = await browser.newPage();
+  await fakeLastfm(page);
+  await openStats(page);
+  const chip = () => page.run(() => document.querySelector('.stat-chip-fm').getAttribute('aria-pressed'));
+  const lastfmShown = () => page.run(() => document.querySelector('main').innerText.includes('Nur Bei Lastfm'));
+  assert.equal(await chip(), 'true');
+  assert.ok(await lastfmShown(), 'Mit Last.fm fehlt der Künstler, den nur Last.fm kennt');
+
+  const tiles = await page.run(() => {
+    // Je Reihe (.stat-tiles) alle Kacheln gleich hoch; die Minuten (.stat-big) in einer Zeile
+    const rows = [...document.querySelectorAll('.stat-tiles')].map((row) => [...row.querySelectorAll('.stat-tile')].map((t) => Math.round(t.getBoundingClientRect().height)));
+    const big = document.querySelector('.stat-tile .stat-big');
+    return { rows, minutesLines: big ? Math.round(big.getBoundingClientRect().height / parseFloat(getComputedStyle(big).lineHeight)) : null };
+  });
+  assert.ok(tiles.rows.length > 0, 'keine Kacheln');
+  for (const row of tiles.rows) assert.ok(row.every((h) => Math.abs(h - row[0]) <= 1), `Kacheln ungleich hoch: ${row.join(', ')}`);
+  assert.equal(tiles.minutesLines, 1, 'Minuten brechen um');
+
+  await page.click('.stat-chip-fm');
+  await page.waitFor(`document.querySelector('.stat-chip-fm').getAttribute('aria-pressed') === 'false'`, 'Schalter aus');
+  await page.waitFor(`!document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'Ranglisten ohne Last.fm');
+
+  // „Neustart“: Seite neu laden, die Wahl bleibt
+  await openStats(page);
+  assert.equal(await chip(), 'false');
+  assert.equal(await lastfmShown(), false);
+  await page.click('.stat-chip-fm');
+  await page.waitFor(`document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'wieder mit Last.fm');
+  await openStats(page);
+  assert.equal(await chip(), 'true');
+  await page.close();
+});
+
+test('Profil eines Freundes: „Zuletzt gehört“ mit „vor …“ (nicht in der Zukunft), „Diesen Monat“ gefüllt', { skip }, async () => {
+  const zone = 'Europe/Berlin';
+  // Playback Reporting speichert die Ortszeit des Servers ohne Zone, mit sieben Nachkommastellen
+  const serverStamp = (minutesAgo) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(Date.now() - minutesAgo * 60000)).map((p) => [p.type, p.value]));
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}.1234567`;
+  };
+  const bob = stack.users.bob;
+  stack.mock.state.recent[bob.id] = [[IDS.stronger, serverStamp(5)], [IDS.hellsBells, serverStamp(90)]];
+  stack.mock.state.top[bob.id] = [[IDS.stronger, 12, 2880], [IDS.hellsBells, 4, 960]];
+  await stack.befriend('alice', 'bob');
+  assert.equal((await stack.service.put('bob', '/v1/me', { showRecent: true })).status, 200);
+
+  const page = await browser.newPage();
+  await page.timezone(zone);
+  await page.goto(stack.web);
+  await page.waitFor('!!document.querySelector(".card")', 'Startseite');
+  // Wie ein Tipp auf Bob in der Freundesliste (showProfile in social.js)
+  await page.eval(`import('/src/social.js').then((m) => m.showProfile(${JSON.stringify(bob.id)}))`);
+  await page.waitFor(`!!document.querySelector('section[aria-label="Zuletzt gehört"]')`, 'Profil von Bob');
+  await page.waitFor(`document.querySelector('section[aria-label="Diesen Monat"]')?.innerText.includes('Kanye West')`, 'Diesen Monat gefüllt');
+  const recent = await text(page, 'section[aria-label="Zuletzt gehört"]');
+  assert.match(recent, /Stronger[\s\S]*vor 5 Minuten/);
+  assert.match(recent, /vor 2 Stunden/);
+  assert.doesNotMatch(recent, /\bin \d/, 'Zeitangabe in der Zukunft');
+  await page.close();
+});
+
+// Funkloch: Die Musik kommt nur tröpfchenweise (wie über Mobilfunk), dann reißt die Verbindung ab und Jellyfin ist für
+// ein paar Sekunden nicht erreichbar
+async function dropConnection(page, seconds) {
+  stack.fake.fault.audio = 'down';
+  stack.fake.cutStreams();
+  // Erst läuft der Puffer leer, dann erkennt der Player nach 20 s den Hänger (STALL_MS in playTrouble.js)
+  await page.waitFor(`document.body.innerText.includes('Neuer Versuch')`, '„Neuer Versuch …“ erscheint', 60000);
+  if (seconds) setTimeout(() => (stack.fake.fault.audio = null), seconds * 1000);
+}
+
+test('Störung: nach kurzem Ausfall läuft die Musik an derselben Stelle weiter', { skip }, async () => {
+  const page = await browser.newPage();
+  stack.fake.fault.slow = 4;
+  try {
+    await playFromHome(page, 'Hells Bells');
+    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 3)`, '3 Sekunden gespielt', 20000);
+    const before = (await audio(page)).time;
+    await dropConnection(page, 4);
+    const stalled = (await audio(page)).time;
+    // Weiter geht es von selbst, an der Stelle des Abrisses, nicht von vorn
+    await page.waitFor(`${PLAYING} && !document.body.innerText.includes('Neuer Versuch')`, 'spielt wieder', 45000);
+    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > ${stalled + 1})`, 'läuft weiter', 15000);
+    const after = await audio(page);
+    assert.ok(after.time >= before && after.time < stalled + 20, `Stelle vorher ${before.toFixed(1)} s, Abriss ${stalled.toFixed(1)} s, danach ${after.time.toFixed(1)} s`);
+    assert.match(decodeURIComponent(after.src), new RegExp(IDS.hellsBells));
+  } finally {
+    stack.fake.fault.slow = false;
+    stack.fake.fault.audio = null;
+    await page.close();
+  }
+});
+
+test('Störung: Pause während „Neuer Versuch …“ hält wirklich an', { skip }, async () => {
+  const page = await browser.newPage();
+  stack.fake.fault.slow = 4;
+  try {
+    await playFromHome(page, 'Back in Black');
+    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 4)`, '4 Sekunden gespielt', 20000);
+    await dropConnection(page, 0);
+    // Der Knopf zeigt während des Wartens „Pause“; ein Druck darauf muss den nächsten Versuch abbestellen
+    await page.click('footer.player .play-btn');
+    await page.waitFor(`document.querySelector('footer.player .play-btn').getAttribute('aria-label') === 'Abspielen'`, 'Knopf zeigt Abspielen');
+    stack.fake.fault.audio = null;
+    // Die Versuche kommen nach 1, 3 und 8 Sekunden: lange genug warten, dass einer hätte zuschlagen können
+    await sleep(14000);
+    const now = await audio(page);
+    assert.equal(now.paused, true, 'Nach der Pause spielt die Musik von selbst wieder');
+    assert.equal(await page.run(() => document.querySelector('footer.player .play-btn').getAttribute('aria-label')), 'Abspielen');
+  } finally {
+    stack.fake.fault.slow = false;
+    stack.fake.fault.audio = null;
+    await page.close();
+  }
+});

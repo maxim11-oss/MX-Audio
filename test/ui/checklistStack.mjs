@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { startMock, startService, USERS } from '../social/helpers.js';
+import { befriend, startMock, startService, USERS } from '../social/helpers.js';
 import { startFakeJellyfin } from './fakeJellyfin.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -78,6 +78,7 @@ export async function startStack() {
     fake,
     service,
     users: USERS,
+    befriend: (a, b) => befriend(service, a, b),
     async stop() {
       for (const child of children) child.kill();
       await service.stop();
