@@ -3871,6 +3871,9 @@ export default function Music() {
   // damit auch die Zurück-Taste von Browser und Maus eine Ebene zurückführt
   const depth = useRef(0);
   depth.current = stack.length;
+  // Scrollstelle je Bereich, und wohin ein Wechsel aus einer geöffneten Ebene heraus führt
+  const tabScroll = useRef(new Map());
+  const tabTo = useRef(null);
   // from: das angeklickte Cover; es wandert in den Kopf der neuen Seite und beim Zurückgehen wieder an seinen Platz
   const origins = useRef([]);
   const plain = useRef(false);
@@ -3912,6 +3915,9 @@ export default function Music() {
       }
       if (target === depth.current) return;
       restore.current = scrolls.current[target] || 0;
+      // Über die Leiste in einen anderen Bereich: dessen eigene Stelle, nicht die des verlassenen
+      if (plain.current && tabTo.current !== null) restore.current = tabScroll.current.get(tabTo.current) || 0;
+      tabTo.current = null;
       const searched = plain.current ? '' : terms.current[target];
       const update = () => {
         setStack((current) => current.slice(0, target));
@@ -3944,6 +3950,22 @@ export default function Music() {
     const element = scroller();
     if (element) element.scrollTop = target;
   }, [stack.length]);
+
+  // Jeder Bereich (Start, Suche, Bibliothek …) behält beim Wechseln seine eigene Stelle
+  useLayoutEffect(() => {
+    if (depth.current) return;
+    const element = scroller();
+    if (element) element.scrollTop = tabScroll.current.get(tab) || 0;
+  }, [tab]);
+
+  // Ein anderer Chip der Bibliothek beginnt oben (nur, wenn der Bereich gerade zu sehen ist)
+  const shelfBefore = useRef(shelf);
+  useLayoutEffect(() => {
+    if (shelfBefore.current === shelf) return;
+    shelfBefore.current = shelf;
+    const element = scroller();
+    if (element && !depth.current && tab === 'library') element.scrollTop = 0;
+  }, [shelf, tab]);
 
   useEffect(() => {
     const onOpen = () => {
@@ -4023,7 +4045,16 @@ export default function Music() {
     plain.current = true;
     window.history.go(-stack.length);
   };
+  // Vor dem Wechsel des Bereichs: Stelle des alten merken (aus einer Ebene heraus gilt die Stelle darunter)
+  const keepScroll = (next) => {
+    if (next === tab) return;
+    // Stand dort gerade die Suche, gehört die Stelle zu ihr und nicht zum Bereich
+    if (stack.length) tabScroll.current.set(tab, terms.current[0] ? 0 : scrolls.current[0] || 0);
+    else tabScroll.current.set(tab, termNow.current ? 0 : scroller()?.scrollTop || 0);
+    if (stack.length) tabTo.current = next;
+  };
   const choose = (id) => {
+    keepScroll(id);
     setTab(id);
     setSeen((current) => (current.has(id) ? current : new Set(current).add(id)));
     setQuery('');
@@ -4040,6 +4071,7 @@ export default function Music() {
     if (id !== 'friends' && !AREAS.some(([area]) => area === id)) return;
     if (stack.length) leave();
     const inLibrary = SHELVES.some(([shelfId]) => shelfId === id);
+    keepScroll(inLibrary ? 'library' : id);
     if (inLibrary) setShelf(id);
     setTab(inLibrary ? 'library' : id);
     setSeen((current) => new Set(current).add(id).add(inLibrary ? 'library' : id));

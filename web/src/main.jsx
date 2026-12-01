@@ -43,6 +43,7 @@ import './shuffle-toggle.css';
 import './edge-to-edge.css';
 import './finish.css';
 import './press.css';
+import './calm-touch.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';

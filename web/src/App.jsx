@@ -38,7 +38,9 @@ function WindowTitle() {
   return null;
 }
 
-// Am Handy wie bei Spotify und Apple Music: beim Herunterscrollen rutscht die Leiste unten weg und der
+// Seit 1.12. bleiben die Leisten stehen (HIDE_BARS aus): Beim Benutzen soll nichts wegrutschen und wiederkommen.
+const HIDE_BARS = false;
+// Eingeschaltet, am Handy wie bei Spotify und Apple Music: beim Herunterscrollen rutscht die Leiste unten weg und der
 // Mini-Player nach unten, beim Hochscrollen oder oben angekommen kommt sie zurück. Am Tablet (Touch, ab 761 px)
 // gilt dieselbe Regel für die Leiste oben (tablet.css). Kleine Bewegungen zählen nicht, damit nichts flackert. Die Klasse wird direkt am Rahmen gesetzt, nicht über den Zustand der App:
 // Sonst zeichnete React mitten im Scrollen die ganze Oberfläche neu, nur um eine Klasse zu ändern.
@@ -49,7 +51,7 @@ function useHidingNav() {
     const shell = element?.closest('.shell');
     if (!element || !shell) return undefined;
     const phoneWidth = window.matchMedia('(max-width: 760px)');
-    const hides = () => phoneWidth.matches || touchWide();
+    const hides = () => HIDE_BARS && (phoneWidth.matches || touchWide());
     let last = element.scrollTop;
     let moved = 0;
     let hidden = false;

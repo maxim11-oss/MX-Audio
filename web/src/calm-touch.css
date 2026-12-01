@@ -1,0 +1,74 @@
+/* Handy und Tablet beim Benutzen ruhiger (1.12.2026). Nur Finger (html.touch); der PC mit Maus bleibt unberührt.
+   Zuletzt geladen. Tipp-Übergänge (:active) stehen in press.css. */
+
+/* Menüs nie höher als der Bildschirm */
+.menu {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (min-width: 761px) {
+  /* Wie am Handy: Kacheln und Cover ohne grünen Abspielknopf (Tippen öffnet; langes Drücken auf ein Album bietet „Abspielen“, Kacheln haben kein Menü);
+     die Mixe und das Top-Ergebnis behalten ihn */
+  html.touch :is(.hs-tile-play, .card-play) {
+    display: none;
+  }
+  html.touch .hs-tile-open {
+    padding-right: 0.75rem;
+  }
+
+  /* Meistgehörtes ohne Zähler (steht in der Statistik): Platz für Titel und Künstler */
+  html.touch .tracks:not(.dd-table) .track-plays {
+    display: none;
+  }
+  html.touch .tracks:not(.dd-table) .track.with-cover.with-plays {
+    grid-template-columns: 2.2rem 2.75rem minmax(0, 1fr) 3.2rem;
+  }
+
+  /* Dateiformat steht im Klangregler, nicht in jedem Kopf */
+  html.touch .music .dd-head.dd-head.dd-head .detail-source,
+  html.touch .now-panel-source {
+    display: none;
+  }
+
+  /* MX Connect: ruhiger Streifen in Grün auf Dunkel statt voller grüner Fläche */
+  html.touch .connect-strip {
+    background: none;
+    color: var(--accent);
+  }
+
+  /* Chips überall gleich: rund, ohne Rahmen */
+  html.touch .music .tabs.shelf:not(.lib-switch) button {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--panel-2);
+    color: var(--ink);
+  }
+  html.touch .music .tabs.shelf:not(.lib-switch) button[aria-pressed='true'] {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  /* Playlist: eine Reihe runder Knöpfe, Sortieren vorn, seitlich wischbar (wie am Handy) */
+  html.touch .music .dd-head.dd-head.dd-head .chip-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  html.touch .music .dd-head.dd-head.dd-head .chip-action {
+    flex: none;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+    color: var(--ink);
+  }
+  html.touch .chip-actions .pl-sort {
+    order: -1;
+    margin-left: 0;
+  }
+}

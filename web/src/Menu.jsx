@@ -145,7 +145,9 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', face, ch
       }
       const anchor = button.current.getBoundingClientRect();
       element.style.left = `${Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8))}px`;
-      element.style.top = `${anchor.bottom + height + 8 > window.innerHeight ? anchor.top - height - 4 : anchor.bottom + 4}px`;
+      // Passt es weder unter noch über den Knopf, bleibt es im Bild (und scrollt, wenn es höher als der Bildschirm ist)
+      const top = anchor.bottom + height + 8 > window.innerHeight ? anchor.top - height - 4 : anchor.bottom + 4;
+      element.style.top = `${Math.max(8, Math.min(top, window.innerHeight - height - 8))}px`;
       // Der Fokus geht auf den ersten Eintrag; Pfeiltasten wandern von dort weiter
       visibleItems(element)[0]?.focus();
     };
