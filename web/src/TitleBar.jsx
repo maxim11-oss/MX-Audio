@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import Menu from './Menu.jsx';
 import { Icon } from './icons.jsx';
 import { MyAvatar } from './MyAvatar.jsx';
+import { touchWide } from './tablet.js';
 
 // Die Windows-App hat keine eigene Fensterleiste: Die Leiste oben in der Oberfläche (Pfeile, Start, Suche, Konto)
 // ist die einzige, und rechts daneben liegen die Fensterknöpfe von Windows (titleBarOverlay in main.js).
@@ -58,7 +59,8 @@ export function AccountMenu({ name, social, unread = 0, go, profile, settings })
         )}
         {item('Statistik', () => go('stats'))}
         {item('Einstellungen', settings)}
-        {item('Bibliothek', () => go('albums'))}
+        {/* Am Tablet steht die Bibliothek als Eintrag links in der Seitenleiste */}
+        {!touchWide() && item('Bibliothek', () => go('albums'))}
       </Menu>
       {social && unread > 0 && <i className="soc-dot" role="img" aria-label="Ungelesene Nachrichten" />}
     </span>
