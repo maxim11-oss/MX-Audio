@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createMediaFocus } from '../web/src/native/mediaFocus.js';
+
+function stand() {
+  const log = [];
+  const at = { hidden: false };
+  const focus = createMediaFocus({
+    showTrack: (track) => log.push(`titel ${track.name}`),
+    showState: ({ state, remote }) => log.push(`${state}${remote ? ' dort' : ''}`),
+    hidden: () => at.hidden,
+  });
+  return { focus, log, at, take: () => log.splice(0) };
+}
+const own = (playing, name = 'Eigener') => ({ track: { name }, playing, position: 1, duration: 100 });
+const there = (name, playing = true, actions = {}) => ({ key: name, track: { name }, artwork: null, playing, position: 5, duration: 100, actions });
+
+test('die eigene Wiedergabe wie bisher', () => {
+  const { focus, take } = stand();
+  focus.setTrack({ name: 'Eigener' }, null);
+  focus.setState(own(true));
+  focus.setState(own(false));
+  focus.setState({ track: null, playing: false, position: 0, duration: 0 });
+  assert.deepEqual(take(), ['titel Eigener', 'playing', 'paused', 'none']);
+});
+
+test('läuft es woanders, geht das vor; danach steht der eigene Titel wieder da', () => {
+  const { focus, take } = stand();
+  focus.setTrack({ name: 'Eigener' }, null);
+  focus.setState(own(false));
+  take();
+  focus.setRemote(there('Vom PC'));
+  assert.deepEqual(take(), ['titel Vom PC', 'playing dort']);
+  // Was hier passiert, ändert nichts an der Anzeige
+  focus.setTrack({ name: 'Anderer' }, null);
+  focus.setState(own(false, 'Anderer'));
+  assert.deepEqual(take(), []);
+  // Neue Stelle, gleicher Titel: kein neues Cover
+  focus.setRemote(there('Vom PC', false));
+  assert.deepEqual(take(), ['paused dort']);
+  focus.setRemote(there('Nächster'));
+  assert.deepEqual(take(), ['titel Nächster', 'playing dort']);
+  focus.setRemote(null);
+  assert.deepEqual(take(), ['titel Anderer', 'paused']);
+  focus.setRemote(null);
+  assert.deepEqual(take(), []);
+});
+
+test('die Knöpfe gehen an das, was gezeigt wird', () => {
+  const { focus, log } = stand();
+  focus.setActions({ pause: () => log.push('hier') });
+  focus.run('pause');
+  focus.setRemote(there('Vom PC', true, { pause: () => log.push('am PC') }));
+  log.length = 0;
+  focus.run('pause');
+  focus.run('seekto', { seekTime: 3 });
+  assert.deepEqual(log, ['am PC']);
+  focus.setRemote(null);
+  log.length = 0;
+  focus.run('pause');
+  assert.deepEqual(log, ['hier']);
+});
+
+test('im Hintergrund wird nur weitergeführt, nie neu gestartet', () => {
+  const { focus, at, take } = stand();
+  at.hidden = true;
+  focus.setRemote(there('Vom PC'));
+  assert.deepEqual(take(), ['titel Vom PC']);
+  at.hidden = false;
+  focus.setRemote(there('Vom PC'));
+  assert.deepEqual(take(), ['playing dort']);
+  at.hidden = true;
+  focus.setRemote(there('Vom PC', false));
+  assert.deepEqual(take(), ['paused dort']);
+  // Dort zu Ende, hier nichts geladen: weg, und im Hintergrund kommt sie nicht von selbst zurück
+  focus.setRemote(null);
+  assert.deepEqual(take(), ['none']);
+  focus.setRemote(there('Vom PC'));
+  assert.deepEqual(take(), ['titel Vom PC']);
+});

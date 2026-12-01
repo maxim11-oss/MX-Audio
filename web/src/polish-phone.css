@@ -46,15 +46,6 @@
     margin-bottom: 0.4rem;
     background: var(--bg);
   }
-  /* Woraus gerade gehört wird: Name in der Akzentfarbe, davor die kleinen Balken */
-  .lib-row .lib-live {
-    color: var(--accent);
-  }
-  .lib-eq {
-    height: 11px;
-    margin-right: 0.4rem;
-    vertical-align: -1px;
-  }
   .dl-mark {
     display: inline-grid;
     vertical-align: -2px;

@@ -109,6 +109,11 @@ export function activeDevice(others, target, playingHere) {
   return others.find((device) => device.id === target) || (!playingHere && others.find((device) => device.playing)) || null;
 }
 
+// Wer von hier aus spielt, was am anderen Gerät ohnehin lief, ist von selbst mit ihm verbunden (nicht im Fenster gewählt).
+// Steht es dort länger als AUTO_MS, endet das: Sonst spielte das Handy in der Schule den PC zu Hause an.
+export const AUTO_MS = 10 * 60_000;
+export const autoExpired = (device) => Boolean(device && !device.playing && Number.isFinite(device.playedAgo) && device.playedAgo > AUTO_MS);
+
 // ── Antippen in der Geräteliste (MX Connect) ─────────────────
 // Wie bei Spotify zieht ein Tipp die Wiedergabe immer zum angetippten Gerät. tapped: Kennung des Geräts oder 'self'
 // für dieses Gerät; active: das aktive andere Gerät ({ id, hasTrack }) oder null, wenn dieses Gerät das aktive ist;
@@ -192,6 +197,7 @@ export function keepSame(next, before) {
   return {
     ...next,
     ...(next.track && same(next.track, before.track) && { track: before.track }),
+    ...(next.origin && same(next.origin, before.origin) && { origin: before.origin }),
     ...(next.upcoming && same(next.upcoming, before.upcoming) && { upcoming: before.upcoming }),
   };
 }

@@ -1,0 +1,23 @@
+// Die Woche der Statistik geht von Montag bis Sonntag (Ortszeit). App-Server und Oberfläche rechnen hiermit, der
+// Vergleichsdienst macht dasselbe in SQL (social/stats.js).
+// Zeiträume, die in ganzen Wochen zählen: Tage -> Anzahl Wochen, die laufende eingeschlossen
+const WEEKS = { 7: 1, 14: 2 };
+
+export function mondayOf(date) {
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+  return day;
+}
+
+// { start, end } für „Woche“ und „2 Wochen“: Montag 0 Uhr bis zum Montag nach der laufenden Woche. before: derselbe
+// Zeitraum direkt davor. null: Dieser Zeitraum zählt nicht in Wochen.
+export function weekSpan(range, now = new Date(), before = false) {
+  const weeks = WEEKS[range];
+  if (!weeks) return null;
+  const start = mondayOf(now);
+  start.setDate(start.getDate() - (weeks - 1) * 7 - (before ? weeks * 7 : 0));
+  const end = new Date(start);
+  end.setDate(end.getDate() + weeks * 7);
+  return { start, end };
+}

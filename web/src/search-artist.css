@@ -68,9 +68,6 @@
   color: var(--on-accent);
   box-shadow: 0 8px 18px -6px #000;
 }
-.top-result-play svg {
-  margin-left: 2px;
-}
 .top-result-play:disabled {
   opacity: 0.6;
 }

@@ -1,3 +1,4 @@
+import { fromAlbum } from './playsFrom.js';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { api, jf } from './api.js';
 import { artistParts, singleArtists } from './artistNames.js';
@@ -89,7 +90,7 @@ export default function Palette({ onClose }) {
         key: `al-${album.Id}`, group: 'Alben', cover: album.ImageTags?.Primary ? album.Id : null, title: album.Name, sub: album.AlbumArtist, hint: 'Abspielen',
         run: async () => {
           const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: 'ParentIndexNumber,IndexNumber,SortName' });
-          playTracks(data.Items.map(toTrack));
+          playTracks(data.Items.map(toTrack), 0, { from: fromAlbum(album.Id, album.Name) });
         },
       });
     }

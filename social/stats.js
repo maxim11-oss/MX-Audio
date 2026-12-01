@@ -45,7 +45,13 @@ export function createStats(request) {
     return found;
   }
 
-  const since = (days) => (days ? ` AND DateCreated >= datetime('now', 'localtime', 'start of day', '-${days - 1} days')` : '');
+  // „Woche“ und „2 Wochen“ beginnen am Montag ('weekday 1': der nächste Montag, heute eingeschlossen), alles andere
+  // zählt die letzten Tage
+  const since = (days) => {
+    if (!days) return '';
+    const start = days === 7 || days === 14 ? `'-6 days', 'weekday 1', '-${days - 7} days'` : `'-${days - 1} days'`;
+    return ` AND DateCreated >= datetime('now', 'localtime', 'start of day', ${start})`;
+  };
 
   // ── Ein Konto ──
   const ownCache = new Map();

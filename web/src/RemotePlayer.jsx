@@ -4,7 +4,7 @@
 // Das Objekt bleibt dasselbe, solange sich am Gerät nichts ändert, was man sieht (die Stelle zählt nicht dazu).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { castTrack, MirrorProgress, PlayerMirror } from './player.jsx';
-import { connectDevice, queueOnDevice, sendToDevice } from './devices.js';
+import { queueOnDevice, steer } from './devices.js';
 import { notice } from './toast.js';
 import './remote-player.css';
 
@@ -99,10 +99,7 @@ function useRemoteMirror(device) {
   const actions = useMemo(() => {
     // Wer ein anderes Gerät hier steuert, hat es gewählt (wie bei Spotify): Es bleibt in Leiste und großem Player, auch
     // pausiert. Sonst zeigte activeDevice es nur, solange es spielt, und nach „Pause“ ließe es sich hier nicht fortsetzen.
-    const send = (name, arg) => {
-      connectDevice(id);
-      return sendToDevice(id, name, arg).catch((err) => notice(err.message || 'Das Gerät antwortet nicht.', 2500));
-    };
+    const send = (name, arg) => steer(id, name, arg);
     const needsUpdate = () => notice('Das Gerät braucht ein Update.', 2500);
     // Mit Warteschlange: nur der Befehl bei bekannter Warteschlange, sonst der Hinweis
     const ifQueue = (run) => (...args) => (now.current.queueKnown ? run(...args) : needsUpdate());

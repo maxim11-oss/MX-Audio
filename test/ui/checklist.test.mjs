@@ -250,6 +250,61 @@ async function openStats(page) {
   await sleep(1500);
 }
 
+test('Abspielknopf: hält an und spielt an derselben Stelle weiter; die Bibliothek zeigt, woraus gehört wird', { skip }, async () => {
+  const page = await browser.newPage();
+  await page.goto(stack.web);
+  // Zwei Playlists heißen gleich; dazu das Album, aus dem der erste Titel stammt
+  await page.run((ids) => {
+    localStorage.setItem('musikapp.library', JSON.stringify([{ type: 'playlist', id: ids.rap, addedAt: 3 }, { type: 'playlist', id: ids.rap2, addedAt: 2 }, { type: 'album', id: ids.graduation, addedAt: 1 }]));
+    localStorage.setItem('musikapp.library.seeded', '1');
+  }, IDS);
+  await page.reload();
+  const row = (name, n = 0) => `js:[...document.querySelectorAll('.side-lib .lib-row')].filter((e) => e.querySelector('strong').innerText === '${name}')[${n}]?.querySelector('.card')`;
+  const button = '.actions > .primary';
+  const label = () => page.run((s) => document.querySelector(s).getAttribute('aria-label'), button);
+  const live = () => page.run(() => [...document.querySelectorAll('.side-lib .lib-row')].map((e) => (e.querySelector('.lib-live') ? (e.querySelector('.eq.still') ? 'steht' : 'läuft') : '-')).join(' '));
+  const openRow = async (name, n, what) => {
+    await page.click(row(name, n));
+    await page.waitFor(`${row(name, n).slice(3)}?.closest('.lib-row').classList.contains('on') && document.querySelector('.dd-head h1')?.innerText === '${name}' && document.querySelectorAll('main .track').length > 0`, what);
+    await sleep(500);
+  };
+  await openRow('RAP', 0, 'erste Playlist');
+  assert.equal(await label(), 'Abspielen');
+  await page.click(button);
+  await page.waitFor(`document.querySelector('${button}').getAttribute('aria-label') === 'Pause'`, 'Knopf zeigt Pause');
+  await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 1)`, 'spielt');
+  assert.equal(await live(), '- läuft - -');
+  const color = await page.run(() => getComputedStyle(document.querySelector('.side-lib .lib-live')).color);
+  assert.deepEqual(rgb(color), [30, 215, 96], `Name nicht grün: ${color}`);
+
+  await openRow('RAP', 1, 'Playlist gleichen Namens');
+  assert.equal(await label(), 'Abspielen');
+  await openRow('Graduation', 0, 'Album des laufenden Titels');
+  assert.equal(await label(), 'Abspielen');
+
+  await openRow('RAP', 0, 'wieder die erste Playlist');
+  await page.click(button);
+  await page.waitFor(PAUSED, 'angehalten');
+  const at = (await audio(page)).time;
+  await page.waitFor(`document.querySelector('${button}').getAttribute('aria-label') === 'Abspielen'`, 'Knopf zeigt Abspielen');
+  assert.equal(await live(), '- steht - -');
+  await page.click(button);
+  await page.waitFor(PLAYING, 'spielt weiter');
+  assert.ok(Math.abs((await audio(page)).time - at) < 2, 'beginnt von vorn statt weiterzuspielen');
+  await page.click(button);
+  await page.waitFor(`document.querySelector('${button}').getAttribute('aria-label') === 'Abspielen'`, 'wieder angehalten');
+
+  // Die Mitte des Dreiecks liegt zwischen Kasten und Schwerpunkt: beide gleich weit vom Kreismittelpunkt
+  const off = await page.run((s) => {
+    const b = document.querySelector(s).getBoundingClientRect();
+    const p = document.querySelector(`${s} path`).getBoundingClientRect();
+    const middle = p.x + p.width / 2 - (b.x + b.width / 2);
+    return { box: middle / p.width, y: p.y + p.height / 2 - (b.y + b.height / 2) };
+  }, button);
+  assert.ok(off.box > 0.05 && off.box < 0.12 && Math.abs(off.y) < 0.6, `Symbol nicht mittig: ${JSON.stringify(off)}`);
+  await closePage(page);
+});
+
 test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach Neustart; Kacheln gleich hoch, Minuten in einer Zeile', { skip }, async () => {
   const page = await browser.newPage();
   await fakeLastfm(page);
@@ -281,6 +336,19 @@ test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach 
   await page.waitFor(`document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'wieder mit Last.fm');
   await openStats(page);
   assert.equal(await chip(), 'true');
+  await closePage(page);
+});
+
+test('Statistik: die Woche geht von Montag bis Sonntag', { skip }, async () => {
+  const page = await browser.newPage();
+  await fakeLastfm(page);
+  await page.fake('*/api/music/stats*', () => ({ range: '7', days: 7, plays: 3, seconds: 720, tracks: 2, activeDays: 1, since: null, perDay: [], heat: [], topTracks: [], topArtists: [{ id: IDS.kanye, name: 'Kanye West', plays: 3, seconds: 720, hasImage: false }], topAlbums: [] }));
+  await openStats(page);
+  await page.click('js:[...document.querySelectorAll(".stat-chips button")].find((e) => e.innerText.trim() === "Woche")');
+  await page.waitFor(`document.querySelector('.stat-lead')?.innerText.includes('diese Woche') && document.querySelectorAll('.bars button').length === 7`, 'sieben Tage');
+  const days = await page.run(() => [...document.querySelectorAll('.bars button')].map((b) => b.getAttribute('aria-label').slice(0, 2)));
+  assert.deepEqual(days, ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']);
+  if (process.env.SHOTS) await page.screenshot(`${process.env.SHOTS}/woche.png`);
   await closePage(page);
 });
 
@@ -553,6 +621,63 @@ test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt s
     // Für die nächsten Tests: PC spielt wieder
     if (await pc.run(() => [...document.querySelectorAll('audio')].every((a) => a.paused))) await pc.click('footer.player .play-btn');
   }
+});
+
+// Maxims Wunsch vom 1.12.2026: Läuft es am PC und man wählt am Handy etwas, spielt es weiter am PC
+test('MX Connect: am Handy gewählt spielt es am PC weiter; Bibliothek und Abspielknopf am Handy zeigen und steuern es', { skip }, async () => {
+  // Ein frisches Handy, das noch kein Gerät gewählt hat
+  const fresh = await device('Zweithandy', { width: 390, height: 844, mobile: true });
+  await fresh.run((ids) => {
+    localStorage.setItem('musikapp.library', JSON.stringify([{ type: 'playlist', id: ids.rap, addedAt: 3 }, { type: 'playlist', id: ids.rap2, addedAt: 2 }]));
+    localStorage.setItem('musikapp.library.seeded', '1');
+  }, IDS);
+  await fresh.reload();
+  await pc.waitFor(PLAYING, 'PC spielt');
+  // Gleich nach dem Öffnen, ohne zu warten, bis die Leiste den PC zeigt
+  const library = async () => {
+    await fresh.tap('js:[...document.querySelectorAll(".bottom-nav button")].find((b) => b.innerText.includes("Bibliothek"))');
+    await fresh.waitFor(`document.querySelectorAll('main .lib-row').length >= 3`, 'Bibliothek');
+    // Der Wechsel zwischen den Bereichen ist animiert; ein Tipp davor geht daneben
+    await sleep(700);
+  };
+  const button = '.actions > .primary';
+  const says = (label) => `document.querySelector('${button}')?.getAttribute('aria-label') === '${label}'`;
+  await library();
+  await fresh.tap(`js:[...document.querySelectorAll('main .lib-row')].filter((e) => e.querySelector('strong').innerText === 'RAP')[0].querySelector('.card')`);
+  await fresh.waitFor(`${says('Abspielen')} && document.querySelector('.detail h1')?.innerText === 'RAP'`, 'Playlist offen');
+  await sleep(700);
+  await fresh.tap(button);
+  await pc.waitFor(`document.querySelector('footer.player')?.innerText.includes('Stronger') && [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime < 12)`, 'PC spielt die Playlist', 20000);
+  await fresh.waitFor(`document.querySelector('footer.player .player-device')?.innerText.trim() === 'PC'`, 'Mini-Player zeigt den PC');
+  assert.equal((await audio(fresh)).paused, true, 'Das Handy selbst spielt');
+  assert.equal(await pc.run(() => document.querySelector('.side-lib') && [...document.querySelectorAll('.now-panel h2, aside h2')].some((h) => h.innerText === 'RAP')), true, 'Der PC kennt die Herkunft nicht');
+
+  // Knopf am Handy: Pause und weiter, am PC ausgeführt, nicht von vorn
+  await fresh.waitFor(says('Pause'), 'Knopf zeigt Pause');
+  await sleep(2500);
+  await fresh.tap(button);
+  await pc.waitFor(PAUSED, 'PC hält an', 20000);
+  const at = (await audio(pc)).time;
+  await fresh.waitFor(says('Abspielen'), 'Knopf zeigt Abspielen');
+  await fresh.tap(button);
+  await pc.waitFor(PLAYING, 'PC spielt weiter', 20000);
+  assert.ok((await audio(pc)).time >= at - 0.5, 'PC beginnt von vorn');
+  await fresh.waitFor(says('Pause'), 'Knopf zeigt wieder Pause');
+
+  // Nur diese Playlist ist grün, nicht die zweite gleichen Namens
+  await library();
+  const live = await fresh.run(() => [...document.querySelectorAll('main .lib-row')].filter((e) => e.querySelector('strong').innerText === 'RAP').map((e) => Boolean(e.querySelector('.lib-live'))));
+  assert.deepEqual(live, [true, false]);
+  // Auch „Pause“ hält die Verbindung: Die nächste Wahl spielt wieder am PC
+  await fresh.tap('footer.player .play-btn');
+  await pc.waitFor(PAUSED, 'PC pausiert', 20000);
+  await fresh.tap(`js:[...document.querySelectorAll('main .lib-row')].filter((e) => e.querySelector('strong').innerText === 'RAP')[1].querySelector('.card')`);
+  await fresh.waitFor(says('Abspielen'), 'zweite Playlist offen');
+  await sleep(700);
+  await fresh.tap(button);
+  await pc.waitFor(PLAYING, 'PC spielt die zweite Playlist', 20000);
+  assert.equal((await audio(fresh)).paused, true, 'Das Handy selbst spielt');
+  await fresh.close();
 });
 
 test('MX Connect: Regler im Fenster ändert die Lautstärke des gewählten Geräts; Umbenennen steht unten', { skip }, async () => {

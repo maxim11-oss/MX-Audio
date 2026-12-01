@@ -1,3 +1,4 @@
+import { mondayOf, weekSpan } from './week.js';
 import express from 'express';
 
 const API = 'https://ws.audioscrobbler.com/2.0/';
@@ -155,8 +156,8 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
   });
 
   // Zeitraum in Tagen (Statistik der App). Last.fm kennt nur 7 Tage, 1, 3, 6 und 12 Monate und „alles“;
-  // für andere Spannen (2 Wochen, 60 Tage) liefern die Wochenauswertungen mit Anfang und Ende dasselbe.
-  const DAY_PERIODS = { 7: '7day', 30: '1month', 90: '3month', 180: '6month', 365: '12month', all: 'overall' };
+  // für andere Spannen (Woche ab Montag, 2 Wochen, 60 Tage) liefern die Wochenauswertungen mit Anfang und Ende dasselbe.
+  const DAY_PERIODS = { 30: '1month', 90: '3month', 180: '6month', 365: '12month', all: 'overall' };
   // Liefert [Künstler, Alben, Titel, Gesamtzahlen]. offset: so viele Tage weiter zurück (für den Zeitraum davor)
   async function tops(user, period, days, offset = 0) {
     if (period && !offset) {
@@ -173,8 +174,7 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
         { artists: total(artists, 'topartists'), albums: total(albums, 'topalbums'), tracks: total(tracks, 'toptracks') },
       ];
     }
-    const to = Math.floor(Date.now() / 1000) - offset * 86400;
-    const from = to - days * 86400;
+    const { from, to } = weekSpan(days) ? dayWindow(days, offset) : rolling(days, offset);
     const [artists, albums, tracks] = await Promise.all([
       call('user.getweeklyartistchart', { user, from, to }),
       call('user.getweeklyalbumchart', { user, from, to }),
@@ -191,8 +191,15 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
     const data = await call('user.getrecenttracks', { user, from, to, limit: 1 });
     return Number(data.recenttracks?.['@attr']?.total || 0);
   }
-  // Die letzten `days` Tage ab Tagesbeginn (Ortszeit), `offset` Tage weiter zurück
+  // Die letzten `days` Tage bis jetzt, `offset` Tage weiter zurück
+  const rolling = (days, offset) => {
+    const to = Math.floor(Date.now() / 1000) - offset * 86400;
+    return { from: to - days * 86400, to };
+  };
+  // Dasselbe ab Tagesbeginn (Ortszeit). Woche und 2 Wochen beginnen am Montag
   function dayWindow(days, offset = 0) {
+    const week = weekSpan(days, new Date(), offset > 0);
+    if (week) return { from: Math.floor(week.start / 1000), to: Math.min(Math.floor(week.end / 1000), Math.floor(Date.now() / 1000)) };
     const start = new Date();
     start.setHours(0, 0, 0, 0);
     start.setDate(start.getDate() - (days - 1) - offset);
@@ -208,9 +215,7 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
     const user = store.data.lastfm.username;
     try {
       const data = await cached(`weeks:${user}:${count}`, 5 * 60 * 1000, async () => {
-        const monday = new Date();
-        monday.setHours(0, 0, 0, 0);
-        monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+        const monday = mondayOf(new Date());
         const now = Date.now();
         const sec = (date) => Math.floor(date / 1000);
         const weeks = Array.from({ length: count }, (_, i) => {

@@ -35,6 +35,14 @@ const image = (value) => (typeof value === 'string' && (/^[0-9a-f]{32}$/i.test(v
 const TRACK_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const optionalId = (value) => (typeof value === 'string' && TRACK_ID.test(value) ? value : null);
 
+// Woraus gespielt wird (Album, Playlist, Künstler …), damit andere Geräte es in ihrer Bibliothek zeigen können
+const ORIGINS = new Set(['album', 'playlist', 'artist', 'favorites', 'downloads']);
+function cleanOrigin(origin) {
+  if (!origin || typeof origin !== 'object' || typeof origin.label !== 'string') return null;
+  const known = ORIGINS.has(origin.type) && optionalId(origin.id);
+  return { label: text(origin.label, 60), name: text(origin.name, 150), ...(known && { type: origin.type, id: origin.id }) };
+}
+
 // Ein Gerät ohne Titel ist "idle": Es steht als Ziel bereit, spielt aber nichts
 function cleanState(state) {
   if (!state || typeof state !== 'object') return null;
@@ -58,6 +66,7 @@ function cleanState(state) {
     ...(known && typeof state.shuffle === 'boolean' && { shuffle: state.shuffle }),
     ...(known && REPEATS.has(state.repeat) && { repeat: state.repeat }),
     ...(known && Array.isArray(state.upcoming) && { upcoming: cleanUpcoming(state.upcoming) }),
+    ...(known && cleanOrigin(state.origin) && { origin: cleanOrigin(state.origin) }),
     // Das Gerät versteht Umsortieren und Leeren der Warteschlange (moveInQueue, clearQueue)
     ...(known && state.queueEdit === true && { queueEdit: true }),
   };
@@ -94,13 +103,13 @@ function cleanTrack(track) {
   };
 }
 
-// arg von "load": { queue, index, position, playing }; null, wenn etwas nicht stimmt (auch bei einem Spotify-Titel)
+// arg von "load": { queue, index, position, playing, origin }; null, wenn etwas nicht stimmt (auch bei einem Spotify-Titel)
 function cleanLoad(arg) {
   if (!arg || typeof arg !== 'object' || !Array.isArray(arg.queue) || !arg.queue.length || arg.queue.length > MAX_QUEUE) return null;
   const queue = arg.queue.map(cleanTrack);
   if (queue.some((track) => !track)) return null;
   const index = Number.isInteger(arg.index) ? Math.max(0, Math.min(queue.length - 1, arg.index)) : 0;
-  return { queue, index, position: number(arg.position, 0, 86400), playing: Boolean(arg.playing) };
+  return { queue, index, position: number(arg.position, 0, 86400), playing: Boolean(arg.playing), ...(cleanOrigin(arg.origin) && { origin: cleanOrigin(arg.origin) }) };
 }
 
 export function createDevices() {
@@ -136,11 +145,15 @@ export function createDevices() {
     }
     if (!known && devices.size >= MAX_DEVICES) return false;
     const device = known || { pending: [], waiter: null };
+    const changed = !known || known.state.playing !== state.playing || known.state.track?.name !== state.track?.name || known.state.track?.id !== state.track?.id;
     // Wann das Gerät zuletzt gespielt hat (Serverzeit): Solange es spielt, bei jeder Meldung; endet das Spielen, mit
     // der Meldung der Pause. So erkennt die App, welches Gerät "aktiv" ist, wenn man irgendwo Play drückt.
     if (state.playing || known?.state?.playing) device.playedAt = Date.now();
     Object.assign(device, { name: text(body.name, 40) || 'Gerät', kind: body.kind === 'phone' ? 'phone' : 'computer', tablet: body.tablet === true, state, at: Date.now(), seen: Date.now(), lostAt: null });
     devices.set(id, device);
+    // Titel oder Pause gewechselt: Die wartenden Anfragen der anderen kommen leer zurück, damit sie nachsehen. Im
+    // Hintergrund bremst Android Zeitgeber, aber keine Antworten; so stimmt dort die Benachrichtigung.
+    if (changed) for (const [other, { waiter }] of devices) if (other !== id) waiter?.([]);
     return true;
   }
 

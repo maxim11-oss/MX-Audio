@@ -1653,7 +1653,6 @@ dialog.settings {
   .detail .actions > .primary svg {
     width: 22px;
     height: 22px;
-    margin-left: 3px;
   }
 
   /* Titelzeilen wie bei Finamp: Cover, Titel, Künstler · Album, dann Herz und Menü */
@@ -2202,6 +2201,20 @@ html {
   padding: 0;
   opacity: 0;
   pointer-events: none;
+}
+/* Woraus gerade gehört wird: Name in der Akzentfarbe, davor die kleinen Balken (Handy, Tablet, Seitenleiste am PC).
+   !important: Die Größenregeln der Seitenleiste setzen die Namensfarbe mit sehr genauen Selektoren */
+.card strong.lib-live {
+  color: var(--accent) !important;
+}
+.lib-eq {
+  height: 11px;
+  margin-right: 0.4rem;
+  vertical-align: -1px;
+}
+/* Im Raster ist unter dem Cover wenig Platz: Die Balken stehen dort anstelle des Pins */
+:is(.side-lib.view-grid, .grid:not(.rows)) .lib-eq + .pin-mark {
+  display: none;
 }
 .lib-row > .card {
   width: 100%;

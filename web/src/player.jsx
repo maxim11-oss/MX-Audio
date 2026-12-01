@@ -4,7 +4,7 @@ import { dropBroken, isDownloaded, localAudio } from './offline.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import * as youtube from './youtube.js';
-import { claimStand, playOnTarget, queueOnTarget } from './devices.js';
+import { afterLook, claimStand, lookFirst, playOnTarget, queueOnTarget, steer, steered } from './devices.js';
 import { castWindow, queueTargetIndex, upcomingShort } from './devicesClaim.js';
 import { coverColorsOn } from './theme.js';
 import { measureCover } from './tint.js';
@@ -322,6 +322,9 @@ export function PlayerProvider({ children }) {
 
   const [queue, setQueue] = useState(() => (restoring.current ? saved.queue : []));
   const [index, setIndex] = useState(() => (restoring.current ? Math.min(saved.index ?? 0, saved.queue.length - 1) : -1));
+  // Woher die laufende Reihe kommt, für den Kopf des großen Players ("Aus der Playlist · Liked Songs"), die Abspielknöpfe
+  // und die Bibliothek (playsFrom.js); options.from = { label, name, type, id } beim Abspielen, sonst null
+  const [origin, setOrigin] = useState(() => (restoring.current && saved.origin?.label ? saved.origin : null));
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -734,8 +737,8 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     const start = Math.max(0, index - 50);
     const slice = queue.slice(start, start + SESSION_LIMIT);
-    sessionWriter.current.plan(() => JSON.stringify({ queue: slice, index: index - start, position: positionRef.current }));
-  }, [queue, index]);
+    sessionWriter.current.plan(() => JSON.stringify({ queue: slice, index: index - start, position: positionRef.current, origin }));
+  }, [queue, index, origin]);
   useEffect(() => {
     const savePosition = () => {
       const item = trackRef.current;
@@ -1038,12 +1041,13 @@ export function PlayerProvider({ children }) {
     audio.play().catch(() => {});
   }, []);
 
-  const toggle = useCallback(() => {
+  // own: genau die Reihe hier weiterspielen (Abspielknopf ihrer Seite), nie den Stand eines anderen Geräts holen
+  const toggle = useCallback((options) => {
     const audio = audioRef.current;
     if (!track) return;
     // MX Connect: Hat ein anderes Gerät jünger gespielt und steht dort pausiert, holt Play dessen Stand,
     // statt hier den alten anzuspielen
-    if (!remote.current.playing && claimStand()) return;
+    if (options?.own !== true && !remote.current.playing && claimStand()) return;
     const v = vid.current;
     if (v.owns) {
       if (!v.paused) return pauseNow();
@@ -1094,7 +1098,7 @@ export function PlayerProvider({ children }) {
       const same = trackRef.current?.id === list[at].id;
       pendingLoad.current = { id: list[at].id, position: from, playing: wantPlay };
       orderRef.current = list;
-      setOrigin(null);
+      setOrigin(data.origin?.label ? data.origin : null);
       setQueue(list);
       setIndex(at);
       if (same) {
@@ -1121,7 +1125,7 @@ export function PlayerProvider({ children }) {
     snapshot: () => {
       if (!track || track.spotify) return null;
       const part = castWindow(queue, index, CAST_LIMIT, castTrack);
-      return part && { ...part, position: positionRef.current, playing };
+      return part && { ...part, position: positionRef.current, playing, ...(origin && { origin }) };
     },
     state: () => ({
       track: shown
@@ -1141,14 +1145,12 @@ export function PlayerProvider({ children }) {
       shuffle,
       repeat,
       upcoming: upcomingShort(queue, index, 30, 7000, castTrack),
+      origin: origin ? { label: origin.label, name: origin.name, ...(origin.id && { type: origin.type, id: origin.id }) } : null,
       // Diese App versteht Umsortieren und Leeren von einem anderen Gerät aus
       queueEdit: true,
     }),
   };
 
-  // Woher die laufende Reihe kommt, für den Kopf des großen Players ("Aus der Playlist · Liked Songs");
-  // options.from = { label, name } beim Abspielen, sonst null
-  const [origin, setOrigin] = useState(null);
   const playTracks = useCallback(
     (tracks, startAt = 0, options = {}) => {
       if (!tracks.length) return;
@@ -1163,15 +1165,22 @@ export function PlayerProvider({ children }) {
         list = [tracks[startAt], ...shuffled(tracks.filter((_, i) => i !== startAt))];
         at = 0;
       }
-      // MX Connect: Ist ein anderes Gerät gewählt, spielt die Wahl dort; hier ändert sich nichts
+      const here = () => {
+        orderRef.current = tracks;
+        setOrigin(options.from || null);
+        setQueue(list);
+        setIndex(at);
+        // Ist genau dieser Titel schon geladen (etwa pausiert nach dem Start), wechselt nichts – dann von vorn abspielen
+        if (trackRef.current?.id === list[at].id) restart(list[at]);
+      };
+      // MX Connect wie bei Spotify: Läuft es auf einem anderen Gerät oder ist eins gewählt, spielt die Wahl dort; hier
+      // ändert sich nichts. Weiß dieses Gerät noch nicht, was woanders läuft, sieht es erst nach.
       const remoteList = castWindow(list, at, CAST_LIMIT, castTrack);
-      if (remoteList && playOnTarget(remoteList)) return;
-      orderRef.current = tracks;
-      setOrigin(options.from || null);
-      setQueue(list);
-      setIndex(at);
-      // Ist genau dieser Titel schon geladen (etwa pausiert nach dem Start), wechselt nichts – dann von vorn abspielen
-      if (trackRef.current?.id === list[at].id) restart(list[at]);
+      const start = () => {
+        if (!remoteList || !playOnTarget({ ...remoteList, origin: options.from || null }, here)) here();
+      };
+      if (remoteList && lookFirst()) afterLook(start);
+      else start();
     },
     [shuffle, restart]
   );
@@ -1443,10 +1452,22 @@ export function PlayerProvider({ children }) {
       // Leertaste ist immer Play/Pause (Maxims Wunsch vom 30.11.2026), auch wenn ein Knopf oder Link den Fokus hat:
       // Nach jedem Klick stünde der Fokus dort, und die Leertaste drückte sonst diesen Knopf erneut. Knöpfe gehen
       // mit der Tastatur weiter über Enter. Gedrückt halten löst nur einmal aus und scrollt die Seite nicht.
+      // Zeigt die Leiste ein anderes Gerät (MX Connect), gehen die Tasten dorthin
+      const other = steered();
       if (e.code === 'Space') {
         e.preventDefault();
-        if (!e.repeat && track) toggle();
+        if (e.repeat) return;
+        if (other?.track) steer(other.id, other.playing ? 'pause' : 'play');
+        else if (track) toggle();
         return;
+      }
+      if (other?.track && !e.repeat) {
+        const name = { n: 'next', p: 'previous' }[e.key.toLowerCase()];
+        if (name) {
+          steer(other.id, name);
+          e.preventDefault();
+          return;
+        }
       }
       if (!track || e.repeat) return;
       const key = e.key.toLowerCase();

@@ -5,9 +5,9 @@ import { tap } from './haptics.js';
 import { sleep } from './util.js';
 import { notice } from './toast.js';
 import { usePlayerValue } from './player.jsx';
-import { isNative } from './api.js';
+import { cover, isNative } from './api.js';
 import { captureVolumeKeys, onVolumeKey, stepVolume } from './native/volumeKeys.js';
-import { castTo, connectDevice, defaultDeviceName, disconnectDevice, deviceIsTablet, deviceKind, handoffTo, NAME_MAX, setDeviceName, useDeviceName, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, useWatchDevices } from './devices.js';
+import { castTo, connectDevice, defaultDeviceName, disconnectDevice, deviceIsTablet, deviceKind, handoffTo, NAME_MAX, setDeviceName, steer, useDeviceName, useFollowed, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, useWatchDevices } from './devices.js';
 import { activeDevice, deviceText, tapAction } from './devicesClaim.js';
 
 // Geräte des eigenen Kontos steuern und die Wiedergabe umziehen (devices.js): der Knopf im Player, der Hinweis
@@ -389,9 +389,42 @@ function useVolumeKeys() {
   }, [on]);
 }
 
+// Benachrichtigung und Sperrbildschirm am Handy (wie bei Spotify Connect): Läuft es auf einem anderen Gerät, zeigen und
+// steuern sie dieses, auch wenn die App im Hintergrund ist. Sonst zeigen sie die eigene Wiedergabe (player.jsx).
+function useRemoteNotification() {
+  // Beginnt oder endet die Wiedergabe hier, gilt sofort neu, wer das aktive Gerät ist
+  usePlayerValue((p) => p.playing);
+  const device = useFollowed();
+  useEffect(() => {
+    if (!isNative) return;
+    import('./native/android.js')
+      .then((native) =>
+        native.setRemote(
+          device && {
+            key: `${device.id}|${device.track.id || device.track.name}`,
+            track: { name: device.track.name, artist: [device.track.artist, device.name].filter(Boolean).join(' • '), album: device.track.album },
+            artwork: device.track.imageId ? cover(device.track.imageId, 512) : null,
+            playing: device.playing,
+            position: device.position,
+            duration: device.duration,
+            actions: {
+              play: () => steer(device.id, 'play'),
+              pause: () => steer(device.id, 'pause'),
+              previoustrack: () => steer(device.id, 'previous'),
+              nexttrack: () => steer(device.id, 'next'),
+              seekto: (details) => Number.isFinite(details?.seekTime) && steer(device.id, 'seek', details.seekTime),
+            },
+          }
+        )
+      )
+      .catch(() => {});
+  }, [device]);
+}
+
 // Einmal in der App: meldet dieses Gerät und zeigt auf Wunsch das Fenster
 export default function Devices() {
   useVolumeKeys();
+  useRemoteNotification();
   const [open, setOpen] = useState(false);
   useEffect(() => startDevices(), []);
   useEffect(() => {

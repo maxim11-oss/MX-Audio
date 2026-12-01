@@ -1,3 +1,4 @@
+import { fromAlbum, fromPlaylist } from './playsFrom.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cover, jf } from './api.js';
 import { Cover } from './Cover.jsx';
@@ -92,7 +93,7 @@ export function QuickTiles({ tiles, open }) {
         tile.type === 'playlist'
           ? await jf(`Playlists/${tile.id}/Items`, { limit: 5000 })
           : await jf('Items', { parentId: tile.id, includeItemTypes: 'Audio', sortBy: TRACK_SORT });
-      playTracks(data.Items.map(toTrack), 0, { from: { label: tile.type === 'playlist' ? 'Aus der Playlist' : 'Aus dem Album', name: tile.name } });
+      playTracks(data.Items.map(toTrack), 0, { from: tile.type === 'playlist' ? fromPlaylist(tile.id, tile.name) : fromAlbum(tile.id, tile.name) });
     } catch {
       // Ohne Antwort bleibt alles, wie es war; die Kachel lässt sich weiter öffnen
     } finally {

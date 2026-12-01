@@ -11,6 +11,7 @@ import { useUserImage } from '../MyAvatar.jsx';
 import { showProfile, useFriends, watchLists } from '../social.js';
 import { useTint } from '../tint.js';
 import { groupedArtist } from '../artistNames.js';
+import { mondayOf, weekSpan } from '../../../server/week.js';
 import '../stats-recap.css';
 import '../stats-clean.css';
 
@@ -54,21 +55,30 @@ const SHORT = { artists: 5, albums: 6, tracks: 8, recent: 5 };
 const hoursOf = (seconds) => number.format(Math.round(seconds / 3600));
 const dayLabel = (date, options) => new Date(`${date}T12:00:00`).toLocaleDateString('de', options);
 
-// Lückenlose Reihe von Tagen; lange Zeiträume werden zu Wochen zusammengefasst
+// Lückenlose Reihe von Tagen; lange Zeiträume werden zu Wochen (Montag bis Sonntag) zusammengefasst. Woche und
+// 2 Wochen stehen immer ganz da, auch mit den Tagen, die noch kommen.
 function timeline(stats) {
   const byDate = new Map(stats.perDay.map((d) => [d.date, d]));
-  const first = stats.days ? new Date(Date.now() - (stats.days - 1) * 86400000) : new Date(`${stats.since}T12:00:00`);
+  const week = weekSpan(stats.range);
+  const first = week ? week.start : stats.days ? new Date(Date.now() - (stats.days - 1) * 86400000) : new Date(`${stats.since}T12:00:00`);
+  const today = new Date();
+  const last = week ? week.end : new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
   const days = [];
-  for (let day = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12); day <= new Date(); day.setDate(day.getDate() + 1)) {
+  for (let day = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12); day <= last; day.setDate(day.getDate() + 1)) {
     const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-    days.push({ date, plays: byDate.get(date)?.plays || 0, seconds: byDate.get(date)?.seconds || 0 });
+    days.push({ date, later: day.getTime() - 12 * 3600000 > today.getTime(), plays: byDate.get(date)?.plays || 0, seconds: byDate.get(date)?.seconds || 0 });
   }
   if (days.length <= 100) {
-    return { unit: 'Tag', bars: days.map((d) => ({ ...d, label: dayLabel(d.date, { weekday: 'short', day: 'numeric', month: 'long' }) })) };
+    return { unit: 'Tag', whole: Boolean(week), bars: days.map((d) => ({ ...d, label: dayLabel(d.date, { weekday: 'short', day: 'numeric', month: 'long' }) })) };
   }
   const weeks = [];
-  for (let i = 0; i < days.length; i += 7) {
-    const chunk = days.slice(i, i + 7);
+  // Die erste Woche ist meist angebrochen, ab dann geht es von Montag zu Montag
+  const monday = (d) => mondayOf(`${d.date}T12:00:00`).getTime();
+  for (let i = 0; i < days.length; ) {
+    let end = i + 1;
+    while (end < days.length && monday(days[end]) === monday(days[i])) end += 1;
+    const chunk = days.slice(i, end);
+    i = end;
     weeks.push({
       date: chunk[0].date,
       plays: chunk.reduce((sum, d) => sum + d.plays, 0),
@@ -81,7 +91,7 @@ function timeline(stats) {
 
 // Säulen für die Hörzeit. Die Zeile darüber nennt den Wert unter dem Mauszeiger oder dem Tastaturfokus.
 function TimeChart({ stats }) {
-  const { unit, bars } = useMemo(() => timeline(stats), [stats]);
+  const { unit, bars, whole } = useMemo(() => timeline(stats), [stats]);
   const [active, setActive] = useState(null);
   const [table, setTable] = useState(false);
   const max = Math.max(1, ...bars.map((b) => b.seconds));
@@ -115,7 +125,7 @@ function TimeChart({ stats }) {
               </tr>
             </thead>
             <tbody>
-              {[...bars].reverse().map((b) => (
+              {bars.filter((b) => !b.later).reverse().map((b) => (
                 <tr key={b.date}>
                   <th scope="row">{b.label}</th>
                   <td>{span(b.seconds)}</td>
@@ -149,7 +159,7 @@ function TimeChart({ stats }) {
           <p className="bars-axis mono">
             <span>{dayLabel(bars[0].date, { day: 'numeric', month: 'short' })}</span>
             <span>{dayLabel(bars[Math.floor(bars.length / 2)].date, { day: 'numeric', month: 'short' })}</span>
-            <span>heute</span>
+            <span>{whole ? dayLabel(bars.at(-1).date, { day: 'numeric', month: 'short' }) : 'heute'}</span>
           </p>
         </>
       )}
@@ -301,6 +311,8 @@ function useLibraryImages(kind, entries) {
 function rangeLine(range, since) {
   const short = (date) => date.toLocaleDateString('de', { day: 'numeric', month: 'short' });
   if (range === 'all') return since ? `Seit ${dayLabel(since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'Seit Beginn';
+  const week = weekSpan(range);
+  if (week) return `${short(week.start)} – ${short(new Date(week.end - 43200000))}`;
   const today = new Date();
   const from = new Date(today);
   from.setDate(today.getDate() - (Number(range) - 1));
@@ -1071,7 +1083,7 @@ export default function Stats({ open, TrackList, onSearch }) {
       alive = false;
     };
   }, [range]);
-  const period = { 7: 'in den letzten 7 Tagen', 14: 'in den letzten 14 Tagen', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
+  const period = { 7: 'diese Woche', 14: 'letzte und diese Woche', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
 
   const artists = useMemo(() => combine(splitGroups((data?.topArtists || []).map((a) => ({ ...a }))), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name)).slice(0, 10), [data, fm]);
   // Einzelkünstler aus Sammeleinträgen und reine Last.fm-Einträge bekommen ihr Bild aus der Bibliothek

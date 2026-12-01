@@ -28,6 +28,8 @@ export const IDS = {
   hellsBells: hex('c', 5),
   backInBlack: hex('c', 6),
   feature: hex('c', 7),
+  rap: hex('d', 1),
+  rap2: hex('d', 2),
 };
 const SECONDS = 240;
 const TICKS = SECONDS * 10_000_000;
@@ -86,6 +88,10 @@ export const TRACKS = [
   // Ein langes Album für die Warteschlange rechts
   ...Array.from({ length: 30 }, (_, i) => ({ ...track(hex('d', i + 1), `Nachtlied ${i + 1}`, IDS.long, i + 1, ['AC/DC'], [IDS.acdc]), UserData: { IsFavorite: false, PlayCount: 0 } })),
 ];
+// Zwei Playlists mit demselben Namen und denselben Titeln: nur die Kennung unterscheidet sie
+const playlist = (id) => ({ Id: id, Name: 'RAP', Type: 'Playlist', ChildCount: 2, ImageTags: {}, UserData: { IsFavorite: false, PlayCount: 0 }, CanDelete: true });
+export const PLAYLISTS = [playlist(IDS.rap), playlist(IDS.rap2)];
+const inPlaylist = () => [IDS.stronger, IDS.hellsBells].map((id) => ({ ...TRACKS.find((t) => t.Id === id), PlaylistItemId: `e${id}` }));
 const all = [...ARTISTS, ...ALBUMS, ...TRACKS];
 const byId = new Map(all.map((item) => [item.Id, item]));
 
@@ -188,7 +194,8 @@ function query(url) {
   // Wie Jellyfin: gesucht wird nur im Namen, „kanye“ findet keinen Titel von Kanye West, nur den mit „feat. Kanye West“
   if (term) items = items.filter((item) => item.Name.toLowerCase().includes(term));
   if (param(url, 'isFavorite') === 'true' || (param(url, 'filters') || '').includes('IsFavorite')) items = [];
-  if (types.includes('Playlist') || types.includes('MusicGenre')) items = [];
+  if (types.includes('Playlist')) items = PLAYLISTS.filter((list) => !term || list.Name.toLowerCase().includes(term));
+  if (types.includes('MusicGenre')) items = [];
   return items;
 }
 
@@ -212,7 +219,7 @@ function library(req, url, fault) {
   if (/^\/(Items|Artists)\/[0-9a-f]{32}\/(Similar|InstantMix)$/.test(p)) return { status: 200, body: { Items: [], TotalRecordCount: 0 } };
   if (/^\/Audio\/[0-9a-f]{32}\/Lyrics$/.test(p)) return { status: 404, body: {} };
   if (p === '/MusicGenres' || p === '/UserItems/Resume' || p === '/Genres') return { status: 200, body: { Items: [], TotalRecordCount: 0 } };
-  if (/^\/Playlists\/[0-9a-f]{32}\/Items$/.test(p)) return { status: 200, body: { Items: [], TotalRecordCount: 0 } };
+  if (/^\/Playlists\/[0-9a-f]{32}\/Items$/.test(p)) return { status: 200, body: { Items: inPlaylist(), TotalRecordCount: 2 } };
   if (p === '/System/Info/Public') return { status: 200, body: { ServerName: 'Test', Version: '10.11.0', Id: 'f'.repeat(32) } };
   if (/^\/Sessions\/Playing/.test(p)) return { status: 204, body: null };
   if (/^\/UserFavoriteItems|^\/Users\/[0-9a-f]{32}\/FavoriteItems/.test(p)) return { status: 200, body: { IsFavorite: req.method === 'POST' } };

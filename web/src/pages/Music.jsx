@@ -1,7 +1,7 @@
-import { refreshDevices, sendToDevice, useDevices } from '../devices.js';
+import { refreshDevices, steer, useSteered } from '../devices.js';
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { playsFrom } from '../playsFrom.js';
+import { DOWNLOADS_FROM, FAVORITES_FROM, fromAlbum, fromArtist, fromEntry, fromPlaylist, playsFrom } from '../playsFrom.js';
 import { api, cover, isNative, jf, jfRemembered } from '../api.js';
 import { knownWanted, mayEdit, noteAccess, peekPlaylistInfo,peekPlaylistInfoSync, peekPlaylistSync, playlistInfo, scheduleWarmPlaylists, steadyWanted } from '../warmPlaylists.js';
 import { clock } from '../format.js';
@@ -373,7 +373,7 @@ function AlbumGrid({ albums, open, swipe, rows }) {
       setPlayState({ id: album.Id });
       try {
         const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: 'ParentIndexNumber,IndexNumber,SortName' });
-        playTracks(data.Items.map(toTrack), 0, { from: { label: 'Aus dem Album', name: album.Name } });
+        playTracks(data.Items.map(toTrack), 0, { from: fromAlbum(album.Id, album.Name) });
         setPlayState(null);
       } catch {
         // Ohne Antwort bleibt alles, wie es war; das Album lässt sich weiter öffnen
@@ -556,8 +556,7 @@ function useDownloaded(items) {
 // from: Herkunft für den großen Player ({ label, name }), etwa die Playlist, aus der abgespielt wird
 function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove, from, table }) {
   const player = usePlayerActions();
-  const trackId = usePlayerValue((p) => p.track?.id);
-  const playing = usePlayerValue((p) => p.playing);
+  const { trackId, playing } = useNow();
   const isFavorite = usePlayerValue((p) => p.isFavorite);
   // Ausgewählte Zeilen (Stellen in items). Ein Klick wählt eine, Strg+Klick nimmt dazu oder weg,
   // Umschalt+Klick wählt alles bis zur zuletzt angeklickten Zeile.
@@ -800,12 +799,12 @@ function LibraryButton({ entry }) {
 function useShuffle() {
   const local = usePlayerValue((p) => p.shuffle);
   const { toggleShuffle } = usePlayerActions();
-  const { others, target } = useDevices();
-  const remote = others.find((device) => device.id === target && device.track);
-  const on = remote ? remote.shuffle === true : local;
+  const remote = useSteered((device) => (device.track ? device.id : undefined));
+  const remoteOn = useSteered((device) => device.shuffle === true);
+  const on = remote ? remoteOn : local;
   const toggle = () => {
     tap();
-    if (remote) sendToDevice(remote.id, 'toggleShuffle').catch((err) => notice(err.message || 'Das Gerät antwortet nicht.', 2500));
+    if (remote) steer(remote, 'toggleShuffle');
     if (!remote || local === on) toggleShuffle();
   };
   return [on, toggle];
@@ -819,6 +818,54 @@ function ShuffleButton({ on, onClick }) {
   );
 }
 
+// Welcher Titel läuft, wie ihn die Leiste unten zeigt: der eigene oder der des anderen Geräts (MX Connect)
+function useNow() {
+  const own = {
+    device: null,
+    trackId: usePlayerValue((p) => p.track?.id),
+    albumId: usePlayerValue((p) => p.track?.albumId),
+    origin: usePlayerValue((p) => p.origin),
+    playing: usePlayerValue((p) => p.playing),
+  };
+  const other = {
+    device: useSteered((d) => (d.track ? d.id : undefined)),
+    trackId: useSteered((d) => d.track?.id),
+    albumId: useSteered((d) => d.track?.albumId),
+    origin: useSteered((d) => d.origin) || null,
+    playing: useSteered((d) => d.playing) === true,
+  };
+  return other.device ? other : own;
+}
+
+// Woraus gerade gehört wird: live(from) ist 'playing', 'paused' oder null
+function useLive() {
+  const { trackId, albumId, origin, playing } = useNow();
+  return (from) => (trackId && playsFrom(from, origin, albumId) ? (playing ? 'playing' : 'paused') : null);
+}
+
+// Abspielknopf einer Seite wie bei Spotify: Läuft sie gerade, hält er an (zwei Striche), danach geht es an derselben
+// Stelle weiter. Sonst beginnt er sie von vorn (start). Gibt [spielt gerade, Druck auf den Knopf] zurück.
+function usePlayToggle(from, start) {
+  const { toggle } = usePlayerActions();
+  const { device } = useNow();
+  const live = useLive()(from);
+  const press = () => {
+    if (!live) return start();
+    return device ? steer(device, live === 'playing' ? 'pause' : 'play') : toggle({ own: true });
+  };
+  return [live === 'playing', press];
+}
+
+// Der große grüne Knopf im Kopf einer Seite
+function PlayButton({ from, start, disabled, text = 'Abspielen' }) {
+  const [on, press] = usePlayToggle(from, start);
+  return (
+    <button className="primary" onClick={press} disabled={disabled} aria-label={on ? 'Pause' : text}>
+      <Icon name={on ? 'pause' : 'play'} size={16} /> <span className="btn-text">{on ? 'Pause' : text}</span>
+    </button>
+  );
+}
+
 function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
   const pins = usePins();
   const player = usePlayerActions();
@@ -828,9 +875,7 @@ function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
     <div className="actions">
       {/* Auf dem Handy werden daraus runde Symbolknöpfe, Abspielen groß am rechten Rand (wie bei Spotify).
           Zufällig steht überall direkt links neben Abspielen (Reihenfolge per CSS, app.css) */}
-      <button className="primary" onClick={() => player.playTracks(tracks, 0, { shuffle, from })} disabled={!tracks.length} aria-label="Abspielen">
-        <Icon name="play" size={16} /> <span className="btn-text">Abspielen</span>
-      </button>
+      <PlayButton from={from} start={() => player.playTracks(tracks, 0, { shuffle, from })} disabled={!tracks.length} />
       <ShuffleButton on={shuffle} onClick={toggleShuffle} />
       {pin && <LibraryButton entry={pin} />}
       <DownloadButton desc={download} />
@@ -905,11 +950,12 @@ function DetailBar({ title, tint, past, items, from, onPlay }) {
   const player = usePlayerActions();
   const [shuffle] = useShuffle();
   const empty = !onPlay && !items?.length;
+  const [on, press] = usePlayToggle(from, onPlay || (() => player.playTracks(items.map(toTrack), 0, { shuffle, from })));
   return (
     <div className="dd-bar-wrap">
       <div className={past ? 'dd-bar on' : 'dd-bar'} style={ddStyle(tint)} inert={!past}>
-        <button className="dd-bar-play" onClick={onPlay || (() => player.playTracks(items.map(toTrack), 0, { shuffle, from }))} disabled={empty} aria-label={`${title}: Abspielen`}>
-          <Icon name="play" size={18} />
+        <button className="dd-bar-play" onClick={press} disabled={empty} aria-label={`${title}: ${on ? 'Pause' : 'Abspielen'}`}>
+          <Icon name={on ? 'pause' : 'play'} size={18} />
         </button>
         <strong>{title}</strong>
       </div>
@@ -1744,16 +1790,14 @@ function Downloads() {
             {left > 0 && ` · lädt noch ${left}`}
           </p>
           <div className="actions">
-            <button className="primary" onClick={() => player.playTracks(tracks, 0, { shuffle, from: { label: 'Offline', name: 'Heruntergeladen' } })} disabled={!tracks.length} aria-label="Abspielen">
-              <Icon name="play" size={16} /> <span className="btn-text">Abspielen</span>
-            </button>
+            <PlayButton from={DOWNLOADS_FROM} start={() => player.playTracks(tracks, 0, { shuffle, from: DOWNLOADS_FROM })} disabled={!tracks.length} />
             <ShuffleButton on={shuffle} onClick={toggleShuffle} />
           </div>
         </div>
       </header>
       {/* Wie bei Spotify: die heruntergeladenen Titel selbst, nicht die Sammlungen dahinter */}
       {items.length ? (
-        <TrackList items={items} showAlbum table from={{ label: 'Offline', name: 'Heruntergeladen' }} />
+        <TrackList items={items} showAlbum table from={DOWNLOADS_FROM} />
       ) : (
         <Status empty="Noch nichts heruntergeladen. Der Pfeil auf Alben und Playlists lädt sie aufs Handy; Favoriten und Angeheftetes kommen im WLAN von selbst." />
       )}
@@ -1770,19 +1814,8 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
   const pins = usePins();
   const player = usePlayerActions();
   // Nur was die Markierung "läuft gerade" braucht; alles andere am Player lässt die Liste in Ruhe
-  const liveAlbum = usePlayerValue((p) => p.track?.albumId);
-  const hasTrack = usePlayerValue((p) => Boolean(p.track));
-  const origin = usePlayerValue((p) => p.origin);
-  const playing = usePlayerValue((p) => p.playing);
+  const live = useLive();
   const { index: offline } = useOffline();
-  // Läuft gerade aus diesem Eintrag? Die Herkunft kennt nur Art und Namen, das Album zusätzlich seine Kennung
-  const liveOf = (entry) => {
-    if (side || !hasTrack) return null;
-    const label = origin?.label || '';
-    const hit = entry.type === 'playlist' ? /Playlist/.test(label) && origin.name === entry.name : entry.type === 'album' && (!label || /Album/.test(label)) && liveAlbum === entry.id;
-    return hit ? (playing ? 'playing' : 'paused') : null;
-  };
-  const liveSpecial = (id) => (!side && hasTrack && playsFrom(id, origin) ? (playing ? 'playing' : 'paused') : null);
   // Vollständig auf dem Handy: alle Titel der Sammlung liegen im Speicher
   const savedOf = (entry) => {
     const set = !side && offlineAvailable && offline.sets[setKey(entry.type, entry.id)];
@@ -1800,7 +1833,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
         if (mode === 'next') {
           player.playNext(tracks);
           notice(tracks.length === 1 ? 'Als Nächstes eingereiht' : `${tracks.length} Titel als Nächstes eingereiht`);
-        } else player.playTracks(tracks, 0, { shuffle: mode === 'shuffle', from: entry.type === 'favorites' ? FAVORITES_FROM : { label: entry.type === 'album' ? 'Aus dem Album' : 'Aus der Playlist', name: entry.name } });
+        } else player.playTracks(tracks, 0, { shuffle: mode === 'shuffle', from: fromEntry(entry) });
       } catch {
         notice('Das hat nicht geklappt.');
       }
@@ -1817,7 +1850,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
       downloadSet(entry.type === 'favorites' ? FAVORITES_DOWNLOAD : { type: entry.type, id, name: entry.name, imageId: entry.imageId || null, sub: entry.sub }).catch(() => notice('Das Herunterladen hat nicht geklappt.'));
     }
   }, []);
-  const rowExtras = (entry) => ({ live: liveOf(entry), saved: savedOf(entry), onPlay: playEntry, onDownload: !side && offlineAvailable ? downloadEntry : undefined });
+  const rowExtras = (entry) => ({ live: live(fromEntry(entry)), saved: savedOf(entry), onPlay: playEntry, onDownload: !side && offlineAvailable ? downloadEntry : undefined });
   // Reihenfolge aller Angehefteten (auch was der Chip ausblendet), wie gezogen; Favoriten und Heruntergeladen ohne
   // eigenen Platz stehen vorn
   const orderIds = pinOrder(pins);
@@ -1989,7 +2022,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
       pinned
       current={current === 'downloads'}
       bare={bare}
-      live={liveSpecial('downloads')}
+      live={live(DOWNLOADS_FROM)}
       onClick={() => open({ type: 'downloads' })}
       art={
         <span className="liked-art dl-art">
@@ -2034,7 +2067,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
       <div className={drag.dragging ? `${listClass} reordering` : listClass}>
         {pinnedShown.map(({ id, special, entry }) => {
           if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
-          if (special) return <LibRow key={id} entry={special.entry} open={open} {...rowExtras(special.entry)} live={liveSpecial(id)} pinned current={current === id} art={special.art} drag={drag.props(id)} bare={bare} />;
+          if (special) return <LibRow key={id} entry={special.entry} open={open} {...rowExtras(special.entry)} pinned current={current === id} art={special.art} drag={drag.props(id)} bare={bare} />;
           return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} {...rowExtras(entry)} />;
         })}
         {shownRest.map((entry) => (
@@ -2067,6 +2100,7 @@ function Playlists({ open }) {
   useEffect(() => remember('musikapp.libLayout', layout), [layout]);
   const byRecent = useNarrow() && sort === 'recent';
   const pins = usePins();
+  const live = useLive();
   const { data, error } = useLoad(
     () => jf('Items', { includeItemTypes: 'Playlist', recursive: true, ...(byRecent ? { sortBy: 'DatePlayed,SortName', sortOrder: 'Descending' } : { sortBy: 'SortName' }) }),
     [byRecent],
@@ -2100,16 +2134,16 @@ function Playlists({ open }) {
             ? pinnedFirst(
                 data.Items.map((list) => ({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list), sub: `Playlist · ${list.ChildCount ?? 0} Titel` })),
                 pins.filter((pin) => pin.type === 'playlist')
-              ).map((entry) => <LibRow key={entry.id} entry={entry} open={open} pinned={isPinned(pins, entry.id)} coverSize={360} />)
+              ).map((entry) => <LibRow key={entry.id} entry={entry} open={open} pinned={isPinned(pins, entry.id)} coverSize={360} live={live(fromEntry(entry))} />)
             : [
                 <button key="favorites" className="card" onClick={() => open(FAVORITES_ENTRY)}>
                   <span className="liked-art"><Icon name="heart-full" size={56} /></span>
-                  <strong>Favoriten</strong>
+                  <strong className={live(FAVORITES_FROM) ? 'lib-live' : undefined}>Favoriten</strong>
                 </button>,
                 ...data.Items.map((list) => (
                 <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
                   <PlaylistArt id={list.Id} imageId={imageOf(list)} size={360} />
-                  <strong>{list.Name}</strong>
+                  <strong className={live(fromPlaylist(list.Id, list.Name)) ? 'lib-live' : undefined}>{list.Name}</strong>
                   {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
                 </button>
                 )),
@@ -2461,8 +2495,7 @@ function TopResult({ hit, term, songs, open }) {
             : kind === 'album'
               ? await jf('Items', { parentId: item.Id, includeItemTypes: 'Audio', sortBy: TRACK_SORT })
               : await jf(`Playlists/${item.Id}/Items`, { limit: 5000 });
-        const label = kind === 'artist' ? 'Vom Künstler' : kind === 'album' ? 'Aus dem Album' : 'Aus der Playlist';
-        player.playTracks(data.Items.map(toTrack), 0, { from: { label, name: item.Name } });
+        player.playTracks(data.Items.map(toTrack), 0, { from: fromEntry({ type: kind, id: item.Id, name: item.Name }) });
       }
       setState(null);
     } catch {
@@ -2711,7 +2744,7 @@ function AlbumDetail({ id, open, preview }) {
   const formats = [...new Set(tracks.map((t) => sourceLine(t, false)).filter(Boolean))];
   return (
     <>
-      <DetailBar title={album.Name} tint={tint} past={past} items={tracks} from={{ label: 'Aus dem Album', name: album.Name }} />
+      <DetailBar title={album.Name} tint={tint} past={past} items={tracks} from={fromAlbum(id, album.Name)} />
       <div className="album-main" style={tintStyle(tint)}>
       {/* Der Kopf als Plattenhülle: großes Cover, der Titel in voller Display-Größe, der Künstler kursiv darunter
           und die Fakten in der Schrift für Daten (siehe .album-head in app.css) */}
@@ -2748,7 +2781,7 @@ function AlbumDetail({ id, open, preview }) {
           <PlayButtons
             items={tracks}
             radioId={id}
-            from={{ label: 'Aus dem Album', name: album.Name }}
+            from={fromAlbum(id, album.Name)}
             pin={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: ['Album', artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
             download={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: ['Album', artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
           />
@@ -2759,11 +2792,11 @@ function AlbumDetail({ id, open, preview }) {
         discs.map((disc) => (
           <section key={disc}>
             <h2 className="disc-title">CD {disc}</h2>
-            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered table from={{ label: 'Aus dem Album', name: album.Name }} />
+            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered table from={fromAlbum(id, album.Name)} />
           </section>
         ))
       ) : (
-        data && (tracks.length ? <TrackList items={tracks} numbered table from={{ label: 'Aus dem Album', name: album.Name }} /> : <p className="widget-note">In diesem Album sind keine Titel.</p>)
+        data && (tracks.length ? <TrackList items={tracks} numbered table from={fromAlbum(id, album.Name)} /> : <p className="widget-note">In diesem Album sind keine Titel.</p>)
       )}
       </div>
       {others.length > 0 && (
@@ -2810,7 +2843,7 @@ function ArtistDetail({ id, name, open, preview }) {
     setProblem(null);
     try {
       const songs = await jf('Items', { albumArtistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT, limit: 500 });
-      player.playTracks(songs.Items.map(toTrack), 0, { shuffle, from: { label: 'Vom Künstler', name: artist.Name || name } });
+      player.playTracks(songs.Items.map(toTrack), 0, { shuffle, from: fromArtist(id, artist.Name || name) });
     } catch (err) {
       setProblem(err.message);
     }
@@ -2835,7 +2868,7 @@ function ArtistDetail({ id, name, open, preview }) {
   const pin = data && { type: 'artist', id, name: artist.Name || name, imageId: imageOf(artist) || null, sub: 'Künstler' };
   return (
     <>
-      <DetailBar title={artist.Name || name} tint={tint} past={past} onPlay={playAll} />
+      <DetailBar title={artist.Name || name} tint={tint} past={past} from={fromArtist(id, artist.Name || name)} onPlay={playAll} />
       <header ref={headRef} className={(art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain') + ' dd-head' + (data && !photo ? ' no-photo' : '')} style={ddStyle(tint)}>
         {/* Immer dieselbe Größe: Mit 360 beim Laden und 520 danach war es eine neue Adresse, das Bild lud neu und
             der Kreis stand kurz leer */}
@@ -2853,9 +2886,7 @@ function ArtistDetail({ id, name, open, preview }) {
             {singles.length > 0 && ` · ${singles.length} Singles und EPs`}
           </p>
           <div className="actions">
-            <button className="primary" onClick={playAll} aria-label="Alles abspielen">
-              <Icon name="play" size={16} /> <span className="btn-text">Alles abspielen</span>
-            </button>
+            <PlayButton from={fromArtist(id, artist.Name || name)} start={playAll} text="Alles abspielen" />
             <ShuffleButton on={shuffle} onClick={toggleShuffle} />
             {/* Wie Folgen bei Spotify: der Künstler kommt in die Bibliothek */}
             {pin && <LibraryButton entry={pin} />}
@@ -2870,7 +2901,7 @@ function ArtistDetail({ id, name, open, preview }) {
       {narrow && popular.length > 0 && (
         <>
           <h2 className="section-title">Beliebt</h2>
-          <TrackList items={popular} showAlbum showPlays={popular.some((t) => t.UserData?.PlayCount > 0)} from={{ label: 'Vom Künstler', name: artist.Name || name }} />
+          <TrackList items={popular} showAlbum showPlays={popular.some((t) => t.UserData?.PlayCount > 0)} from={fromArtist(id, artist.Name || name)} />
           {top.Items.length > 5 && (
             <button className="ghost artist-more" onClick={() => setMoreTop(!moreTop)} aria-expanded={moreTop}>
               {moreTop ? 'Weniger anzeigen' : 'Mehr anzeigen'}
@@ -2881,7 +2912,7 @@ function ArtistDetail({ id, name, open, preview }) {
       {!narrow && played.length > 0 && (
         <>
           <h2 className="section-title">Von dir am meisten gehört</h2>
-          <TrackList items={played} showAlbum showPlays table from={{ label: 'Vom Künstler', name: artist.Name || name }} />
+          <TrackList items={played} showAlbum showPlays table from={fromArtist(id, artist.Name || name)} />
         </>
       )}
       {narrow && kind && (
@@ -3268,7 +3299,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   };
   return (
     <>
-      <DetailBar title={name} tint={tint} past={past} items={tracks} from={{ label: 'Aus der Playlist', name }} />
+      <DetailBar title={name} tint={tint} past={past} items={tracks} from={fromPlaylist(id, name)} />
       <header ref={headRef} className="detail tinted dd-head" style={{ ...tintStyle(tint), ...ddStyle(tint) }}>
         {/* Wie bei Spotify: Suche in der Playlist über dem Cover (nur am Handy, siehe phone.css) */}
         {rows.length > 8 && (
@@ -3290,7 +3321,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
           </p>
           <PlayButtons
             items={tracks}
-            from={{ label: 'Aus der Playlist', name }}
+            from={fromPlaylist(id, name)}
             pin={{ type: 'playlist', id, name, imageId: ownImage || null, sub: `Playlist · ${tracks.length} Titel` }}
             download={{ type: 'playlist', id, name, imageId: ownImage || null, sub: `Playlist · ${tracks.length} Titel` }}
             extra={
@@ -3373,7 +3404,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
         </div>
       ) : (
         <>
-          <TrackList items={listItems} showAlbum table onRemove={remove} from={{ label: 'Aus der Playlist', name }} />
+          <TrackList items={listItems} showAlbum table onRemove={remove} from={fromPlaylist(id, name)} />
         </>
       )}
       {tracks.length > 0 && !query && <PlaylistSuggestions key={id} id={id} have={tracks} />}
@@ -3384,7 +3415,6 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
 // Die Favoriten als Playlist: eigene Seite mit Verlauf, Suche, Sortierung und Herunterladen wie jede andere. Nur was an
 // einer Playlist selbst hängt (umbenennen, löschen, teilen, Titel hinzufügen), gibt es nicht: Der Inhalt sind die Herzen.
 const FAVORITES_ENTRY = { type: 'favorites', id: 'favorites', name: 'Favoriten' };
-const FAVORITES_FROM = { label: 'Aus deinen Favoriten', name: 'Favoriten' };
 const FAVORITES_DOWNLOAD = { type: 'favorites', id: null, name: 'Favoriten', sub: 'Favoriten' };
 function FavoritesDetail() {
   const { toggleFavorite } = usePlayerActions();

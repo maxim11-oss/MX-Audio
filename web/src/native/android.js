@@ -3,6 +3,7 @@
 import { App } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import { MediaSession } from '@capgo/capacitor-media-session';
+import { createMediaFocus } from './mediaFocus.js';
 
 // Hält Prozessor und WLAN wach, solange Musik läuft (android/app/src/main/java/.../PlaybackLockPlugin.java)
 const PlaybackLock = registerPlugin('PlaybackLock');
@@ -42,14 +43,9 @@ App.addListener('backButton', ({ canGoBack }) => {
   else if (window.dispatchEvent(new Event('app:back-root', { cancelable: true }))) quiet(App.minimizeApp());
 });
 
-// Die Knöpfe in der Benachrichtigung rufen, was der Player zuletzt hinterlegt hat
-let actions = {};
+// Die Knöpfe in der Benachrichtigung rufen, was der Player oder das andere Gerät zuletzt hinterlegt hat
 for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']) {
-  quiet(MediaSession.setActionHandler({ action }, (details) => actions[action]?.(details)));
-}
-
-export function setActions(next) {
-  actions = next;
+  quiet(MediaSession.setActionHandler({ action }, (details) => focus.run(action, details)));
 }
 
 // Das Plugin lädt Cover selbst mit einer nackten Anfrage (ohne Anmeldung, ohne Weiterleitung) und schweigt, wenn
@@ -79,8 +75,7 @@ async function inline(url) {
 }
 
 let latest = 0;
-export async function setTrack(track, artwork) {
-  if (!track) return;
+async function showTrack(track, artwork) {
   const turn = ++latest;
   const text = { title: track.name || '', artist: track.mainArtist || track.artist || '', album: track.album || '' };
   // Erst der Text, damit er sofort umspringt; das Cover folgt, sobald es geladen ist
@@ -91,10 +86,14 @@ export async function setTrack(track, artwork) {
   quiet(MediaSession.setMetadata({ ...text, artwork: [{ src, sizes: '512x512' }] }));
 }
 
-// position und duration in Sekunden
-export function setState({ track, playing, position, duration }) {
-  quiet(MediaSession.setPlaybackState({ playbackState: !track ? 'none' : playing ? 'playing' : 'paused' }));
-  if (track && duration > 0) quiet(MediaSession.setPositionState({ duration, position: Math.min(Math.max(position, 0), duration), playbackRate: 1 }));
+// position und duration in Sekunden; remote: es läuft auf einem anderen Gerät, hier muss nichts wach bleiben
+function showState({ state, playing, position, duration, remote }) {
+  quiet(MediaSession.setPlaybackState({ playbackState: state }));
+  if (state !== 'none' && duration > 0) quiet(MediaSession.setPositionState({ duration, position: Math.min(Math.max(position, 0), duration), playbackRate: 1 }));
   // Pausiert mit Titel: Prozessor noch eine Weile wach halten, damit Wiedergabe in der Benachrichtigung greift
-  quiet(PlaybackLock.set({ playing: Boolean(track && playing), hold: Boolean(track && !playing) }));
+  quiet(PlaybackLock.set({ playing: Boolean(playing && !remote), hold: state === 'paused' && !remote }));
 }
+
+// Eigene Wiedergabe oder die eines anderen Geräts (mediaFocus.js)
+const focus = createMediaFocus({ showTrack, showState, hidden: () => document.hidden });
+export const { setActions, setTrack, setState, setRemote } = focus;

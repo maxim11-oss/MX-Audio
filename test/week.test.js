@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mondayOf, weekSpan } from '../server/week.js';
+import { createStats } from '../social/stats.js';
+
+const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const span = (...args) => {
+  const { start, end } = weekSpan(...args);
+  return [day(start), day(end)];
+};
+
+test('Montag der Woche: Montag, Dienstag und Sonntag', () => {
+  for (const at of ['2026-11-30T00:00:00', '2026-12-01T21:00:00', '2026-12-06T23:59:59']) assert.equal(day(mondayOf(at)), '2026-11-30');
+  assert.equal(day(mondayOf('2026-12-07T00:00:00')), '2026-12-07');
+});
+
+test('Woche und 2 Wochen, auch davor und über Jahreswechsel und Zeitumstellung', () => {
+  const now = new Date('2026-12-01T21:00:00');
+  assert.deepEqual(span('7', now), ['2026-11-30', '2026-12-07']);
+  assert.deepEqual(span('7', now, true), ['2026-11-23', '2026-11-30']);
+  assert.deepEqual(span('14', now), ['2026-11-23', '2026-12-07']);
+  assert.deepEqual(span('14', now, true), ['2026-11-09', '2026-11-23']);
+  assert.deepEqual(span(7, new Date('2027-01-01T12:00:00')), ['2026-12-28', '2027-01-04']);
+  assert.deepEqual(span(7, new Date('2026-10-25T12:00:00')), ['2026-10-19', '2026-10-26']);
+  assert.equal(weekSpan('30', now), null);
+  assert.equal(weekSpan('all', now), null);
+});
+
+// Die Abfrage selbst gegen echtes SQLite (das Plugin von Jellyfin speichert dort); braucht node:sqlite
+const sqlite = await import('node:sqlite').catch(() => null);
+test('SQL der Statistik beginnt am Montag', { skip: !sqlite && 'kein node:sqlite' }, async () => {
+  const asked = [];
+  const stats = createStats(async (path, init) => {
+    if (init?.body) asked.push(JSON.parse(init.body).CustomQueryString);
+    return { ok: true, status: 200, json: async () => ({ results: [], Items: [] }) };
+  });
+  await stats.own('a'.repeat(32), '7');
+  const week = asked[0];
+  asked.length = 0;
+  await stats.own('a'.repeat(32), '14');
+  const two = asked[0];
+  const db = new sqlite.DatabaseSync(':memory:');
+  const startOf = (sql, now) => {
+    const expr = /DateCreated >= (datetime\(.*?\))$/.exec(sql.trim())[1].replace("'now', 'localtime'", `'${now}'`);
+    return db.prepare(`SELECT ${expr} AS at`).get().at;
+  };
+  for (const now of ['2026-11-30 00:00:01', '2026-12-01 21:00:00', '2026-12-06 23:59:59']) {
+    assert.equal(startOf(week, now), '2026-11-30 00:00:00');
+    assert.equal(startOf(two, now), '2026-11-23 00:00:00');
+  }
+  assert.equal(startOf(week, '2026-12-07 00:00:00'), '2026-12-07 00:00:00');
+});

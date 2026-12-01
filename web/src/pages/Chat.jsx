@@ -1,3 +1,4 @@
+import { fromPlaylist } from '../playsFrom.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
@@ -369,7 +370,7 @@ function PlaylistCard({ m, mine, name, player, shares, open }) {
     try {
       const tracks = (await loadPlaylist(playlist.id)).Items.filter((item) => item.Type === 'Audio').map(toTrack);
       if (!tracks.length) notice('Die Playlist ist leer.');
-      else player.playTracks(tracks, 0, { from: { label: 'Aus der Playlist', name: playlist.name } });
+      else player.playTracks(tracks, 0, { from: fromPlaylist(playlist.id, playlist.name) });
     } catch {
       notice('Die Playlist lässt sich nicht öffnen. Vielleicht wird sie nicht mehr geteilt.');
     }
