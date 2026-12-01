@@ -3,7 +3,7 @@ import { Icon } from '../icons.jsx';
 import { useNarrow } from '../narrow.js';
 import { MyAvatar } from '../MyAvatar.jsx';
 import { Avatar } from '../ShareSheet.jsx';
-import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, takeOwnProfile, takeWantedProfile, unblockUser, useFriends, useMyProfile, useSocialAvailable, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
+import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, takeOwnProfile, takeWantedChat, takeWantedProfile, unblockUser, useFriends, useMyProfile, useSocialAvailable, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
 import { notice } from '../toast.js';
 import Chat from './Chat.jsx';
 import Profile from './Profile.jsx';
@@ -74,11 +74,13 @@ export default function Social({ open }) {
     return () => window.removeEventListener('app:own-profile', show);
   }, [myId]);
 
-  // Das Profil eines Freundes von einer anderen Seite (Vergleich, Menü): wie beim eigenen, nur mit seiner Kennung
+  // Das Profil oder der Chat eines Freundes von einer anderen Seite (Vergleich, Aktivität): wie beim eigenen, nur mit seiner Kennung
   useEffect(() => {
     const show = () => {
       const id = takeWantedProfile();
+      const chat = takeWantedChat();
       if (id) setStack([{ type: 'profile', id }]);
+      else if (chat) setStack([{ type: 'chat', id: chat }]);
     };
     show();
     window.addEventListener('app:friend-profile', show);

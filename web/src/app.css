@@ -1145,13 +1145,23 @@ dialog.settings {
     flex: 1 1 0;
     min-height: 4.5rem;
     display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  /* Der Auslauf unten ist ein eigenes Element: Als Innenabstand machte er die Fläche in niedrigen Fenstern höher als
+     ihren Platz, und der Songtext lief hinter dem Titel weiter */
+  .np-inline-lyrics .np-lyrics::after {
+    content: '';
+    display: block;
+    height: 9rem;
   }
   .np-inline-lyrics .np-lyrics {
-    padding: 0.25rem 0 45%;
+    padding: 0.25rem 0 0;
     mask-image: linear-gradient(transparent, #000 10%, #000 70%, transparent);
   }
+  /* Rechts Platz für die größere laufende Zeile (lyrics-grow.css), sonst schneidet der Rand sie ab */
   .np-inline-lyrics .np-lyrics.synced button {
-    padding: 0.2rem 0;
+    padding: 0.2rem 12% 0.2rem 0;
     font-size: 1.3rem;
   }
   .np-inline-lyrics .np-lyrics p {
@@ -2151,54 +2161,6 @@ dialog.phone-menu::backdrop {
   text-align: left;
 }
 .phone-menu-links button:active {
-  color: var(--accent);
-}
-/* Was bei den anderen läuft: eine Reihe zum Wischen mit rundem Cover, Name und Titel */
-.phone-menu-friends {
-  display: flex;
-  gap: 0.9rem;
-  margin: 0.25rem -1rem 0;
-  padding: 0.25rem 1rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.phone-menu-friends > div {
-  flex: none;
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 0.2rem;
-  width: 4.75rem;
-  text-align: center;
-}
-.phone-menu-friends button {
-  display: grid;
-  justify-items: center;
-  max-width: 100%;
-  text-align: center;
-}
-.phone-menu-friends .cover {
-  width: 4rem;
-  border-radius: 50%;
-  margin-bottom: 0.2rem;
-}
-.phone-menu-friends strong,
-.phone-menu-friends small {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.phone-menu-friends strong {
-  display: block;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.phone-menu-friends small {
-  color: var(--dim);
-  font-size: 0.75rem;
-}
-.phone-menu-friends small.live {
   color: var(--accent);
 }
 @media (prefers-reduced-motion: reduce) {

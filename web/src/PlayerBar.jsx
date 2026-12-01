@@ -12,6 +12,7 @@ import { Icon } from './icons.jsx';
 import { slideOut, swipe } from './swipe.js';
 import { tap } from './haptics.js';
 import { useQueueGestures, useQueueSheet } from './queueGestures.js';
+import { queueKeys } from './queueKeys.js';
 import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
 import { useNarrow } from './narrow.js';
@@ -96,7 +97,7 @@ const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, dra
         </button>
       )}
       {fingers && !current && grab && (
-        <button className="icon-btn queue-grip" aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
+        <button className="icon-btn queue-grip" data-queue-edit aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
           <Icon name="menu" size={18} />
         </button>
       )}
@@ -125,6 +126,7 @@ function QueueMenuItems({ t, i }) {
 function Queue({ onClose, docked = false }) {
   // Nur die Ausschnitte, die die Liste braucht: Lautstärke, Pause oder Fortschritt zeichnen sie nicht neu
   const queue = usePlayerValue((p) => p.queue);
+  const keys = useMemo(() => queueKeys(queue), [queue]);
   const index = usePlayerValue((p) => p.index);
   const origin = usePlayerValue((p) => p.origin);
   const { removeFromQueue, clearQueue, moveInQueue } = usePlayerActions();
@@ -184,7 +186,7 @@ function Queue({ onClose, docked = false }) {
   };
   const row = (t, i) => (
     <QueueRow
-      key={`${t.id}-${i}`}
+      key={keys[i]}
       t={t}
       i={i}
       state={i === index ? 'on' : i < index ? 'past' : ''}
@@ -241,7 +243,7 @@ function Queue({ onClose, docked = false }) {
                       <button className="link" onClick={() => saveQueueAsPlaylist(queue, index)}>
                         Als Playlist speichern
                       </button>
-                      <button className="link" onClick={clearQueue}>
+                      <button className="link" onClick={clearQueue} data-queue-edit>
                         Leeren
                       </button>
                     </span>
@@ -287,7 +289,7 @@ function Queue({ onClose, docked = false }) {
                 <button className="ghost" onClick={() => saveQueueAsPlaylist(queue, index)}>
                   Als Playlist speichern
                 </button>
-                <button className="ghost" onClick={clearQueue}>
+                <button className="ghost" onClick={clearQueue} data-queue-edit>
                   Leeren
                 </button>
               </>
@@ -311,7 +313,7 @@ function Queue({ onClose, docked = false }) {
             <button className="ghost" onClick={() => saveQueueAsPlaylist(queue, index)}>
               Als Playlist speichern
             </button>
-            <button className="ghost" onClick={clearQueue}>
+            <button className="ghost" onClick={clearQueue} data-queue-edit>
               Leeren
             </button>
           </>

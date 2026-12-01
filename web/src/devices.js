@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { api, isNative } from './api.js';
-import { createStartDetector, optimisticStep, prepareQueueTracks, queueSignature, queueTargetIndex, standToTake } from './devicesClaim.js';
+import { addHold, applyHold, createStartDetector, keepSame, optimisticQueue, optimisticStep, prepareQueueTracks, queueSignature, queueTargetIndex, standToTake } from './devicesClaim.js';
 import { notice } from './toast.js';
 import { isTablet } from './tablet.js';
 import { sleep } from './util.js';
@@ -100,13 +100,24 @@ const backoff = () => Math.min(5 * 60000, 15000 * 2 ** Math.max(0, misses - 1));
 let nudge = () => {};
 
 let listTurn = 0;
+// Vorgriffe auf Befehle, die das Gerät noch nicht bestätigt hat (applyHold), je Gerät
+const holds = new Map();
+// Frisch abgefragte Geräte mit den offenen Vorgriffen; Titel und Warteschlange behalten ihr Objekt, wenn sie gleich sind
+function settled(list) {
+  const now = Date.now();
+  return list.map((raw) => {
+    const { device, hold } = applyHold(raw, holds.get(raw.id), now);
+    if (!hold) holds.delete(raw.id);
+    return keepSame(device, snapshot.others.find((old) => old.id === raw.id));
+  });
+}
 export async function refreshDevices() {
   const turn = ++listTurn;
   try {
     const data = await api(`/music/devices?self=${deviceId}`);
     if (turn !== listTurn) return;
     misses = 0;
-    const others = data.devices || [];
+    const others = settled(data.devices || []);
     // Ist das gewählte Gerät nicht mehr da, endet die Verbindung
     const gone = snapshot.target && !others.some((device) => device.id === snapshot.target);
     set({ others, available: true, failed: false, listedAt: Date.now(), ...(gone && { target: null }) });
@@ -129,32 +140,36 @@ export function retryDevices() {
 
 // Ein Befehl an ein anderes Gerät. Die Anzeige springt sofort um und gleicht sich danach mit dem Gerät ab.
 // Befehle, die erst neuere Dienste und Apps kennen: Lehnt der ältere Dienst sie ab, soll das verständlich gemeldet werden
-const NEWER = new Set(['queueNext', 'queueAdd', 'toggleShuffle', 'setRepeat', 'jumpTo', 'removeFromQueue']);
+const NEWER = new Set(['queueNext', 'queueAdd', 'toggleShuffle', 'setRepeat', 'jumpTo', 'removeFromQueue', 'moveInQueue', 'clearQueue']);
 const UPDATE_TEXT = 'Das Gerät oder der Server braucht ein Update.';
 export async function sendToDevice(id, name, arg) {
   const chosen = name === 'load' ? arg.queue[arg.index] : null;
+  const target = snapshot.others.find((device) => device.id === id);
   const guess = {
     play: { playing: true },
     pause: { playing: false },
     setVolume: { volume: arg },
     seek: { position: arg },
-    toggleShuffle: { shuffle: !snapshot.others.find((device) => device.id === id)?.shuffle },
+    toggleShuffle: { shuffle: !target?.shuffle },
     setRepeat: { repeat: arg },
-    removeFromQueue: (() => {
-      const upcoming = snapshot.others.find((device) => device.id === id)?.upcoming;
-      return Array.isArray(upcoming) && { upcoming: upcoming.filter((_, n) => n !== arg?.offset - 1) };
-    })(),
     // Weiter und Zurück: Stelle auf 0, bei Weiter gleich der nächste Titel (optimisticStep)
-    next: optimisticStep(snapshot.others.find((device) => device.id === id), name),
-    previous: optimisticStep(snapshot.others.find((device) => device.id === id), name),
+    next: optimisticStep(target, name),
+    previous: optimisticStep(target, name),
     load: chosen && { playing: arg.playing, position: arg.position, track: { name: chosen.name, artist: chosen.artist, album: chosen.album, imageId: chosen.imageId } },
-  }[name];
-  if (guess) set({ others: snapshot.others.map((device) => (device.id === id ? { ...device, ...guess } : device)) });
+  }[name] || optimisticQueue(target, name, arg);
+  if (guess) {
+    // Beim Umziehen (load) wird nicht gehalten: castTo wartet dort auf die echte Meldung des Geräts
+    if (name === 'load') holds.delete(id);
+    else holds.set(id, addHold(holds.get(id), guess, Date.now()));
+    set({ others: snapshot.others.map((device) => (device.id === id ? { ...device, ...guess } : device)) });
+  }
   // Die laufende Abfrage kennt den Befehl noch nicht: Ihr Ergebnis soll die Anzeige nicht zurückwerfen
   listTurn += 1;
   try {
     await api(`/music/devices/${id}/cmd`, { method: 'POST', body: arg === undefined ? { name } : { name, arg } });
   } catch (err) {
+    // Nicht angekommen: kein Vorgriff mehr, die Anzeige zeigt wieder, was dort wirklich ist
+    holds.delete(id);
     await refreshDevices();
     // Der ältere Dienst kennt den neuen Befehl nicht und antwortet mit 400
     if (NEWER.has(name) && err.status === 400) throw new Error(UPDATE_TEXT);
@@ -363,7 +378,7 @@ function runCommand({ name, arg }) {
   else if (name === 'setVolume' || name === 'seek') p.command(name, arg);
   // Warteschlange und Modi: Der Player prüft und führt aus (ältere Apps übergehen diese Befehle einfach)
   else if (name === 'toggleShuffle') p.command('shuffle');
-  else if (name === 'queueNext' || name === 'queueAdd' || name === 'setRepeat' || name === 'jumpTo' || name === 'removeFromQueue') p.command(name, arg);
+  else if (name === 'queueNext' || name === 'queueAdd' || name === 'setRepeat' || name === 'jumpTo' || name === 'removeFromQueue' || name === 'moveInQueue' || name === 'clearQueue') p.command(name, arg);
 }
 
 // Läuft, solange die App offen ist. watchers: Fenster, Player oder Leiste sind zu sehen, dann öfter nachsehen (alle 1,5 s).

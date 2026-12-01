@@ -16,7 +16,7 @@ const MAX_DEVICES = 8;
 const MAX_PENDING = 20;
 // Höchstens so viele Titel zieht eine Warteschlange mit um
 const MAX_QUEUE = 100;
-const COMMANDS = new Set(['play', 'pause', 'next', 'previous', 'setVolume', 'seek', 'load', 'handoff', 'queueNext', 'queueAdd', 'toggleShuffle', 'setRepeat', 'jumpTo', 'removeFromQueue']);
+const COMMANDS = new Set(['play', 'pause', 'next', 'previous', 'setVolume', 'seek', 'load', 'handoff', 'queueNext', 'queueAdd', 'toggleShuffle', 'setRepeat', 'jumpTo', 'removeFromQueue', 'moveInQueue', 'clearQueue']);
 // Von diesen Befehlen zählt im Wartefach nur der letzte (Regler schicken viele Werte, load/handoff ersetzen einander).
 // Alle anderen (Titel einreihen, springen, entfernen) bleiben der Reihe nach erhalten.
 const REPLACING = new Set(['setVolume', 'seek', 'load', 'handoff', 'setRepeat']);
@@ -58,6 +58,8 @@ function cleanState(state) {
     ...(known && typeof state.shuffle === 'boolean' && { shuffle: state.shuffle }),
     ...(known && REPEATS.has(state.repeat) && { repeat: state.repeat }),
     ...(known && Array.isArray(state.upcoming) && { upcoming: cleanUpcoming(state.upcoming) }),
+    // Das Gerät versteht Umsortieren und Leeren der Warteschlange (moveInQueue, clearQueue)
+    ...(known && state.queueEdit === true && { queueEdit: true }),
   };
 }
 
@@ -215,11 +217,17 @@ export function createDevices() {
       if (!REPEATS.has(body.arg)) return null;
       arg = body.arg;
     }
-    if (name === 'jumpTo' || name === 'removeFromQueue') {
+    if (name === 'jumpTo' || name === 'removeFromQueue' || name === 'moveInQueue') {
       // Titel-Kennung plus Abstand zum laufenden Titel: Das Zielgerät prüft, ob dort wirklich dieser Titel steht
       const { id: trackId, offset } = body.arg || {};
       if (typeof trackId !== 'string' || !TRACK_ID.test(trackId) || !Number.isInteger(offset) || Math.abs(offset) > MAX_OFFSET) return null;
       arg = { id: trackId, offset };
+      // Umsortieren: nur unter den kommenden Titeln, beide Stellen als Abstand zum laufenden
+      if (name === 'moveInQueue') {
+        const { to } = body.arg;
+        if (!Number.isInteger(to) || to < 1 || to > MAX_OFFSET || offset < 1) return null;
+        arg.to = to;
+      }
     }
     if (name === 'handoff') {
       // Das Ziel muss ein anderes, gemeldetes Gerät desselben Kontos sein

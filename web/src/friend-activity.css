@@ -1,0 +1,286 @@
+/* Freunde-Aktivität (FriendActivity.jsx): die Reihe mit Profilbildern und das Blatt zum Titel */
+.act-mark {
+  height: 0;
+}
+.act-row {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.act-row::-webkit-scrollbar {
+  display: none;
+}
+.act-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  justify-items: center;
+  align-content: start;
+  gap: 0.1rem;
+  width: 6.1rem;
+  padding: 0.35rem 0.15rem;
+  border-radius: 8px;
+  text-align: center;
+}
+.act-face {
+  position: relative;
+  width: 3.75rem;
+  margin-bottom: 0.45rem;
+}
+.act-face .avatar {
+  width: 3.5rem;
+  font-size: 1.3rem;
+}
+.act-person.ring .avatar {
+  outline: 2px solid var(--dim);
+  outline-offset: 2px;
+}
+/* Das Cover sitzt unten rechts am Bild */
+.act-face .act-cover {
+  position: absolute;
+  right: -0.35rem;
+  bottom: -0.2rem;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 3px;
+  outline: 2px solid var(--act-bg, var(--bg));
+}
+.act-person :is(strong, small > span) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.act-person strong {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+.act-person small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+.act-person small > span:last-child {
+  min-width: 0;
+}
+.act-person small.live,
+.act-song strong.live {
+  color: var(--accent);
+}
+.act-eq {
+  flex: none;
+  height: 10px;
+}
+html:not(.touch) .act-person:hover {
+  background: var(--panel-2);
+}
+html.touch .act-person:active .act-face {
+  transform: scale(0.97);
+}
+/* Im Seitenmenü läuft die Reihe bis an den Rand */
+.phone-menu .act-row {
+  --act-bg: var(--panel);
+  margin: 0.25rem -1rem 0;
+  padding-inline: 0.7rem;
+}
+@media (max-width: 760px) {
+  /* Auf der Startseite wie die übrigen Reihen bis an den Bildschirmrand */
+  .page .act-row {
+    margin-inline: calc(-1 * clamp(1.25rem, 3vw, 3rem));
+    padding-inline: calc(clamp(1.25rem, 3vw, 3rem) - 0.6rem);
+  }
+}
+
+/* ── Das Blatt ── */
+.act-sheet {
+  display: grid;
+  gap: 1.1rem;
+  padding: 0.5rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+}
+.act-sheet h2 {
+  margin: 0.25rem 0 0;
+  font: 700 1.25rem/1.25 var(--body);
+  text-align: center;
+}
+.act-head {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+}
+.act-head .avatar {
+  width: 3.5rem;
+  font-size: 1.3rem;
+}
+.act-head > span,
+.act-last span,
+.act-song-open > span,
+.act-switch > span {
+  display: grid;
+  min-width: 0;
+}
+.act-head strong {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.act-head small,
+.act-link {
+  color: var(--dim);
+  font-size: 0.92rem;
+}
+.act-link {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0;
+  text-align: left;
+}
+.act-link:hover {
+  color: var(--ink);
+}
+.act-chat {
+  justify-self: center;
+  min-height: 44px;
+  padding: 0 1rem;
+}
+.act-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.act-song {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.act-song-open {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+  text-align: left;
+}
+.act-song-open .cover {
+  width: 4.6rem;
+  border-radius: 4px;
+}
+.act-song small,
+.act-last small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: 0.88rem;
+}
+.act-song strong {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+.act-song strong > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.act-song .act-eq {
+  height: 14px;
+}
+.act-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.act-actions .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+.act-actions .act-play {
+  width: 48px;
+  height: 48px;
+  margin-left: auto;
+}
+.act-reactions {
+  display: flex;
+  justify-content: space-between;
+}
+.act-reactions button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  font-size: 1.9rem;
+  line-height: 1;
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+.act-reactions button:active {
+  transform: scale(0.9);
+  transition-duration: 70ms;
+}
+.act-reactions button:disabled {
+  opacity: 0.5;
+}
+.act-reply {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 0.35rem 0 1.1rem;
+  border-radius: 24px;
+  background: var(--panel-2);
+}
+.act-reply input {
+  min-width: 0;
+  min-height: 48px;
+  font-size: 1rem;
+}
+.act-reply:focus-within {
+  outline: 2px solid var(--dim);
+}
+.act-last {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.9rem 0;
+  border-block: 1px solid var(--line);
+}
+.act-last .cover {
+  width: 2.75rem;
+  border-radius: 3px;
+}
+.act-last strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.act-switch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  min-height: 48px;
+}
+.act-switch strong {
+  color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+.act-switch small {
+  margin-top: 0.2rem;
+  color: var(--dim);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}

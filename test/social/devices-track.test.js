@@ -103,3 +103,21 @@ test('Regler ersetzen einander weiterhin, setRepeat auch', async () => {
   devices.push('u', 'geraet000001', { name: 'setRepeat', arg: 'one' });
   assert.deepEqual((await pending(devices, 'geraet000001')).map((c) => c.arg), [0.3, 'one']);
 });
+
+test('moveInQueue und clearQueue: nur unter den kommenden Titeln; queueEdit wird weitergereicht', async () => {
+  const devices = createDevices();
+  const state = { track: { name: 'A', artist: 'B', id: 't1' }, playing: true, position: 1, duration: 100, volume: 1, upcoming: [], queueEdit: true };
+  devices.report('konto', 'geraet-0001', { name: 'PC', kind: 'computer', state });
+  assert.equal(devices.list('konto', 'x')[0].queueEdit, true);
+  const push = (name, arg) => devices.push('konto', 'geraet-0001', { name, arg });
+  assert.equal(push('moveInQueue', { id: 't2', offset: 2, to: 1 }), true);
+  assert.equal(push('moveInQueue', { id: 't2', offset: 2 }), null);
+  assert.equal(push('moveInQueue', { id: 't2', offset: 2, to: 0 }), null);
+  assert.equal(push('moveInQueue', { id: 't2', offset: -1, to: 2 }), null);
+  assert.equal(push('clearQueue'), true);
+  const commands = await devices.wait('konto', 'geraet-0001', () => {});
+  assert.deepEqual(commands, [
+    { name: 'moveInQueue', arg: { id: 't2', offset: 2, to: 1 } },
+    { name: 'clearQueue', arg: null },
+  ]);
+});

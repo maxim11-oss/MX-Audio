@@ -12,6 +12,7 @@ import Menu, { cancelContextMenu, openContextMenu } from '../Menu.jsx';
 import Dialog from '../Dialog.jsx';
 import Deferred from '../Deferred.jsx';
 import '../profile-settings.css';
+import { FriendActivity } from '../FriendActivity.jsx';
 import PhoneMenu, { ProfileButton } from './PhoneMenu.jsx';
 import { matcher } from '../importLib.js';
 import { useNarrow } from '../narrow.js';
@@ -37,9 +38,9 @@ import { AccountMenu, ViewMenu, useWindowFrame } from '../TitleBar.jsx';
 import '../tablet-nav.css';
 import SideGrip from '../SideGrip.jsx';
 import '../card-menu.css';
-import { isPinned, isSpecialPin, movePin, setPinOrder, togglePin, usePins } from '../pins.js';
+import { isPinned, isSpecialPin, movePin, pinOrder, setPinOrder, togglePin, usePins } from '../pins.js';
 import { addToLibrary, inLibrary, toggleLibrary, useLibrary } from '../library.js';
-import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, isDownloaded, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setState, sizeText, usage, useOffline } from '../offline.js';
+import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, isDownloaded, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setKey, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
 const HEAD_COVER = '.detail > .cover';
@@ -1042,7 +1043,7 @@ function Discover({ open, onRequest }) {
       {recent.data && <QuickAccess albums={recentAlbums} open={open} />}
       <Mixes />
       <Suspense fallback={null}>
-        <NowListening open={open} />
+        <FriendActivity Frame={PlaylistSheet} open={open} title="Was deine Freunde hören" />
       </Suspense>
       {recentAlbums.length > 0 && (
         <Shelf title="Zuletzt gehört">
@@ -1335,42 +1336,13 @@ function ArtistGrid({ artists, open }) {
   );
 }
 
-function Favorites({ active }) {
-  // Die Seite bleibt verdeckt stehen; ohne diese Anstöße zeigte sie den Stand vom ersten Öffnen
-  const changes = usePlaylistsVersion((e) => Boolean(e.detail?.favorites));
-  const returns = useReturns(active);
-  const { data, error } = useLoad(loadFavorites, [], peekFavorites, changes + returns);
-  const art = artOf(data?.Items);
-  const tint = useTint(art);
-  const [headRef, past] = useHeadPast();
-  if (!data) return <Status error={error} />;
-  if (!data.Items.length) return <Status empty="Noch keine Favoriten. Das Herz neben einem Titel merkt ihn hier vor." />;
-  return (
-    <>
-      <DetailBar title="Favoriten" tint={tint} past={past} items={data.Items} from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} />
-      <header ref={headRef} className={art.length ? 'detail tinted dd-head' : 'detail plain dd-head'} style={ddStyle(tint)}>
-        {art.length > 0 && <ListArt ids={art} />}
-        <div>
-          <p className="dd-kind">Playlist</p>
-          <h2 className={titleStep('Favoriten')}>Favoriten</h2>
-          <p className="detail-meta">{data.Items.length} Titel</p>
-          <p className="dd-meta">{data.Items.length} Titel, {lengthText(data.Items)}</p>
-          <PlayButtons items={data.Items} from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} download={{ type: 'favorites', id: null, name: 'Favoriten', sub: 'Favoriten' }} />
-        </div>
-      </header>
-      <TrackList items={data.Items} showAlbum table from={{ label: 'Aus deinen Favoriten', name: 'Favoriten' }} />
-    </>
-  );
-}
-
 // Eine Zeile der Bibliothek auf dem Handy. Lange drücken öffnet wie bei Spotify ein kleines Menü zum Anheften;
 // der Knopf dafür liegt unsichtbar am rechten Rand, damit das Menü dort aufgeht.
 // drag: Eigenschaften zum Verschieben angehefteter Kacheln (usePinDrag)
 // live: 'playing' oder 'paused', wenn gerade aus diesem Album oder dieser Playlist gehört wird; saved: liegt
 // vollständig auf dem Handy; onPlay(entry, next) spielt den Eintrag ab oder reiht ihn als Nächstes ein
 // Gemerkt wie die Titelzeilen: In einer Liste mit 800 Alben zeichnet nur neu, was sich an der Zeile selbst ändert
-// onMove(id, delta): verschiebt angeheftete Einträge in der Reihenfolge, wie sie dastehen (sonst die gemerkte)
-const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload, bare, onMove = movePin }) {
+const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload, bare }) {
   const inside = inLibrary(useLibrary(), entry.id);
   return (
     <div
@@ -1431,24 +1403,29 @@ const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSi
               )}
             </>
           )}
-          <button
-            role="menuitem"
-            onClick={() => {
-              notice(toggleLibrary(entry) ? 'Zur Bibliothek hinzugefügt' : 'Aus der Bibliothek entfernt');
-            }}
-          >
-            {inside ? 'Aus Bibliothek entfernen' : 'Zur Bibliothek hinzufügen'}
-          </button>
-          <button role="menuitem" onClick={() => togglePin(entry)}>
-            {pinned ? 'Lösen' : 'Anheften'}
-          </button>
+          {/* Die Favoriten gehören immer dazu und stehen immer bei den Angehefteten */}
+          {!isSpecialPin(entry.id) && (
+            <>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  notice(toggleLibrary(entry) ? 'Zur Bibliothek hinzugefügt' : 'Aus der Bibliothek entfernt');
+                }}
+              >
+                {inside ? 'Aus Bibliothek entfernen' : 'Zur Bibliothek hinzufügen'}
+              </button>
+              <button role="menuitem" onClick={() => togglePin(entry)}>
+                {pinned ? 'Lösen' : 'Anheften'}
+              </button>
+            </>
+          )}
           {/* Dasselbe wie Ziehen, ohne Geste (für Bedienungshilfen und unruhige Hände) */}
           {pinned && (
             <>
-              <button role="menuitem" onClick={() => onMove(entry.id, -1)}>
+              <button role="menuitem" onClick={() => movePin(entry.id, -1)}>
                 Nach vorne
               </button>
-              <button role="menuitem" onClick={() => onMove(entry.id, 1)}>
+              <button role="menuitem" onClick={() => movePin(entry.id, 1)}>
                 Nach hinten
               </button>
             </>
@@ -1550,10 +1527,10 @@ function pinnedFirst(entries, pins) {
 
 const NO_ROWS = [];
 const SIDE_VIEWS = [['compact'], ['list'], ['grid']];
-// „Eigene Reihenfolge“ wie bei Spotify: Angeheftetes steht, wie es gezogen wurde; bei allen anderen Sortierungen
-// gilt die Sortierung auch unter den angehefteten Einträgen (sie bleiben aber oben)
-const LIB_SORTS = [['recent'], ['added'], ['name'], ['creator'], ['custom']];
-const LIB_SORT_LABELS = { recent: 'Zuletzt gespielt', added: 'Zuletzt hinzugefügt', name: 'Alphabetisch', creator: 'Ersteller', custom: 'Eigene Reihenfolge' };
+// Die Sortierung gilt für alles, was nicht angeheftet ist. Angeheftetes steht immer, wie es gezogen wurde (Version
+// 0.9.74 sortierte es mit um; das warf die eigene Reihenfolge durcheinander).
+const LIB_SORTS = [['recent'], ['added'], ['name'], ['creator']];
+const LIB_SORT_LABELS = { recent: 'Zuletzt gespielt', added: 'Zuletzt hinzugefügt', name: 'Alphabetisch', creator: 'Ersteller' };
 // Die Chips der Bibliothek in Spotifys Reihenfolge (Genres nur in der großen Ansicht am Handy)
 const LIB_FILTERS = [
   ['playlists', 'Playlists'],
@@ -1789,7 +1766,7 @@ function Downloads() {
 // stehen Playlists und zuletzt gehörte Alben gemischt da; mit Chip nur Playlists, alle Alben oder alle Künstler.
 // filter kommt am Handy von den Chips über der Seite, am PC wählt die Seitenleiste selbst.
 // compact: Handy (die Lupe steht oben im Kopf, „Zuletzt“ kurz)
-function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, current, compact = !side }) {
+function YourLibrary({ open, filter: outerFilter, side = false, current, compact = !side }) {
   const pins = usePins();
   const player = usePlayerActions();
   // Nur was die Markierung "läuft gerade" braucht; alles andere am Player lässt die Liste in Ruhe
@@ -1808,7 +1785,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   const liveSpecial = (id) => (!side && hasTrack && playsFrom(id, origin) ? (playing ? 'playing' : 'paused') : null);
   // Vollständig auf dem Handy: alle Titel der Sammlung liegen im Speicher
   const savedOf = (entry) => {
-    const set = !side && offlineAvailable && offline.sets[`${entry.type}:${entry.id}`];
+    const set = !side && offlineAvailable && offline.sets[setKey(entry.type, entry.id)];
     return Boolean(set && set.ids.length && set.ids.every((id) => offline.tracks[id]));
   };
   // Aus dem Menü einer Zeile (lange drücken): ganz abspielen oder hinter den laufenden Titel stellen.
@@ -1816,14 +1793,14 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   const playEntry = useCallback(
     async (entry, mode) => {
       try {
-        const items = entry.type === 'album' ? (await loadAlbum(entry.id))[1].Items : (await loadPlaylist(entry.id)).Items;
+        const items = entry.type === 'album' ? (await loadAlbum(entry.id))[1].Items : entry.type === 'favorites' ? (await loadFavorites()).Items : (await loadPlaylist(entry.id)).Items;
         const tracks = items.map(toTrack);
         if (!tracks.length) return notice('Hier ist nichts zum Abspielen.');
         tap();
         if (mode === 'next') {
           player.playNext(tracks);
           notice(tracks.length === 1 ? 'Als Nächstes eingereiht' : `${tracks.length} Titel als Nächstes eingereiht`);
-        } else player.playTracks(tracks, 0, { shuffle: mode === 'shuffle', from: { label: entry.type === 'album' ? 'Aus dem Album' : 'Aus der Playlist', name: entry.name } });
+        } else player.playTracks(tracks, 0, { shuffle: mode === 'shuffle', from: entry.type === 'favorites' ? FAVORITES_FROM : { label: entry.type === 'album' ? 'Aus dem Album' : 'Aus der Playlist', name: entry.name } });
       } catch {
         notice('Das hat nicht geklappt.');
       }
@@ -1833,38 +1810,26 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   );
   const downloadEntry = useCallback((entry, saved) => {
     tap();
-    if (saved) removeSet(entry.type, entry.id).then(() => notice('Download entfernt'));
+    const id = entry.type === 'favorites' ? null : entry.id;
+    if (saved) removeSet(entry.type, id).then(() => notice('Download entfernt'));
     else {
       notice('Wird heruntergeladen');
-      downloadSet({ type: entry.type, id: entry.id, name: entry.name, imageId: entry.imageId || null, sub: entry.sub }).catch(() => notice('Das Herunterladen hat nicht geklappt.'));
+      downloadSet(entry.type === 'favorites' ? FAVORITES_DOWNLOAD : { type: entry.type, id, name: entry.name, imageId: entry.imageId || null, sub: entry.sub }).catch(() => notice('Das Herunterladen hat nicht geklappt.'));
     }
   }, []);
   const rowExtras = (entry) => ({ live: liveOf(entry), saved: savedOf(entry), onPlay: playEntry, onDownload: !side && offlineAvailable ? downloadEntry : undefined });
-  // Reihenfolge aller Angehefteten, wie sie gerade dasteht (auch was der Chip ausblendet); unten gesetzt.
-  // Verschieben geht von dieser Reihenfolge aus und schaltet auf „Eigene Reihenfolge“, wie bei Spotify.
-  const shownOrder = useRef([]);
-  const reorder = (ids) => {
-    setPinOrder(ids);
-    if (sort !== 'custom') setSort('custom');
-  };
+  // Reihenfolge aller Angehefteten (auch was der Chip ausblendet), wie gezogen; Favoriten und Heruntergeladen ohne
+  // eigenen Platz stehen vorn
+  const orderIds = pinOrder(pins);
   // Gezogen: an die Stelle der Kachel darunter
   const drag = usePinDrag((from, to) => {
-    const ids = [...shownOrder.current];
+    const ids = [...orderIds];
     const at = ids.indexOf(to);
     if (ids.indexOf(from) === -1 || at === -1) return;
     ids.splice(ids.indexOf(from), 1);
     ids.splice(at, 0, from);
-    reorder(ids);
+    setPinOrder(ids);
   });
-  // Dasselbe über das Menü: einen Platz nach vorn (-1) oder hinten (1)
-  const movePinShown = (id, delta) => {
-    const ids = [...shownOrder.current];
-    const at = ids.indexOf(id);
-    const to = at + delta;
-    if (at === -1 || to < 0 || to >= ids.length) return;
-    [ids[at], ids[to]] = [ids[to], ids[at]];
-    reorder(ids);
-  };
   const [ownFilter, setOwnFilter] = useState(() => (side ? remembered('musikapp.sideFilter', [['all'], ...LIB_FILTERS], 'all') : 'all'));
   useEffect(() => {
     if (side) remember('musikapp.sideFilter', ownFilter);
@@ -1938,7 +1903,7 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   // Die sortierte Liste entsteht nur neu, wenn Daten, Chip oder Sortierung wechseln, nicht bei jedem Zeichnen.
   // So bleiben die Einträge dieselben Objekte, und die gemerkten Zeilen erkennen, dass sich nichts geändert hat.
   const ready = Boolean(data && data.length === queries.length);
-  const sorted = useMemo(() => {
+  const entries = useMemo(() => {
     if (!ready) return null;
     const [lists, played] = data;
     // Wann zuletzt gehört: je Album und je Künstler der jüngste gespielte Titel
@@ -1984,10 +1949,10 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       added: addedAt(artist.Id),
       creator: artist.Name,
     });
-    // Nur was in der Bibliothek steht; was es bei Jellyfin nicht mehr gibt, fällt weg. Sortiert wird alles (auch
-    // was der Chip ausblendet), damit die Angehefteten ihren Platz in der Sortierung haben (rank).
+    // Nur was in der Bibliothek steht; was es bei Jellyfin nicht mehr gibt, fällt weg
     const entries = [];
     for (const item of library) {
+      if (filter !== 'all' && `${item.type}s` !== filter) continue;
       if (item.type === 'playlist') {
         const list = playlistById.get(item.id);
         if (list) entries.push(playlistEntry(list));
@@ -2004,10 +1969,8 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
     };
     const byName = (a, b) => DE.compare(a.name, b.name);
     entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => DE.compare(a.creator || a.name, b.creator || b.name) || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
-    const rank = new Map(entries.map((entry, i) => [entry.id, i]));
-    return { entries: filter === 'all' ? entries : entries.filter((entry) => `${entry.type}s` === filter), rank };
+    return entries;
   }, [ready, data, filter, sort, library, details]);
-  const entries = sorted?.entries || null;
   const q = query.trim().toLowerCase();
   // Was nicht angeheftet ist und zur Suche passt, dazu die Anfangsbuchstaben für die Leiste am Rand
   const listed = useMemo(() => {
@@ -2050,17 +2013,9 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
   const showFavorites = favorites.TotalRecordCount > 0 && (filter === 'all' || filter === 'playlists') && hit({ name: 'Favoriten', sub: 'Playlist' });
   // Favoriten und Heruntergeladen stehen bei den angehefteten Kacheln und lassen sich wie sie verschieben
   const specials = {
-    favorites: showFavorites && { name: 'Favoriten', sub: `Playlist · ${favorites.TotalRecordCount} Titel`, onClick: onFavorites, art: <span className="liked-art"><Icon name="heart-full" size={side ? 18 : 26} /></span> },
+    favorites: showFavorites && { entry: { ...FAVORITES_ENTRY, sub: `Playlist · ${favorites.TotalRecordCount} Titel` }, art: <span className="liked-art"><Icon name="heart-full" size={side ? 18 : 26} /></span> },
     downloads: downloads && { special: downloads },
   };
-  // Reihenfolge aller Angehefteten: bei „Eigene Reihenfolge“ wie gemerkt (Favoriten und Heruntergeladen ohne Platz
-  // stehen vorn), sonst in der gewählten Sortierung. Favoriten und Heruntergeladen bleiben dann vorn, Angeheftetes,
-  // das nicht in der Bibliothek steht, kommt dahinter in der gemerkten Folge (sort ist stabil).
-  const storedIds = pins.map((pin) => pin.id);
-  for (const id of ['downloads', 'favorites']) if (!storedIds.includes(id)) storedIds.unshift(id);
-  const place = (id) => (isSpecialPin(id) ? -1 : sorted.rank.get(id) ?? Number.MAX_SAFE_INTEGER);
-  const orderIds = sort === 'custom' ? storedIds : [...storedIds].sort((a, b) => place(a) - place(b));
-  shownOrder.current = orderIds;
   const pinnedShown = orderIds
     .map((id) => (isSpecialPin(id) ? (specials[id] ? { id, special: specials[id] } : null) : (() => {
       const pin = pins.find((p) => p.id === id);
@@ -2079,8 +2034,8 @@ function YourLibrary({ open, onFavorites, filter: outerFilter, side = false, cur
       <div className={drag.dragging ? `${listClass} reordering` : listClass}>
         {pinnedShown.map(({ id, special, entry }) => {
           if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
-          if (special) return <LibRow key={id} entry={{ name: special.name, sub: special.sub }} live={liveSpecial(id)} pinned current={current === id} onClick={special.onClick} art={special.art} drag={drag.props(id)} bare={bare} />;
-          return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} onMove={movePinShown} {...rowExtras(entry)} />;
+          if (special) return <LibRow key={id} entry={special.entry} open={open} {...rowExtras(special.entry)} live={liveSpecial(id)} pinned current={current === id} art={special.art} drag={drag.props(id)} bare={bare} />;
+          return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} {...rowExtras(entry)} />;
         })}
         {shownRest.map((entry) => (
           <LibRow
@@ -2146,13 +2101,19 @@ function Playlists({ open }) {
                 data.Items.map((list) => ({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list), sub: `Playlist · ${list.ChildCount ?? 0} Titel` })),
                 pins.filter((pin) => pin.type === 'playlist')
               ).map((entry) => <LibRow key={entry.id} entry={entry} open={open} pinned={isPinned(pins, entry.id)} coverSize={360} />)
-            : data.Items.map((list) => (
+            : [
+                <button key="favorites" className="card" onClick={() => open(FAVORITES_ENTRY)}>
+                  <span className="liked-art"><Icon name="heart-full" size={56} /></span>
+                  <strong>Favoriten</strong>
+                </button>,
+                ...data.Items.map((list) => (
                 <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
                   <PlaylistArt id={list.Id} imageId={imageOf(list)} size={360} />
                   <strong>{list.Name}</strong>
                   {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
                 </button>
-              ))}
+                )),
+              ]}
         </div>
       )}
     </>
@@ -3420,6 +3381,85 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   );
 }
 
+// Die Favoriten als Playlist: eigene Seite mit Verlauf, Suche, Sortierung und Herunterladen wie jede andere. Nur was an
+// einer Playlist selbst hängt (umbenennen, löschen, teilen, Titel hinzufügen), gibt es nicht: Der Inhalt sind die Herzen.
+const FAVORITES_ENTRY = { type: 'favorites', id: 'favorites', name: 'Favoriten' };
+const FAVORITES_FROM = { label: 'Aus deinen Favoriten', name: 'Favoriten' };
+const FAVORITES_DOWNLOAD = { type: 'favorites', id: null, name: 'Favoriten', sub: 'Favoriten' };
+function FavoritesDetail() {
+  const { toggleFavorite } = usePlayerActions();
+  // Die Seite lädt bei jedem Öffnen; geändert wird sie auch durch jedes Herz und durch andere Geräte
+  const changes = usePlaylistsVersion((e) => Boolean(e.detail?.favorites));
+  const returns = useReturns(true);
+  const { data, error } = useLoad(loadFavorites, [], peekFavorites, changes + returns);
+  const art = useMemo(() => artOf(data?.Items), [data]);
+  const tint = useTint(art);
+  const [headRef, past] = useHeadPast();
+  const [query, setQuery] = useState('');
+  // Jellyfin merkt sich nicht, wann ein Herz dazukam: Statt einer eigenen Reihenfolge gilt „Titel“
+  const [stored, setSort] = useState(() => readPlaylistSort('favorites'));
+  const sort = stored.by === 'custom' ? { by: 'title', desc: false } : stored;
+  const chooseSort = (by) => {
+    const next = { id: 'favorites', by, desc: sort.by === by ? !sort.desc : false };
+    setSort(next);
+    try {
+      localStorage.setItem(playlistSortKey('favorites'), JSON.stringify({ by: next.by, desc: next.desc }));
+    } catch {
+      // Ohne Speicher gilt die Wahl nur, bis die Seite schließt
+    }
+  };
+  const rows = useMemo(() => (data ? sortPlaylistRows(data.Items, { by: sort.by, desc: sort.desc }) : null), [data, sort.by, sort.desc]);
+  const listItems = useMemo(() => (rows ? (query ? rows.filter((item) => matchesQuery(item, query)) : rows) : null), [rows, query]);
+  if (!rows) return <Status error={error} />;
+  const remove = async (item) => {
+    const track = toTrack(item);
+    await toggleFavorite(track, false);
+    noticeAction(`„${item.Name}“ entfernt`, 'Rückgängig', () => toggleFavorite(track, true));
+  };
+  return (
+    <>
+      <DetailBar title="Favoriten" tint={tint} past={past} items={rows} from={FAVORITES_FROM} />
+      <header ref={headRef} className="detail tinted dd-head" style={{ ...tintStyle(tint), ...ddStyle(tint) }}>
+        {rows.length > 8 && (
+          <label className="list-filter">
+            <Icon name="search" size={18} />
+            <input className="bare" type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="In Playlist suchen" aria-label="In Playlist suchen" />
+          </label>
+        )}
+        {art.length > 0 ? <ListArt ids={art} /> : <span className="mix-art list-art liked-art"><Icon name="heart-full" size={64} /></span>}
+        <div>
+          <p className="dd-kind">Playlist</p>
+          <h1 className={titleStep('Favoriten')}>Favoriten</h1>
+          <p className="dd-meta">
+            {rows.length} Titel{rows.length > 0 && `, ${lengthText(rows)}`}
+          </p>
+          <p className="detail-meta">
+            Playlist · {rows.length} Titel{rows.length > 0 && ` · ${lengthText(rows)}`}
+          </p>
+          <PlayButtons items={rows} from={FAVORITES_FROM} download={FAVORITES_DOWNLOAD} />
+          {rows.length > 1 && (
+            <div className="chip-actions">
+              <div className="pl-sort">
+                <Menu label="Sortieren" icon="sort" text={`Sortieren: ${PLAYLIST_SORTS[sort.by].label}`} className="chip-action">
+                  {Object.entries(PLAYLIST_SORTS)
+                    .filter(([by]) => by !== 'custom')
+                    .map(([by, { label }]) => (
+                      <button key={by} role="menuitem" className={sort.by === by ? 'pl-sort-on' : undefined} aria-current={sort.by === by || undefined} onClick={() => chooseSort(by)}>
+                        <span>{label}</span>
+                        {sort.by === by && <Icon name={sort.desc ? 'chevron-down' : 'chevron-up'} size={14} />}
+                      </button>
+                    ))}
+                </Menu>
+              </div>
+            </div>
+          )}
+        </div>
+      </header>
+      {rows.length === 0 ? <Status empty="Noch keine Favoriten. Das Herz neben einem Titel merkt ihn hier vor." /> : <TrackList items={listItems} showAlbum table onRemove={remove} from={FAVORITES_FROM} />}
+    </>
+  );
+}
+
 // "Empfohlene Titel" unter der Playlist: zehn Titel aus Jellyfins Mix zur Playlist, ohne was schon drin ist
 function PlaylistSuggestions({ id, have }) {
   const [rows, setRows] = useState(null);
@@ -3648,11 +3688,10 @@ const SHELVES = [
   ['albums', 'Alben'],
   ['artists', 'Künstler'],
   ['playlists', 'Playlists'],
-  ['favorites', 'Favoriten'],
   ['genres', 'Genres'],
 ];
 // Chips über der Bibliothek am Handy, wie bei Spotify; ohne Chip ("all") und bei den ersten drei zeigt
-// YourLibrary die Liste, Genres und Favoriten haben eigene Ansichten
+// YourLibrary die Liste, Genres haben eine eigene Ansicht; die Favoriten öffnen sich als Playlist
 const PHONE_SHELVES = [...LIB_FILTERS, ['genres', 'Genres']];
 const LIST_SHELVES = ['all', 'playlists', 'albums', 'artists'];
 // Seitenleiste am PC: Reiter und Regale als eine Liste, in der Reihenfolge von Strg+1 bis Strg+9.
@@ -3665,7 +3704,7 @@ const NAV = [
 ];
 const AREAS = NAV.flatMap(([, areas]) => areas);
 // Im Menü oben rechts heißen die Regale der Bibliothek nach ihrer großen Ansicht
-const LIBRARY_PAGES = { albums: 'Alle Alben', artists: 'Alle Künstler', playlists: 'Alle Playlists', favorites: 'Favoriten', genres: 'Genres' };
+const LIBRARY_PAGES = { albums: 'Alle Alben', artists: 'Alle Künstler', playlists: 'Alle Playlists', genres: 'Genres' };
 
 // Seitenleiste am PC: "shown" breit mit Namen, "hidden" schmal wie die eingeklappte Bibliothek bei Spotify
 // (nur Symbole und Cover). Der alte Name "hidden" bleibt, damit die gespeicherte Wahl gilt.
@@ -3697,7 +3736,6 @@ const LibraryPane = memo(YourLibrary);
 const AlbumsPane = memo(Albums);
 const ArtistsPane = memo(Artists);
 const PlaylistsPane = memo(Playlists);
-const FavoritesPane = memo(Favorites);
 const GenresPane = memo(Genres);
 // Selten geöffnete Seiten laden erst bei Bedarf und kurz nach dem Start im Leerlauf, damit der erste Klick sofort reagiert
 const loadStats = () => import('./Stats.jsx');
@@ -3711,7 +3749,6 @@ const StatsPane = memo(lazy(loadStats));
 const loadSpotify = () => import('./Spotify.jsx');
 const loadRequests = () => import('./Requests.jsx');
 const loadLastfm = () => import('./Lastfm.jsx');
-const loadFriends = () => import('./Friends.jsx');
 const loadImport = () => import('./Import.jsx');
 const named = (load, name) => lazy(() => load().then((module) => ({ default: module[name] })));
 const SpotifyAlbum = named(loadSpotify, 'SpotifyAlbum');
@@ -3722,7 +3759,6 @@ const SpotifySearch = named(loadSpotify, 'SpotifySearch');
 const Requests = lazy(loadRequests);
 const MissingAlbums = named(loadRequests, 'MissingAlbums');
 const Recommendations = named(loadLastfm, 'Recommendations');
-const NowListening = named(loadFriends, 'NowListening');
 const ImportHost = lazy(loadImport);
 const IMPORT_EVENTS = ['app:import-open'];
 // Wie in Import.jsx: Das Fenster hört auf dieses Ereignis (Deferred reicht es nach dem Laden noch einmal weiter)
@@ -3757,6 +3793,7 @@ const AlbumPane = memo(AlbumDetail);
 const ArtistPane = memo(ArtistDetail);
 const GenrePane = memo(GenreDetail);
 const PlaylistPane = memo(PlaylistDetail);
+const FavoritesPane = memo(FavoritesDetail);
 
 // Touch-Tablet: Beim Antippen einer Karte (Album, Playlist, Künstler) die Farbe ihres Covers schon holen, bevor die
 // Seite aufgeht (tint.js). Die Kennung steht in der Adresse des Cover-Bildes der Karte.
@@ -3836,8 +3873,6 @@ export default function Music() {
   const handlers = useRef({});
   const onRequest = useCallback((text) => handlers.current.request(text), []);
   const onRequestTerm = useCallback(() => handlers.current.request(termNow.current), []);
-  const onFavoritesShelf = useCallback(() => handlers.current.chooseShelf('favorites'), []);
-  const onFavoritesSide = useCallback(() => handlers.current.go('favorites'), []);
   const onTerm = useCallback((text) => {
     setQuery(text);
     setTerm(text);
@@ -4069,6 +4104,11 @@ export default function Music() {
   // Ein Bereich der Seitenleiste: verlässt geöffnete Alben, Künstler und Playlists
   const go = (id) => {
     if (id !== 'friends' && !AREAS.some(([area]) => area === id)) return;
+    // Die Favoriten sind eine Playlist und öffnen sich als Ebene, kein eigener Bereich
+    if (id === 'favorites') {
+      if (view?.type !== 'favorites') open(FAVORITES_ENTRY);
+      return;
+    }
     if (stack.length) leave();
     const inLibrary = SHELVES.some(([shelfId]) => shelfId === id);
     keepScroll(inLibrary ? 'library' : id);
@@ -4119,7 +4159,7 @@ export default function Music() {
     loadStatus();
   };
 
-  handlers.current = { request, chooseShelf, go };
+  handlers.current = { request };
   const toggleSidebar = () => !locked && setSidebar((current) => (current === 'shown' ? 'hidden' : 'shown'));
   commands.current = {
     go,
@@ -4154,18 +4194,11 @@ export default function Music() {
   else if (view?.type === 'spotify-playlist') top = <SpotifyPlaylist key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
   else if (view?.type === 'spotify-album') top = <SpotifyAlbum key={view.id} id={view.id} name={view.name} imageId={view.imageId} ui={SPOTIFY_UI} />;
   else if (view?.type === 'spotify-liked') top = <SpotifyLiked ui={SPOTIFY_UI} />;
+  else if (view?.type === 'favorites') top = <FavoritesPane />;
   else if (view?.type === 'history') top = <History />;
   else if (view?.type === 'wanted') top = <WantedAlbum key={view.id} artist={view.artist} title={view.title} album={view.album} open={open} />;
   else if (view?.type === 'downloads')
-    top = (
-      <Downloads
-        open={open}
-        onFavorites={() => {
-          leave();
-          chooseShelf('favorites');
-        }}
-      />
-    );
+    top = <Downloads open={open} />;
 
   // Die Klasse "pane" blendet eine Ansicht beim Erscheinen sanft ein. Die Bibliothek trägt sie nicht selbst,
   // weil dort schon das gewählte Regal einblendet.
@@ -4226,7 +4259,7 @@ export default function Music() {
                 </Menu>
               </header>
               <ErrorBoundary name="Bibliothek">
-              <LibraryPane side open={open} current={view ? (view.type === 'downloads' ? 'downloads' : view.id) : here === 'favorites' && !searching ? 'favorites' : undefined} onFavorites={onFavoritesSide} />
+              <LibraryPane side open={open} current={view ? (view.type === 'downloads' ? 'downloads' : view.id) : undefined} />
               </ErrorBoundary>
             </section>
           </nav>
@@ -4394,8 +4427,8 @@ export default function Music() {
               ))}
             </div>
           )}
-          {/* Am Handy eine Liste für alles (wie Spotify); die Favoriten öffnen sich über ihre Kachel */}
-          {ownLibrary && LIST_SHELVES.includes(shelf) && <LibraryPane open={open} filter={shelf} onFavorites={onFavoritesShelf} compact={narrow} />}
+          {/* Am Handy eine Liste für alles (wie Spotify) */}
+          {ownLibrary && LIST_SHELVES.includes(shelf) && <LibraryPane open={open} filter={shelf} compact={narrow} />}
           {/* Am PC: eine große Bibliothek, in der man zwischen Alben, Künstlern, Playlists, Favoriten und Genres wechselt */}
           {!ownLibrary && (
             <div className="tabs shelf lib-switch" role="group" aria-label="Bibliothek">
@@ -4409,7 +4442,6 @@ export default function Music() {
           {!ownLibrary && shelfPane('albums', <AlbumsPane open={open} />)}
           {!ownLibrary && shelfPane('artists', <ArtistsPane open={open} />)}
           {!ownLibrary && shelfPane('playlists', <PlaylistsPane open={open} />)}
-          {shelfPane('favorites', <FavoritesPane active={tab === 'library' && shelf === 'favorites'} />)}
           {shelfPane('genres', <GenresPane open={open} />)}
         </>
       )}
@@ -4447,6 +4479,7 @@ export default function Music() {
             setSettingsOpen(true);
           }}
           open={open}
+          Frame={PlaylistSheet}
         />
       )}
       {settingsOpen && (

@@ -80,6 +80,14 @@ export function usePins() {
 export const SPECIAL_PINS = ['favorites', 'downloads'];
 export const isSpecialPin = (id) => SPECIAL_PINS.includes(id);
 
+// Alle Angehefteten in eigener Reihenfolge, Favoriten und Heruntergeladen eingeschlossen (ohne eigenen Platz ganz oben).
+// Die Sortierung der übrigen Bibliothek ändert daran nichts.
+export function pinOrder(list) {
+  const ids = list.map((e) => e.id);
+  for (const special of ['downloads', 'favorites']) if (!ids.includes(special)) ids.unshift(special);
+  return ids;
+}
+
 // Eigene Reihenfolge (Ziehen in der Bibliothek): ids in der gewünschten Reihenfolge
 export function setPinOrder(ids) {
   const list = read();
@@ -91,8 +99,7 @@ export function setPinOrder(ids) {
 // Einen Platz nach vorn (-1) oder hinten (1), wie Ziehen, aber über das Menü. Favoriten und Heruntergeladen
 // zählen mit, auch wenn sie noch keinen eigenen Platz in der Liste haben.
 export function movePin(id, delta) {
-  const ids = read().map((e) => e.id);
-  for (const special of ['downloads', 'favorites']) if (!ids.includes(special)) ids.unshift(special);
+  const ids = pinOrder(read());
   const at = ids.indexOf(id);
   const to = at + delta;
   if (at === -1 || to < 0 || to >= ids.length) return;

@@ -75,16 +75,24 @@ function PlayerContexts({ value, progress, hub, actions, children }) {
   );
 }
 
-// MX Connect: Dieselbe Oberfläche zeigt ein anderes Gerät. mirror(real) liefert, was dort anders ist als hier.
-export function PlayerMirror({ mirror, progress, children }) {
+// MX Connect: Dieselbe Oberfläche zeigt ein anderes Gerät. mirror: was dort anders ist als hier (gemerktes Objekt)
+// Die Stelle im Titel kommt von MirrorProgress darin, damit die laufende Uhr nur trifft, wer sie anzeigt.
+export function PlayerMirror({ mirror, children }) {
   const real = useContext(PlayerContext);
-  const value = { ...real, ...mirror(real) };
+  // Dasselbe Objekt, solange sich hier und dort nichts ändert: Sonst zeichnete jeder Takt der Uhr alles neu
+  const value = useMemo(() => ({ ...real, ...mirror }), [real, mirror]);
   const [hub, actions] = useHub(value);
   return (
-    <PlayerContexts value={value} progress={progress} hub={hub} actions={actions}>
-      {children}
-    </PlayerContexts>
+    <PlayerContext.Provider value={value}>
+      <StoreContext.Provider value={hub}>
+        <ActionsContext.Provider value={actions}>{children}</ActionsContext.Provider>
+      </StoreContext.Provider>
+    </PlayerContext.Provider>
   );
+}
+export function MirrorProgress({ position, duration, children }) {
+  const value = useMemo(() => ({ position, duration }), [position, duration]);
+  return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>;
 }
 
 export const REPEAT_NEXT = { off: 'all', all: 'one', one: 'off' };
@@ -1133,6 +1141,8 @@ export function PlayerProvider({ children }) {
       shuffle,
       repeat,
       upcoming: upcomingShort(queue, index, 30, 7000, castTrack),
+      // Diese App versteht Umsortieren und Leeren von einem anderen Gerät aus
+      queueEdit: true,
     }),
   };
 
@@ -1356,6 +1366,12 @@ export function PlayerProvider({ children }) {
       const at = queueTargetIndex(queue, index, arg);
       if (at >= 0 && at !== index) removeFromQueue(at);
     },
+    // Umsortieren nur unter den kommenden Titeln
+    moveInQueue: (arg) => {
+      const at = queueTargetIndex(queue, index, arg);
+      if (at > index && Number.isInteger(arg.to) && arg.to >= 1) moveInQueue(at, index + arg.to);
+    },
+    clearQueue: () => clearUpcoming(),
   };
 
   // Fortschritt alle 10 Sekunden melden, solange etwas läuft

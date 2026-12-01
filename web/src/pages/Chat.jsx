@@ -8,27 +8,11 @@ import { loadPlaylist } from '../offline.js';
 import { PlaylistArt } from '../playlistArt.jsx';
 import { toTrack, usePlayerActions } from '../player.jsx';
 import { Avatar, ItemPicker, shareErrorText } from '../ShareSheet.jsx';
-import { createShare, loadMe, loadOlder, openChat, refreshLists, revokeShare, sendPlaylist, sendText, sendTrack, socialErrorText, useChat, useMyProfile, useShares, useUnread } from '../social.js';
+import { chatNoticeSeen, createShare, loadMe, loadOlder, markChatNoticeSeen, openChat, refreshLists, revokeShare, sendPlaylist, sendText, sendTrack, socialErrorText, useChat, useMyProfile, useShares, useUnread } from '../social.js';
 import { notice } from '../toast.js';
 
 // Der Chat mit einem Freund. Text steht nur als React-Text (white-space: pre-wrap in social.css), nie als HTML und
 // ohne automatische Links. Songs und Playlists erscheinen als kleine Karten mit Abspielen.
-
-const NOTICE_KEY = 'musikapp.chatNoticeSeen';
-const noticeSeen = (id) => {
-  try {
-    return localStorage.getItem(`${NOTICE_KEY}.${id}`) === '1';
-  } catch {
-    return false;
-  }
-};
-const rememberNotice = (id) => {
-  try {
-    localStorage.setItem(`${NOTICE_KEY}.${id}`, '1');
-  } catch {
-    // Ohne Speicher kommt der Hinweis beim nächsten Start wieder
-  }
-};
 
 // Entwürfe bleiben je Freund stehen, solange die App läuft
 const drafts = new Map();
@@ -55,7 +39,7 @@ export default function Chat({ friendId, name, single, onBack, onProfile, open }
   }, [me.loaded]);
   const account = me.profile?.id || (meFailed ? 'unbekannt' : null);
   const [confirmed, setConfirmed] = useState(false);
-  const acknowledged = confirmed || (account !== null && noticeSeen(account));
+  const acknowledged = confirmed || (account !== null && chatNoticeSeen(account));
 
   if (account === null) return <Frame name={name} friendId={friendId} single={single} onBack={onBack} onProfile={onProfile}><p className="widget-note soc-pad" role="status">Chat wird geladen …</p></Frame>;
   if (!acknowledged) {
@@ -67,7 +51,7 @@ export default function Chat({ friendId, name, single, onBack, onProfile, open }
           <button
             className="primary"
             onClick={() => {
-              rememberNotice(account);
+              markChatNoticeSeen(account);
               setConfirmed(true);
             }}
           >

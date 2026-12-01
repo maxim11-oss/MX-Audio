@@ -42,11 +42,14 @@
     display: block;
     position: sticky;
     /* sticky zählt ab dem Innenabstand der Seite (padding-top = Statusleiste); ohne den Ausgleich klebte der
-       Streifen unter der Statusleiste statt darauf */
+       Streifen unter der Statusleiste statt darauf. margin-top legt auch seine natürliche Stelle an den oberen Rand:
+       sticky hebt ihn erst an, wenn er sonst hinausliefe. Ohne das stand er bei wenig Scrollweg noch ein Stück tiefer,
+       und darüber blieb ein heller Spalt. */
     top: calc(-1 * var(--edge-top));
     z-index: 5;
     height: calc(var(--edge-top) + var(--edge-fade));
-    margin-bottom: calc(-1 * (var(--edge-top) + var(--edge-fade)));
+    margin-top: calc(-1 * var(--edge-top));
+    margin-bottom: calc(-1 * var(--edge-fade));
     background: linear-gradient(var(--bg) var(--edge-top), transparent);
     opacity: 0;
     pointer-events: none;

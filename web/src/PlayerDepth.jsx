@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cover, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import { Icon } from './icons.jsx';
 import { useActiveLine, useLyricsData } from './lyricsData.js';
-import { usePlayer } from './player.jsx';
+import { usePlayer, usePlayerActions } from './player.jsx';
 import { useArtist } from './useArtist.js';
 import { calm } from './util.js';
 
@@ -29,32 +29,77 @@ function useTrackItem(track) {
   return item;
 }
 
-// Die nächsten Zeilen ab der aktuellen; die Zeile, die gerade läuft, ist hell, die übrigen gedämpft
+// Eine Zeile der Karte, gemerkt: Beim Weiterrücken entstehen nur die beiden neu, die sich ändern
+const CardLine = memo(function CardLine({ line, past, current, seek }) {
+  return (
+    <button className={past ? 'past' : undefined} aria-current={current ? 'true' : undefined} onClick={() => seek(line.at)}>
+      {line.text}
+    </button>
+  );
+});
+
+// Mitlaufender Songtext in der Karte, mit derselben Bewegung wie oben im Player: Die Zeilen gleiten nach oben, die
+// laufende wird groß und hell. Geschoben wird mit transform (nicht gescrollt), damit das Wischen über der Karte den
+// Player scrollt und nicht den Text.
+function LyricsFlow({ lines, active, seek }) {
+  const list = useRef(null);
+  const placed = useRef(false);
+  // Leere Zeilen (Zwischenspiel) stehen in der Karte nicht; dann bleibt die Stelle an der letzten Zeile mit Text
+  const shown = lines.map((line, i) => ({ line, i })).filter(({ line }) => line.text?.trim());
+  let at = -1;
+  for (let n = 0; n < shown.length && shown[n].i <= active; n++) at = n;
+  const singing = shown[at]?.i === active;
+  useLayoutEffect(() => {
+    const node = list.current;
+    if (!node) return undefined;
+    const place = () => {
+      // Die vorige Zeile bleibt oben gerade noch im Auslauf zu sehen
+      const line = node.children[Math.max(at, 0)];
+      const before = at > 0 ? Math.min(node.children[at - 1].offsetHeight, 30) : 0;
+      node.style.transform = `translate3d(0, ${-Math.max(0, (line?.offsetTop || 0) - before)}px, 0)`;
+    };
+    // Beim ersten Mal ohne Bewegung an die Stelle, danach gleitend (Klasse flowing, player-depth.css)
+    place();
+    if (!placed.current) {
+      placed.current = true;
+      node.getBoundingClientRect();
+      node.classList.add('flowing');
+    }
+    const watch = new ResizeObserver(place);
+    watch.observe(node.parentElement);
+    return () => watch.disconnect();
+  }, [at]);
+  return (
+    <div className="np-card-flow">
+      <div className="np-card-lines" ref={list}>
+        {shown.map(({ line, i }, n) => (
+          <CardLine key={i} line={line} past={n < at || (n === at && !singing)} current={n === at && singing} seek={seek} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Der Songtext als Karte unter den Knöpfen; ohne Zeitangaben stehen die ersten Zeilen still da
 function LyricsCard({ track, onMore }) {
   const state = useLyricsData(track);
   const active = useActiveLine(state);
-  const { seek } = usePlayer();
+  const { seek } = usePlayerActions();
   if (state.status !== 'ready') return null;
-  const from = Math.max(active, 0);
-  const shown = [];
-  for (let i = from; i < state.lines.length && shown.length < 6; i++) {
-    if (state.lines[i].text?.trim()) shown.push(i);
-  }
-  if (!shown.length) return null;
+  const still = state.lines.filter((line) => line.text?.trim()).slice(0, 6);
+  if (!still.length) return null;
   return (
     <section className="np-card np-card-lyrics" aria-label="Songtext">
       <h2>Songtext</h2>
-      <div className="np-card-lines">
-        {shown.map((i) =>
-          state.synced ? (
-            <button key={i} className={i === active ? 'now' : undefined} aria-current={i === active ? 'true' : undefined} onClick={() => seek(state.lines[i].at)}>
-              {state.lines[i].text}
-            </button>
-          ) : (
-            <p key={i}>{state.lines[i].text}</p>
-          )
-        )}
-      </div>
+      {state.synced ? (
+        <LyricsFlow lines={state.lines} active={active} seek={seek} />
+      ) : (
+        <div className="np-card-lines">
+          {still.map((line, i) => (
+            <p key={i}>{line.text}</p>
+          ))}
+        </div>
+      )}
       <button className="np-card-more" onClick={onMore}>
         Mehr anzeigen
       </button>

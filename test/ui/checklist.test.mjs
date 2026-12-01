@@ -482,6 +482,59 @@ test('MX Connect: Handy zeigt den Titel des PCs mit grüner Gerätezeile; Weiter
 
 // Bis 1.12.2026 verschwand der Mini-Player nach „Pause“ am Handy, weiterspielen ging nur noch am PC. Jetzt wählt Steuern
 // das Gerät (RemotePlayer.jsx), und es bleibt auch pausiert sichtbar.
+test('MX Connect: „Als Nächstes“ am Handy folgt sofort, springt nicht zurück, und Entfernen und Umsortieren kommen am PC an', { skip }, async () => {
+  const names = () => phone.run(() => [...document.querySelectorAll('.np-queue .np-row strong')].map((e) => e.innerText));
+  const onPc = () => pc.run(() => window.musikapp.state().upcoming.map((t) => t.name));
+  await openBig(phone);
+  await phone.click('dialog[open] button[aria-label="Warteschlange"]');
+  await phone.waitFor(`document.querySelectorAll('.np-queue li').length > 3`, 'Warteschlange am Handy', 20000);
+  await sleep(900);
+  // Zeichnet die Liste nicht bei jedem Takt neu: Über drei Sekunden (zwei Abfragen, sechs Schläge der Uhr) ändert sich nichts
+  const changes = await phone.run(
+    () =>
+      new Promise((resolve) => {
+        let n = 0;
+        const watch = new MutationObserver((list) => (n += list.length));
+        watch.observe(document.querySelector('.np-queue'), { subtree: true, childList: true, attributes: true, characterData: true });
+        setTimeout(() => resolve((watch.disconnect(), n)), 3000);
+      })
+  );
+  assert.equal(changes, 0, `${changes} Änderungen in der ruhenden Liste`);
+
+  // Einen Titel weiter unten antippen: oben steht sofort der Rest, ohne zwischendurch den alten Stand zu zeigen
+  const before = await names();
+  await phone.run(() => {
+    window.__seen = [];
+    const note = () => {
+      const first = document.querySelector('.np-queue .np-row strong')?.innerText;
+      if (first && window.__seen.at(-1) !== first) window.__seen.push(first);
+    };
+    note();
+    window.__timer = setInterval(note, 20);
+    document.querySelectorAll('.np-queue .np-row')[1].click();
+  });
+  await pc.waitFor(`window.musikapp.state().track.name === ${JSON.stringify(before[1])}`, 'PC springt', 20000);
+  await sleep(3500);
+  const seen = await phone.run(() => (clearInterval(window.__timer), window.__seen));
+  assert.deepEqual(seen, [before[0], before[2]], 'die Liste sprang zurück');
+
+  // Entfernen und nach unten schieben
+  const list = await names();
+  await phone.run(() => document.querySelector('.np-queue li .icon-btn:not(.queue-grip)').click());
+  await phone.waitFor(`[...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].some((b) => b.innerText === 'Nach unten')`, 'Menü der Zeile');
+  await phone.run(() => [...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].find((b) => b.innerText === 'Nach unten').click());
+  await pc.waitFor(`window.musikapp.state().upcoming[0].name === ${JSON.stringify(list[1])} && window.musikapp.state().upcoming[1].name === ${JSON.stringify(list[0])}`, 'PC sortiert um', 20000);
+  await phone.waitFor(`document.querySelector('.np-queue .np-row strong').innerText === ${JSON.stringify(list[1])}`, 'Handy zeigt die neue Folge');
+  await sleep(800);
+  await phone.run(() => document.querySelector('.np-queue li .icon-btn:not(.queue-grip)').click());
+  await phone.waitFor(`[...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].some((b) => b.innerText === 'Aus der Warteschlange entfernen')`, 'Menü der Zeile');
+  await phone.run(() => [...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].find((b) => b.innerText === 'Aus der Warteschlange entfernen').click());
+  await pc.waitFor(`window.musikapp.state().upcoming[0].name === ${JSON.stringify(list[0])}`, 'PC entfernt', 20000);
+  assert.equal((await onPc()).length, list.length - 1);
+  await sleep(800);
+  await closeAll(phone);
+});
+
 test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt sich fortsetzen', { skip }, async () => {
   await pc.waitFor(PLAYING, 'PC spielt');
   // Das Handy ist seit dem letzten Test mit dem PC verbunden: Die Leiste steht immer, erst warten, bis sie weiß, dass der

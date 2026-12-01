@@ -33,13 +33,13 @@ import { sleep } from './util.js';
 //   sendRequest(userId)  acceptRequest(userId)  declineRequest(userId)  removeFriend(friendId)
 //   blockUser(userId)    unblockUser(userId)
 //   loadProfile(id)      lädt Profil, Verlauf und Top des Monats (je nur, wenn das Profil es freigibt)
-//   showProfile(id)      öffnet das Profil eines Freundes im Bereich Freunde, von jeder Seite aus
+//   showProfile(id)      öffnet das Profil eines Freundes im Bereich Freunde, von jeder Seite aus; showChat(id) den Chat
 //   loadOlder(friendId)     lädt die nächste ältere Seite und fügt sie ohne Duplikate oben ein (liefert die Anzahl neuer)
 //   openChat(friendId)   -> close()   lädt die Nachrichten, markiert gelesen, hält den Long-Poll (nur ein Chat zugleich)
 //   sendText(friendId, text)  sendTrack(friendId, trackId)  sendPlaylist(friendId, shareId)
 //   markRead(friendId)
 //   createShare(playlistId, friendId)  revokeShare(shareId)   (createShare liefert die Freigabe, sendPlaylist teilt sie im Chat)
-//   Hilfen: socialErrorText(err), chatNoticeSeen() / markChatNoticeSeen()  (Klartext-Hinweis beim ersten Öffnen)
+//   Hilfen: socialErrorText(err), chatNoticeSeen(konto) / markChatNoticeSeen(konto)  (Klartext-Hinweis, je Konto einmal)
 //
 // Annahmen über die Dienst-Antworten (social/ ist noch im Bau): Nachrichtenlisten sind ein Array oder { messages },
 // jede Nachricht hat eine aufsteigende id (sonst seq); "after" ist die letzte bekannte id. Eine einzelne Nachricht
@@ -114,6 +114,17 @@ export function showProfile(id) {
 export function takeWantedProfile() {
   const wanted = profileWanted;
   profileWanted = null;
+  return wanted;
+}
+// Ebenso der Chat mit einem Freund (Freunde-Aktivität)
+let chatWanted = null;
+export function showChat(id) {
+  chatWanted = id;
+  window.dispatchEvent(new Event('app:friend-profile'));
+}
+export function takeWantedChat() {
+  const wanted = chatWanted;
+  chatWanted = null;
   return wanted;
 }
 
@@ -575,20 +586,20 @@ export async function revokeShare(shareId) {
   return data;
 }
 
-// ── Hinweis zum Klartext beim ersten Öffnen ──────────────────
+// ── Hinweis zum Klartext beim ersten Öffnen (je Konto) ───────
 const NOTICE_KEY = 'musikapp.chatNoticeSeen';
-export function chatNoticeSeen() {
+export function chatNoticeSeen(account) {
   try {
-    return localStorage.getItem(NOTICE_KEY) === '1';
+    return Boolean(account) && localStorage.getItem(`${NOTICE_KEY}.${account}`) === '1';
   } catch {
     return false;
   }
 }
-export function markChatNoticeSeen() {
+export function markChatNoticeSeen(account) {
   try {
-    localStorage.setItem(NOTICE_KEY, '1');
+    localStorage.setItem(`${NOTICE_KEY}.${account}`, '1');
   } catch {
-    // Ohne Speicher erscheint der Hinweis beim nächsten Start wieder
+    // Ohne Speicher kommt der Hinweis beim nächsten Start wieder
   }
 }
 

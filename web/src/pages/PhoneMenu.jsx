@@ -1,9 +1,7 @@
-import { useEffect, useState } from 'react';
-import { api } from '../api.js';
-import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
+import { FriendActivity } from '../FriendActivity.jsx';
 import { Icon } from '../icons.jsx';
-import { showProfile, useFriends, useSocialAvailable, useUnread, watchLists } from '../social.js';
+import { useSocialAvailable, useUnread } from '../social.js';
 import { MyAvatar } from '../MyAvatar.jsx';
 
 
@@ -20,25 +18,13 @@ export function ProfileButton({ name, onClick }) {
 }
 
 // Das Seitenmenü auf dem Handy, wie bei Spotify: oben das Konto, darunter die Bereiche, die nicht in der Leiste
-// unten stehen und darunter, was bei den anderen läuft.
+// unten stehen, und darunter, was die Freunde hören (FriendActivity.jsx).
 // go(target): 'friends' | 'stats' | 'history'; settings(section) öffnet die Einstellungen. Musik anfragen und Playlist
 // importieren stehen dort unter „Konto und Server“, MX Connect hat seinen Knopf im Player.
-export default function PhoneMenu({ account, onClose, go, settings, open }) {
-  const [friends, setFriends] = useState([]);
-  const mine = useFriends().friends;
-  // Die Freundesliste lädt sonst erst auf der Freunde-Seite; ohne sie wäre kein Name als Freund erkennbar
-  useEffect(() => watchLists(), []);
+// Frame: Rahmen für das Blatt zur Höraktivität (PlaylistSheet aus Music.jsx)
+export default function PhoneMenu({ account, onClose, go, settings, open, Frame }) {
   const available = useSocialAvailable();
   const { total } = useUnread();
-  useEffect(() => {
-    let alive = true;
-    api('/music/friends?range=30')
-      .then((data) => alive && setFriends((data.users || []).filter((user) => !user.me && user.now)))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
   // Erst schließen, dann handeln: sonst läge das Menü über dem, was es öffnet (und der Übergang zur neuen
   // Ansicht begänne, während das Menü noch im obersten Layer liegt)
   const then = (action) => () => {
@@ -71,31 +57,7 @@ export default function PhoneMenu({ account, onClose, go, settings, open }) {
           </li>
         ))}
       </ul>
-      {friends.length > 0 && (
-        <section className="phone-menu-friends" aria-label="Bei den anderen läuft">
-          {friends.map((user) => {
-            const album = then(() => user.now.item.albumId && open({ type: 'album', id: user.now.item.albumId }));
-            const known = mine.some((friend) => friend.id === user.id);
-            return (
-              <div key={user.id}>
-                <button onClick={album} title={`${user.name}: ${user.now.item.name}`} aria-label={`Album zu ${user.now.item.name} öffnen`}>
-                  <Cover id={user.now.item.hasImage ? user.now.item.albumId : null} size={120} />
-                </button>
-                {known ? (
-                  <button onClick={then(() => showProfile(user.id))} aria-label={`Profil von ${user.name}`}>
-                    <strong>{user.name}</strong>
-                  </button>
-                ) : (
-                  <strong>{user.name}</strong>
-                )}
-                <button onClick={album} title={`${user.name}: ${user.now.item.name}`}>
-                  <small className={user.now.playing && !user.now.paused ? 'live' : ''}>{user.now.item.name}</small>
-                </button>
-              </div>
-            );
-          })}
-        </section>
-      )}
+      <FriendActivity Frame={Frame} open={open} leave={(action) => then(action)()} />
     </Dialog>
   );
 }

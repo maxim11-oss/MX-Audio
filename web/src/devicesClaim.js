@@ -141,6 +141,81 @@ export function deviceText({ current, track, playing, connected, self, action, m
   return action === 'cast' || action === 'pull' || action === 'handoff' ? 'Hier weiterhören' : 'Hier hören';
 }
 
+// ── Vorgriff halten ──────────────────────────────────────────
+// Nach einem Befehl zeigt die Anzeige sofort, was daraus werden soll (guess). Die nächsten Abfragen kennen den Befehl
+// aber oft noch nicht: Das Gerät muss ihn erst holen, ausführen und melden. Ohne Halten sprang die Anzeige dann kurz
+// auf den alten Stand zurück und wieder vor (Warteschlange und Titel flackerten). Darum gilt der Vorgriff weiter, bis
+// das Gerät ihn bestätigt, höchstens HOLD_MS lang.
+export const HOLD_MS = 3000;
+const sameIds = (a, b) => {
+  const n = Math.min(a.length, b.length, 5);
+  for (let i = 0; i < n; i++) if (a[i]?.id !== b[i]?.id) return false;
+  // Leer gegen gefüllt ist nie dasselbe; sonst zählen die ersten Titel (gemeldet wird nur ein Ausschnitt)
+  return Boolean(a.length) === Boolean(b.length);
+};
+const CONFIRMS = {
+  playing: (device, value) => device.playing === value,
+  shuffle: (device, value) => device.shuffle === value,
+  repeat: (device, value) => device.repeat === value,
+  track: (device, value) => (value.id ? device.track?.id === value.id : device.track?.name === value.name),
+  upcoming: (device, value) => Array.isArray(device.upcoming) && sameIds(device.upcoming, value),
+};
+// Ein neuer Befehl kommt zu einem noch offenen dazu (dreimal schnell „Weiter“): gemeinsam halten, Frist neu
+export function addHold(hold, guess, now) {
+  const patch = { ...hold?.patch, ...guess };
+  // Eine schon gehaltene Stelle ist seitdem weitergelaufen
+  if (hold && guess.position === undefined && patch.position !== undefined && patch.playing !== false) patch.position += (now - hold.at) / 1000;
+  return { patch, at: now, until: now + HOLD_MS };
+}
+// Stand des Geräts (frisch abgefragt) mit dem Vorgriff: { device, hold }; hold ist null, sobald alles bestätigt oder die
+// Frist um ist. Die Stelle läuft mit, solange der gehaltene Titel spielt.
+export function applyHold(device, hold, now) {
+  if (!hold || now >= hold.until) return { device, hold: null };
+  const { position, duration, volume, ...rest } = hold.patch;
+  const open = Object.keys(rest).filter((key) => CONFIRMS[key] && !CONFIRMS[key](device, rest[key]));
+  // Nur gespult oder leiser gestellt: dafür gibt es keine sichere Bestätigung, es zählt, ob der Wert schon passt
+  const at = position === undefined ? null : position + (device.playing && rest.playing !== false ? (now - hold.at) / 1000 : 0);
+  const seeking = at !== null && Math.abs(device.position - at) > 3;
+  const turning = volume !== undefined && Math.abs(device.volume - volume) > 0.02;
+  if (!open.length && !seeking && !turning) return { device, hold: null };
+  return {
+    device: { ...device, ...rest, ...(at !== null && { position: at }), ...(duration !== undefined && { duration }), ...(volume !== undefined && { volume }) },
+    hold,
+  };
+}
+
+// Nur was sich wirklich geändert hat, bekommt ein neues Objekt: Titel und Warteschlange kommen mit jeder Abfrage neu an
+// und ließen sonst alle anderthalb Sekunden die ganze Liste neu zeichnen
+const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+export function keepSame(next, before) {
+  if (!before) return next;
+  return {
+    ...next,
+    ...(next.track && same(next.track, before.track) && { track: before.track }),
+    ...(next.upcoming && same(next.upcoming, before.upcoming) && { upcoming: before.upcoming }),
+  };
+}
+
+// Warteschlange des anderen Geräts, wie sie nach einem Befehl aussehen soll (Abstände zählen vom laufenden Titel)
+export function optimisticQueue(device, name, arg) {
+  const list = device?.upcoming;
+  if (!Array.isArray(list)) return null;
+  if (name === 'removeFromQueue') return { upcoming: list.filter((_, n) => n !== arg?.offset - 1) };
+  if (name === 'clearQueue') return { upcoming: [] };
+  if (name === 'queueNext') return { upcoming: [...arg.tracks, ...list] };
+  // Gemeldet wird höchstens ein Ausschnitt: Nur bei einer kurzen Schlange steht ihr Ende wirklich da
+  if (name === 'queueAdd') return list.length < 25 ? { upcoming: [...list, ...arg.tracks] } : null;
+  if (name === 'moveInQueue') {
+    const next = [...list];
+    const [moved] = next.splice(arg.offset - 1, 1);
+    if (!moved) return null;
+    next.splice(arg.to - 1, 0, moved);
+    return { upcoming: next };
+  }
+  if (name === 'jumpTo' && arg?.offset > 0) return stepTo(device, arg.offset);
+  return null;
+}
+
 // ── Schnell reagieren ────────────────────────────────────────
 // Was die Anzeige eines anderen Geräts sofort zeigt, bevor es antwortet: bei "next" und "previous" springt die Stelle
 // auf 0, bei "next" mit bekannter Warteschlange steht gleich der nächste Titel da (und die Warteschlange ist um einen
@@ -148,8 +223,15 @@ export function deviceText({ current, track, playing, connected, self, action, m
 export function optimisticStep(device, name) {
   if ((name !== 'next' && name !== 'previous') || !device?.track) return null;
   if (name === 'previous') return { position: 0 };
-  const [first, ...rest] = Array.isArray(device.upcoming) ? device.upcoming : [];
-  if (!first) return { position: 0 };
+  return stepTo(device, 1) || { position: 0 };
+}
+
+// Der Titel offset Plätze hinter dem laufenden spielt, die davor sind vorbei
+function stepTo(device, offset) {
+  const list = Array.isArray(device?.upcoming) ? device.upcoming : [];
+  const first = list[offset - 1];
+  if (!first || !device.track) return null;
+  const rest = list.slice(offset);
   return {
     position: 0,
     upcoming: rest,

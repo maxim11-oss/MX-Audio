@@ -148,12 +148,34 @@
     text-wrap: balance;
     transition: color var(--m-slow) var(--m-ease-out);
   }
+  /* Mitlaufender Songtext: ein Fenster fester Höhe, hinter dem die Zeilen nach oben gleiten (PlayerDepth.jsx) */
+  .np-card-flow {
+    height: 13.5rem;
+    margin: 0 -16px;
+    padding: 0 16px;
+    overflow: hidden;
+    overflow: clip;
+    mask-image: linear-gradient(transparent, #000 1.9rem, #000 72%, transparent);
+  }
+  .np-card-flow .np-card-lines {
+    position: relative;
+    padding-bottom: 13.5rem;
+  }
+  .np-card-flow .np-card-lines button {
+    width: 100%;
+    /* Platz für die größere laufende Zeile */
+    padding-inline-end: 10%;
+    transform-origin: left center;
+  }
+  .np-card-flow .np-card-lines button.past {
+    color: color-mix(in srgb, var(--ink) 32%, transparent);
+  }
   .np-card-lines p {
     color: var(--ink);
     font-weight: 600;
     font-size: 1.1rem;
   }
-  .np-card-lines button.now {
+  .np-card-lines button[aria-current='true'] {
     color: #fff;
   }
 
@@ -294,6 +316,17 @@
 
 /* Bewegung: die Kopfzeile blendet ein, die Karten sind sofort da */
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Songtext-Karte: gleiten und wachsen wie oben im Player (lyrics-grow.css) */
+  .np-card-flow .np-card-lines.flowing {
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .np-card-flow .np-card-lines button {
+    transition: color var(--m-slow) var(--m-ease-out), transform 0.45s cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  .np-card-flow .np-card-lines button[aria-current='true'] {
+    transform: scale(1.08);
+    transition: color var(--m-slow) var(--m-ease-out), transform 0.6s cubic-bezier(0.22, 1.25, 0.36, 1);
+  }
   .np-mini {
     opacity: 0;
     transition: opacity var(--m-base) var(--m-ease-out), visibility 0s var(--m-base) var(--m-ease-out);

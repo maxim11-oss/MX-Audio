@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeDevice, castWindow, createStartDetector, GAP, optimisticStep, prepareQueueTracks, queueSignature, queueTargetIndex, standToTake, STAND_MARGIN, tapAction, upcomingShort } from '../web/src/devicesClaim.js';
+import { activeDevice, addHold, applyHold, castWindow, createStartDetector, GAP, HOLD_MS, keepSame, optimisticQueue, optimisticStep, prepareQueueTracks, queueSignature, queueTargetIndex, standToTake, STAND_MARGIN, tapAction, upcomingShort } from '../web/src/devicesClaim.js';
 
 test('erstes Abspielen zaehlt, laufende Wiedergabe nicht noch einmal', () => {
   const started = createStartDetector();
@@ -154,4 +154,66 @@ test('optimistisches Weiter: ohne Warteschlange nur die Stelle, Zurueck immer nu
   assert.deepEqual(optimisticStep({ ...device, upcoming: [{ id: 'b', name: 'B', artist: 'Y' }] }, 'previous'), { position: 0 });
   assert.equal(optimisticStep(device, 'pause'), null);
   assert.equal(optimisticStep({ track: null }, 'next'), null);
+});
+
+// ── Vorgriff halten (MX Connect) ─────────────────────────────
+const t = (id) => ({ id, name: id, artist: 'x', durationMs: 200000 });
+const pcAt = (id, rest, extra = {}) => ({ id: 'pc', playing: true, position: 10, duration: 200, volume: 0.5, shuffle: false, repeat: 'off', track: t(id), upcoming: rest.map(t), ...extra });
+
+test('Vorgriff: eine Abfrage mit dem alten Stand wirft die Anzeige nicht zurück, die Bestätigung löst ihn', () => {
+  const before = pcAt('a', ['b', 'c']);
+  const hold = addHold(null, optimisticStep(before, 'next'), 1000);
+  const stale = applyHold(pcAt('a', ['b', 'c']), hold, 1350);
+  assert.equal(stale.device.track.id, 'b');
+  assert.deepEqual(stale.device.upcoming.map((x) => x.id), ['c']);
+  assert.ok(stale.hold);
+  const fresh = applyHold(pcAt('b', ['c'], { position: 0.4 }), hold, 2000);
+  assert.equal(fresh.hold, null);
+  assert.equal(fresh.device.position, 0.4);
+  // Kommt nie eine Bestätigung, gilt nach der Frist wieder, was das Gerät meldet
+  assert.equal(applyHold(pcAt('a', ['b', 'c']), hold, 1000 + HOLD_MS).device.track.id, 'a');
+});
+
+test('Vorgriff: mehrere Befehle schnell hintereinander zählen zusammen, die Stelle läuft weiter', () => {
+  const one = { ...pcAt('a', ['b', 'c']), ...optimisticStep(pcAt('a', ['b', 'c']), 'next') };
+  let hold = addHold(null, optimisticStep(pcAt('a', ['b', 'c']), 'next'), 0);
+  hold = addHold(hold, optimisticStep(one, 'next'), 300);
+  // Das Gerät hat erst den ersten Befehl ausgeführt
+  assert.equal(applyHold(pcAt('b', ['c']), hold, 500).device.track.id, 'c');
+  hold = addHold(hold, { shuffle: true }, 2300);
+  const { device } = applyHold(pcAt('b', ['c']), hold, 2800);
+  assert.equal(Math.round(device.position * 10) / 10, 2.5);
+});
+
+test('Vorgriff: Pause gilt sofort, Lautstärke und Spulen bis der Wert ankommt', () => {
+  const paused = applyHold(pcAt('a', []), addHold(null, { playing: false }, 0), 200);
+  assert.equal(paused.device.playing, false);
+  assert.equal(applyHold(pcAt('a', [], { playing: false }), addHold(null, { playing: false }, 0), 200).hold, null);
+  assert.equal(applyHold(pcAt('a', []), addHold(null, { position: 90 }, 0), 1000).device.position, 91);
+  assert.equal(applyHold(pcAt('a', [], { position: 91.5 }), addHold(null, { position: 90 }, 0), 1000).hold, null);
+  assert.equal(applyHold(pcAt('a', []), addHold(null, { volume: 0.9 }, 0), 100).device.volume, 0.9);
+});
+
+test('Warteschlange im Vorgriff: entfernen, verschieben, springen, leeren, einreihen', () => {
+  const device = pcAt('a', ['b', 'c', 'd']);
+  const order = (guess) => guess.upcoming.map((x) => x.id).join('');
+  assert.equal(order(optimisticQueue(device, 'removeFromQueue', { id: 'c', offset: 2 })), 'bd');
+  assert.equal(order(optimisticQueue(device, 'moveInQueue', { id: 'd', offset: 3, to: 1 })), 'dbc');
+  assert.equal(order(optimisticQueue(device, 'moveInQueue', { id: 'b', offset: 1, to: 3 })), 'cdb');
+  assert.equal(order(optimisticQueue(device, 'clearQueue')), '');
+  assert.equal(order(optimisticQueue(device, 'queueNext', { tracks: [t('x')] })), 'xbcd');
+  assert.equal(order(optimisticQueue(device, 'queueAdd', { tracks: [t('x')] })), 'bcdx');
+  const jump = optimisticQueue(device, 'jumpTo', { id: 'c', offset: 2 });
+  assert.equal(jump.track.id, 'c');
+  assert.equal(order(jump), 'd');
+  assert.equal(optimisticQueue({ track: t('a') }, 'clearQueue'), null);
+});
+
+test('Gleiche Titel und Warteschlangen behalten ihr Objekt', () => {
+  const old = pcAt('a', ['b']);
+  const next = keepSame(pcAt('a', ['b'], { position: 12 }), old);
+  assert.equal(next.track, old.track);
+  assert.equal(next.upcoming, old.upcoming);
+  assert.equal(next.position, 12);
+  assert.notEqual(keepSame(pcAt('a', ['c']), old).upcoming, old.upcoming);
 });
