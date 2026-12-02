@@ -1743,7 +1743,7 @@ dialog.settings {
   .quick-tile .cover {
     border-radius: 6px 0 0 6px;
   }
-  .quick-tile span {
+  .quick-tile > span:not(.cover) {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -1992,6 +1992,21 @@ dialog.settings {
   .album-by em {
     font: 600 1rem var(--body);
     color: var(--ink);
+  }
+  .album-by {
+    margin-top: 0.5rem;
+    font: 400 1rem / 1.3 var(--body);
+  }
+  .album-facts,
+  .detail-source,
+  .tracks .mono {
+    font-family: var(--body);
+    letter-spacing: normal;
+    font-variant-numeric: tabular-nums;
+  }
+  .album-facts {
+    margin-top: 0.35rem;
+    font-size: 0.85rem;
   }
 
   .tabs.shelf {

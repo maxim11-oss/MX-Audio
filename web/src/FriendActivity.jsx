@@ -81,7 +81,7 @@ const Bars = ({ still = false }) => (
 // Eine Person in der Reihe: Bild, daran das Cover, Name, darunter was läuft oder zuletzt lief
 function Person({ face, name, now, text, live, ring, label, onClick }) {
   return (
-    <button className={ring ? 'act-person ring' : 'act-person'} onClick={onClick} aria-label={label} title={label}>
+    <button className={['act-person', ring && 'ring', live && 'live'].filter(Boolean).join(' ')} onClick={onClick} aria-label={label} title={label}>
       <span className="act-face">
         {face}
         {now && <Cover id={coverOf(now.item)} size={120} className="act-cover" />}

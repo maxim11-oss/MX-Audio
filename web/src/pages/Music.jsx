@@ -1338,10 +1338,13 @@ function GenreDetail({ id, name, open }) {
   const [albums, tracks] = data ? [data[0], data[1]] : [null, null];
   return (
     <>
-      <header className="detail plain">
+      {/* dd-head: am PC derselbe Kopf wie Alben (runder Abspielknopf), siehe Heruntergeladen */}
+      <header className="detail plain dd-head">
         <div>
+          <p className="dd-kind">Genre</p>
           <h1>{name}</h1>
           <p className="detail-meta">{data ? `Genre · ${albums.TotalRecordCount === 1 ? '1 Album' : `${albums.TotalRecordCount} Alben`} · ${tracks.TotalRecordCount} Titel` : 'Genre'}</p>
+          {data && <p className="dd-meta">{albums.TotalRecordCount === 1 ? '1 Album' : `${albums.TotalRecordCount} Alben`} · {tracks.TotalRecordCount} Titel</p>}
           <PlayButtons items={tracks?.Items || []} from={{ label: 'Aus dem Genre', name }} />
         </div>
       </header>
@@ -1782,10 +1785,16 @@ function Downloads() {
   const left = progress.total - progress.done;
   return (
     <>
-      <header className="detail plain">
+      {/* dd-head: am PC derselbe Kopf wie Alben und Playlists (runder Abspielknopf, detail-desktop.css); am Handy
+          gilt weiter detail-meta, am PC dd-meta */}
+      <header className="detail plain dd-head">
         <div>
           <h1>Heruntergeladen</h1>
           <p className="detail-meta">
+            {count} Titel · {sizeText(bytes)}
+            {left > 0 && ` · lädt noch ${left}`}
+          </p>
+          <p className="dd-meta">
             {count} Titel · {sizeText(bytes)}
             {left > 0 && ` · lädt noch ${left}`}
           </p>
@@ -2399,11 +2408,12 @@ function SearchHome({ open, onTerm }) {
           </ul>
         </>
       )}
-      <h2 className="section-title">Alle durchsuchen</h2>
-      {genres.data ? (
-        <GenreTiles genres={genres.data.Items} open={open} />
-      ) : (
-        <Status error={genres.error} shape="grid" />
+      {/* Ohne Genres in Jellyfin keine Überschrift über leerer Fläche */}
+      {genres.data?.Items.length === 0 ? null : (
+        <>
+          <h2 className="section-title">Alle durchsuchen</h2>
+          {genres.data ? <GenreTiles genres={genres.data.Items} open={open} /> : <Status error={genres.error} shape="grid" />}
+        </>
       )}
     </>
   );
@@ -2414,10 +2424,11 @@ function History() {
   const { data, error } = useLoad(() => jf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 150 }), []);
   return (
     <>
-      <header className="detail plain">
+      <header className="detail plain dd-head">
         <div>
           <h1>Zuletzt gehört</h1>
           <p className="detail-meta">{data ? `${data.Items.length} Titel` : 'Titel'}</p>
+          {data && <p className="dd-meta">{data.Items.length} Titel</p>}
           <PlayButtons items={data?.Items || []} from={{ label: 'Aus deinem Verlauf', name: 'Zuletzt gehört' }} />
         </div>
       </header>
