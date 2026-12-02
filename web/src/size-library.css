@@ -81,6 +81,21 @@
     height: 20px;
   }
 
+  /* Scrollleiste der Bibliothek: finish.css macht sie 12 px breit und erst bei Maus sichtbar, sie belegt ihren Platz
+     aber immer. Darum sitzt sie hier im Innenabstand der Leiste (8 px) statt im Inhalt: Zeilen und Cover enden rechts
+     bündig mit „Erstellen“, links und rechts bleiben je 16 px (vorher rechts 27 px). Der Platz bleibt auch bei kurzer
+     Bibliothek ohne Scrollleiste frei (stable), sonst reichten die Zeilen dann bis an den Rand der Leiste */
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib {
+    margin-right: -8px;
+    scrollbar-gutter: stable;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib::-webkit-scrollbar {
+    width: 8px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib::-webkit-scrollbar-thumb {
+    border-width: 2px;
+  }
+
   /* Listenansicht: Zeile 64 px, Cover 48 px, Name 16 px, Untertitel 14 px */
   html:not(.touch) .side-nav:not(.collapsed) .side-lib:not(.view-grid, .view-compact) .lib-row {
     contain-intrinsic-size: auto 64px;
@@ -106,7 +121,8 @@
     grid-template-columns: repeat(auto-fill, minmax(min(104px, calc((100% - 12px) / 2)), 1fr));
     /* Zeilenabstand 14 px: Zeile 190 + 14 = 204 px Raster */
     gap: 14px 12px;
-    padding: 4px 0 12px;
+    /* Oben 12 px: Die erste Reihe steht fast so weit unter der Sortierzeile wie die Reihen untereinander */
+    padding: 12px 0 12px;
   }
   html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .lib-row {
     contain-intrinsic-size: auto 192px;
