@@ -34,11 +34,13 @@ test('SQL der Statistik beginnt am Montag', { skip: !sqlite && 'kein node:sqlite
     if (init?.body) asked.push(JSON.parse(init.body).CustomQueryString);
     return { ok: true, status: 200, json: async () => ({ results: [], Items: [] }) };
   });
+  // Die erste Abfrage holt die Titel für die 90-%-Regel; gemeint ist die mit dem Zeitraum
+  const ranged = () => asked.find((sql) => sql.includes("datetime('now'"));
   await stats.own('a'.repeat(32), '7');
-  const week = asked[0];
+  const week = ranged();
   asked.length = 0;
   await stats.own('a'.repeat(32), '14');
-  const two = asked[0];
+  const two = ranged();
   const db = new sqlite.DatabaseSync(':memory:');
   const startOf = (sql, now) => {
     const expr = /DateCreated >= (datetime\(.*?\))$/.exec(sql.trim())[1].replace("'now', 'localtime'", `'${now}'`);

@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createStats, secondsNeeded, STRICT_SINCE } from '../social/stats.js';
+
+test('nötige Sekunden: 90 %, beim Überblenden etwas Luft, nie unter 20', () => {
+  assert.equal(secondsNeeded(200), 180);
+  assert.equal(secondsNeeded(300), 270);
+  // Kurzer Titel mit 12 Sekunden Überblenden: Ende wird bei 88 s gemeldet, 90 % wären 90 s
+  assert.equal(secondsNeeded(100), 85);
+  assert.equal(secondsNeeded(25), 20);
+});
+
+// Die Abfragen laufen gegen echtes SQLite mit der Tabelle des Plugins „Playback Reporting“
+const sqlite = await import('node:sqlite').catch(() => null);
+test('ab dem Stichtag zählt nur, was zu 90 % lief', { skip: !sqlite && 'kein node:sqlite' }, async () => {
+  const db = new sqlite.DatabaseSync(':memory:');
+  db.exec('CREATE TABLE PlaybackActivity (DateCreated TEXT, UserId TEXT, ItemId TEXT, ItemType TEXT, PlayDuration INTEGER)');
+  const user = 'a'.repeat(32);
+  const [long, short, unknown, gone] = ['b', 'c', 'd', 'e'].map((c) => c.repeat(32));
+  const before = '2026-12-02 18:00:00';
+  const after = STRICT_SINCE.replace('00:00:00', '12:00:00');
+  const insert = db.prepare('INSERT INTO PlaybackActivity VALUES (?, ?, ?, ?, ?)');
+  for (const [at, item, seconds] of [
+    [before, long, 30], // alte Regel: zählt
+    [before, long, 10], // zu kurz, auch früher nicht
+    [after, long, 30], // abgebrochen: zählt nicht mehr
+    [after, long, 185], // 92 % von 200 s: zählt
+    [after, short, 86], // 100-s-Titel, mit Überblenden beendet: zählt
+    [after, unknown, 25], // Länge unbekannt: 20 Sekunden reichen
+    [after, gone, 25], // aus der Bibliothek gelöscht: ebenso
+  ]) {
+    insert.run(at, user, item, 'Audio', seconds);
+  }
+  const library = { [long]: 200, [short]: 100, [unknown]: 0 };
+  const stats = createStats(async (path, init) => {
+    if (path.startsWith('/user_usage_stats/')) {
+      const sql = JSON.parse(init.body).CustomQueryString;
+      return { ok: true, status: 200, json: async () => ({ results: db.prepare(sql).all().map(Object.values) }) };
+    }
+    const ids = new URLSearchParams(path.split('?')[1]).get('ids')?.split(',') || [];
+    const Items = ids.filter((id) => id in library).map((id) => ({ Id: id, Name: id, RunTimeTicks: library[id] * 1e7 || undefined }));
+    return { ok: true, status: 200, json: async () => ({ Items }) };
+  });
+
+  const data = await stats.own(user, 'all');
+  assert.equal(data.plays, 5);
+  const recent = await stats.recent(user);
+  assert.equal(recent.length, 4, 'gelöschter Titel fehlt im Verlauf, sonst dieselben Einträge');
+});

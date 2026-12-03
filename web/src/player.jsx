@@ -11,6 +11,7 @@ import { measureCover } from './tint.js';
 import { createChangeWriter, createLazyWriter } from './saveLater.js';
 import { notice, noticeAction } from './toast.js';
 import { STALL_MS, nextPlayable, nextStep, troubleKind } from './playTrouble.js';
+import { heardEnough } from './heard.js';
 import { artistsFromItem, tidyArtists } from './artistNames.js';
 import { warmCover } from './CoverSwap.jsx';
 import { playlistsChanged } from './playlistArt.jsx';
@@ -455,12 +456,17 @@ export function PlayerProvider({ children }) {
   // Jellyfin erfährt nur von Titeln aus der eigenen Bibliothek. Läuft das Video, zählt die Stelle im Video,
   // umgerechnet auf die Länge der Datei: Am Ende des Videos steht der Titel am Ende, und die Last.fm- und
   // ListenBrainz-Plugins von Jellyfin scrobbeln ihn wie sonst auch.
-  const report = useCallback((event, item, paused = false) => {
+  // finished: der Titel lief von selbst bis ans Ende und wird gerade ausgeblendet (die Stelle liegt dann bis zu
+  // 12 Sekunden vor dem Ende, zählt aber als durchgehört).
+  const report = useCallback((event, item, paused = false, finished = false) => {
     if (item.spotify) return;
     const audio = audioRef.current;
     const v = vid.current;
-    const seconds = v.owns && v.trackId === item.id && v.length ? (Math.min(v.at, v.length) / v.length) * ((item.durationMs || 0) / 1000) : audio?.currentTime || 0;
-    const body = { itemId: item.id, positionMs: Math.round(seconds * 1000), paused };
+    const length = (item.durationMs || 0) / 1000;
+    const seconds = v.owns && v.trackId === item.id && v.length ? (Math.min(v.at, v.length) / v.length) * length : audio?.currentTime || 0;
+    // Abgebrochen: 0:00 melden, damit Last.fm und ListenBrainz nicht scrobbeln (heard.js)
+    const counts = finished || heardEnough(seconds, length);
+    const body = { itemId: item.id, positionMs: event === 'stop' && !counts ? 0 : Math.round(seconds * 1000), paused };
     // Offline gehört: Das Ende merkt sich die App und meldet es nach, sobald Jellyfin wieder da ist (dann scrobbelt
     // es auch). Zwischenstände offline zählen nicht.
     if (reachability() === false) {
@@ -1532,7 +1538,7 @@ export function PlayerProvider({ children }) {
       // Übergabe: das andere Deck startet, das laufende klingt aus. Jellyfin erfährt das Ende des alten Titels
       // jetzt, solange audioRef noch auf ihn zeigt; sonst ginge die Stelle des neuen (0:00) mit, und Last.fm
       // zählte ihn nicht
-      if (reported.current) report('stop', reported.current);
+      if (reported.current) report('stop', reported.current, false, true);
       reported.current = null;
       spare.currentTime = 0;
       fadeDecks(audio, spare, seconds);
