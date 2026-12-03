@@ -2218,8 +2218,7 @@ dialog::backdrop {
   .np-cover {
     animation-name: appear;
   }
-  .np-cover .cover,
-  .np-lyrics.synced button[aria-current='true'] {
+  .np-cover .cover {
     transform: none;
   }
   .eq i,

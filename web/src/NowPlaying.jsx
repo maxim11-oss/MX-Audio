@@ -229,7 +229,8 @@ export function Lyrics({ track, fill = false, go }) {
       if (box && active === -1) box.scrollTop = 0;
       return;
     }
-    box.scrollTo({ top: line.offsetTop - box.clientHeight * 0.4 + line.clientHeight / 2, behavior: calm() ? 'auto' : 'smooth' });
+    // Immer gleitend, auch bei „weniger Bewegung“: Springt der Text, verliert man die Zeile (lyrics-grow.css)
+    box.scrollTo({ top: line.offsetTop - box.clientHeight * 0.4 + line.clientHeight / 2, behavior: 'smooth' });
   }, [active, state.status]);
 
   if (state.status === 'loading') return <p className="np-empty">Songtext wird geladen …</p>;

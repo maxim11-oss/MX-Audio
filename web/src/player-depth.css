@@ -315,8 +315,8 @@
 }
 
 /* Bewegung: die Kopfzeile blendet ein, die Karten sind sofort da */
-@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
-  /* Songtext-Karte: gleiten und wachsen wie oben im Player (lyrics-grow.css) */
+/* Songtext-Karte: gleiten und wachsen wie oben im Player, auch bei „weniger Bewegung“ (lyrics-grow.css) */
+@media (max-width: 760px) {
   .np-card-flow .np-card-lines.flowing {
     transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -327,6 +327,8 @@
     transform: scale(1.08);
     transition: color var(--m-slow) var(--m-ease-out), transform 0.6s cubic-bezier(0.22, 1.25, 0.36, 1);
   }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
   .np-mini {
     opacity: 0;
     transition: opacity var(--m-base) var(--m-ease-out), visibility 0s var(--m-base) var(--m-ease-out);
