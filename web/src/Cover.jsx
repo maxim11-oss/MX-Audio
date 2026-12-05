@@ -8,7 +8,8 @@ import { IMAGE_TAG_CHANGED } from './imageTags.js';
 // Heruntergeladene Cover kommen aus dem Speicher des Handys (offline.js), sonst von Jellyfin
 // sync: Bild sofort dekodieren. Das große Cover im Player liegt auf einer bewegten Ebene; mit decoding="async"
 // zeigt der Browser dort beim Neuzeichnen kurz den dunklen Grund (das sah wie Blinken aus).
-export function Cover({ id, size = 300, className = '', eager = false, sync = false }) {
+// onOpen: Das Cover lässt sich anklicken (Großansicht, CoverZoom.jsx); openLabel ist dann sein Name für Screenreader
+export function Cover({ id, size = 300, className = '', eager = false, sync = false, onOpen, openLabel }) {
   const [local, setLocal] = useState(() => localImage(id, size));
   // Kommt eine schärfere Fassung dieses Covers an, wird es neu geholt
   const [fresh, setFresh] = useState(0);
@@ -67,6 +68,21 @@ export function Cover({ id, size = 300, className = '', eager = false, sync = fa
     if (img.current?.complete && img.current.naturalWidth) setShown(src);
   }, [src]);
   const waiting = !sync && shown !== src;
+  // Anklickbar: auch mit Tastatur (Enter, Leertaste) wie ein Knopf
+  const openable = onOpen
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': openLabel,
+        'data-open': '',
+        onClick: onOpen,
+        onKeyDown: (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          onOpen();
+        },
+      }
+    : {};
   return src && !failed ? (
     <img
       ref={img}
@@ -78,6 +94,7 @@ export function Cover({ id, size = 300, className = '', eager = false, sync = fa
       data-wait={waiting ? '' : undefined}
       onLoad={() => setShown(src)}
       onError={onError}
+      {...openable}
     />
   ) : (
     <span className={`cover cover-empty ${className}`}>

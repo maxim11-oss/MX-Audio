@@ -41,6 +41,7 @@ import '../card-menu.css';
 import { isPinned, isSpecialPin, movePin, pinOrder, setPinOrder, togglePin, usePins } from '../pins.js';
 import { addToLibrary, inLibrary, toggleLibrary, useLibrary } from '../library.js';
 import { localAvailable, localItems, refreshLocal, useLocalMusic } from '../localMusic.js';
+import { ZoomableCover } from '../CoverZoom.jsx';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, isDownloaded, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setKey, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
@@ -2820,7 +2821,8 @@ function AlbumDetail({ id, open, preview }) {
           und die Fakten in der Schrift für Daten (siehe .album-head in app.css) */}
       <header ref={headRef} className="detail album-head dd-head" style={ddStyle(tint)}>
         {/* Am Touch-Tablet 480: Bei dichtem Bildschirm (2,25) wird so ein 640-px-Bild für die 232 CSS-px des Kopfes angefragt, nicht eins mit 960 px (pixels() in api.js) */}
-        <Cover id={data ? imageOf(album) || publicCover : preview.imageId} size={data ? (touchWide() ? 480 : 640) : 360} />
+        {/* Klick aufs Cover zeigt es groß (CoverZoom.jsx) */}
+        <ZoomableCover id={data ? imageOf(album) || publicCover : preview.imageId} size={data ? (touchWide() ? 480 : 640) : 360} label={`Cover von ${album.Name || 'diesem Album'} groß anzeigen`} />
         <div>
           <p className="dd-kind">Album</p>
           <h1 className={[album.Name?.length > 34 && 'long', titleStep(album.Name)].filter(Boolean).join(' ') || undefined}>{album.Name}</h1>
@@ -3378,7 +3380,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
             <input className="bare" type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="In Playlist suchen" aria-label="In Playlist suchen" />
           </label>
         )}
-        {ownImage ? <Cover id={ownImage} size={520} /> : art.length > 0 ? <ListArt ids={art} /> : <span className="mix-art list-art pm-art empty pm-art-head"><Icon name="musik" size={48} /></span>}
+        {ownImage ? <ZoomableCover id={ownImage} size={520} label={`Cover von ${name} groß anzeigen`} /> : art.length > 0 ? <ListArt ids={art} /> : <span className="mix-art list-art pm-art empty pm-art-head"><Icon name="musik" size={48} /></span>}
         <div>
           <p className="dd-kind">Playlist</p>
           <h1 className={titleStep(name)}>{name}</h1>
