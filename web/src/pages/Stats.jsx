@@ -1030,8 +1030,13 @@ const NONE = [];
 
 // Eine Statistik aus zwei Quellen: Jellyfin weiß, wann und wie lange über diesen Server gehört wurde,
 // Last.fm kennt zusätzlich alles, was anderswo lief.
-export default function Stats({ open, TrackList, onSearch }) {
-  const [range, setRange] = useState('30');
+export default function Stats({ open, TrackList, onSearch, active }) {
+  const [range, setRange] = useState('7');
+  // Die Seite bleibt im Hintergrund geladen: Bei jedem Öffnen beginnt sie wieder mit der Woche (Maxims Wunsch).
+  // Zurück von einem Album aus der Statistik zählt nicht als Öffnen, der gewählte Zeitraum bleibt dann.
+  useEffect(() => {
+    if (active) setRange('7');
+  }, [active]);
   const [who, setWho] = useState('me');
   const [state, setState] = useState({ data: null, error: null });
   const { status: lastfmStatus, reload: reloadLastfm } = useLastfm();

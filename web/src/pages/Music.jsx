@@ -4486,7 +4486,7 @@ export default function Music() {
           {shelfPane('genres', <GenresPane open={open} />)}
         </>
       )}
-      {pane('stats', <Suspense fallback={null}><StatsPane open={open} TrackList={TrackList} onSearch={setQuery} /></Suspense>)}
+      {pane('stats', <Suspense fallback={null}><StatsPane open={open} TrackList={TrackList} onSearch={setQuery} active={tab === 'stats'} /></Suspense>)}
       {pane('spotify', <Suspense fallback={null}><SpotifyHomePane open={open} ui={SPOTIFY_UI} /></Suspense>)}
       {friendsTab && !top && (
         <div className="pane">
