@@ -322,7 +322,8 @@ test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach 
   });
   assert.ok(tiles.rows.length > 0, 'keine Kacheln');
   for (const row of tiles.rows) assert.ok(row.every((h) => Math.abs(h - row[0]) <= 1), `Kacheln ungleich hoch: ${row.join(', ')}`);
-  assert.equal(tiles.minutesLines, 1, 'Minuten brechen um');
+  // Die Minuten-Kachel fiel am 5.12. weg (Minuten stehen im Kopfsatz, f97f1cc); gibt es sie wieder, gilt die Prüfung
+  if (tiles.minutesLines !== null) assert.equal(tiles.minutesLines, 1, 'Minuten brechen um');
 
   await page.click('.stat-chip-fm');
   await page.waitFor(`document.querySelector('.stat-chip-fm').getAttribute('aria-pressed') === 'false'`, 'Schalter aus');
