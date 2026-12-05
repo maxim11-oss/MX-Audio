@@ -18,32 +18,40 @@ function Who({ user, known, className }) {
   );
 }
 
-// Was bei den anderen gerade läuft oder zuletzt lief
+// Was bei den anderen gerade läuft oder zuletzt lief, wie die Freundesaktivität bei Spotify: Profilbild,
+// Name, Titel und Künstler, rechts wann und das Cover. Bild und Name öffnen das Profil, der Rest das Album.
 function Listening({ users, open }) {
   const { friends } = useFriends();
   const known = new Set(friends.map((friend) => friend.id));
   return (
-    <div className="listening">
+    <ul className="friend-feed">
       {users.map((user) => {
         const album = () => user.now.item.albumId && open({ type: 'album', id: user.now.item.albumId });
+        const live = user.now.playing && !user.now.paused;
+        const face = <Avatar id={user.id} name={user.name} />;
         return (
-          <div key={user.id} className="listening-tile">
-            <button onClick={album} title="Album öffnen" aria-label={`Album zu ${user.now.item.name} öffnen`}>
-              <Cover id={user.now.item.hasImage ? user.now.item.albumId : null} size={160} />
-            </button>
-            <span className="track-title">
-              <small className={user.now.playing && !user.now.paused ? 'live' : ''}>
-                <Who user={user} known={known} className="link" /> · {user.now.playing ? (user.now.paused ? 'pausiert' : 'hört gerade') : ago(Date.now() - user.now.secondsAgo * 1000)}
-              </small>
-              <button onClick={album} title="Album öffnen">
-                <strong>{user.now.item.name}</strong>
-                <small>{user.now.item.artist}</small>
+          <li key={user.id}>
+            {known.has(user.id) ? (
+              <button className="feed-face" onClick={() => showProfile(user.id)} aria-label={`Profil von ${user.name}`}>
+                {face}
               </button>
-            </span>
-          </div>
+            ) : (
+              <span className="feed-face">{face}</span>
+            )}
+            <button className="feed-body" onClick={album} title="Album öffnen">
+              <span className="feed-text">
+                <strong>{user.name}</strong>
+                <small>
+                  {user.now.item.name} · {user.now.item.artist}
+                </small>
+              </span>
+              <small className={live ? 'feed-when live' : 'feed-when'}>{user.now.playing ? (user.now.paused ? 'pausiert' : 'hört gerade') : ago(Date.now() - user.now.secondsAgo * 1000)}</small>
+              <Cover id={user.now.item.hasImage ? user.now.item.albumId : null} size={96} />
+            </button>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
@@ -87,7 +95,6 @@ export default function Friends({ range, period, open }) {
   const me = users.find((user) => user.me);
   const others = users.filter((user) => !user.me);
   const place = users.indexOf(me) + 1;
-  const max = Math.max(1, ...users.map((user) => user.seconds));
   const listening = others.filter((user) => user.now);
 
   return (
@@ -107,7 +114,7 @@ export default function Friends({ range, period, open }) {
           {listening.length > 0 && (
             <section className="stat-block">
               <header>
-                <h2 className="section-title">Bei deinen Freunden</h2>
+                <h2 className="section-title">Gerade bei deinen Freunden</h2>
               </header>
               <Listening users={listening} open={open} />
             </section>
@@ -129,13 +136,7 @@ export default function Friends({ range, period, open }) {
                     <Avatar id={user.id} name={user.name} />
                   )}
                   <span className="rank-name">
-                    <strong>
-                      <Who user={user} known={known} className="link" />
-                      {user.me && <span className="dim"> · du</span>}
-                    </strong>
-                    <span className="rank-bar">
-                      <i style={{ transform: `scaleX(${user.seconds / max})` }} />
-                    </span>
+                    <strong>{user.me ? 'Du' : <Who user={user} known={known} className="rank-who" />}</strong>
                   </span>
                   <span className="rank-value">
                     {minutes(user.seconds)}
@@ -153,51 +154,54 @@ export default function Friends({ range, period, open }) {
               <h2 className="section-title">Gemeinsamer Geschmack</h2>
             </header>
             <div className="tastes">
-              {others.map((user) => (
+              {[...others].sort((a, b) => (b.match ?? -1) - (a.match ?? -1)).map((user) => (
                 <article key={user.id} className="taste">
-                  <p className="taste-score">
-                    {user.match === null ? '–' : `${user.match} %`}
-                    <small>du und {user.name}</small>
-                  </p>
-                  <div className="taste-body">
-                    {user.match === null && <p className="dim">Noch zu wenig Gehörtes für einen Vergleich.</p>}
-                    {user.match !== null && user.shared.artists.length === 0 && <p className="dim">Bisher kein Künstler, den ihr beide hört.</p>}
-                    {user.shared.artists.length > 0 && (
-                      <>
-                        <h3>Hört ihr beide</h3>
-                        <div className="chips">
-                          {user.shared.artists.map((artist) => (
-                            <button key={artist.id} onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title={`du ${artist.mine}× · ${user.name} ${artist.theirs}×`}>
-                              {artist.name}
-                            </button>
-                          ))}
-                        </div>
-                      </>
+                  <header className="taste-head">
+                    {known.has(user.id) ? (
+                      <button onClick={() => showProfile(user.id)} aria-label={`Profil von ${user.name}`}>
+                        <Avatar id={user.id} name={user.name} />
+                      </button>
+                    ) : (
+                      <Avatar id={user.id} name={user.name} />
                     )}
-                    {user.shared.tracks.length > 0 && (
-                      <ol className="plain-tracks with-art">
-                        {user.shared.tracks.map((track) => (
-                          <li key={track.id}>
-                            <button onClick={() => track.albumId && open({ type: 'album', id: track.albumId })} title="Album öffnen">
-                              <Cover id={track.hasImage ? track.albumId : null} size={96} />
-                              <span className="track-title">
-                                <strong>{track.name}</strong>
-                                <small>{track.artist}</small>
-                              </span>
-                              <span className="dim">
-                                du {track.mine}× · {user.name} {track.theirs}×
-                              </span>
-                            </button>
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                    {user.topArtists.length > 0 && (
-                      <p className="dim">
-                        {user.name} hört am meisten: {user.topArtists.slice(0, 3).map((artist) => artist.name).join(', ')}
-                      </p>
-                    )}
-                  </div>
+                    <span>
+                      <strong>Du und {user.name}</strong>
+                      <small>{user.match === null ? 'Noch zu wenig Gehörtes für einen Vergleich' : `${user.match} % gleicher Geschmack`}</small>
+                    </span>
+                  </header>
+                  {user.match !== null && user.shared.artists.length === 0 && <p className="dim">Bisher kein Künstler, den ihr beide hört.</p>}
+                  {user.shared.artists.length > 0 && (
+                    <div className="chips">
+                      {user.shared.artists.map((artist) => (
+                        <button key={artist.id} onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title={`du ${artist.mine} · ${user.name} ${artist.theirs} Wiedergaben`}>
+                          {artist.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {user.shared.tracks.length > 0 && (
+                    <ol className="plain-tracks with-art">
+                      {user.shared.tracks.map((track) => (
+                        <li key={track.id}>
+                          <button onClick={() => track.albumId && open({ type: 'album', id: track.albumId })} title="Album öffnen">
+                            <Cover id={track.hasImage ? track.albumId : null} size={96} />
+                            <span className="track-title">
+                              <strong>{track.name}</strong>
+                              <small>{track.artist}</small>
+                            </span>
+                            <span className="dim">
+                              du {track.mine} · {user.name} {track.theirs}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  {user.topArtists.length > 0 && (
+                    <p className="dim taste-top">
+                      {user.name} hört am meisten {user.topArtists.slice(0, 3).map((artist) => artist.name).join(', ')}
+                    </p>
+                  )}
                 </article>
               ))}
             </div>
