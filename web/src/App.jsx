@@ -155,8 +155,6 @@ export default function App() {
       <Safe name="Offline-Leiste">
         <OfflineBar />
       </Safe>
-      {/* Desktop-App: Minimieren, Maximieren, Schließen fest oben rechts (TitleBar.jsx) */}
-      <WindowButtons />
       <div className="shell">
         {/* Leiste über allem am PC (Pfeile, Start, Suche, Menü); auch sie füllt der Musikbereich */}
         <div className="topbar" id="topbar" />
@@ -200,6 +198,10 @@ export default function App() {
           </Safe>
         )}
       </div>
+      {/* Desktop-App: Minimieren, Maximieren, Schließen fest oben rechts (TitleBar.jsx). Muss im Dokument nach der
+          Leiste stehen: Electron wertet Zieh- und Klickflächen (-webkit-app-region) in Dokumentreihenfolge aus, und
+          die Ziehfläche der Leiste reicht mit ihrem rechten Innenabstand unter die Knöpfe. Stünden sie davor, schluckte sie jeden Klick. */}
+      <WindowButtons />
     </PlayerProvider>
   );
 }
