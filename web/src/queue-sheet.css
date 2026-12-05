@@ -9,6 +9,13 @@
    ohne data-snap    -> unter dem Rand (vor dem Hereingleiten)
    Beim Ziehen und Gleiten setzt das Skript transform inline; danach gilt wieder data-snap.
    Der Hintergrund (.queue-scrim) dunkelt den Player dahinter ab; sein opacity setzt ebenfalls das Skript. */
+/* Lage des Sheets in px (queueSheet setzt sie); registriert, damit der Abstand zur Statusleiste mit der Bewegung
+   gleitet. Ohne Wert gilt das Sheet als unten (kein Abstand) */
+@property --sheet-y {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 9999px;
+}
 @media (max-width: 760px) {
   .queue-scrim {
     position: fixed;

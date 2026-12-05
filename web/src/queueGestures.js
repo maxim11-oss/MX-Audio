@@ -171,10 +171,13 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
   let fallback = 0;
   let g = null;
 
+  // --sheet-y: wie weit das Sheet unten steht. Den Abstand für die Statusleiste braucht es nur, solange es darunter
+  // liegt (queue-sheet.css); er wächst mit derselben Kurve wie die Bewegung (@property in queue-sheet.css)
   const paint = (y, ms = 0, curve = EASE_OUT) => {
     sheet.style.willChange = 'transform';
-    sheet.style.transition = ms ? `transform ${ms}ms ${curve}` : 'none';
+    sheet.style.transition = ms ? `transform ${ms}ms ${curve}, --sheet-y ${ms}ms ${curve}` : 'none';
     sheet.style.transform = `translate3d(0, ${y}px, 0)`;
+    sheet.style.setProperty('--sheet-y', `${Math.round(y)}px`);
     if (scrim) {
       scrim.style.transition = ms ? `opacity ${ms}ms ${curve === SPRING ? EASE_OUT : curve}` : 'none';
       scrim.style.opacity = String(shade(y));
@@ -187,6 +190,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
     sheet.style.transition = '';
     sheet.style.transform = '';
     sheet.style.willChange = '';
+    sheet.style.setProperty('--sheet-y', `${at(name)}px`);
   };
   const go = (name, ms = name === 'full' ? 320 : 400, curve = name === 'full' ? EASE_OUT : SPRING) => {
     clearTimeout(timer);
@@ -350,6 +354,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
       sheet.style.transition = '';
       sheet.style.transform = '';
       sheet.style.willChange = '';
+      sheet.style.removeProperty('--sheet-y');
       if (keep) sheet.animate([{ transform: `translate3d(0, ${y}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: 300, easing: EASE_OUT });
     },
   };

@@ -97,6 +97,16 @@
   .np .np-queue li > .queue-grip {
     margin-right: -10px;
   }
+  /* Kein ⋯ in den Zeilen (Maxims Wunsch 5.12.): Halten öffnet dasselbe Menü, Wischen entfernt. Der Knopf bleibt
+     unsichtbar im Dokument, weil langes Drücken ihn drückt (openContextMenu in Menu.jsx) */
+  .np .np-queue li [data-sheet] {
+    display: none;
+  }
+  /* Die Liste war nur so breit wie ihr Inhalt (align-self: start aus app.css), ohne ⋯ stand der Griff dann nicht
+     mehr rechts bündig mit „Warteschlange leeren“ */
+  .np .np-queue-wrap > .np-queue {
+    align-self: stretch;
+  }
 }
 @media (min-width: 761px) {
   html.touch .np .queue-actions {
