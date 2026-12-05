@@ -1030,6 +1030,36 @@ const NONE = [];
 
 // Eine Statistik aus zwei Quellen: Jellyfin weiß, wann und wie lange über diesen Server gehört wurde,
 // Last.fm kennt zusätzlich alles, was anderswo lief.
+// Letzter Stand je Zeitraum, auch über einen Neustart (localStorage): Die Seite steht damit sofort da und frischt
+// im Hintergrund auf, statt bei jedem Öffnen auf die Auswertung zu warten
+const STATS_KEY = 'musikapp.statsLast';
+let lastStats = null;
+function rememberedStats(range) {
+  if (!lastStats) {
+    try {
+      lastStats = JSON.parse(localStorage.getItem(STATS_KEY) || '{}');
+    } catch {
+      lastStats = {};
+    }
+  }
+  return lastStats[range] || null;
+}
+function rememberStats(range, data) {
+  rememberedStats(range);
+  lastStats[range] = data;
+  try {
+    localStorage.setItem(STATS_KEY, JSON.stringify(lastStats));
+  } catch {
+    // Kein Platz: dann eben nur bis zum Neustart
+    lastStats = { [range]: data };
+    try {
+      localStorage.setItem(STATS_KEY, JSON.stringify(lastStats));
+    } catch {
+      // auch das nicht
+    }
+  }
+}
+
 export default function Stats({ open, TrackList, onSearch, active, shown }) {
   const [range, setRange] = useState('7');
   // Neu laden, sobald die Seite wieder zu sehen ist (zurück vom Album, aus einem anderen Bereich, App wieder im
@@ -1053,7 +1083,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
     if (active) setRange('7');
   }, [active]);
   const [who, setWho] = useState('me');
-  const [state, setState] = useState({ data: null, error: null });
+  const [state, setState] = useState(() => ({ data: rememberedStats('7'), error: null }));
   const { status: lastfmStatus, reload: reloadLastfm } = useLastfm();
   const [withLastfm, setWithLastfm] = useLastfmChoice();
   // Last.fm zählt nur mit, wenn es verbunden ist und der Schalter im Kopf an ist
@@ -1071,10 +1101,13 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
     // Neuer Zeitraum: Platzhalter zeigen. Nur aufgefrischt: alter Stand bleibt, ein Fehler verdrängt ihn nicht
     const refresh = lastRange.current === range;
     lastRange.current = range;
-    if (!refresh) setState({ data: null, error: null });
+    if (!refresh) setState({ data: rememberedStats(range), error: null });
     api(`/music/stats?range=${range}`)
-      .then((data) => alive && setState({ data, error: null }))
-      .catch((err) => alive && setState((old) => (refresh && old.data ? old : { data: null, error: err.message })));
+      .then((data) => {
+        rememberStats(range, data);
+        if (alive) setState({ data, error: null });
+      })
+      .catch((err) => alive && setState((old) => (old.data ? old : { data: null, error: err.message })));
     return () => {
       alive = false;
     };

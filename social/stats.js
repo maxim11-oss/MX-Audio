@@ -41,14 +41,34 @@ export function createStats(request) {
     return (await upstream.json()).results || [];
   }
 
+  // Titel, Alben und Künstler nachschlagen. Gemerkt für 10 Minuten (die Bibliothek ändert sich selten, und jede
+  // Auswertung fragt großteils dieselben an); was fehlt, kommt in Portionen von 150, alle gleichzeitig statt
+  // nacheinander. Gemessen am 5.12.: 90 Tage brauchten vier Portionen à 190 KB nacheinander, rund 400 ms von 500.
+  const itemCache = new Map();
+  const ITEM_TTL = 10 * 60 * 1000;
   async function itemsById(ids, userId) {
     const found = new Map();
-    for (let i = 0; i < ids.length; i += 150) {
-      const query = new URLSearchParams({ userId, ids: ids.slice(i, i + 150).join(','), limit: '150' });
-      const upstream = await jf(`/Items?${query}`);
-      if (!upstream.ok) continue;
-      for (const item of (await upstream.json()).Items) found.set(item.Id, item);
+    const now = Date.now();
+    const missing = [];
+    for (const id of ids) {
+      const hit = itemCache.get(`${userId}:${id}`);
+      if (hit && now - hit.at < ITEM_TTL) found.set(id, hit.item);
+      else missing.push(id);
     }
+    const parts = [];
+    for (let i = 0; i < missing.length; i += 150) parts.push(missing.slice(i, i + 150));
+    await Promise.all(
+      parts.map(async (part) => {
+        const query = new URLSearchParams({ userId, ids: part.join(','), limit: '150' });
+        const upstream = await jf(`/Items?${query}`);
+        if (!upstream.ok) return;
+        for (const item of (await upstream.json()).Items) {
+          found.set(item.Id, item);
+          itemCache.set(`${userId}:${item.Id}`, { at: now, item });
+        }
+      })
+    );
+    if (itemCache.size > 20000) for (const [key, hit] of itemCache) if (now - hit.at >= ITEM_TTL) itemCache.delete(key);
     return found;
   }
 
