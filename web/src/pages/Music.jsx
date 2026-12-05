@@ -3975,6 +3975,29 @@ export default function Music() {
     );
   }, []);
 
+  // Handy: Jeder Bereich der Leiste (Start, Suche, Bibliothek, auch Statistik und Freunde aus dem Menü) behält seine
+  // geöffneten Ebenen und seinen Suchbegriff, wie bei Spotify. Beim Wechsel wird der Stand des alten Bereichs gemerkt
+  // (stashed), beim Zurückkommen steht er wieder da. trail sind die Bereiche davor: Zurück ganz oben in einem Bereich
+  // führt in den vorigen statt immer zum Start. arriving ist der Stand, der nach dem Verlassen der Ebenen (popstate)
+  // wiederhergestellt wird.
+  const stashed = useRef(new Map());
+  const trail = useRef([]);
+  const arriving = useRef(null);
+  const revive = useCallback((entry) => {
+    const levels = entry.stack.length;
+    for (let level = 1; level <= levels; level += 1) window.history.pushState({ musicDepth: level }, '');
+    scrolls.current = entry.scrolls.slice();
+    origins.current = entry.origins.slice();
+    terms.current = entry.terms.slice();
+    depth.current = levels;
+    restore.current = levels ? entry.scrolls[levels] || 0 : null;
+    setStack(entry.stack);
+    if (entry.term) {
+      setQuery(entry.term);
+      setTerm(entry.term);
+    }
+  }, []);
+
   // Nach dem Neuladen mit geöffnetem Album steht dessen Ebene noch im Verlauf, obwohl die App wieder oben beginnt
   useEffect(() => {
     if (window.history.state?.musicDepth) window.history.replaceState(null, '');
@@ -4003,8 +4026,13 @@ export default function Music() {
         }
       };
       // Beim Wechsel des Bereichs blendet schon die neue Ansicht ein; nur der Weg zurück führt das Cover heim
-      if (plain.current) update();
-      else {
+      if (plain.current) {
+        update();
+        // Wechsel in einen Bereich mit gemerkten Ebenen (Handy): erst raus aus den alten, dann die neuen wieder öffnen
+        const entry = arriving.current;
+        arriving.current = null;
+        if (entry) revive(entry);
+      } else {
         morph(update, { name: 'cover', to: () => origins.current[target], target: HEAD_COVER });
         // Der Fokus kehrt auf die Karte zurück, von der man kam (sonst fiele er auf die Seite)
         setTimeout(() => {
@@ -4016,16 +4044,17 @@ export default function Music() {
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [revive]);
 
-  // Nach dem Wechsel der Ebene an die gemerkte Stelle scrollen
+  // Nach dem Wechsel der Ebene an die gemerkte Stelle scrollen. Hängt am Stapel selbst, nicht an seiner Länge:
+  // Beim Wechsel des Bereichs kann der neue Stapel gleich tief sein wie der alte.
   useLayoutEffect(() => {
     if (restore.current === null) return;
     const target = restore.current;
     restore.current = null;
     const element = scroller();
     if (element) element.scrollTop = target;
-  }, [stack.length]);
+  }, [stack]);
 
   // Jeder Bereich (Start, Suche, Bibliothek …) behält beim Wechseln seine eigene Stelle
   useLayoutEffect(() => {
@@ -4150,8 +4179,15 @@ export default function Music() {
       if (view?.type !== 'favorites') open(FAVORITES_ENTRY);
       return;
     }
-    if (stack.length) leave();
     const inLibrary = SHELVES.some(([shelfId]) => shelfId === id);
+    // Handy (Tipp auf einen Freund, Anfragen aus den Einstellungen): Stand des alten Bereichs merken, damit Zurück
+    // dorthin führt. Der neue beginnt frisch, sonst läge eine alte Ebene über dem gewünschten Profil.
+    if (narrow && !inLibrary && id !== tab) {
+      stash();
+      follow(id);
+      stashed.current.delete(id);
+    }
+    if (stack.length) leave();
     keepScroll(inLibrary ? 'library' : id);
     if (inLibrary) setShelf(id);
     setTab(inLibrary ? 'library' : id);
@@ -4163,7 +4199,47 @@ export default function Music() {
   // Die Leiste unten auf dem Handy führt aus jeder Ebene zurück in den gewählten Bereich
   // Ein zweiter Tipp auf den gewählten Bereich scrollt nach oben; steht man schon oben, hebt er in der
   // Bibliothek den gewählten Chip auf (wie bei Spotify)
+  // Handy: Stand des gerade sichtbaren Bereichs merken (Ebenen, Scrollstellen, Suchbegriff)
+  function stash() {
+    if (!stack.length && !termNow.current) {
+      stashed.current.delete(tab);
+      return;
+    }
+    const levels = stack.length;
+    const kept = scrolls.current.slice(0, levels);
+    kept[levels] = scroller()?.scrollTop || 0;
+    stashed.current.set(tab, {
+      stack: stack.slice(),
+      scrolls: kept,
+      origins: origins.current.slice(0, levels),
+      terms: terms.current.slice(0, levels),
+      term: levels ? '' : termNow.current,
+    });
+  }
+  // Den verlassenen Bereich in den Verlauf der Bereiche legen (jeder Bereich nur einmal, der jüngste zuletzt)
+  function follow(id) {
+    trail.current = [...trail.current.filter((area) => area !== id && area !== tab), tab].slice(-8);
+  }
+  // Handy: in einen anderen Bereich wechseln und dort weitermachen, wo man ihn verlassen hat
+  const switchTab = (id) => {
+    stash();
+    const entry = stashed.current.get(id) || null;
+    stashed.current.delete(id);
+    if (stack.length) {
+      arriving.current = entry;
+      leave();
+      choose(id);
+    } else {
+      choose(id);
+      if (entry) revive(entry);
+    }
+  };
   const chooseFromNav = (id) => {
+    if (narrow && id !== tab) {
+      follow(id);
+      switchTab(id);
+      return;
+    }
     if (stack.length) leave();
     else if (tab === id && !searching) {
       const element = scroller();
@@ -4181,6 +4257,12 @@ export default function Music() {
     }
     if (tab === 'library' && shelf !== 'all') {
       setShelf('all');
+      return true;
+    }
+    // Handy: zurück in den Bereich, aus dem man kam, mit seinen offenen Ebenen
+    const previous = narrow ? trail.current.pop() : null;
+    if (previous && previous !== tab) {
+      switchTab(previous);
       return true;
     }
     if (tab !== 'discover') {
@@ -4434,7 +4516,8 @@ export default function Music() {
 
       <nav className="bottom-nav" aria-label="Bereiche">
         {PHONE_TABS.map(([id, label, icon]) => (
-          <button key={id} aria-pressed={tab === id && !view && (id === 'search' || !searching)} onClick={() => chooseFromNav(id)}>
+          // Der Bereich bleibt markiert, auch wenn darin ein Album oder Künstler offen ist (wie bei Spotify)
+          <button key={id} aria-pressed={tab === id && (id === 'search' || !searching)} onClick={() => chooseFromNav(id)}>
             <Icon name={icon} size={22} />
             <span>{label}</span>
           </button>
