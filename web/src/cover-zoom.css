@@ -1,5 +1,5 @@
 /* Cover groß (CoverZoom.jsx): wie bei Spotify ein schlichtes Bild auf dunklem Grund, darunter „Schließen“.
-   Keine Rahmen, kein Glas, nur ein kurzes Einblenden. */
+   Keine Rahmen, kein Glas. Die Bewegung (aus dem Kopf heraus und zurück) macht CoverZoom.jsx selbst. */
 
 /* Anklickbares Cover im Kopf: nur der Zeiger verrät es */
 .cover[data-open] {
@@ -41,6 +41,8 @@ dialog.cover-zoom::backdrop {
   position: relative;
   width: min(640px, 100%, calc(100dvh - 7rem));
   aspect-ratio: 1;
+  overflow: hidden;
+  transform-origin: 0 0;
   background: var(--panel, #282828);
   box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.5);
 }
@@ -68,23 +70,4 @@ dialog.cover-zoom::backdrop {
 }
 .cover-zoom-close:hover {
   text-decoration: underline;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  dialog.cover-zoom[open] .cover-zoom-body {
-    animation: cover-zoom-in 160ms ease-out;
-  }
-  dialog.cover-zoom[open]::backdrop {
-    animation: cover-zoom-fade 160ms ease-out;
-  }
-}
-@keyframes cover-zoom-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes cover-zoom-fade {
-  from {
-    opacity: 0;
-  }
 }

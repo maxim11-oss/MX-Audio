@@ -8,7 +8,8 @@ import { IMAGE_TAG_CHANGED } from './imageTags.js';
 // Heruntergeladene Cover kommen aus dem Speicher des Handys (offline.js), sonst von Jellyfin
 // sync: Bild sofort dekodieren. Das große Cover im Player liegt auf einer bewegten Ebene; mit decoding="async"
 // zeigt der Browser dort beim Neuzeichnen kurz den dunklen Grund (das sah wie Blinken aus).
-// onOpen: Das Cover lässt sich anklicken (Großansicht, CoverZoom.jsx); openLabel ist dann sein Name für Screenreader
+// onOpen(event): Das Cover lässt sich anklicken (Großansicht, CoverZoom.jsx); event.currentTarget ist das Bild.
+// openLabel ist dann sein Name für Screenreader
 export function Cover({ id, size = 300, className = '', eager = false, sync = false, onOpen, openLabel }) {
   const [local, setLocal] = useState(() => localImage(id, size));
   // Kommt eine schärfere Fassung dieses Covers an, wird es neu geholt
@@ -79,7 +80,7 @@ export function Cover({ id, size = 300, className = '', eager = false, sync = fa
         onKeyDown: (e) => {
           if (e.key !== 'Enter' && e.key !== ' ') return;
           e.preventDefault();
-          onOpen();
+          onOpen(e);
         },
       }
     : {};
