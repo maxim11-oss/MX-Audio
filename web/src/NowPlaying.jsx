@@ -543,7 +543,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Am Handy und am Touch-Tablet gleitet der Player von unten herein. Damit das flüssig bleibt, entsteht beim Öffnen
   // nur der erste Bildschirm; Karten, Farbfeld, Schein und Bass-Puls kommen erst, wenn er oben steht (settled).
   const [settled, setSettled] = useState(() => !(window.matchMedia('(max-width: 760px)').matches || touchWide()) || calm());
-  const source = useSource(track?.spotify || !settled ? null : track?.id);
+  const source = useSource(track?.spotify || track?.local || !settled ? null : track?.id);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
   // Tablet (PC-Layout mit Finger, tablet.js): behält Cover und Seitenspalte nebeneinander bzw. untereinander, bekommt

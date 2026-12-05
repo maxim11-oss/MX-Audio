@@ -12,7 +12,8 @@ import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 import { loadMe, saveMe, socialErrorText, useMyProfile, useSocialAvailable } from '../social.js';
 import { notice } from '../toast.js';
 import { pickMyAvatar, removeMyAvatar, useMyAvatar } from '../MyAvatar.jsx';
-import { allowFolder, clearAll, offlineAvailable, setOfflineSetting, sizeText, usage, useFolder, useOffline } from '../offline.js';
+import { allowFolder, clearAll, offlineAvailable, offlineOnPcAvailable, setOfflineSetting, sizeText, usage, useFolder, useOffline } from '../offline.js';
+import LocalFolders from '../settings/LocalFolders.jsx';
 import { ConfirmButton, Row, Switch, mirrorHint, useMirror } from '../settings/parts.jsx';
 import { Discord, ErrorLog, NativeUpdate, Remote } from '../settings/program.jsx';
 
@@ -386,10 +387,26 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     );
   }
 
-  // Offline und Speicher (nur Handy und Entwicklung im Browser)
+  // Offline und Speicher. Am Handy immer; am PC erst nach dem Schalter „Herunterladen am PC“, vorher steht nur
+  // er da (und „Downloads löschen“, falls von früher noch etwas liegt)
+  const { settings, progress, reachable } = offline;
+  const left = progress.total - progress.done;
+  if (offlineOnPcAvailable) {
+    const pcHint = 'Zeigt den Pfeil auf Alben und Playlists. Heruntergeladenes spielt auch ohne Verbindung zu Jellyfin.';
+    add(
+      'offline',
+      'pc',
+      'Herunterladen am PC',
+      pcHint,
+      <Row title="Herunterladen am PC" hint={pcHint}>
+        <Switch checked={settings.pc} onChange={(on) => setOfflineSetting('pc', on)} label="Herunterladen am PC" />
+      </Row>,
+      { words: 'download offline laptop unterwegs' }
+    );
+    const localHint = 'Musik aus Ordnern auf diesem PC. Sie steht in der Bibliothek unter „Lokale Musik“.';
+    add('offline', 'local', 'Musikordner auf diesem PC', localHint, <LocalFolders hint={localHint} />, { words: 'lokal ordner dateien festplatte mp3 flac' });
+  }
   if (offlineAvailable) {
-    const { settings, progress, reachable } = offline;
-    const left = progress.total - progress.done;
     const qualityHint = 'Original ist etwa viermal so groß.';
     add(
       'offline',
@@ -418,7 +435,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       { words: 'download offline' }
     );
     const wifiHint = 'Sonst nur, was du selbst herunterlädst.';
-    add(
+    if (isNative) add(
       'offline',
       'wifi',
       'Automatisch nur im WLAN',
@@ -450,6 +467,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
         { words: 'neuinstallieren ordner sichern wiederherstellen speicher' }
       );
     }
+  }
+  if (offlineAvailable || count > 0) {
     const usageHint = [`${count} Titel, ${sizeText(bytes)}`, free != null && `noch ${sizeText(free)} frei`, left > 0 && `lädt ${left} weitere`, reachable === false && 'Jellyfin nicht erreichbar'].filter(Boolean).join(' · ');
     add(
       'offline',

@@ -14,7 +14,7 @@ import { calm } from './util.js';
 // Eintrag des Titels aus Jellyfin samt Mitwirkenden (Komponist, Produzent)
 function useTrackItem(track) {
   const [item, setItem] = useState(null);
-  const id = track.spotify ? null : track.id;
+  const id = track.spotify || track.local ? null : track.id;
   useEffect(() => {
     let alive = true;
     setItem(null);

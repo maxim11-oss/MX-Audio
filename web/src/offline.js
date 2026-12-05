@@ -16,8 +16,20 @@ import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutTe
 // eine gibt (schneller, spart Daten); ist Jellyfin nicht erreichbar, antworten Listen aus dem Zwischenspeicher
 // (siehe api.js), und nur Heruntergeladenes spielt.
 
-// Am PC gibt es Offline nicht (der Server steht nebenan); beim Entwickeln im Browser läuft es zum Testen mit
-export const offlineAvailable = isNative || import.meta.env.DEV;
+// Am Handy immer da, beim Entwickeln im Browser zum Testen auch. Am PC erst, wenn man es in den Einstellungen
+// einschaltet (Offline und Speicher → Herunterladen am PC); vorher gibt es dort keine Pfeile und kein
+// „Heruntergeladen“. Bewusst eine veränderliche Bindung (export let): Wer offlineAvailable importiert, sieht nach
+// dem Umschalten sofort den neuen Wert, ohne Neuladen. Neu gezeichnet wird über das Ereignis app:offline.
+export const offlineOnPcAvailable = !isNative;
+const alwaysOffline = isNative || import.meta.env.DEV;
+export let offlineAvailable = alwaysOffline || readPcSwitch();
+function readPcSwitch() {
+  try {
+    return Boolean(JSON.parse(localStorage.getItem('musikapp.offlineSettings') || '{}').pc);
+  } catch {
+    return false;
+  }
+}
 
 const AUDIO = 'mx-audio-v1';
 const IMAGES = 'mx-images-v1';
@@ -45,7 +57,8 @@ export const peekPlaylist = (id) => jfRemembered(...PLAYLIST(id));
 export const peekFavorites = () => jfRemembered(...FAVORITES);
 
 // ── Einstellungen ──
-const DEFAULTS = { quality: 'small', auto: true, wifiOnly: true };
+// Am PC lädt nichts von selbst, solange man es nicht will: Die Favoriten können viele Gigabyte sein
+const DEFAULTS = { quality: 'small', auto: isNative, wifiOnly: true, pc: false };
 export function offlineSettings() {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') };
@@ -60,8 +73,14 @@ export function setOfflineSetting(name, value) {
   } catch {
     // Ohne Speicher gilt die Wahl bis zum Neuladen nicht
   }
+  if (name === 'pc') {
+    offlineAvailable = alwaysOffline || Boolean(value);
+    if (offlineAvailable) startAuto();
+    // Ausgeschaltet: Was schon da ist, bleibt (und spielt weiter lokal), Neues lädt nicht mehr
+    else queue = queue.filter((job) => job.busy);
+  }
   changed();
-  if (name === 'auto' || name === 'wifiOnly') scheduleSync(500);
+  if (name === 'auto' || name === 'wifiOnly' || name === 'pc') scheduleSync(500);
 }
 
 // ── Liste der Downloads ──
@@ -670,14 +689,20 @@ export function startOffline() {
   const quiet = () => document.hidden && !queue.length;
   setInterval(() => !quiet() && reachability() === false && checkServer(), 30000);
   setInterval(() => !quiet() && reachability() !== false && checkServer(), 5 * 60 * 1000);
-  if (offlineAvailable) {
-    scheduleSync(10000);
-    window.addEventListener('app:pins-changed', () => scheduleSync(2000));
-    navigator.connection?.addEventListener?.('change', () => {
-      checkServer();
-      pump();
-    });
-  }
+  if (offlineAvailable) startAuto();
+}
+
+// Abgleich von Favoriten, Angeheftetem und Sammlungen per Knopf; am PC erst nach dem Einschalten
+let autoStarted = false;
+function startAuto() {
+  if (autoStarted) return;
+  autoStarted = true;
+  scheduleSync(10000);
+  window.addEventListener('app:pins-changed', () => scheduleSync(2000));
+  navigator.connection?.addEventListener?.('change', () => {
+    checkServer();
+    pump();
+  });
 }
 
 // Bytes lesbar: "7,1 MB", "1,2 GB"

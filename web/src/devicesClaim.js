@@ -48,7 +48,7 @@ export function upcomingShort(queue, index, limit = 30, budget = 7000, map = (tr
   const out = [];
   let size = 0;
   for (const item of queue.slice(index + 1, index + 1 + limit)) {
-    const track = item && !item.spotify && typeof item.id === 'string' ? map(item) : null;
+    const track = item && !item.spotify && !item.local && typeof item.id === 'string' ? map(item) : null;
     if (!track) break;
     const short = {
       id: track.id,

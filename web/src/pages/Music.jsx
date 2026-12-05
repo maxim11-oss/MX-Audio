@@ -40,6 +40,7 @@ import SideGrip from '../SideGrip.jsx';
 import '../card-menu.css';
 import { isPinned, isSpecialPin, movePin, pinOrder, setPinOrder, togglePin, usePins } from '../pins.js';
 import { addToLibrary, inLibrary, toggleLibrary, useLibrary } from '../library.js';
+import { localAvailable, localItems, useLocalMusic } from '../localMusic.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, isDownloaded, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setKey, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
@@ -489,6 +490,8 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         aria-pressed={favorite}
         aria-label={`${item.Name}: Favorit`}
         title="Favorit"
+        // Lokale Dateien (localMusic.js) können kein Favorit sein; der Platz bleibt, damit die Spalten stimmen
+        {...(track.local && { style: { visibility: 'hidden' }, tabIndex: -1, 'aria-hidden': true })}
       >
         <Icon name={favorite ? 'heart-full' : 'heart'} size={18} />
       </button>
@@ -636,7 +639,7 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
   };
   const chosen = [...selected].sort((a, b) => a - b).filter((n) => tracks[n]);
   const chosenTracks = chosen.map((n) => tracks[n]);
-  const forPlaylist = chosen.map((n) => items[n]).filter((item) => !item.spotify);
+  const forPlaylist = chosen.map((n) => items[n]).filter((item) => !item.spotify && !item.local);
   host.current = { player, play, select, onRemove, queued: setQueued, chosenTracks, forPlaylist };
 
   return (
@@ -895,7 +898,7 @@ function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
             <>
               <button role="menuitem" onClick={() => player.playNext(tracks)}>Alle als Nächstes spielen</button>
               <button role="menuitem" onClick={() => player.addToQueue(tracks)}>Alle ans Ende der Warteschlange</button>
-              {!items[0].spotify && <button role="menuitem" onClick={() => addToPlaylist(items.map((item) => ({ id: item.Id, name: item.Name })))}>Alle zur Playlist hinzufügen …</button>}
+              {!items[0].spotify && !items[0].local && <button role="menuitem" onClick={() => addToPlaylist(items.map((item) => ({ id: item.Id, name: item.Name })))}>Alle zur Playlist hinzufügen …</button>}
             </>
           )}
           {more}
@@ -1751,6 +1754,40 @@ function usePinDrag(onMove) {
   return { dragging: Boolean(drag), props };
 }
 
+// Musik aus Ordnern auf diesem PC (localMusic.js): alle Titel nach Künstler, Album und Nummer. Wer Ordner wählen
+// will, findet das in den Einstellungen unter Offline und Speicher.
+const LOCAL_FROM = { type: 'local', id: 'local', label: 'Von diesem PC', name: 'Lokale Musik' };
+function LocalPane() {
+  const { local, error } = useLocalMusic();
+  const player = usePlayerActions();
+  const [shuffle, toggleShuffle] = useShuffle();
+  const all = local?.tracks;
+  const items = useMemo(() => localItems(all || []), [all]);
+  const tracks = useMemo(() => items.map(toTrack), [items]);
+  const skipped = (all?.length || 0) - items.length;
+  const meta = [`${items.length} Titel`, local?.scanning && 'wird eingelesen …', skipped > 0 && `${skipped} nicht abspielbar (Apple Lossless)`].filter(Boolean).join(' · ');
+  return (
+    <>
+      <header className="detail plain dd-head">
+        <div>
+          <h1>Lokale Musik</h1>
+          <p className="detail-meta">{meta}</p>
+          <p className="dd-meta">{meta}</p>
+          <div className="actions">
+            <PlayButton from={LOCAL_FROM} start={() => player.playTracks(tracks, 0, { shuffle, from: LOCAL_FROM })} disabled={!tracks.length} />
+            <ShuffleButton on={shuffle} onClick={toggleShuffle} />
+          </div>
+        </div>
+      </header>
+      {items.length ? (
+        <TrackList items={items} showAlbum table from={LOCAL_FROM} />
+      ) : (
+        <Status error={error} empty={!local ? undefined : local.scanning ? 'Wird eingelesen …' : 'In den gewählten Ordnern liegt keine Musik, die MX Audio abspielen kann. Ordner wählst du in den Einstellungen unter Offline und Speicher.'} />
+      )}
+    </>
+  );
+}
+
 // Die Bibliothek auf dem Handy ohne gewählten Chip, wie bei Spotify: oben die Favoriten, dann Playlists und
 // zuletzt gehörte Alben gemischt, nach dem letzten Hören oder nach Namen sortiert
 // Was offline da ist (Handy): Sammlungen, ganz oder teilweise heruntergeladen, und alle Titel zum Abspielen
@@ -1825,6 +1862,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
   // Nur was die Markierung "läuft gerade" braucht; alles andere am Player lässt die Liste in Ruhe
   const live = useLive();
   const { index: offline } = useOffline();
+  const { local } = useLocalMusic();
   // Vollständig auf dem Handy: alle Titel der Sammlung liegen im Speicher
   const savedOf = (entry) => {
     const set = !side && offlineAvailable && offline.sets[setKey(entry.type, entry.id)];
@@ -2040,11 +2078,28 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
       }
     />
   );
+  // "Lokale Musik" (nur am PC, sobald ein Ordner gewählt ist): unter den Angehefteten, ohne eigenen Platz zum Ziehen
+  const localCount = local?.tracks?.length || 0;
+  const localRow = localAvailable && local?.folders?.length > 0 && (filter === 'all' || filter === 'playlists') && (!q || 'lokale musik'.includes(q)) && (
+    <LibRow
+      entry={{ name: 'Lokale Musik', sub: local.scanning && !localCount ? 'Wird eingelesen …' : `${localCount} Titel auf diesem PC` }}
+      pinned
+      current={current === 'local'}
+      bare={bare}
+      live={live(LOCAL_FROM)}
+      onClick={() => open({ type: 'local' })}
+      art={
+        <span className="liked-art dl-art">
+          <Icon name="computer" size={side ? 18 : 26} />
+        </span>
+      }
+    />
+  );
   if (!data || data.length !== queries.length) {
     return (
       <>
         {chips}
-        {downloads && <div className={side ? `grid rows side-lib view-${shape}` : 'grid rows'}>{downloads}</div>}
+        {(downloads || localRow) && <div className={side ? `grid rows side-lib view-${shape}` : 'grid rows'}>{downloads}{localRow}</div>}
         <Status error={error} />
       </>
     );
@@ -2079,6 +2134,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
           if (special) return <LibRow key={id} entry={special.entry} open={open} {...rowExtras(special.entry)} pinned current={current === id} art={special.art} drag={drag.props(id)} bare={bare} />;
           return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} {...rowExtras(entry)} />;
         })}
+        {localRow}
         {shownRest.map((entry) => (
           <LibRow
             key={`${entry.type}-${entry.id}`}
@@ -4322,6 +4378,7 @@ export default function Music() {
   else if (view?.type === 'wanted') top = <WantedAlbum key={view.id} artist={view.artist} title={view.title} album={view.album} open={open} />;
   else if (view?.type === 'downloads')
     top = <Downloads open={open} />;
+  else if (view?.type === 'local') top = <LocalPane />;
 
   // Die Klasse "pane" blendet eine Ansicht beim Erscheinen sanft ein. Die Bibliothek trägt sie nicht selbst,
   // weil dort schon das gewählte Regal einblendet.
@@ -4382,7 +4439,7 @@ export default function Music() {
                 </Menu>
               </header>
               <ErrorBoundary name="Bibliothek">
-              <LibraryPane side open={open} current={view ? (view.type === 'downloads' ? 'downloads' : view.id) : undefined} />
+              <LibraryPane side open={open} current={view ? (view.type === 'downloads' || view.type === 'local' ? view.type : view.id) : undefined} />
               </ErrorBoundary>
             </section>
           </nav>

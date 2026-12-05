@@ -91,7 +91,10 @@ ListenBrainz-Plugins wie gewohnt mitschreiben.
 MX Audio gibt es auch fürs Handy. Es ist dieselbe Oberfläche, verpackt mit [Capacitor](https://capacitorjs.com).
 Der Server-Teil läuft dort in der App selbst mit (`web/src/native/`), Bilder und Musik kommen direkt von Jellyfin.
 
-### Offline (nur Handy, `web/src/offline.js`)
+### Offline (Handy, am PC nach Einschalten, `web/src/offline.js`)
+
+Am PC ist Herunterladen erst da, wenn man in den Einstellungen unter „Offline und Speicher“ den Schalter
+„Herunterladen am PC“ einschaltet (für den Laptop unterwegs). Dort lädt nichts von selbst, bis man es will.
 
 - **Herunterladen**: Pfeil-Knopf auf Alben, Playlists und Favoriten. Dazu lädt die App Favoriten und angeheftete
   Alben und Playlists von selbst (abschaltbar, wahlweise nur im WLAN). Qualität in den Einstellungen unter
@@ -107,6 +110,17 @@ Der Server-Teil läuft dort in der App selbst mit (`web/src/native/`), Bilder un
   öffentliche Suche von Apple Music, siehe `server/requests.js`, Route `/track`).
 - Am Handy keine View Transitions (zu teuer): Seiten blenden schlicht ein, der große Player gleitet von unten
   herein (`web/src/phone.css`).
+
+### Lokale Musik (nur PC, `server/localMusic.js`, `web/src/localMusic.js`)
+
+- In den Einstellungen unter „Offline und Speicher“ → „Musikordner auf diesem PC“ Ordner wählen. Der eingebaute
+  Server liest sie ein (Tags mit `music-metadata`, sonst aus dem Pfad `Künstler/Album/NN. Titel`), merkt sich das
+  Gelesene in `local-music.json` im Datenordner und schaut alle 15 Minuten nach Neuem.
+- In der Bibliothek steht dann „Lokale Musik“ mit allen Titeln. Sie spielen über `/api/local/file/<Kennung>`; Cover
+  kommen aus der Datei oder aus `cover.jpg`/`folder.jpg` daneben.
+- Jellyfin kennt diese Titel nicht: keine Favoriten, kein Radio, keine Playlists, kein Umziehen auf andere Geräte,
+  keine Meldung an Jellyfin oder Last.fm. Apple Lossless (ALAC) spielt Chromium nicht, solche Titel werden gezählt,
+  aber nicht gelistet.
 
 **App bekommen:** Im Download-Repo [musikapp-releases](https://github.com/maxim11-oss/musikapp-releases/releases)
 unter „Android-App" die Datei `Musikapp.apk` aufs Handy laden und öffnen. Android fragt einmal, ob Apps aus

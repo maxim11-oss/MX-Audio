@@ -294,6 +294,8 @@ export const cover = (id, size = 300, exact = false) => {
   if (!id) return null;
   // Bei Spotify-Titeln ist die Kennung des Bildes schon seine Adresse
   if (id.startsWith('https://')) return spotifyCover(id, size);
+  // Lokale Musik (server/localMusic.js): Cover aus der Datei oder ihrem Ordner, in Originalgröße
+  if (id.startsWith('local:')) return `/api/local/cover/${id.slice(6)}`;
   const px = exact ? size : pixels(size);
   const tag = imageTag(id);
   const query = `fillWidth=${px}&fillHeight=${px}&quality=92${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`;
@@ -303,6 +305,7 @@ export const cover = (id, size = 300, exact = false) => {
 };
 
 export const streamUrl = (id) => {
+  if (id?.startsWith('local:')) return `/api/local/file/${id.slice(6)}`;
   if (!isNative) return `/api/music/jf/Audio/${id}/stream?static=true`;
   const session = jellyfinSession();
   return session ? `${session.server}/Audio/${id}/stream?static=true&api_key=${encodeURIComponent(session.token)}` : '';

@@ -27,7 +27,7 @@ export function TrackMenuItems({ track, favorite = 'always', onNext, queue = tru
       : null;
   return (
     <>
-      <button
+      {!track.local && <button
         role="menuitem"
         className={favorite === 'narrow' ? 'narrow-only' : undefined}
         onClick={() => {
@@ -36,18 +36,18 @@ export function TrackMenuItems({ track, favorite = 'always', onNext, queue = tru
         }}
       >
         {liked ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
-      </button>
+      </button>}
       {next && <button role="menuitem" onClick={next}>Als Nächstes spielen</button>}
       {queue && <button role="menuitem" onClick={() => addToQueue([track])}>Ans Ende der Warteschlange</button>}
-      {/* Playlists und Radio stellt Jellyfin zusammen; Titel von Spotify kennt es nicht */}
-      {!track.spotify && (
+      {/* Playlists und Radio stellt Jellyfin zusammen; Titel von Spotify und lokale Dateien kennt es nicht */}
+      {!track.spotify && !track.local && (
         <button role="menuitem" onClick={() => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: [{ id: track.id, name: track.name }] }))}>
           Zur Playlist hinzufügen …
         </button>
       )}
       {children}
-      {!track.spotify && <button role="menuitem" onClick={() => startRadio(track.id)}>Radio zu diesem Titel</button>}
-      {!track.spotify && <ShareItem target={{ type: 'track', id: track.id, name: track.name }} />}
+      {!track.spotify && !track.local && <button role="menuitem" onClick={() => startRadio(track.id)}>Radio zu diesem Titel</button>}
+      {!track.spotify && !track.local && <ShareItem target={{ type: 'track', id: track.id, name: track.name }} />}
       {album && (
         <button role="menuitem" onClick={() => (go || openInMusic)(album)}>
           Zum Album

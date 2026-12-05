@@ -155,11 +155,11 @@ function blockedHint(err) {
 }
 
 // Umziehen auf ein anderes Gerät (social/devices.js): höchstens so viele Titel, nur diese Felder, alles gekürzt.
-// Spotify-Titel gehen nicht mit, weil das andere Gerät sie nicht spielen könnte.
+// Spotify-Titel und lokale Dateien dieses PCs gehen nicht mit, weil das andere Gerät sie nicht spielen könnte.
 const CAST_LIMIT = 100;
 const castText = (value, max) => String(value ?? '').slice(0, max);
 export function castTrack(t) {
-  if (!t || t.spotify || typeof t.id !== 'string' || typeof t.name !== 'string') return null;
+  if (!t || t.spotify || t.local || typeof t.id !== 'string' || typeof t.name !== 'string') return null;
   return {
     id: t.id,
     name: castText(t.name, 150),
@@ -201,6 +201,8 @@ export function toTrack(item) {
     hasLyrics: Boolean(item.HasLyrics),
     // Jellyfins Messwert: um so viele Dezibel müsste der Titel lauter (+) oder leiser (−) werden
     gainDb: typeof item.NormalizationGain === 'number' ? item.NormalizationGain : null,
+    // Aus einem Ordner auf diesem PC (localMusic.js): Jellyfin kennt ihn nicht
+    ...(item.local && { local: true }),
   };
 }
 
@@ -459,7 +461,7 @@ export function PlayerProvider({ children }) {
   // finished: der Titel lief von selbst bis ans Ende und wird gerade ausgeblendet (die Stelle liegt dann bis zu
   // 12 Sekunden vor dem Ende, zählt aber als durchgehört).
   const report = useCallback((event, item, paused = false, finished = false) => {
-    if (item.spotify) return;
+    if (item.spotify || item.local) return;
     const audio = audioRef.current;
     const v = vid.current;
     const length = (item.durationMs || 0) / 1000;
@@ -1291,6 +1293,7 @@ export function PlayerProvider({ children }) {
   // Radio: Jellyfin stellt passende Titel zu einem Titel, Album oder Künstler zusammen
   const startRadio = useCallback(
     async (itemId) => {
+      if (String(itemId).startsWith('local:')) return setError('Radio gibt es nur für Titel aus Jellyfin.');
       try {
         const mix = await jf(`Items/${itemId}/InstantMix`, { limit: 80 });
         if (!mix.Items.length) return setError('Dazu findet Jellyfin keine passenden Titel.');
@@ -1307,6 +1310,7 @@ export function PlayerProvider({ children }) {
   // wanted: fest setzen statt umschalten (die Auswahl mehrerer Titel legt alle zu den Favoriten)
   const toggleFavorite = useCallback(
     async (item, wanted = !(favorites[item.id] ?? item.favorite ?? false)) => {
+      if (item.local) return setError('Lokale Titel liegen nicht in Jellyfin und kommen deshalb nicht in die Favoriten.');
       setFavorites((f) => ({ ...f, [item.id]: wanted }));
       try {
         if (item.spotify) await spotify.setSaved(item.id, wanted);

@@ -515,6 +515,11 @@ async function createWindow() {
     else if (command === 'close') win.close();
     else if (command === 'state') sendWinState();
   });
+  // Musikordner wählen (Einstellungen → Musikordner auf diesem PC): Der Dialog des Systems liefert den Pfad
+  win.webContents.ipc.handle('pick-folder', async () => {
+    const result = await dialog.showOpenDialog(win, { title: 'Musikordner wählen', properties: ['openDirectory'] });
+    return result.canceled ? null : result.filePaths[0] || null;
+  });
   // Die Oberfläche schreibt den laufenden Titel in den Fenstertitel; ohne Wiedergabe steht dort nur der Name
   win.on('page-title-updated', (event, title) => {
     const playing = title !== NAME;
