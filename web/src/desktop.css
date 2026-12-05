@@ -598,12 +598,13 @@ html.win-overlay {
   width: 40px;
   height: 40px;
 }
-/* Strich 1,0 statt 1,3 wie beim Pfeil: Gerade Linien (Minus, Quadrat) fallen auf volle Pixelreihen und wirken
+/* Symbole so groß wie die von Windows (Minus 10 px breit; bei 40 px waren es 13 px, Maxim 5.12.: „zu groß“). Die
+   Knopffläche bleibt 40 px. Strich 0,8 von 24 ergibt bei 30 px genau 1 px: Gerade Linien (Minus, Quadrat) wirken
    sonst deutlich dicker als die schrägen Linien des Pfeils */
 .win-btns .icon-btn svg {
-  width: 40px;
-  height: 40px;
-  stroke-width: 1;
+  width: 30px;
+  height: 30px;
+  stroke-width: 0.8;
 }
 @media (min-width: 761px) {
   html.win-overlay .music-head.top-head {
