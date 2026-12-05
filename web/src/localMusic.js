@@ -51,6 +51,12 @@ const send = (path, body) => api(path, { method: 'POST', body }).then(publish);
 export const addLocalFolder = (path) => send('/local/folders', { path });
 export const removeLocalFolder = (path) => send('/local/folders/remove', { path });
 export const rescanLocal = () => send('/local/rescan', {});
+// Neu einlesen, wenn das letzte Mal länger als eine Minute her ist (beim Öffnen von „Lokale Musik“)
+export function refreshLocal() {
+  if (!localAvailable || !state?.folders?.length || state.scanning) return;
+  if (state.scannedAt && Date.now() - state.scannedAt < 60 * 1000) return;
+  rescanLocal().catch(() => {});
+}
 // Im Programmfenster der Ordner-Dialog des Systems; im Browser (Entwicklung) gibt es den nicht
 export const canPickFolder = () => typeof window.mxWindow?.pickFolder === 'function';
 export const pickFolder = () => window.mxWindow.pickFolder();

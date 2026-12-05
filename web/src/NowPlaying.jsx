@@ -283,11 +283,11 @@ export function Lyrics({ track, fill = false, go }) {
 }
 
 // Zwei dezente Textknöpfe im Kopf der Warteschlange: leeren (mit Rückgängig) und als Playlist speichern.
-// Nur da, wenn Titel folgen. Spotify-Titel gehören nicht in Jellyfin-Playlists und fallen heraus.
+// Nur da, wenn Titel folgen. Spotify-Titel und lokale Dateien gehören nicht in Jellyfin-Playlists und fallen heraus.
 export function saveQueueAsPlaylist(queue, index) {
   const tracks = queue
     .slice(index)
-    .filter((t) => t && !t.spotify)
+    .filter((t) => t && !t.spotify && !t.local)
     .map((t) => ({ id: t.id, name: t.name }));
   if (tracks.length) window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: tracks }));
 }
@@ -299,11 +299,14 @@ export function QueueActions() {
   const { clearQueue } = usePlayerActions();
   if (!upcoming) return null;
   const save = () => saveQueueAsPlaylist(queue, index);
+  const savable = queue.slice(index).some((t) => t && !t.spotify && !t.local);
   return (
     <div className="queue-actions">
-      <button type="button" className="link" onClick={save}>
-        Als Playlist speichern
-      </button>
+      {savable && (
+        <button type="button" className="link" onClick={save}>
+          Als Playlist speichern
+        </button>
+      )}
       <button type="button" className="link" onClick={clearQueue} data-queue-edit>
         Warteschlange leeren
       </button>
@@ -867,7 +870,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 <span />
               )}
               <Menu label="Mehr zum Titel" icon="more">
-                {!track.spotify && (
+                {!track.spotify && !track.local && (
                   <button role="menuitem" onClick={() => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: [{ id: track.id, name: track.name }] }))}>
                     Zur Playlist hinzufügen
                   </button>
@@ -987,7 +990,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                   </span>
                 )}
               </div>
-              <button
+              {/* Lokale Dateien kennt Jellyfin nicht, also auch nicht als Favorit */}
+              {!track.local && <button
                 className={favorite ? 'icon-btn np-heart lit' : 'icon-btn np-heart'}
                 onClick={(e) => {
                   tap();
@@ -1002,7 +1006,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
               >
                 <Icon name={favorite ? 'heart-full' : 'heart'} size={26} />
-              </button>
+              </button>}
             </div>
           ) : (
           <div className="np-title">
@@ -1040,8 +1044,9 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               </p>
               {source && !tablet && <p className="np-format mono">Originaldatei · {source}</p>}
               {track.spotify && <p className="np-format mono">Von Spotify</p>}
+              {track.local && <p className="np-format mono">Von diesem PC</p>}
             </div>
-            <button
+            {!track.local && <button
               className={favorite ? 'icon-btn np-heart lit' : 'icon-btn np-heart'}
               onClick={() => {
  tap();
@@ -1052,17 +1057,17 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               title={favorite ? 'Aus den Favoriten entfernen (F)' : 'Zu den Favoriten (F)'}
             >
               <Icon name={favorite ? 'heart-full' : 'heart'} size={24} />
-            </button>
+            </button>}
             {/* Am Tablet stehen Radio und Schlummern nicht mehr als Knöpfe unter dem Player, sondern hier im Menü */}
             {tablet && (
               <>
                 <Menu label="Mehr zum Titel" icon="more">
-                  {!track.spotify && (
+                  {!track.spotify && !track.local && (
                     <button role="menuitem" onClick={() => p.startRadio(track.id)}>
                       Radio starten
                     </button>
                   )}
-                  {!track.spotify && (
+                  {!track.spotify && !track.local && (
                     <button role="menuitem" onClick={() => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: [{ id: track.id, name: track.name }] }))}>
                       Zur Playlist hinzufügen
                     </button>
@@ -1153,7 +1158,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
                 <span className="np-device-name">
                   <Icon name="devices" size={16} /> Wiedergabe auf {p.remote.name}
                 </span>
-              ) : !track.spotify && (
+              ) : !track.spotify && !track.local && (
                 <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen" aria-label="Radio starten">
                   <Icon name="radio" size={18} /> Radio starten
                 </button>

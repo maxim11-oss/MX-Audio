@@ -557,7 +557,7 @@ dialog.settings {
   padding: 0.95rem 0;
   border-bottom: 1px solid var(--line);
 }
-.set-row:last-of-type {
+.set-row:last-child {
   border-bottom: 0;
 }
 .set-text {

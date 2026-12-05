@@ -40,7 +40,7 @@ import SideGrip from '../SideGrip.jsx';
 import '../card-menu.css';
 import { isPinned, isSpecialPin, movePin, pinOrder, setPinOrder, togglePin, usePins } from '../pins.js';
 import { addToLibrary, inLibrary, toggleLibrary, useLibrary } from '../library.js';
-import { localAvailable, localItems, useLocalMusic } from '../localMusic.js';
+import { localAvailable, localItems, refreshLocal, useLocalMusic } from '../localMusic.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, isDownloaded, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setKey, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
@@ -1759,6 +1759,10 @@ function usePinDrag(onMove) {
 const LOCAL_FROM = { type: 'local', id: 'local', label: 'Von diesem PC', name: 'Lokale Musik' };
 function LocalPane() {
   const { local, error } = useLocalMusic();
+  // Beim Öffnen kurz nachsehen, ob in den Ordnern etwas dazugekommen ist (nur stat je Datei, schnell)
+  useEffect(() => {
+    refreshLocal();
+  }, []);
   const player = usePlayerActions();
   const [shuffle, toggleShuffle] = useShuffle();
   const all = local?.tracks;
@@ -2083,7 +2087,6 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
   const localRow = localAvailable && local?.folders?.length > 0 && (filter === 'all' || filter === 'playlists') && (!q || 'lokale musik'.includes(q)) && (
     <LibRow
       entry={{ name: 'Lokale Musik', sub: local.scanning && !localCount ? 'Wird eingelesen …' : `${localCount} Titel auf diesem PC` }}
-      pinned
       current={current === 'local'}
       bare={bare}
       live={live(LOCAL_FROM)}

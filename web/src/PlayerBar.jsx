@@ -202,6 +202,8 @@ function Queue({ onClose, docked = false }) {
   );
 
   const hasNext = index < queue.length - 1;
+  // Speichern geht nur mit Titeln aus Jellyfin; Spotify-Titel und lokale Dateien fallen heraus. Ohne einen davon kein Knopf.
+  const savable = hasNext && queue.slice(index).some((t) => t && !t.spotify && !t.local);
   const escape = (e) => {
     if (e.key === 'Escape') (sheetMode ? sheet.dismiss() : onClose());
   };
@@ -240,9 +242,11 @@ function Queue({ onClose, docked = false }) {
                   <div className="queue-sub">
                     <h3>{origin?.name ? `Als Nächstes aus: ${origin.name}` : 'Als Nächstes'}</h3>
                     <span className="queue-sub-actions">
-                      <button className="link" onClick={() => saveQueueAsPlaylist(queue, index)}>
-                        Als Playlist speichern
-                      </button>
+                      {savable && (
+                        <button className="link" onClick={() => saveQueueAsPlaylist(queue, index)}>
+                          Als Playlist speichern
+                        </button>
+                      )}
                       <button className="link" onClick={clearQueue} data-queue-edit>
                         Leeren
                       </button>
@@ -286,9 +290,11 @@ function Queue({ onClose, docked = false }) {
             <h2>Warteschlange</h2>
             {hasNext && (
               <>
-                <button className="ghost" onClick={() => saveQueueAsPlaylist(queue, index)}>
-                  Als Playlist speichern
-                </button>
+                {savable && (
+                  <button className="ghost" onClick={() => saveQueueAsPlaylist(queue, index)}>
+                    Als Playlist speichern
+                  </button>
+                )}
                 <button className="ghost" onClick={clearQueue} data-queue-edit>
                   Leeren
                 </button>
@@ -310,9 +316,11 @@ function Queue({ onClose, docked = false }) {
         <h2>Warteschlange</h2>
         {hasNext && (
           <>
-            <button className="ghost" onClick={() => saveQueueAsPlaylist(queue, index)}>
-              Als Playlist speichern
-            </button>
+            {savable && (
+              <button className="ghost" onClick={() => saveQueueAsPlaylist(queue, index)}>
+                Als Playlist speichern
+              </button>
+            )}
             <button className="ghost" onClick={clearQueue} data-queue-edit>
               Leeren
             </button>

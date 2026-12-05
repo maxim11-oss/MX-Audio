@@ -1,8 +1,12 @@
 import { useState } from 'react';
-import { addLocalFolder, canPickFolder, pickFolder, removeLocalFolder, rescanLocal, useLocalMusic } from '../localMusic.js';
+import { addLocalFolder, canPickFolder, pickFolder, removeLocalFolder, useLocalMusic } from '../localMusic.js';
 import { Row } from './parts.jsx';
 
-// Einstellungen → Offline und Speicher → Musikordner auf diesem PC. Darunter die gewählten Ordner mit Anzahl der
+// Letzter Teil des Pfads, unter Windows wie unter Linux (C:\Musik\Rock → Rock)
+const folderName = (path) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
+
+// Einstellungen → Offline und Speicher → Musikordner auf diesem PC. Neu eingelesen wird von selbst (beim Start, alle
+// 15 Minuten und beim Öffnen von „Lokale Musik“). Darunter die gewählten Ordner mit Anzahl der
 // Titel und je einem Knopf zum Entfernen (die Dateien selbst bleiben, wo sie sind).
 export default function LocalFolders({ hint }) {
   const { local, error: loadError } = useLocalMusic();
@@ -52,20 +56,14 @@ export default function LocalFolders({ hint }) {
           </button>
         </form>
       )}
+      {/* Überschrift ist der Name des Ordners, darunter Anzahl und der volle Pfad */}
       {folders.map((folder) => (
-        <Row key={folder.path} title={folder.path} hint={folder.missing ? 'Nicht gefunden (Laufwerk nicht eingehängt?)' : `${folder.count} Titel`}>
+        <Row key={folder.path} title={folderName(folder.path)} hint={[folder.missing ? 'Nicht gefunden (Laufwerk nicht eingehängt?)' : `${folder.count} Titel`, folder.path].join(' · ')}>
           <button className="ghost" disabled={busy} onClick={() => run(() => removeLocalFolder(folder.path))}>
             Entfernen
           </button>
         </Row>
       ))}
-      {folders.length > 0 && (
-        <Row title="Neu einlesen" hint="Neue oder geänderte Dateien kommen auch von selbst dazu, alle 15 Minuten.">
-          <button className="secondary" disabled={busy || local?.scanning} onClick={() => run(rescanLocal)}>
-            Jetzt einlesen
-          </button>
-        </Row>
-      )}
     </>
   );
 }

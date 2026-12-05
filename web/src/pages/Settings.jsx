@@ -403,7 +403,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       </Row>,
       { words: 'download offline laptop unterwegs' }
     );
-    const localHint = 'Musik aus Ordnern auf diesem PC. Sie steht in der Bibliothek unter „Lokale Musik“.';
+    const localHint = 'Erscheint in der Bibliothek als „Lokale\u00a0Musik“.';
     add('offline', 'local', 'Musikordner auf diesem PC', localHint, <LocalFolders hint={localHint} />, { words: 'lokal ordner dateien festplatte mp3 flac' });
   }
   if (offlineAvailable) {
