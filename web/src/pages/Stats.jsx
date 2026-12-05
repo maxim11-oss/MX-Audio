@@ -1030,8 +1030,23 @@ const NONE = [];
 
 // Eine Statistik aus zwei Quellen: Jellyfin weiß, wann und wie lange über diesen Server gehört wurde,
 // Last.fm kennt zusätzlich alles, was anderswo lief.
-export default function Stats({ open, TrackList, onSearch, active }) {
+export default function Stats({ open, TrackList, onSearch, active, shown }) {
   const [range, setRange] = useState('7');
+  // Neu laden, sobald die Seite wieder zu sehen ist (zurück vom Album, aus einem anderen Bereich, App wieder im
+  // Vordergrund): Sie bleibt im Hintergrund geladen und zeigte sonst bis zum Neustart den Stand vom ersten Öffnen.
+  // Dabei bleibt der alte Stand stehen, bis der neue da ist (kein Aufblitzen der Platzhalter).
+  const [fresh, setFresh] = useState(0);
+  const wasShown = useRef(shown);
+  useEffect(() => {
+    if (shown && !wasShown.current) setFresh((n) => n + 1);
+    wasShown.current = shown;
+  }, [shown]);
+  useEffect(() => {
+    const back = () => document.visibilityState === 'visible' && wasShown.current && setFresh((n) => n + 1);
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
+  const lastRange = useRef(range);
   // Die Seite bleibt im Hintergrund geladen: Bei jedem Öffnen beginnt sie wieder mit der Woche (Maxims Wunsch).
   // Zurück von einem Album aus der Statistik zählt nicht als Öffnen, der gewählte Zeitraum bleibt dann.
   useEffect(() => {
@@ -1053,42 +1068,50 @@ export default function Stats({ open, TrackList, onSearch, active }) {
 
   useEffect(() => {
     let alive = true;
-    setState({ data: null, error: null });
+    // Neuer Zeitraum: Platzhalter zeigen. Nur aufgefrischt: alter Stand bleibt, ein Fehler verdrängt ihn nicht
+    const refresh = lastRange.current === range;
+    lastRange.current = range;
+    if (!refresh) setState({ data: null, error: null });
     api(`/music/stats?range=${range}`)
       .then((data) => alive && setState({ data, error: null }))
-      .catch((err) => alive && setState({ data: null, error: err.message }));
+      .catch((err) => alive && setState((old) => (refresh && old.data ? old : { data: null, error: err.message })));
     return () => {
       alive = false;
     };
-  }, [range]);
+  }, [range, fresh]);
 
+  const fmFor = useRef(null);
   useEffect(() => {
-    setScrobbles(null);
+    const key = `${range}|${useFm}`;
+    if (fmFor.current !== key) setScrobbles(null);
+    fmFor.current = key;
     if (!useFm) return undefined;
     let alive = true;
     api(`/lastfm/overview?days=${range}`)
       .then((data) => alive && setScrobbles(data))
-      .catch((err) => alive && setScrobbles({ error: err.message }));
+      .catch((err) => alive && setScrobbles((old) => (old && !old.error ? old : { error: err.message })));
     return () => {
       alive = false;
     };
-  }, [range, useFm]);
+  }, [range, useFm, fresh]);
 
   const { data, error } = state;
   const fm = useFm && scrobbles && !scrobbles.error ? scrobbles : null;
   const [sheet, setSheet] = useState(null); // 'minutes' | 'tracks' | 'artists' | 'albums' | 'friends'
   // Für „Top-Songs mit Freunden“: alle Konten auf dem Server im selben Zeitraum
   const [friends, setFriends] = useState(null);
+  const friendsFor = useRef(null);
   useEffect(() => {
     let alive = true;
-    setFriends(null);
+    if (friendsFor.current !== range) setFriends(null);
+    friendsFor.current = range;
     api(`/music/friends?range=${range}`)
       .then((answer) => alive && setFriends(answer))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [range]);
+  }, [range, fresh]);
   const period = { 7: 'diese Woche', 14: 'letzte und diese Woche', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
 
   const artists = useMemo(() => combine(splitGroups((data?.topArtists || []).map((a) => ({ ...a }))), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name)).slice(0, 10), [data, fm]);

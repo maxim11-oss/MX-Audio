@@ -96,7 +96,8 @@ export function createStats(request) {
     const days = RANGES[range];
     const key = `${userId}:${range}`;
     const cached = ownCache.get(key);
-    if (cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.data;
+    // Eine Minute: Wer von einem Album zur Statistik zurückkehrt, soll gerade Gehörtes schon sehen
+    if (cached && Date.now() - cached.at < 60 * 1000) return cached.data;
 
     const rule = await heardRule(userId);
     const where = `FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND UserId = '${userId}' AND ${rule.heard}` + since(days);
