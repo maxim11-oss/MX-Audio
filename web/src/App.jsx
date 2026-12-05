@@ -11,6 +11,7 @@ import Music from './pages/Music.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { touchWide } from './tablet.js';
 import Deferred from './Deferred.jsx';
+import { WindowButtons } from './TitleBar.jsx';
 
 // Selten gebrauchte Fenster laden erst bei Bedarf und kurz nach dem Start gestaffelt im Leerlauf (Hauptdatei bleibt klein)
 const loadPalette = () => import('./Palette.jsx');
@@ -154,6 +155,8 @@ export default function App() {
       <Safe name="Offline-Leiste">
         <OfflineBar />
       </Safe>
+      {/* Desktop-App: Minimieren, Maximieren, Schließen fest oben rechts (TitleBar.jsx) */}
+      <WindowButtons />
       <div className="shell">
         {/* Leiste über allem am PC (Pfeile, Start, Suche, Menü); auch sie füllt der Musikbereich */}
         <div className="topbar" id="topbar" />

@@ -3,7 +3,7 @@
    Alles steht unter html:not(.touch) ab 761 px: Handy und Tablet (html.touch) behalten ihre Werte. */
 
 @media (min-width: 761px) {
-  /* Höhe der Leiste oben: gleiche Zahl wie TITLEBAR_HEIGHT in main.js (69), damit die Fensterknöpfe bündig in der Leiste sitzen */
+  /* Höhe der Leiste oben; die Fensterknöpfe der Desktop-App (.win-btns, desktop.css) richten sich mittig danach aus */
   html:not(.touch) {
     --bar-h: 69px;
   }

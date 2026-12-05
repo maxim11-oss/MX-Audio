@@ -568,22 +568,47 @@
   }
 }
 
-/* ── Windows-App: eine einzige Leiste ────────────────────────
-   Ohne eigene Fensterleiste (main.js, titleBarOverlay) ist die Leiste oben mit Pfeilen, Start, Suche und Konto
-   zugleich der Griff zum Verschieben; ganz rechts liegen die Fensterknöpfe von Windows. Die Klasse win-overlay
-   setzt TitleBar.jsx nur dort. Leere Flächen ziehen das Fenster, alles Bedienbare nicht: Die Bereiche werden
-   in Dokumentreihenfolge ausgewertet, spätere no-drag-Flächen schneiden also aus früheren drag-Flächen aus. */
+/* ── Desktop-App: eine einzige Leiste ────────────────────────
+   Ohne eigene Fensterleiste (main.js, titleBarStyle hidden) ist die Leiste oben mit Pfeilen, Start, Suche und
+   Konto zugleich der Griff zum Verschieben; ganz rechts liegen die Fensterknöpfe (WindowButtons in TitleBar.jsx).
+   Die Klasse win-overlay setzt TitleBar.jsx nur in der Desktop-App. Leere Flächen ziehen das Fenster, alles
+   Bedienbare nicht: Die Bereiche werden in Dokumentreihenfolge ausgewertet, spätere no-drag-Flächen schneiden
+   also aus früheren drag-Flächen aus. */
 :root {
   --bar-h: 56px;
 }
 html.win-overlay {
-  /* Breite der Fensterknöpfe: Fenster minus der Fläche, die Windows der Oberfläche überlässt */
-  --wco-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  /* Platz der Fensterknöpfe vom rechten Fensterrand: drei 40-px-Kreise, zwei 6-px-Fugen, 20 px Rand (wie die
+     Pfeile links: 12 px Außenrand plus 8 px Innenrand der Leiste) */
+  --wco-w: calc(3 * 40px + 2 * 6px + 20px);
+}
+/* Minimieren, Maximieren, Schließen: dieselben Kreise und Striche wie die Pfeile links (size-shell.css) */
+.win-btns {
+  position: fixed;
+  top: 0;
+  right: 20px;
+  z-index: 60;
+  height: var(--bar-h);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+.win-btns .icon-btn {
+  width: 40px;
+  height: 40px;
+}
+/* Strich 1,0 statt 1,3 wie beim Pfeil: Gerade Linien (Minus, Quadrat) fallen auf volle Pixelreihen und wirken
+   sonst deutlich dicker als die schrägen Linien des Pfeils */
+.win-btns .icon-btn svg {
+  width: 40px;
+  height: 40px;
+  stroke-width: 1;
 }
 @media (min-width: 761px) {
   html.win-overlay .music-head.top-head {
     height: var(--bar-h);
-    padding-right: calc(var(--wco-w) + 8px);
+    padding-right: var(--wco-w);
     -webkit-app-region: drag;
   }
   html.win-overlay .top-head :is(button, input, label, a, select),

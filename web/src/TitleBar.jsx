@@ -1,27 +1,50 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Menu from './Menu.jsx';
 import { Icon } from './icons.jsx';
 import { MyAvatar } from './MyAvatar.jsx';
 import { touchWide } from './tablet.js';
 
-// Die Windows-App hat keine eigene Fensterleiste: Die Leiste oben in der Oberfläche (Pfeile, Start, Suche, Konto)
-// ist die einzige, und rechts daneben liegen die Fensterknöpfe von Windows (titleBarOverlay in main.js).
-// Diese Funktion merkt sich, ob das gilt, als Klasse "win-overlay" am <html>; desktop.css rückt danach die Leiste
-// zurecht und lässt Platz für die Knöpfe (env(titlebar-area-*)). Im Browser, am Handy und am Tablet bleibt die
-// Klasse aus. Im Vollbild liefert Windows keine Knöpfe: Dann fällt sie wieder weg.
+// Die Desktop-App (Windows und Linux) hat keine eigene Fensterleiste: Die Leiste oben in der Oberfläche (Pfeile,
+// Start, Suche, Konto) ist die einzige, und ganz rechts liegen die Fensterknöpfe (WindowButtons unten). Die
+// Befehle dafür reicht preload.cjs als window.mxWindow an main.js weiter; im Browser, am Handy und am Tablet fehlt
+// es. Fenster-Zustand: maximiert (anderes Symbol) und Vollbild (dann keine Knöpfe, wie bei Windows selbst).
+function useWindowState() {
+  const [state, setState] = useState({ maximized: false, fullscreen: false });
+  useEffect(() => window.mxWindow?.onState(setState), []);
+  return state;
+}
+
+// Merkt sich als Klasse "win-overlay" am <html>, ob die Fensterknöpfe zu sehen sind; desktop.css rückt danach die
+// Leiste zurecht und lässt rechts Platz für sie (--wco-w).
 export function useWindowFrame() {
+  const { fullscreen } = useWindowState();
   useEffect(() => {
-    const overlay = navigator.windowControlsOverlay;
-    if (!overlay || !/Electron\//.test(navigator.userAgent)) return undefined;
+    if (!window.mxWindow) return undefined;
     const root = document.documentElement;
-    const apply = () => root.classList.toggle('win-overlay', Boolean(overlay.visible));
-    apply();
-    overlay.addEventListener('geometrychange', apply);
-    return () => {
-      overlay.removeEventListener('geometrychange', apply);
-      root.classList.remove('win-overlay');
-    };
-  }, []);
+    root.classList.toggle('win-overlay', !fullscreen);
+    return () => root.classList.remove('win-overlay');
+  }, [fullscreen]);
+}
+
+// Minimieren, Maximieren und Schließen im Stil der Pfeile links: gleicher Kreis, gleiche Strichstärke, gleiches
+// Grau. Sie liegen fest oben rechts über allem (auch im großen Player), deshalb eigene Komponente statt Teil der
+// Leiste: Ohne Verbindung zu Jellyfin gibt es keine Leiste, die Knöpfe braucht es trotzdem.
+export function WindowButtons() {
+  const { maximized, fullscreen } = useWindowState();
+  const win = window.mxWindow;
+  if (!win || fullscreen) return null;
+  const button = (label, icon, action) => (
+    <button className="icon-btn" onClick={action} aria-label={label} title={label}>
+      <Icon name={icon} size={20} />
+    </button>
+  );
+  return (
+    <div className="win-btns">
+      {button('Minimieren', 'win-min', win.minimize)}
+      {button(maximized ? 'Verkleinern' : 'Maximieren', maximized ? 'win-restore' : 'win-max', win.toggleMaximize)}
+      {button('Schließen', 'win-close', win.close)}
+    </div>
+  );
 }
 
 const Label = ({ children }) => (

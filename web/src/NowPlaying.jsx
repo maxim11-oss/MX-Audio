@@ -26,6 +26,7 @@ import { Aura, useLive, usePulse } from './live.jsx';
 import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
 import './queue-actions.css';
 import { calm } from './util.js';
+import { WindowButtons } from './TitleBar.jsx';
 
 const BARS = 48;
 
@@ -837,6 +838,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       <button className="icon-btn np-close" onClick={onClose} aria-label="Schließen">
         <Icon name="close" size={22} />
       </button>
+      {/* Der große Player liegt als modales Fenster über allem, auch über den Fensterknöpfen der App: hier noch einmal */}
+      <WindowButtons />
 
       <div className="np-main" ref={scroller}>
         <section className="np-stage" ref={stage} onTouchStart={areaStart} onTouchEnd={areaEnd}>

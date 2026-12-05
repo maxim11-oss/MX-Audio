@@ -44,9 +44,6 @@ async function applyRemote() {
 let tray = null;
 let quitting = false;
 
-// Höhe der Leiste oben (und der Fensterknöpfe darin) in Pixeln; dieselbe Zahl steht als --bar-h in desktop.css
-const TITLEBAR_HEIGHT = 69;
-
 // Das Icon in der gewählten Farbe (state.icon, siehe web/src/appIcons.js)
 const iconFile = (ending = '.png') => path.join(import.meta.dirname, 'build', `${appIconName(state.icon)}${ending}`);
 const trayImage = () => nativeImage.createFromPath(iconFile()).resize({ width: 32, height: 32, quality: 'best' });
@@ -458,18 +455,22 @@ async function createWindow() {
     minHeight: 640,
     backgroundColor: '#000000',
     // Windows und Linux: keine eigene Fensterleiste, die Leiste der Oberfläche (web/src/TitleBar.jsx) ist die
-    // einzige. 'hidden' mit titleBarOverlay legt die Fensterknöpfe rechts in diese Leiste; unter Windows bleiben
-    // dabei Aero Snap, Schatten und Snap-Layouts erhalten. Farbe und Höhe müssen zur Leiste passen (--bar-h in
-    // desktop.css).
-    ...(process.platform === 'win32' || process.platform === 'linux'
-      ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#ffffff', height: TITLEBAR_HEIGHT } }
-      : {}),
+    // einzige. Die Fensterknöpfe rechts zeichnet die Oberfläche selbst im Stil der Pfeile links (WindowButtons,
+    // Befehle über preload.cjs); die von Electron gezeichneten (titleBarOverlay) ließen sich nur umfärben.
+    // Aero Snap, Schatten und Win+Pfeiltasten bleiben unter Windows erhalten.
+    ...(process.platform === 'win32' || process.platform === 'linux' ? { titleBarStyle: 'hidden' } : {}),
     autoHideMenuBar: true,
     icon: iconFile(),
     show:!process.argv.includes(HIDDEN),
     // backgroundThrottling: Auch mit verborgenem Fenster (Musik im Hintergrund) muss der Player pünktlich
     // zum nächsten Titel überblenden; sonst bremst Chromium seine Zeitgeber auf einmal pro Minute
-    webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: false,
+      preload: path.join(import.meta.dirname, 'preload.cjs'),
+    },
   });
   if (state.maximized && !process.argv.includes(HIDDEN)) win.maximize();
   // Links nach außen (Last.fm, MusicBrainz) öffnet der normale Browser; das Fenster bleibt bei der App
@@ -504,6 +505,15 @@ async function createWindow() {
   });
   win.on('closed', () => {
     win = null;
+  });
+  // Fensterknöpfe der Oberfläche (preload.cjs): Befehle annehmen und melden, ob maximiert oder im Vollbild
+  const sendWinState = () => win?.webContents.send('win-state', { maximized: win.isMaximized(), fullscreen: win.isFullScreen() });
+  for (const event of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(event, sendWinState);
+  win.webContents.ipc.on('win', (_event, command) => {
+    if (command === 'minimize') win.minimize();
+    else if (command === 'toggle-maximize') win.isMaximized() ? win.unmaximize() : win.maximize();
+    else if (command === 'close') win.close();
+    else if (command === 'state') sendWinState();
   });
   // Die Oberfläche schreibt den laufenden Titel in den Fenstertitel; ohne Wiedergabe steht dort nur der Name
   win.on('page-title-updated', (event, title) => {

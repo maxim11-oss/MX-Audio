@@ -18,6 +18,12 @@ const paths = {
   search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
   edit: <><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></>,
   back: <path d="M14 6l-6 6 6 6" />,
+  // Fensterknöpfe der Desktop-App (TitleBar.jsx): klein und fein, damit sie so leicht wirken wie der Pfeil;
+  // dünnerer Strich in desktop.css (.win-btns), weil gerade Linien sonst dicker aussehen als die schrägen des Pfeils
+  'win-min': <path d="M8 12h8" />,
+  'win-max': <rect x="8.250" y="8.250" width="7.500" height="7.500" rx="1" />,
+  'win-restore': <><rect x="7.500" y="9.500" width="7" height="7" rx="1" /><path d="M10 7.500h5.500a1 1 0 011 1V14" /></>,
+  'win-close': <path d="M8.250 8.250l7.500 7.500M15.750 8.250l-7.500 7.500" />,
   'chevron-down': <path d="M6 9.500l6 6 6-6" />,
   'chevron-up': <path d="M6 14.500l6-6 6 6" />,
   devices: <><rect x="3" y="5" width="12.500" height="9" rx="1.500" /><path d="M6 18h6M9.200 14v4" /><rect x="16.500" y="9.500" width="4.500" height="9.500" rx="1.200" /></>,
