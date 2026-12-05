@@ -129,3 +129,52 @@ html:not(.touch) .stats .stat-chips button:hover {
 .stats .stat-plays {
   font-size: 0.85rem;
 }
+
+/* ── Wie das Spotify-Profil (05.12.2026) ─────────────────────
+   Künstler als Reihe runder Bilder, „Alle anzeigen“ als leiser Link, Diagramme in Grau:
+   Grün nur für den gewählten Tag bzw. die gewählte Stunde. */
+.stats .stat-artists .card .cover {
+  border-radius: 50%;
+}
+.stats .stat-block > header .ghost {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+html:not(.touch) .stats .stat-block > header .ghost:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.stats .bars i {
+  background: color-mix(in srgb, var(--ink) 24%, var(--panel));
+}
+html:not(.touch) .stats .bars button:hover i {
+  background: color-mix(in srgb, var(--ink) 40%, var(--panel));
+}
+.stats .bars button.on i,
+.stats .bars button:focus-visible i {
+  background: var(--accent);
+}
+.stats .heat-row i {
+  background: color-mix(in srgb, var(--ink) calc(var(--level) * 70%), var(--panel-2));
+}
+.stats .heat-row i.on {
+  background: var(--accent);
+  outline: 0;
+}
+.stats .heat-legend span {
+  background: color-mix(in srgb, var(--ink) 45%, var(--panel-2));
+}
+
+/* Handy: Künstler und Alben als Reihe zum Wischen. Eine spätere .grid-Regel (drei Spalten) machte die ersten drei
+   Einträge 0 px breit, sie waren unsichtbar. */
+@media (max-width: 760px) {
+  .stats .grid.stat-albums {
+    grid-template-columns: none;
+    grid-auto-columns: 38%;
+  }
+}

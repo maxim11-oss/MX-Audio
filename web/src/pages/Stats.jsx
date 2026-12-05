@@ -51,7 +51,8 @@ function useLastfmChoice() {
   return [on, set];
 }
 
-const SHORT = { artists: 5, albums: 6, tracks: 8, recent: 5 };
+// Wie im Spotify-Profil: eine Reihe Künstler und Alben, eine kurze Songliste
+const SHORT = { artists: 6, albums: 6, tracks: 5, recent: 5 };
 const hoursOf = (seconds) => number.format(Math.round(seconds / 3600));
 const dayLabel = (date, options) => new Date(`${date}T12:00:00`).toLocaleDateString('de', options);
 
@@ -1122,7 +1123,6 @@ export default function Stats({ open, TrackList, onSearch }) {
   // Auf der Seite selbst nur die ersten Einträge, die ganze Liste steht hinter „Alle anzeigen“
   const shownPlayable = playable.slice(0, SHORT.tracks);
   const shownElsewhere = elsewhere.slice(0, Math.max(0, SHORT.tracks - shownPlayable.length));
-  const maxArtist = Math.max(1, ...artists.map((a) => a.plays));
 
   const [leaving, setLeaving] = useState(false);
   const disconnect = async () => {
@@ -1245,60 +1245,24 @@ export default function Stats({ open, TrackList, onSearch }) {
             )}
           </div>
 
-          {data.plays > 0 && <TimeChart stats={data} />}
-          {data.plays > 0 && <Heatmap stats={data} />}
-
+          {/* Wie das Spotify-Profil: erst Künstler als Reihe runder Bilder, dann Songs, dann Alben; die
+              Diagramme kommen danach */}
           {artists.length > 0 && (
             <section className="stat-block">
               <header>
-                <h2 className="section-title">Meistgehörte Künstler</h2>
+                <h2 className="section-title">Top-Künstler</h2>
                 {artists.length > SHORT.artists && (
                   <button className="ghost" onClick={() => setSheet('artists')}>
                     Alle anzeigen
                   </button>
                 )}
               </header>
-              <ol className="rank">
-                {artists.slice(0, SHORT.artists).map(artistPic).map((artist, i) => (
-                  <li key={artist.id || artist.name}>
-                    <button onClick={() => (artist.id ? open({ type: 'artist', id: artist.id, name: artist.name }) : onSearch(artist.name))} title={sources(artist)}>
-                      <span className="mono rank-no">{i + 1}</span>
-                      <Cover id={artist.hasImage ? artist.id : null} size={96} className="round" />
-                      <span className="rank-name">
-                        <strong>{artist.name}</strong>
-                        <span className="rank-bar">
-                          <i style={{ transform: `scaleX(${artist.plays / maxArtist})` }} />
-                        </span>
-                      </span>
-                      <span className="rank-value">
-                        {playsText(artist.plays)}
-                        <small>{span(timeOf(artist, data))}</small>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-
-          {albums.length > 0 && (
-            <section className="stat-block">
-              <header>
-                <h2 className="section-title">Meistgehörte Alben</h2>
-                {albums.length > SHORT.albums && (
-                  <button className="ghost" onClick={() => setSheet('albums')}>
-                    Alle anzeigen
-                  </button>
-                )}
-              </header>
-              <div className="grid stat-albums">
-                {albums.slice(0, SHORT.albums).map((album) => (
-                  <button key={album.id || `${album.artist}-${album.name}`} className="card" onClick={() => (album.id ? open({ type: 'album', id: album.id }) : onSearch(album.name))} title={sources(album)}>
-                    {album.id ? <Cover id={album.hasImage ? album.id : null} size={360} /> : <Art src={album.image} />}
-                    <strong>{album.name}</strong>
-                    <small>
-                      {album.artist} · {playsText(album.plays)}
-                    </small>
+              <div className="grid stat-albums stat-artists">
+                {artists.slice(0, SHORT.artists).map(artistPic).map((artist) => (
+                  <button key={artist.id || artist.name} className="card" onClick={() => (artist.id ? open({ type: 'artist', id: artist.id, name: artist.name }) : onSearch(artist.name))} title={`${sources(artist)} · ${span(timeOf(artist, data))}`}>
+                    {artist.id ? <Cover id={artist.hasImage ? artist.id : null} size={360} className="round" /> : <Art src={artist.image} round />}
+                    <strong>{artist.name}</strong>
+                    <small>{playsText(artist.plays)}</small>
                   </button>
                 ))}
               </div>
@@ -1308,7 +1272,7 @@ export default function Stats({ open, TrackList, onSearch }) {
           {tracks.length > 0 && (
             <section className="stat-block">
               <header>
-                <h2 className="section-title">Meistgehörte Titel</h2>
+                <h2 className="section-title">Top-Songs</h2>
                 {tracks.length > SHORT.tracks && (
                   <button className="ghost" onClick={() => setSheet('tracks')}>
                     Alle anzeigen
@@ -1334,6 +1298,33 @@ export default function Stats({ open, TrackList, onSearch }) {
               )}
             </section>
           )}
+
+          {albums.length > 0 && (
+            <section className="stat-block">
+              <header>
+                <h2 className="section-title">Top-Alben</h2>
+                {albums.length > SHORT.albums && (
+                  <button className="ghost" onClick={() => setSheet('albums')}>
+                    Alle anzeigen
+                  </button>
+                )}
+              </header>
+              <div className="grid stat-albums">
+                {albums.slice(0, SHORT.albums).map((album) => (
+                  <button key={album.id || `${album.artist}-${album.name}`} className="card" onClick={() => (album.id ? open({ type: 'album', id: album.id }) : onSearch(album.name))} title={sources(album)}>
+                    {album.id ? <Cover id={album.hasImage ? album.id : null} size={360} /> : <Art src={album.image} />}
+                    <strong>{album.name}</strong>
+                    <small>
+                      {album.artist} · {playsText(album.plays)}
+                    </small>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {data.plays > 0 && <TimeChart stats={data} />}
+          {data.plays > 0 && <Heatmap stats={data} />}
 
           {fm?.recent.length > 0 && (
             <section className="stat-block">
