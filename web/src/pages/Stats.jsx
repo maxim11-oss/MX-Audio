@@ -53,7 +53,7 @@ function useLastfmChoice() {
 
 // Wie im Spotify-Profil: eine Reihe Künstler und Alben, eine kurze Songliste
 const SHORT = { artists: 6, albums: 6, tracks: 5, recent: 5 };
-const hoursOf = (seconds) => number.format(Math.round(seconds / 3600));
+const minutesOf = (seconds) => number.format(Math.round(seconds / 60));
 const dayLabel = (date, options) => new Date(`${date}T12:00:00`).toLocaleDateString('de', options);
 
 // Lückenlose Reihe von Tagen; lange Zeiträume werden zu Wochen (Montag bis Sonntag) zusammengefasst. Woche und
@@ -1124,6 +1124,8 @@ export default function Stats({ open, TrackList, onSearch }) {
   const shownPlayable = playable.slice(0, SHORT.tracks);
   const shownElsewhere = elsewhere.slice(0, Math.max(0, SHORT.tracks - shownPlayable.length));
 
+  const { friends: myFriends } = useFriends();
+  useEffect(() => watchLists(), []);
   const [leaving, setLeaving] = useState(false);
   const disconnect = async () => {
     setLeaving(false);
@@ -1166,10 +1168,13 @@ export default function Stats({ open, TrackList, onSearch }) {
       {data && (data.plays > 0 || fm?.artists.length > 0) && (
         <>
           <p className="stat-lead">
-            <em>{hoursOf(listened.seconds)} Stunden</em> Musik {period}.
+            <em>{minutesOf(listened.seconds)} Minuten</em> Musik {period}.
           </p>
           <p className="stat-sub">
-            {number.format(Math.max(data.plays, fm?.plays || 0))} Wiedergaben · {number.format(Math.max(data.tracks, fm?.totals?.tracks || 0))} verschiedene Titel
+            {number.format(Math.max(data.plays, fm?.plays || 0))} Wiedergaben · {number.format(Math.max(data.tracks, fm?.totals?.tracks || 0))} verschiedene Titel ·{' '}
+            <button className="link" onClick={() => setSheet('minutes')}>
+              Wochen vergleichen
+            </button>
           </p>
           {scrobbles?.error && <p className="widget-note">Last.fm: {scrobbles.error}</p>}
 
@@ -1194,11 +1199,6 @@ export default function Stats({ open, TrackList, onSearch }) {
             />
           )}
           <div className="stat-tiles">
-            <button className="stat-tile" onClick={() => setSheet('minutes')}>
-              <small>Gehörte Minuten</small>
-              <strong className="stat-big">{number.format(Math.round(listened.seconds / 60))}</strong>
-              <span>{period[0].toUpperCase() + period.slice(1)}</span>
-            </button>
             {tracks[0] && (
               <button className="stat-tile" onClick={() => setSheet('tracks')}>
                 <small>Top-Song</small>
@@ -1319,6 +1319,31 @@ export default function Stats({ open, TrackList, onSearch }) {
                     </small>
                   </button>
                 ))}
+              </div>
+            </section>
+          )}
+
+          {/* Wie viele Minuten die Freunde gehört haben, als Reihe runder Profilbilder. Zählt nur, was über
+              diesen Server lief (auch bei dir), damit der Vergleich fair bleibt */}
+          {friends?.users?.length > 1 && (
+            <section className="stat-block">
+              <header>
+                <h2 className="section-title">Minuten mit Freunden</h2>
+                <button className="ghost" onClick={() => setWho('friends')}>
+                  Alle anzeigen
+                </button>
+              </header>
+              <div className="grid stat-albums stat-people">
+                {friends.users.map((user) => {
+                  const known = user.me || myFriends.some((friend) => friend.id === user.id);
+                  return (
+                    <button key={user.id} className={user.me ? 'card me' : 'card'} disabled={!known} onClick={() => (user.me ? setSheet('minutes') : showProfile(user.id))} aria-label={`${user.me ? 'Du' : user.name}: ${minutesOf(user.seconds)} Minuten`}>
+                      <Face person={user} className={user.now?.playing && !user.now?.paused ? 'stat-avatar live' : 'stat-avatar'} />
+                      <strong>{user.me ? 'Du' : user.name}</strong>
+                      <small>{minutesOf(user.seconds)} Min.</small>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}

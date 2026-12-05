@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
-import { ago, count, span } from '../format.js';
+import { ago, count } from '../format.js';
+
+const minutes = (seconds) => `${count(Math.round(seconds / 60))} Min.`;
 import { Avatar } from '../ShareSheet.jsx';
 import { showProfile, useFriends } from '../social.js';
 
@@ -99,7 +101,7 @@ export default function Friends({ range, period, open }) {
             <em>Platz {place}</em> von {users.length} {period}.
           </p>
           <p className="stat-sub">
-            Du: {span(me.seconds)} Musik · {count(me.plays)} Wiedergaben · {count(me.tracks)} verschiedene Titel
+            Du: {minutes(me.seconds)} Musik · {count(me.plays)} Wiedergaben · {count(me.tracks)} verschiedene Titel
           </p>
 
           {listening.length > 0 && (
@@ -136,7 +138,7 @@ export default function Friends({ range, period, open }) {
                     </span>
                   </span>
                   <span className="rank-value">
-                    {span(user.seconds)}
+                    {minutes(user.seconds)}
                     <small>
                       {count(user.plays)} Wiedergaben · {count(user.tracks)} Titel
                     </small>

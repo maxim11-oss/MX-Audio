@@ -178,3 +178,23 @@ html:not(.touch) .stats .bars button:hover i {
     grid-auto-columns: 38%;
   }
 }
+
+/* Minuten mit Freunden: Profilbilder so groß wie die Künstlerbilder, du zuerst erkennbar */
+.stats .stat-people .stat-avatar {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 0 0.45rem;
+  border: 0;
+  font-size: clamp(1.6rem, 4vw, 2.6rem);
+}
+.stats .stat-people .stat-avatar.live {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.stats .stat-people .card:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.stats .stat-people .card small {
+  font-variant-numeric: tabular-nums;
+}
