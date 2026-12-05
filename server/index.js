@@ -14,6 +14,7 @@ import { createWishlists } from './wishlists.js';
 import { createSpotifyMirror } from './spotifyMirror.js';
 import { createCovers } from './covers.js';
 import { createVideos } from './videos.js';
+import { createLocalMusic } from './localMusic.js';
 
 // Der eingebaute Server von MX Audio, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
 // und kommt deshalb ohne eigenes Passwort aus.
@@ -33,6 +34,8 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   mirror.schedule();
   const lastfm = createLastfm(store, { suggestedUser: config.lastfmUser, libraryArtists: music.libraryArtists, social: music.social });
   const videos = createVideos(config.dataDir);
+  const localMusic = createLocalMusic(store, config.dataDir);
+  localMusic.start();
 
   const app = express();
   app.disable('x-powered-by');
@@ -72,6 +75,7 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   app.use('/api/import', spotify.router);
   app.use('/api/spotify', spotify.account);
   app.use('/api/videos', videos.router);
+  app.use('/api/local', localMusic.router);
   app.get('/api/desktop', (req, res) => res.json(desktop ? { available: true, ...desktop.get() } : { available: false }));
   app.put('/api/desktop', (req, res) => {
     if (!desktop) return res.status(409).json({ error: 'Das geht nur im Programmfenster.' });

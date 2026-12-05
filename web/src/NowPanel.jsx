@@ -23,7 +23,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
   const hasVideo = usePlayerValue((p) => Boolean(p.video));
   const favorite = usePlayerValue((p) => (p.track ? p.isFavorite(p.track) : false));
   const { toggleFavorite, jumpTo } = usePlayerActions();
-  const source = useSource(track?.spotify ? null : track?.id);
+  const source = useSource(track?.spotify || track?.local ? null : track?.id);
   const artist = useArtist(track?.spotify ? null : track?.artistId);
   if (!track) return null;
 
@@ -74,7 +74,8 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
               )}
             </p>
           </div>
-          <button
+          {/* Lokale Dateien kennt Jellyfin nicht, also auch nicht als Favorit */}
+          {!track.local && <button
             className={favorite ? 'icon-btn lit' : 'icon-btn'}
             onClick={() => toggleFavorite(track)}
             aria-pressed={favorite}
@@ -82,7 +83,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
             title={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
           >
             <Icon name={favorite ? 'heart-full' : 'heart'} />
-          </button>
+          </button>}
         </div>
         {source && <p className="now-panel-source mono">{source}</p>}
 

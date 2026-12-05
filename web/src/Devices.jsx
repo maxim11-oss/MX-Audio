@@ -242,7 +242,7 @@ function DevicesSheet({ onClose }) {
   const track = usePlayerValue((p) => p.track);
   const playing = usePlayerValue((p) => p.playing);
   // Übertragbar ist, was hier geladen ist und nicht von Spotify kommt
-  const canCast = Boolean(track && !track.spotify);
+  const canCast = Boolean(track && !track.spotify && !track.local);
   const spotify = Boolean(track?.spotify);
   const [busy, move] = useMove();
   const [renaming, setRenaming] = useState(false);

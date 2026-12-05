@@ -12,7 +12,7 @@ function fetchLyrics(track, fresh) {
   // Titel von Spotify kennt Jellyfin nicht: Ihr Text wird nach Name und Künstler nachgeschlagen
   const byName = new URLSearchParams({ name: track.name, artist: track.mainArtist || track.artist.split(', ')[0], album: track.album, seconds: Math.round(track.durationMs / 1000) });
   if (fresh) byName.set('fresh', '1');
-  const job = api(track.spotify ? `/music/lyrics?${byName}` : `/music/lyrics/${track.id}${fresh ? '?fresh=1' : ''}`).then((data) => {
+  const job = api(track.spotify || track.local ? `/music/lyrics?${byName}` : `/music/lyrics/${track.id}${fresh ? '?fresh=1' : ''}`).then((data) => {
     const lines = (data.Lyrics || []).map((line) => ({ at: line.Start == null ? null : line.Start / 1e7, text: line.Text }));
     const synced = lines.length > 0 && lines.every((line) => line.at !== null);
     return { status: lines.length ? 'ready' : 'none', lines, synced };

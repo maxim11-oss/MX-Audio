@@ -615,7 +615,7 @@ export default function PlayerBar() {
             </span>
           </div>
           {/* Am Handy bei einem anderen Gerät nur Abspielen rechts, wie bei Spotify */}
-          {!(remote && narrow) && (
+          {!(remote && narrow) && !track.local && (
             <button
               className={favorite ? 'icon-btn lit' : 'icon-btn'}
               onClick={(e) => {
