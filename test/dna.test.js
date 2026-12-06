@@ -123,3 +123,79 @@ test('Song-Seite antwortet aus dem einen Titel, solange der Index lädt', async 
   assert.deepEqual(view.people.map((person) => person.name).slice(0, 3), ['Lil Wayne', 'Drake', 'Future']);
   await assert.rejects(dna.song('fehlt', library), (err) => err.status === 404);
 });
+
+test('Bibliothek: Seiten nach der ersten laufen parallel, Felder werden verkleinert', async () => {
+  const all = Array.from({ length: 7 }, (_, i) => ({ Id: `x${i}`, Type: 'Audio', Name: `T${i}`, Overview: 'lang', People: [{ Name: 'P', Type: 'Producer', Id: 'p', Role: '' }, { Name: 'A', Type: 'Actor' }] }));
+  let open = 0;
+  let most = 0;
+  const library = async (pathname, params) => {
+    open++;
+    most = Math.max(most, open);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    open--;
+    const start = Number(params.startIndex);
+    return { Items: all.slice(start, start + Number(params.limit)), TotalRecordCount: all.length };
+  };
+  const items = await loadTracks(library, 2, 3);
+  assert.equal(items.length, 7);
+  assert.equal(most, 3);
+  assert.equal(items[0].Overview, undefined);
+  assert.deepEqual(items[0].People, [{ Name: 'P', Type: 'Producer' }]);
+});
+
+test('Alte Bibliothek antwortet sofort, während im Hintergrund neu geladen wird', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dna-'));
+  const credits = { enrich: (item) => item, findRelease: async () => null, musicbrainz: async () => null };
+  const dna = createDna(dir, credits, { indexAge: -1 });
+  let calls = 0;
+  let slow = false;
+  const library = (pathname, params) => {
+    if (params.ids) return Promise.resolve({ Items: items.filter((x) => x.Id === params.ids) });
+    calls++;
+    return slow ? new Promise(() => {}) : Promise.resolve({ Items: items, TotalRecordCount: items.length });
+  };
+  // Kaltstart: noch keine Liste, die Antwort kommt sofort aus dem einen Titel
+  const cold = await dna.song('t2', library);
+  assert.equal(cold.complete, false);
+  await dna.person('lilwayne', library);
+  const first = await dna.song('t2', library);
+  assert.equal(first.complete, true);
+  // Liste ist sofort „alt“ (indexAge 0); das Neuladen hängt, die Antwort kommt trotzdem vollständig aus der alten
+  slow = true;
+  const again = await dna.song('t2', library);
+  assert.equal(again.complete, true);
+  assert.ok(calls >= 2);
+});
+
+test('Bibliothek liegt auf der Platte und ist nach einem Neustart sofort da', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dna-'));
+  const credits = { enrich: (item) => item, findRelease: async () => null, musicbrainz: async () => null };
+  const library = (pathname, params) => Promise.resolve(params.ids ? { Items: items.filter((x) => x.Id === params.ids) } : { Items: items, TotalRecordCount: items.length });
+  await createDna(dir, credits).song('t1', library);
+  assert.ok(fs.existsSync(path.join(dir, 'dna-library.json')));
+  // Neustart: Jellyfin antwortet nicht mehr mit der Liste, die Person-Seite kommt trotzdem aus der Kopie
+  const hanging = (pathname, params) => (params.ids ? library(pathname, params) : new Promise(() => {}));
+  const view = await createDna(dir, credits, { indexAge: -1 }).person('drake', hanging);
+  assert.ok(view.songs.length >= 2);
+});
+
+test('Song-Seite wartet nur kurz auf MusicBrainz, der Abruf läuft weiter', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dna-'));
+  let release;
+  const credits = {
+    enrich: (item) => item,
+    findRelease: () => new Promise((resolve) => (release = resolve)),
+    musicbrainz: async () => ({ media: [] }),
+  };
+  const library = (pathname, params) => Promise.resolve(params.ids ? { Items: items.filter((x) => x.Id === params.ids) } : { Items: items, TotalRecordCount: items.length });
+  const dna = createDna(dir, credits, { waitExtra: 30 });
+  await dna.person('drake', library);
+  const started = Date.now();
+  const view = await dna.song('t1', library);
+  assert.equal(view.complete, false);
+  assert.ok(view.people.length >= 3);
+  assert.ok(Date.now() - started < 1000);
+  release(null);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal((await dna.song('t1', library)).complete, true);
+});

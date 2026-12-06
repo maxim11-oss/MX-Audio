@@ -2,12 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // SongDNA: Graph aus Songs und Personen der eigenen Bibliothek. Der Index kommt aus Jellyfin (Interpreten, People)
-// und wächst mit den Angaben von MusicBrainz (Produzenten, Autoren, Samples), die beim Öffnen einer Song-Seite
-// pro Album einmal geholt und in data/dna.json gemerkt werden.
+// und wächst mit den Angaben von MusicBrainz (Produzenten, Autoren, Samples) und Genius, die beim Öffnen einer
+// Song-Seite (oder beim Vorladen des nächsten Titels) pro Album/Titel einmal geholt und in data/dna.json gemerkt
+// werden. Die Titelliste selbst liegt am PC in data/dna-library.json.
 
 const DAY = 24 * 60 * 60 * 1000;
 const INDEX_AGE = 10 * 60 * 1000;
-const WAIT_MUSICBRAINZ = 15000;
+// So lange wartet eine Song-Anfrage auf MusicBrainz/Genius; danach antwortet sie mit dem, was da ist (complete:
+// false), der Abruf läuft im Hintergrund weiter und die Seite fragt von selbst nach. Vorher 15 s: Die Karte im
+// Player blieb bei jedem neuen Album so lange leer.
+const WAIT_EXTRA = 1500;
 // So lange wartet eine Song-Anfrage auf den Bibliotheks-Index; danach antwortet sie aus dem einen Titel
 const WAIT_INDEX = 2500;
 // Bibliothek in Seiten: Am Handy geht jede Antwort durch die Capacitor-Brücke, eine einzige mit ~14 MB hing dort
@@ -257,12 +261,29 @@ export function parseRelease(release, tracks) {
 
 // ---------- Dienst ----------
 
-// Alle Titel der Bibliothek, Seite für Seite; doppelte (bei Änderungen zwischen zwei Seiten) nur einmal
-export async function loadTracks(library, page = PAGE) {
-  const seen = new Set();
-  const items = [];
-  for (let start = 0; ; start += page) {
-    const data = await library('Items', {
+// Nur die Felder, die buildIndex und credits.enrich lesen: Der Index braucht so rund ein Fünftel des Speichers, und
+// die Kopie auf der Platte (dna-library.json) bleibt klein
+export function compact(item) {
+  return {
+    Id: item.Id,
+    Type: item.Type,
+    Name: item.Name,
+    Artists: item.Artists,
+    AlbumArtist: item.AlbumArtist,
+    Album: item.Album,
+    AlbumId: item.AlbumId,
+    ProductionYear: item.ProductionYear,
+    ImageTags: item.ImageTags?.Primary ? { Primary: item.ImageTags.Primary } : undefined,
+    ArtistItems: (item.ArtistItems || []).map(({ Name, Id }) => ({ Name, Id })),
+    People: (item.People || []).filter((p) => PEOPLE_ROLES[p.Type]).map(({ Name, Type }) => ({ Name, Type })),
+  };
+}
+
+// Alle Titel der Bibliothek, Seite für Seite; doppelte (bei Änderungen zwischen zwei Seiten) nur einmal. Die erste
+// Seite verrät die Gesamtzahl, die übrigen laufen dann parallel (am PC 4, am Handy 2 gleichzeitig wegen der Brücke).
+export async function loadTracks(library, page = PAGE, parallel = inBrowser ? 2 : 4) {
+  const ask = (start) =>
+    library('Items', {
       includeItemTypes: 'Audio',
       recursive: 'true',
       fields: FIELDS,
@@ -271,17 +292,34 @@ export async function loadTracks(library, page = PAGE) {
       sortBy: 'SortName',
       startIndex: String(start),
       limit: String(page),
+    }).then((data) => {
+      if (!data) throw new Error('Jellyfin ist nicht verbunden.');
+      return data;
     });
-    if (!data) throw new Error('Jellyfin ist nicht verbunden.');
-    const batch = data.Items || [];
-    for (const item of batch) {
-      if (item?.Id && !seen.has(item.Id)) {
-        seen.add(item.Id);
-        items.push(item);
-      }
+  const first = await ask(0);
+  const pages = [first.Items || []];
+  const total = first.TotalRecordCount;
+  if (total) {
+    // Gesamtzahl bekannt: restliche Seiten in Wellen zu je `parallel`
+    const starts = [];
+    for (let start = page; start < total; start += page) starts.push(start);
+    for (let i = 0; i < starts.length; i += parallel) {
+      const batch = await Promise.all(starts.slice(i, i + parallel).map(ask));
+      pages.push(...batch.map((data) => data.Items || []));
     }
-    if (batch.length < page || (data.TotalRecordCount && start + page >= data.TotalRecordCount)) return items;
+  } else {
+    // Ohne Gesamtzahl: weiter, bis eine Seite nicht mehr voll ist
+    for (let start = page; pages.at(-1).length >= page; start += page) pages.push((await ask(start)).Items || []);
   }
+  const seen = new Set();
+  const items = [];
+  for (const item of pages.flat()) {
+    if (item?.Id && !seen.has(item.Id)) {
+      seen.add(item.Id);
+      items.push(compact(item));
+    }
+  }
+  return items;
 }
 
 // Genius-Angaben (pro Titel) dort einsetzen, wo MusicBrainz für den Titel keine Personen hatte
@@ -300,7 +338,7 @@ export function mergeExtras(albums, songs) {
   return merged;
 }
 
-export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, genius = null } = {}) {
+export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra = WAIT_EXTRA, indexAge = INDEX_AGE, genius = null } = {}) {
   const file = path.join(dataDir, 'dna.json');
   let albums = {}; // Album-Id → { at, found, tracks: { Titel-Id: { people, uses, usedIn } } }
   let songs = {}; // Titel-Id → { at, albumId, people, uses, usedIn } aus Genius
@@ -330,27 +368,64 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, genius = n
     }, 5000);
   };
 
-  // Bibliothek: Rohliste 10 Min. gemerkt, Index daraus neu, sobald MusicBrainz etwas Neues brachte
+  // Bibliothek: Die Liste der Titel gilt 10 Min. als frisch. Danach wird sie im Hintergrund neu geholt, bis dahin
+  // antwortet weiter die alte (vorher wartete jede Anfrage alle 10 Min. auf das ganze Neuladen, ~20 s). Am PC liegt
+  // die letzte Liste zusätzlich in dna-library.json: Nach einem Neustart ist SongDNA sofort da und wird nur
+  // nachgeladen. Am Handy nicht, dort reicht der Speicher der Oberfläche (localStorage) dafür nicht.
+  const libraryFile = path.join(dataDir, 'dna-library.json');
+  let list = null; // { at, items }
+  if (!inBrowser) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(libraryFile, 'utf8'));
+      if (Array.isArray(saved.items)) list = { at: Number(saved.at) || 0, items: saved.items };
+    } catch (err) {
+      if (err.code !== 'ENOENT') console.error(`${libraryFile} ist nicht lesbar: ${err.message}`);
+    }
+  }
+  let fetching = null;
+  function refresh(library) {
+    if (!fetching) {
+      fetching = loadTracks(library)
+        .then((items) => {
+          list = { at: Date.now(), items };
+          if (!inBrowser) {
+            try {
+              fs.writeFileSync(`${libraryFile}.tmp`, JSON.stringify(list));
+              fs.renameSync(`${libraryFile}.tmp`, libraryFile);
+            } catch (err) {
+              console.error(`SongDNA-Bibliothek nicht gespeichert: ${err.message}`);
+            }
+          }
+          return list;
+        })
+        .finally(() => {
+          fetching = null;
+        });
+    }
+    return fetching;
+  }
+  // Index aus der Liste, neu gebaut, sobald die Liste neu ist oder MusicBrainz/Genius etwas brachten (version)
   let version = 0;
-  let cache = null; // { at, items: Promise, built: { version, index: Promise } }
+  let built = null; // { list, version, index: Promise }
+  function indexOf(current) {
+    if (!built || built.list !== current || built.version !== version) {
+      const entry = { list: current, version, index: buildIndex(current.items, mergeExtras(albums, songs), credits.enrich, inBrowser ? () => sleep(0) : null) };
+      built = entry;
+      entry.index.catch(() => {
+        if (built === entry) built = null;
+      });
+    }
+    return built.index;
+  }
   function getIndex(library) {
-    if (!cache || Date.now() - cache.at > INDEX_AGE) {
-      const items = loadTracks(library);
-      const entry = { at: Date.now(), items, built: null };
-      cache = entry;
-      items.catch(() => {
-        if (cache === entry) cache = null;
-      });
+    const stale = !list || Date.now() - list.at > indexAge;
+    if (stale) {
+      const job = refresh(library);
+      // Ohne alte Liste muss gewartet werden; mit alter Liste läuft das Neuladen nur im Hintergrund
+      if (!list) return job.then(indexOf);
+      job.catch((err) => console.error(`SongDNA: Bibliothek nicht neu geladen: ${err.message}`));
     }
-    const entry = cache;
-    if (!entry.built || entry.built.version !== version) {
-      const built = { version, index: entry.items.then((items) => buildIndex(items, mergeExtras(albums, songs), credits.enrich, inBrowser ? () => sleep(0) : null)) };
-      entry.built = built;
-      built.index.catch(() => {
-        if (entry.built === built) entry.built = null;
-      });
-    }
-    return entry.built.index;
+    return indexOf(list);
   }
 
   // MusicBrainz pro Album einmal; gleichzeitige Anfragen teilen sich den Abruf
@@ -397,18 +472,43 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, genius = n
     return work;
   }
 
-  // Wartet höchstens 15 s; der Abruf läuft dann im Hintergrund weiter und steht beim nächsten Öffnen bereit
+  // Wartet höchstens waitExtra; true, wenn die Arbeit fertig ist. Sonst läuft sie im Hintergrund weiter.
+  const LATE = Symbol('später');
   async function waitFor(work) {
     let timer;
     try {
-      await Promise.race([work, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('Zeit abgelaufen')), WAIT_MUSICBRAINZ)))]);
-      return true;
+      const result = await Promise.race([work.then(() => true), new Promise((resolve) => (timer = setTimeout(resolve, waitExtra, LATE)))]);
+      return result === true;
     } catch (err) {
       console.error(`SongDNA: MusicBrainz/Genius nicht erreicht: ${err.message}`);
       return false;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  // MusicBrainz fürs Album, danach Genius für den Titel (nur wenn MusicBrainz keine Personen brachte). Läuft als
+  // ein Strang, damit Genius auch dann folgt, wenn die Anfrage schon geantwortet hat.
+  const extraJobs = new Map();
+  function loadExtras(index, id, library) {
+    if (extraJobs.has(id)) return extraJobs.get(id);
+    const track = index.tracks.get(id);
+    const job = (async () => {
+      if (track.albumId) {
+        try {
+          await loadAlbum(index, track.albumId);
+        } catch (err) {
+          console.error(`SongDNA: MusicBrainz nicht erreicht: ${err.message}`);
+        }
+      }
+      if (genius) {
+        const known = (await getIndex(library)).tracks.get(id);
+        if (known) await loadGenius(known);
+      }
+    })().finally(() => extraJobs.delete(id));
+    extraJobs.set(id, job);
+    job.catch(() => {});
+    return job;
   }
 
   const missing = () => Object.assign(new Error('Unbekannt.'), { status: 404 });
@@ -426,7 +526,13 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, genius = n
   async function song(id, library) {
     // Ist der Index nicht schnell da (erster Aufruf, am Handy), lädt er im Hintergrund weiter; die Antwort
     // kommt aus dem einen Titel und meldet complete: false, die Song-Seite fragt dann von selbst nach
+    const cold = !list;
     const building = getIndex(library);
+    // Noch gar keine Liste (am Handy nach jedem Start): Die ganze Bibliothek braucht ~12 s, Warten lohnt nicht
+    if (cold) {
+      building.catch(() => {});
+      return quickSong(id, library);
+    }
     let timer;
     const late = new Promise((resolve) => (timer = setTimeout(resolve, waitIndex, null)));
     let index;
@@ -441,19 +547,9 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, genius = n
     const track = index.tracks.get(id);
     // Neu in der Bibliothek, aber noch nicht im gemerkten Index
     if (!track) return quickSong(id, library);
-    let complete = true;
-    if (track.albumId) {
-      const work = loadAlbum(index, track.albumId);
-      complete = await waitFor(work);
-      if (complete) index = await getIndex(library);
-    }
-    if (complete && genius) {
-      const known = index.tracks.get(id);
-      if (known) {
-        complete = await waitFor(loadGenius(known));
-        if (complete) index = await getIndex(library);
-      }
-    }
+    const complete = await waitFor(loadExtras(index, id, library));
+    // Auch unfertig: was MusicBrainz schon brachte, steht im neuen Index
+    index = await getIndex(library);
     return songView(index, id, complete);
   }
   async function person(key, library) {

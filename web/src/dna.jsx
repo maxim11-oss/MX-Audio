@@ -95,11 +95,12 @@ function ask(path) {
   return job;
 }
 
-// Fehlt MusicBrainz noch (complete: false), holt der Server es im Hintergrund weiter. Die Seite fragt dann von selbst
-// nach, bis es da ist: höchstens 6 Mal (jede Frage wartet am Server bis zu 15 s, zusammen rund 1,5 Min.). Der alte Stand
-// bleibt dabei stehen, neue Kreise kommen einfach dazu.
-const REFRESH_TRIES = 6;
-const REFRESH_PAUSE = 3000;
+// Fehlt MusicBrainz/Genius noch (complete: false), holt der Server es im Hintergrund weiter. Die Seite fragt dann von
+// selbst nach, bis es da ist: erst schnell (MusicBrainz braucht meist 2 bis 4 s), dann alle 3 s, höchstens 10 Mal
+// (jede Frage wartet am Server bis zu 1,5 s, zusammen rund 40 s). Der alte Stand bleibt stehen, neue Kreise kommen dazu.
+const REFRESH_TRIES = 10;
+const REFRESH_PAUSES = [800, 1500, 2500];
+const refreshPause = (round) => REFRESH_PAUSES[round] ?? 3000;
 
 // path null: nichts fragen (Karte ohne passenden Titel)
 function useDna(path) {
@@ -117,7 +118,7 @@ function useDna(path) {
         if (!alive) return;
         setState({ path, data, error: null });
         if (data?.complete === false && round < REFRESH_TRIES) {
-          timer = setTimeout(() => setRefresh({ path, n: round + 1 }), REFRESH_PAUSE);
+          timer = setTimeout(() => setRefresh({ path, n: round + 1 }), refreshPause(round));
         }
       })
       // Beim Nachfragen bleibt der letzte Stand stehen; nur ohne Stand zeigt die Seite den Fehler
@@ -137,6 +138,20 @@ function useDna(path) {
     setAttempt((n) => n + 1);
   };
   return { data, waiting, error: current ? state.error : null, retry };
+}
+
+// Vorladen: Der Player fragt die SongDNA des laufenden und des nächsten Titels schon, bevor jemand die Karte
+// öffnet. Der Server holt dabei MusicBrainz/Genius im Hintergrund; ist der Titel dran, ist alles schon da.
+const songPath = (track) => (!track || track.spotify || track.local || !track.id ? null : `/music/dna/song/${encodeURIComponent(track.id)}`);
+export function useDnaPrefetch(current, next) {
+  const now = songPath(current);
+  const later = songPath(next);
+  useEffect(() => {
+    if (now) ask(now).catch(() => {});
+    // Der nächste erst kurz danach, damit der laufende Titel Vorrang hat
+    const timer = later ? setTimeout(() => ask(later).catch(() => {}), 1500) : null;
+    return () => clearTimeout(timer);
+  }, [now, later]);
 }
 
 // Abspielen: die Titel der Liste mit allen Feldern aus Jellyfin holen (toTrack), sonst aus den Angaben der Seite
@@ -899,18 +914,22 @@ export function DnaPairPane({ a, b, names = [], tintId, open }) {
 // variant 'depth': großer Player am Handy (Optik von np-card), 'panel': rechte Spalte am PC (Optik von now-panel-card).
 // onOpen(view) öffnet die Song-Seite; im großen Player schließt der Aufrufer dabei den Player (go in PlayerDepth.jsx).
 export function DnaCard({ track, variant = 'depth', onOpen }) {
-  const id = !track || track.spotify || track.local ? null : track.id;
-  // Wie die Seite: fehlt MusicBrainz noch, fragt die Karte von selbst nach. Ohne Daten oder bei Fehler bleibt sie weg.
-  const { data } = useDna(id ? `/music/dna/song/${encodeURIComponent(id)}` : null);
+  const id = songPath(track) ? track.id : null;
+  // Wie die Seite: fehlt MusicBrainz noch, fragt die Karte von selbst nach. Die Karte steht sofort da: Bis die
+  // Antwort kommt, zeigt sie den Hauptkünstler aus dem Titel selbst. Nur bei Fehler oder ganz ohne Personen bleibt sie weg.
+  const { data, error } = useDna(id ? songPath(track) : null);
   const tint = useTint(id ? track.imageId : null);
-  if (!id || !data || !data.people?.length) return null;
-  const main = data.people.find((p) => p.main) || data.people[0];
-  const others = data.people.length - 1;
-  const samples = (data.samples?.uses?.length || 0) + (data.samples?.usedIn?.length || 0);
-  const first = data.samples?.uses?.[0] || data.samples?.usedIn?.[0];
-  const firstLabel = data.samples?.uses?.[0] ? 'Sample' : 'Gesampelt in';
-  const second = !first ? data.people.find((p) => p !== main) : null;
-  const line = [plural(data.people.length, 'Mitwirkender', 'Mitwirkende'), samples ? plural(samples, 'Sample', 'Samples') : null].filter(Boolean).join(' • ');
+  if (!id || error || (data && !data.people?.length)) return null;
+  const people = data?.people || [{ key: 'main', name: track.mainArtist || track.artist || '', imageId: track.artistId || null, main: true }];
+  const main = people.find((p) => p.main) || people[0];
+  const others = people.length - 1;
+  const samples = (data?.samples?.uses?.length || 0) + (data?.samples?.usedIn?.length || 0);
+  const first = data?.samples?.uses?.[0] || data?.samples?.usedIn?.[0];
+  const firstLabel = data?.samples?.uses?.[0] ? 'Sample' : 'Gesampelt in';
+  const second = !first ? people.find((p) => p !== main) : null;
+  const line = data
+    ? [plural(people.length, 'Mitwirkender', 'Mitwirkende'), samples ? plural(samples, 'Sample', 'Samples') : null].filter(Boolean).join(' • ')
+    : 'Mitwirkende werden geladen …';
   const go = () => onOpen(songView(id, track.name, track.imageId));
   // Karte leicht in der Coverfarbe; ohne Farbe bleibt es bei der Farbe der Karte
   const mix = tint ? `color-mix(in srgb, ${tint} 24%, ${variant === 'panel' ? 'var(--panel)' : '#121212'})` : null;
@@ -952,7 +971,7 @@ export function DnaCard({ track, variant = 'depth', onOpen }) {
       <div className="dna-card-foot">
         <div>
           <strong>{track.name}</strong>
-          <small>{line}</small>
+          <small aria-live="polite">{line}</small>
         </div>
         <button className="dna-card-go" onClick={go} aria-label={`SongDNA von ${track.name} entdecken`}>
           Entdecken

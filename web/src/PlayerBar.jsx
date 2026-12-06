@@ -23,6 +23,7 @@ import ArtistLinks from './ArtistLinks.jsx';
 import Menu, { openContextMenu } from './Menu.jsx';
 import { openAddToPlaylist } from './AddToPlaylist.jsx';
 import { TrackContextMenu, TrackMenuItems } from './TrackMenu.jsx';
+import { useDnaPrefetch } from './dna.jsx';
 import './player-bar-desktop.css';
 import './player-polish.css';
 
@@ -413,6 +414,9 @@ export default function PlayerBar() {
   const favorite = usePlayerValue((p) => (p.track ? p.isFavorite(p.track) : false));
   // MX Connect: Zeigt die Leiste ein anderes Gerät, steht hier dessen Name (siehe RemotePlayer.jsx), sonst null
   const remote = usePlayerValue((p) => p.remote) || null;
+  // SongDNA vorladen: laufender und nächster Titel, damit die Karte im Player sofort voll ist (dna.jsx)
+  const upNext = usePlayerValue((p) => p.queue?.[p.index + 1] || null);
+  useDnaPrefetch(remote ? null : track, remote ? null : upNext);
   const p = usePlayerActions();
   const [queueOpen, setQueueOpen] = useState(false);
   const [nowOpen, setNowOpen] = useState(false);
