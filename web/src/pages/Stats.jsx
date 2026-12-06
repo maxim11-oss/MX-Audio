@@ -12,6 +12,7 @@ import { showProfile, useFriends, watchLists } from '../social.js';
 import { useTint } from '../tint.js';
 import { groupedArtist } from '../artistNames.js';
 import { mondayOf, weekSpan } from '../../../server/week.js';
+import WeekSleeve, { sleeveInfo } from '../WeekSleeve.jsx';
 import '../stats-recap.css';
 import '../stats-clean.css';
 
@@ -1131,6 +1132,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
 
   const { data, error } = state;
   const fm = useFm && scrobbles && !scrobbles.error ? scrobbles : null;
+  const [sleeve, setSleeve] = useState(false);
   const [sheet, setSheet] = useState(null); // 'minutes' | 'tracks' | 'artists' | 'albums' | 'friends'
   // Für „Top-Songs mit Freunden“: alle Konten auf dem Server im selben Zeitraum
   const [friends, setFriends] = useState(null);
@@ -1239,7 +1241,22 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
             <button className="link" onClick={() => setSheet('minutes')}>
               Wochen vergleichen
             </button>
+            {range === '7' && (
+              <>
+                {' · '}
+                <button className="link" onClick={() => setSleeve(true)}>
+                  Woche als Bild
+                </button>
+              </>
+            )}
           </p>
+          {sleeve && range === '7' && (
+            <WeekSleeve
+              info={sleeveInfo({ data, listened, tracks, artists, albums, fm, timeOf: (a) => timeOf(a, data) })}
+              labelId={albums[0]?.id ? (albums[0].hasImage ? albums[0].id : null) : albums[0]?.image || (tracks[0]?.item?.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null)}
+              onClose={() => setSleeve(false)}
+            />
+          )}
           {/* Die Meldungen von server/lastfm.js nennen Last.fm meist schon selbst */}
           {scrobbles?.error && <p className="widget-note">{/^Last\.fm\b/.test(scrobbles.error) ? scrobbles.error : `Last.fm: ${scrobbles.error}`}</p>}
 

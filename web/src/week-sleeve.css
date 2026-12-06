@@ -1,0 +1,43 @@
+/* „Woche als Bild“ (WeekSleeve.jsx): das Bild so groß, wie der Bildschirm es zulässt, Knöpfe darunter */
+dialog.week-sleeve {
+  border: 0;
+  padding: 16px;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+  width: 100vw;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+dialog.week-sleeve::backdrop {
+  background: rgb(0 0 0 / 0.82);
+}
+dialog.week-sleeve canvas {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 480px);
+  max-height: calc(100dvh - 130px);
+  aspect-ratio: 1080 / 1920;
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+dialog.week-sleeve canvas.ready {
+  opacity: 1;
+}
+.week-sleeve-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.week-sleeve canvas {
+    transition: none;
+  }
+}
