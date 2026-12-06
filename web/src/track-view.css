@@ -19,6 +19,8 @@
     color: var(--dd-grey);
     font: 500 0.875rem / 1 var(--body);
     cursor: pointer;
+    /* Ganz rechts, auch hinter Bearbeiten, Hinzufügen und dem Menü der Playlist (wie bei Spotify) */
+    order: 10;
   }
   .music .dd-head.dd-head.dd-head .actions > .track-view-btn:hover {
     color: #fff;
@@ -109,5 +111,95 @@
     border-color: var(--accent);
     background: var(--accent);
     color: #000;
+  }
+}
+
+/* ── Spaltenbreite ziehen (ColumnGrip in trackView.jsx) ──────────────────
+   Wie die Trennstriche bei Spotify: am linken Rand der Spalten Künstler, Album und Wiedergaben. Der Strich ist leise
+   und erst beim Zeigen auf den Kopf zu sehen; beim Ziehen bleibt der Mauszeiger überall der Pfeil nach links/rechts. */
+@media (min-width: 761px) {
+  .music .dd-thead.dd-own .dd-h-artist,
+  .music .dd-thead.dd-own .dd-h-album,
+  .music .dd-thead.dd-own .dd-h-plays {
+    position: relative;
+    overflow: visible;
+  }
+  .music .dd-thead.dd-own .dd-h-artist > span:first-child,
+  .music .dd-thead.dd-own .dd-h-album > span:first-child {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .col-grip {
+    position: absolute;
+    top: -6px;
+    bottom: -6px;
+    /* mitten in den 16 px Abstand vor der Spalte */
+    left: -13px;
+    width: 10px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .col-grip::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 4px;
+    width: 1px;
+    background: rgb(255 255 255 / 0.2);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .music .dd-thead:hover .col-grip::after,
+  .col-grip:focus-visible::after {
+    opacity: 1;
+  }
+  .col-grip:hover::after,
+  html.col-resizing .col-grip::after {
+    background: rgb(255 255 255 / 0.7);
+  }
+  .col-grip:focus-visible {
+    outline: none;
+  }
+  html.col-resizing,
+  html.col-resizing * {
+    cursor: col-resize !important;
+    user-select: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .col-grip::after {
+    transition: none;
+  }
+}
+
+/* ── Spalten der eigenen Ansicht (dd-own) nach der Breite der Mitte ──────
+   TrackList setzt --dd-cols-wide (mit Albumspalte) und --dd-cols-slim (ohne). Unter 720 px Mitte gilt wie bisher die
+   schmale Fassung, das Album steht dann nicht als Spalte da. Die vielen .dd-own heben die Regel über die älteren
+   Spaltenregeln in detail-desktop.css und pages-polish.css. */
+@media (min-width: 761px) {
+  html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own.dd-own {
+    --dd-cols: var(--dd-cols-slim);
+  }
+  html .music .dd-thead.dd-own.dd-own.dd-own.dd-own .dd-h-album,
+  html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .track-album {
+    display: none;
+  }
+  html .music .dd-thead.dd-own.dd-own.dd-own.dd-own.dd-plays .dd-h-plays {
+    visibility: visible;
+  }
+  @container pages (min-width: 720px) {
+    html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own.dd-own {
+      --dd-cols: var(--dd-cols-wide);
+    }
+    html .music .dd-thead.dd-own.dd-own.dd-own.dd-own .dd-h-album,
+    html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .track-album {
+      display: block;
+    }
+    html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .dd-inline-album {
+      display: none;
+    }
   }
 }

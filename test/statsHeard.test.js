@@ -80,3 +80,29 @@ test('Hördauer höchstens so lang wie der Titel, Künstler aus allen Titeln', {
   assert.equal(data.seconds, 150 + 150 + 600 + 700 * 200);
   assert.equal(data.topArtists.find((a) => a.name === 'Viele')?.plays, 700, 'alle 700 Titel, nicht nur die ersten 600');
 });
+
+// Spalte „Wiedergaben“ auf Album- und Playlistseiten: mit everyone alle Konten zusammen (wie die weltweiten Zahlen bei
+// Spotify), ohne die, die sich aus dem Vergleich herausgenommen haben; das eigene Konto zählt immer
+test('Wiedergaben je Titel: eigene oder vom ganzen Server', { skip: !sqlite && 'kein node:sqlite' }, async () => {
+  const db = new sqlite.DatabaseSync(':memory:');
+  db.exec('CREATE TABLE PlaybackActivity (DateCreated TEXT, UserId TEXT, ItemId TEXT, ItemType TEXT, PlayDuration INTEGER)');
+  const [me, friend, shy] = ['a', '1', '2'].map((c) => c.repeat(32));
+  const song = 'b'.repeat(32);
+  const at = STRICT_SINCE.replace('00:00:00', '12:00:00');
+  const insert = db.prepare('INSERT INTO PlaybackActivity VALUES (?, ?, ?, ?, ?)');
+  for (const [user, times] of [[me, 2], [friend, 3], [shy, 4]]) for (let i = 0; i < times; i++) insert.run(at, user, song, 'Audio', 200);
+  insert.run(at, friend, song, 'Audio', 30); // abgebrochen: zählt auch hier nicht
+  const stats = createStats(async (path, init) => {
+    if (path.startsWith('/user_usage_stats/')) {
+      const sql = JSON.parse(init.body).CustomQueryString;
+      return { ok: true, status: 200, json: async () => ({ results: db.prepare(sql).all().map(Object.values) }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ Items: [{ Id: song, Name: 'Song', RunTimeTicks: 200 * 1e7 }] }) };
+  });
+
+  assert.deepEqual(await stats.plays(me, [song]), { [song]: 2 });
+  assert.deepEqual(await stats.plays(me, [song], { everyone: true }), { [song]: 9 });
+  assert.deepEqual(await stats.plays(me, [song], { everyone: true, skip: new Set([shy]) }), { [song]: 5 });
+  // Wer sich selbst herausgenommen hat, sieht trotzdem seine eigenen Wiedergaben mitgezählt
+  assert.deepEqual(await stats.plays(shy, [song], { everyone: true, skip: new Set([shy]) }), { [song]: 9 });
+});

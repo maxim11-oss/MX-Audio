@@ -44,7 +44,7 @@ import { localAvailable, localItems, refreshLocal, useLocalMusic } from '../loca
 import { ZoomableCover } from '../CoverZoom.jsx';
 import { CreditsHost } from '../credits.jsx';
 import { DnaPairPane, DnaPersonPane, DnaSongPane } from '../dna.jsx';
-import { ColumnMenu, TrackViewMenu, useTrackView } from '../trackView.jsx';
+import { ColumnGrip, ColumnMenu, TrackViewMenu, useTrackView } from '../trackView.jsx';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, isDownloaded, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setKey, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
@@ -415,7 +415,7 @@ const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-
 
 // Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
 // (läuft gerade, Favorit, ausgewählt, gerade eingereiht); ihre Handler holt sie beim Antippen aus host.
-const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, bulk, queued, showAlbum, showPlays, count, removable, table, artistCol, hideTime, host }) {
+const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, bulk, queued, showAlbum, showPlays, count, removable, table, artistCol, albumCol = true, noCover, hideTime, host }) {
   return (
     <li
       data-row={i}
@@ -435,7 +435,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         },
       })}
     >
-      <button className={['track', showAlbum && 'with-cover', showPlays && 'with-plays'].filter(Boolean).join(' ')}
+      <button className={['track', showAlbum && !noCover && 'with-cover', showPlays && 'with-plays'].filter(Boolean).join(' ')}
         onClick={(e) => {
           // Mit der Maus wählt ein Klick die Zeile nur aus; Doppelklick oder die Titelnummer spielt ab.
           // Finger und Tastatur spielen wie gewohnt sofort.
@@ -454,7 +454,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
             <Icon name="play" size={14} />
           </span>
         </span>
-        {showAlbum && <Cover id={track.imageId} size={96} />}
+        {showAlbum && !noCover && <Cover id={track.imageId} size={96} />}
         <span className="track-title">
           <strong>{item.Name}</strong>
           <small>
@@ -475,11 +475,11 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
           </small>
         </span>
         {/* PC-Tabelle: Album als eigene Spalte (am Handy ausgeblendet, detail-desktop.css) */}
-        {table && showAlbum && <span className="track-album" title={item.Album}>{item.Album}</span>}
-        {/* Albumseite in der Ansicht „Kompakt“: Künstler als eigene Spalte (trackView.jsx) */}
+        {/* Kompakt (trackView.jsx): Künstler als eigene Spalte, vor dem Album wie bei Spotify */}
         {artistCol && <span className="track-artist" title={track.artist}>{track.artist}</span>}
+        {table && showAlbum && albumCol && <span className="track-album" title={item.Album}>{item.Album}</span>}
         {showPlays && (
-          <span className="track-plays mono" title={count == null ? undefined : `${count}-mal gehört`}>
+          <span className="track-plays mono" title={count == null ? undefined : `Auf diesem Server ${count}-mal gehört`}>
             {count == null ? '' : table ? count.toLocaleString('de-DE') : count}
             <span className="wide-only"> {count === 1 ? 'Wiedergabe' : 'Wiedergaben'}</span>
             <span className="narrow-only">×</span>
@@ -564,15 +564,41 @@ function useDownloaded(items) {
 
 // from: Herkunft für den großen Player ({ label, name }), etwa die Playlist, aus der abgespielt wird
 function TrackList({ items, numbered, showAlbum, showPlays: playsProp, plays, context, onRemove, from, table, view }) {
-  // Albumseite am PC: Ansicht und Spalten wie bei Spotify wählbar (trackView.jsx). Ohne view bleibt alles wie bisher.
-  const columns = useTrackView();
+  // Album- und Playlistseite am PC: Ansicht, Spalten und Spaltenbreiten wie bei Spotify wählbar (trackView.jsx).
+  // view: 'album' (oder true) bzw. 'playlist'. Ohne view bleibt alles wie bisher.
+  const kind = view === 'playlist' ? 'playlist' : 'album';
+  const columns = useTrackView(kind);
   const narrow = useNarrow();
   const own = Boolean(table && view && !narrow);
   const compact = own && columns.view !== 'list';
   const artistCol = Boolean(compact && columns.artist);
+  // Playlists: Album als Spalte wählbar, in Kompakt ohne Cover
+  const albumCol = own && kind === 'playlist' ? columns.album : true;
+  const noCover = own && kind === 'playlist' && compact;
   const showPlays = own ? columns.plays : playsProp;
   const hideTime = own ? !columns.time : false;
-  const cols = own ? { '--dd-cols': ['16px', 'minmax(0, 1fr)', artistCol && 'minmax(0, 0.7fr)', showPlays && '8rem', !hideTime && '4.5rem'].filter(Boolean).join(' ') } : undefined;
+  // Spalten der Reihe nach mit Breite; gezogene Breiten in Pixeln, sonst teilen sie sich den Platz mit dem Titel
+  const sized = (id, auto) => (columns.widths?.[id] ? `${columns.widths[id]}px` : auto);
+  const layout = own
+    ? [
+        ['no', '16px'],
+        showAlbum && !noCover && ['cover', '40px'],
+        ['title', 'minmax(0, 1fr)'],
+        artistCol && ['artist', sized('artist', 'minmax(0, 0.7fr)')],
+        showAlbum && albumCol && ['album', sized('album', 'minmax(0, 0.8fr)')],
+        showPlays && ['plays', sized('plays', '8rem')],
+        !hideTime && ['time', '4.5rem'],
+      ].filter(Boolean)
+    : null;
+  // Zwei Fassungen: mit Albumspalte und ohne. Welche gilt, entscheidet die Breite der Mitte (track-view.css), wie
+  // bisher steht das Album bei schmaler Mitte nicht als eigene Spalte da
+  const cols = own
+    ? {
+        '--dd-cols-wide': layout.map(([, width]) => width).join(' '),
+        '--dd-cols-slim': layout.filter(([key]) => key !== 'album').map(([, width]) => width).join(' '),
+      }
+    : undefined;
+  const has = (id) => !own || layout.some(([key]) => key === id);
   const player = usePlayerActions();
   const { trackId, playing } = useNow();
   const isFavorite = usePlayerValue((p) => p.isFavorite);
@@ -661,14 +687,29 @@ function TrackList({ items, numbered, showAlbum, showPlays: playsProp, plays, co
     <>
     {/* PC: Spaltenkopf der Tabelle (am Handy ausgeblendet) */}
     {table && (
-      <div className={['dd-thead', showAlbum && 'dd-album', showPlays && 'dd-plays', own && 'dd-own'].filter(Boolean).join(' ')} style={cols}>
+      <div className={['dd-thead', showAlbum && has('cover') && 'dd-album', showPlays && 'dd-plays', own && 'dd-own'].filter(Boolean).join(' ')} style={cols}>
         <span className="dd-h-no" aria-hidden="true">#</span>
         <span className="dd-h-title" aria-hidden="true">Titel</span>
-        {showAlbum && <span className="dd-h-album" aria-hidden="true">Album</span>}
-        {artistCol && <span className="dd-h-artist" aria-hidden="true">Künstler</span>}
-        {showPlays && <span className="dd-h-plays" aria-hidden="true">Wiedergaben</span>}
+        {artistCol && (
+          <span className="dd-h-artist">
+            <span aria-hidden="true">Künstler</span>
+            <ColumnGrip kind={kind} column="artist" label="Künstler" />
+          </span>
+        )}
+        {showAlbum && albumCol && (
+          <span className="dd-h-album">
+            <span aria-hidden="true">Album</span>
+            {own && <ColumnGrip kind={kind} column="album" label="Album" />}
+          </span>
+        )}
+        {showPlays && (
+          <span className="dd-h-plays">
+            <span aria-hidden="true">Wiedergaben</span>
+            {own && <ColumnGrip kind={kind} column="plays" label="Wiedergaben" />}
+          </span>
+        )}
         {!hideTime && <span className="dd-h-time" aria-hidden="true"><Icon name="clock" size={16} /></span>}
-        {own && <ColumnMenu />}
+        {own && <ColumnMenu kind={kind} />}
       </div>
     )}
     <ol className={['tracks', table && 'dd-table', table && showAlbum && 'dd-album', table && showPlays && 'dd-plays', compact && 'dd-compact', own && 'dd-own'].filter(Boolean).join(' ')} style={cols} onKeyDown={onKeyDown}>
@@ -676,9 +717,9 @@ function TrackList({ items, numbered, showAlbum, showPlays: playsProp, plays, co
         if (item.Missing) {
           return (
             <li key={`missing-${i}`} className="missing">
-              <div className={showAlbum ? 'track with-cover' : 'track'}>
+              <div className={showAlbum && !noCover ? 'track with-cover' : 'track'}>
                 <span className="track-no mono">{i + 1}</span>
-                {showAlbum && <Cover id={null} size={96} />}
+                {showAlbum && !noCover && <Cover id={null} size={96} />}
                 <span className="track-title">
                   <strong>{item.Name}</strong>
                   <small>{item.Artist}</small>
@@ -710,6 +751,8 @@ function TrackList({ items, numbered, showAlbum, showPlays: playsProp, plays, co
             removable={Boolean(onRemove)}
             table={table}
             artistCol={artistCol}
+            albumCol={albumCol}
+            noCover={noCover}
             hideTime={hideTime}
             host={host}
           />
@@ -3302,6 +3345,13 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   const art = useMemo(() => artOf(shown?.Items), [shown]);
   const tint = useTint(ownImage || art);
   const [headRef, past] = useHeadPast();
+  // Spalte „Wiedergaben“ (nur wenn eingeschaltet, trackView.jsx): gezählt wie die Statistik, wie auf Albumseiten.
+  // Der Server nimmt höchstens 300 Titel; bei längeren Playlists bleiben die Zellen danach leer.
+  const playlistColumns = useTrackView('playlist');
+  const narrowPage = useNarrow();
+  const playsShown = playlistColumns.plays && !narrowPage;
+  const playIds = playsShown && shown ? shown.Items.filter((item) => item.Type === 'Audio').slice(0, 300).map((item) => item.Id).join(',') : '';
+  const heard = useLoad(() => (playIds ? api(`/music/plays?ids=${playIds}`) : Promise.resolve(null)), [playIds]);
   const [query, setQuery] = useState('');
   // Sortierung: wechselt die Playlist, wird die gemerkte der neuen gelesen
   const [sortState, setSortState] = useState(() => readPlaylistSort(id));
@@ -3436,6 +3486,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
                 <button className="secondary pm-act" onClick={() => addSongs({ id, name })} aria-label="Titel hinzufügen" title="Titel hinzufügen">
                   <Icon name="plus" size={16} /> <span className="btn-text">Titel hinzufügen</span>
                 </button>
+                <TrackViewMenu kind="playlist" />
               </>
             }
             more={
@@ -3508,7 +3559,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
         </div>
       ) : (
         <>
-          <TrackList items={listItems} showAlbum table onRemove={remove} from={fromPlaylist(id, name)} />
+          <TrackList items={listItems} showAlbum table view="playlist" plays={heard.data} onRemove={remove} from={fromPlaylist(id, name)} />
         </>
       )}
       {tracks.length > 0 && !query && <PlaylistSuggestions key={id} id={id} have={tracks} />}

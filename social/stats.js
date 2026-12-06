@@ -113,20 +113,24 @@ export function createStats(request) {
     return rulePending;
   }
 
-  // Wiedergaben je Titel für eine Albumseite (Spalte „Wiedergaben“), nach derselben Regel wie die Statistik. Jellyfins
-  // eigener Zähler (UserData.PlayCount) zählt Musik beim Start und beim Ende und auch abgebrochene Titel: rund doppelt
-  // so viel (Crème Brûlée 57 statt 27, Maxim 6.12.). Höchstens 300 Titel je Anfrage, eine Minute gemerkt.
+  // Wiedergaben je Titel für Album- und Playlistseiten (Spalte „Wiedergaben“), nach derselben Regel wie die Statistik.
+  // Jellyfins eigener Zähler (UserData.PlayCount) zählt Musik beim Start und beim Ende und auch abgebrochene Titel: rund
+  // doppelt so viel (Crème Brûlée 57 statt 27, Maxim 6.12.). Höchstens 300 Titel je Anfrage, eine Minute gemerkt.
+  // everyone: alle Konten des Servers zusammen wie die weltweiten Zahlen bei Spotify (Maxim 6.12.). Konten, die sich
+  // aus dem Vergleich herausgenommen haben (skip), zählen dann nicht mit, das eigene immer.
   const playsCache = new Map();
-  async function plays(userId, ids) {
+  async function plays(userId, ids, { everyone = false, skip = new Set() } = {}) {
     if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
     const list = [...new Set(ids)].filter((id) => ID.test(id)).slice(0, 300).sort();
     if (!list.length) return {};
-    const key = `${userId}:${list.join(',')}`;
+    const left = [...skip].filter((id) => ID.test(id) && id !== userId).sort();
+    const who = everyone ? (left.length ? `UserId NOT IN (${left.map((id) => `'${id}'`).join(', ')})` : '1 = 1') : `UserId = '${userId}'`;
+    const key = `${everyone ? `alle-${left.join('+')}` : userId}:${list.join(',')}`;
     const cached = playsCache.get(key);
     if (cached && Date.now() - cached.at < 60 * 1000) return cached.data;
     const rule = await heardRule(userId);
     const rows = await usage(
-      `SELECT ItemId, COUNT(*) FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND UserId = '${userId}' AND ${rule.heard} AND ItemId IN (${list.map((id) => `'${id}'`).join(', ')}) GROUP BY 1`
+      `SELECT ItemId, COUNT(*) FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND ${who} AND ${rule.heard} AND ItemId IN (${list.map((id) => `'${id}'`).join(', ')}) GROUP BY 1`
     );
     const data = Object.fromEntries(list.map((id) => [id, 0]));
     for (const [id, count] of rows) if (Object.hasOwn(data, id)) data[id] = Number(count);

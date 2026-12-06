@@ -453,8 +453,12 @@ const server = http.createServer(async (req, res) => {
     const hideNow = new Set(Object.entries(store.social.profiles).filter(([, p]) => p.showNow === false).map(([id]) => id));
 
     if (route === 'GET /stats') return send(200, await stats.own(userId, range));
-    // Wiedergaben je Titel für die Albumseite der App (ids durch Komma getrennt)
-    if (route === 'GET /plays') return send(200, await stats.plays(userId, String(url.searchParams.get('ids') || '').split(',')));
+    // Wiedergaben je Titel für Album- und Playlistseiten der App (ids durch Komma getrennt). scope=all: alle Konten
+    // zusammen, ohne die, die sich aus dem Vergleich herausgenommen haben
+    if (route === 'GET /plays') {
+      const everyone = url.searchParams.get('scope') === 'all';
+      return send(200, await stats.plays(userId, String(url.searchParams.get('ids') || '').split(','), { everyone, skip: hidden }));
+    }
     if (route === 'GET /compare') return send(200, { ...(await stats.compare(userId, range, hidden, hideNow)), sharing: !hidden.has(userId) });
     if (route === 'GET /lidarr') return lidarrOn ? send(200, { configured: true }) : send(404, { error: 'Lidarr ist am Server nicht eingetragen.' });
     if (route.startsWith(`${req.method} /lidarr/`)) {
