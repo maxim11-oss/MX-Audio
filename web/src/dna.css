@@ -292,6 +292,8 @@
 
 /* Netz der Mitwirkenden: wischbare Fläche, Scrollleiste unsichtbar, läuft bis an den Rand der Seite */
 .dna-net {
+  /* Passt das Netz in die Breite, steht es in der Mitte; sonst ab dem linken Rand wischbar (auto-Ränder fallen dann weg) */
+  display: flex;
   margin-inline: calc(-1 * var(--dna-pad));
   padding-inline: var(--dna-pad);
   overflow-x: auto;
@@ -310,6 +312,8 @@
 }
 .dna-net-in {
   position: relative;
+  flex: none;
+  margin-inline: auto;
 }
 .dna-net svg {
   position: absolute;

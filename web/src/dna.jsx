@@ -233,6 +233,10 @@ const NET_LABEL = 124;
 const NET_GAP = 4;
 const NET_LANES = { top: 80, mid: 186, bottom: 292 };
 const NET_HEIGHT = 440;
+// Rand um das Netz, damit Ring und Schein der Mitte nicht abgeschnitten werden
+const NET_PAD = 48;
+// Höhe unter einem Kreis für Name und zwei Zeilen
+const NET_TEXT = 72;
 const hashOf = (text) => {
   let h = 5381;
   for (const c of String(text)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
@@ -258,7 +262,7 @@ function layoutNet(nodes) {
     i += lanes.length;
   }
   const spots = [];
-  let x = 0;
+  let x = NET_PAD;
   for (const { lanes, group } of columns) {
     const width = Math.max(NET_LABEL, ...group.map((node) => node.size)) + NET_GAP;
     group.forEach((node, k) => {
@@ -269,7 +273,13 @@ function layoutNet(nodes) {
   }
   // Der erste Eintrag bleibt die Mitte
   spots.sort((p, q) => (p.node === hub ? -1 : q.node === hub ? 1 : 0));
-  return { spots, width: x };
+  // Nur die Mitte allein: keine leere Fläche darüber und darunter, das Netz schrumpft auf den einen Kreis
+  if (spots.length === 1) {
+    const only = spots[0];
+    only.y = NET_PAD + only.node.size / 2;
+    return { spots, width: x + NET_PAD, height: NET_PAD + only.node.size + NET_TEXT + NET_PAD / 2 };
+  }
+  return { spots, width: x + NET_PAD, height: NET_HEIGHT };
 }
 
 // Linie von der Mitte bis an den Rand der Kreise (nicht durch sie hindurch)
@@ -362,7 +372,7 @@ function curve({ x1, y1, x2, y2 }) {
 // die Kreise zu Knöpfen; ohne onPick (oder mit node.still) bleibt ein Kreis reine Anzeige. Unter dem
 // Netz die Legende der vorkommenden Gruppen.
 function Net({ nodes, onPick, label }) {
-  const { spots, width } = layoutNet(nodes);
+  const { spots, width, height } = layoutNet(nodes);
   const hub = spots[0];
   const scroll = useNetScroll();
   const dna = helix(width);
@@ -370,8 +380,8 @@ function Net({ nodes, onPick, label }) {
   return (
     <>
       <div className="dna-net" role="group" aria-label={label} {...scroll}>
-        <div className="dna-net-in" style={{ width, height: NET_HEIGHT }}>
-          <svg width={width} height={NET_HEIGHT} aria-hidden="true">
+        <div className="dna-net-in" style={{ width, height }}>
+          <svg width={width} height={height} aria-hidden="true">
             <defs>
               {spots.slice(1).map((spot, i) => {
                 const e = edge(hub, spot);
@@ -383,11 +393,13 @@ function Net({ nodes, onPick, label }) {
                 );
               })}
             </defs>
-            <g className="dna-helix">
-              <path d={dna.a} />
-              <path d={dna.b} />
-              <path d={dna.rungs} />
-            </g>
+            {spots.length > 1 && (
+              <g className="dna-helix">
+                <path d={dna.a} />
+                <path d={dna.b} />
+                <path d={dna.rungs} />
+              </g>
+            )}
             {spots.slice(1).map((spot, i) => (
               <path
                 key={spot.node.key}
@@ -482,8 +494,8 @@ export function DnaSongPane({ id, name, imageId, tintId, open }) {
         {data && people.length > 0 && (
           <Stats
             items={[
-              [people.length, 'Mitwirkende'],
-              [new Set(nodes.map((n) => n.group)).size, 'Rollen-Gruppen'],
+              [people.length, people.length === 1 ? 'Mitwirkender' : 'Mitwirkende'],
+              ...(people.length > 1 ? [[new Set(nodes.map((n) => n.group)).size, 'Rollen-Gruppen']] : []),
               ...(uses.length + usedIn.length ? [[uses.length + usedIn.length, 'Samples']] : []),
             ]}
           />
