@@ -25,12 +25,14 @@ import './friend-activity.css';
 // ── Stand, von allen Stellen geteilt: So steht die Reihe beim Öffnen des Menüs sofort da ──
 const EVERY = 30000;
 let state = { users: [], loaded: false };
+let loadedAt = 0;
 const listeners = new Set();
 const subscribe = (fn) => {
   listeners.add(fn);
   return () => listeners.delete(fn);
 };
 async function load() {
+  loadedAt = Date.now();
   try {
     const { users = [] } = await api('/music/friends?range=30');
     state = { users, loaded: true };
@@ -41,17 +43,25 @@ async function load() {
 }
 
 // { me, others }: das eigene Konto und alle anderen, bei denen etwas läuft oder lief. root: solange diese Stelle zu sehen
-// ist, wird alle halbe Minute neu geholt, dazu sofort, wenn das Fenster nach vorn kommt
+// ist, wird alle halbe Minute neu geholt, dazu sofort, wenn das Fenster nach vorn kommt und wenn die Stelle wieder ins
+// Bild kommt. Ohne das Letzte blieb nach einem Abstecher auf andere Seiten der Stand vom Start der App stehen: Die
+// Startseite zeigte beim eigenen Konto den beim Start wiederhergestellten Titel als „Pausiert“, obwohl längst ein
+// anderer lief (Maxim 6.12., Street Lights statt War Hero).
 function useActivity(root) {
   const { users } = useSyncExternalStore(subscribe, () => state);
   useEffect(() => {
     const again = () => !document.hidden && root.current?.offsetParent && load();
     load();
     const timer = setInterval(again, EVERY);
+    const seen = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting) && Date.now() - loadedAt > 5000) load();
+    });
+    if (root.current) seen.observe(root.current);
     window.addEventListener('focus', again);
     document.addEventListener('visibilitychange', again);
     return () => {
       clearInterval(timer);
+      seen.disconnect();
       window.removeEventListener('focus', again);
       document.removeEventListener('visibilitychange', again);
     };
@@ -139,6 +149,7 @@ export function FriendActivity({ Frame, open, title, leave = (action) => action(
               onClick={() => {
                 tap();
                 setPicked('me');
+                load();
               }}
             />
           )}
@@ -154,6 +165,7 @@ export function FriendActivity({ Frame, open, title, leave = (action) => action(
               onClick={() => {
                 tap();
                 setPicked(entry.id);
+                load();
               }}
             />
           ))}
