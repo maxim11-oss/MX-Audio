@@ -94,7 +94,7 @@ export async function startMock() {
       const who = /UserId = '([0-9a-f]{32})'/.exec(sql)?.[1];
       let results = [];
       if (/ORDER BY DateCreated DESC LIMIT 20/.test(sql)) results = state.recent[who] || [];
-      else if (/ORDER BY 2 DESC LIMIT 600/.test(sql)) results = state.top[who] || [];
+      else if (/ORDER BY 2 DESC LIMIT \d+/.test(sql)) results = state.top[who] || [];
       else if (/MAX\(DateCreated\)/.test(sql)) results = state.last;
       else if (/SELECT UserId, ItemId, COUNT/.test(sql)) results = [[USERS.alice.id, TRACKS.one.id, 5], [USERS.bob.id, TRACKS.one.id, 3]];
       else if (/SELECT UserId, COUNT/.test(sql)) results = [[USERS.alice.id, 5, 900, 1, 1], [USERS.bob.id, 3, 500, 1, 1]];

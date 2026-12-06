@@ -496,7 +496,8 @@ function StatSheet({ kind, lastfm, onClose }) {
         const fmWeeks = new Map((fm?.weeks || []).map((w) => [w.start, w.plays]));
         const list = server.map((w) => ({ start: w.start, minutes: minutes(w.seconds, w.plays, fmWeeks.get(w.start)) }));
         const before = minutes(previousSoFar.seconds, previousSoFar.plays, fm?.previousSoFar);
-        alive && setWeeks({ list, before });
+        // fm: ob Last.fm diesmal wirklich Zahlen geliefert hat (ohne Pro-Konto nicht), nur dann steht es im Text
+        alive && setWeeks({ list, before, fm: Boolean(fm?.weeks?.length) });
       })
       .catch(() => alive && setWeeks({ list: [], before: 0 }));
     return () => {
@@ -540,7 +541,7 @@ function StatSheet({ kind, lastfm, onClose }) {
             ))}
           </ol>
           <p className="dim stat-sheet-note">
-            {lastfm ? 'Server und Last.fm, Montag bis Sonntag. Was nur Last.fm kennt, mit durchschnittlicher Titellänge gerechnet.' : 'Was über deinen Server lief, Montag bis Sonntag.'}
+            {weeks.fm ? 'Server und Last.fm, Montag bis Sonntag. Was nur Last.fm kennt, mit durchschnittlicher Titellänge gerechnet.' : 'Was über deinen Server lief, Montag bis Sonntag.'}
           </p>
         </>
       );
@@ -1145,6 +1146,8 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
       alive = false;
     };
   }, [range, fresh]);
+  // Kachel „Mit Freunden“: der erste gemeinsame Song (siehe unten)
+  const together = friends?.users?.length > 1 ? friends.group?.top?.find((t) => t.listeners?.length > 1) || null : null;
   const period = { 7: 'diese Woche', 14: 'letzte und diese Woche', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
 
   const artists = useMemo(() => combine(splitGroups((data?.topArtists || []).map((a) => ({ ...a }))), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name)).slice(0, 10), [data, fm]);
@@ -1237,7 +1240,8 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
               Wochen vergleichen
             </button>
           </p>
-          {scrobbles?.error && <p className="widget-note">Last.fm: {scrobbles.error}</p>}
+          {/* Die Meldungen von server/lastfm.js nennen Last.fm meist schon selbst */}
+          {scrobbles?.error && <p className="widget-note">{/^Last\.fm\b/.test(scrobbles.error) ? scrobbles.error : `Last.fm: ${scrobbles.error}`}</p>}
 
           {/* Kacheln wie Spotifys Streamingstatistik: Minuten, Top-Künstler, Top-Song, Top-Album. Antippen zeigt
               die Top 5, bei den Minuten den Vergleich mit den Wochen davor */}
@@ -1275,7 +1279,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
             {artists[0] && (
               <button className="stat-tile" onClick={() => setSheet('artists')}>
                 <small>Top-Künstler</small>
-                <strong>{artists[0].name}</strong>
+                <strong title={artists[0].name}>{artists[0].name}</strong>
                 <Cover id={artistPic(artists[0]).hasImage ? artistPic(artists[0]).id : null} size={360} className="round" />
                 <span>{playsText(artists[0].plays)}</span>
               </button>
@@ -1283,7 +1287,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
             {albums[0] && (
               <button className="stat-tile" onClick={() => setSheet('albums')}>
                 <small>Top-Album</small>
-                <strong>{albums[0].name}</strong>
+                <strong title={albums[0].name}>{albums[0].name}</strong>
                 {albums[0].id ? <Cover id={albums[0].hasImage ? albums[0].id : null} size={360} /> : <Art src={albums[0].image} />}
                 <span>
                   {albums[0].artist}
@@ -1292,15 +1296,18 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                 </span>
               </button>
             )}
-            {friends?.group?.top?.length > 0 && friends.users.length > 1 && (
+            {/* Der meistgehörte Song, den mindestens zwei Konten gehört haben. Vorher stand hier einfach der
+                Spitzenreiter aller Konten zusammen, und wer selbst am meisten hört, sah nur seinen eigenen
+                Top-Song ein zweites Mal (Maxim 6.12.). Ohne gemeinsamen Song keine Kachel. */}
+            {together && (
               <button className="stat-tile" onClick={() => setSheet('friends')}>
-                <small>Top-Songs mit Freunden</small>
-                <strong>{friends.group.top[0].name}</strong>
-                <Cover id={friends.group.top[0].hasImage ? friends.group.top[0].albumId : null} size={360} />
+                <small>Mit Freunden</small>
+                <strong title={together.name}>{together.name}</strong>
+                <Cover id={together.hasImage ? together.albumId : null} size={360} />
                 <span>
-                  {friends.group.top[0].artist}
+                  {together.artist}
                   <br />
-                  {playsText(friends.group.top[0].plays)}
+                  {together.listeners.map((l) => (friends.users.find((u) => u.id === l.id)?.me ? 'Du' : l.name)).join(', ')}
                 </span>
               </button>
             )}
@@ -1440,7 +1447,9 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
         <footer className="stats-sources">
           {lastfmStatus.connected ? (
             <p>
-              {withLastfm
+              {withLastfm && scrobbles?.error
+                ? `Quelle: gerade nur dieser Server (Jellyfin). Last.fm als ${lastfmStatus.username} ist verbunden, liefert aber nichts (Meldung oben).`
+                : withLastfm
                 ? `Quellen: dieser Server (Jellyfin) und Last.fm als ${lastfmStatus.username}${fm ? ` (${number.format(fm.scrobbles)} Scrobbles insgesamt)` : ''}. Je Eintrag gilt die höhere der beiden Zahlen. Hörzeit und Diagramme kennen nur diesen Server.`
                 : `Quelle: nur dieser Server (Jellyfin). Last.fm als ${lastfmStatus.username} ist verbunden, zählt aber gerade nicht mit.`}{' '}
               {leaving ? (

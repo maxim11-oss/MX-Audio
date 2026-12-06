@@ -47,3 +47,36 @@ test('ab dem Stichtag zählt nur, was zu 90 % lief', { skip: !sqlite && 'kein no
   const recent = await stats.recent(user);
   assert.equal(recent.length, 4, 'gelöschter Titel fehlt im Verlauf, sonst dieselben Einträge');
 });
+
+// PlayDuration läuft bei Pause weiter (echte Einträge bis 19 Stunden). Gezählt wird höchstens die Titellänge,
+// ohne bekannte Länge höchstens 10 Minuten; Künstler und Alben kennen auch selten gehörte Titel (früher LIMIT 600).
+test('Hördauer höchstens so lang wie der Titel, Künstler aus allen Titeln', { skip: !sqlite && 'kein node:sqlite' }, async () => {
+  const db = new sqlite.DatabaseSync(':memory:');
+  db.exec('CREATE TABLE PlaybackActivity (DateCreated TEXT, UserId TEXT, ItemId TEXT, ItemType TEXT, PlayDuration INTEGER)');
+  const user = 'a'.repeat(32);
+  const [song, unknown] = ['b', 'c'].map((c) => c.repeat(32));
+  const at = STRICT_SINCE.replace('00:00:00', '12:00:00');
+  const insert = db.prepare('INSERT INTO PlaybackActivity VALUES (?, ?, ?, ?, ?)');
+  insert.run(at, user, song, 'Audio', 150); // ganz gehört
+  insert.run(at, user, song, 'Audio', 69842); // über Nacht pausiert: zählt 150 s
+  insert.run(at, user, unknown, 'Audio', 5000); // Länge unbekannt: höchstens 600 s
+  // 700 weitere Titel je einmal, alle vom selben Künstler
+  const many = Array.from({ length: 700 }, (_, i) => `f${String(i).padStart(31, '0')}`);
+  for (const id of many) insert.run(at, user, id, 'Audio', 200);
+  const library = { [song]: 150, ...Object.fromEntries(many.map((id) => [id, 200])) };
+  const artist = { Id: '9'.repeat(32), Name: 'Viele' };
+  const stats = createStats(async (path, init) => {
+    if (path.startsWith('/user_usage_stats/')) {
+      const sql = JSON.parse(init.body).CustomQueryString;
+      return { ok: true, status: 200, json: async () => ({ results: db.prepare(sql).all().map(Object.values) }) };
+    }
+    const ids = new URLSearchParams(path.split('?')[1]).get('ids')?.split(',') || [];
+    const Items = ids.filter((id) => id in library).map((id) => ({ Id: id, Name: id, RunTimeTicks: library[id] * 1e7, ...(id.startsWith('f') ? { ArtistItems: [artist] } : {}) }));
+    return { ok: true, status: 200, json: async () => ({ Items }) };
+  });
+
+  const data = await stats.own(user, 'all');
+  assert.equal(data.plays, 703);
+  assert.equal(data.seconds, 150 + 150 + 600 + 700 * 200);
+  assert.equal(data.topArtists.find((a) => a.name === 'Viele')?.plays, 700, 'alle 700 Titel, nicht nur die ersten 600');
+});

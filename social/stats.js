@@ -4,7 +4,6 @@
 
 export const RANGES = { 7: 7, 14: 14, 30: 30, 60: 60, 90: 90, 365: 365, all: null };
 // Kurz angespielte Titel zählen nicht; kaputte Längen im Protokoll werden auf 10 Minuten begrenzt
-const SECONDS = '(CASE WHEN PlayDuration > 600 THEN 600 ELSE PlayDuration END)';
 const ID = /^[0-9a-f]{32}$/;
 // Ab diesem Tag (Ortszeit, wie im Protokoll) zählt ein Titel erst, wenn 90 % seiner Länge gelaufen sind. Davor gilt
 // weiter „ab 20 Sekunden“, damit der Verlauf bis dahin unverändert bleibt.
@@ -80,9 +79,13 @@ export function createStats(request) {
     return ` AND DateCreated >= datetime('now', 'localtime', 'start of day', ${start})`;
   };
 
-  // Welche Wiedergaben zählen. Das Protokoll kennt die Titellänge nicht: Für alles, was seit STRICT_SINCE lief, holt
-  // sie die Bibliothek (Längen ändern sich nicht, also wird gemerkt), und die Abfrage bekommt sie als kleine Tabelle
-  // dazu. Ohne bekannte Länge bleibt es bei 20 Sekunden.
+  // Welche Wiedergaben zählen und wie lange. Das Protokoll kennt die Titellänge nicht: Die Bibliothek liefert sie
+  // für alles, was je lief (Längen ändern sich nicht, also wird gemerkt), und die Abfrage bekommt sie als kleine
+  // Tabelle dazu (Spalten: Kennung, nötige Sekunden für „gehört“, Länge).
+  //   heard    ab STRICT_SINCE zählt eine Wiedergabe erst ab 90 % der Länge (ohne bekannte Länge ab 20 s)
+  //   seconds  Hördauer eines Eintrags, höchstens so lang wie der Titel (ohne bekannte Länge höchstens 10 Min.).
+  //            PlayDuration läuft bei Pause weiter: Einzelne Einträge hatten bis zu 19 Stunden, und mit der alten
+  //            Grenze von 10 Minuten zählte ein vergessener 2:30-Titel viermal (Maxim 6.12.).
   const lengths = new Map();
   let ruleAt = 0;
   let rulePending = null;
@@ -90,16 +93,17 @@ export function createStats(request) {
     if (rulePending && Date.now() - ruleAt < 60 * 1000) return rulePending;
     ruleAt = Date.now();
     rulePending = (async () => {
-      const rows = await usage(`SELECT DISTINCT ItemId FROM PlaybackActivity WHERE ItemType = 'Audio' AND DateCreated >= '${STRICT_SINCE}'`);
+      const rows = await usage(`SELECT DISTINCT ItemId FROM PlaybackActivity WHERE ItemType = 'Audio'`);
       const ids = rows.map((row) => String(row[0])).filter((id) => ID.test(id));
       const missing = ids.filter((id) => !lengths.has(id));
       if (missing.length) {
         const items = await itemsById(missing, userId);
         for (const id of missing) if (items.get(id)?.RunTimeTicks) lengths.set(id, items.get(id).RunTimeTicks / 1e7);
       }
-      const values = ids.filter((id) => lengths.has(id)).map((id) => `('${id}', ${secondsNeeded(lengths.get(id))})`);
+      const values = ids.filter((id) => lengths.has(id)).map((id) => `('${id}', ${secondsNeeded(lengths.get(id))}, ${Math.ceil(lengths.get(id))})`);
       return {
-        join: ` LEFT JOIN (VALUES ${values.join(', ') || "('', 20)"}) AS need ON need.column1 = ItemId`,
+        join: ` LEFT JOIN (VALUES ${values.join(', ') || "('', 20, 600)"}) AS need ON need.column1 = ItemId`,
+        seconds: 'MIN(PlayDuration, COALESCE(need.column3, 600))',
         heard: `(CASE WHEN DateCreated < '${STRICT_SINCE}' THEN PlayDuration >= 20 ELSE PlayDuration >= COALESCE(need.column2, 20) END)`,
       };
     })();
@@ -144,10 +148,13 @@ export function createStats(request) {
     const rule = await heardRule(userId);
     const where = `FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND UserId = '${userId}' AND ${rule.heard}` + since(days);
     const [totals, perDay, heat, top] = await Promise.all([
-      usage(`SELECT COUNT(*), SUM(${SECONDS}), COUNT(DISTINCT ItemId), COUNT(DISTINCT date(DateCreated)), MIN(date(DateCreated)) ${where}`),
-      usage(`SELECT date(DateCreated), COUNT(*), SUM(${SECONDS}) ${where} GROUP BY 1 ORDER BY 1`),
-      usage(`SELECT strftime('%w', DateCreated), strftime('%H', DateCreated), SUM(${SECONDS}) ${where} GROUP BY 1, 2`),
-      usage(`SELECT ItemId, COUNT(*), SUM(${SECONDS}) ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 600`),
+      usage(`SELECT COUNT(*), SUM(${rule.seconds}), COUNT(DISTINCT ItemId), COUNT(DISTINCT date(DateCreated)), MIN(date(DateCreated)) ${where}`),
+      usage(`SELECT date(DateCreated), COUNT(*), SUM(${rule.seconds}) ${where} GROUP BY 1 ORDER BY 1`),
+      usage(`SELECT strftime('%w', DateCreated), strftime('%H', DateCreated), SUM(${rule.seconds}) ${where} GROUP BY 1, 2`),
+      // Alle Titel des Zeitraums, nicht nur die meistgehörten: Künstler und Alben werden daraus zusammengezählt. Mit
+      // LIMIT 600 fehlten ab gut 600 verschiedenen Titeln die seltenen, und „Jahr“ hatte weniger als „90 Tage“
+      // (Kanye West 831 gegen 839, Maxim 6.12.). Die Grenze unten fängt nur Ausreißer ab.
+      usage(`SELECT ItemId, COUNT(*), SUM(${rule.seconds}) ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 20000`),
     ]);
 
     const items = await itemsById(top.map((row) => row[0]), userId);
@@ -238,7 +245,7 @@ export function createStats(request) {
       const rule = await heardRule(userId);
       const where = `FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND ${rule.heard}` + since(RANGES[range]);
       const [totals, perItem] = await Promise.all([
-        usage(`SELECT UserId, COUNT(*), SUM(${SECONDS}), COUNT(DISTINCT ItemId), COUNT(DISTINCT date(DateCreated)) ${where} GROUP BY 1`),
+        usage(`SELECT UserId, COUNT(*), SUM(${rule.seconds}), COUNT(DISTINCT ItemId), COUNT(DISTINCT date(DateCreated)) ${where} GROUP BY 1`),
         usage(`SELECT UserId, ItemId, COUNT(*) ${where} GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 20000`),
       ]);
       await describe([...new Set(perItem.map((row) => row[1]))], userId);

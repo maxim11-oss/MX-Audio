@@ -30,6 +30,13 @@
   .stats .stat-tiles > .stat-tile {
     margin: 0;
   }
+  /* Name in einer Zeile wie bei Spotify (ganz im title): Brach einer auf zwei Zeilen um („Crème Brûlée“), stand
+     sein Bild tiefer als die der Nachbarkacheln (Maxim 6.12.) */
+  .stats .stat-tiles > .stat-tile strong:not(.stat-big) {
+    display: block;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 /* Der Höchstwert steht über den Säulen statt auf der höchsten Säule */
