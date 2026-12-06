@@ -7,6 +7,7 @@ import { usePlayer, usePlayerActions } from './player.jsx';
 import { useArtist } from './useArtist.js';
 import { calm } from './util.js';
 import { ROLES, useTrackItem } from './credits.jsx';
+import { DnaCard } from './dna.jsx';
 
 // Unter den Bedienelementen des großen Players am Handy, wie bei Spotify: Karten zu Songtext, Künstler, Credits
 // und Warteschlange. Styles: player-depth.css
@@ -203,6 +204,7 @@ export default function PlayerDepth({ track, source, show, go }) {
       <LyricsCard track={track} key={`l-${track.id}`} onMore={() => show('lyrics')} />
       <ArtistCard track={track} key={`a-${track.id}`} go={go} />
       <CreditsCard track={track} key={`c-${track.id}`} source={source} />
+      <DnaCard track={track} key={`d-${track.id}`} onOpen={go} />
       <NextCard onQueue={() => show('queue')} />
     </div>
   );

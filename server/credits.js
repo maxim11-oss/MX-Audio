@@ -102,6 +102,8 @@ export function createCredits(dataDir) {
   // MusicBrainz erlaubt eine Anfrage pro Sekunde
   let last = 0;
   async function musicbrainz(pathname, attempt = 0) {
+    // Teststand (test/ui): MX_NO_MUSICBRAINZ=1 verhindert jede echte Anfrage nach außen
+    if (typeof process !== 'undefined' && process.env?.MX_NO_MUSICBRAINZ) throw new Error('MusicBrainz ist abgeschaltet.');
     const wait = last + 1100 - Date.now();
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     last = Date.now();
@@ -194,5 +196,5 @@ export function createCredits(dataDir) {
     setInterval(() => fill(jellyfin), DAY / 4).unref?.();
   }
 
-  return { enrich, enrichAll, start };
+  return { enrich, enrichAll, start, musicbrainz, findRelease };
 }

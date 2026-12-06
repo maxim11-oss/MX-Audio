@@ -57,7 +57,7 @@ export const ALBUMS = [album(IDS.graduation, 'Graduation', IDS.kanye, 2007), alb
 const byAlbum = Object.fromEntries(ALBUMS.map((a) => [a.Id, a]));
 
 // artists: Namen wie Jellyfin sie liefert (auch der Sammelname), items: verlinkte Künstler
-const track = (id, name, albumId, index, artists, items) => ({
+const track = (id, name, albumId, index, artists, items, people) => ({
   Id: id,
   Name: name,
   Type: 'Audio',
@@ -77,20 +77,24 @@ const track = (id, name, albumId, index, artists, items) => ({
   UserData: { IsFavorite: false, PlayCount: 3 },
   Container: 'wav',
   // Mitwirkende aus den Tags (Credits, credits.jsx); der Interpret als Autor wird dort mit ihm zusammengelegt
-  People: [
+  People: people || [
     { Name: artists[0], Type: 'Composer' },
     { Name: 'Testproduzent', Type: 'Producer' },
     { Name: 'Testtechnik', Type: 'Mixer' },
   ],
 });
+// Mitwirkende für SongDNA: gemeinsame Personen über mehrere Titel, damit ein Graph entsteht
+const mara = { Name: 'Mara Voss', Type: 'Producer' };
+const jonas = { Name: 'Jonas Reuter', Type: 'Composer' };
+const lena = { Name: 'Lena Kraft', Type: 'Lyricist' };
 export const TRACKS = [
-  track(IDS.stronger, 'Stronger', IDS.graduation, 1, ['Kanye West'], [IDS.kanye]),
-  track(IDS.goodLife, 'Good Life', IDS.graduation, 2, ['Kanye West'], [IDS.kanye]),
-  track(IDS.tagAmMeer, 'Tag am Meer', IDS.grau, 1, ['Bonez MC/DJ MAC/CrashDummy', 'DJ MAC', 'CrashDummy'], [IDS.bonez, IDS.djmac, IDS.crash]),
-  track(IDS.flashing, 'Flashing Lights', IDS.grau, 2, ['Bonez MC'], [IDS.bonez]),
+  track(IDS.stronger, 'Stronger', IDS.graduation, 1, ['Kanye West'], [IDS.kanye], [mara, jonas, lena, { Name: 'Kanye West', Type: 'Lyricist' }]),
+  track(IDS.goodLife, 'Good Life', IDS.graduation, 2, ['Kanye West', 'T-Pain'], [IDS.kanye], [mara, lena, { Name: 'Kanye West', Type: 'Lyricist' }]),
+  track(IDS.tagAmMeer, 'Tag am Meer', IDS.grau, 1, ['Bonez MC/DJ MAC/CrashDummy', 'DJ MAC', 'CrashDummy'], [IDS.bonez, IDS.djmac, IDS.crash], [mara, jonas]),
+  track(IDS.flashing, 'Flashing Lights', IDS.grau, 2, ['Bonez MC'], [IDS.bonez], [mara, lena, jonas, { Name: 'Bonez MC', Type: 'Lyricist' }]),
   track(IDS.hellsBells, 'Hells Bells', IDS.hells, 1, ['AC/DC'], [IDS.acdc]),
   track(IDS.backInBlack, 'Back in Black', IDS.hells, 2, ['AC/DC'], [IDS.acdc]),
-  track(IDS.feature, 'Gastauftritt (feat. Kanye West)', IDS.grau, 3, ['Bonez MC', 'Kanye West'], [IDS.bonez, IDS.kanye]),
+  track(IDS.feature, 'Gastauftritt (feat. Kanye West)', IDS.grau, 3, ['Bonez MC', 'Kanye West'], [IDS.bonez, IDS.kanye], [jonas, mara]),
   // Ein langes Album für die Warteschlange rechts
   ...Array.from({ length: 30 }, (_, i) => ({ ...track(hex('d', i + 1), `Nachtlied ${i + 1}`, IDS.long, i + 1, ['AC/DC'], [IDS.acdc]), UserData: { IsFavorite: false, PlayCount: 0 } })),
 ];

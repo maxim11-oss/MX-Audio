@@ -1,0 +1,808 @@
+/* ── SongDNA (dna.jsx) ──────────────────────────────────────
+   Song-, Person- und Paar-Seite und die Karte im Player. Die Seiten tragen oben einen dunklen Verlauf in der Farbe
+   des Covers (--dna-tint aus tint.js, ohne Farbe neutral grau). Keine Einblend- und Hüpfanimationen: Übergänge nur
+   bei Farbe und Deckkraft, 120 ms. */
+/* Farben: Seitenfarbe und drei Gruppenfarben daraus (Farbton -40 und +40 Grad, gleiche Helligkeit). Ohne Farbe bleibt alles grau. */
+.dna,
+.np-card-dna,
+.now-panel-dna {
+  --dna-tint: #4a4a4a;
+  --dna-light: color-mix(in srgb, var(--dna-tint) 55%, #fff);
+  --dna-c1: var(--dna-tint);
+  --dna-c2: var(--dna-tint);
+  --dna-c3: var(--dna-tint);
+}
+@supports (color: hsl(from red h s l)) {
+  .dna,
+  .np-card-dna,
+  .now-panel-dna {
+    --dna-c1: hsl(from var(--dna-tint) h s 62%);
+    --dna-c2: hsl(from var(--dna-tint) calc(h + 40) s 62%);
+    --dna-c3: hsl(from var(--dna-tint) calc(h - 40) s 62%);
+  }
+}
+.dna .g1,
+.np-card-dna .g1,
+.now-panel-dna .g1 {
+  --g: var(--dna-c1);
+}
+.dna .g2,
+.np-card-dna .g2,
+.now-panel-dna .g2 {
+  --g: var(--dna-c2);
+}
+.dna .g3,
+.np-card-dna .g3,
+.now-panel-dna .g3 {
+  --g: var(--dna-c3);
+}
+.dna {
+  --dna-pad: var(--pp-gutter, clamp(1.25rem, 3vw, 3rem));
+  --dna-top: color-mix(in srgb, var(--dna-tint) 62%, #000);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  min-width: 0;
+}
+.dna::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -6rem;
+  left: calc(-1 * var(--dna-pad));
+  right: calc(-1 * var(--dna-pad));
+  height: 24rem;
+  background: linear-gradient(var(--dna-top), color-mix(in srgb, var(--dna-top) 40%, #000) 52%, transparent);
+  pointer-events: none;
+}
+
+/* Kulisse: das Cover riesig und weichgezeichnet, dunkel abgedeckt, nach unten im Seitengrund auslaufend; feines Korn darüber */
+.dna-bg,
+.dna-card-bg {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+.dna-bg {
+  z-index: -1;
+  top: -6rem;
+  left: calc(-1 * var(--dna-pad));
+  right: calc(-1 * var(--dna-pad));
+  height: 32rem;
+  -webkit-mask-image: linear-gradient(#000 40%, transparent);
+  mask-image: linear-gradient(#000 40%, transparent);
+}
+.dna-card-bg {
+  inset: 0;
+}
+.dna-bg .cover,
+.dna-card-bg .cover {
+  position: absolute;
+  z-index: 0;
+  left: -25%;
+  top: -40%;
+  width: 150%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  filter: blur(70px) saturate(1.4);
+  opacity: 0.85;
+}
+.dna-card-bg .cover {
+  filter: blur(40px) saturate(1.4);
+  top: -60%;
+}
+.dna-bg::before,
+.dna-card-bg::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: rgb(0 0 0 / 0.66);
+}
+.dna-bg::after,
+.dna-card-bg::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 -0.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.np-card-dna,
+.now-panel-dna {
+  position: relative;
+  overflow: hidden;
+}
+.np-card-dna > :not(.dna-card-bg),
+.now-panel-dna > :not(.dna-card-bg) {
+  position: relative;
+  z-index: 1;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .dna-bg .cover,
+  .dna-card-bg .cover {
+    display: none;
+  }
+}
+
+/* Kopf: mittig, großzügig */
+.dna-head {
+  display: grid;
+  justify-items: center;
+  gap: 1.1rem;
+  padding-top: 0.5rem;
+  text-align: center;
+}
+.dna-head > div {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.dna-head h1 {
+  margin: 0.2rem 0 0;
+  font: 600 2.6rem / 1.04 var(--display);
+  overflow-wrap: anywhere;
+}
+.dna-head h1 .link {
+  font: inherit;
+  text-align: inherit;
+  text-decoration: none;
+}
+.dna-head h1 .link:hover,
+.dna-head h1 .link:focus-visible {
+  text-decoration: underline;
+}
+.dna-kind {
+  margin: 0;
+  color: color-mix(in srgb, var(--ink) 75%, transparent);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.dna-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.4rem 1.6rem;
+  grid-column: 1 / -1;
+  margin: 0.6rem 0 0;
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+  font-size: 0.8rem;
+}
+.dna-head.song .dna-stats {
+  justify-content: flex-start;
+}
+.dna-stats b {
+  color: var(--ink);
+  font: 600 1.9rem / 1 var(--display);
+}
+.dna-meta {
+  margin: 0.45rem 0 0;
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+  overflow-wrap: anywhere;
+}
+.dna-head .actions {
+  margin-top: 1.1rem;
+}
+.dna-cover {
+  display: block;
+  width: 7rem;
+}
+.dna-cover .cover,
+.dna-head.person > .dna-face > * {
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.6);
+}
+/* Song-Seite: kompakter Kopf, Cover links, Text rechts, wie bei Spotify */
+.dna-head.song {
+  grid-template-columns: 7rem minmax(0, 1fr);
+  justify-items: stretch;
+  align-items: end;
+  gap: 1rem;
+  text-align: left;
+}
+.dna-head.song > div {
+  justify-items: start;
+}
+.dna-head.song h1 {
+  font-size: 2.6rem;
+}
+@media (min-width: 761px) {
+  .dna-head h1,
+  .dna-head.song h1 {
+    font-size: 3.6rem;
+  }
+}
+.dna-head.song .dna-meta {
+  margin-top: 0.3rem;
+  font-size: 0.9rem;
+}
+.dna-head.song .actions {
+  margin-top: 0.75rem;
+}
+.dna-head.person > .dna-face {
+  width: 8.5rem;
+}
+.dna-duo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.dna-duo > span {
+  display: block;
+  width: 140px;
+  flex: none;
+}
+.dna-duo .dna-face > * {
+  box-shadow: 0 0 0 3px var(--g), 0 0 30px 4px color-mix(in srgb, var(--g) 38%, transparent);
+  border-radius: 50%;
+}
+.dna-duo-link {
+  flex: none;
+  width: 3.6rem;
+  height: 2.2rem;
+  margin-inline: 0.4rem;
+  fill: none;
+  stroke: var(--dna-light);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 5px var(--dna-light));
+}
+.dna-duo-link path {
+  vector-effect: non-scaling-stroke;
+}
+@media (min-width: 761px) {
+  .dna-duo > span {
+    width: 180px;
+  }
+  .dna-duo-link {
+    width: 5rem;
+  }
+}
+
+/* Rundes Bild; ohne Bild der Anfangsbuchstabe auf einem Verlauf in der Seitenfarbe (innen dunkler, am Rand heller) */
+.dna-face {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+}
+.dna-face .cover {
+  width: 100%;
+  aspect-ratio: 1;
+}
+.dna-letter {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--g, var(--dna-tint)) 36%, #000) 0%, color-mix(in srgb, var(--g, var(--dna-tint)) 68%, #000) 100%);
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
+  font: 600 42cqw / 1 var(--body);
+}
+.dna-face.square .dna-letter {
+  border-radius: 4px;
+  font-size: 40cqw;
+}
+
+/* Netz der Mitwirkenden: wischbare Fläche, Scrollleiste unsichtbar, läuft bis an den Rand der Seite */
+.dna-net {
+  margin-inline: calc(-1 * var(--dna-pad));
+  padding-inline: var(--dna-pad);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--dna-pad);
+  cursor: grab;
+  user-select: none;
+}
+.dna-net.dragging {
+  cursor: grabbing;
+}
+.dna-net::-webkit-scrollbar {
+  display: none;
+}
+.dna-net-in {
+  position: relative;
+}
+.dna-net svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  pointer-events: none;
+}
+.dna-net-in {
+  overflow: hidden;
+}
+.dna-helix path {
+  stroke: color-mix(in srgb, var(--ink) 7%, transparent);
+  stroke-width: 1;
+}
+.dna-link {
+  fill: none;
+  stroke-linecap: round;
+}
+.dna-stop {
+  stop-color: var(--dna-light);
+}
+/* Der Titel als große Kontur hinter dem Netz, wischt mit */
+.dna-poster {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--ink) 9%, transparent);
+  font: 700 9rem / 1 var(--display);
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media (min-width: 761px) {
+  .dna-poster {
+    font-size: 13rem;
+  }
+}
+/* Ringe in der Gruppenfarbe; die Mitte doppelt, mit weichem Schein */
+.dna-node .dna-face > * {
+  box-shadow: 0 0 0 2.5px var(--g);
+}
+.dna-node.hub .dna-face > * {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--g), 0 0 36px 8px color-mix(in srgb, var(--g) 40%, transparent);
+}
+.dna-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  color: var(--dim);
+  font-size: 0.82rem;
+  list-style: none;
+}
+.dna-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.dna-legend i {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--g);
+}
+.dna-role-line span {
+  color: var(--g);
+}
+.dna-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0;
+  text-align: center;
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+.dna-node .dna-face {
+  width: var(--size);
+  margin-bottom: 0.5rem;
+  transition: opacity 120ms;
+}
+button.dna-node:hover .dna-face {
+  opacity: 0.82;
+}
+button.dna-node:focus-visible {
+  outline: none;
+}
+button.dna-node:focus-visible .dna-face {
+  outline: 2px solid var(--channel);
+  outline-offset: 9px;
+  border-radius: 50%;
+}
+.dna-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 0.2rem;
+  /* Leichter Grund in der Farbe der Fläche nur hinter dem Text, ohne sichtbare Kante: Linien laufen nicht durch die Schrift */
+  background: var(--bg);
+  box-shadow: 0 0 6px 4px var(--bg);
+}
+.dna-node strong {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dna-node small {
+  max-width: 100%;
+  color: var(--dim);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* Hinweis, wenn MusicBrainz schwieg: leise */
+.dna-hint {
+  margin: 0;
+  padding: 0;
+  font-size: 0.78rem;
+  text-align: center;
+  opacity: 0.8;
+}
+
+/* Songliste */
+.dna-songs {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dna-songs li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 6px;
+  transition: background-color 120ms;
+}
+.dna-songs li:hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.dna-song-main,
+.dna-sample-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+  padding: 0.65rem 0.5rem;
+  text-align: left;
+}
+.dna-song-main .cover,
+.dna-sample-main .dna-face {
+  width: 48px;
+  flex: none;
+}
+.dna-song-main > span,
+.dna-sample-main > span {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.dna-song-main strong,
+.dna-sample-main strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.dna-songs small,
+.dna-samples small {
+  color: var(--dim);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.dna-role-line {
+  font-size: 0.8rem;
+}
+.dna-role-line b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.dna-song-go {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  color: var(--dim);
+  font-size: 1.6rem;
+  transition: color 120ms;
+}
+.dna-song-go:hover {
+  color: var(--ink);
+}
+
+/* Samples */
+.dna-samples {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dna-samples li {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  transition: background-color 120ms;
+}
+.dna-samples li:not(.off):hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.dna-samples li.off {
+  opacity: 0.5;
+}
+
+/* Fenster an der Person (natives Dialog-Fenster über der ganzen Fläche, durchsichtig; die Karte steht an der Person) */
+dialog.dna-pop {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  overflow: hidden;
+}
+dialog.dna-pop::backdrop {
+  background: transparent;
+}
+dialog.dna-pop:focus {
+  outline: none;
+}
+.dna-pop-card {
+  --pop: color-mix(in srgb, var(--dna-tint) 22%, #1f1f1f);
+  position: fixed;
+  box-sizing: border-box;
+  width: min(22rem, calc(100vw - 1.5rem));
+  padding: 1rem 1.1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--pop);
+}
+.dna-pop-card::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: calc(var(--arrow, 50%) - 7px);
+  width: 14px;
+  height: 14px;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  background: var(--pop);
+  transform: rotate(45deg);
+}
+.dna-pop-card.up::before {
+  top: auto;
+  bottom: -8px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.dna-pop-head {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+}
+.dna-pop-head strong {
+  display: block;
+  font: 700 1.35rem / 1.15 var(--body);
+  overflow-wrap: anywhere;
+}
+.dna-pop-head small {
+  display: block;
+  margin-top: 0.2rem;
+  color: color-mix(in srgb, var(--ink) 75%, transparent);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.dna-pop-head i {
+  color: var(--dim);
+  font-size: 1.7rem;
+  font-style: normal;
+  transition: color 120ms;
+}
+.dna-pop-head:hover i {
+  color: var(--ink);
+}
+.dna-pop-text {
+  margin: 0.9rem 0 0;
+  color: var(--dim);
+  font-size: 0.88rem;
+}
+.dna-pop-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  margin-top: 0.9rem;
+  padding: 0.3rem 1rem 0.3rem 0.35rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+  transition: background-color 120ms;
+}
+.dna-pop-pair:hover {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.dna-mini {
+  display: flex;
+  flex: none;
+}
+.dna-mini .dna-face {
+  width: 2rem;
+}
+.dna-mini .dna-face + .dna-face {
+  margin-left: -0.6rem;
+}
+.dna-mini .dna-face > * {
+  box-shadow: 0 0 0 2px var(--pop);
+  border-radius: 50%;
+}
+
+/* Karte im Player: leicht in der Coverfarbe, Schriftzug statt Logo */
+.np-card-dna h2,
+.now-panel-dna h4 {
+  margin: 0 0 1rem;
+  font: 700 0.95rem / 1.2 var(--body);
+  letter-spacing: 0.01em;
+}
+.dna-card-pair {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.1rem;
+}
+.dna-card-pair figure {
+  width: 7rem;
+  margin: 0;
+  min-width: 0;
+}
+.dna-card-pair .dna-face {
+  width: 5.5rem;
+}
+.dna-card-pair .dna-face > * {
+  box-shadow: 0 0 0 2px var(--g);
+}
+.dna-card-link {
+  flex: none;
+  width: 2.6rem;
+  height: 1.3rem;
+  margin: 2.1rem 0 0 -1.7rem;
+  fill: none;
+  stroke: var(--dna-light);
+  stroke-width: 1.5;
+}
+.dna-card-pair figcaption {
+  display: grid;
+  gap: 0.1rem;
+  margin-top: 0.5rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.dna-card-pair figcaption strong {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.dna-card-pair figcaption small {
+  color: var(--dim);
+  font-size: 0.78rem;
+}
+.np-card-dna .dna-card-pair figcaption small,
+.np-card-dna .dna-card-foot small {
+  color: color-mix(in srgb, var(--ink) 65%, transparent);
+}
+.dna-card-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1.1rem;
+}
+.dna-card-foot > div {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.dna-card-foot strong {
+  font: 700 1.35rem / 1.15 var(--body);
+  overflow-wrap: anywhere;
+}
+.dna-card-foot small {
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+.dna-card-go {
+  flex: none;
+  min-height: 2.5rem;
+  padding: 0 1.1rem;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent);
+  border-radius: 999px;
+  color: var(--ink);
+  font: 700 0.88rem / 1 var(--body);
+  transition: border-color 120ms;
+}
+.dna-card-go:hover {
+  border-color: var(--ink);
+}
+
+/* Karte rechts: gleiche Optik wie die Credits-Karte (credits.css) */
+.now-panel-dna {
+  display: block;
+  padding: 1rem;
+}
+/* Schmale Spalte: Titel in voller Breite, der Knopf darunter rechts */
+.now-panel-dna .dna-card-foot {
+  flex-wrap: wrap;
+}
+.now-panel-dna .dna-card-foot > div {
+  flex: 1 1 100%;
+}
+.now-panel-dna .dna-card-go {
+  margin-left: auto;
+}
+
+@media (max-width: 760px) {
+  .dna {
+    gap: 1.75rem;
+  }
+  .dna-head.person > .dna-face {
+    width: 120px;
+  }
+  .dna-head.song {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+  }
+  .dna-cover {
+    width: 6.5rem;
+  }
+}
+
+/* Paar-Titel: groß, Umbruch erlaubt */
+.dna-head.pair h1 {
+  font-size: 2rem;
+}
+@media (min-width: 761px) {
+  .dna-head.pair h1 {
+    font-size: 3rem;
+  }
+}
+
+/* Schmale Karte rechts: kleinere Bilder, Namen in höchstens zwei Zeilen */
+.now-panel-dna .dna-card-pair {
+  gap: 0.6rem;
+}
+.now-panel-dna .dna-card-pair figure {
+  width: 5.4rem;
+}
+.now-panel-dna .dna-card-pair .dna-face {
+  width: 4.4rem;
+}
+.now-panel-dna .dna-card-link {
+  margin: 1.6rem 0 0 -1.2rem;
+  width: 2rem;
+}
+.dna-card-pair figcaption {
+  hyphens: auto;
+}
+.dna-card-pair figcaption strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.dna-card-bg::before {
+  background: rgb(0 0 0 / 0.8);
+}
+.dna-card-bg {
+  z-index: 0;
+}

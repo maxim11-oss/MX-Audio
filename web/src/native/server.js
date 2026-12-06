@@ -9,6 +9,7 @@ import { createLastfm } from '../../../server/lastfm.js';
 import { createPins } from '../../../server/pins.js';
 import { createLibrary } from '../../../server/library.js';
 import { createCredits } from '../../../server/credits.js';
+import { createDna } from '../../../server/dna.js';
 import { createSpotify } from '../../../server/spotify.js';
 import { createWishlists } from '../../../server/wishlists.js';
 import { createVideos } from '../../../server/videos.js';
@@ -20,7 +21,7 @@ const credits = createCredits(DATA_DIR);
 // Gleiche Regel wie isTablet() in tablet.js (kürzere Bildschirmseite ab 600 px); hier ohne Import, weil tablet.js
 // über api.js wieder hierher führt
 const device = Math.min(window.screen.width, window.screen.height) >= 600 ? 'Tablet' : 'Handy';
-const music = createMusic(store, '', credits, device);
+const music = createMusic(store, '', credits, device, createDna(DATA_DIR, credits));
 credits.start(music.library);
 const requests = createRequests(store, { url: '', apiKey: '' }, music.social);
 requests.start();

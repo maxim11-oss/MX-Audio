@@ -81,7 +81,7 @@ function discover(timeout = 1500) {
 
 // device: Name, unter dem Jellyfin dieses Gerät führt (Dashboard, Aktivität). Am PC "PC", in der Handy-App
 // "Handy" oder "Tablet" (web/src/native/server.js).
-export function createMusic(store, defaultUrl, credits, device = 'PC') {
+export function createMusic(store, defaultUrl, credits, device = 'PC', dna = null) {
   // Die Adresse des Jellyfin-Servers gibt man beim Verbinden an; bis dahin gilt der Vorschlag
   const base = () => store.data.server || defaultUrl;
 
@@ -183,6 +183,23 @@ export function createMusic(store, defaultUrl, credits, device = 'PC') {
     if (store.data.jellyfin) return next();
     res.status(409).json({ error: 'Jellyfin ist nicht verbunden.' });
   }
+
+  // SongDNA: Song-, Personen- und Paar-Seiten aus der Bibliothek (server/dna.js)
+  const dnaCall = (run) => async (req, res) => {
+    if (!dna) return res.status(404).json({ error: 'SongDNA ist nicht verfügbar.' });
+    try {
+      res.json(await run(req));
+    } catch (err) {
+      if (err.status === 404) return res.status(404).json({ error: 'Nicht in deiner Bibliothek.' });
+      res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
+    }
+  };
+  router.get('/dna/song/:id', requireJellyfin, (req, res, next) =>
+    /^[0-9a-f]{32}$/.test(req.params.id) ? next() : res.status(400).json({ error: 'Ungültiger Eintrag.' }),
+    dnaCall((req) => dna.song(req.params.id, library))
+  );
+  router.get('/dna/person', requireJellyfin, dnaCall((req) => dna.person(String(req.query.key || ''), library)));
+  router.get('/dna/pair', requireJellyfin, dnaCall((req) => dna.pair(String(req.query.a || ''), String(req.query.b || ''), library)));
 
   router.post('/favorite/:id', requireJellyfin, async (req, res) => {
     if (!/^[0-9a-f]{32}$/.test(req.params.id)) return res.status(400).json({ error: 'Ungültiger Eintrag.' });

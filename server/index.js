@@ -9,6 +9,7 @@ import { createLastfm } from './lastfm.js';
 import { createPins } from './pins.js';
 import { createLibrary } from './library.js';
 import { createCredits } from './credits.js';
+import { createDna } from './dna.js';
 import { createSpotify } from './spotify.js';
 import { createWishlists } from './wishlists.js';
 import { createSpotifyMirror } from './spotifyMirror.js';
@@ -24,7 +25,7 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
   const config = loadConfig(dataDir);
   const store = new Store(config.dataDir);
   const credits = createCredits(config.dataDir);
-  const music = createMusic(store, config.jellyfin, credits);
+  const music = createMusic(store, config.jellyfin, credits, 'PC', createDna(config.dataDir, credits));
   credits.start(music.library);
   const requests = createRequests(store, config.lidarr, music.social);
   requests.start();

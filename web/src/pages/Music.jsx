@@ -43,6 +43,7 @@ import { addToLibrary, inLibrary, toggleLibrary, useLibrary } from '../library.j
 import { localAvailable, localItems, refreshLocal, useLocalMusic } from '../localMusic.js';
 import { ZoomableCover } from '../CoverZoom.jsx';
 import { CreditsHost } from '../credits.jsx';
+import { DnaPairPane, DnaPersonPane, DnaSongPane } from '../dna.jsx';
 import { ColumnMenu, TrackViewMenu, useTrackView } from '../trackView.jsx';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, isDownloaded, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setKey, setState, sizeText, usage, useOffline } from '../offline.js';
 
@@ -4406,6 +4407,9 @@ export default function Music() {
   else if (view?.type === 'downloads')
     top = <Downloads open={open} />;
   else if (view?.type === 'local') top = <LocalPane />;
+  else if (view?.type === 'dna-song') top = <DnaSongPane key={view.id} id={view.songId} name={view.name} imageId={view.imageId} tintId={view.tintId} open={open} />;
+  else if (view?.type === 'dna-person') top = <DnaPersonPane key={view.id} keyName={view.key} name={view.name} imageId={view.imageId} tintId={view.tintId} open={open} />;
+  else if (view?.type === 'dna-pair') top = <DnaPairPane key={view.id} a={view.a} b={view.b} names={view.names} tintId={view.tintId} open={open} />;
 
   // Die Klasse "pane" blendet eine Ansicht beim Erscheinen sanft ein. Die Bibliothek trägt sie nicht selbst,
   // weil dort schon das gewählte Regal einblendet.

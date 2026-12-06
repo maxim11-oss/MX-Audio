@@ -12,6 +12,7 @@ import { usePlayerActions, usePlayerValue } from './player.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
 import { useArtist } from './useArtist.js';
 import { CreditsPanelCard } from './credits.jsx';
+import { DnaCard } from './dna.jsx';
 
 // Rechte Spalte am PC, wie „Läuft gerade“ bei Spotify: großes Cover, Titel, Künstler, was als Nächstes kommt
 export default function NowPanel({ onBig, onQueue, onClose }) {
@@ -99,6 +100,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
 
         {/* Wer mitgewirkt hat, wie bei Spotify; „Alle anzeigen“ öffnet das Fenster (credits.jsx) */}
         <CreditsPanelCard track={track} key={track.id} />
+        <DnaCard track={track} key={`dna-${track.id}`} variant="panel" onOpen={openInMusic} />
 
         <section className="now-panel-card now-panel-next" aria-label="Als Nächstes">
           <header>

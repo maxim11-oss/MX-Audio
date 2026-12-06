@@ -1,0 +1,811 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { api, jf } from './api.js';
+import { Cover } from './Cover.jsx';
+import Dialog from './Dialog.jsx';
+import { Icon } from './icons.jsx';
+import { toTrack, usePlayerActions } from './player.jsx';
+import { useTint } from './tint.js';
+import './dna.css';
+
+// SongDNA: Graph aus Songs und Personen der eigenen Bibliothek. Song-Seite, Person-Seite und Paar-Seite liegen als
+// Ebenen auf dem Navigationsstapel in pages/Music.jsx; von jeder geht es zu den Nachbarn weiter. Dazu die Karte im
+// großen Player (DnaCard). Daten kommen vom Server (/music/dna/…), Styles: dna.css
+
+// Ansichten für den Stapel (open(view), openInMusic(view)); id ist der React-Schlüssel der Ebene
+// tintId: Bild, nach dessen Farbe die Seite getönt ist; Person- und Paar-Seite erben es von der Seite, von der man kam
+export const songView = (id, name, imageId = null, tintId = imageId) => ({ type: 'dna-song', id: `dna:song:${id}`, songId: id, name, imageId, tintId });
+export const personView = (key, name, imageId = null, tintId = null) => ({ type: 'dna-person', id: `dna:person:${key}`, key, name, imageId, tintId });
+export const pairView = (a, b, names = [], tintId = null) => ({ type: 'dna-pair', id: `dna:pair:${a}:${b}`, a, b, names, tintId });
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// Rollengruppen mit je einer Akzentfarbe aus der Seitenfarbe (dna.css: --dna-c1 bis --dna-c3)
+const GROUP_NAMES = { 1: 'Künstler', 2: 'Text und Komposition', 3: 'Produktion und Technik' };
+const ROLE_GROUP = {
+  Hauptkünstler: 1,
+  'Mitwirkender Künstler': 1,
+  Gesang: 1,
+  Komponist: 2,
+  Texter: 2,
+  Autor: 2,
+  Arrangeur: 2,
+  Orchestrierung: 2,
+  Dirigent: 2,
+  Produzent: 3,
+  Mix: 3,
+  Technik: 3,
+  Remix: 3,
+  Programmierung: 3,
+};
+const groupOf = (role) => ROLE_GROUP[role] || 1;
+// Rollen als Text, jedes Wort in der Farbe seiner Gruppe
+const Roles = ({ list }) =>
+  list.map((role, i) => (
+    <span key={role} className={`g${groupOf(role)}`}>
+      {i ? ', ' : ''}
+      {role}
+    </span>
+  ));
+
+// Kulisse: das Cover riesig und weichgezeichnet hinter dem Kopf, dunkel abgedeckt, nach unten im Seitengrund auslaufend,
+// darüber feines Korn (dna.css). Nur dieses eine Element wird weichgezeichnet.
+function Backdrop({ imageId }) {
+  return <div className="dna-bg" aria-hidden="true">{imageId ? <Cover id={imageId} size={96} /> : null}</div>;
+}
+
+// Kennzahlen unter dem Kopf: große Zahl, kleines graues Wort
+function Stats({ items }) {
+  return (
+    <p className="dna-stats">
+      {items.map(([n, word]) => (
+        <span key={word}>
+          <b>{n}</b> {word}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+const fromDna = (id, name) => ({ type: 'dna', id, label: 'Aus SongDNA', name });
+
+// ── Daten ──
+// Eine Anfrage je Pfad, gemerkt: Die Karte im Player und die Seite fragen dasselbe, der Server soll es nur einmal tun
+const memory = new Map();
+function ask(path) {
+  let job = memory.get(path);
+  if (!job) {
+    job = api(path).catch((err) => {
+      memory.delete(path);
+      throw err;
+    });
+    memory.set(path, job);
+    if (memory.size > 60) memory.delete(memory.keys().next().value);
+  }
+  return job;
+}
+
+function useDna(path) {
+  const [state, setState] = useState({ path: null, data: null, error: null });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    if (attempt) memory.delete(path);
+    ask(path)
+      .then((data) => alive && setState({ path, data, error: null }))
+      .catch((err) => alive && setState({ path, data: null, error: err.message || 'Nicht erreichbar' }));
+    return () => {
+      alive = false;
+    };
+  }, [path, attempt]);
+  const current = state.path === path;
+  return { data: current ? state.data : null, error: current ? state.error : null, retry: () => setAttempt((n) => n + 1) };
+}
+
+// Abspielen: die Titel der Liste mit allen Feldern aus Jellyfin holen (toTrack), sonst aus den Angaben der Seite
+const fallbackTrack = (song) => ({
+  id: song.id,
+  name: song.name,
+  artist: (song.artists || []).join(', '),
+  mainArtist: song.artists?.[0] || '',
+  album: '',
+  albumId: song.albumId || null,
+  artistId: null,
+  imageId: song.imageId || null,
+  durationMs: 0,
+  favorite: false,
+});
+async function tracksOf(songs) {
+  const found = new Map();
+  for (let i = 0; i < songs.length; i += 50) {
+    const ids = songs.slice(i, i + 50).map((song) => song.id);
+    try {
+      const data = await jf('Items', { ids: ids.join(','), fields: 'ArtistItems,AlbumArtists' });
+      for (const item of data.Items || []) found.set(item.Id, toTrack(item));
+    } catch {
+      // Ein Block ohne Antwort spielt mit den Angaben der Seite
+    }
+  }
+  return songs.map((song) => found.get(song.id) || fallbackTrack(song));
+}
+function usePlaySongs(from) {
+  const player = usePlayerActions();
+  return useCallback(async (songs, index) => player.playTracks(await tracksOf(songs), index, { from }), [player, from]);
+}
+
+
+// ── Bausteine ──
+// Rundes Bild oder, ohne Bild, ein Kreis mit dem Anfangsbuchstaben (Verlauf in der Seitenfarbe, dna.css)
+function Face({ imageId, name, round = true, size = 240 }) {
+  const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';
+  return (
+    <span className={round ? 'dna-face' : 'dna-face square'}>
+      {imageId ? <Cover id={imageId} size={size} className={round ? 'round' : undefined} /> : <span className="dna-letter" aria-hidden="true">{initial}</span>}
+    </span>
+  );
+}
+
+// Farbe der Seite als Eigenschaft (--dna-tint); ohne Farbe bleibt es neutral grau
+const tintStyle = (tint) => (tint ? { '--dna-tint': tint } : undefined);
+
+function Note({ error, retry, children }) {
+  if (error)
+    return (
+      <p className="widget-note failure" role="alert">
+        {error}{' '}
+        <button className="link" onClick={retry}>
+          Erneut versuchen
+        </button>
+      </p>
+    );
+  return <p className="widget-note" role="status">{children}</p>;
+}
+
+// Songs als Liste: Tipp auf die Zeile spielt (mit der ganzen Liste als Warteschlange), der Pfeil öffnet die Song-Seite.
+// lines(song) liefert die Rollenzeilen unter dem Titel als { name, roles }.
+function SongRows({ songs, lines, open, from }) {
+  const play = usePlaySongs(from);
+  return (
+    <ol className="dna-songs">
+      {songs.map((song, i) => (
+        <li key={song.id}>
+          <button className="dna-song-main" onClick={() => play(songs, i)} aria-label={`${song.name} abspielen`}>
+            <Cover id={song.imageId} size={96} />
+            <span>
+              <strong>{song.name}</strong>
+              <small>{(song.artists || []).join(', ')}</small>
+              {lines(song).map((line) => (
+                <small key={line.name} className="dna-role-line">
+                  <b>{line.name}:</b> <Roles list={line.roles} />
+                </small>
+              ))}
+            </span>
+          </button>
+          <button className="dna-song-go" onClick={() => open(songView(song.id, song.name, song.imageId))} aria-label={`SongDNA von ${song.name} öffnen`} title="SongDNA öffnen">
+            <span aria-hidden="true">›</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function PlayAll({ songs, from }) {
+  const play = usePlaySongs(from);
+  return (
+    <button className="primary" onClick={() => play(songs, 0)} disabled={!songs.length}>
+      <Icon name="play" size={16} /> <span className="btn-text">Abspielen</span>
+    </button>
+  );
+}
+
+// ── Netz der Mitwirkenden ──
+// Waagerecht wischbare Fläche mit Kreisen wie auf einer Karte und feinen Linien von der Mitte zu jedem Kreis. Die
+// Plätze ergeben sich nur aus Reihenfolge und Schlüssel (nichts springt): Spalten im Wechsel aus zwei Kreisen
+// (oben und unten) und einem in der Mitte, jeder Kreis leicht verschoben. Die Spaltenbreite folgt dem breitesten
+// Kreis und dem Namensfeld, darum überlappt nichts.
+const NET_LABEL = 124;
+const NET_GAP = 4;
+const NET_LANES = { top: 80, mid: 186, bottom: 292 };
+const NET_HEIGHT = 440;
+const hashOf = (text) => {
+  let h = 5381;
+  for (const c of String(text)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
+  return h;
+};
+// Größe eines Kreises, der keine Besonderheit hat: 80 bis 92 px, aus dem Schlüssel
+const plainSize = (key) => 80 + (hashOf(key) % 13);
+
+function layoutNet(nodes) {
+  const [hub, ...rest] = nodes;
+  // Die Hauptperson steht in der Mitte des ersten Bildschirms: bei genug Mitwirkenden links eine Spalte mit zwei Kreisen,
+  // rechts davon der Rest im Wechsel aus zwei Kreisen und einem
+  const columns = [];
+  let i = 0;
+  if (rest.length >= 4) {
+    columns.push({ lanes: ['top', 'bottom'], group: rest.slice(0, 2) });
+    i = 2;
+  }
+  columns.push({ lanes: ['mid'], group: [hub] });
+  for (let c = 0; i < rest.length; c++) {
+    const lanes = c % 2 === 0 ? ['top', 'bottom'] : ['mid'];
+    columns.push({ lanes, group: rest.slice(i, i + lanes.length) });
+    i += lanes.length;
+  }
+  const spots = [];
+  let x = 0;
+  for (const { lanes, group } of columns) {
+    const width = Math.max(NET_LABEL, ...group.map((node) => node.size)) + NET_GAP;
+    group.forEach((node, k) => {
+      const h = hashOf(node.key);
+      spots.push({ node, x: x + width / 2 + ((h % 11) - 5), y: NET_LANES[lanes[k]] + (((h >> 5) % 25) - 12) });
+    });
+    x += width;
+  }
+  // Der erste Eintrag bleibt die Mitte
+  spots.sort((p, q) => (p.node === hub ? -1 : q.node === hub ? 1 : 0));
+  return { spots, width: x };
+}
+
+// Linie von der Mitte bis an den Rand der Kreise (nicht durch sie hindurch)
+function edge(from, to) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const a = from.node.size / 2 + 3;
+  const b = to.node.size / 2 + 3;
+  return { x1: from.x + (dx / len) * a, y1: from.y + (dy / len) * a, x2: to.x - (dx / len) * b, y2: to.y - (dy / len) * b };
+}
+
+// Mit der Maus: Mausrad (senkrecht) schiebt waagerecht, solange noch Platz ist; Ziehen wischt. Ein Zug löst keinen Klick aus.
+function useNetScroll() {
+  const ref = useRef(null);
+  const drag = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const wheel = (e) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const max = el.scrollWidth - el.clientWidth;
+      if ((e.deltaY < 0 && el.scrollLeft <= 0) || (e.deltaY > 0 && el.scrollLeft >= max - 1) || max <= 0) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
+  return {
+    ref,
+    onPointerDown: (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag.current = { x: e.clientX, left: ref.current.scrollLeft, moved: false, id: e.pointerId };
+    },
+    onPointerMove: (e) => {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      if (!d.moved && Math.abs(e.clientX - d.x) > 5) {
+        d.moved = true;
+        ref.current.setPointerCapture(e.pointerId);
+        ref.current.classList.add('dragging');
+      }
+      if (d.moved) ref.current.scrollLeft = d.left - (e.clientX - d.x);
+    },
+    onPointerUp: () => {
+      ref.current?.classList.remove('dragging');
+      // moved bleibt bis zum folgenden Klick stehen, der dann verworfen wird
+      if (drag.current && !drag.current.moved) drag.current = null;
+    },
+    onClickCapture: (e) => {
+      if (drag.current?.moved) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+      drag.current = null;
+    },
+  };
+}
+
+// nodes: { key, name, imageId, size, lines: [Text], hub } – der erste ist die Mitte. onPick(node, Element) macht die
+// Kreise zu Knöpfen; ohne onPick (oder mit node.still) bleibt ein Kreis reine Anzeige.
+// Doppelhelix als leises Hintergrundmotiv: zwei Sinuskurven mit kurzen Querstreben, läuft über die ganze Fläche
+function helix(width) {
+  const mid = NET_HEIGHT / 2;
+  const amp = 46;
+  const wave = 240;
+  const a = [];
+  const b = [];
+  for (let x = 0; x <= width; x += 6) {
+    const y = amp * Math.sin((x / wave) * 2 * Math.PI);
+    a.push(`${x},${(mid + y).toFixed(1)}`);
+    b.push(`${x},${(mid - y).toFixed(1)}`);
+  }
+  let rungs = '';
+  for (let x = 11; x < width; x += 22) {
+    const y = amp * Math.sin((x / wave) * 2 * Math.PI);
+    if (Math.abs(y) > amp * 0.3) rungs += `M${x},${(mid + y).toFixed(1)}V${(mid - y).toFixed(1)}`;
+  }
+  return { a: `M${a.join('L')}`, b: `M${b.join('L')}`, rungs };
+}
+
+// Geschwungene Kurve von Rand zu Rand
+function curve({ x1, y1, x2, y2 }) {
+  const dx = (x2 - x1) / 2;
+  return `M${x1.toFixed(1)},${y1.toFixed(1)}C${(x1 + dx).toFixed(1)},${y1.toFixed(1)} ${(x2 - dx).toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+}
+
+// nodes: { key, name, imageId, size, group (1 bis 3), lines: [Text], still } – der erste ist die Mitte. onPick(node, Element) macht
+// die Kreise zu Knöpfen; ohne onPick (oder mit node.still) bleibt ein Kreis reine Anzeige. poster: der Titel als große Kontur
+// hinter dem Netz. Unter dem Netz die Legende der vorkommenden Gruppen.
+function Net({ nodes, onPick, label, poster }) {
+  const { spots, width } = layoutNet(nodes);
+  const hub = spots[0];
+  const scroll = useNetScroll();
+  const dna = helix(width);
+  const groups = [...new Set(nodes.map((n) => n.group))].sort();
+  return (
+    <>
+      <div className="dna-net" role="group" aria-label={label} {...scroll}>
+        <div className="dna-net-in" style={{ width, height: NET_HEIGHT }}>
+          {poster && <span className="dna-poster" aria-hidden="true">{poster}</span>}
+          <svg width={width} height={NET_HEIGHT} aria-hidden="true">
+            <defs>
+              {spots.slice(1).map((spot, i) => {
+                const e = edge(hub, spot);
+                return (
+                  <linearGradient key={spot.node.key} id={`dl-${hashOf(label)}-${i}`} gradientUnits="userSpaceOnUse" x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2}>
+                    <stop offset="0" className="dna-stop" stopOpacity="0.7" />
+                    <stop offset="1" className="dna-stop" stopOpacity="0.05" />
+                  </linearGradient>
+                );
+              })}
+            </defs>
+            <g className="dna-helix">
+              <path d={dna.a} />
+              <path d={dna.b} />
+              <path d={dna.rungs} />
+            </g>
+            {spots.slice(1).map((spot, i) => (
+              <path
+                key={spot.node.key}
+                className="dna-link"
+                d={curve(edge(hub, spot))}
+                stroke={`url(#dl-${hashOf(label)}-${i})`}
+                strokeWidth={(1 + 1.5 * Math.min(1, Math.max(0, (spot.node.size - 80) / 40))).toFixed(2)}
+              />
+            ))}
+          </svg>
+          {spots.map(({ node, x, y }, i) => {
+            const Tag = onPick && !node.still ? 'button' : 'div';
+            return (
+              <Tag
+                key={node.key}
+                className={`dna-node g${node.group}${i === 0 ? ' hub' : ''}`}
+                style={{ left: x - NET_LABEL / 2, top: y - node.size / 2, width: NET_LABEL, '--size': `${node.size}px` }}
+                onClick={Tag === 'button' ? (e) => onPick(node, e.currentTarget) : undefined}
+              >
+                <Face imageId={node.imageId} name={node.name} />
+                <span className="dna-label">
+                  <strong>{node.name}</strong>
+                  {node.lines.map((line) => (
+                    <small key={line}>{line}</small>
+                  ))}
+                </span>
+              </Tag>
+            );
+          })}
+        </div>
+      </div>
+      {groups.length > 1 && (
+        <ul className="dna-legend">
+          {groups.map((g) => (
+            <li key={g} className={`g${g}`}>
+              <i aria-hidden="true" />
+              {GROUP_NAMES[g]}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+// ── Song-Seite ──
+const rolesText = (roles) => (roles.length > 1 ? `${roles[0]} + ${plural(roles.length - 1, 'Rolle', 'Rollen')}` : roles[0] || '');
+
+export function DnaSongPane({ id, name, imageId, tintId, open }) {
+  const { data, error, retry } = useDna(`/music/dna/song/${encodeURIComponent(id)}`);
+  const [pop, setPop] = useState(null);
+  const track = data?.track;
+  const people = data?.people || [];
+  const uses = data?.samples?.uses || [];
+  const usedIn = data?.samples?.usedIn || [];
+  const from = fromDna(id, track?.name || name);
+  const play = usePlaySongs(from);
+  const cover = track?.imageId || imageId || tintId;
+  const tint = useTint(cover);
+  const meta = track ? [track.year, (track.artists || []).join(', ')].filter(Boolean).join(' • ') : '';
+  const main = people.find((p) => p.main) || people[0];
+  const nodes = main
+    ? [main, ...people.filter((p) => p !== main)].map((person) => ({
+        key: person.key,
+        name: person.name,
+        imageId: person.imageId,
+        size: person === main ? 128 : (person.roles || []).includes('Mitwirkender Künstler') ? 108 : plainSize(person.key),
+        group: person === main ? 1 : groupOf((person.roles || [])[0]),
+        lines: [rolesText(person.roles || []), plural(person.songs, 'Song', 'Songs')].filter(Boolean),
+        person,
+      }))
+    : [];
+  return (
+    <div className="dna" style={tintStyle(tint)}>
+      <Backdrop imageId={cover} />
+      <header className="dna-head song">
+        <span className="dna-cover">
+          <Cover id={track?.imageId || imageId} size={400} />
+        </span>
+        <div>
+          <p className="dna-kind">SongDNA</p>
+          <h1>{track?.name || name}</h1>
+          {meta && <p className="dna-meta">{meta}</p>}
+          {track && (
+            <div className="actions">
+              <button className="primary" onClick={() => play([track], 0)}>
+                <Icon name="play" size={16} /> <span className="btn-text">Abspielen</span>
+              </button>
+            </div>
+          )}
+        </div>
+        {data && people.length > 0 && (
+          <Stats
+            items={[
+              [people.length, 'Mitwirkende'],
+              [new Set(nodes.map((n) => n.group)).size, 'Rollen-Gruppen'],
+              ...(uses.length + usedIn.length ? [[uses.length + usedIn.length, 'Samples']] : []),
+            ]}
+          />
+        )}
+      </header>
+
+      {!data && <Note error={error} retry={retry}>Mitwirkende werden geladen …</Note>}
+      {data && !data.complete && <p className="widget-note dna-hint">MusicBrainz hat nicht geantwortet, es stehen nur Daten aus deiner Bibliothek da.</p>}
+
+      {nodes.length > 0 && (
+        <section>
+          <h2 className="section-title">Mitwirkende</h2>
+          <Net nodes={nodes} label="Mitwirkende" poster={track?.name || name} onPick={(node, anchor) => setPop({ person: node.person, anchor })} />
+        </section>
+      )}
+
+      {(uses.length > 0 || usedIn.length > 0) && (
+        <section>
+          <h2 className="section-title">Samples</h2>
+          <SampleList list={uses} label="Sample" open={open} tintId={cover} />
+          <SampleList list={usedIn} label="Gesampelt in" open={open} tintId={cover} />
+        </section>
+      )}
+
+      {data && !people.length && !uses.length && !usedIn.length && <p className="widget-note">Zu diesem Titel gibt es noch keine Daten.</p>}
+
+      {pop && <PersonPop person={pop.person} anchor={pop.anchor} main={main} tintId={cover} open={open} onClose={() => setPop(null)} />}
+    </div>
+  );
+}
+
+function SampleList({ list, label, open, tintId }) {
+  if (!list.length) return null;
+  return (
+    <ul className="dna-samples">
+      {list.map((sample, i) => {
+        const body = (
+          <>
+            <Face imageId={sample.imageId} name={sample.title} round={false} size={96} />
+            <span>
+              <strong>{sample.title}</strong>
+              <small>{sample.artist}</small>
+              <small>{label}</small>
+            </span>
+          </>
+        );
+        return (
+          <li key={`${sample.title}-${i}`} className={sample.id ? undefined : 'off'}>
+            {sample.id ? (
+              <button className="dna-sample-main" onClick={() => open(songView(sample.id, sample.title, sample.imageId, sample.imageId || tintId))}>
+                {body}
+              </button>
+            ) : (
+              <div className="dna-sample-main">{body}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// Fenster zu einer Person der Song-Seite: ein Kärtchen mit Pfeil direkt am angetippten Kreis (unter ihm, sonst über
+// ihm), über der Fläche. Läuft als natives Dialog-Fenster (Dialog.jsx): Esc und Zurück am Handy schließen es, ein Tipp
+// daneben auch, und der Fokus geht danach zurück zum Kreis.
+function PersonPop({ person, anchor, main, tintId, open, onClose }) {
+  const other = main && main.key !== person.key ? main : null;
+  const card = useRef(null);
+  const [place, setPlace] = useState(null);
+  // Wie viele Songs die Person mit dem Hauptkünstler hat, fragt das Fenster erst beim Öffnen
+  const [shared, setShared] = useState(null);
+  useEffect(() => {
+    if (!other) return undefined;
+    let alive = true;
+    ask(`/music/dna/pair?a=${encodeURIComponent(other.key)}&b=${encodeURIComponent(person.key)}`)
+      .then((data) => alive && setShared(data.songs?.length || 0))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [other, person.key]);
+
+  // Platz: unter dem Kreis, wenn dort die ganze Karte hinpasst (am Handy bleibt unten die Leiste frei), sonst darüber
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = card.current;
+      if (!el || !anchor.isConnected) return;
+      const rect = (anchor.querySelector('.dna-face') || anchor).getBoundingClientRect();
+      const width = el.offsetWidth;
+      const height = el.offsetHeight;
+      const margin = 12;
+      const reserve = innerWidth <= 760 ? 150 : margin;
+      const centre = rect.left + rect.width / 2;
+      const left = Math.min(Math.max(centre - width / 2, margin), Math.max(margin, innerWidth - width - margin));
+      const below = rect.bottom + 12 + height <= innerHeight - reserve;
+      const above = rect.top - 12 - height >= margin;
+      const up = !below && above;
+      const top = up ? rect.top - 12 - height : Math.min(rect.bottom + 12, Math.max(margin, innerHeight - reserve - height));
+      setPlace({ left, top, arrow: Math.min(Math.max(centre - left, 22), width - 22), up });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [anchor, shared]);
+
+  const go = (view) => {
+    onClose();
+    open(view);
+  };
+  return (
+    <Dialog className="dna-pop" label={person.name} onClose={onClose} closeOnBackdrop focusSelf>
+      <div
+        ref={card}
+        className={place?.up ? 'dna-pop-card up' : 'dna-pop-card'}
+        style={place ? { left: place.left, top: place.top, '--arrow': `${place.arrow}px` } : { visibility: 'hidden' }}
+      >
+        <button className="dna-pop-head" onClick={() => go(personView(person.key, person.name, person.imageId, tintId))}>
+          <Face imageId={person.imageId} name={person.name} size={160} />
+          <span>
+            <strong>{person.name}</strong>
+            <small>{(person.roles || []).join(', ')}</small>
+          </span>
+          <i aria-hidden="true">›</i>
+        </button>
+        <p className="dna-pop-text">
+          Hat in deiner Bibliothek {plural(person.songs, 'Song', 'Songs')} mit {plural(person.partners, 'Mitwirkendem', 'Mitwirkenden')}
+        </p>
+        {other && shared > 0 && (
+          <button className="dna-pop-pair" onClick={() => go(pairView(other.key, person.key, [other.name, person.name], tintId))}>
+            <span className="dna-mini">
+              <Face imageId={other.imageId} name={other.name} size={64} />
+              <Face imageId={person.imageId} name={person.name} size={64} />
+            </span>
+            <span>{plural(shared, 'Song', 'Songs')} gemeinsam ansehen</span>
+          </button>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+// ── Person-Seite ──
+export function DnaPersonPane({ keyName, name, imageId, tintId, open }) {
+  const { data, error, retry } = useDna(`/music/dna/person?key=${encodeURIComponent(keyName)}`);
+  const person = data?.person;
+  const songs = data?.songs || [];
+  const partners = data?.partners || [];
+  const from = fromDna(`person:${keyName}`, person?.name || name);
+  const shownName = person?.name || name;
+  const shownImage = person ? person.imageId : imageId;
+  const tint = useTint(tintId || shownImage);
+  const most = Math.max(1, ...partners.map((p) => p.count));
+  const nodes = [
+    { key: keyName, name: shownName, imageId: shownImage, size: 128, group: 1, lines: [], still: true },
+    ...partners.map((p) => ({
+      key: p.key,
+      name: p.name,
+      imageId: p.imageId,
+      // Je mehr gemeinsame Songs, desto größer: 80 bis 108 px
+      size: most > 1 ? Math.round(80 + (28 * (p.count - 1)) / (most - 1)) : 92,
+      group: 1,
+      lines: [plural(p.count, 'gemeinsamer Song', 'gemeinsame Songs')],
+      partner: p,
+    })),
+  ];
+  return (
+    <div className="dna" style={tintStyle(tint)}>
+      <Backdrop imageId={tintId || shownImage} />
+      <header className="dna-head person">
+        <Face imageId={shownImage} name={shownName} size={400} />
+        <div>
+          <p className="dna-kind">SongDNA</p>
+          <h1>{shownName}</h1>
+          {data && (
+            <p className="dna-meta">
+              in deiner Bibliothek
+            </p>
+          )}
+          {data && (
+            <div className="actions">
+              <PlayAll songs={songs} from={from} />
+            </div>
+          )}
+        </div>
+        {data && <Stats items={[[partners.length, 'Mitwirkende'], [songs.length, 'Songs']]} />}
+      </header>
+      {!data && <Note error={error} retry={retry}>Lädt …</Note>}
+      {partners.length > 0 && (
+        <section>
+          <h2 className="section-title">Mitwirkende</h2>
+          <Net nodes={nodes} label="Mitwirkende" poster={shownName} onPick={(node) => open(pairView(keyName, node.key, [shownName, node.name], tintId || shownImage))} />
+        </section>
+      )}
+      {songs.length > 0 && (
+        <section>
+          <h2 className="section-title">Songs</h2>
+          <SongRows songs={songs} lines={(song) => (song.roles?.length ? [{ name: shownName, roles: song.roles }] : [])} open={open} from={from} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+// ── Paar-Seite ──
+export function DnaPairPane({ a, b, names = [], tintId, open }) {
+  const { data, error, retry } = useDna(`/music/dna/pair?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
+  const nameA = data?.a?.name || names[0] || a;
+  const nameB = data?.b?.name || names[1] || b;
+  const songs = data?.songs || [];
+  const from = fromDna(`pair:${a}:${b}`, `${nameA} • ${nameB}`);
+  const tint = useTint(tintId || data?.a?.imageId);
+  return (
+    <div className="dna" style={tintStyle(tint)}>
+      <Backdrop imageId={tintId || data?.a?.imageId} />
+      <header className="dna-head pair">
+        <span className="dna-duo">
+          <span className="g1">
+            <Face imageId={data?.a?.imageId} name={nameA} size={300} />
+          </span>
+          <svg className="dna-duo-link" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0,20C30,0 70,40 100,20" />
+          </svg>
+          <span className="g2">
+            <Face imageId={data?.b?.imageId} name={nameB} size={300} />
+          </span>
+        </span>
+        <div>
+          <p className="dna-kind">SongDNA</p>
+          <h1>
+            <button className="link" onClick={() => open(personView(a, nameA, data?.a?.imageId, tintId))}>
+              {nameA}
+            </button>
+            {' • '}
+            <button className="link" onClick={() => open(personView(b, nameB, data?.b?.imageId, tintId))}>
+              {nameB}
+            </button>
+          </h1>
+          {data && <p className="dna-meta">{plural(songs.length, 'Song', 'Songs')} gemeinsam</p>}
+          {data && (
+            <div className="actions">
+              <PlayAll songs={songs} from={from} />
+            </div>
+          )}
+        </div>
+      </header>
+      {!data && <Note error={error} retry={retry}>Lädt …</Note>}
+      {data && !songs.length && <p className="widget-note">Die beiden haben keine gemeinsamen Songs in deiner Bibliothek.</p>}
+      {songs.length > 0 && (
+        <section>
+          <h2 className="section-title">Songs</h2>
+          <SongRows
+            songs={songs}
+            lines={(song) => [song.rolesA?.length && { name: nameA, roles: song.rolesA }, song.rolesB?.length && { name: nameB, roles: song.rolesB }].filter(Boolean)}
+            open={open}
+            from={from}
+          />
+        </section>
+      )}
+    </div>
+  );
+}
+
+// ── Karte im Player ──
+// variant 'depth': großer Player am Handy (Optik von np-card), 'panel': rechte Spalte am PC (Optik von now-panel-card).
+// onOpen(view) öffnet die Song-Seite; im großen Player schließt der Aufrufer dabei den Player (go in PlayerDepth.jsx).
+export function DnaCard({ track, variant = 'depth', onOpen }) {
+  const id = !track || track.spotify || track.local ? null : track.id;
+  const [state, setState] = useState({ id: null, data: null });
+  const tint = useTint(id ? track.imageId : null);
+  useEffect(() => {
+    if (!id) return undefined;
+    let alive = true;
+    ask(`/music/dna/song/${encodeURIComponent(id)}`)
+      .then((data) => alive && setState({ id, data }))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  const data = state.id === id ? state.data : null;
+  if (!id || !data || !data.people?.length) return null;
+  const main = data.people.find((p) => p.main) || data.people[0];
+  const others = data.people.length - 1;
+  const samples = (data.samples?.uses?.length || 0) + (data.samples?.usedIn?.length || 0);
+  const first = data.samples?.uses?.[0] || data.samples?.usedIn?.[0];
+  const firstLabel = data.samples?.uses?.[0] ? 'Sample' : 'Gesampelt in';
+  const second = !first ? data.people.find((p) => p !== main) : null;
+  const line = [plural(data.people.length, 'Mitwirkender', 'Mitwirkende'), samples ? plural(samples, 'Sample', 'Samples') : null].filter(Boolean).join(' • ');
+  const go = () => onOpen(songView(id, track.name, track.imageId));
+  // Karte leicht in der Coverfarbe; ohne Farbe bleibt es bei der Farbe der Karte
+  const mix = tint ? `color-mix(in srgb, ${tint} 24%, ${variant === 'panel' ? 'var(--panel)' : '#121212'})` : null;
+  const body = (
+    <>
+      <div className="dna-card-bg" aria-hidden="true">{track.imageId ? <Cover id={track.imageId} size={96} /> : null}</div>
+      <div className="dna-card-pair">
+        <figure className="g1">
+          <Face imageId={main.imageId} name={main.name} size={160} />
+          <figcaption>
+            <strong>{main.name}</strong>
+            <small>{others > 0 ? `Hauptkünstler und ${others} weitere` : 'Hauptkünstler'}</small>
+          </figcaption>
+        </figure>
+        {(first || second) && (
+          <svg className="dna-card-link" viewBox="0 0 40 20" aria-hidden="true">
+            <path d="M0,10C12,-2 28,22 40,10" />
+          </svg>
+        )}
+        {first && (
+          <figure className="g3">
+            <Face imageId={first.imageId} name={first.title} round={false} size={160} />
+            <figcaption>
+              <strong>{first.title}</strong>
+              <small>{firstLabel}</small>
+            </figcaption>
+          </figure>
+        )}
+        {second && (
+          <figure className="g2">
+            <Face imageId={second.imageId} name={second.name} size={160} />
+            <figcaption>
+              <strong>{second.name}</strong>
+              <small>{second.roles?.[0] || ''}</small>
+            </figcaption>
+          </figure>
+        )}
+      </div>
+      <div className="dna-card-foot">
+        <div>
+          <strong>{track.name}</strong>
+          <small>{line}</small>
+        </div>
+        <button className="dna-card-go" onClick={go}>
+          Entdecken
+        </button>
+      </div>
+    </>
+  );
+  if (variant === 'panel')
+    return (
+      <section className="now-panel-card now-panel-dna" aria-label="SongDNA" style={mix ? { background: mix, '--dna-tint': tint } : undefined}>
+        <h4>SongDNA</h4>
+        {body}
+      </section>
+    );
+  return (
+    <section className="np-card np-card-dna" aria-label="SongDNA" style={mix ? { '--card': mix, '--dna-tint': tint } : undefined}>
+      <h2>SongDNA</h2>
+      {body}
+    </section>
+  );
+}

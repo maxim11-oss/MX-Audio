@@ -59,7 +59,7 @@ export async function startStack() {
   });
   const data = path.join(dir, 'app');
   fs.mkdirSync(data, { recursive: true });
-  run(['server/index.js'], { PORT: String(appPort), DATA_DIR: data, JELLYFIN_URL: fake.url, LIDARR_URL: '', LIDARR_API_KEY: '', LASTFM_USER: '', LASTFM_API_KEY: '', DISCORD_CLIENT_ID: '' });
+  run(['server/index.js'], { PORT: String(appPort), DATA_DIR: data, JELLYFIN_URL: fake.url, LIDARR_URL: '', LIDARR_API_KEY: '', LASTFM_USER: '', LASTFM_API_KEY: '', DISCORD_CLIENT_ID: '', MX_NO_MUSICBRAINZ: '1' });
   await waitUrl(`http://127.0.0.1:${appPort}/api/music/status`, 'App-Server');
   const login = await fetch(`http://127.0.0.1:${appPort}/api/music/connect`, {
     method: 'POST',
