@@ -319,7 +319,7 @@ dialog.dev-sheet::backdrop {
     margin: auto 0 0;
     padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
     border-radius: 12px 12px 0 0;
-    animation: dev-up 0.26s var(--ease-out) both;
+    animation: dev-up var(--m-base) var(--m-ease-emph) both;
   }
   /* Die schlichte Leiste steht an der Stelle des Mini-Players (über der Leiste unten) und weicht mit ihr; wie bei
      Spotify nur eine Leiste, darum ist der eigene Mini-Player dann weg */

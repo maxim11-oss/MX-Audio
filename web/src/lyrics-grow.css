@@ -12,7 +12,7 @@
   padding-inline-end: 12%;
   transform-origin: left center;
   /* Kleiner werden: ruhig und ohne Nachfedern */
-  transition: color var(--m-slow) var(--m-ease-out), transform 0.45s cubic-bezier(0.3, 0, 0.2, 1);
+  transition: color var(--m-slow) var(--m-ease-out), transform var(--m-slower) var(--m-ease-out);
 }
 
 /* Gilt auch bei „weniger Bewegung“: Windows meldet das schon, wenn nur die Animationseffekte aus sind,
@@ -20,6 +20,6 @@
 .np-lyrics.synced button[aria-current='true'],
 .np-side.open.lyrics-full .np-lyrics.synced button[aria-current='true'] {
   transform: scale(1.12);
-  /* Groß werden: etwas langsamer, mit einem leichten Nachfedern am Ende */
-  transition: color var(--m-slow) var(--m-ease-out), transform 0.6s cubic-bezier(0.22, 1.25, 0.36, 1);
+  /* Groß werden: etwas langsamer, weich auslaufend, ohne Nachfedern (federn wirkte unruhig) */
+  transition: color var(--m-slow) var(--m-ease-out), transform var(--m-slower) var(--m-ease-emph);
 }

@@ -318,14 +318,14 @@
 /* Songtext-Karte: gleiten und wachsen wie oben im Player, auch bei „weniger Bewegung“ (lyrics-grow.css) */
 @media (max-width: 760px) {
   .np-card-flow .np-card-lines.flowing {
-    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--m-slower) var(--m-ease-emph);
   }
   .np-card-flow .np-card-lines button {
-    transition: color var(--m-slow) var(--m-ease-out), transform 0.45s cubic-bezier(0.3, 0, 0.2, 1);
+    transition: color var(--m-slow) var(--m-ease-out), transform var(--m-slower) var(--m-ease-out);
   }
   .np-card-flow .np-card-lines button[aria-current='true'] {
     transform: scale(1.08);
-    transition: color var(--m-slow) var(--m-ease-out), transform 0.6s cubic-bezier(0.22, 1.25, 0.36, 1);
+    transition: color var(--m-slow) var(--m-ease-out), transform var(--m-slower) var(--m-ease-emph);
   }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {

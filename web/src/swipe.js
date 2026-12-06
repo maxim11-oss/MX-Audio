@@ -1,4 +1,5 @@
 import { calm } from './util.js';
+import { EASE, MS } from './motion.js';
 // Wischen mit dem Finger: Das Element folgt dem Finger auf einer Achse; über der Schwelle löst es beim Loslassen
 // aus, sonst federt es zurück. Nur für Touch (mit der Maus wird nicht gewischt). Senkrechtes Scrollen bleibt
 // beim Browser, solange das Element touch-action: pan-y (bzw. pan-x für die y-Achse) trägt.
@@ -17,8 +18,9 @@ const timers = new WeakMap();
 // Elemente, die gerade hinausgleiten: Eine neue Geste darf die ausstehende Aktion nicht abbrechen
 const leaving = new WeakSet();
 
-export const EASE_OUT = 'cubic-bezier(0.2, 0, 0, 1)';
-export const EASE_IN = 'cubic-bezier(0.3, 0, 1, 1)';
+// Zeiten und Kurven aus motion.js (gleich den CSS-Tokens)
+export const EASE_OUT = EASE.out;
+export const EASE_IN = EASE.in;
 
 // Eigene Werte vom Element nehmen, damit die Stylesheets wieder gelten
 const settle = (element) => {
@@ -39,7 +41,7 @@ const later = (element, ms, fn) => {
 const reset = (element) => {
   states.delete(element);
   if (calm()) return settle(element);
-  element.style.transition = `transform 0.25s ${EASE_OUT}, opacity 0.25s ${EASE_OUT}`;
+  element.style.transition = `transform ${MS.base}ms ${EASE_OUT}, opacity ${MS.base}ms ${EASE_OUT}`;
   element.style.transform = '';
   element.style.opacity = '';
   later(element, 270, () => settle(element));
@@ -56,7 +58,7 @@ const leave = (element, dir, action) => {
   }
   const width = element.offsetWidth || 200;
   element.style.willChange = 'transform, opacity';
-  element.style.transition = `transform 0.16s ${EASE_IN}, opacity 0.16s ${EASE_IN}`;
+  element.style.transition = `transform ${MS.fast}ms ${EASE_IN}, opacity ${MS.fast}ms ${EASE_IN}`;
   element.style.transform = `translate3d(${dir * width * 0.4}px, 0, 0)`;
   element.style.opacity = '0';
   later(element, 160, () => {
@@ -64,7 +66,7 @@ const leave = (element, dir, action) => {
     element.style.transition = 'none';
     element.style.transform = `translate3d(${-dir * 28}px, 0, 0)`;
     void element.offsetWidth;
-    element.style.transition = `transform 0.22s ${EASE_OUT}, opacity 0.22s ${EASE_OUT}`;
+    element.style.transition = `transform ${MS.base}ms ${EASE_OUT}, opacity ${MS.base}ms ${EASE_OUT}`;
     element.style.transform = '';
     element.style.opacity = '';
     later(element, 240, () => settle(element));

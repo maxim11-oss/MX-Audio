@@ -150,7 +150,7 @@
     width: 1px;
     background: rgb(255 255 255 / 0.2);
     opacity: 0;
-    transition: opacity 0.15s ease;
+    transition: opacity var(--m-fast) var(--m-ease-out);
   }
   .music .dd-thead:hover .col-grip::after,
   .col-grip:focus-visible::after {

@@ -18,7 +18,7 @@
   font-weight: 600;
   white-space: nowrap;
   box-shadow: 0 10px 30px -10px #000;
-  animation: appear 0.25s both;
+  animation: appear var(--m-base) both;
 }
 /* PC und Tablet: unter der Leiste oben, sonst verdeckt der Hinweis die Suche */
 @media (min-width: 761px) {

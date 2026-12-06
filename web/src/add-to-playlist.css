@@ -77,7 +77,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   padding-bottom: env(safe-area-inset-bottom, 0px);
   border-radius: 12px 12px 0 0;
   /* Nur von unten hereingleiten; danach gehört transform der Geste */
-  animation: atp-in var(--m-slow, 0.3s) var(--m-ease-out, cubic-bezier(0.2, 0, 0, 1));
+  animation: atp-in var(--m-slow) var(--m-ease-out);
 }
 @keyframes atp-in {
   from {

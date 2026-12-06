@@ -137,26 +137,26 @@
     border-radius: 2px;
     background: linear-gradient(to right, #fff var(--fill, 0%), rgb(255 255 255 / 0.3) var(--fill, 0%));
   }
+  /* Knopf wächst beim Ziehen von 12 auf 16 px: über scale statt Breite/Höhe, damit nichts neu ausgemessen wird */
   .np .np-seek input::-webkit-slider-thumb {
     width: 12px;
     height: 12px;
     margin-top: -4px;
     background: #fff;
-    transition: width var(--m-fast) var(--m-ease-out), height var(--m-fast) var(--m-ease-out), margin-top var(--m-fast) var(--m-ease-out);
+    transition: transform var(--m-fast) var(--m-ease-out);
   }
   .np .np-seek input::-moz-range-thumb {
     width: 12px;
     height: 12px;
     background: #fff;
+    transition: transform var(--m-fast) var(--m-ease-out);
   }
+  /* Getrennt: eine Regel mit beiden Browser-Namen verwirft Chromium ganz */
   .np .np-seek input:active::-webkit-slider-thumb {
-    width: 16px;
-    height: 16px;
-    margin-top: -6px;
+    transform: scale(1.3333);
   }
   .np .np-seek input:active::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
+    transform: scale(1.3333);
   }
 
   /* Knopfreihe über die ganze Breite; die äußeren Symbole schließen bündig mit dem Rand ab */

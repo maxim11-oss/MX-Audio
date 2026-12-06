@@ -11,6 +11,7 @@ import { TrackMenuItems } from './TrackMenu.jsx';
 import ArtistLinks, { openArtist, openArtistTarget } from './ArtistLinks.jsx';
 import { artistsOf } from './artistNames.js';
 import { localImage } from './offline.js';
+import { MS } from './motion.js';
 import { EASE_OUT, clearMotion, dragToClose, slideIn, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
 import { isTablet, touchWide, useTablet } from './tablet.js';
@@ -681,14 +682,14 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
     stage.current?.style.setProperty('--swap', `${dir * 18}px`);
     // Kleines Cover mit Songtext darunter: ohne Nachbarn, das Bild blendet nur über
     if (inlineLyrics) {
-      node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+      node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MS.base, easing: EASE_OUT });
       return;
     }
     if (before.index !== p.index - dir) setGhost({ dir, imageId: before.imageId });
     const start = dir * (node.offsetWidth + 24) + (from || 0);
     // Die Nachbar-Cover sind nur zu sehen, solange sich der Streifen bewegt (moving bzw. swiping, polish-phone.css)
     node.classList.add('moving');
-    const run = node.animate([{ transform: `translate3d(${start}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: 380, easing: EASE_OUT });
+    const run = node.animate([{ transform: `translate3d(${start}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: MS.slow, easing: EASE_OUT });
     const done = () => {
       node.classList.remove('moving');
       setGhost(null);
@@ -709,7 +710,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       const node = strip.current;
       if (!node) return;
       node.classList.add('moving');
-      const run = node.animate([{ transform: `translate3d(${left}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: 260, easing: EASE_OUT });
+      const run = node.animate([{ transform: `translate3d(${left}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: MS.base, easing: EASE_OUT });
       run.onfinish = () => node.classList.remove('moving');
       run.oncancel = () => node.classList.remove('moving');
     });
@@ -727,7 +728,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
         { transformOrigin: '0 0', transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(${from.width / to.width})` },
         { transformOrigin: '0 0', transform: 'translate3d(0, 0, 0) scale(1)' },
       ],
-      { duration: 340, easing: EASE_OUT }
+      { duration: MS.slow, easing: EASE_OUT }
     );
   }, [inlineLyrics]);
   // Songtext, Warteschlange, Klang: Die Seite gleitet genauso herein, erst wenn sie gezeichnet ist

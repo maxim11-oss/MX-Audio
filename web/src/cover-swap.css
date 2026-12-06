@@ -20,7 +20,7 @@
   }
 }
 .cover-swap > .cover-layer.fade {
-  animation: cover-swap-in 0.24s cubic-bezier(0.2, 0, 0, 1) both;
+  animation: cover-swap-in var(--m-base) var(--m-ease-out) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .cover-swap > .cover-layer.fade {

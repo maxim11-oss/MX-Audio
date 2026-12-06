@@ -20,11 +20,11 @@
   display: block;
 }
 .player-cover > .cover {
-  animation: appear 0.35s both;
+  animation: appear var(--m-slow) both;
 }
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
   .player-cover > .cover {
-    animation-duration: 0.2s;
+    animation-duration: var(--m-base);
   }
 }
 @media (prefers-reduced-motion: reduce) {

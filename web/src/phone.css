@@ -18,7 +18,7 @@
    Nur transform und opacity, damit das Handy es auf der Grafikkarte erledigt. */
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
   .music [class^='view-'] {
-    animation: phone-view-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    animation: phone-view-in var(--m-base) var(--m-ease-emph) backwards;
   }
   @keyframes phone-view-in {
     from {
@@ -29,7 +29,7 @@
 
   /* Öffnen 300 ms, Schließen 220 ms; will-change setzt nur die Geste (swipe.js) und nur solange sie läuft */
   .np {
-    animation: phone-sheet-in 0.3s cubic-bezier(0.2, 0, 0, 1) backwards;
+    animation: phone-sheet-in var(--m-slow) var(--m-ease-out) backwards;
   }
   /* Der Hintergrund des Dialogs bliebe sonst schon schwarz stehen, bevor der Player oben ist */
   .np::backdrop {
@@ -37,7 +37,7 @@
   }
   .np.closing {
     transform: translateY(100%) !important;
-    transition: transform var(--m-base) cubic-bezier(0.3, 0, 1, 1) !important;
+    transition: transform var(--m-base) var(--m-ease-in) !important;
     pointer-events: none;
   }
   @keyframes phone-sheet-in {
@@ -172,7 +172,7 @@
     max-height: 38rem;
     background: linear-gradient(var(--head-tint), color-mix(in srgb, var(--head-tint) 45%, #000) 55%, transparent);
     pointer-events: none;
-    animation: head-tint-in 0.5s ease-out both;
+    animation: head-tint-in var(--m-slower) var(--m-ease-out) both;
   }
   @keyframes head-tint-in {
     from {

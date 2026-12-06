@@ -28,7 +28,21 @@
   --radius: 8px;
   color-scheme: dark;
   --ambient: #4a4a4a;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Bewegung für die ganze App (PC, Tablet, Handy). Zeiten und Kurven nur aus diesen Tokens, in JS aus motion.js.
+     fast: Tipp-, Hover- und Farbwechsel · base: kleine Ein- und Ausblendungen, Menüs · slow: Fenster, Blätter,
+     Seitenwechsel · slower: große Flächen (großer Player, Kopfbilder) · ambient: Farbwechsel der Seitentönung.
+     ease-out: Standard (schnell los, weich an) · ease-in: nur zum Ausblenden · emph: große Einblendungen, ohne
+     Nachfedern. Nur transform und opacity bewegen; Endlosschleifen nur, wo sie etwas zeigen (eq, Laden, SongDNA). */
+  --m-fast: 120ms;
+  --m-base: 200ms;
+  --m-slow: 300ms;
+  --m-slower: 450ms;
+  --m-ambient: 1.2s;
+  --m-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --m-ease-in: cubic-bezier(0.3, 0, 1, 1);
+  --m-ease-emph: cubic-bezier(0.16, 1, 0.3, 1);
+  --m-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: var(--m-ease-emph);
   --field-line: #7c7c7c;
   accent-color: var(--accent);
   caret-color: var(--accent);
@@ -611,10 +625,10 @@ input[type='range']::-moz-range-thumb {
   gap: 1rem;
   padding: 0.6rem 1rem;
   border-top: 1px solid var(--line);
-  animation: rise 0.4s var(--ease-out) both;
+  animation: rise var(--m-slower) var(--m-ease-emph) both;
   position: relative;
   background: color-mix(in srgb, var(--ambient) 7%, var(--deep));
-  transition: background 1.2s;
+  transition: background var(--m-ambient);
 }
 .player-now {
   display: flex;
@@ -706,7 +720,7 @@ input[type='range']::-moz-range-thumb {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: 0 24px 60px -12px #000;
-  animation: rise 0.25s var(--ease-out) both;
+  animation: rise var(--m-base) var(--m-ease-emph) both;
 }
 .queue header {
   display: flex;
@@ -774,7 +788,7 @@ input[type='range']::-moz-range-thumb {
 /* ── Stimmung: Farbe des laufenden Covers ────────────────── */
 .frame,
 .page-wrap {
-  animation: appear 0.35s both;
+  animation: appear var(--m-slow) both;
 }
 @keyframes appear {
   from { opacity: 0; }
@@ -792,7 +806,7 @@ input[type='range']::-moz-range-thumb {
   font-weight: 300;
   color: var(--cover-accent, var(--accent));
   animation: blink 2s steps(2, jump-none) infinite;
-  transition: color 1.2s;
+  transition: color var(--m-ambient);
 }
 .clock small {
   margin-left: 0.4rem;
@@ -843,7 +857,7 @@ input[type='range']::-moz-range-thumb {
   height: 2px;
   width: var(--fill);
   background: var(--cover-accent, var(--accent));
-  transition: background 1.2s;
+  transition: background var(--m-ambient);
 }
 .player-now:hover .cover {
   filter: brightness(1.1);
@@ -864,7 +878,7 @@ input[type='range']::-moz-range-thumb {
   border-radius: 8px;
   box-shadow: 0 40px 100px -20px #000, 0 0 0 1px color-mix(in srgb, var(--ink) 3%, transparent) inset;
   overflow: hidden;
-  animation: rise 0.25s var(--ease-out) both;
+  animation: rise var(--m-base) var(--m-ease-emph) both;
   margin: 12vh auto auto;
 }
 .palette-input {
@@ -1024,7 +1038,7 @@ dialog::backdrop {
 }
 .menu:popover-open {
   display: grid;
-  animation: appear 0.15s both;
+  animation: appear var(--m-fast) both;
 }
 .menu button {
   padding: 0.55rem 0.75rem;
@@ -1049,7 +1063,7 @@ dialog::backdrop {
   padding: clamp(1.25rem, 3.5vw, 3.5rem);
   background: var(--deep);
   overflow: hidden auto;
-  animation: appear 0.3s both;
+  animation: appear var(--m-slow) both;
 }
 .np::backdrop {
   background: var(--deep);
@@ -1109,13 +1123,13 @@ dialog::backdrop {
 .np-cover {
   width: min(100%, 40vh);
   margin: 0 auto 0.4rem;
-  animation: rise 0.6s var(--ease-out) both;
+  animation: rise var(--m-slower) var(--m-ease-emph) both;
 }
 .np-cover .cover {
   border-radius: 6px;
   box-shadow: 0 30px 60px -30px #000;
   transform: scale(0.94);
-  transition: transform 0.6s var(--ease-out);
+  transition: transform var(--m-slower) var(--m-ease-emph);
 }
 .np-cover.playing .cover {
   transform: none;
@@ -1224,7 +1238,7 @@ dialog::backdrop {
   letter-spacing: -0.01em;
   color: color-mix(in srgb, var(--ink) 42%, transparent);
   transform-origin: left center;
-  transition: color var(--m-slow) var(--m-ease-out), transform 0.5s var(--ease-out);
+  transition: color var(--m-slow) var(--m-ease-out), transform var(--m-slower) var(--m-ease-emph);
   text-wrap: balance;
 }
 .np-lyrics.synced button.past {
@@ -1301,8 +1315,8 @@ dialog::backdrop {
   grid-template-rows: auto minmax(0, 1fr);
   border-left: 1px solid var(--line);
   background: color-mix(in srgb, var(--ambient) 9%, var(--deep));
-  transition: background 1.2s;
-  animation: appear 0.3s both;
+  transition: background var(--m-ambient);
+  animation: appear var(--m-slow) both;
 }
 .lyrics-dock header {
   display: flex;
@@ -1459,7 +1473,7 @@ dialog::backdrop {
   height: 100%;
   background: var(--accent);
   transform-origin: left;
-  transition: transform 0.6s var(--ease-out);
+  transition: transform var(--m-slower) var(--m-ease-emph);
 }
 .download-bar.bad i {
   background: var(--bad);
@@ -2166,7 +2180,7 @@ dialog::backdrop {
   border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: 0 40px 100px -20px #000;
-  animation: rise 0.25s var(--ease-out) both;
+  animation: rise var(--m-base) var(--m-ease-emph) both;
 }
 .picker-body {
   display: grid;
@@ -2423,4 +2437,25 @@ dialog::backdrop {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
   border-radius: 4px;
+}
+
+/* ── „Bewegung reduzieren“ für die ganze App ──
+   Sicherheitsnetz hinter den Regeln der einzelnen Dateien: Alles kommt sofort an seinem Ziel an (Übergänge und
+   Einblendungen 0,01 ms, Schleifen einmal, keine Wartezeiten), Ereignisse wie transitionend feuern weiter.
+   Ausnahmen: das Wachsen der Songtextzeile (lyrics-grow.css, Windows meldet „reduzieren“ schon bei abgeschalteten
+   Effekten, Abu 3.12.2026) und die Schatten, die an der Scrollposition hängen (library-phone.css, edge-to-edge.css). */
+@media (prefers-reduced-motion: reduce) {
+  :not(.np-lyrics, .np-lyrics *, .np-card-lines, .np-card-lines *, .music .tabs.shelf),
+  :not(.page-wrap)::before,
+  ::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -118,7 +118,7 @@
 }
 /* Ansichten blenden beim Erscheinen kurz ein */
 .pane:not([hidden]) {
-  animation: pane-in 0.26s var(--ease-out) backwards;
+  animation: pane-in var(--m-base) var(--m-ease-emph) backwards;
 }
 @keyframes pane-in {
   from {
@@ -143,8 +143,8 @@
 }
 ::view-transition-group(cover),
 ::view-transition-group(np) {
-  animation-duration: 0.44s;
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-duration: var(--m-slower);
+  animation-timing-function: var(--m-ease-emph);
 }
 ::view-transition-old(cover),
 ::view-transition-new(cover),
@@ -153,21 +153,21 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  animation-duration: 0.3s;
+  animation-duration: var(--m-slow);
 }
 /* Während des Wechsels bleibt die Seite bedienbar: Klicks gehen durch das Bild des Übergangs hindurch */
 ::view-transition {
   pointer-events: none;
 }
 ::view-transition-old(root) {
-  animation-duration: 0.16s;
+  animation-duration: var(--m-fast);
 }
 ::view-transition-new(root) {
-  animation-duration: 0.28s;
+  animation-duration: var(--m-slow);
 }
 /* Der Titel in der Player-Leiste wechselt weich */
 .player-now > .cover {
-  animation: appear 0.35s both;
+  animation: appear var(--m-slow) both;
 }
 /* Knöpfe geben beim Drücken nach */
 .icon-btn,
@@ -182,7 +182,7 @@
 @media (prefers-reduced-motion: reduce) {
   /* Weniger Bewegung: nichts wandert oder gleitet, Ansichten blenden nur noch ein */
   .pane:not([hidden]) {
-    animation: appear 0.2s backwards;
+    animation: appear var(--m-base) backwards;
   }
   .icon-btn:active,
   .play-btn:active,
@@ -493,7 +493,7 @@ dialog.settings {
   border-radius: 8px;
   box-shadow: 0 40px 100px -20px #000;
   overflow: hidden;
-  animation: rise 0.25s var(--ease-out) both;
+  animation: rise var(--m-base) var(--m-ease-emph) both;
 }
 .set-shell {
   display: grid;
@@ -981,7 +981,7 @@ dialog.settings {
   border: 1px solid var(--line);
   border-radius: 6px;
   box-shadow: 0 18px 40px -14px #000;
-  animation: rise 0.4s var(--ease-out) both;
+  animation: rise var(--m-slower) var(--m-ease-emph) both;
 }
 .update-notice p {
   display: grid;
@@ -1017,7 +1017,7 @@ dialog.settings {
     gap: 0.9rem;
     padding: 0.75rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
     background: color-mix(in srgb, var(--ambient, var(--deep)) 38%, #0c0c0c);
-    animation: rise 0.25s var(--ease-out) both;
+    animation: rise var(--m-base) var(--m-ease-emph) both;
   }
   .np-side.open > .tabs {
     justify-self: start;
@@ -1500,7 +1500,7 @@ dialog.settings {
     padding: 0.9rem;
     border-radius: 8px;
     background: var(--panel);
-    animation: appear 0.2s both;
+    animation: appear var(--m-base) both;
   }
   .lib-filters .select {
     display: grid;
@@ -1849,7 +1849,7 @@ dialog.settings {
     white-space: nowrap;
   }
   .tracks li.queued {
-    animation: queued 1.4s var(--ease-out);
+    animation: queued 1.4s var(--m-ease-emph);
   }
 
   /* Großer Player wie bei Finamp: oben Zurück, Album und Warteschlange, dann groß das Cover, darunter Titel,
@@ -1863,7 +1863,7 @@ dialog.settings {
     width: 140%;
     height: 140%;
     filter: blur(36px) saturate(1.6) brightness(0.5);
-    animation: np-backdrop-in 0.6s ease-out both;
+    animation: np-backdrop-in var(--m-slower) var(--m-ease-out) both;
   }
   @keyframes np-backdrop-in {
     from {
@@ -2121,7 +2121,7 @@ dialog.phone-menu {
   border: 0;
   background: var(--panel);
   color: var(--ink);
-  animation: menu-in 0.26s var(--ease-out) both;
+  animation: menu-in var(--m-base) var(--m-ease-emph) both;
 }
 dialog.phone-menu::backdrop {
   background: rgb(0 0 0 / 0.6);
@@ -2179,7 +2179,7 @@ dialog.phone-menu::backdrop {
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.phone-menu {
-    animation: appear 0.2s both;
+    animation: appear var(--m-base) both;
   }
 }
 
@@ -2351,27 +2351,27 @@ html {
   }
   /* Die Seite blendet beim Öffnen kürzer über; das Cover wandert dazwischen */
   ::view-transition-old(root) {
-    animation-duration: 0.1s;
+    animation-duration: var(--m-fast);
   }
   ::view-transition-new(root) {
-    animation-duration: 0.18s;
+    animation-duration: var(--m-base);
   }
   ::view-transition-group(cover),
   ::view-transition-group(np) {
-    animation-duration: 0.3s;
+    animation-duration: var(--m-slow);
   }
   ::view-transition-old(cover),
   ::view-transition-new(cover),
   ::view-transition-old(np),
   ::view-transition-new(np) {
-    animation-duration: 0.2s;
+    animation-duration: var(--m-base);
   }
   /* Nur Einblenden, ohne die ganze Liste dabei zu verschieben */
   .pane:not([hidden]) {
-    animation: appear 0.16s backwards;
+    animation: appear var(--m-fast) backwards;
   }
   .np {
-    animation-duration: 0.18s;
+    animation-duration: var(--m-base);
   }
   .np-cover {
     animation: none;
@@ -2381,7 +2381,7 @@ html {
     transition: none;
   }
   .np-side.open {
-    animation-duration: 0.18s;
+    animation-duration: var(--m-base);
   }
 }
 

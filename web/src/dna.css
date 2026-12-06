@@ -1,7 +1,7 @@
 /* ── SongDNA (dna.jsx) ──────────────────────────────────────
    Song-, Person- und Paar-Seite und die Karte im Player. Die Seiten tragen oben einen dunklen Verlauf in der Farbe
-   des Covers (--dna-tint aus tint.js, ohne Farbe neutral grau). Keine Einblend- und Hüpfanimationen: Übergänge nur
-   bei Farbe und Deckkraft, 120 ms. */
+   des Covers (--dna-tint aus tint.js, ohne Farbe neutral grau). Übergänge mit den Bewegungs-Tokens aus
+   styles.css; die Bewegung des Netzes steht unten unter „Bewegung“. */
 /* Farben: Seitenfarbe und drei Gruppenfarben daraus (Farbton -40 und +40 Grad, gleiche Helligkeit). Ohne Farbe bleibt alles grau. */
 .dna,
 .np-card-dna,
@@ -358,7 +358,7 @@
 .dna-link {
   fill: none;
   stroke-linecap: round;
-  transition: opacity 200ms;
+  transition: opacity var(--m-base) var(--m-ease-out);
 }
 .dna-stop {
   stop-color: var(--dna-light);
@@ -382,7 +382,7 @@
 /* Ringe in der Gruppenfarbe; die Mitte mit Schein und drehendem Farbkranz (.dna-halo) */
 .dna-node .dna-face > * {
   box-shadow: 0 0 0 2.5px var(--g);
-  transition: box-shadow 200ms;
+  transition: box-shadow var(--m-base) var(--m-ease-out);
 }
 .dna-node.hot .dna-face > * {
   box-shadow: 0 0 0 3px var(--g), 0 0 28px 4px color-mix(in srgb, var(--g) 55%, transparent);
@@ -443,7 +443,7 @@
 .dna-node .dna-face {
   width: var(--size);
   margin-bottom: 0.5rem;
-  transition: opacity 120ms;
+  transition: opacity var(--m-fast) var(--m-ease-out);
 }
 @media (hover: hover) {
   button.dna-node:hover .dna-face {
@@ -510,7 +510,7 @@ button.dna-node:focus-visible .dna-face {
   align-items: center;
   gap: 0.25rem;
   border-radius: 6px;
-  transition: background-color 120ms;
+  transition: background-color var(--m-fast) var(--m-ease-out);
 }
 @media (hover: hover) {
   .dna-songs li:hover {
@@ -564,7 +564,7 @@ button.dna-node:focus-visible .dna-face {
   flex: none;
   color: var(--dim);
   font-size: 1.6rem;
-  transition: color 120ms;
+  transition: color var(--m-fast) var(--m-ease-out);
 }
 @media (hover: hover) {
   .dna-song-go:hover {
@@ -583,7 +583,7 @@ button.dna-node:focus-visible .dna-face {
   display: flex;
   align-items: center;
   border-radius: 6px;
-  transition: background-color 120ms;
+  transition: background-color var(--m-fast) var(--m-ease-out);
 }
 @media (hover: hover) {
   .dna-samples li:not(.off):hover {
@@ -673,7 +673,7 @@ dialog.dna-pop:focus {
   color: var(--dim);
   font-size: 1.7rem;
   font-style: normal;
-  transition: color 120ms;
+  transition: color var(--m-fast) var(--m-ease-out);
 }
 @media (hover: hover) {
   .dna-pop-head:hover i {
@@ -697,7 +697,7 @@ dialog.dna-pop:focus {
   font-size: 0.88rem;
   font-weight: 600;
   text-align: left;
-  transition: background-color 120ms;
+  transition: background-color var(--m-fast) var(--m-ease-out);
 }
 @media (hover: hover) {
   .dna-pop-pair:hover {
@@ -798,7 +798,7 @@ dialog.dna-pop:focus {
   border-radius: 999px;
   color: var(--ink);
   font: 700 0.88rem / 1 var(--body);
-  transition: border-color 120ms;
+  transition: border-color var(--m-fast) var(--m-ease-out);
 }
 @media (hover: hover) {
   .dna-card-go:hover {

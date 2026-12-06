@@ -2,6 +2,7 @@ import './cover-zoom.css';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
+import { EASE, MS } from './motion.js';
 
 // Cover groß ansehen, wie bei Spotify: Klick aufs Cover im Kopf einer Album- oder Playlistseite zeigt es groß
 // auf abgedunkeltem Grund, darunter „Schließen“. Schließen auch mit Esc, mit Zurück am Handy und mit einem Klick
@@ -17,10 +18,11 @@ export function ZoomableCover({ id, size, label = 'Cover groß anzeigen' }) {
   );
 }
 
-const OPEN_MS = 340;
-const CLOSE_MS = 260;
-const EASE_OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
-const EASE_IN = 'cubic-bezier(0.4, 0, 0.6, 1)';
+// Öffnen etwas langsamer als Schließen; Zeiten und Kurven aus motion.js
+const OPEN_MS = MS.slow;
+const CLOSE_MS = MS.base;
+const EASE_OUT = EASE.out;
+const EASE_IN = EASE.inOut;
 const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Verschiebung und Maßstab, mit denen das große Cover genau über dem im Kopf liegt (Ursprung oben links). Die Ecken
@@ -51,8 +53,8 @@ function CoverZoom({ id, small, origin, onClose }) {
     const start = !still() && fromHead(element, origin);
     if (start) {
       element.animate([start, { transform: 'none', borderRadius: '0px' }], { duration: OPEN_MS, easing: EASE_OUT });
-      dialog.current?.animate({ opacity: [0, 1] }, { duration: OPEN_MS, easing: 'ease-out', pseudoElement: '::backdrop' });
-      label.current?.animate({ opacity: [0, 1] }, { duration: 200, delay: OPEN_MS * 0.6, easing: 'ease-out', fill: 'backwards' });
+      dialog.current?.animate({ opacity: [0, 1] }, { duration: OPEN_MS, easing: EASE_OUT, pseudoElement: '::backdrop' });
+      label.current?.animate({ opacity: [0, 1] }, { duration: MS.base, delay: OPEN_MS * 0.6, easing: EASE_OUT, fill: 'backwards' });
     }
     return () => {
       origin.style.visibility = '';
@@ -64,8 +66,8 @@ function CoverZoom({ id, small, origin, onClose }) {
     closing.current = true;
     const end = !still() && origin.isConnected && fromHead(frame.current, origin);
     if (!end) return onClose();
-    label.current?.animate({ opacity: [1, 0] }, { duration: 120, fill: 'forwards' });
-    dialog.current?.animate({ opacity: [1, 0] }, { duration: CLOSE_MS, easing: 'ease-in', fill: 'forwards', pseudoElement: '::backdrop' });
+    label.current?.animate({ opacity: [1, 0] }, { duration: MS.fast, fill: 'forwards' });
+    dialog.current?.animate({ opacity: [1, 0] }, { duration: CLOSE_MS, easing: EASE.in, fill: 'forwards', pseudoElement: '::backdrop' });
     const move = frame.current.animate([{ transform: 'none', borderRadius: '0px' }, end], { duration: CLOSE_MS, easing: EASE_IN, fill: 'forwards' });
     // Zu ist es, wenn die Bewegung fertig ist, spätestens aber kurz danach: Zeichnet der Browser gerade nicht (Fenster
     // im Hintergrund), bliebe die Großansicht sonst stehen

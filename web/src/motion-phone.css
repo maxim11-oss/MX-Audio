@@ -1,4 +1,4 @@
-/* Bewegung am Handy (max-width: 760px), ruhig und einheitlich wie Spotify. Der PC bleibt unverändert.
+/* Bewegung am Handy (max-width: 760px), ruhig und einheitlich wie Spotify. Tokens gelten seit 6.12.2026 auch für PC und Tablet (styles.css).
    Regeln:
    1. Zeiten und Kurven nur aus den Tokens unten (--m-fast / --m-base / --m-slow, --m-ease-out / --m-ease-in).
    2. Pro Seitenwechsel genau EINE Animation: die Seite selbst blendet ein (opacity, 6px Versatz). Alles darin
@@ -8,13 +8,7 @@
    5. Nur transform und opacity animieren, kein dauerhaftes will-change. Endlosanimationen aus, außer den eq-Balken.
    Großer Player und Mini-Player stehen in phone.css / player-motion.css und werden hier nicht berührt. */
 
-:root {
-  --m-fast: 120ms;
-  --m-base: 200ms;
-  --m-slow: 300ms;
-  --m-ease-out: cubic-bezier(0.2, 0, 0, 1);
-  --m-ease-in: cubic-bezier(0.3, 0, 1, 1);
-}
+/* Tokens (--m-fast … --m-ease-emph) stehen für die ganze App in styles.css */
 
 @media (max-width: 760px) {
   /* ── Tipp-Feedback (ohne Hover-Effekte: Zeilen/Kacheln reagieren nur auf :active) ── */

@@ -393,7 +393,7 @@ dialog.prof-dialog {
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 10px;
-  animation: rise 0.25s var(--ease-out) both;
+  animation: rise var(--m-base) var(--m-ease-emph) both;
 }
 dialog.prof-dialog[open] {
   display: flex;

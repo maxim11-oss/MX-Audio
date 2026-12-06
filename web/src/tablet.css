@@ -534,7 +534,7 @@
 
   /* Ansichten: nur kurzes Einblenden, ohne die ganze (riesige) Liste zu verschieben (wie app.css am Handy) */
   html.touch .pane:not([hidden]) {
-    animation: appear 0.16s backwards;
+    animation: appear var(--m-fast) backwards;
   }
   /* Sicherheit: Sollten View Transitions am Tablet doch laufen, dauern sie 0 s (morph.js schaltet sie am Tablet ab) */
   html.touch::view-transition-group(*),

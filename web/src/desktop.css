@@ -87,7 +87,7 @@
     grid-area: lyrics;
     width: clamp(18rem, 24vw, 24rem);
     min-height: 0;
-    animation: appear 0.3s both;
+    animation: appear var(--m-slow) both;
   }
   .queue.docked {
     position: static;

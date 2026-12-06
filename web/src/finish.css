@@ -79,8 +79,8 @@ html.touch :is(img, .card, .track, .tracks li, .quick-tile, .mix) {
 /* 4. Cover einblenden */
 img.cover {
   transition-property: opacity, transform, box-shadow;
-  transition-duration: 0.18s, 0.2s, 0.2s;
-  transition-timing-function: var(--ease-out), cubic-bezier(0.2, 0, 0, 1), cubic-bezier(0.2, 0, 0, 1);
+  transition-duration: var(--m-base), var(--m-base), var(--m-base);
+  transition-timing-function: var(--m-ease-emph), var(--m-ease-out), var(--m-ease-out);
 }
 img.cover[data-wait] {
   opacity: 0;

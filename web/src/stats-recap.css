@@ -138,7 +138,7 @@ html:not(.touch) .recap-entry:hover {
   height: 100%;
   overflow: hidden;
   background: color-mix(in srgb, var(--recap) 90%, #000);
-  transition: background 400ms ease;
+  transition: background var(--m-slower) var(--m-ease-out);
 }
 .recap-content {
   display: flex;
@@ -147,7 +147,7 @@ html:not(.touch) .recap-entry:hover {
   width: 100%;
   padding: calc(3.75rem + env(safe-area-inset-top, 0px)) 1.5rem calc(2rem + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
-  animation: recap-in 320ms ease-out;
+  animation: recap-in var(--m-slow) var(--m-ease-out);
 }
 @keyframes recap-in {
   from {
