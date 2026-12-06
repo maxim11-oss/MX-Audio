@@ -284,17 +284,36 @@ export async function loadTracks(library, page = PAGE) {
   }
 }
 
-export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX } = {}) {
+// Genius-Angaben (pro Titel) dort einsetzen, wo MusicBrainz für den Titel keine Personen hatte
+export function mergeExtras(albums, songs) {
+  const merged = { ...albums };
+  for (const [id, entry] of Object.entries(songs || {})) {
+    if (!entry.albumId || !entry.people?.length) continue;
+    const album = merged[entry.albumId] || { tracks: {} };
+    const have = album.tracks?.[id];
+    if (have?.people?.length) continue;
+    merged[entry.albumId] = {
+      ...album,
+      tracks: { ...album.tracks, [id]: { people: entry.people, uses: have?.uses?.length ? have.uses : entry.uses, usedIn: have?.usedIn?.length ? have.usedIn : entry.usedIn } },
+    };
+  }
+  return merged;
+}
+
+export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, genius = null } = {}) {
   const file = path.join(dataDir, 'dna.json');
   let albums = {}; // Album-Id → { at, found, tracks: { Titel-Id: { people, uses, usedIn } } }
+  let songs = {}; // Titel-Id → { at, albumId, people, uses, usedIn } aus Genius
   try {
-    albums = JSON.parse(fs.readFileSync(file, 'utf8')).albums || {};
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    albums = saved.albums || {};
+    songs = saved.songs || {};
   } catch (err) {
     if (err.code !== 'ENOENT') console.error(`${file} ist nicht lesbar und wird neu aufgebaut: ${err.message}`);
   }
   const save = () => {
     const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ albums }));
+    fs.writeFileSync(tmp, JSON.stringify({ albums, songs }));
     fs.renameSync(tmp, file);
   };
   // In der App gebündelt speichern
@@ -325,7 +344,7 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX } = {}) {
     }
     const entry = cache;
     if (!entry.built || entry.built.version !== version) {
-      const built = { version, index: entry.items.then((items) => buildIndex(items, albums, credits.enrich, inBrowser ? () => sleep(0) : null)) };
+      const built = { version, index: entry.items.then((items) => buildIndex(items, mergeExtras(albums, songs), credits.enrich, inBrowser ? () => sleep(0) : null)) };
       entry.built = built;
       built.index.catch(() => {
         if (entry.built === built) entry.built = null;
@@ -360,6 +379,24 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX } = {}) {
     return work;
   }
 
+  // Genius pro Titel, nur wenn MusicBrainz keine Personen hat. Ohne Treffer nach 7 Tagen neu versuchen.
+  const asking = new Map();
+  function loadGenius(track) {
+    if (!genius || asking.has(track.id)) return asking.get(track.id) || Promise.resolve(false);
+    if ([...track.people.values()].some((person) => !person.main)) return Promise.resolve(false);
+    const have = songs[track.id];
+    if (have && (have.people?.length || Date.now() - have.at < 7 * DAY)) return Promise.resolve(false);
+    const work = (async () => {
+      const found = await genius.track(track.name, track.artists[0] || track.albumArtist);
+      songs[track.id] = { at: Date.now(), albumId: track.albumId, ...(found || { people: [], uses: [], usedIn: [] }) };
+      version++;
+      persist();
+      return true;
+    })().finally(() => asking.delete(track.id));
+    asking.set(track.id, work);
+    return work;
+  }
+
   // Wartet höchstens 15 s; der Abruf läuft dann im Hintergrund weiter und steht beim nächsten Öffnen bereit
   async function waitFor(work) {
     let timer;
@@ -367,7 +404,7 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX } = {}) {
       await Promise.race([work, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('Zeit abgelaufen')), WAIT_MUSICBRAINZ)))]);
       return true;
     } catch (err) {
-      console.error(`SongDNA: MusicBrainz nicht erreicht: ${err.message}`);
+      console.error(`SongDNA: MusicBrainz/Genius nicht erreicht: ${err.message}`);
       return false;
     } finally {
       clearTimeout(timer);
@@ -380,7 +417,7 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX } = {}) {
   async function quickSong(id, library) {
     const data = await library('Items', { ids: id, fields: FIELDS, enableImageTypes: 'Primary', enableUserData: 'false' });
     if (!data) throw new Error('Jellyfin ist nicht verbunden.');
-    const index = await buildIndex(data.Items || [], albums, credits.enrich);
+    const index = await buildIndex(data.Items || [], mergeExtras(albums, songs), credits.enrich);
     const view = songView(index, id, false);
     if (!view) throw missing();
     return view;
@@ -409,6 +446,13 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX } = {}) {
       const work = loadAlbum(index, track.albumId);
       complete = await waitFor(work);
       if (complete) index = await getIndex(library);
+    }
+    if (complete && genius) {
+      const known = index.tracks.get(id);
+      if (known) {
+        complete = await waitFor(loadGenius(known));
+        if (complete) index = await getIndex(library);
+      }
     }
     return songView(index, id, complete);
   }

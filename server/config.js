@@ -20,6 +20,8 @@ export function loadConfig(dataDir) {
     jellyfin: clean(env.JELLYFIN_URL || ''),
     // Vorschlag für den Last.fm-Benutzernamen im Verbinden-Formular
     lastfmUser: env.LASTFM_USER || '',
+    // SongDNA: Genius ergänzt Credits und Samples, wenn MusicBrainz nichts hat (Client Access Token)
+    geniusToken: env.GENIUS_TOKEN || '',
     // Zum Anfragen von Musik: Adresse und Schlüssel (in Lidarr unter Einstellungen → Allgemein). Fehlt eins
     // von beiden, gilt Lidarr als nicht eingerichtet.
     lidarr: { url: clean(env.LIDARR_URL || ''), apiKey: env.LIDARR_URL ? env.LIDARR_API_KEY || '' : '' },
