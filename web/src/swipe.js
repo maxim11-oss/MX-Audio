@@ -258,9 +258,9 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
     if (calm()) {
       settle(node);
     } else {
-      node.style.transition = `transform 0.25s ${EASE_OUT}`;
+      node.style.transition = `transform ${MS.base}ms ${EASE_OUT}`;
       node.style.transform = 'translate3d(0, 0, 0)';
-      timer = setTimeout(() => settle(node), 270);
+      timer = setTimeout(() => settle(node), MS.base + 50);
     }
     if (!cancelled && s.raw < -60 && s.shown <= 0) onUp?.();
   };
@@ -283,7 +283,7 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
 // Bildschirmrand, bis der Browser sie einmal gezeichnet hat, und gleitet erst dann hoch: Eine CSS-Animation
 // liefe schon während des Aufbaus der Fläche und verlöre auf dem Handy ihre ersten Bilder (das sieht nach
 // Ruckeln aus). Oben angekommen, verschwinden die eigenen Werte wieder. Liefert die Aufräumfunktion.
-export function slideIn(node, ms = 300) {
+export function slideIn(node, ms = MS.slow) {
   if (!node || calm()) return () => {};
   node.style.transition = 'none';
   node.style.transform = 'translate3d(0, 100%, 0)';
@@ -325,9 +325,9 @@ export function slideOut(node, done) {
     return;
   }
   node.style.willChange = 'transform';
-  node.style.transition = `transform 0.22s ${EASE_IN}`;
+  node.style.transition = `transform ${MS.base}ms ${EASE_IN}`;
   node.style.transform = `translate3d(0, ${node.offsetHeight || window.innerHeight}px, 0)`;
-  setTimeout(done, 220);
+  setTimeout(done, MS.base + 20);
 }
 
 // Eigene Werte entfernen, nachdem eine Fläche hinausgeglitten und ausgeblendet ist

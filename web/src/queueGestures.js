@@ -7,6 +7,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { tap } from './haptics.js';
 import { EASE_IN, EASE_OUT, swipe } from './swipe.js';
 import { calm } from './util.js';
+import { EASE, MS } from './motion.js';
 
 // Die Fläche, die beim Ziehen läuft: der nächste Vorfahr, der wirklich scrollt (am Tablet die Spalte .queue-body,
 // nicht die Liste selbst), sonst die Liste
@@ -149,8 +150,9 @@ export function useQueueGestures({ move, remove, setDragging, setOver }) {
 //   gezogen wird. Sonst scrollt die Liste ganz normal.
 // - Der Griff zum Umsortieren (exclude) und Menüs bleiben außen vor: Dort startet die Geste gar nicht.
 // Loslassen: Der Endpunkt wird mit der Geschwindigkeit hochgerechnet und rastet am nächsten Punkt ein. Aus „full“
-// geht es höchstens bis „half“, geschlossen wird erst von „half“ aus. Rücksprung mit leichtem Nachfedern.
-const SPRING = 'cubic-bezier(0.34, 1.32, 0.64, 1)';
+// geht es höchstens bis „half“, geschlossen wird erst von „half“ aus. Einrasten mit Schwung, aber ohne Nachfedern
+// (EASE.emph aus motion.js; die frühere Feder schoss 32 % über das Ziel hinaus und wirkte unruhig).
+const SNAP = EASE.emph;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .queue-grip, [role="menu"]', snap = 'half', animateIn = true, onClose }) {
@@ -179,7 +181,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
     sheet.style.transform = `translate3d(0, ${y}px, 0)`;
     sheet.style.setProperty('--sheet-y', `${Math.round(y)}px`);
     if (scrim) {
-      scrim.style.transition = ms ? `opacity ${ms}ms ${curve === SPRING ? EASE_OUT : curve}` : 'none';
+      scrim.style.transition = ms ? `opacity ${ms}ms ${curve === SNAP ? EASE_OUT : curve}` : 'none';
       scrim.style.opacity = String(shade(y));
     }
   };
@@ -192,7 +194,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
     sheet.style.willChange = '';
     sheet.style.setProperty('--sheet-y', `${at(name)}px`);
   };
-  const go = (name, ms = name === 'full' ? 320 : 400, curve = name === 'full' ? EASE_OUT : SPRING) => {
+  const go = (name, ms = name === 'full' ? MS.slow : MS.slower, curve = name === 'full' ? EASE_OUT : SNAP) => {
     clearTimeout(timer);
     current = name;
     if (calm() || !ms) {
@@ -322,7 +324,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
     const run = () => {
       if (gone || closing || current !== 'closed') return;
       clearTimeout(fallback);
-      go(snap, 380, EASE_OUT);
+      go(snap, MS.slow, EASE_OUT);
     };
     begin = requestAnimationFrame(() => {
       begin2 = requestAnimationFrame(run);
@@ -355,7 +357,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
       sheet.style.transform = '';
       sheet.style.willChange = '';
       sheet.style.removeProperty('--sheet-y');
-      if (keep) sheet.animate([{ transform: `translate3d(0, ${y}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: 300, easing: EASE_OUT });
+      if (keep) sheet.animate([{ transform: `translate3d(0, ${y}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: MS.slow, easing: EASE_OUT });
     },
   };
 }

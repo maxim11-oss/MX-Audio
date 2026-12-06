@@ -226,11 +226,11 @@
     width: 14px;
     height: 14px;
     margin-top: -5px;
+    transition: transform var(--m-fast) var(--m-ease-out);
   }
+  /* Beim Ziehen 14 → 20 px, weich über scale statt sprunghaft über die Größe */
   html.touch .np:not(.np-kino) .np-seek input[type='range']:active::-webkit-slider-thumb {
-    width: 20px;
-    height: 20px;
-    margin-top: -8px;
+    transform: scale(1.4286);
   }
   html.touch .np:not(.np-kino) .np-seek > :first-child {
     grid-area: cur;

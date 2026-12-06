@@ -14,7 +14,7 @@
 html.touch {
   --press-in: 70ms;
   --press-out: 220ms;
-  --press-ease: cubic-bezier(0.2, 0, 0, 1);
+  --press-ease: var(--m-ease-out);
   --press-row: color-mix(in srgb, var(--ink, #fff) 9%, transparent);
 }
 

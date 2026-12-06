@@ -735,7 +735,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   useLayoutEffect(() => {
     // Die Warteschlange gleitet selbst herein (queueSheet), und zwar nur bis zur halben Höhe
     if (!narrow || !sheet || view === 'queue') return undefined;
-    return slideIn(side.current, 280);
+    return slideIn(side.current, MS.slow);
   }, [narrow, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   // Hereingleiten am Handy (slideIn in swipe.js): startet erst, wenn der Player einmal gezeichnet ist
   useLayoutEffect(() => {
@@ -745,8 +745,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       setSettled(true);
       return undefined;
     }
-    const stop = slideIn(node, 300);
-    const timer = setTimeout(() => setSettled(true), 360);
+    const stop = slideIn(node, MS.slow);
+    const timer = setTimeout(() => setSettled(true), MS.slow + 60);
     return () => {
       stop();
       clearTimeout(timer);

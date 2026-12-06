@@ -807,7 +807,7 @@
   .shell:has(.bottom-nav) .player {
     translate: 0 -3.75rem;
     transition:
-      background 1.2s,
+      background var(--m-ambient),
       translate var(--m-slow) var(--m-ease-out);
   }
   /* Deckt den Inhalt hinter dem Mini-Player ab, damit neben und unter ihm keine Zeilen durchscheinen */
