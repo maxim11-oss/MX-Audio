@@ -4,7 +4,7 @@
   "description": "MX Audio",
   "author": "Maxim",
   "license": "MIT",
-  "repository": "github:maxim11-oss/musikapp",
+  "repository": "github:maxim11-oss/MX-Audio",
   "private": true,
   "type": "module",
   "main": "main.js",

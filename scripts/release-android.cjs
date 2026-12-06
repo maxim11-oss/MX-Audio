@@ -8,7 +8,7 @@ const zlib = require('zlib');
 const githubToken = require('./github-token.cjs');
 const { version } = require('../package.json');
 
-const SOURCE = 'maxim11-oss/musikapp';
+const SOURCE = 'maxim11-oss/MX-Audio';
 const TARGET = 'maxim11-oss/musikapp-releases';
 const TAG = 'android';
 const [major, minor, patch] = version.split('.').map(Number);

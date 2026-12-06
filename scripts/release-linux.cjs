@@ -11,7 +11,7 @@ const githubToken = require('./github-token.cjs');
 const { version } = require('../package.json');
 
 const root = path.join(__dirname, '..');
-const SOURCE = 'maxim11-oss/musikapp';
+const SOURCE = 'maxim11-oss/MX-Audio';
 const TARGET = 'maxim11-oss/musikapp-releases';
 const TAG = `v${version}`;
 const APP = `MX-Audio-${version}.AppImage`;
