@@ -58,14 +58,12 @@ export function sleeveInfo({ data, listened, tracks, artists, albums, fm, timeOf
   return {
     week,
     year,
-    catalog: `MXA-${String(week).padStart(2, '0')}${String(year).slice(-2)}`,
-    code: `${String(week).padStart(2, '0')}${minutes}${plays}`,
     minutesText: number.format(minutes),
     dates: `${shortDay(start)} – ${shortDay(last)} ${last.getFullYear()}`,
     totals: [`${number.format(plays)} Wiedergaben`, `${number.format(titles)} verschiedene Titel`, data.activeDays ? `${data.activeDays} ${data.activeDays === 1 ? 'Tag' : 'Tage'} aktiv` : null].filter(Boolean).join(' · '),
     tracks: tracks.slice(0, 5).map((t) => ({ name: t.name, sub: t.artist, plays: t.plays })),
     artists: artists.slice(0, 5).map((a) => ({ name: a.name, sub: span(timeOf(a)), plays: a.plays })),
-    album: album ? `${album.name} — ${album.artist} · ${number.format(album.plays)} Wiedergaben` : 'Noch kein Top-Album',
+    album: album ? `${album.name} von ${album.artist} · ${number.format(album.plays)} Wiedergaben` : 'Noch kein Top-Album',
     days: weekDays(data, start),
     notes: sleeveNotes(data),
   };
@@ -164,19 +162,22 @@ function SleeveView({ info, image, onClose }) {
     return () => URL.revokeObjectURL(made);
   }, [image.blob]);
 
-  const run = async (job, done) => {
+  const run = async (job, failed, done) => {
     setBusy(true);
     setNote(null);
     try {
       await job();
       if (done) setNote(done);
     } catch (err) {
-      if (err?.name !== 'AbortError') setNote(err?.message && isNative ? err.message : 'Das hat nicht geklappt.');
+      if (err?.name === 'AbortError') return;
+      // Der technische Grund nur ins Protokoll, angezeigt wird ein fester Satz
+      console.warn('Woche als Bild:', err);
+      setNote(failed);
     } finally {
       setBusy(false);
     }
   };
-  const share = () => run(() => (isNative ? shareImage(image.blob, name, title) : navigator.share({ files: [file], title })));
+  const share = () => run(() => (isNative ? shareImage(image.blob, name, title) : navigator.share({ files: [file], title })), 'Teilen hat nicht geklappt. Speichern geht trotzdem.');
   const save = () =>
     run(
       async () => {
@@ -186,6 +187,7 @@ function SleeveView({ info, image, onClose }) {
         link.click();
         link.remove();
       },
+      'Speichern hat nicht geklappt. Teilen geht trotzdem.',
       isNative ? 'In der Galerie unter „MX Audio“ gespeichert.' : null,
     );
 

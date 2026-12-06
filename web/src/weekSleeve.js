@@ -1,6 +1,5 @@
 // Die Woche als Plattenhülle (Statistik → Woche → „Woche als Bild“, WeekSleeve.jsx). Ein Bild 1080 × 1920 (Story, 9:16) wie ein Foto
-// von oben: eine farbige Schallplatte ragt aus der Rückseite ihrer Hülle, das Etikett ist das Top-Album der Woche, dahinter
-// liegt dasselbe Cover groß und unscharf als Licht. Auf der Hülle steht die Woche wie eine Trackliste: groß der Song der
+// von oben: eine farbige Schallplatte ragt aus der Rückseite ihrer Hülle, das Etikett ist das Top-Album der Woche. Auf der Hülle steht die Woche wie eine Trackliste: groß der Song der
 // Woche (A1), darunter Seite A die weiteren Top-Songs, Seite B die Top-Künstler, die Minuten als Aufkleber.
 // Die Rillen der Platte haben fünf Pausen, so weit auseinander wie die Wiedergaben der fünf Top-Songs.
 // Nur Zeichnen, keine Daten holen: Das macht WeekSleeve.jsx. Bilder müssen schon geladen sein (Leinwand nicht gesperrt).
@@ -29,7 +28,6 @@ function palette(hue = 30, tone = 0.6) {
   const grey = tone < 0.12;
   return {
     table: `hsl(${hue} ${sat(30)}% 7%)`,
-    tableLight: `hsl(${hue} ${sat(45)}% 18%)`,
     paper: `hsl(${hue} ${sat(38)}% 88%)`,
     ink: `hsl(${hue} ${sat(50)}% 11%)`,
     faded: `hsl(${hue} ${sat(24)}% 34%)`,
@@ -74,41 +72,18 @@ function grain(ctx, x, y, w, h, random, amount, alpha) {
   }
 }
 
-// Hintergrund: das Top-Cover riesig und unscharf wie farbiges Licht, nach unten dunkel. Ohne Cover (oder wo die
-// Leinwand keinen Weichzeichner kennt, ältere Safari) ein dunkler Tisch mit Lichtfleck
-function backdrop(ctx, colors, label, random) {
+// Hintergrund: eine dunkle, ruhige Unterlage mit einem Hauch der Coverfarbe, nach unten etwas dunkler. Licht und Farbe
+// stecken in Platte und Hülle selbst
+function surface(ctx, colors, random) {
   const { width, height } = SIZE;
   ctx.fillStyle = colors.table;
   ctx.fillRect(0, 0, width, height);
-  let lit = false;
-  if (label && 'filter' in ctx) {
-    ctx.save();
-    ctx.filter = 'blur(70px) saturate(1.5)';
-    ctx.globalAlpha = 0.85;
-    ctx.drawImage(label, -380, -260, 1840, 1840);
-    ctx.restore();
-    lit = ctx.filter !== undefined;
-  }
-  if (!lit) {
-    const light = ctx.createRadialGradient(width * 0.62, height * 0.16, 40, width * 0.5, height * 0.4, height * 0.9);
-    light.addColorStop(0, colors.tableLight);
-    light.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = light;
-    ctx.fillRect(0, 0, width, height);
-  }
-  // Abdunkeln: oben leicht (Platte bleibt farbig), unten stark (Hülle steht davor)
   const shade = ctx.createLinearGradient(0, 0, 0, height);
-  shade.addColorStop(0, 'rgba(0,0,0,0.25)');
-  shade.addColorStop(0.45, 'rgba(0,0,0,0.5)');
-  shade.addColorStop(1, 'rgba(0,0,0,0.85)');
+  shade.addColorStop(0, 'rgba(0,0,0,0)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.45)');
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, width, height);
-  const vignette = ctx.createRadialGradient(width / 2, height * 0.3, height * 0.2, width / 2, height * 0.4, height * 0.75);
-  vignette.addColorStop(0, 'rgba(0,0,0,0)');
-  vignette.addColorStop(1, 'rgba(0,0,0,0.55)');
-  ctx.fillStyle = vignette;
-  ctx.fillRect(0, 0, width, height);
-  grain(ctx, 0, 0, width, height, random, 22000, 0.08);
+  grain(ctx, 0, 0, width, height, random, 22000, 0.07);
 }
 
 // Die Platte: farbiges Vinyl, Rillen, fünf Pausen zwischen den Songs, harter Glanz und das Etikett mit dem Cover
@@ -238,37 +213,6 @@ function sticker(ctx, x, y, radius, info, colors) {
   ctx.font = `700 23px ${MONO}`;
   ctx.fillText('MINUTEN', 0, radius * 0.52);
   ctx.restore();
-}
-
-// Strichcode aus den Ziffern der Minuten und der Woche: sieht echt aus, bedeutet aber nichts
-function barcode(ctx, x, y, height, digits, color) {
-  const pattern = String(digits).replace(/\D/g, '').padEnd(12, '7').slice(0, 12);
-  let at = x;
-  const bar = (w, on) => {
-    if (on) {
-      ctx.fillStyle = color;
-      ctx.fillRect(at, y, w, height);
-    }
-    at += w;
-  };
-  bar(2, true);
-  bar(2, false);
-  bar(2, true);
-  for (const d of pattern) {
-    const n = Number(d);
-    bar(1 + (n % 3), true);
-    bar(1 + ((n + 1) % 2) * 2, false);
-    bar(1 + (n % 2) * 2, true);
-    bar(2, false);
-  }
-  bar(2, true);
-  bar(2, false);
-  bar(2, true);
-  ctx.font = `500 14px ${MONO}`;
-  ctx.fillStyle = color;
-  ctx.textAlign = 'left';
-  ctx.fillText(pattern.replace(/(\d)(\d{5})(\d{5})(\d)/, '$1 $2 $3 $4'), x, y + height + 20);
-  return at - x;
 }
 
 // Der Song der Woche (A1) groß über die ganze Breite, wie der Titelsong einer Platte
@@ -408,7 +352,7 @@ function sleeve(ctx, box, info, colors, random) {
   ctx.fillStyle = colors.ink;
   ctx.textAlign = 'left';
   ctx.font = `700 19px ${MONO}`;
-  ctx.fillText(`MX AUDIO · WOCHENPLATTE · ${info.catalog}`, pad, 54);
+  ctx.fillText(`MX AUDIO · WOCHENPLATTE · ${info.year}`, pad, 54);
   ctx.fillRect(pad, 70, inner, 4);
 
   // Titel: die Kalenderwoche, riesig; rechts bleibt Platz für den Aufkleber
@@ -433,22 +377,20 @@ function sleeve(ctx, box, info, colors, random) {
   side(ctx, pad, 880, column, 'A', 2, 'Top-Songs', info.tracks.slice(1, 5), colors);
   side(ctx, pad + column + 44, 880, column, 'B', 1, 'Top-Künstler', info.artists.slice(0, 4), colors);
 
-  // Fußzeile: Strichcode, Top-Album, Begleittext
+  // Fußzeile: Top-Album (das Etikett der Platte) und Begleittext
   const foot = 1306;
   ctx.fillStyle = colors.ink;
   ctx.fillRect(pad, foot - 40, inner, 3);
-  const codeWidth = barcode(ctx, pad, foot - 16, 62, info.code, colors.ink);
-  const textX = pad + codeWidth + 30;
   ctx.textAlign = 'left';
   ctx.fillStyle = colors.faded;
   ctx.font = `700 17px ${MONO}`;
-  ctx.fillText('ETIKETT', textX, foot);
+  ctx.fillText('ETIKETT', pad, foot);
   ctx.fillStyle = colors.ink;
   ctx.font = `italic 700 29px ${DISPLAY}`;
-  ctx.fillText(fit(ctx, info.album, w - pad - textX), textX, foot + 34);
+  ctx.fillText(fit(ctx, info.album, inner), pad, foot + 34);
   ctx.font = `500 20px ${BODY}`;
   ctx.fillStyle = colors.faded;
-  ctx.fillText(fit(ctx, info.notes.join('  ·  '), w - pad - textX), textX, foot + 64);
+  ctx.fillText(fit(ctx, info.notes.join('  ·  '), inner), pad, foot + 64);
   // Der Aufkleber zuletzt: Er klebt über der Oberkante der Hülle und ragt auf die Platte
   sticker(ctx, w - pad - 112, 34, 150, info, colors);
   ctx.restore();
@@ -461,7 +403,7 @@ export function drawWeekSleeve(canvas, info, art = {}) {
   const ctx = canvas.getContext('2d');
   const random = seeded(info.week * 7919 + info.year);
   const colors = palette(art.hue, art.tone);
-  backdrop(ctx, colors, art.label || null, random);
+  surface(ctx, colors, random);
   record(ctx, { cx: 610, cy: 300, radius: 500 }, art.label || null, info.tracks, colors, random);
   sleeve(ctx, { x: 34, y: 420, w: 1012, h: 1560 }, info, colors, random);
   return canvas;
