@@ -1,43 +1,102 @@
-/* „Woche als Bild“ (WeekSleeve.jsx): das Bild so groß, wie der Bildschirm es zulässt, Knöpfe darunter */
+/* „Woche als Bild“ (WeekSleeve.jsx): Karte in der Statistik und Vollbild mit Teilen/Speichern */
+
+/* Karte: wie „Dein Jahr“ (stats-recap.css), statt des runden Bilds die Vorschau im Story-Format */
+.sleeve-entry {
+  margin-top: 0.6rem;
+}
+.sleeve-entry-pic {
+  flex: none;
+  width: 54px;
+  aspect-ratio: 9 / 16;
+  border-radius: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 8%, var(--panel-2));
+}
+.sleeve-entry-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.sleeve-entry-pic.ready img {
+  opacity: 1;
+}
+.sleeve-entry .recap-entry-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Vollbild: oben das Bild so groß wie möglich, unten die Knöpfe (über der Gestenleiste des Handys) */
 dialog.week-sleeve {
+  position: fixed;
+  inset: 0;
+  margin: 0;
   border: 0;
-  padding: 16px;
-  background: transparent;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 12px 0;
+  /* Eigener dunkler Grund: Dialog.jsx öffnet je nach Lage auch ohne ::backdrop */
+  background: rgb(0 0 0 / 0.92);
   max-width: none;
   max-height: none;
   width: 100vw;
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
+  align-items: stretch;
+  gap: 0;
 }
 dialog.week-sleeve::backdrop {
-  background: rgb(0 0 0 / 0.82);
+  background: rgb(0 0 0 / 0.9);
 }
-dialog.week-sleeve canvas {
+.week-sleeve-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.week-sleeve-stage img {
   display: block;
-  width: auto;
-  height: auto;
-  max-width: min(100%, 480px);
-  max-height: calc(100dvh - 130px);
-  aspect-ratio: 1080 / 1920;
-  border-radius: 4px;
-  opacity: 0;
-  transition: opacity 0.25s ease;
+  max-width: min(100%, 520px);
+  max-height: 100%;
+  border-radius: 6px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.6);
 }
-dialog.week-sleeve canvas.ready {
-  opacity: 1;
+.week-sleeve-stage .widget-note {
+  color: #fff;
+}
+.week-sleeve-bar {
+  flex: none;
+  padding: 12px 0 calc(14px + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.week-sleeve-bar .widget-note {
+  margin: 0;
+  color: #fff;
+  text-align: center;
 }
 .week-sleeve-actions {
   display: flex;
   gap: 10px;
-  flex-wrap: wrap;
   justify-content: center;
+  width: min(100%, 520px);
+}
+/* Am Handy füllen Teilen und Speichern die Breite, gut mit dem Daumen zu treffen */
+@media (max-width: 600px) {
+  .week-sleeve-actions > button {
+    flex: 1;
+    min-height: 48px;
+  }
+  .week-sleeve-actions > .ghost {
+    flex: 0 0 auto;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  dialog.week-sleeve canvas {
+  .sleeve-entry-pic img {
     transition: none;
   }
 }

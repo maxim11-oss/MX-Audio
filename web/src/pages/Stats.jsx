@@ -1130,7 +1130,6 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
 
   const { data, error } = state;
   const fm = useFm && scrobbles && !scrobbles.error ? scrobbles : null;
-  const [sleeve, setSleeve] = useState(false);
   const [sheet, setSheet] = useState(null); // 'minutes' | 'tracks' | 'artists' | 'albums' | 'friends'
   // Für „Top-Songs mit Freunden“: alle Konten auf dem Server im selben Zeitraum
   const [friends, setFriends] = useState(null);
@@ -1239,20 +1238,12 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
             <button className="link" onClick={() => setSheet('minutes')}>
               Wochen vergleichen
             </button>
-            {range === '7' && (
-              <>
-                {' · '}
-                <button className="link" onClick={() => setSleeve(true)}>
-                  Woche als Bild
-                </button>
-              </>
-            )}
           </p>
-          {sleeve && range === '7' && (
+          {/* Die Woche als Bild zum Teilen: Karte mit Vorschau, nur im Zeitraum Woche */}
+          {range === '7' && data.plays > 0 && (
             <WeekSleeve
               info={sleeveInfo({ data, listened, tracks, artists, albums, fm, timeOf: (a) => timeOf(a, data) })}
               labelId={albums[0]?.id ? (albums[0].hasImage ? albums[0].id : null) : albums[0]?.image || (tracks[0]?.item?.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null)}
-              onClose={() => setSleeve(false)}
             />
           )}
           {/* Die Meldungen von server/lastfm.js nennen Last.fm meist schon selbst */}

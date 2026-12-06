@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { cover, isNative } from './api.js';
 import Dialog from './Dialog.jsx';
 import { span } from './format.js';
@@ -6,21 +6,16 @@ import { localImage } from './offline.js';
 import { measureCover } from './tint.js';
 import { drawWeekSleeve } from './weekSleeve.js';
 import { weekSpan } from '../../server/week.js';
+import { saveImage, shareImage } from './native/shareImage.js';
+import { isoWeek } from './WeekReminder.jsx';
 import './week-sleeve.css';
 
 // „Woche als Bild“ in der Statistik (nur Zeitraum Woche): die Woche als Plattenhülle (Zeichnung: weekSleeve.js).
-// Ein Fenster zeigt das Bild, darunter Teilen (wo das Gerät es kann) und Speichern als PNG.
+// Oben in der Statistik steht eine Karte mit dem fertigen Bild als Vorschau; Antippen öffnet es im Vollbild mit
+// Teilen und Speichern. In der Android-App gehen beide über ShareImagePlugin.java, sonst über den Browser.
 
 const number = new Intl.NumberFormat('de');
 const WEEKDAYS_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
-
-// Kalenderwoche nach ISO 8601 (Donnerstag entscheidet über das Jahr)
-function isoWeek(date) {
-  const day = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
-  const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
-  return { week: Math.ceil(((day - yearStart) / 86400000 + 1) / 7), year: day.getUTCFullYear() };
-}
 
 const shortDay = (date) => date.toLocaleDateString('de', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '').toUpperCase();
 
@@ -89,67 +84,135 @@ function loadImage(id) {
   });
 }
 
-const FONTS = ["900 188px 'Fraunces Variable'", "italic 800 60px 'Fraunces Variable'", "700 27px 'Instrument Sans Variable'", "500 17px 'JetBrains Mono Variable'"];
+const FONTS = ["900 232px 'Fraunces Variable'", "italic 900 92px 'Fraunces Variable'", "700 36px 'Instrument Sans Variable'", "700 20px 'JetBrains Mono Variable'"];
 
-export default function WeekSleeve({ info: given, labelId: givenLabel, onClose }) {
-  // Stand beim Öffnen: Frischt die Statistik im Hintergrund auf, bleibt das Bild trotzdem stehen
-  const [{ info, labelId }] = useState({ info: given, labelId: givenLabel });
-  const canvas = useRef(null);
-  const [drawn, setDrawn] = useState(false);
-  const [blob, setBlob] = useState(null);
-  const [note, setNote] = useState(null);
-
+// Das Bild einmal zeichnen und als PNG bereithalten, für Karte und Vollbild zugleich. Gezeichnet wird erst kurz nach
+// dem Öffnen der Statistik, damit die Seite selbst nicht stockt. Ändern sich die Zahlen, entsteht ein neues Bild
+function useSleeveImage(info, labelId) {
+  const key = JSON.stringify([info, labelId]);
+  const [image, setImage] = useState({ key: null, blob: null, url: null, failed: false });
   useEffect(() => {
     let alive = true;
-    (async () => {
-      const [label, colors] = await Promise.all([labelId ? loadImage(labelId) : null, labelId ? measureCover(labelId) : null, Promise.all(FONTS.map((f) => document.fonts.load(f))).catch(() => null)]);
-      if (!alive) return;
-      drawWeekSleeve(canvas.current, info, { label, hue: colors?.hue, tone: colors?.tone });
-      // Sofort zeigen; die PNG-Datei zum Speichern braucht bei 1080 × 1920 ein paar Sekunden
-      setDrawn(true);
-      canvas.current.toBlob((made) => alive && setBlob(made), 'image/png');
-    })().catch(() => alive && setNote('Das Bild ließ sich nicht zeichnen.'));
+    let url = null;
+    const timer = setTimeout(async () => {
+      try {
+        const [label, colors] = await Promise.all([labelId ? loadImage(labelId) : null, labelId ? measureCover(labelId) : null, Promise.all(FONTS.map((f) => document.fonts.load(f))).catch(() => null)]);
+        if (!alive) return;
+        const canvas = drawWeekSleeve(document.createElement('canvas'), info, { label, hue: colors?.hue, tone: colors?.tone });
+        canvas.toBlob((blob) => {
+          if (!alive) return;
+          if (!blob) return setImage({ key, blob: null, url: null, failed: true });
+          url = URL.createObjectURL(blob);
+          setImage({ key, blob, url, failed: false });
+        }, 'image/png');
+      } catch {
+        if (alive) setImage({ key, blob: null, url: null, failed: true });
+      }
+    }, 400);
     return () => {
       alive = false;
+      clearTimeout(timer);
+      // Die alte Adresse erst freigeben, wenn das neue Bild sie ersetzt hat
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 2000);
     };
-  }, [info, labelId]);
+    // key fasst info und labelId zusammen: Neue Objekte mit denselben Zahlen zeichnen nicht neu
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return image;
+}
 
+// Karte oben in der Statistik (Zeitraum Woche): das Bild als Vorschau, daneben die wichtigste Zahl
+export default function WeekSleeve({ info, labelId }) {
+  const image = useSleeveImage(info, labelId);
+  const [open, setOpen] = useState(false);
+  // Im Vollbild bleibt das Bild vom Öffnen stehen, auch wenn die Statistik im Hintergrund auffrischt
+  const [shown, setShown] = useState(null);
+  const show = () => {
+    setShown({ info, image });
+    setOpen(true);
+  };
+  return (
+    <>
+      <button className="recap-entry sleeve-entry" onClick={show} aria-label={`Woche ${info.week} als Bild ansehen und teilen`}>
+        <span className={`sleeve-entry-pic${image.url ? ' ready' : ''}`}>{image.url && <img src={image.url} alt="" />}</span>
+        <span className="recap-entry-text">
+          <strong>Deine Woche als Platte</strong>
+          <small>
+            KW {info.week} · {info.minutesText} Minuten · {info.tracks[0] ? `Song der Woche: ${info.tracks[0].name}` : 'zum Teilen'}
+          </small>
+        </span>
+      </button>
+      {open && <SleeveView info={shown.info} image={shown.image.url ? shown.image : image} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+// Vollbild: das Bild so groß, wie der Bildschirm es zulässt, unten die Knöpfe
+function SleeveView({ info, image, onClose }) {
+  const [note, setNote] = useState(null);
+  const [busy, setBusy] = useState(false);
   const name = `MX Audio KW ${info.week} ${info.year}.png`;
-  const file = blob && new File([blob], name, { type: 'image/png' });
-  const canShare = Boolean(file && navigator.canShare?.({ files: [file] }));
+  const title = `Meine Woche KW ${info.week}`;
+  const file = useMemo(() => image.blob && new File([image.blob], name, { type: 'image/png' }), [image.blob, name]);
+  const canShare = isNative || Boolean(file && navigator.canShare?.({ files: [file] }));
+  // Eigene Adresse fürs Vollbild: Die der Karte wird freigegeben, sobald die Statistik ein neues Bild zeichnet
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    if (!image.blob) return undefined;
+    const made = URL.createObjectURL(image.blob);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [image.blob]);
 
-  const share = async () => {
+  const run = async (job, done) => {
+    setBusy(true);
+    setNote(null);
     try {
-      await navigator.share({ files: [file], title: `Meine Woche KW ${info.week}` });
+      await job();
+      if (done) setNote(done);
     } catch (err) {
-      if (err?.name !== 'AbortError') setNote('Teilen hat nicht geklappt.');
+      if (err?.name !== 'AbortError') setNote(err?.message && isNative ? err.message : 'Das hat nicht geklappt.');
+    } finally {
+      setBusy(false);
     }
   };
-  const save = () => {
-    const url = URL.createObjectURL(blob);
-    const link = Object.assign(document.createElement('a'), { href: url, download: name });
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  };
+  const share = () => run(() => (isNative ? shareImage(image.blob, name, title) : navigator.share({ files: [file], title })));
+  const save = () =>
+    run(
+      async () => {
+        if (isNative) return saveImage(image.blob, name);
+        const link = Object.assign(document.createElement('a'), { href: url, download: name });
+        document.body.append(link);
+        link.click();
+        link.remove();
+      },
+      isNative ? 'In der Galerie unter „MX Audio“ gespeichert.' : null,
+    );
 
   return (
     <Dialog className="week-sleeve" label={`Woche ${info.week} als Bild`} onClose={onClose} closeOnBackdrop focusSelf>
-      <canvas ref={canvas} className={drawn ? 'ready' : ''} role="img" aria-label={`Wochenplatte KW ${info.week}: ${info.minutesText} Minuten, Top-Song ${info.tracks[0]?.name || '–'}`} />
-      {note && <p className="widget-note">{note}</p>}
-      <div className="week-sleeve-actions">
-        {canShare && (
-          <button className="primary" onClick={share}>
-            Teilen
-          </button>
+      <div className="week-sleeve-stage">
+        {url ? (
+          <img src={url} alt={`Wochenplatte KW ${info.week}: ${info.minutesText} Minuten, Song der Woche ${info.tracks[0]?.name || '–'}`} />
+        ) : (
+          <p className="widget-note">{image.failed ? 'Das Bild ließ sich nicht zeichnen.' : 'Bild wird gezeichnet …'}</p>
         )}
-        <button className={canShare ? 'secondary' : 'primary'} onClick={save} disabled={!blob}>
-          Speichern
-        </button>
-        <button className="ghost" onClick={onClose}>
-          Schließen
-        </button>
+      </div>
+      <div className="week-sleeve-bar">
+        {note && <p className="widget-note">{note}</p>}
+        <div className="week-sleeve-actions">
+          {canShare && (
+            <button className="primary" onClick={share} disabled={!image.blob || busy}>
+              Teilen
+            </button>
+          )}
+          <button className={canShare ? 'secondary' : 'primary'} onClick={save} disabled={!image.blob || busy}>
+            Speichern
+          </button>
+          <button className="ghost" onClick={onClose}>
+            Schließen
+          </button>
+        </div>
       </div>
     </Dialog>
   );

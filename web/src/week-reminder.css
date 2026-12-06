@@ -1,0 +1,34 @@
+/* Hinweis „KW … ist fast rum“ auf der Startseite (WeekReminder.jsx): ruhig wie die Karte „Dein Jahr“ */
+.week-reminder {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0.75rem 0 0.25rem;
+  padding: 0.25rem 0.25rem 0.25rem 0;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.week-reminder-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.6rem 0.4rem 0.6rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+.week-reminder-main strong {
+  font: 700 1.05rem/1.2 var(--body);
+}
+.week-reminder-main small {
+  color: var(--dim);
+  font-size: 0.875rem;
+}
+.week-reminder-close {
+  flex: none;
+}
+html:not(.touch) .week-reminder:hover {
+  background: color-mix(in srgb, var(--ink) 9%, var(--panel-2));
+}

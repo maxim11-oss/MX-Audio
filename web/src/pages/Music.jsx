@@ -13,6 +13,7 @@ import Dialog from '../Dialog.jsx';
 import Deferred from '../Deferred.jsx';
 import '../profile-settings.css';
 import { FriendActivity } from '../FriendActivity.jsx';
+import WeekReminder from '../WeekReminder.jsx';
 import PhoneMenu, { ProfileButton } from './PhoneMenu.jsx';
 import { matcher } from '../importLib.js';
 import { useNarrow } from '../narrow.js';
@@ -1138,7 +1139,7 @@ function QuickAccess({ albums, open }) {
   );
 }
 
-function Discover({ open, onRequest }) {
+function Discover({ open, onRequest, onWeek }) {
   // Handy und Tablet: auf der Startseite nur eigene Musik, keine Vorschläge zum Anfragen
   const narrow = useNarrow();
   const tablet = useTablet();
@@ -1153,6 +1154,7 @@ function Discover({ open, onRequest }) {
   return (
     <>
       {recent.data && <QuickAccess albums={recentAlbums} open={open} />}
+      <WeekReminder onOpen={onWeek} />
       <Mixes />
       <Suspense fallback={null}>
         <FriendActivity Frame={PlaylistSheet} open={open} title="Was deine Freunde hören" />
@@ -4283,6 +4285,9 @@ export default function Music() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Hinweis „Deine Woche als Platte“ auf der Startseite führt in die Statistik (fest, damit die Startseite nicht neu zeichnet)
+  const chooseNow = useRef(null);
+  const openWeek = useCallback(() => chooseNow.current?.('stats'), []);
   if (!status) return null;
   if (status.error) return <div className="page"><Status error={status.error} /></div>;
   if (!status.connected) return <Connect server={status.server} onConnected={loadStatus} />;
@@ -4309,6 +4314,7 @@ export default function Music() {
     setQuery('');
     setTerm('');
   };
+  chooseNow.current = choose;
   // Auf dem Handy hebt ein zweites Antippen des gewählten Chips die Auswahl wieder auf
   const chooseShelf = (id) => {
     if (ownLibrary && id === shelf) id = 'all';
@@ -4680,7 +4686,7 @@ export default function Music() {
           </ErrorBoundary>
         </div>
       )}
-      {pane('discover', <DiscoverPane open={open} onRequest={onRequest} />)}
+      {pane('discover', <DiscoverPane open={open} onRequest={onRequest} onWeek={openWeek} />)}
       {narrow && pane('search', <SearchHomePane open={open} onTerm={onTerm} />)}
       {pane(
         'library',
