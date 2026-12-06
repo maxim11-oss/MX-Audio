@@ -109,6 +109,28 @@ export function createStats(request) {
     return rulePending;
   }
 
+  // Wiedergaben je Titel für eine Albumseite (Spalte „Wiedergaben“), nach derselben Regel wie die Statistik. Jellyfins
+  // eigener Zähler (UserData.PlayCount) zählt Musik beim Start und beim Ende und auch abgebrochene Titel: rund doppelt
+  // so viel (Crème Brûlée 57 statt 27, Maxim 6.12.). Höchstens 300 Titel je Anfrage, eine Minute gemerkt.
+  const playsCache = new Map();
+  async function plays(userId, ids) {
+    if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
+    const list = [...new Set(ids)].filter((id) => ID.test(id)).slice(0, 300).sort();
+    if (!list.length) return {};
+    const key = `${userId}:${list.join(',')}`;
+    const cached = playsCache.get(key);
+    if (cached && Date.now() - cached.at < 60 * 1000) return cached.data;
+    const rule = await heardRule(userId);
+    const rows = await usage(
+      `SELECT ItemId, COUNT(*) FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND UserId = '${userId}' AND ${rule.heard} AND ItemId IN (${list.map((id) => `'${id}'`).join(', ')}) GROUP BY 1`
+    );
+    const data = Object.fromEntries(list.map((id) => [id, 0]));
+    for (const [id, count] of rows) if (Object.hasOwn(data, id)) data[id] = Number(count);
+    playsCache.set(key, { at: Date.now(), data });
+    if (playsCache.size > 500) playsCache.clear();
+    return data;
+  }
+
   // ── Ein Konto ──
   const ownCache = new Map();
   async function own(userId, range) {
@@ -366,5 +388,5 @@ export function createStats(request) {
     return { range, days: RANGES[range], users: list, group };
   }
 
-  return { own, compare, nowOf, recent };
+  return { own, plays, compare, nowOf, recent };
 }

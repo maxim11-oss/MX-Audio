@@ -478,8 +478,8 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         {/* Albumseite in der Ansicht „Kompakt“: Künstler als eigene Spalte (trackView.jsx) */}
         {artistCol && <span className="track-artist" title={track.artist}>{track.artist}</span>}
         {showPlays && (
-          <span className="track-plays mono" title={`${count}-mal gehört`}>
-            {table ? count.toLocaleString('de-DE') : count}
+          <span className="track-plays mono" title={count == null ? undefined : `${count}-mal gehört`}>
+            {count == null ? '' : table ? count.toLocaleString('de-DE') : count}
             <span className="wide-only"> {count === 1 ? 'Wiedergabe' : 'Wiedergaben'}</span>
             <span className="narrow-only">×</span>
           </span>
@@ -704,7 +704,8 @@ function TrackList({ items, numbered, showAlbum, showPlays: playsProp, plays, co
             queued={queued === i}
             showAlbum={showAlbum}
             showPlays={showPlays}
-            count={plays?.[item.Id] ?? item.UserData?.PlayCount ?? 0}
+            // Albumseite (own): nur die Zahl der Statistik; solange sie fehlt, bleibt die Zelle leer
+            count={own ? plays?.[item.Id] : (plays?.[item.Id] ?? item.UserData?.PlayCount ?? 0)}
             removable={Boolean(onRemove)}
             table={table}
             artistCol={artistCol}
@@ -2821,6 +2822,9 @@ function AlbumDetail({ id, open, preview }) {
   // Farbverlauf oben wie bei Spotify (am Handy, siehe phone.css)
   const tint = useTint(head ? imageOf(head) : preview?.imageId);
   const [headRef, past] = useHeadPast();
+  // Spalte „Wiedergaben“: gezählt wie die Statistik (server/music.js /plays), nicht Jellyfins doppelt zählendes PlayCount
+  const trackIds = data ? data[1].Items.map((t) => t.Id).join(',') : '';
+  const heard = useLoad(() => (trackIds ? api(`/music/plays?ids=${trackIds}`) : Promise.resolve(null)), [trackIds]);
   // Aus dem Raster geöffnet sind Bild und Name schon bekannt: Der Kopf steht sofort, der Rest lädt nach
   if (!data && (error || !preview?.name)) return <Status error={error} />;
   const [album, tracks] = data ? [data[0], data[1].Items] : [{ Name: preview.name }, []];
@@ -2882,11 +2886,11 @@ function AlbumDetail({ id, open, preview }) {
         discs.map((disc) => (
           <section key={disc}>
             <h2 className="disc-title">CD {disc}</h2>
-            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered table view from={fromAlbum(id, album.Name)} />
+            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered table view plays={heard.data} from={fromAlbum(id, album.Name)} />
           </section>
         ))
       ) : (
-        data && (tracks.length ? <TrackList items={tracks} numbered table view from={fromAlbum(id, album.Name)} /> : <p className="widget-note">In diesem Album sind keine Titel.</p>)
+        data && (tracks.length ? <TrackList items={tracks} numbered table view plays={heard.data} from={fromAlbum(id, album.Name)} /> : <p className="widget-note">In diesem Album sind keine Titel.</p>)
       )}
       </div>
       {others.length > 0 && (

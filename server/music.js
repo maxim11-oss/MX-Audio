@@ -662,6 +662,25 @@ export function createMusic(store, defaultUrl, credits, device = 'PC') {
     }
   });
 
+  // Wiedergaben je Titel für die Spalte auf Albumseiten, gezählt wie die Statistik (social/stats.js, plays). Wie oben:
+  // ein Admin-Konto fragt Jellyfin selbst, alle anderen den Vergleichsdienst. Ohne beides 502, die App zeigt dann
+  // keine Zahlen (Jellyfins eigener Zähler ist rund doppelt so hoch und darum nicht der Ersatz).
+  router.get('/plays', requireJellyfin, async (req, res) => {
+    const ids = String(req.query.ids || '').split(',');
+    try {
+      let data;
+      try {
+        data = await stats.plays(store.data.jellyfin.userId, ids);
+      } catch (err) {
+        data = err.status === 403 ? await social.call(`/plays?ids=${encodeURIComponent(ids.join(','))}`) : null;
+        if (!data) throw err;
+      }
+      res.json(data);
+    } catch (err) {
+      statsFail(res, err);
+    }
+  });
+
   // Alle Konten dieses Servers nebeneinander: Rangliste, gemeinsamer Geschmack, was gerade läuft
   router.get('/friends', requireJellyfin, async (req, res) => {
     const range = rangeOf(req);
