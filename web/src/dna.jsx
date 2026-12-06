@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { api, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
@@ -18,6 +18,9 @@ export const personView = (key, name, imageId = null, tintId = null) => ({ type:
 export const pairView = (a, b, names = [], tintId = null) => ({ type: 'dna-pair', id: `dna:pair:${a}:${b}`, a, b, names, tintId });
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// Überschrift: lange Namen eine Stufe kleiner (dna.css .long), damit sie nicht über vier Zeilen laufen
+const LONG_TITLE = 32;
+const titleClass = (text) => (String(text || '').length > LONG_TITLE ? 'long' : undefined);
 // Rollengruppen mit je einer Akzentfarbe aus der Seitenfarbe (dna.css: --dna-c1 bis --dna-c3)
 const GROUP_NAMES = { 1: 'Künstler', 2: 'Text und Komposition', 3: 'Produktion und Technik' };
 const ROLE_GROUP = {
@@ -52,13 +55,15 @@ function Backdrop({ imageId }) {
   return <div className="dna-bg" aria-hidden="true">{imageId ? <Cover id={imageId} size={96} /> : null}</div>;
 }
 
-// Kennzahlen unter dem Kopf: große Zahl, kleines graues Wort
+// Kennzahlen unter dem Kopf: große Zahl, kleines graues Wort. items: [Zahl, Einzahl, Mehrzahl]; Nullen fallen weg
 function Stats({ items }) {
+  const shown = items.filter(([n]) => n > 0);
+  if (!shown.length) return null;
   return (
     <p className="dna-stats">
-      {items.map(([n, word]) => (
-        <span key={word}>
-          <b>{n}</b> {word}
+      {shown.map(([n, one, many]) => (
+        <span key={many}>
+          <b>{n}</b> {n === 1 ? one : many}
         </span>
       ))}
     </p>
@@ -96,12 +101,14 @@ function ask(path) {
 const REFRESH_TRIES = 6;
 const REFRESH_PAUSE = 3000;
 
+// path null: nichts fragen (Karte ohne passenden Titel)
 function useDna(path) {
   const [state, setState] = useState({ path: null, data: null, error: null });
   const [attempt, setAttempt] = useState(0);
   const [refresh, setRefresh] = useState({ path, n: 0 });
   const round = refresh.path === path ? refresh.n : 0;
   useEffect(() => {
+    if (!path) return undefined;
     let alive = true;
     let timer = null;
     if (attempt) memory.delete(path);
@@ -124,7 +131,12 @@ function useDna(path) {
   const data = current ? state.data : null;
   // waiting: MusicBrainz fehlt noch und die Seite fragt weiter nach
   const waiting = data?.complete === false && round < REFRESH_TRIES;
-  return { data, waiting, error: current ? state.error : null, retry: () => setAttempt((n) => n + 1) };
+  const retry = () => {
+    // Fehler weg, damit wieder „wird geladen“ steht, solange die neue Frage läuft
+    setState((old) => ({ ...old, error: null }));
+    setAttempt((n) => n + 1);
+  };
+  return { data, waiting, error: current ? state.error : null, retry };
 }
 
 // Abspielen: die Titel der Liste mit allen Feldern aus Jellyfin holen (toTrack), sonst aus den Angaben der Seite
@@ -153,9 +165,19 @@ async function tracksOf(songs) {
   }
   return songs.map((song) => found.get(song.id) || fallbackTrack(song));
 }
+// Nur der zuletzt angetippte Titel spielt: Bei schnellen Tipps kann eine ältere Abfrage später fertig werden und sonst
+// den neueren Titel überschreiben
+let playTurn = 0;
 function usePlaySongs(from) {
   const player = usePlayerActions();
-  return useCallback(async (songs, index) => player.playTracks(await tracksOf(songs), index, { from }), [player, from]);
+  return useCallback(
+    async (songs, index) => {
+      const turn = ++playTurn;
+      const tracks = await tracksOf(songs);
+      if (turn === playTurn) player.playTracks(tracks, index, { from });
+    },
+    [player, from]
+  );
 }
 
 
@@ -217,8 +239,18 @@ function SongRows({ songs, lines, open, from }) {
 
 function PlayAll({ songs, from }) {
   const play = usePlaySongs(from);
+  // Bei langen Listen dauert das Holen aus Jellyfin; solange ist der Knopf gesperrt (kein doppeltes Einreihen)
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    setBusy(true);
+    try {
+      await play(songs, 0);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <button className="primary" onClick={() => play(songs, 0)} disabled={!songs.length}>
+    <button className="primary" onClick={start} disabled={!songs.length || busy} aria-busy={busy || undefined}>
       <Icon name="play" size={16} /> <span className="btn-text">Abspielen</span>
     </button>
   );
@@ -377,6 +409,7 @@ function Net({ nodes, onPick, label }) {
   const scroll = useNetScroll();
   const dna = helix(width);
   const groups = [...new Set(nodes.map((n) => n.group))].sort();
+  const uid = useId().replace(/:/g, '');
   return (
     <>
       <div className="dna-net" role="group" aria-label={label} {...scroll}>
@@ -386,7 +419,7 @@ function Net({ nodes, onPick, label }) {
               {spots.slice(1).map((spot, i) => {
                 const e = edge(hub, spot);
                 return (
-                  <linearGradient key={spot.node.key} id={`dl-${hashOf(label)}-${i}`} gradientUnits="userSpaceOnUse" x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2}>
+                  <linearGradient key={spot.node.key} id={`dl-${uid}-${i}`} gradientUnits="userSpaceOnUse" x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2}>
                     <stop offset="0" className="dna-stop" stopOpacity="0.7" />
                     <stop offset="1" className="dna-stop" stopOpacity="0.05" />
                   </linearGradient>
@@ -405,7 +438,7 @@ function Net({ nodes, onPick, label }) {
                 key={spot.node.key}
                 className="dna-link"
                 d={curve(edge(hub, spot))}
-                stroke={`url(#dl-${hashOf(label)}-${i})`}
+                stroke={`url(#dl-${uid}-${i})`}
                 strokeWidth={(1 + 1.5 * Math.min(1, Math.max(0, (spot.node.size - 80) / 40))).toFixed(2)}
               />
             ))}
@@ -421,7 +454,7 @@ function Net({ nodes, onPick, label }) {
               >
                 <Face imageId={node.imageId} name={node.name} />
                 <span className="dna-label">
-                  <strong>{node.name}</strong>
+                  <strong title={node.name}>{node.name}</strong>
                   {node.lines.map((line) => (
                     <small key={line}>{line}</small>
                   ))}
@@ -468,7 +501,7 @@ export function DnaSongPane({ id, name, imageId, tintId, open }) {
         imageId: person.imageId,
         size: person === main ? 128 : (person.roles || []).includes('Mitwirkender Künstler') ? 108 : plainSize(person.key),
         group: person === main ? 1 : groupOf((person.roles || [])[0]),
-        lines: [rolesText(person.roles || []), plural(person.songs, 'Song', 'Songs')].filter(Boolean),
+        lines: [rolesText(person.roles || []), person.songs > 0 ? plural(person.songs, 'Song', 'Songs') : null].filter(Boolean),
         person,
       }))
     : [];
@@ -481,7 +514,7 @@ export function DnaSongPane({ id, name, imageId, tintId, open }) {
         </span>
         <div>
           <p className="dna-kind">SongDNA</p>
-          <h1>{track?.name || name}</h1>
+          <h1 className={titleClass(track?.name || name)}>{track?.name || name}</h1>
           {meta && <p className="dna-meta">{meta}</p>}
           {track && (
             <div className="actions">
@@ -494,9 +527,9 @@ export function DnaSongPane({ id, name, imageId, tintId, open }) {
         {data && people.length > 0 && (
           <Stats
             items={[
-              [people.length, people.length === 1 ? 'Mitwirkender' : 'Mitwirkende'],
-              ...(people.length > 1 ? [[new Set(nodes.map((n) => n.group)).size, 'Rollen-Gruppen']] : []),
-              ...(uses.length + usedIn.length ? [[uses.length + usedIn.length, 'Samples']] : []),
+              [people.length, 'Mitwirkender', 'Mitwirkende'],
+              [people.length > 1 ? new Set(nodes.map((n) => n.group)).size : 0, 'Rollengruppe', 'Rollengruppen'],
+              [uses.length + usedIn.length, 'Sample', 'Samples'],
             ]}
           />
         )}
@@ -562,6 +595,18 @@ function SampleList({ list, label, open, tintId }) {
   );
 }
 
+// Satz im Fenster unter dem Namen, aus person.songs und person.partners (Zahlen vom Server, können fehlen oder 0 sein).
+// Rückgabe: Text oder null (dann fällt die Zeile weg).
+function popText(person) {
+  const songs = Number(person.songs) || 0;
+  const partners = Number(person.partners) || 0;
+  // Ohne Zahlen keine Zeile; nur ein Song ist dieser hier
+  if (!songs) return null;
+  if (songs === 1) return 'Nur auf diesem Song in deiner Bibliothek';
+  if (!partners) return `${plural(songs, 'Song', 'Songs')} in deiner Bibliothek`;
+  return `${plural(songs, 'Song', 'Songs')} in deiner Bibliothek, mit ${plural(partners, 'Mitwirkendem', 'Mitwirkenden')}`;
+}
+
 // Fenster zu einer Person der Song-Seite: ein Kärtchen mit Pfeil direkt am angetippten Kreis (unter ihm, sonst über
 // ihm), über der Fläche. Läuft als natives Dialog-Fenster (Dialog.jsx): Esc und Zurück am Handy schließen es, ein Tipp
 // daneben auch, und der Fokus geht danach zurück zum Kreis.
@@ -586,7 +631,12 @@ function PersonPop({ person, anchor, main, tintId, open, onClose }) {
   useLayoutEffect(() => {
     const measure = () => {
       const el = card.current;
-      if (!el || !anchor.isConnected) return;
+      // Kreis ist weg (Titel gewechselt, Seite neu gezeichnet): sonst bliebe ein unsichtbares Fenster offen
+      if (!anchor.isConnected) {
+        onClose();
+        return;
+      }
+      if (!el) return;
       const rect = (anchor.querySelector('.dna-face') || anchor).getBoundingClientRect();
       const width = el.offsetWidth;
       const height = el.offsetHeight;
@@ -601,9 +651,14 @@ function PersonPop({ person, anchor, main, tintId, open, onClose }) {
       setPlace({ left, top, arrow: Math.min(Math.max(centre - left, 22), width - 22), up });
     };
     measure();
+    // Auch beim Scrollen darunter (Mausrad über dem Fenster, Wischen im Netz) bleibt die Karte am Kreis
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [anchor, shared]);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+  }, [anchor, shared, onClose]);
 
   const go = (view) => {
     onClose();
@@ -624,9 +679,7 @@ function PersonPop({ person, anchor, main, tintId, open, onClose }) {
           </span>
           <i aria-hidden="true">›</i>
         </button>
-        <p className="dna-pop-text">
-          Hat in deiner Bibliothek {plural(person.songs, 'Song', 'Songs')} mit {plural(person.partners, 'Mitwirkendem', 'Mitwirkenden')}
-        </p>
+        {popText(person) && <p className="dna-pop-text">{popText(person)}</p>}
         {other && shared > 0 && (
           <button className="dna-pop-pair" onClick={() => go(pairView(other.key, person.key, [other.name, person.name], tintId))}>
             <span className="dna-mini">
@@ -672,7 +725,7 @@ export function DnaPersonPane({ keyName, name, imageId, tintId, open }) {
         <Face imageId={shownImage} name={shownName} size={400} />
         <div>
           <p className="dna-kind">SongDNA</p>
-          <h1>{shownName}</h1>
+          <h1 className={titleClass(shownName)}>{shownName}</h1>
           {data && (
             <p className="dna-meta">
               in deiner Bibliothek
@@ -684,9 +737,17 @@ export function DnaPersonPane({ keyName, name, imageId, tintId, open }) {
             </div>
           )}
         </div>
-        {data && <Stats items={[[partners.length, 'Mitwirkende'], [songs.length, 'Songs']]} />}
+        {data && (
+          <Stats
+            items={[
+              [partners.length, 'Mitwirkender', 'Mitwirkende'],
+              [songs.length, 'Song', 'Songs'],
+            ]}
+          />
+        )}
       </header>
-      {!data && <Note error={error} retry={retry}>Lädt …</Note>}
+      {!data && <Note error={error} retry={retry}>Mitwirkende werden geladen …</Note>}
+      {data && !songs.length && !partners.length && <p className="widget-note">Zu dieser Person gibt es in deiner Bibliothek noch keine Songs.</p>}
       {partners.length > 0 && (
         <section>
           <h2 className="section-title">Mitwirkende</h2>
@@ -745,7 +806,7 @@ export function DnaPairPane({ a, b, names = [], tintId, open }) {
           )}
         </div>
       </header>
-      {!data && <Note error={error} retry={retry}>Lädt …</Note>}
+      {!data && <Note error={error} retry={retry}>Gemeinsame Songs werden geladen …</Note>}
       {data && !songs.length && <p className="widget-note">Die beiden haben keine gemeinsamen Songs in deiner Bibliothek.</p>}
       {songs.length > 0 && (
         <section>
@@ -767,19 +828,9 @@ export function DnaPairPane({ a, b, names = [], tintId, open }) {
 // onOpen(view) öffnet die Song-Seite; im großen Player schließt der Aufrufer dabei den Player (go in PlayerDepth.jsx).
 export function DnaCard({ track, variant = 'depth', onOpen }) {
   const id = !track || track.spotify || track.local ? null : track.id;
-  const [state, setState] = useState({ id: null, data: null });
+  // Wie die Seite: fehlt MusicBrainz noch, fragt die Karte von selbst nach. Ohne Daten oder bei Fehler bleibt sie weg.
+  const { data } = useDna(id ? `/music/dna/song/${encodeURIComponent(id)}` : null);
   const tint = useTint(id ? track.imageId : null);
-  useEffect(() => {
-    if (!id) return undefined;
-    let alive = true;
-    ask(`/music/dna/song/${encodeURIComponent(id)}`)
-      .then((data) => alive && setState({ id, data }))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-  const data = state.id === id ? state.data : null;
   if (!id || !data || !data.people?.length) return null;
   const main = data.people.find((p) => p.main) || data.people[0];
   const others = data.people.length - 1;
@@ -831,7 +882,7 @@ export function DnaCard({ track, variant = 'depth', onOpen }) {
           <strong>{track.name}</strong>
           <small>{line}</small>
         </div>
-        <button className="dna-card-go" onClick={go}>
+        <button className="dna-card-go" onClick={go} aria-label={`SongDNA von ${track.name} entdecken`}>
           Entdecken
         </button>
       </div>

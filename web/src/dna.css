@@ -74,6 +74,7 @@
   mask-image: linear-gradient(#000 40%, transparent);
 }
 .dna-card-bg {
+  z-index: 0;
   inset: 0;
 }
 .dna-bg .cover,
@@ -100,6 +101,9 @@
   z-index: 1;
   inset: 0;
   background: rgb(0 0 0 / 0.66);
+}
+.dna-card-bg::before {
+  background: rgb(0 0 0 / 0.8);
 }
 .dna-bg::after,
 .dna-card-bg::after {
@@ -144,7 +148,9 @@
 .dna-head h1 {
   margin: 0.2rem 0 0;
   font: 600 2.6rem / 1.04 var(--display);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  text-wrap: balance;
 }
 .dna-head h1 .link {
   font: inherit;
@@ -208,13 +214,16 @@
 .dna-head.song > div {
   justify-items: start;
 }
-.dna-head.song h1 {
-  font-size: 2.6rem;
+.dna-head h1.long {
+  font-size: 1.6rem;
+  line-height: 1.12;
 }
 @media (min-width: 761px) {
-  .dna-head h1,
-  .dna-head.song h1 {
+  .dna-head h1 {
     font-size: 3.6rem;
+  }
+  .dna-head h1.long {
+    font-size: 2.5rem;
   }
 }
 .dna-head.song .dna-meta {
@@ -314,15 +323,13 @@
   position: relative;
   flex: none;
   margin-inline: auto;
+  overflow: hidden;
 }
 .dna-net svg {
   position: absolute;
   inset: 0;
   fill: none;
   pointer-events: none;
-}
-.dna-net-in {
-  overflow: hidden;
 }
 .dna-helix path {
   stroke: color-mix(in srgb, var(--ink) 7%, transparent);
@@ -382,8 +389,10 @@
   margin-bottom: 0.5rem;
   transition: opacity 120ms;
 }
-button.dna-node:hover .dna-face {
-  opacity: 0.82;
+@media (hover: hover) {
+  button.dna-node:hover .dna-face {
+    opacity: 0.82;
+  }
 }
 button.dna-node:focus-visible {
   outline: none;
@@ -420,6 +429,10 @@ button.dna-node:focus-visible .dna-face {
   text-wrap: balance;
 }
 
+.dna .primary[aria-busy='true'] {
+  cursor: progress;
+}
+
 /* Hinweis, wenn MusicBrainz schwieg: leise */
 .dna-hint {
   margin: 0;
@@ -443,8 +456,10 @@ button.dna-node:focus-visible .dna-face {
   border-radius: 6px;
   transition: background-color 120ms;
 }
-.dna-songs li:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+@media (hover: hover) {
+  .dna-songs li:hover {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
 }
 .dna-song-main,
 .dna-sample-main {
@@ -495,8 +510,10 @@ button.dna-node:focus-visible .dna-face {
   font-size: 1.6rem;
   transition: color 120ms;
 }
-.dna-song-go:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .dna-song-go:hover {
+    color: var(--ink);
+  }
 }
 
 /* Samples */
@@ -512,7 +529,13 @@ button.dna-node:focus-visible .dna-face {
   border-radius: 6px;
   transition: background-color 120ms;
 }
-.dna-samples li:not(.off):hover {
+@media (hover: hover) {
+  .dna-samples li:not(.off):hover {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
+}
+.dna-songs li:has(:focus-visible),
+.dna-samples li:has(:focus-visible) {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .dna-samples li.off {
@@ -596,8 +619,10 @@ dialog.dna-pop:focus {
   font-style: normal;
   transition: color 120ms;
 }
-.dna-pop-head:hover i {
-  color: var(--ink);
+@media (hover: hover) {
+  .dna-pop-head:hover i {
+    color: var(--ink);
+  }
 }
 .dna-pop-text {
   margin: 0.9rem 0 0;
@@ -618,8 +643,10 @@ dialog.dna-pop:focus {
   text-align: left;
   transition: background-color 120ms;
 }
-.dna-pop-pair:hover {
-  background: color-mix(in srgb, var(--ink) 18%, transparent);
+@media (hover: hover) {
+  .dna-pop-pair:hover {
+    background: color-mix(in srgb, var(--ink) 18%, transparent);
+  }
 }
 .dna-mini {
   display: flex;
@@ -717,8 +744,10 @@ dialog.dna-pop:focus {
   font: 700 0.88rem / 1 var(--body);
   transition: border-color 120ms;
 }
-.dna-card-go:hover {
-  border-color: var(--ink);
+@media (hover: hover) {
+  .dna-card-go:hover {
+    border-color: var(--ink);
+  }
 }
 
 /* Karte rechts: gleiche Optik wie die Credits-Karte (credits.css) */
@@ -784,10 +813,4 @@ dialog.dna-pop:focus {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-}
-.dna-card-bg::before {
-  background: rgb(0 0 0 / 0.8);
-}
-.dna-card-bg {
-  z-index: 0;
 }
