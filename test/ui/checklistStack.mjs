@@ -68,7 +68,7 @@ export async function startStack() {
   });
   if (!login.ok) throw new Error(`Anmeldung: ${login.status} ${await login.text()}`);
   const vite = path.join(ROOT, 'node_modules/vite/bin/vite.js');
-  run([vite, '--config', 'web/vite.config.js', '--port', String(webPort), '--strictPort', '--host', '127.0.0.1'], { MX_API: `http://127.0.0.1:${appPort}` });
+  run([vite, '--config', 'web/vite.config.js', '--port', String(webPort), '--strictPort', '--host', '127.0.0.1'], { MX_API: `http://127.0.0.1:${appPort}`, VITE_MX_LASTFM: '1' });
   const web = `http://127.0.0.1:${webPort}`;
   await waitUrl(web, 'Vite');
   return {

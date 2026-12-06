@@ -9,6 +9,7 @@ import { liveOn, setLive } from '../live.jsx';
 import { useNarrow } from '../narrow.js';
 import { ACCENTS, THEMES, applyAccent, applyTheme, coverColorsOn, currentAccent, currentTheme, setCoverColors, visibleAccent } from '../theme.js';
 import { disconnectSpotify, useSpotify } from './Spotify.jsx';
+import { LASTFM_SHOWN } from '../lastfmShown.js';
 import { loadMe, saveMe, socialErrorText, useMyProfile, useSocialAvailable } from '../social.js';
 import { notice } from '../toast.js';
 import { pickMyAvatar, removeMyAvatar, useMyAvatar } from '../MyAvatar.jsx';
@@ -104,7 +105,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
 
   const loadAccounts = () => {
     api('/requests/status').then(setLidarr).catch(() => setLidarr({ failed: true }));
-    api('/lastfm/status').then(setLastfm).catch(() => setLastfm({ failed: true }));
+    if (LASTFM_SHOWN) api('/lastfm/status').then(setLastfm).catch(() => setLastfm({ failed: true }));
   };
   useEffect(() => {
     api('/desktop').then(setDesktop).catch(() => {});
@@ -501,7 +502,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     { words: 'anfragen alben wünschen' }
   );
   const lastfmHint = !lastfm ? 'Wird geprüft …' : lastfm.failed ? 'Nicht abrufbar' : lastfm.connected ? `Verbunden als ${lastfm.username}` : 'Nicht verbunden';
-  add(
+  if (LASTFM_SHOWN) add(
     'services',
     'lastfm',
     'Last.fm',

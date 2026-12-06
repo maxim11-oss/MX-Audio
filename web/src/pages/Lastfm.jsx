@@ -4,13 +4,15 @@ import Art from '../Art.jsx';
 import { Cover } from '../Cover.jsx';
 import { Icon } from '../icons.jsx';
 import { RequestButton } from './Requests.jsx';
+import { LASTFM_SHOWN } from '../lastfmShown.js';
 
 const number = new Intl.NumberFormat('de');
 
 // Zustand der Last.fm-Verbindung; liefert das Formular, solange keine besteht
 export function useLastfm() {
-  const [status, setStatus] = useState(null);
+  const [status, setStatus] = useState(LASTFM_SHOWN ? null : { connected: false, hidden: true });
   const reload = useCallback(() => {
+    if (!LASTFM_SHOWN) return;
     api('/lastfm/status').then(setStatus).catch((err) => setStatus({ connected: false, error: err.message }));
   }, []);
   useEffect(reload, [reload]);
@@ -174,7 +176,7 @@ export function Recommendations({ open, onRequest, ownOnly = false }) {
     };
   }, [status?.connected]);
 
-  if (!status) return null;
+  if (!status || status.hidden) return null;
   if (ownOnly && !(status.connected && state.data?.shelved.length)) return null;
   if (!status.connected) {
     return (
