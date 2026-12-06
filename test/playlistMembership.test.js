@@ -82,8 +82,16 @@ test('planChanges: Abwählen entfernt alle Vorkommen, Anwählen nur fehlende Tit
   assert.deepEqual(planChanges([A, B], [playlist('p2', 'Zwei', have({ [A]: ['y1'] }))], new Map([['p2', 'partial']])), []);
 });
 
-test('planChanges: Ziele ohne bekannten Stand werden nie angefasst', () => {
-  assert.deepEqual(planChanges([A], [playlist('p1', 'Eins', null)], new Map([['p1', 'on']])), []);
+test('planChanges: Ziele ohne bekannten Stand nur bei Antippen, dann frisch lesen', () => {
+  // Nicht angetippt: nie anfassen
+  assert.deepEqual(planChanges([A], [playlist('p1', 'Eins', null)], new Map()), []);
+  assert.deepEqual(planChanges([A], [playlist('p1', 'Eins', null)], new Map([['p1', 'off']])), []);
+  // Angetippt: hinein, aber beim Speichern frisch lesen (fresh), damit nichts doppelt landet
+  const plan = planChanges([A], [playlist('p1', 'Eins', null)], new Map([['p1', 'on']]));
+  assert.equal(plan.length, 1);
+  assert.deepEqual(plan[0].add, [A]);
+  assert.equal(plan[0].fresh, true);
+  assert.deepEqual(planChanges([], [playlist('p1', 'Eins', null)], new Map([['p1', 'on']])), []);
 });
 
 // Ein Mock für das Netz: protokolliert jeden Aufruf

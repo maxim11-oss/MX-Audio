@@ -39,7 +39,13 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
     return data;
   };
 
+  // Last.fm gibt Hördaten seit 1.12.2026 nur noch an Schlüssel von Pro-Konten heraus (Fehler 33). Dann eine
+  // Weile nicht mehr fragen, sonst scheitert jedes Öffnen der Statistik erneut an mehreren Abfragen.
+  const PRO_PAUSE = 10 * 60 * 1000;
+  let proBlocked = null; // { key, at }
+
   async function call(method, params = {}, credentials = store.data.lastfm) {
+    if (proBlocked?.key === credentials.apiKey && Date.now() - proBlocked.at < PRO_PAUSE) throw proError();
     const query = new URLSearchParams({ method, api_key: credentials.apiKey, format: 'json', ...params });
     let response;
     try {
@@ -57,11 +63,21 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
         26: 'Dieser API-Schlüssel ist gesperrt.',
         29: 'Zu viele Anfragen an Last.fm. Bitte in ein paar Minuten noch einmal.',
       };
+      if (data.error === 33) {
+        proBlocked = { key: credentials.apiKey, at: Date.now() };
+        throw proError();
+      }
       const error = new Error(known[data.error] || `Last.fm meldet: ${data.message}`);
       error.code = data.error;
       throw error;
     }
     return data;
+  }
+
+  function proError() {
+    const error = new Error('Last.fm gibt Hördaten seit Dezember 2026 nur noch mit einem Pro-Konto heraus. Die Statistik zählt bis dahin, was über deinen Server lief.');
+    error.code = 33;
+    return error;
   }
 
   // Mehrere Abfragen mit höchstens vier gleichzeitig – Last.fm bremst sonst
