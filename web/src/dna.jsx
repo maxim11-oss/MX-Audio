@@ -372,26 +372,68 @@ function useNetScroll() {
   };
 }
 
-// nodes: { key, name, imageId, size, lines: [Text], hub } – der erste ist die Mitte. onPick(node, Element) macht die
-// Kreise zu Knöpfen; ohne onPick (oder mit node.still) bleibt ein Kreis reine Anzeige.
-// Doppelhelix als leises Hintergrundmotiv: zwei Sinuskurven mit kurzen Querstreben, läuft über die ganze Fläche
+// Doppelhelix als Rückgrat des Netzes, räumlich: Zwei Stränge umeinander; wo cos(θ) > 0 liegt Strang A vorne (hell,
+// dick), sonst Strang B. Querstreben (Basenpaare) im Wechsel in den drei Gruppenfarben. Die Helix ist eine Welle
+// länger als die Fläche und gleitet in dna.css um genau eine Welle nach links: nahtlos endlos.
+// Eine Welle = 12 Basenpaare (alle 20 px), durch 3 teilbar: Die Farbfolge passt beim Neustart der Schleife nahtlos
+const HELIX_WAVE = 240;
+const HELIX_AMP = 54;
+const HELIX_STEP = 4;
 function helix(width) {
-  const mid = NET_HEIGHT / 2;
-  const amp = 46;
-  const wave = 240;
-  const a = [];
-  const b = [];
-  for (let x = 0; x <= width; x += 6) {
-    const y = amp * Math.sin((x / wave) * 2 * Math.PI);
-    a.push(`${x},${(mid + y).toFixed(1)}`);
-    b.push(`${x},${(mid - y).toFixed(1)}`);
+  // Auf Höhe der mittleren Kreisreihe, damit die Stränge zwischen den Kreisen hindurchlaufen
+  const mid = NET_LANES.mid;
+  const total = width + HELIX_WAVE;
+  const at = (x) => (x / HELIX_WAVE) * 2 * Math.PI;
+  const y = (x, sign) => (mid + sign * HELIX_AMP * Math.sin(at(x))).toFixed(1);
+  let front = '';
+  let back = '';
+  for (let x = 0; x < total; x += HELIX_STEP) {
+    const aFront = Math.cos(at(x + HELIX_STEP / 2)) > 0;
+    const segA = `M${x},${y(x, 1)}L${x + HELIX_STEP},${y(x + HELIX_STEP, 1)}`;
+    const segB = `M${x},${y(x, -1)}L${x + HELIX_STEP},${y(x + HELIX_STEP, -1)}`;
+    if (aFront) {
+      front += segA;
+      back += segB;
+    } else {
+      front += segB;
+      back += segA;
+    }
   }
-  let rungs = '';
-  for (let x = 11; x < width; x += 22) {
-    const y = amp * Math.sin((x / wave) * 2 * Math.PI);
-    if (Math.abs(y) > amp * 0.3) rungs += `M${x},${(mid + y).toFixed(1)}V${(mid - y).toFixed(1)}`;
+  const rungs = ['', '', ''];
+  for (let x = 10, n = 0; x < total; x += 20, n++) {
+    if (Math.abs(Math.sin(at(x))) < 0.25) continue;
+    rungs[n % 3] += `M${x},${y(x, 1)}V${y(x, -1)}`;
   }
-  return { a: `M${a.join('L')}`, b: `M${b.join('L')}`, rungs };
+  return { front, back, rungs };
+}
+
+// Signal von der Mitte zu einem Kreis: jeder Kreis bekommt seinen eigenen Takt aus dem Schlüssel, damit nicht alle
+// Lichtpunkte gleichzeitig loslaufen
+const pulseOf = (key) => ({ duration: 2.6 + (hashOf(key) % 17) / 10, delay: (hashOf(`${key}*`) % 30) / 10 });
+
+// Reihenfolge beim Öffnen: Das Netz wächst wie eine Welle von der Mitte nach außen. spot: { node, x, y } eines Kreises,
+// hub: die Mitte, index: Platz in der Liste (0 = Mitte). Rückgabe: Verzögerung in ms. Ab 900 px Abstand ist Schluss
+// (Kreise weit rechts liegen am Anfang außerhalb des Bildes), darum ist alles nach spätestens 1,1 s da.
+const REVEAL_START = 150;
+const REVEAL_SPAN = 950;
+const REVEAL_REACH = 900;
+function revealDelay(spot, hub, index) {
+  if (index === 0) return 0;
+  const distance = Math.hypot(spot.x - hub.x, spot.y - hub.y);
+  return REVEAL_START + (Math.min(distance, REVEAL_REACH) / REVEAL_REACH) * REVEAL_SPAN;
+}
+
+// Läuft nur, solange das Netz zu sehen ist: Endlos-Animationen kosten am Handy sonst Akku im Hintergrund
+function useInView(ref) {
+  const [seen, setSeen] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(([entry]) => setSeen(entry.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref]);
+  return seen;
 }
 
 // Geschwungene Kurve von Rand zu Rand
@@ -407,12 +449,17 @@ function Net({ nodes, onPick, label }) {
   const { spots, width, height } = layoutNet(nodes);
   const hub = spots[0];
   const scroll = useNetScroll();
+  const live = useInView(scroll.ref);
+  // Kreis unter Maus oder Fokus: seine Linie leuchtet, die anderen treten zurück
+  const [hot, setHot] = useState(null);
   const dna = helix(width);
   const groups = [...new Set(nodes.map((n) => n.group))].sort();
   const uid = useId().replace(/:/g, '');
+  const delays = spots.map((spot, i) => Math.max(0, Math.round(revealDelay(spot, hub, i)) || 0));
+  const halo = hub.node.size + 22;
   return (
     <>
-      <div className="dna-net" role="group" aria-label={label} {...scroll}>
+      <div className={`dna-net${live ? ' live' : ''}${hot ? ' focus' : ''}`} role="group" aria-label={label} {...scroll}>
         <div className="dna-net-in" style={{ width, height }}>
           <svg width={width} height={height} aria-hidden="true">
             <defs>
@@ -420,37 +467,62 @@ function Net({ nodes, onPick, label }) {
                 const e = edge(hub, spot);
                 return (
                   <linearGradient key={spot.node.key} id={`dl-${uid}-${i}`} gradientUnits="userSpaceOnUse" x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2}>
-                    <stop offset="0" className="dna-stop" stopOpacity="0.7" />
-                    <stop offset="1" className="dna-stop" stopOpacity="0.05" />
+                    <stop offset="0" className="dna-stop" stopOpacity="0.85" />
+                    <stop offset="1" className={`dna-stop g${spot.node.group}`} stopOpacity="0.35" />
                   </linearGradient>
                 );
               })}
             </defs>
             {spots.length > 1 && (
-              <g className="dna-helix">
-                <path d={dna.a} />
-                <path d={dna.b} />
-                <path d={dna.rungs} />
+              <g className="dna-helix" style={{ '--wave': `${HELIX_WAVE}px` }}>
+                <path className="back" d={dna.back} />
+                {dna.rungs.map((d, g) => (
+                  <path key={g} className={`rung g${g + 1}`} d={d} />
+                ))}
+                <path className="front" d={dna.front} />
               </g>
             )}
-            {spots.slice(1).map((spot, i) => (
-              <path
-                key={spot.node.key}
-                className="dna-link"
-                d={curve(edge(hub, spot))}
-                stroke={`url(#dl-${uid}-${i})`}
-                strokeWidth={(1 + 1.5 * Math.min(1, Math.max(0, (spot.node.size - 80) / 40))).toFixed(2)}
-              />
-            ))}
+            {spots.length > 1 && (
+              <g className="dna-orbits" style={{ transformOrigin: `${hub.x}px ${hub.y}px` }}>
+                <circle cx={hub.x} cy={hub.y} r={hub.node.size / 2 + 46} />
+                <circle cx={hub.x} cy={hub.y} r={hub.node.size / 2 + 104} />
+              </g>
+            )}
+            {spots.slice(1).map((spot, i) => {
+              const d = curve(edge(hub, spot));
+              const pulse = pulseOf(spot.node.key);
+              const state = hot === spot.node.key ? ' hot' : '';
+              return (
+                <g key={spot.node.key} className={`dna-wire g${spot.node.group}${state}`} style={{ '--delay': `${delays[i + 1]}ms` }}>
+                  <path
+                    className="dna-link"
+                    d={d}
+                    pathLength="100"
+                    stroke={`url(#dl-${uid}-${i})`}
+                    strokeWidth={(1.2 + 1.8 * Math.min(1, Math.max(0, (spot.node.size - 80) / 40))).toFixed(2)}
+                  />
+                  <path className="dna-pulse" d={d} pathLength="100" style={{ '--pulse': `${pulse.duration}s`, '--pulse-delay': `${pulse.delay}s` }} />
+                </g>
+              );
+            })}
           </svg>
+          {spots.length > 1 && (
+            <span className="dna-halo" aria-hidden="true" style={{ left: hub.x - halo / 2, top: hub.y - halo / 2, width: halo, height: halo }} />
+          )}
           {spots.map(({ node, x, y }, i) => {
             const Tag = onPick && !node.still ? 'button' : 'div';
+            const mark = i === 0 ? undefined : () => setHot(node.key);
+            const unmark = () => setHot((k) => (k === node.key ? null : k));
             return (
               <Tag
                 key={node.key}
-                className={`dna-node g${node.group}${i === 0 ? ' hub' : ''}`}
-                style={{ left: x - NET_LABEL / 2, top: y - node.size / 2, width: NET_LABEL, '--size': `${node.size}px` }}
+                className={`dna-node g${node.group}${i === 0 ? ' hub' : ''}${hot === node.key ? ' hot' : ''}`}
+                style={{ left: x - NET_LABEL / 2, top: y - node.size / 2, width: NET_LABEL, '--size': `${node.size}px`, '--delay': `${delays[i]}ms` }}
                 onClick={Tag === 'button' ? (e) => onPick(node, e.currentTarget) : undefined}
+                onPointerEnter={(e) => e.pointerType === 'mouse' && mark?.()}
+                onPointerLeave={unmark}
+                onFocus={mark}
+                onBlur={unmark}
               >
                 <Face imageId={node.imageId} name={node.name} />
                 <span className="dna-label">
