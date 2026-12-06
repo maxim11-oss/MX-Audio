@@ -33,8 +33,11 @@ export function WindowButtons() {
   const { maximized, fullscreen } = useWindowState();
   const win = window.mxWindow;
   if (!win || fullscreen) return null;
+  // Die Befehle kommen über die contextBridge (preload.cjs), und die kopiert jedes Argument ins Hauptprogramm.
+  // Direkt als onClick bekämen sie das Klick-Ereignis mit, das sich nicht kopieren lässt („An object could not be
+  // cloned“): Der Befehl kam nie an (Maxim 6.12., Linux 0.9.84). Darum ohne Argument aufrufen.
   const button = (label, icon, action) => (
-    <button className="icon-btn" onClick={action} aria-label={label} title={label}>
+    <button className="icon-btn" onClick={() => action()} aria-label={label} title={label}>
       <Icon name={icon} size={20} />
     </button>
   );

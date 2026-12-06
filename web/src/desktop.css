@@ -607,14 +607,9 @@ html.win-overlay {
   stroke-width: 0.8;
 }
 @media (min-width: 761px) {
-  /* Platz für die Fensterknöpfe als Außenabstand, nicht als Innenabstand: Die Ziehfläche ist der ganze Kasten der
-     Leiste samt Innenabstand. Lag sie unter den Knöpfen, entschied die Reihenfolge der Flächen, ob ein Klick den
-     Knopf traf oder das Fenster zog; unter KDE/Wayland gingen die Knöpfe so in 0.9.84 wieder nicht (Maxim 6.12.).
-     Jetzt endet die Ziehfläche vor den Knöpfen, die Reihenfolge spielt keine Rolle mehr. */
   html.win-overlay .music-head.top-head {
     height: var(--bar-h);
-    /* minus die 8 px Innenabstand rechts (spotify-desktop.css): Konto bleibt, wo es war */
-    margin-right: calc(var(--wco-w) - 8px);
+    padding-right: var(--wco-w);
     -webkit-app-region: drag;
   }
   html.win-overlay .top-head :is(button, input, label, a, select),
