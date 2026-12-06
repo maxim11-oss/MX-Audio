@@ -2904,6 +2904,16 @@ function AlbumDetail({ id, open, preview }) {
   );
 }
 
+// Zählzeile im Künstlerkopf, z. B. „3 Alben · 1 Single oder EP“. Liefert die Teile als Liste; die Aufrufer fügen sie
+// mit ihrem Trennzeichen zusammen. Eine leere Liste heißt: keine Zeile zeigen.
+function artistCounts(albums, singles) {
+  // Nullen fallen weg; bei reinen Gastauftritten (beides 0) gibt es keine Zeile
+  return [
+    albums > 0 && `${albums} ${albums === 1 ? 'Album' : 'Alben'}`,
+    singles > 0 && (singles === 1 ? '1 Single oder EP' : `${singles} Singles und EPs`),
+  ].filter(Boolean);
+}
+
 function ArtistDetail({ id, name, open, preview }) {
   const player = usePlayerActions();
   const narrow = useNarrow();
@@ -2971,14 +2981,13 @@ function ArtistDetail({ id, name, open, preview }) {
         <div>
           <p className="dd-kind">Künstler</p>
           <h1 className={titleStep(artist.Name || name)}>{artist.Name || name}</h1>
-          {data && (
+          {data && artistCounts(albums.length, singles.length).length > 0 && (
             <p className="dd-meta">
-              {[`${albums.length} ${albums.length === 1 ? 'Album' : 'Alben'}`, singles.length > 0 && `${singles.length} Singles und EPs`].filter(Boolean).join(' • ')}
+              {artistCounts(albums.length, singles.length).join(' • ')}
             </p>
           )}
           <p className="detail-meta">
-            Künstler{data && ` · ${albums.length} ${albums.length === 1 ? 'Album' : 'Alben'}`}
-            {singles.length > 0 && ` · ${singles.length} Singles und EPs`}
+            {['Künstler', ...(data ? artistCounts(albums.length, singles.length) : [])].join(' · ')}
           </p>
           <div className="actions">
             <PlayButton from={fromArtist(id, artist.Name || name)} start={playAll} text="Alles abspielen" />

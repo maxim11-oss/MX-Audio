@@ -73,31 +73,58 @@ const memory = new Map();
 function ask(path) {
   let job = memory.get(path);
   if (!job) {
-    job = api(path).catch((err) => {
-      memory.delete(path);
-      throw err;
-    });
+    job = api(path).then(
+      (data) => {
+        // Noch ohne MusicBrainz: nicht merken, die nächste Frage holt den neueren Stand
+        if (data?.complete === false) memory.delete(path);
+        return data;
+      },
+      (err) => {
+        memory.delete(path);
+        throw err;
+      }
+    );
     memory.set(path, job);
     if (memory.size > 60) memory.delete(memory.keys().next().value);
   }
   return job;
 }
 
+// Fehlt MusicBrainz noch (complete: false), holt der Server es im Hintergrund weiter. Die Seite fragt dann von selbst
+// nach, bis es da ist: höchstens 6 Mal (jede Frage wartet am Server bis zu 15 s, zusammen rund 1,5 Min.). Der alte Stand
+// bleibt dabei stehen, neue Kreise kommen einfach dazu.
+const REFRESH_TRIES = 6;
+const REFRESH_PAUSE = 3000;
+
 function useDna(path) {
   const [state, setState] = useState({ path: null, data: null, error: null });
   const [attempt, setAttempt] = useState(0);
+  const [refresh, setRefresh] = useState({ path, n: 0 });
+  const round = refresh.path === path ? refresh.n : 0;
   useEffect(() => {
     let alive = true;
+    let timer = null;
     if (attempt) memory.delete(path);
     ask(path)
-      .then((data) => alive && setState({ path, data, error: null }))
-      .catch((err) => alive && setState({ path, data: null, error: err.message || 'Nicht erreichbar' }));
+      .then((data) => {
+        if (!alive) return;
+        setState({ path, data, error: null });
+        if (data?.complete === false && round < REFRESH_TRIES) {
+          timer = setTimeout(() => setRefresh({ path, n: round + 1 }), REFRESH_PAUSE);
+        }
+      })
+      // Beim Nachfragen bleibt der letzte Stand stehen; nur ohne Stand zeigt die Seite den Fehler
+      .catch((err) => alive && !round && setState({ path, data: null, error: err.message || 'Nicht erreichbar' }));
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
-  }, [path, attempt]);
+  }, [path, attempt, round]);
   const current = state.path === path;
-  return { data: current ? state.data : null, error: current ? state.error : null, retry: () => setAttempt((n) => n + 1) };
+  const data = current ? state.data : null;
+  // waiting: MusicBrainz fehlt noch und die Seite fragt weiter nach
+  const waiting = data?.complete === false && round < REFRESH_TRIES;
+  return { data, waiting, error: current ? state.error : null, retry: () => setAttempt((n) => n + 1) };
 }
 
 // Abspielen: die Titel der Liste mit allen Feldern aus Jellyfin holen (toTrack), sonst aus den Angaben der Seite
@@ -332,9 +359,9 @@ function curve({ x1, y1, x2, y2 }) {
 }
 
 // nodes: { key, name, imageId, size, group (1 bis 3), lines: [Text], still } – der erste ist die Mitte. onPick(node, Element) macht
-// die Kreise zu Knöpfen; ohne onPick (oder mit node.still) bleibt ein Kreis reine Anzeige. poster: der Titel als große Kontur
-// hinter dem Netz. Unter dem Netz die Legende der vorkommenden Gruppen.
-function Net({ nodes, onPick, label, poster }) {
+// die Kreise zu Knöpfen; ohne onPick (oder mit node.still) bleibt ein Kreis reine Anzeige. Unter dem
+// Netz die Legende der vorkommenden Gruppen.
+function Net({ nodes, onPick, label }) {
   const { spots, width } = layoutNet(nodes);
   const hub = spots[0];
   const scroll = useNetScroll();
@@ -344,7 +371,6 @@ function Net({ nodes, onPick, label, poster }) {
     <>
       <div className="dna-net" role="group" aria-label={label} {...scroll}>
         <div className="dna-net-in" style={{ width, height: NET_HEIGHT }}>
-          {poster && <span className="dna-poster" aria-hidden="true">{poster}</span>}
           <svg width={width} height={NET_HEIGHT} aria-hidden="true">
             <defs>
               {spots.slice(1).map((spot, i) => {
@@ -411,7 +437,7 @@ function Net({ nodes, onPick, label, poster }) {
 const rolesText = (roles) => (roles.length > 1 ? `${roles[0]} + ${plural(roles.length - 1, 'Rolle', 'Rollen')}` : roles[0] || '');
 
 export function DnaSongPane({ id, name, imageId, tintId, open }) {
-  const { data, error, retry } = useDna(`/music/dna/song/${encodeURIComponent(id)}`);
+  const { data, waiting, error, retry } = useDna(`/music/dna/song/${encodeURIComponent(id)}`);
   const [pop, setPop] = useState(null);
   const track = data?.track;
   const people = data?.people || [];
@@ -465,12 +491,16 @@ export function DnaSongPane({ id, name, imageId, tintId, open }) {
       </header>
 
       {!data && <Note error={error} retry={retry}>Mitwirkende werden geladen …</Note>}
-      {data && !data.complete && <p className="widget-note dna-hint">MusicBrainz hat nicht geantwortet, es stehen nur Daten aus deiner Bibliothek da.</p>}
+      {data?.complete === false && (
+        <p className="widget-note dna-hint" role="status">
+          {waiting ? 'Weitere Mitwirkende werden geladen …' : 'Weitere Mitwirkende kommen beim nächsten Öffnen dazu.'}
+        </p>
+      )}
 
       {nodes.length > 0 && (
         <section>
           <h2 className="section-title">Mitwirkende</h2>
-          <Net nodes={nodes} label="Mitwirkende" poster={track?.name || name} onPick={(node, anchor) => setPop({ person: node.person, anchor })} />
+          <Net nodes={nodes} label="Mitwirkende" onPick={(node, anchor) => setPop({ person: node.person, anchor })} />
         </section>
       )}
 
@@ -648,7 +678,7 @@ export function DnaPersonPane({ keyName, name, imageId, tintId, open }) {
       {partners.length > 0 && (
         <section>
           <h2 className="section-title">Mitwirkende</h2>
-          <Net nodes={nodes} label="Mitwirkende" poster={shownName} onPick={(node) => open(pairView(keyName, node.key, [shownName, node.name], tintId || shownImage))} />
+          <Net nodes={nodes} label="Mitwirkende" onPick={(node) => open(pairView(keyName, node.key, [shownName, node.name], tintId || shownImage))} />
         </section>
       )}
       {songs.length > 0 && (

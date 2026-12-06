@@ -331,25 +331,6 @@
 .dna-stop {
   stop-color: var(--dna-light);
 }
-/* Der Titel als große Kontur hinter dem Netz, wischt mit */
-.dna-poster {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  color: transparent;
-  -webkit-text-stroke: 1px color-mix(in srgb, var(--ink) 9%, transparent);
-  font: 700 9rem / 1 var(--display);
-  letter-spacing: -0.02em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  pointer-events: none;
-}
-@media (min-width: 761px) {
-  .dna-poster {
-    font-size: 13rem;
-  }
-}
 /* Ringe in der Gruppenfarbe; die Mitte doppelt, mit weichem Schein */
 .dna-node .dna-face > * {
   box-shadow: 0 0 0 2.5px var(--g);

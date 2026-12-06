@@ -108,7 +108,9 @@
     gap: 14px;
     width: 100%;
     height: 100%;
-    padding-right: 56px;
+    /* Nur so viel Rand, dass der Titel nicht am Kachelrand klebt. Der Abspielknopf erscheint erst beim Zeigen und
+       liegt dann über dem Titelende (wie bei Spotify); mit 56 px Platz für ihn brach „Graduation“ mitten im Wort */
+    padding-right: 12px;
     text-align: left;
   }
   .hs-tile-open .cover {
@@ -126,7 +128,8 @@
     font-size: 16px;
     font-weight: 700;
     line-height: 1.25;
-    overflow-wrap: anywhere;
+    /* Nur Wörter trennen, die allein nicht in die Zeile passen */
+    overflow-wrap: break-word;
   }
   .hs-tile-play {
     position: absolute;

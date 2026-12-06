@@ -16,13 +16,11 @@ import WeekSleeve, { sleeveInfo } from '../WeekSleeve.jsx';
 import '../stats-recap.css';
 import '../stats-clean.css';
 
-// Wie bei Spotify von der Woche bis zum Jahr (server: social/stats.js, Last.fm: server/lastfm.js)
+// Vier Zeiträume, damit die Leiste am Handy in eine Reihe passt (6.12.: vorher sieben, am Handy drei Reihen vor der
+// ersten Zahl). Der Server kennt weiter auch 14, 60 und 90 Tage (server: social/stats.js, Last.fm: server/lastfm.js)
 const RANGES = [
   ['7', 'Woche'],
-  ['14', '2 Wochen'],
   ['30', 'Monat'],
-  ['60', '60 Tage'],
-  ['90', '90 Tage'],
   ['365', 'Jahr'],
   ['all', 'Alles'],
 ];
