@@ -76,6 +76,12 @@ const track = (id, name, albumId, index, artists, items) => ({
   ImageTags: {},
   UserData: { IsFavorite: false, PlayCount: 3 },
   Container: 'wav',
+  // Mitwirkende aus den Tags (Credits, credits.jsx); der Interpret als Autor wird dort mit ihm zusammengelegt
+  People: [
+    { Name: artists[0], Type: 'Composer' },
+    { Name: 'Testproduzent', Type: 'Producer' },
+    { Name: 'Testtechnik', Type: 'Mixer' },
+  ],
 });
 export const TRACKS = [
   track(IDS.stronger, 'Stronger', IDS.graduation, 1, ['Kanye West'], [IDS.kanye]),

@@ -1,0 +1,91 @@
+/* ── Credits (credits.jsx) ───────────────────────────────────
+   Fenster mit allen Mitwirkenden eines Titels, nach Gruppen wie bei Spotify, und die Karte in der rechten Spalte
+   am PC (unter „Über den Künstler“). Das Fenster baut auf .picker (styles.css) auf. */
+.credits-dialog.picker {
+  width: min(36rem, calc(100vw - 2rem));
+  padding: 0;
+}
+.credits-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.4rem 1.4rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.credits-head h2 {
+  margin: 0;
+  font: 700 1.5rem / 1.2 var(--body);
+}
+.credits-head p {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.credits-body {
+  display: grid;
+  gap: 1.5rem;
+  max-height: min(60vh, 36rem);
+  padding: 1.25rem 1.4rem 1.5rem;
+  overflow-y: auto;
+}
+.credits-body h3 {
+  margin: 0 0 0.5rem;
+  font: 700 1.15rem / 1.3 var(--body);
+}
+.credits-body ul,
+.now-panel-credits ul {
+  display: grid;
+  gap: 0.9rem;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.credits-body li,
+.now-panel-credits li {
+  display: grid;
+  gap: 0.1rem;
+}
+.credits-body strong,
+.now-panel-credits strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.credits-body small,
+.now-panel-credits small {
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+.credits-none {
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+
+/* Karte rechts: gleiche Kopfzeile wie „Als Nächstes“ (desktop.css) */
+.now-panel-credits {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem;
+}
+.now-panel-credits header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.now-panel-credits h4 {
+  margin: 0;
+  font: 700 1rem var(--body);
+}
+.now-panel-credits .link {
+  color: var(--dim);
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.now-panel-credits .link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}

@@ -6,7 +6,7 @@ import { Icon } from './icons.jsx';
 import { useNarrow } from './narrow.js';
 import { dragToClose, slideOut } from './swipe.js';
 
-const visibleItems = (root) => [...root.querySelectorAll('[role="menuitem"]:not(:disabled)')].filter((item) => item.getClientRects().length);
+const visibleItems = (root) => [...root.querySelectorAll('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)')].filter((item) => item.getClientRects().length);
 
 // Pfeiltasten, Pos1 und Ende wandern durch die Einträge (ausgeblendete wie die nur fürs Handy zählen nicht)
 function arrowKeys(root, e) {
@@ -163,6 +163,8 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', face, ch
   // Wird es dabei höher als der Platz darunter, rückt es nach oben.
   const choose = (e) => {
     const element = menu.current;
+    // Ein Häkchen (menuitemcheckbox, etwa die Spalten der Titeltabelle) schaltet nur um: Menü und Fokus bleiben
+    if (e.target.closest('[role="menuitemcheckbox"]')) return undefined;
     if (!e.target.closest('[aria-expanded]')) return element.hidePopover();
     requestAnimationFrame(() => {
       const box = element.getBoundingClientRect();

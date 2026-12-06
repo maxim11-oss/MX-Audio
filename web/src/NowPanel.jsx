@@ -11,6 +11,7 @@ import { QueueActions, useSource } from './NowPlaying.jsx';
 import { usePlayerActions, usePlayerValue } from './player.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
 import { useArtist } from './useArtist.js';
+import { CreditsPanelCard } from './credits.jsx';
 
 // Rechte Spalte am PC, wie „Läuft gerade“ bei Spotify: großes Cover, Titel, Künstler, was als Nächstes kommt
 export default function NowPanel({ onBig, onQueue, onClose }) {
@@ -95,6 +96,9 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
             {about && <span className="now-panel-about">{about}</span>}
           </button>
         )}
+
+        {/* Wer mitgewirkt hat, wie bei Spotify; „Alle anzeigen“ öffnet das Fenster (credits.jsx) */}
+        <CreditsPanelCard track={track} key={track.id} />
 
         <section className="now-panel-card now-panel-next" aria-label="Als Nächstes">
           <header>

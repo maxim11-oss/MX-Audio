@@ -42,6 +42,8 @@ import { isPinned, isSpecialPin, movePin, pinOrder, setPinOrder, togglePin, useP
 import { addToLibrary, inLibrary, toggleLibrary, useLibrary } from '../library.js';
 import { localAvailable, localItems, refreshLocal, useLocalMusic } from '../localMusic.js';
 import { ZoomableCover } from '../CoverZoom.jsx';
+import { CreditsHost } from '../credits.jsx';
+import { ColumnMenu, TrackViewMenu, useTrackView } from '../trackView.jsx';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, isDownloaded, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setKey, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
@@ -412,7 +414,7 @@ const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-
 
 // Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
 // (läuft gerade, Favorit, ausgewählt, gerade eingereiht); ihre Handler holt sie beim Antippen aus host.
-const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, bulk, queued, showAlbum, showPlays, count, removable, table, host }) {
+const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, bulk, queued, showAlbum, showPlays, count, removable, table, artistCol, hideTime, host }) {
   return (
     <li
       data-row={i}
@@ -461,7 +463,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
                 <Icon name="downloaded" size={14} />
               </span>
             )}
-            {table && showAlbum ? (
+            {artistCol ? null : table && showAlbum ? (
               <>
                 {track.artist}
                 {item.Album && <span className="dd-inline-album">{track.artist ? ' · ' : ''}{item.Album}</span>}
@@ -473,14 +475,16 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         </span>
         {/* PC-Tabelle: Album als eigene Spalte (am Handy ausgeblendet, detail-desktop.css) */}
         {table && showAlbum && <span className="track-album" title={item.Album}>{item.Album}</span>}
+        {/* Albumseite in der Ansicht „Kompakt“: Künstler als eigene Spalte (trackView.jsx) */}
+        {artistCol && <span className="track-artist" title={track.artist}>{track.artist}</span>}
         {showPlays && (
           <span className="track-plays mono" title={`${count}-mal gehört`}>
-            {count}
+            {table ? count.toLocaleString('de-DE') : count}
             <span className="wide-only"> {count === 1 ? 'Wiedergabe' : 'Wiedergaben'}</span>
             <span className="narrow-only">×</span>
           </span>
         )}
-        <span className="mono dim">{clock(track.durationMs / 1000)}</span>
+        {!hideTime && <span className="mono dim">{clock(track.durationMs / 1000)}</span>}
       </button>
       <button
         className={favorite ? 'icon-btn lit' : 'icon-btn'}
@@ -558,7 +562,16 @@ function useDownloaded(items) {
 }
 
 // from: Herkunft für den großen Player ({ label, name }), etwa die Playlist, aus der abgespielt wird
-function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRemove, from, table }) {
+function TrackList({ items, numbered, showAlbum, showPlays: playsProp, plays, context, onRemove, from, table, view }) {
+  // Albumseite am PC: Ansicht und Spalten wie bei Spotify wählbar (trackView.jsx). Ohne view bleibt alles wie bisher.
+  const columns = useTrackView();
+  const narrow = useNarrow();
+  const own = Boolean(table && view && !narrow);
+  const compact = own && columns.view !== 'list';
+  const artistCol = Boolean(compact && columns.artist);
+  const showPlays = own ? columns.plays : playsProp;
+  const hideTime = own ? !columns.time : false;
+  const cols = own ? { '--dd-cols': ['16px', 'minmax(0, 1fr)', artistCol && 'minmax(0, 0.7fr)', showPlays && '8rem', !hideTime && '4.5rem'].filter(Boolean).join(' ') } : undefined;
   const player = usePlayerActions();
   const { trackId, playing } = useNow();
   const isFavorite = usePlayerValue((p) => p.isFavorite);
@@ -647,15 +660,17 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
     <>
     {/* PC: Spaltenkopf der Tabelle (am Handy ausgeblendet) */}
     {table && (
-      <div className={['dd-thead', showAlbum && 'dd-album', showPlays && 'dd-plays'].filter(Boolean).join(' ')} aria-hidden="true">
-        <span className="dd-h-no">#</span>
-        <span className="dd-h-title">Titel</span>
-        {showAlbum && <span className="dd-h-album">Album</span>}
-        {showPlays && <span className="dd-h-plays">Wiedergaben</span>}
-        <span className="dd-h-time"><Icon name="clock" size={16} /></span>
+      <div className={['dd-thead', showAlbum && 'dd-album', showPlays && 'dd-plays', own && 'dd-own'].filter(Boolean).join(' ')} style={cols}>
+        <span className="dd-h-no" aria-hidden="true">#</span>
+        <span className="dd-h-title" aria-hidden="true">Titel</span>
+        {showAlbum && <span className="dd-h-album" aria-hidden="true">Album</span>}
+        {artistCol && <span className="dd-h-artist" aria-hidden="true">Künstler</span>}
+        {showPlays && <span className="dd-h-plays" aria-hidden="true">Wiedergaben</span>}
+        {!hideTime && <span className="dd-h-time" aria-hidden="true"><Icon name="clock" size={16} /></span>}
+        {own && <ColumnMenu />}
       </div>
     )}
-    <ol className={['tracks', table && 'dd-table', table && showAlbum && 'dd-album', table && showPlays && 'dd-plays'].filter(Boolean).join(' ')} onKeyDown={onKeyDown}>
+    <ol className={['tracks', table && 'dd-table', table && showAlbum && 'dd-album', table && showPlays && 'dd-plays', compact && 'dd-compact', own && 'dd-own'].filter(Boolean).join(' ')} style={cols} onKeyDown={onKeyDown}>
       {shown.map((item, i) => {
         if (item.Missing) {
           return (
@@ -692,6 +707,8 @@ function TrackList({ items, numbered, showAlbum, showPlays, plays, context, onRe
             count={plays?.[item.Id] ?? item.UserData?.PlayCount ?? 0}
             removable={Boolean(onRemove)}
             table={table}
+            artistCol={artistCol}
+            hideTime={hideTime}
             host={host}
           />
         );
@@ -2856,6 +2873,7 @@ function AlbumDetail({ id, open, preview }) {
             from={fromAlbum(id, album.Name)}
             pin={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: ['Album', artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
             download={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: ['Album', artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
+            extra={<TrackViewMenu />}
           />
         </div>
       </header>
@@ -2864,11 +2882,11 @@ function AlbumDetail({ id, open, preview }) {
         discs.map((disc) => (
           <section key={disc}>
             <h2 className="disc-title">CD {disc}</h2>
-            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered table from={fromAlbum(id, album.Name)} />
+            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered table view from={fromAlbum(id, album.Name)} />
           </section>
         ))
       ) : (
-        data && (tracks.length ? <TrackList items={tracks} numbered table from={fromAlbum(id, album.Name)} /> : <p className="widget-note">In diesem Album sind keine Titel.</p>)
+        data && (tracks.length ? <TrackList items={tracks} numbered table view from={fromAlbum(id, album.Name)} /> : <p className="widget-note">In diesem Album sind keine Titel.</p>)
       )}
       </div>
       {others.length > 0 && (
@@ -4651,6 +4669,7 @@ export default function Music() {
       <ShareSheet Frame={PlaylistSheet} />
       <PlaylistCreate open={open} />
       <UploadHost />
+      <CreditsHost />
       <Deferred load={loadImport} events={IMPORT_EVENTS}>
         <ImportHost />
       </Deferred>

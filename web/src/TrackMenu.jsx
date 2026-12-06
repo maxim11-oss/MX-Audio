@@ -6,6 +6,7 @@ import { openInMusic } from './musicNav.js';
 import { usePlayerActions, usePlayerValue } from './player.jsx';
 import { ShareItem } from './ShareSheet.jsx';
 import './track-menu.css';
+import { openCredits } from './credits.jsx';
 
 // Die Einträge zu einem Titel, überall dieselben: Titelliste, Warteschlange, Player-Leiste, rechte Spalte, Suche.
 // Sie entstehen erst beim Öffnen des Menüs (Menu.jsx) und lesen ihren Stand darum immer frisch.
@@ -48,6 +49,8 @@ export function TrackMenuItems({ track, favorite = 'always', onNext, queue = tru
       {children}
       {!track.spotify && !track.local && <button role="menuitem" onClick={() => startRadio(track.id)}>Radio zu diesem Titel</button>}
       {!track.spotify && !track.local && <ShareItem target={{ type: 'track', id: track.id, name: track.name }} />}
+      {/* Nur am PC: am Handy stehen die Credits im großen Player als Karte */}
+      {!track.spotify && !track.local && <button role="menuitem" className="wide-only" onClick={() => openCredits(track)}>Credits anzeigen</button>}
       {album && (
         <button role="menuitem" onClick={() => (go || openInMusic)(album)}>
           Zum Album

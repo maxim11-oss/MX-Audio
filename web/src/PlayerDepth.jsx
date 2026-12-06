@@ -1,33 +1,16 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { cover, jf } from './api.js';
+import { cover } from './api.js';
 import { Cover } from './Cover.jsx';
 import { Icon } from './icons.jsx';
 import { useActiveLine, useLyricsData } from './lyricsData.js';
 import { usePlayer, usePlayerActions } from './player.jsx';
 import { useArtist } from './useArtist.js';
 import { calm } from './util.js';
+import { ROLES, useTrackItem } from './credits.jsx';
 
 // Unter den Bedienelementen des großen Players am Handy, wie bei Spotify: Karten zu Songtext, Künstler, Credits
 // und Warteschlange. Styles: player-depth.css
 
-
-// Eintrag des Titels aus Jellyfin samt Mitwirkenden (Komponist, Produzent)
-function useTrackItem(track) {
-  const [item, setItem] = useState(null);
-  const id = track.spotify || track.local ? null : track.id;
-  useEffect(() => {
-    let alive = true;
-    setItem(null);
-    if (!id) return undefined;
-    jf(`Items/${id}`, { fields: 'People' })
-      .then((data) => alive && setItem(data))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-  return item;
-}
 
 // Eine Zeile der Karte, gemerkt: Beim Weiterrücken entstehen nur die beiden neu, die sich ändern
 const CardLine = memo(function CardLine({ line, past, current, seek }) {
@@ -160,15 +143,6 @@ function ArtistCard({ track, go }) {
   );
 }
 
-const ROLES = [
-  ['Composer', 'Komponist'],
-  ['Lyricist', 'Texter'],
-  ['Writer', 'Autor'],
-  ['Producer', 'Produzent'],
-  ['Arranger', 'Arrangeur'],
-  ['Mixer', 'Mix'],
-  ['Engineer', 'Technik'],
-];
 
 function CreditsCard({ track, source }) {
   const item = useTrackItem(track);
