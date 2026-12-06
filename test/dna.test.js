@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildIndex, songView, personView, pairView, parseRelease, matchSamples } from '../server/dna.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { buildIndex, songView, personView, pairView, parseRelease, matchSamples, loadTracks, createDna } from '../server/dna.js';
 
 const item = (Id, Name, Artists, extra = {}) => ({ Id, Type: 'Audio', Name, Artists, AlbumId: 'al1', Album: 'Album', ProductionYear: 2013, ...extra });
 const items = [
@@ -93,4 +96,30 @@ test('MusicBrainz-Angaben fließen in Index und Samples-Abgleich', async () => {
   assert.equal(personView(index, 'mikewillmadeit').songs.length, 1);
   // Falscher Künstler: kein Treffer
   assert.equal(matchSamples(index, [{ title: 'Are You That Somebody?', artist: 'Jemand Anders' }])[0].id, null);
+});
+
+test('Bibliothek seitenweise, doppelte Titel nur einmal', async () => {
+  const all = Array.from({ length: 5 }, (_, i) => ({ Id: `x${i}` }));
+  const asked = [];
+  const library = async (pathname, params) => {
+    asked.push(params.startIndex);
+    const start = Number(params.startIndex);
+    // Seite 2 beginnt mit dem letzten Titel von Seite 1 (Bibliothek hat sich dazwischen verschoben)
+    const from = start === 0 ? 0 : start - 1;
+    return { Items: all.slice(from, from + Number(params.limit)), TotalRecordCount: all.length };
+  };
+  const items = await loadTracks(library, 2);
+  assert.deepEqual(asked, ['0', '2', '4']);
+  assert.deepEqual(items.map((item) => item.Id), ['x0', 'x1', 'x2', 'x3', 'x4']);
+});
+
+test('Song-Seite antwortet aus dem einen Titel, solange der Index lädt', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dna-'));
+  const credits = { enrich: (item) => item, findRelease: async () => null, musicbrainz: async () => null };
+  const dna = createDna(dir, credits, { waitIndex: 20 });
+  const library = (pathname, params) => (params.ids ? Promise.resolve({ Items: items.filter((item) => item.Id === params.ids) }) : new Promise(() => {}));
+  const view = await dna.song('t1', library);
+  assert.equal(view.complete, false);
+  assert.deepEqual(view.people.map((person) => person.name).slice(0, 3), ['Lil Wayne', 'Drake', 'Future']);
+  await assert.rejects(dna.song('fehlt', library), (err) => err.status === 404);
 });

@@ -8,6 +8,11 @@ import path from 'node:path';
 const DAY = 24 * 60 * 60 * 1000;
 const INDEX_AGE = 10 * 60 * 1000;
 const WAIT_MUSICBRAINZ = 15000;
+// So lange wartet eine Song-Anfrage auf den Bibliotheks-Index; danach antwortet sie aus dem einen Titel
+const WAIT_INDEX = 2500;
+// Bibliothek in Seiten: Am Handy geht jede Antwort durch die Capacitor-Brücke, eine einzige mit ~14 MB hing dort
+export const PAGE = 2000;
+const FIELDS = 'People,ArtistItems,Album,AlbumId,ProductionYear,AlbumArtist';
 // In der Android-App läuft dieser Teil im UI-Thread der WebView (Browser-Kontext); am PC unter Node nicht
 const inBrowser = typeof window !== 'undefined';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -252,7 +257,34 @@ export function parseRelease(release, tracks) {
 
 // ---------- Dienst ----------
 
-export function createDna(dataDir, credits) {
+// Alle Titel der Bibliothek, Seite für Seite; doppelte (bei Änderungen zwischen zwei Seiten) nur einmal
+export async function loadTracks(library, page = PAGE) {
+  const seen = new Set();
+  const items = [];
+  for (let start = 0; ; start += page) {
+    const data = await library('Items', {
+      includeItemTypes: 'Audio',
+      recursive: 'true',
+      fields: FIELDS,
+      enableImageTypes: 'Primary',
+      enableUserData: 'false',
+      sortBy: 'SortName',
+      startIndex: String(start),
+      limit: String(page),
+    });
+    if (!data) throw new Error('Jellyfin ist nicht verbunden.');
+    const batch = data.Items || [];
+    for (const item of batch) {
+      if (item?.Id && !seen.has(item.Id)) {
+        seen.add(item.Id);
+        items.push(item);
+      }
+    }
+    if (batch.length < page || (data.TotalRecordCount && start + page >= data.TotalRecordCount)) return items;
+  }
+}
+
+export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX } = {}) {
   const file = path.join(dataDir, 'dna.json');
   let albums = {}; // Album-Id → { at, found, tracks: { Titel-Id: { people, uses, usedIn } } }
   try {
@@ -284,17 +316,7 @@ export function createDna(dataDir, credits) {
   let cache = null; // { at, items: Promise, built: { version, index: Promise } }
   function getIndex(library) {
     if (!cache || Date.now() - cache.at > INDEX_AGE) {
-      const items = library('Items', {
-        includeItemTypes: 'Audio',
-        recursive: 'true',
-        fields: 'People,ArtistItems,Album,AlbumId,ProductionYear,AlbumArtist',
-        enableImageTypes: 'Primary',
-        enableUserData: 'false',
-        limit: '200000',
-      }).then((data) => {
-        if (!data) throw new Error('Jellyfin ist nicht verbunden.');
-        return data.Items;
-      });
+      const items = loadTracks(library);
       const entry = { at: Date.now(), items, built: null };
       cache = entry;
       items.catch(() => {
@@ -354,10 +376,34 @@ export function createDna(dataDir, credits) {
 
   const missing = () => Object.assign(new Error('Unbekannt.'), { status: 404 });
 
+  // Nur der eine Titel: reicht für Mitwirkende und die Karte im Player; Songzahlen und Samples kommen mit dem Index
+  async function quickSong(id, library) {
+    const data = await library('Items', { ids: id, fields: FIELDS, enableImageTypes: 'Primary', enableUserData: 'false' });
+    if (!data) throw new Error('Jellyfin ist nicht verbunden.');
+    const index = await buildIndex(data.Items || [], albums, credits.enrich);
+    const view = songView(index, id, false);
+    if (!view) throw missing();
+    return view;
+  }
+
   async function song(id, library) {
-    let index = await getIndex(library);
+    // Ist der Index nicht schnell da (erster Aufruf, am Handy), lädt er im Hintergrund weiter; die Antwort
+    // kommt aus dem einen Titel und meldet complete: false, die Song-Seite fragt dann von selbst nach
+    const building = getIndex(library);
+    let timer;
+    const late = new Promise((resolve) => (timer = setTimeout(resolve, waitIndex, null)));
+    let index;
+    try {
+      index = await Promise.race([building, late]);
+    } catch {
+      index = null;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!index) return quickSong(id, library);
     const track = index.tracks.get(id);
-    if (!track) throw missing();
+    // Neu in der Bibliothek, aber noch nicht im gemerkten Index
+    if (!track) return quickSong(id, library);
     let complete = true;
     if (track.albumId) {
       const work = loadAlbum(index, track.albumId);
