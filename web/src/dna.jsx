@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
@@ -277,6 +277,9 @@ function PlayAll({ songs, from }) {
 // (oben und unten) und einem in der Mitte, jeder Kreis leicht verschoben. Die Spaltenbreite folgt dem breitesten
 // Kreis und dem Namensfeld, darum überlappt nichts.
 const NET_LABEL = 124;
+// Die Mitte bekommt ein breiteres Namensfeld: „Hauptkünstler + 1 Rolle“ brach sonst in drei Zeilen um. Die Nachbarspalten
+// haben neben ihren Kreisen genug Rand dafür, und ihre Namen stehen höher oder tiefer.
+const NET_LABEL_HUB = 164;
 const NET_GAP = 4;
 const NET_LANES = { top: 80, mid: 186, bottom: 292 };
 const NET_HEIGHT = 440;
@@ -343,10 +346,17 @@ function edge(from, to) {
 function useNetScroll() {
   const ref = useRef(null);
   const drag = useRef(null);
+  // touched: Die Fläche wurde selbst bewegt (Finger, Maus, Rad); dann rückt das Netz die Mitte nicht mehr zurecht
+  const touched = useRef(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
+    const mark = () => {
+      touched.current = true;
+    };
+    el.addEventListener('touchstart', mark, { passive: true });
     const wheel = (e) => {
+      touched.current = true;
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       const max = el.scrollWidth - el.clientWidth;
       if ((e.deltaY < 0 && el.scrollLeft <= 0) || (e.deltaY > 0 && el.scrollLeft >= max - 1) || max <= 0) return;
@@ -354,11 +364,16 @@ function useNetScroll() {
       el.scrollLeft += e.deltaY;
     };
     el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      el.removeEventListener('touchstart', mark);
+    };
   }, []);
   return {
     ref,
+    touched,
     onPointerDown: (e) => {
+      touched.current = true;
       if (e.pointerType !== 'mouse' || e.button !== 0) return;
       drag.current = { x: e.clientX, left: ref.current.scrollLeft, moved: false, id: e.pointerId };
     },
@@ -438,6 +453,20 @@ function revealDelay(spot, hub, index) {
   return REVEAL_START + (Math.min(distance, REVEAL_REACH) / REVEAL_REACH) * REVEAL_SPAN;
 }
 
+// Welche Kreise eine eigene Linie von der Mitte bekommen. Ziehen alle eine Linie, laufen die zu weit entfernten
+// Kreisen als dickes Bündel waagerecht durch die Mitte, quer über Namen und Kreise dazwischen (am Handy mit 20
+// Mitwirkenden ein einziger Strich-Wust). Kreise ohne Linie hängen nur an der Helix. spot: { node, x, y }, hub: die
+// Mitte (gleiche Form), index: Platz in der Liste (1 = erster nach der Mitte), count: Zahl der Kreise ohne die Mitte.
+// Rückgabe: true = Linie und Lichtpunkt.
+// Nach Abstand: Kreise rund um die Mitte (bis WIRE_REACH, etwa eine Spalte links und rechts) bekommen eine Linie,
+// weiter entfernte nicht. Bei wenigen Mitwirkenden behält jeder seine Linie, sonst wirkt das Netz leer.
+const WIRE_REACH = 300;
+const WIRE_ALL = 5;
+function isWired(spot, hub, index, count) {
+  if (count <= WIRE_ALL) return true;
+  return Math.hypot(spot.x - hub.x, spot.y - hub.y) <= WIRE_REACH;
+}
+
 // Läuft nur, solange das Netz zu sehen ist: Endlos-Animationen kosten am Handy sonst Akku im Hintergrund
 function useInView(ref) {
   const [seen, setSeen] = useState(true);
@@ -463,61 +492,94 @@ function curve({ x1, y1, x2, y2 }) {
 function Net({ nodes, onPick, label }) {
   const { spots, width, height } = layoutNet(nodes);
   const hub = spots[0];
-  const scroll = useNetScroll();
+  const { touched, ...scroll } = useNetScroll();
   const live = useInView(scroll.ref);
+  // Ist das Netz breiter als die Fläche (Handy, Tablet), steht die Mitte beim Öffnen in der Bildmitte statt rechts
+  // davon. Kommen Mitwirkende nach (MusicBrainz), rückt sie mit, bis man selbst wischt.
+  useLayoutEffect(() => {
+    const el = scroll.ref.current;
+    if (!el) return undefined;
+    const centre = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      if (touched.current || max <= 0) return;
+      const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+      el.scrollLeft = Math.min(max, Math.max(0, pad + hub.x - el.clientWidth / 2));
+    };
+    centre();
+    // Drehen des Geräts ändert die Breite: auch dann die Mitte wieder in die Mitte
+    window.addEventListener('resize', centre);
+    return () => window.removeEventListener('resize', centre);
+  }, [hub.x, width, scroll.ref, touched]);
   // Kreis unter Maus oder Fokus: seine Linie leuchtet, die anderen treten zurück
   const [hot, setHot] = useState(null);
-  const dna = helix(width);
+  // Die Helix hat Hunderte Teilstücke: nur neu rechnen, wenn sich die Breite ändert (nicht bei jedem Zeigen auf einen Kreis)
+  const dna = useMemo(() => helix(width), [width]);
   const groups = [...new Set(nodes.map((n) => n.group))].sort();
   const uid = useId().replace(/:/g, '');
   const delays = spots.map((spot, i) => Math.max(0, Math.round(revealDelay(spot, hub, i)) || 0));
   const halo = hub.node.size + 22;
+  // Linien nur zu den Kreisen, die isWired auswählt; die Kurve wird einmal gerechnet und für Linie und Lichtpunkt genutzt
+  const wires = spots.flatMap((spot, i) => (i > 0 && isWired(spot, hub, i, spots.length - 1) ? [{ spot, i, e: edge(hub, spot) }] : []));
+  // Umlaufbahnen als eigene kleine Fläche um die Mitte (dreht sich als Ganzes, siehe dna.css „Bewegung“)
+  const orbit = hub.node.size / 2 + 104;
+  const orbitBox = Math.ceil(orbit * 2 + 4);
   return (
     <>
       <div className={`dna-net${live ? ' live' : ''}${hot ? ' focus' : ''}`} role="group" aria-label={label} {...scroll}>
         <div className="dna-net-in" style={{ width, height }}>
-          <svg width={width} height={height} aria-hidden="true">
-            <defs>
-              {spots.slice(1).map((spot, i) => {
-                const e = edge(hub, spot);
-                return (
-                  <linearGradient key={spot.node.key} id={`dl-${uid}-${i}`} gradientUnits="userSpaceOnUse" x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2}>
-                    <stop offset="0" className="dna-stop" stopOpacity="0.85" />
-                    <stop offset="1" className={`dna-stop g${spot.node.group}`} stopOpacity="0.35" />
-                  </linearGradient>
-                );
-              })}
-            </defs>
-            {spots.length > 1 && (
-              <g className="dna-helix" style={{ '--wave': `${HELIX_WAVE}px` }}>
+          {/* Bewegte Teile liegen je auf einer eigenen Ebene (eigenes svg), damit das Handy sie nur verschiebt oder dreht,
+              statt in jedem Bild das ganze Netz neu zu zeichnen. Reihenfolge = Tiefe: Helix, Bahnen, Linien, Lichtpunkte. */}
+          {spots.length > 1 && (
+            // Feste Hülle mit weichen Enden links und rechts; darin gleitet die Helix
+            <div className="dna-helix-box" style={{ width, height }} aria-hidden="true">
+              <svg className="dna-helix" width={width + HELIX_WAVE} height={height} style={{ '--wave': `${HELIX_WAVE}px` }}>
                 <path className="back" d={dna.back} />
                 {dna.rungs.map((d, g) => (
                   <path key={g} className={`rung g${g + 1}`} d={d} />
                 ))}
                 <path className="front" d={dna.front} />
+              </svg>
+            </div>
+          )}
+          {spots.length > 1 && (
+            <svg className="dna-orbits" width={orbitBox} height={orbitBox} aria-hidden="true" style={{ left: hub.x - orbitBox / 2, top: hub.y - orbitBox / 2 }}>
+              <circle cx={orbitBox / 2} cy={orbitBox / 2} r={hub.node.size / 2 + 46} />
+              <circle cx={orbitBox / 2} cy={orbitBox / 2} r={orbit} />
+            </svg>
+          )}
+          <svg className="dna-wires" width={width} height={height} aria-hidden="true">
+            <defs>
+              {wires.map(({ spot, i, e }) => (
+                <linearGradient key={spot.node.key} id={`dl-${uid}-${i}`} gradientUnits="userSpaceOnUse" x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2}>
+                  <stop offset="0" className="dna-stop" stopOpacity="0.85" />
+                  <stop offset="1" className={`dna-stop g${spot.node.group}`} stopOpacity="0.35" />
+                </linearGradient>
+              ))}
+            </defs>
+            {wires.map(({ spot, i, e }) => (
+              <g key={spot.node.key} className={`dna-wire g${spot.node.group}${hot === spot.node.key ? ' hot' : ''}`} style={{ '--delay': `${delays[i]}ms` }}>
+                <path
+                  className="dna-link"
+                  d={curve(e)}
+                  pathLength="100"
+                  stroke={`url(#dl-${uid}-${i})`}
+                  strokeWidth={(1.2 + 1.8 * Math.min(1, Math.max(0, (spot.node.size - 80) / 40))).toFixed(2)}
+                />
               </g>
-            )}
-            {spots.length > 1 && (
-              <g className="dna-orbits" style={{ transformOrigin: `${hub.x}px ${hub.y}px` }}>
-                <circle cx={hub.x} cy={hub.y} r={hub.node.size / 2 + 46} />
-                <circle cx={hub.x} cy={hub.y} r={hub.node.size / 2 + 104} />
-              </g>
-            )}
-            {spots.slice(1).map((spot, i) => {
-              const d = curve(edge(hub, spot));
+            ))}
+          </svg>
+          {/* Lichtpunkte: das Einzige, was in jedem Bild neu gezeichnet werden muss, darum allein auf ihrer Ebene */}
+          <svg className="dna-pulses" width={width} height={height} aria-hidden="true">
+            {wires.map(({ spot, i, e }) => {
               const pulse = pulseOf(spot.node.key);
-              const state = hot === spot.node.key ? ' hot' : '';
               return (
-                <g key={spot.node.key} className={`dna-wire g${spot.node.group}${state}`} style={{ '--delay': `${delays[i + 1]}ms` }}>
-                  <path
-                    className="dna-link"
-                    d={d}
-                    pathLength="100"
-                    stroke={`url(#dl-${uid}-${i})`}
-                    strokeWidth={(1.2 + 1.8 * Math.min(1, Math.max(0, (spot.node.size - 80) / 40))).toFixed(2)}
-                  />
-                  <path className="dna-pulse" d={d} pathLength="100" style={{ '--pulse': `${pulse.duration}s`, '--pulse-delay': `${pulse.delay}s` }} />
-                </g>
+                <path
+                  key={spot.node.key}
+                  className={`dna-pulse g${spot.node.group}`}
+                  d={curve(e)}
+                  pathLength="100"
+                  style={{ '--delay': `${delays[i]}ms`, '--pulse': `${pulse.duration}s`, '--pulse-delay': `${pulse.delay}s` }}
+                />
               );
             })}
           </svg>
@@ -532,7 +594,7 @@ function Net({ nodes, onPick, label }) {
               <Tag
                 key={node.key}
                 className={`dna-node g${node.group}${i === 0 ? ' hub' : ''}${hot === node.key ? ' hot' : ''}`}
-                style={{ left: x - NET_LABEL / 2, top: y - node.size / 2, width: NET_LABEL, '--size': `${node.size}px`, '--delay': `${delays[i]}ms` }}
+                style={{ left: x - (i === 0 ? NET_LABEL_HUB : NET_LABEL) / 2, top: y - node.size / 2, width: i === 0 ? NET_LABEL_HUB : NET_LABEL, '--size': `${node.size}px`, '--delay': `${delays[i]}ms` }}
                 onClick={Tag === 'button' ? (e) => onPick(node, e.currentTarget) : undefined}
                 onPointerEnter={(e) => e.pointerType === 'mouse' && mark?.()}
                 onPointerLeave={unmark}
@@ -877,10 +939,11 @@ export function DnaPairPane({ a, b, names = [], tintId, open }) {
         <div>
           <p className="dna-kind">SongDNA</p>
           <h1>
-            <button className="link" onClick={() => open(personView(a, nameA, data?.a?.imageId, tintId))}>
+            <button className="link dna-pair-a" onClick={() => open(personView(a, nameA, data?.a?.imageId, tintId))}>
               {nameA}
             </button>
-            {' • '}
+            {/* Der Punkt dazwischen hängt per CSS am ersten Namen (dna.css .dna-pair-a::after), damit er beim Umbruch
+                nicht die zweite Zeile beginnt */}{' '}
             <button className="link" onClick={() => open(personView(b, nameB, data?.b?.imageId, tintId))}>
               {nameB}
             </button>

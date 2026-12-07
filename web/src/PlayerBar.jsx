@@ -421,6 +421,11 @@ export default function PlayerBar() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [nowOpen, setNowOpen] = useState(false);
   const [nowView, setNowView] = useState('lyrics');
+  // Liegt der große Player über allem, halten Seiten darunter ihre Endlos-Bewegung an (SongDNA-Netz, dna.css)
+  useEffect(() => {
+    document.documentElement.classList.toggle('np-open', nowOpen);
+    return () => document.documentElement.classList.remove('np-open');
+  }, [nowOpen]);
   // Das kleine Cover der Leiste wächst zum großen Player und kehrt beim Schließen zurück
   const barCover = () => document.querySelector('.player-now .cover');
   const openNow = (view = 'lyrics') => {
@@ -514,6 +519,15 @@ export default function PlayerBar() {
     };
     window.addEventListener('app:close-panel', onClosePanel);
     return () => window.removeEventListener('app:close-panel', onClosePanel);
+  }, [dropPanel]);
+  // Tablet hochkant: Öffnet die Fläche selbst eine Seite (SongDNA „Entdecken“, Album, Künstler), schließt sie, sonst
+  // läge sie über der Seite, die gerade aufging
+  useEffect(() => {
+    const onMusicOpen = () => {
+      if (overlayArea() && panelNow.current !== 'none') dropPanel();
+    };
+    window.addEventListener('app:music-open', onMusicOpen);
+    return () => window.removeEventListener('app:music-open', onMusicOpen);
   }, [dropPanel]);
   // Ein Knopf der Leiste zeigt seine Ansicht rechts an; nochmal drücken schließt die Spalte
   const togglePanel = (name) => setPanel((current) => (current === name ? 'none' : name));

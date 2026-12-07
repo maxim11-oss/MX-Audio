@@ -44,6 +44,9 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 2rem;
   min-width: 0;
+  /* Größen richten sich nach der Breite dieser Spalte, nicht des Bildschirms: Am Tablet hochkant mit Bibliothek und
+     rechter Spalte ist die Mitte schmaler als ein Handy, der Bildschirm aber breit (vorher riesige Überschrift, abgeschnitten) */
+  container: dna / inline-size;
 }
 .dna::before {
   content: '';
@@ -147,7 +150,8 @@
 }
 .dna-head h1 {
   margin: 0.2rem 0 0;
-  font: 600 2.6rem / 1.04 var(--display);
+  /* Handy (Spalte ~335 px) 2,6rem wie bisher, breite Spalte höchstens 3,6rem, ganz schmal nicht unter 1,5rem */
+  font: 600 clamp(1.5rem, 12.4cqi, 3.6rem) / 1.04 var(--display);
   overflow-wrap: break-word;
   hyphens: auto;
   text-wrap: balance;
@@ -215,16 +219,8 @@
   justify-items: start;
 }
 .dna-head h1.long {
-  font-size: 1.6rem;
+  font-size: clamp(1.25rem, 7.6cqi, 2.5rem);
   line-height: 1.12;
-}
-@media (min-width: 761px) {
-  .dna-head h1 {
-    font-size: 3.6rem;
-  }
-  .dna-head h1.long {
-    font-size: 2.5rem;
-  }
 }
 .dna-head.song .dna-meta {
   margin-top: 0.3rem;
@@ -244,7 +240,8 @@
 }
 .dna-duo > span {
   display: block;
-  width: 140px;
+  /* Nach Spaltenbreite: am Handy vorher 2 × 140 px + Verbindung, breiter als die Spalte (Kreise am Bildschirmrand) */
+  width: clamp(64px, 33cqi, 180px);
   flex: none;
 }
 .dna-duo .dna-face > * {
@@ -264,10 +261,7 @@
 .dna-duo-link path {
   vector-effect: non-scaling-stroke;
 }
-@media (min-width: 761px) {
-  .dna-duo > span {
-    width: 180px;
-  }
+@container dna (min-width: 561px) {
   .dna-duo-link {
     width: 5rem;
   }
@@ -327,9 +321,20 @@
 }
 .dna-net svg {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
   fill: none;
   pointer-events: none;
+}
+/* Hülle der Helix: läuft an beiden Enden weich aus statt mit harter Kante */
+.dna-helix-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent);
 }
 /* Doppelhelix: der hintere Strang blass und dünn, der vordere hell; Basenpaare in den drei Gruppenfarben */
 .dna-helix path {
@@ -371,13 +376,13 @@
 /* Lichtpunkt, der von der Mitte zum Kreis läuft (ein kurzer Strich auf der Linie) */
 .dna-pulse {
   fill: none;
-  stroke: var(--g);
-  stroke-width: 3.2;
+  /* Etwas heller statt Schein (drop-shadow): ein Filter auf jedem Lichtpunkt kostete am Handy in jedem Bild viel */
+  stroke: color-mix(in srgb, var(--g) 70%, #fff);
+  stroke-width: 3.4;
   stroke-linecap: round;
   stroke-dasharray: 3 97;
   stroke-dashoffset: 3;
   opacity: 0;
-  filter: drop-shadow(0 0 4px var(--g));
 }
 /* Ringe in der Gruppenfarbe; die Mitte mit Schein und drehendem Farbkranz (.dna-halo) */
 .dna-node .dna-face > * {
@@ -822,10 +827,13 @@ dialog.dna-pop:focus {
   margin-left: auto;
 }
 
+/* Abstand der Abschnitte: .dna kann sich nicht selbst abfragen, darum hier weiter nach Bildschirmbreite */
 @media (max-width: 760px) {
   .dna {
     gap: 1.75rem;
   }
+}
+@container dna (max-width: 560px) {
   .dna-head.person > .dna-face {
     width: 120px;
   }
@@ -839,11 +847,28 @@ dialog.dna-pop:focus {
 
 /* Paar-Titel: groß, Umbruch erlaubt */
 .dna-head.pair h1 {
-  font-size: 2rem;
+  font-size: clamp(1.4rem, 9.6cqi, 3rem);
 }
-@media (min-width: 761px) {
-  .dna-head.pair h1 {
-    font-size: 3rem;
+/* Punkt zwischen den Namen, am ersten Namen festgemacht; inline-block, damit Unterstreichen beim Zeigen ihn auslässt */
+.dna-pair-a::after {
+  content: '\00a0•';
+  display: inline-block;
+  white-space: pre;
+}
+/* Ganz schmale Spalte (Tablet hochkant mit beiden Seitenspalten): Song-Kopf untereinander, Paar-Bilder kleiner */
+@container dna (max-width: 300px) {
+  .dna-head.song {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dna-head.song .dna-cover {
+    width: 5.5rem;
+  }
+  .dna-duo-link {
+    width: 2rem;
+    margin-inline: 0.2rem;
+  }
+  .dna-head.person > .dna-face {
+    width: 96px;
   }
 }
 
@@ -883,6 +908,13 @@ dialog.dna-pop:focus {
   .dna-net .dna-node {
     animation: dna-in 650ms ease-out var(--delay, 0ms) both;
   }
+  /* Bewegte Ebenen: eigene Grafikebene, die nur verschoben oder gedreht wird (kein Neuzeichnen in jedem Bild) */
+  .dna-helix,
+  .dna-orbits,
+  .dna-halo,
+  .dna-pulses {
+    will-change: transform;
+  }
   .dna-net.live .dna-pulse {
     animation: dna-pulse var(--pulse, 3s) cubic-bezier(0.4, 0, 0.6, 1) calc(var(--delay, 0ms) + var(--pulse-delay, 0s) + 1s) infinite;
   }
@@ -895,9 +927,14 @@ dialog.dna-pop:focus {
   .dna-halo {
     animation: dna-spin 10s linear infinite;
   }
+  /* Still, solange das Netz nicht zu sehen ist oder der große Player darüber liegt (html.np-open, PlayerBar.jsx) */
   .dna-net:not(.live) .dna-helix,
   .dna-net:not(.live) .dna-orbits,
-  .dna-net:not(.live) .dna-halo {
+  .dna-net:not(.live) .dna-halo,
+  html.np-open .dna-net .dna-helix,
+  html.np-open .dna-net .dna-orbits,
+  html.np-open .dna-net .dna-halo,
+  html.np-open .dna-net .dna-pulse {
     animation-play-state: paused;
   }
   /* Kleine Verbindungen (Paar-Kopf, Karte im Player): Signal fließt als Strichel */
@@ -915,14 +952,15 @@ dialog.dna-pop:focus {
     stroke-dashoffset: 0;
   }
 }
+/* Nur Deckkraft und Größe: Weichzeichnen (blur) beim Einblenden von 20 Kreisen mit Bildern ruckelte am Handy */
 @keyframes dna-in {
   from {
     opacity: 0;
-    filter: blur(8px);
+    transform: scale(0.9);
   }
   to {
     opacity: 1;
-    filter: none;
+    transform: none;
   }
 }
 @keyframes dna-pulse {
