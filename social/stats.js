@@ -2,7 +2,8 @@
 // Läuft an zwei Stellen: in der App (ein Admin-Konto darf direkt fragen) und im Vergleichsdienst neben
 // Jellyfin, der für alle anderen Konten fragt. Deshalb kommt die Datei ohne fremde Pakete aus.
 
-export const RANGES = { 7: 7, 14: 14, 30: 30, 60: 60, 90: 90, 365: 365, all: null };
+// month: der laufende Kalendermonat ab dem Ersten (für die Monatsbilder, web/src/StatStory.jsx)
+export const RANGES = { 7: 7, 14: 14, 30: 30, 60: 60, 90: 90, 365: 365, all: null, month: 'month' };
 // Kurz angespielte Titel zählen nicht; kaputte Längen im Protokoll werden auf 10 Minuten begrenzt
 const ID = /^[0-9a-f]{32}$/;
 // Ab diesem Tag (Ortszeit, wie im Protokoll) zählt ein Titel erst, wenn 90 % seiner Länge gelaufen sind. Davor gilt
@@ -75,6 +76,7 @@ export function createStats(request) {
   // zählt die letzten Tage
   const since = (days) => {
     if (!days) return '';
+    if (days === 'month') return ` AND DateCreated >= datetime('now', 'localtime', 'start of month')`;
     const start = days === 7 || days === 14 ? `'-6 days', 'weekday 1', '-${days - 7} days'` : `'-${days - 1} days'`;
     return ` AND DateCreated >= datetime('now', 'localtime', 'start of day', ${start})`;
   };

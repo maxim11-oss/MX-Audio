@@ -1,0 +1,124 @@
+/* Statistik als Bilderserie (StatStory.jsx): Karte in der Statistik und Vollbild zum Durchwischen */
+
+.story-entry-pic {
+  flex: none;
+  width: 54px;
+  aspect-ratio: 9 / 16;
+  border-radius: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 8%, var(--panel-2));
+}
+.story-entry-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.story-entry-pic.ready img {
+  opacity: 1;
+}
+.story-entry .recap-entry-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Vollbild: oben Stelle in der Serie und Schließen, in der Mitte das Bild, unten die Knöpfe */
+dialog.stat-story {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  border: 0;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 0;
+  /* Eigener dunkler Grund: Dialog.jsx öffnet je nach Lage auch ohne ::backdrop */
+  background: rgb(0 0 0 / 0.94);
+  max-width: none;
+  max-height: none;
+  width: 100vw;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+dialog.stat-story::backdrop {
+  background: rgb(0 0 0 / 0.9);
+}
+.stat-story-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 520px);
+  margin: 0 auto 8px;
+}
+.stat-story-top .ghost {
+  color: #fff;
+}
+.stat-story-steps {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+}
+.stat-story-steps span {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.25);
+}
+.stat-story-steps span.on {
+  background: #fff;
+}
+.stat-story-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: pointer;
+}
+.stat-story-stage img {
+  display: block;
+  max-width: min(100%, 520px);
+  max-height: 100%;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.stat-story-stage .widget-note,
+.stat-story-bar .widget-note {
+  margin: 0;
+  color: #fff;
+  text-align: center;
+}
+.stat-story-bar {
+  flex: none;
+  padding: 12px 0 calc(14px + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.stat-story-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  width: min(100%, 520px);
+}
+.stat-story-actions .ghost {
+  color: #fff;
+}
+/* Am Handy füllen Teilen und Speichern die Breite, gut mit dem Daumen zu treffen */
+@media (max-width: 600px) {
+  .stat-story-actions > .primary,
+  .stat-story-actions > .secondary {
+    flex: 1;
+    min-height: 48px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-entry-pic img {
+    transition: none;
+  }
+}

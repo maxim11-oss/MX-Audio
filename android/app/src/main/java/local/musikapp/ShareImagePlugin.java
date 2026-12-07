@@ -19,7 +19,7 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 
 /**
- * Bilder aus der App teilen oder in der Galerie speichern („Woche als Bild“, web/src/WeekSleeve.jsx). Die WebView kann
+ * Bilder aus der App teilen oder in der Galerie speichern (Statistik als Bilder, web/src/StatStory.jsx). Die WebView kann
  * weder Links herunterladen noch navigator.share mit Dateien, darum hier nativ. Das Bild kommt als Base64-PNG.
  */
 @CapacitorPlugin(name = "ShareImage")

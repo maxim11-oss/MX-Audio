@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mondayOf, weekSpan } from '../server/week.js';
+import { mondayOf, monthSpan, weekSpan } from '../server/week.js';
 import { createStats } from '../social/stats.js';
 
 const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -51,4 +51,22 @@ test('SQL der Statistik beginnt am Montag', { skip: !sqlite && 'kein node:sqlite
     assert.equal(startOf(two, now), '2026-11-23 00:00:00');
   }
   assert.equal(startOf(week, '2026-12-07 00:00:00'), '2026-12-07 00:00:00');
+
+  // Kalendermonat (Monatsbilder): immer ab dem Ersten 0 Uhr, auch am Ersten selbst und über den Jahreswechsel
+  asked.length = 0;
+  await stats.own('a'.repeat(32), 'month');
+  const month = ranged();
+  assert.equal(startOf(month, '2026-12-01 00:00:01'), '2026-12-01 00:00:00');
+  assert.equal(startOf(month, '2026-12-31 23:59:59'), '2026-12-01 00:00:00');
+  assert.equal(startOf(month, '2027-01-07 12:00:00'), '2027-01-01 00:00:00');
+});
+
+test('Kalendermonat: Erster bis Erster des nächsten Monats', () => {
+  const month = (at) => {
+    const { start, end } = monthSpan(new Date(at));
+    return [day(start), day(end)];
+  };
+  assert.deepEqual(month('2026-12-07T21:00:00'), ['2026-12-01', '2027-01-01']);
+  assert.deepEqual(month('2026-12-01T00:00:00'), ['2026-12-01', '2027-01-01']);
+  assert.deepEqual(month('2027-02-28T23:59:59'), ['2027-02-01', '2027-03-01']);
 });

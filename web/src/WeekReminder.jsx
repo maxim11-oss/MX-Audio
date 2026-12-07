@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import './week-reminder.css';
 
-// Hinweis auf der Startseite, wenn die Woche fast rum ist: „Deine Woche als Platte“ führt in die Statistik, wo das Bild
-// fertig gezeichnet wartet (WeekSleeve.jsx). Einmal geöffnet oder weggetippt, kommt er erst in der nächsten Woche wieder.
+// Hinweis auf der Startseite, wenn die Woche fast rum ist: „Deine Woche in Bildern“ führt in die Statistik, wo die Bilder
+// fertig gezeichnet warten (StatStory.jsx). Einmal geöffnet oder weggetippt, kommt er erst in der nächsten Woche wieder.
 
 // Kalenderwoche nach ISO 8601 (Donnerstag entscheidet über das Jahr)
 export function isoWeek(date) {
@@ -56,7 +56,7 @@ export default function WeekReminder({ onOpen }) {
         }}
       >
         <strong>KW {isoWeek(now).week} ist fast rum</strong>
-        <small>Deine Woche als Platte ansehen und teilen</small>
+        <small>Deine Woche in Bildern ansehen und teilen</small>
       </button>
       <button className="ghost week-reminder-close" onClick={close} aria-label="Hinweis für diese Woche ausblenden">
         Später

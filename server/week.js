@@ -21,3 +21,11 @@ export function weekSpan(range, now = new Date(), before = false) {
   end.setDate(end.getDate() + weeks * 7);
   return { start, end };
 }
+
+// { start, end } des laufenden Kalendermonats (Ortszeit): der Erste 0 Uhr bis zum Ersten des nächsten Monats.
+// Gleiche Grenze wie der Zeitraum „month“ im Vergleichsdienst (social/stats.js)
+export function monthSpan(now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  return { start, end };
+}

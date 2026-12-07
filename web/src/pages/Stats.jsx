@@ -12,7 +12,7 @@ import { showProfile, useFriends, watchLists } from '../social.js';
 import { useTint } from '../tint.js';
 import { groupedArtist } from '../artistNames.js';
 import { mondayOf, weekSpan } from '../../../server/week.js';
-import WeekSleeve, { sleeveInfo } from '../WeekSleeve.jsx';
+import StatStory from '../StatStory.jsx';
 import '../stats-recap.css';
 import '../stats-clean.css';
 import '../stats-spotify.css';
@@ -1276,15 +1276,12 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
           </p>
         </header>
       )}
-      {/* Rückblicke nebeneinander: das Jahr immer, die Woche als Bild nur im Zeitraum Woche */}
+      {/* Rückblicke nebeneinander: das Jahr immer, dazu Woche oder Monat als Bilderserie */}
       <div className="sx-recaps">
         <RecapEntry lastfm={useFm} />
-        {hasData && range === '7' && data.plays > 0 && (
-          <WeekSleeve
-            info={sleeveInfo({ data, listened, tracks, artists, albums, fm, timeOf: (a) => timeOf(a, data) })}
-            labelId={albums[0]?.id ? (albums[0].hasImage ? albums[0].id : null) : albums[0]?.image || (tracks[0]?.item?.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null)}
-          />
-        )}
+        {/* Woche bzw. Kalendermonat als Bilderserie zum Teilen (holt die Zahlen selbst) */}
+        {hasData && range === '7' && <StatStory kind="week" />}
+        {hasData && range === '30' && <StatStory kind="month" />}
       </div>
       {hasData && (
         <>

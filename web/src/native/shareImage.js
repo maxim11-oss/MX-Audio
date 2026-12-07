@@ -1,5 +1,5 @@
 // Bild teilen oder in der Galerie speichern, in der Android-App (android/.../ShareImagePlugin.java).
-// Am PC und im Browser macht das WeekSleeve.jsx selbst (navigator.share, Download-Link)
+// Am PC und im Browser macht das StatStory.jsx selbst (navigator.share, Download-Link)
 import { registerPlugin } from '@capacitor/core';
 
 const ShareImage = registerPlugin('ShareImage');
