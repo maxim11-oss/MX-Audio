@@ -107,11 +107,19 @@ html .stats .sx-hero .stat-sub {
   color: var(--ink);
   font-weight: 700;
 }
-/* Fakten getrennt durch kleine Punkte wie „Profil • 12 Playlists“ */
-.stats .sx-hero .stat-sub > * + *::before {
+/* Fakten getrennt durch kleine Punkte wie „Profil • 12 Playlists“. Jeder Fakt trägt seinen Punkt vorn; die Zeile ist
+   um eine Punktbreite nach links verschoben und dort abgeschnitten. So fällt der Punkt am Zeilenanfang weg, auch wenn
+   die Zeile am Handy umbricht (vorher stand „• Wochen vergleichen“ mit losem Punkt allein in der zweiten Zeile) */
+html .stats .sx-hero .stat-sub {
+  --sx-sep: 1.1rem;
+  margin-inline-start: calc(-1 * var(--sx-sep));
+  clip-path: inset(-0.5rem -0.5rem -0.5rem calc(var(--sx-sep) - 4px));
+}
+.stats .sx-hero .stat-sub > *::before {
   content: '•';
   display: inline-block;
-  margin: 0 0.45rem;
+  width: var(--sx-sep);
+  text-align: center;
   color: rgb(255 255 255 / 0.72);
   font-weight: 400;
   text-decoration: none;
@@ -149,9 +157,13 @@ html .stats .stat-tiles.stat-tiles {
   margin: 1.75rem 0 0.5rem;
   columns: auto;
 }
-/* Nie eine Karte allein in der letzten Reihe: drei Karten stehen in einer Reihe, vier als 2 × 2 (sehr breit: 4) */
-html .stats .stat-tiles.stat-tiles:not(:has(> :nth-child(4))):has(> :nth-child(3)) {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+/* Nie eine Karte allein in der letzten Reihe: drei Karten stehen in einer Reihe, vier als 2 × 2 (sehr breit: 4).
+   Nur ab Tablet-Breite: Der Selektor ist stärker als die Handy-Regel unten und quetschte dort bei drei Karten
+   (Monat, Jahr) alle in eine Reihe, die Namen waren nur noch ein Buchstabe */
+@media (min-width: 761px) {
+  html .stats .stat-tiles.stat-tiles:not(:has(> :nth-child(4))):has(> :nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 @media (min-width: 1500px) {
   html .stats .stat-tiles.stat-tiles {
@@ -274,9 +286,6 @@ html .stats .stat-tiles > .stat-tile > strong {
   .stats .sx-hero .stat-sub b {
     display: none;
   }
-  .stats .sx-hero .stat-sub b + span::before {
-    content: none;
-  }
   .stats .stats-head::-webkit-scrollbar {
     display: none;
   }
@@ -297,8 +306,12 @@ html .stats .stat-tiles > .stat-tile > strong {
     align-self: center;
     grid-row: 1;
   }
+  /* Die Zahl bleibt im Bildschirm: Größe nach der Breite (vw wächst nicht mit der Systemschrift des Handys mit, rem
+     schon), und „Minuten“ rutscht in die nächste Zeile, wenn fünf Stellen nicht neben das Profilbild passen
+     (vorher lief „17.382 Minuten“ bei Monat und Jahr rechts aus dem Bild) */
   .stats .sx-hero .stat-lead strong {
-    font-size: clamp(2.4rem, 11vw, 3.25rem);
+    font-size: min(11vw, 3.25rem);
+    white-space: normal;
   }
   html .stats .sx-hero .stat-sub {
     grid-column: 1 / -1;
