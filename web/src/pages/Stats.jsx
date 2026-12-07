@@ -7,7 +7,7 @@ import { ago, span } from '../format.js';
 import Friends from './Friends.jsx';
 import Art from '../Art.jsx';
 import { LastfmConnect, useLastfm } from './Lastfm.jsx';
-import { useUserImage } from '../MyAvatar.jsx';
+import { MyAvatar, useUserImage } from '../MyAvatar.jsx';
 import { showProfile, useFriends, watchLists } from '../social.js';
 import { useTint } from '../tint.js';
 import { groupedArtist } from '../artistNames.js';
@@ -15,6 +15,7 @@ import { mondayOf, weekSpan } from '../../../server/week.js';
 import WeekSleeve, { sleeveInfo } from '../WeekSleeve.jsx';
 import '../stats-recap.css';
 import '../stats-clean.css';
+import '../stats-spotify.css';
 
 // Vier Zeiträume, damit die Leiste am Handy in eine Reihe passt (6.12.: vorher sieben, am Handy drei Reihen vor der
 // ersten Zahl). Der Server kennt weiter auch 14, 60 und 90 Tage (server: social/stats.js, Last.fm: server/lastfm.js)
@@ -141,12 +142,12 @@ function TimeChart({ stats }) {
             <strong>{shown.label}</strong> {span(shown.seconds)} · {number.format(shown.plays)} Wiedergaben
             {!active && <span> (Spitzenwert)</span>}
           </p>
-          <div className="bars" onMouseLeave={() => setActive(null)} onPointerDown={scrub} onPointerMove={scrub}>
+          <div className={`bars${bars.length <= 7 ? ' week' : ''}`} onMouseLeave={() => setActive(null)} onPointerDown={scrub} onPointerMove={scrub}>
             <span className="bars-max mono">{span(max)}</span>
             {bars.map((b) => (
               <button
                 key={b.date}
-                className={b === shown ? 'on' : ''}
+                className={[b === shown && 'on', b.later && 'later', !b.seconds && 'empty'].filter(Boolean).join(' ')}
                 onMouseEnter={() => setActive(b)}
                 onFocus={() => setActive(b)}
                 onBlur={() => setActive(null)}
@@ -156,11 +157,22 @@ function TimeChart({ stats }) {
               </button>
             ))}
           </div>
-          <p className="bars-axis mono">
-            <span>{dayLabel(bars[0].date, { day: 'numeric', month: 'short' })}</span>
-            <span>{dayLabel(bars[Math.floor(bars.length / 2)].date, { day: 'numeric', month: 'short' })}</span>
-            <span>{whole ? dayLabel(bars.at(-1).date, { day: 'numeric', month: 'short' }) : 'heute'}</span>
-          </p>
+          {/* Eine Woche: jede Säule mit ihrem Tag darunter, wie Spotifys Wochenübersicht. Sonst drei Marken */}
+          {bars.length <= 7 ? (
+            <p className="bars-axis bars-days mono" aria-hidden="true">
+              {bars.map((b) => (
+                <span key={b.date} className={b === shown ? 'on' : undefined}>
+                  {dayLabel(b.date, { weekday: 'short' }).replace('.', '')}
+                </span>
+              ))}
+            </p>
+          ) : (
+            <p className="bars-axis mono">
+              <span>{dayLabel(bars[0].date, { day: 'numeric', month: 'short' })}</span>
+              <span>{dayLabel(bars[Math.floor(bars.length / 2)].date, { day: 'numeric', month: 'short' })}</span>
+              <span>{whole ? dayLabel(bars.at(-1).date, { day: 'numeric', month: 'short' }) : 'heute'}</span>
+            </p>
+          )}
         </>
       )}
     </section>
@@ -630,6 +642,17 @@ const sources = (entry) => (entry.server && entry.lastfm ? `Dieser Server ${entr
 const RECAP_RANGE = '365';
 
 // Bild-Kennung für Cover und Farbe: Bibliotheks-ID mit Bild, sonst eine Bild-Adresse (Last.fm, Katalog)
+// Welches Bild dem Kopf der Statistik seine Farbe gibt. Bekommt die Ranglisten des Zeitraums (Einträge wie auf der
+// Seite) und gibt eine Bildkennung für useTint zurück: Jellyfin-Kennung oder https-Adresse (Last.fm), sonst null.
+//   albums[i]: { id, hasImage } vom Server oder { image } nur von Last.fm
+//   tracks[i].item: Jellyfin-Titel mit AlbumId und AlbumPrimaryImageTag (fehlt bei reinen Last.fm-Titeln)
+//   artist: Top-Künstler mit Bild aus der Bibliothek, { id, hasImage } oder { image }
+function heroImage({ albums, tracks, artist }) {
+  // TODO(human): Reihenfolge festlegen, welches Bild die Farbe gibt (Top-Album, Top-Song, Top-Künstler) und was
+  // passiert, wenn eins fehlt. Vorläufig nur das Top-Album.
+  return albums[0]?.hasImage ? albums[0].id : null;
+}
+
 function recapImage(kind, entry) {
   if (!entry) return null;
   if (kind === 'track') return entry.item?.AlbumId ? (entry.item.AlbumPrimaryImageTag ? entry.item.AlbumId : null) : entry.image || null;
@@ -1196,9 +1219,15 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
     reloadLastfm();
   };
 
+  const hasData = Boolean(data && (data.plays > 0 || fm?.artists.length > 0));
+  const myName = friends?.users?.find((u) => u.me)?.name || '';
+  // Der Kopf färbt sich wie das Spotify-Profil: Verlauf aus der Farbe eines Covers dieses Zeitraums
+  const tint = useTint(hasData && who === 'me' ? heroImage({ albums, tracks, artist: artists[0] ? artistPic(artists[0]) : null }) : null);
+
   return (
-    <div className="stats">
-      {/* Ein ruhiger Kopf wie die Chips in Suche und Bibliothek: wer, dann der Zeitraum. Last.fm rechts als Schalter */}
+    <div className={`stats${who === 'me' && hasData ? ' sx-tinted' : ''}`} style={tint ? { '--sx-tint': tint } : undefined}>
+      {/* Ein ruhiger Kopf wie die Chips in Suche und Bibliothek: wer, dann der Zeitraum, am PC in einer Reihe.
+          Last.fm rechts als Schalter */}
       <div className="stats-head">
         <div className="stat-chips" role="group" aria-label="Statistik von">
           <button aria-pressed={who === 'me'} onClick={() => setWho('me')}>
@@ -1224,28 +1253,41 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
 
       {who === 'friends' && <Friends range={range} period={period} open={open} />}
       <div hidden={who !== 'me'}>
-      <RecapEntry lastfm={useFm} />
       {error && <p className="widget-note">{error}</p>}
       {!data && !error && <p className="widget-note">Statistik wird berechnet …</p>}
       {data && data.plays === 0 && !fm?.artists.length && <p className="widget-note">In diesem Zeitraum wurde keine gehörte Musik aufgezeichnet.</p>}
-      {data && (data.plays > 0 || fm?.artists.length > 0) && (
-        <>
-          <p className="stat-lead">
-            <em>{minutesOf(listened.seconds)} Minuten</em> Musik {period}.
-          </p>
+      {/* Kopf wie das Spotify-Profil: Profilbild, darüber was es ist, die Zahl groß, darunter die Fakten */}
+      {hasData && (
+        <header className="sx-hero">
+          <MyAvatar name={myName} className="sx-face" />
+          <div className="stat-lead">
+            <small>Musik {period}</small>
+            <strong>
+              {minutesOf(listened.seconds)} <span>Minuten</span>
+            </strong>
+          </div>
           <p className="stat-sub">
-            {number.format(Math.max(data.plays, fm?.plays || 0))} Wiedergaben · {number.format(Math.max(data.tracks, fm?.totals?.tracks || 0))} verschiedene Titel ·{' '}
+            {myName && <b>{myName}</b>}
+            <span>{playsText(Math.max(data.plays, fm?.plays || 0))}</span>
+            <span>{number.format(Math.max(data.tracks, fm?.totals?.tracks || 0))} Titel</span>
             <button className="link" onClick={() => setSheet('minutes')}>
               Wochen vergleichen
             </button>
           </p>
-          {/* Die Woche als Bild zum Teilen: Karte mit Vorschau, nur im Zeitraum Woche */}
-          {range === '7' && data.plays > 0 && (
-            <WeekSleeve
-              info={sleeveInfo({ data, listened, tracks, artists, albums, fm, timeOf: (a) => timeOf(a, data) })}
-              labelId={albums[0]?.id ? (albums[0].hasImage ? albums[0].id : null) : albums[0]?.image || (tracks[0]?.item?.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null)}
-            />
-          )}
+        </header>
+      )}
+      {/* Rückblicke nebeneinander: das Jahr immer, die Woche als Bild nur im Zeitraum Woche */}
+      <div className="sx-recaps">
+        <RecapEntry lastfm={useFm} />
+        {hasData && range === '7' && data.plays > 0 && (
+          <WeekSleeve
+            info={sleeveInfo({ data, listened, tracks, artists, albums, fm, timeOf: (a) => timeOf(a, data) })}
+            labelId={albums[0]?.id ? (albums[0].hasImage ? albums[0].id : null) : albums[0]?.image || (tracks[0]?.item?.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null)}
+          />
+        )}
+      </div>
+      {hasData && (
+        <>
           {/* Die Meldungen von server/lastfm.js nennen Last.fm meist schon selbst */}
           {scrobbles?.error && <p className="widget-note">{/^Last\.fm\b/.test(scrobbles.error) ? scrobbles.error : `Last.fm: ${scrobbles.error}`}</p>}
 
@@ -1274,7 +1316,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
               <button className="stat-tile" onClick={() => setSheet('tracks')}>
                 <small>Top-Song</small>
                 <strong title={tracks[0].name}>{tracks[0].name}</strong>
-                {tracks[0].item?.AlbumId && <Cover id={tracks[0].item.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null} size={360} />}
+                <Cover id={tracks[0].item?.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null} size={360} />
                 <span>
                   {tracks[0].artist}
                   <br />

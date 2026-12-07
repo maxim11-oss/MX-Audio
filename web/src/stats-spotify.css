@@ -1,0 +1,335 @@
+/* ── Statistik wie Spotify (07.12.2026) ─────────────────────
+   Maxims „Mach MX Audio listening stats genauso wie Spotify“. Kommt nach stats-clean.css und gilt nur in .stats.
+   Kopf wie das Spotify-Profil (Verlauf aus der Farbe eines Covers, Profilbild, große Zahl, Fakten mit Punkten),
+   Chips in einer Reihe, Rückblicke nebeneinander, Höhepunkte als Querkarten, Woche mit sieben benannten Säulen.
+   Flächen auf dem Verlauf sind halbdurchsichtig weiß wie Spotifys Schnellkacheln, damit die Farbe durchscheint. */
+
+.stats {
+  --sx-glass: rgb(255 255 255 / 0.07);
+  --sx-glass-hover: rgb(255 255 255 / 0.12);
+  position: relative;
+  isolation: isolate;
+}
+
+/* Verlauf: oben die Coverfarbe, läuft nach unten ins Schwarz. Reicht nach oben hinter die Suche (wie der Kopf der
+   Albumseite) und seitlich bis an den Rand der Spalte */
+.stats.sx-tinted::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -30rem;
+  inset-inline: calc(-1 * var(--dd-pad, 1.25rem));
+  height: 62rem;
+  background: linear-gradient(
+    var(--sx-tint, #3a3a3a) 30rem,
+    color-mix(in srgb, var(--sx-tint, #3a3a3a) 38%, var(--bg)) 44rem,
+    var(--bg) 62rem
+  );
+  pointer-events: none;
+}
+.page-wrap:has(.stats.sx-tinted:not([hidden] *)) {
+  background-image: none;
+}
+
+/* ── Chips: Wer und Zeitraum in einer Reihe, getrennt durch einen feinen Strich ── */
+.stats .stats-head {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.stats .stats-head > .stat-chips + .stat-chips {
+  padding-left: 14px;
+  border-left: 1px solid rgb(255 255 255 / 0.16);
+}
+.stats .stat-chips button {
+  background: var(--sx-glass);
+  transition: background-color var(--m-fast) var(--m-ease-out), color var(--m-fast) var(--m-ease-out);
+}
+html:not(.touch) .stats .stat-chips button:hover {
+  background: var(--sx-glass-hover);
+}
+.stats .stat-chips button[aria-pressed='true'],
+html:not(.touch) .stats .stat-chips button[aria-pressed='true']:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* ── Kopf wie das Profil ── */
+.stats .sx-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'face lead'
+    'face sub';
+  align-items: end;
+  column-gap: clamp(1rem, 2.4vw, 1.75rem);
+  margin: clamp(1.5rem, 4vw, 3rem) 0 clamp(1.5rem, 3vw, 2rem);
+}
+.stats .sx-hero .sx-face {
+  grid-area: face;
+  width: clamp(6rem, 15vw, 11.5rem);
+  border: 0;
+  background: color-mix(in srgb, var(--sx-tint, #3a3a3a) 60%, #000);
+  box-shadow: 0 8px 40px rgb(0 0 0 / 0.5);
+  font: 700 clamp(2.4rem, 6vw, 4.5rem) / 1 var(--body);
+  color: var(--ink);
+}
+html .stats .sx-hero .stat-lead.stat-lead {
+  grid-area: lead;
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  font: inherit;
+  letter-spacing: normal;
+}
+.stats .sx-hero .stat-lead small {
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.stats .sx-hero .stat-lead strong {
+  font: 800 clamp(2.6rem, 7.2vw, 6rem) / 0.95 var(--body);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+html .stats .sx-hero .stat-sub {
+  grid-area: sub;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0.85rem 0 0;
+  color: rgb(255 255 255 / 0.72);
+  font-size: 0.875rem;
+}
+.stats .sx-hero .stat-sub b {
+  color: var(--ink);
+  font-weight: 700;
+}
+/* Fakten getrennt durch kleine Punkte wie „Profil • 12 Playlists“ */
+.stats .sx-hero .stat-sub > * + *::before {
+  content: '•';
+  display: inline-block;
+  margin: 0 0.45rem;
+  color: rgb(255 255 255 / 0.72);
+  font-weight: 400;
+  text-decoration: none;
+}
+.stats .sx-hero .stat-sub .link {
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 700;
+}
+
+/* ── Rückblicke nebeneinander ── */
+.stats .sx-recaps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+.stats .sx-recaps:empty {
+  display: none;
+}
+.stats .sx-recaps .recap-entry {
+  margin: 0;
+  min-height: 4.5rem;
+  background: var(--sx-glass);
+  transition: background-color var(--m-fast) var(--m-ease-out);
+}
+html:not(.touch) .stats .sx-recaps .recap-entry:hover {
+  background: var(--sx-glass-hover);
+}
+
+/* ── Höhepunkte als Querkarten: Bild links, darüber was es ist, der Name, darunter die Zahl ── */
+html .stats .stat-tiles.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1.75rem 0 0.5rem;
+  columns: auto;
+}
+/* Nie eine Karte allein in der letzten Reihe: drei Karten stehen in einer Reihe, vier als 2 × 2 (sehr breit: 4) */
+html .stats .stat-tiles.stat-tiles:not(:has(> :nth-child(4))):has(> :nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (min-width: 1500px) {
+  html .stats .stat-tiles.stat-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+html .stats .stat-tiles > .stat-tile {
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  column-gap: 1rem;
+  row-gap: 0.15rem;
+  align-content: center;
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--sx-glass);
+  transition: background-color var(--m-fast) var(--m-ease-out);
+}
+html:not(.touch) .stats .stat-tiles > .stat-tile:hover {
+  background: var(--sx-glass-hover);
+}
+.stats .stat-tiles > .stat-tile > small {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+html .stats .stat-tiles > .stat-tile > strong {
+  grid-column: 2;
+  grid-row: 2;
+  display: block;
+  overflow: hidden;
+  font-size: 1.125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats .stat-tiles > .stat-tile > .cover {
+  grid-column: 1;
+  grid-row: 1 / 4;
+  align-self: center;
+  width: 5.5rem;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+}
+.stats .stat-tiles > .stat-tile > span {
+  grid-column: 2;
+  grid-row: 3;
+  align-self: start;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ── Abschnitte: mehr Luft, Überschriften wie bei Spotify ── */
+.stats .stat-block {
+  margin-top: 2.5rem;
+}
+.stats .stat-block .section-title {
+  font: 700 1.5rem / 1.2 var(--body);
+  letter-spacing: -0.01em;
+}
+
+/* ── Woche: sieben Säulen mit Abstand, jede mit ihrem Tag ── */
+.stats .bars.week {
+  gap: clamp(0.5rem, 3%, 1.5rem);
+  height: 10rem;
+  border-top: 0;
+  border-bottom: 0;
+}
+.stats .bars.week button {
+  justify-content: center;
+}
+.stats .bars.week i {
+  max-width: 3.5rem;
+  border-radius: 6px 6px 2px 2px;
+}
+/* Tage ohne Musik und kommende Tage: ein flacher Strich, damit die Woche vollständig zu sehen ist */
+.stats .bars button.empty i {
+  height: 4px !important;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.16);
+}
+.stats .bars button.later i {
+  background: rgb(255 255 255 / 0.07);
+}
+.stats .bars-days {
+  gap: clamp(0.5rem, 3%, 1.5rem);
+  margin-top: 0.5rem;
+}
+.stats .bars-days span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  text-transform: capitalize;
+  transition: color var(--m-fast) var(--m-ease-out);
+}
+.stats .bars-days span.on {
+  color: var(--ink);
+}
+
+/* ── Handy ── */
+@media (max-width: 760px) {
+  /* Der Seitenkopf („Statistik“) steht sonst unter dem Verlauf, weil er nicht positioniert ist */
+  .music:has(.stats.sx-tinted:not([hidden] *)) .music-head {
+    position: relative;
+    z-index: 2;
+  }
+  html .stats .stats-head {
+    flex-wrap: nowrap;
+    gap: 8px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  /* Der Name steht schon im Profilbild und im Kopf: am Handy nur die Zahlen, damit die Zeile nicht umbricht */
+  .stats .sx-hero .stat-sub b {
+    display: none;
+  }
+  .stats .sx-hero .stat-sub b + span::before {
+    content: none;
+  }
+  .stats .stats-head::-webkit-scrollbar {
+    display: none;
+  }
+  .stats .stats-head > .stat-chips {
+    flex: none;
+    overflow: visible;
+  }
+  .stats .stats-head > .stat-chips + .stat-chips {
+    padding-left: 10px;
+  }
+  .stats .sx-hero {
+    grid-template-columns: auto minmax(0, 1fr);
+    margin: 1.5rem 0 1.25rem;
+    column-gap: 1rem;
+  }
+  .stats .sx-hero .sx-face {
+    width: 5.5rem;
+    align-self: center;
+    grid-row: 1;
+  }
+  .stats .sx-hero .stat-lead strong {
+    font-size: clamp(2.4rem, 11vw, 3.25rem);
+  }
+  html .stats .sx-hero .stat-sub {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  html .stats .stat-tiles.stat-tiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+  }
+  html .stats .stat-tiles > .stat-tile {
+    grid-template-columns: 4rem minmax(0, 1fr);
+    padding: 0.5rem;
+    column-gap: 0.85rem;
+  }
+  .stats .stat-tiles > .stat-tile > .cover {
+    width: 4rem;
+  }
+  html .stats .stat-tiles > .stat-tile > strong {
+    font-size: 1rem;
+  }
+  .stats .stat-block {
+    margin-top: 2rem;
+  }
+  .stats .stat-block .section-title {
+    font-size: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats :is(.stat-chips button, .recap-entry, .stat-tile, .bars-days span) {
+    transition: none;
+  }
+}
