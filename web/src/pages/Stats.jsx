@@ -28,7 +28,9 @@ const RANGES = [
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const WEEKDAYS_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const number = new Intl.NumberFormat('de');
-const playsText = (n) => `${number.format(n)} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`;
+// Zahl und Einheit bleiben zusammen (geschütztes Leerzeichen): Am Handy brach „5 Std. 43 Min.“ sonst mitten durch
+const keep = (text) => String(text).replace(/ /g, '\u00a0');
+const playsText = (n) => keep(`${number.format(n)} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`);
 
 // Ob Last.fm in die Ranglisten einfließt; bleibt auf diesem Gerät gespeichert (Standard: an)
 const LASTFM_KEY = 'musikapp.stats.lastfm';
@@ -139,7 +141,7 @@ function TimeChart({ stats }) {
       ) : (
         <>
           <p className="stat-readout" aria-live="polite">
-            <strong>{shown.label}</strong> {span(shown.seconds)} · {number.format(shown.plays)} Wiedergaben
+            <strong>{shown.label}</strong> {keep(span(shown.seconds))}{'\u00a0'}· {playsText(shown.plays)}
             {!active && <span> (Spitzenwert)</span>}
           </p>
           <div className={`bars${bars.length <= 7 ? ' week' : ''}`} onMouseLeave={() => setActive(null)} onPointerDown={scrub} onPointerMove={scrub}>
@@ -478,7 +480,7 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
                   {kind !== 'artists' && entry.artist && <small>{entry.artist}</small>}
                   <span>
                     {playsText(entry.plays)}
-                    {kind === 'artists' ? ` · ${span(timeOf(entry, data))}` : ''}
+                    {kind === 'artists' ? `\u00a0· ${keep(span(timeOf(entry, data)))}` : ''}
                   </span>
                 </span>
                 {kind === 'friends' && <Listeners people={entry.listeners || []} />}

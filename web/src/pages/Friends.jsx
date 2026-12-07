@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import { ago, count } from '../format.js';
 
-const minutes = (seconds) => `${count(Math.round(seconds / 60))} Min.`;
+const minutes = (seconds) => `${count(Math.round(seconds / 60))}\u00a0Min.`;
 import { Avatar } from '../ShareSheet.jsx';
 import { showProfile, useFriends } from '../social.js';
 
@@ -108,7 +108,8 @@ export default function Friends({ range, period, open }) {
             <em>Platz {place}</em> von {users.length} {period}.
           </p>
           <p className="stat-sub">
-            Du: {minutes(me.seconds)} Musik · {count(me.plays)} Wiedergaben · {count(me.tracks)} verschiedene Titel
+            {/* Geschützte Leerzeichen: Am Handy bricht die Zeile nur an den Punkten, nicht in „34 | verschiedene Titel“ */}
+            Du: {minutes(me.seconds)}{'\u00a0'}Musik{'\u00a0'}· {count(me.plays)}{'\u00a0'}Wiedergaben{'\u00a0'}· {count(me.tracks)}{'\u00a0'}verschiedene{'\u00a0'}Titel
           </p>
 
           {listening.length > 0 && (

@@ -308,13 +308,16 @@ html:not(.touch) .stats .rank-who:hover {
 }
 
 /* Gemeinsamer Geschmack: je Freund ein Block ohne Rahmen */
+/* minmax(0, 1fr) statt der automatischen Spalte: Sonst wird die Spalte so breit wie das breiteste Stück darin, und ein
+   langer Künstlername in einem Chip schob am Handy alles über den Rand */
 .stats .tastes {
+  grid-template-columns: minmax(0, 1fr);
   gap: 2rem;
   margin-top: 0.5rem;
 }
 .stats .taste {
   display: grid;
-  grid-template-columns: none;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0;
   border: 0;
@@ -351,6 +354,10 @@ html:not(.touch) .stats .rank-who:hover {
   font-size: 0.9rem;
 }
 .stats .taste .chips button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   height: 32px;
   padding: 0 0.875rem;
   border: 0;
