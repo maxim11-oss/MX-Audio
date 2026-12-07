@@ -1020,7 +1020,17 @@ const tintStyle = (tint) => (tint ? { '--head-tint': tint } : undefined);
 
 // PC (detail-desktop.css): Farbe für Verlauf und mitlaufende Leiste. Eigener Name, damit der Handy-Verlauf
 // (--head-tint, phone.css) nicht auf Seiten anspringt, die ihn dort nie hatten.
-const ddStyle = (tint) => (tint ? { '--dd-tint': tint } : undefined);
+const ddStyle = (tint, art) => {
+  if (!tint) return undefined;
+  const style = { '--dd-tint': tint };
+  // Dazu das Cover selbst als weicher Grund hinter dem Kopf (detail-desktop.css, ::after). Winzig geladen (32 px)
+  // und vom Browser groß gezogen: Das Strecken macht es weich, ohne Weichzeichner und ohne dessen dunklen Rand.
+  // Lokale Cover kommen nur in Originalgröße und bleiben deshalb beim Verlauf.
+  const id = Array.isArray(art) ? art[0] : art;
+  const url = typeof id === 'string' && !id.startsWith('local:') ? cover(id, 32, true) : null;
+  if (url) style['--dd-art'] = `url("${url}")`;
+  return style;
+};
 // Titelgröße nach Länge: lange Titel werden kleiner, kurze bleiben riesig
 // Auch das längste Einzelwort zählt: „Lieblingssongs“ ist kurz, bricht aber nicht um und lief rechts aus dem Bild
 const titleStep = (text) => {
@@ -2925,7 +2935,7 @@ function AlbumDetail({ id, open, preview }) {
       <div className="album-main" style={tintStyle(tint)}>
       {/* Der Kopf als Plattenhülle: großes Cover, der Titel in voller Display-Größe, der Künstler kursiv darunter
           und die Fakten in der Schrift für Daten (siehe .album-head in app.css) */}
-      <header ref={headRef} className="detail album-head dd-head" style={ddStyle(tint)}>
+      <header ref={headRef} className="detail album-head dd-head" style={ddStyle(tint, head ? imageOf(head) : preview?.imageId)}>
         {/* Am Touch-Tablet 480: Bei dichtem Bildschirm (2,25) wird so ein 640-px-Bild für die 232 CSS-px des Kopfes angefragt, nicht eins mit 960 px (pixels() in api.js) */}
         {/* Klick aufs Cover zeigt es groß (CoverZoom.jsx) */}
         <ZoomableCover id={data ? imageOf(album) || publicCover : preview.imageId} size={data ? (touchWide() ? 480 : 640) : 360} label={`Cover von ${album.Name || 'diesem Album'} groß anzeigen`} />
@@ -3058,7 +3068,7 @@ function ArtistDetail({ id, name, open, preview }) {
   return (
     <>
       <DetailBar title={artist.Name || name} tint={tint} past={past} from={fromArtist(id, artist.Name || name)} onPlay={playAll} />
-      <header ref={headRef} className={(art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain') + ' dd-head' + (data && !photo ? ' no-photo' : '')} style={ddStyle(tint)}>
+      <header ref={headRef} className={(art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain') + ' dd-head' + (data && !photo ? ' no-photo' : '')} style={ddStyle(tint, art.id)}>
         {/* Immer dieselbe Größe: Mit 360 beim Laden und 520 danach war es eine neue Adresse, das Bild lud neu und
             der Kreis stand kurz leer */}
         {art.id && <Cover id={art.id} size={520} eager />}
@@ -3495,7 +3505,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   return (
     <>
       <DetailBar title={name} tint={tint} past={past} items={tracks} from={fromPlaylist(id, name)} />
-      <header ref={headRef} className="detail tinted dd-head" style={{ ...tintStyle(tint), ...ddStyle(tint) }}>
+      <header ref={headRef} className="detail tinted dd-head" style={{ ...tintStyle(tint), ...ddStyle(tint, ownImage || art) }}>
         {/* Wie bei Spotify: Suche in der Playlist über dem Cover (nur am Handy, siehe phone.css) */}
         {rows.length > 8 && (
           <label className="list-filter">
@@ -3647,7 +3657,7 @@ function FavoritesDetail() {
   return (
     <>
       <DetailBar title="Favoriten" tint={tint} past={past} items={rows} from={FAVORITES_FROM} />
-      <header ref={headRef} className="detail tinted dd-head" style={{ ...tintStyle(tint), ...ddStyle(tint) }}>
+      <header ref={headRef} className="detail tinted dd-head" style={{ ...tintStyle(tint), ...ddStyle(tint, art) }}>
         {rows.length > 8 && (
           <label className="list-filter">
             <Icon name="search" size={18} />

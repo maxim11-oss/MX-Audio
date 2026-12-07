@@ -367,8 +367,9 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     </Row>,
     { words: 'cover farbverlauf' }
   );
-  if (narrow) {
-    const hint = 'Farbfeld und Bass im großen Player.';
+  // Am Tablet (Touch im PC-Layout) hat der Schalter nichts zu tun: Dort bleibt der große Player wie er ist
+  if (narrow || !document.documentElement.classList.contains('touch')) {
+    const hint = narrow ? 'Farbfeld und Bass im großen Player.' : 'Treibende Coverfarben und Bass im großen Player.';
     add(
       'look',
       'lively',

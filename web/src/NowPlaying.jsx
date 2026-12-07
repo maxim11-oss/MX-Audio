@@ -24,6 +24,7 @@ import { useActiveLine, useLyricsData } from './lyricsData.js';
 import PlayerDepth, { PlayerMiniBar } from './PlayerDepth.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
 import { Aura, useLive, usePulse } from './live.jsx';
+import { CoverFlow } from './CoverFlow.jsx';
 import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
 import './queue-actions.css';
 import { calm } from './util.js';
@@ -554,11 +555,15 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // aber die Gesten des Handys (Herunterziehen, Cover wischen); tablet-player.css regelt die Größen
   const tablet = useTablet() && !narrow;
   const [sheet, setSheet] = useState(false);
-  // Lebendiger Player (nur Handy): Farbfeld im Hintergrund, Cover und Schein gehen mit dem Bass mit (live.jsx)
-  const lively = useLive() && narrow && settled;
+  // Lebendiger Player. Handy: Farbfeld im Hintergrund, Schein hinter dem Cover geht mit dem Bass mit (live.jsx).
+  // PC mit Maus: das treibende, verwischte Cover als Raum (CoverFlow.jsx). Tablet und Musikvideo: wie bisher.
+  const liveWanted = useLive();
+  const lively = liveWanted && narrow && settled;
+  const flowing = liveWanted && !narrow && !tablet && !p.videoActive && !document.documentElement.classList.contains('touch');
   const coverBox = useRef(null);
   const aura = useRef(null);
-  usePulse(p.analyser, lively && p.playing && !sheet, [coverBox]);
+  const flowBox = useRef(null);
+  usePulse(p.analyser, (lively || flowing) && p.playing && !sheet, [coverBox, flowBox]);
   // Handy, wie bei Finamp: "Songtext" schaltet im Player selbst zwischen großem Cover und kleinem Cover mit dem
   // mitlaufenden Songtext darunter um; die Wahl bleibt gemerkt
   const [inlineLyrics, setInlineLyrics] = useState(() => {
@@ -816,6 +821,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Hintergrund: das Cover, stark verschwommen. Ein kleines Bild reicht dafür und kostet beim Weichzeichnen
   // kaum etwas; heruntergeladen kommt es aus dem Speicher, sonst von Jellyfin
   const backdrop = localImage(track.imageId, 96) || cover(track.imageId, 96);
+  // Der treibende Hintergrund am PC braucht etwas mehr Bild als 96 px, sonst zeigt die Unschärfe Kanten
+  const flowSrc = track.imageId ? localImage(track.imageId, 300) || cover(track.imageId, 300) : backdrop;
   // Plätze des Karussells: voriger, laufender, nächster Titel. Der Schlüssel hängt am Platz in der Warteschlange,
   // damit ein Cover beim Titelwechsel dasselbe Element bleibt und nur seinen Platz tauscht. Nachbarn gibt es
   // erst, wenn der Player oben steht, und nicht beim kleinen Cover mit Songtext.
@@ -836,9 +843,10 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
 
   return (
     // Läuft am PC ein Musikvideo: Kino-Ansicht, das Video so groß wie möglich (siehe video.css)
-    <Dialog className={p.videoActive && !narrow ? 'np np-kino' : lively ? 'np live' : 'np'} label="Aktueller Titel" onClose={close}>
+    <Dialog className={p.videoActive && !narrow ? 'np np-kino' : lively ? 'np live' : flowing ? 'np flow' : 'np'} label="Aktueller Titel" onClose={close}>
       {lively && <Aura innerRef={aura} playing={p.playing && !sheet} />}
-      {backdrop && !narrow && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} onError={(e) => (e.currentTarget.hidden = true)} />}
+      {flowing && <CoverFlow innerRef={flowBox} src={flowSrc} playing={p.playing} />}
+      {backdrop && !narrow && !flowing && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} onError={(e) => (e.currentTarget.hidden = true)} />}
       <button className="icon-btn np-close" onClick={onClose} aria-label="Schließen">
         <Icon name="close" size={22} />
       </button>
