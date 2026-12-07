@@ -5,6 +5,7 @@ import { toTrack } from './player.jsx';
 import { readPins } from './pins.js';
 import { IMAGE_TAG_CHANGED, imageTag, offlineCoverOutdated } from './imageTags.js';
 import { audioType, copyState, entryState } from './downloadCheck.js';
+import { oneVersion } from './sameSong.js';
 import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutText, storeRemove, storeRequestAccess, storeStatus, storeWipe } from './native/store.js';
 
 // ── Offline hören (vor allem am Handy) ───────────────────────
@@ -48,13 +49,17 @@ const PLAYLIST = (id) => [`Playlists/${id}/Items`, { limit: 5000 }];
 const FAVORITES = ['Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, sortBy: 'SortName', limit: 2000 }];
 export const loadAlbum = (id) => Promise.all(ALBUM(id).map(([path, params]) => jf(path, params)));
 export const loadPlaylist = (id) => jf(...PLAYLIST(id));
-export const loadFavorites = () => jf(...FAVORITES);
+// Derselbe Song auf Single und Album zählt einmal (sameSong.js); die erste Version nach Name steht für ihn
+const oneEach = (data) => data && { ...data, Items: oneVersion(data.Items), TotalRecordCount: oneVersion(data.Items).length };
+export const loadFavorites = () => jf(...FAVORITES).then(oneEach);
+// Alle Favoriten mit jeder Version, für das Herz in player.jsx
+export const loadFavoriteVersions = () => jf(...FAVORITES);
 export async function peekAlbum(id) {
   const parts = await Promise.all(ALBUM(id).map(([path, params]) => jfRemembered(path, params)));
   return parts.every((part) => part !== undefined) ? parts : undefined;
 }
 export const peekPlaylist = (id) => jfRemembered(...PLAYLIST(id));
-export const peekFavorites = () => jfRemembered(...FAVORITES);
+export const peekFavorites = () => Promise.resolve(jfRemembered(...FAVORITES)).then(oneEach);
 
 // ── Einstellungen ──
 // Am PC lädt nichts von selbst, solange man es nicht will: Die Favoriten können viele Gigabyte sein

@@ -125,7 +125,7 @@ function mockIo(state = {}) {
     },
     async favoriteState() {
       log.push(['favoriteState']);
-      return new Set(state.favorites || []);
+      return state.favoriteMap || new Set(state.favorites || []);
     },
     async setFavorite(id, wanted) {
       log.push(['favorite', id, wanted]);
@@ -241,6 +241,18 @@ test('applyChanges: Favoriten setzen und entfernen, einzelne Fehler werden gezä
   const [off] = await applyChanges(planChanges([A], [target], new Map([[FAVORITES, 'off']])), [A], io);
   assert.equal(off.removed, 1);
   assert.deepEqual(log.filter((l) => l[0] === 'favorite' && l[2] === false), [['favorite', A, false]]);
+});
+
+test('applyChanges: Favorit über eine andere Version (Single/Album) wird bei jeder Version entfernt', async () => {
+  // A selbst hat kein Herz, aber B (dieselbe Aufnahme auf einem anderen Album): favoriteState liefert A -> [B]
+  const { io, log } = mockIo({ favoriteMap: new Map([[A, [B]]]) });
+  const target = { id: FAVORITES, kind: 'favorites', name: 'Lieblingssongs', have: new Map([[A, [B]]]) };
+  const [off] = await applyChanges(planChanges([A], [target], new Map([[FAVORITES, 'off']])), [A], io);
+  assert.equal(off.removed, 1);
+  assert.deepEqual(log.filter((l) => l[0] === 'favorite'), [['favorite', B, false]]);
+  // A gilt als schon drin: Anwählen sendet nichts
+  const [on] = await applyChanges(planChanges([A], [target], new Map([[FAVORITES, 'on']])), [A], io);
+  assert.equal(on, undefined);
 });
 
 test('summarize: Mehrzahl, Schon-drin und Teilerfolg', () => {

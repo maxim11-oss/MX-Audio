@@ -28,6 +28,8 @@ import {
   summarize,
 } from './playlistMembership.js';
 import { usePlayer } from './player.jsx';
+import { loadFavorites, loadFavoriteVersions } from './offline.js';
+import { versionIndex } from './sameSong.js';
 import { refreshLists, useShares } from './social.js';
 import { addToLibrary } from './library.js';
 import { dragToClose, slideOut } from './swipe.js';
@@ -107,7 +109,6 @@ const freshEntries = async (id, count) => {
 
 // Beim Öffnen sofort da: letzte Playlist-Liste und Favoriten-Zähler aus dem Speicher (danach im Hintergrund erneuert)
 const LIST_PARAMS = { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName', fields: 'ChildCount,DateLastMediaAdded,DateCreated' };
-const FAV_PARAMS = { includeItemTypes: 'Audio', recursive: true, isFavorite: true, limit: 1, enableImages: false };
 let listsMemory = null;
 const sameLists = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x.Id === b[i].Id && x.Name === b[i].Name && x.ChildCount === b[i].ChildCount && x.DateLastMediaAdded === b[i].DateLastMediaAdded && Boolean(x.ImageTags?.Primary) === Boolean(b[i].ImageTags?.Primary)));
 let favCountMemory = null;
@@ -128,18 +129,27 @@ const seedHave = (lists, ids) => {
   return out;
 };
 
-// Welche der Titel sind Favorit? Set der Titel-Ids (frisch von Jellyfin)
+// Welche der Titel sind Favorit? Map Titel-Id -> Ids mit Herz (frisch von Jellyfin). Wie bei Spotify zählt auch eine
+// andere Version desselben Songs (Single und Album, sameSong.js): Der Titel gilt dann als Favorit, und Entfernen
+// nimmt das Herz von jeder dieser Versionen.
 async function favoriteState(ids) {
-  const set = new Set();
-  const blocks = chunks(ids, 100);
-  await mapLimit(blocks, 4, async (block) => {
-    const data = await jf('Items', { ids: block.join(','), enableImages: false });
-    for (const item of data.Items || []) if (item.UserData?.IsFavorite) set.add(item.Id);
-  });
-  return set;
+  const state = new Map();
+  const [versions] = await Promise.all([
+    loadFavoriteVersions()
+      .then((data) => versionIndex(data.Items))
+      .catch(() => versionIndex([])),
+    mapLimit(chunks(ids, 100), 4, async (block) => {
+      const data = await jf('Items', { ids: block.join(','), enableImages: false });
+      for (const item of data.Items || []) state.set(item.Id, { item, own: Boolean(item.UserData?.IsFavorite) });
+    }),
+  ]);
+  const out = new Map();
+  for (const [id, { item, own }] of state) {
+    const liked = [...(own ? [id] : []), ...versions.others(item)];
+    if (liked.length) out.set(id, [...new Set(liked)]);
+  }
+  return out;
 }
-
-const mapOfSet = (set) => new Map([...set].map((id) => [id, [id]]));
 
 const NEW_PREFIX = 'new:';
 // Feste Höhen der Listenteile (passen zu add-to-playlist.css)
@@ -299,14 +309,15 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
         if (live) setLists((now) => (sameLists(now, next) ? now : next));
       })
       .catch((err) => live && !listsShown.current && setLoadError(err));
-    jf('Items', FAV_PARAMS)
+    // Wie die Favoritenseite: derselbe Song auf Single und Album zählt einmal (sameSong.js)
+    loadFavorites()
       .then((data) => {
         favCountMemory = data.TotalRecordCount ?? null;
         if (live) setFav((now) => ({ ...now, count: favCountMemory }));
       })
       .catch(() => {});
     favoriteState(ids)
-      .then((set) => live && setFav((now) => ({ ...now, have: mapOfSet(set) })))
+      .then((have_) => live && setFav((now) => ({ ...now, have: have_ })))
       .catch(() => live && setFav((now) => ({ ...now, have: 'error' })));
     return () => {
       live = false;

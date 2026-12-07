@@ -24,7 +24,7 @@ import ErrorBoundary from '../ErrorBoundary.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { TrackContextMenu, TrackMenuItems } from '../TrackMenu.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
-import { openArtist } from '../ArtistLinks.jsx';
+import ArtistLinks, { openArtist } from '../ArtistLinks.jsx';
 import { AddToPlaylistHost, openAddToPlaylist } from '../AddToPlaylist.jsx';
 import { UploadHost, openUpload, useMayUpload } from '../Upload.jsx';
 import { artistParts, artistsOf, singleArtists } from '../artistNames.js';
@@ -46,6 +46,7 @@ import { ZoomableCover } from '../CoverZoom.jsx';
 import { CreditsHost } from '../credits.jsx';
 import { DnaPairPane, DnaPersonPane, DnaSongPane } from '../dna.jsx';
 import { ColumnGrip, ColumnMenu, TrackViewMenu, useTrackView } from '../trackView.jsx';
+import { oneVersion } from '../sameSong.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, isDownloaded, offlineAvailable, peekAlbum, peekFavorites, peekPlaylist, removeSet, setKey, setState, sizeText, usage, useOffline } from '../offline.js';
 
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
@@ -416,6 +417,27 @@ const addToPlaylist = (tracks) => window.dispatchEvent(new CustomEvent('app:add-
 
 // Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
 // (läuft gerade, Favorit, ausgewählt, gerade eingereiht); ihre Handler holt sie beim Antippen aus host.
+// Link in einer Titelzeile (die Zeile ist selbst ein Knopf, darum ein Span): Mit der Maus öffnet ein Klick das Ziel,
+// Finger und Stift tippen wie bisher die ganze Zeile an (spielt ab)
+function RowLink({ onGo, children }) {
+  return (
+    <span
+      role="link"
+      tabIndex={-1}
+      className="row-link"
+      onClick={(e) => {
+        if (e.nativeEvent.pointerType !== 'mouse') return;
+        e.stopPropagation();
+        onGo();
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {children}
+    </span>
+  );
+}
+const albumOf = (item) => item.AlbumId && { type: 'album', id: item.AlbumId, name: item.Album };
+
 const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, bulk, queued, showAlbum, showPlays, count, removable, table, artistCol, albumCol = true, noCover, hideTime, host }) {
   return (
     <li
@@ -457,7 +479,10 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         </span>
         {showAlbum && !noCover && <Cover id={track.imageId} size={96} />}
         <span className="track-title">
-          <strong>{item.Name}</strong>
+          <strong>
+            {/* Wie bei Spotify: Name spielt, Künstler und Album öffnen ihre Seite (nur mit der Maus) */}
+            <RowLink onGo={() => host.current.play(item)}>{item.Name}</RowLink>
+          </strong>
           <small>
             {/* Wie bei Spotify: der grüne Pfeil vor dem Künstler, wenn der Titel auf dem Handy liegt */}
             {downloaded && (
@@ -465,20 +490,31 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
                 <Icon name="downloaded" size={14} />
               </span>
             )}
-            {artistCol ? null : table && showAlbum ? (
+            {artistCol ? null : (
               <>
-                {track.artist}
-                {item.Album && <span className="dd-inline-album">{track.artist ? ' · ' : ''}{item.Album}</span>}
+                <ArtistLinks track={track} className="row-link" inRow />
+                {showAlbum && item.Album && (
+                  <span className={table ? 'dd-inline-album' : undefined}>
+                    {track.artist ? ' · ' : ''}
+                    {albumOf(item) ? <RowLink onGo={() => openInMusic(albumOf(item))}>{item.Album}</RowLink> : item.Album}
+                  </span>
+                )}
               </>
-            ) : (
-              [track.artist, showAlbum && item.Album].filter(Boolean).join(' · ')
             )}
           </small>
         </span>
         {/* PC-Tabelle: Album als eigene Spalte (am Handy ausgeblendet, detail-desktop.css) */}
         {/* Kompakt (trackView.jsx): Künstler als eigene Spalte, vor dem Album wie bei Spotify */}
-        {artistCol && <span className="track-artist" title={track.artist}>{track.artist}</span>}
-        {table && showAlbum && albumCol && <span className="track-album" title={item.Album}>{item.Album}</span>}
+        {artistCol && (
+          <span className="track-artist" title={track.artist}>
+            <ArtistLinks track={track} className="row-link" inRow />
+          </span>
+        )}
+        {table && showAlbum && albumCol && (
+          <span className="track-album" title={item.Album}>
+            {albumOf(item) ? <RowLink onGo={() => openInMusic(albumOf(item))}>{item.Album}</RowLink> : item.Album}
+          </span>
+        )}
         {showPlays && (
           <span className="track-plays mono" title={count == null ? undefined : `Auf diesem Server ${count}-mal gehört`}>
             {count == null ? '' : table ? count.toLocaleString('de-DE') : count}
@@ -2027,7 +2063,8 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
   const queries = [
     ['Items', { includeItemTypes: 'Playlist', recursive: true, fields: 'ChildCount,DateCreated' }],
     ['Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 500 }],
-    ['Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, limit: 1 }],
+    // Dieselbe Abfrage wie die Favoritenseite (offline.js): Der Zähler zählt jeden Song nur einmal (sameSong.js)
+    ['Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, sortBy: 'SortName', limit: 2000 }],
   ];
   const { data, error } = useLoad(
     () => Promise.all(queries.map(([path, params]) => jf(path, params))),
@@ -2172,7 +2209,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
       </>
     );
   }
-  const favorites = data[2];
+  const favorites = { TotalRecordCount: oneVersion(data[2].Items).length };
   const hit = (entry) => !q || `${entry.name} ${entry.sub}`.toLowerCase().includes(q);
   const typeFits = (pin) => !isSpecialPin(pin.id) && (filter === 'all' || `${pin.type}s` === filter);
   const showFavorites = favorites.TotalRecordCount > 0 && (filter === 'all' || filter === 'playlists') && hit({ name: 'Favoriten', sub: 'Playlist' });
@@ -3579,8 +3616,6 @@ function FavoritesDetail() {
   const changes = usePlaylistsVersion((e) => Boolean(e.detail?.favorites));
   const returns = useReturns(true);
   const { data, error } = useLoad(loadFavorites, [], peekFavorites, changes + returns);
-  const art = useMemo(() => artOf(data?.Items), [data]);
-  const tint = useTint(art);
   const [headRef, past] = useHeadPast();
   const [query, setQuery] = useState('');
   // Jellyfin merkt sich nicht, wann ein Herz dazukam: Statt einer eigenen Reihenfolge gilt „Titel“
@@ -3596,6 +3631,10 @@ function FavoritesDetail() {
     }
   };
   const rows = useMemo(() => (data ? sortPlaylistRows(data.Items, { by: sort.by, desc: sort.desc }) : null), [data, sort.by, sort.desc]);
+  // Mosaik aus den Titeln, die oben in der Liste stehen: Jellyfins Reihenfolge (sortBy=SortName) ist nicht die
+  // angezeigte, sonst zeigt das Bild Alben, die weiter unten liegen
+  const art = useMemo(() => artOf(rows), [rows]);
+  const tint = useTint(art);
   const listItems = useMemo(() => (rows ? (query ? rows.filter((item) => matchesQuery(item, query)) : rows) : null), [rows, query]);
   if (!rows) return <Status error={error} />;
   const remove = async (item) => {

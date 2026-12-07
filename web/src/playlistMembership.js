@@ -132,7 +132,8 @@ async function applyOne(entry, ids, io, trusted = false) {
       if (trusted && !entry.fresh) todo = (choice === 'on' ? entry.add : entry.remove) || [];
       else {
         const now = await io.favoriteState(ids);
-        todo = ids.filter((id) => now.has(id) !== (choice === 'on'));
+        // Entfernen trifft jede Version mit Herz (favoriteState liefert sie als Map Titel-Id -> Ids mit Herz)
+        todo = choice === 'on' ? ids.filter((id) => !now.has(id)) : [...new Set(ids.flatMap((id) => now.get?.(id) ?? (now.has(id) ? [id] : [])))];
       }
       if (!todo.length) return { ...result, status: 'noop' };
       const failed = [];

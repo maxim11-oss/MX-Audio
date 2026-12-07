@@ -445,3 +445,17 @@
     transition: opacity var(--m-base) var(--m-ease-out);
   }
 }
+
+/* Titelzeilen wie bei Spotify: Name, Künstler und Album sind Links (Music.jsx RowLink, ArtistLinks inRow).
+   Sie sehen aus wie bisher; erst unter der Maus Zeiger und Unterstreichung. Am Handy tippt man die ganze Zeile an. */
+.row-link {
+  color: inherit;
+}
+html:not(.touch) .tracks .row-link {
+  cursor: pointer;
+}
+html:not(.touch) .tracks .row-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

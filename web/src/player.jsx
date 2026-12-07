@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { api, cover, isNative, jf, reachability, streamUrl } from './api.js';
-import { dropBroken, isDownloaded, localAudio } from './offline.js';
+import { dropBroken, isDownloaded, loadFavoriteVersions, localAudio } from './offline.js';
+import { versionIndex } from './sameSong.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import * as youtube from './youtube.js';
@@ -339,6 +340,22 @@ export function PlayerProvider({ children }) {
   const [jumps, setJumps] = useState(0);
   const [crossfade, setCrossfade] = useState(() => (CROSSFADE_CHOICES.includes(stored('musikapp.crossfade', 0)) ? stored('musikapp.crossfade', 0) : 0));
   const [favorites, setFavorites] = useState({});
+  // Alle Versionen mit Herz (Single und Album desselben Songs, sameSong.js): Ein Herz auf einer gilt für alle
+  const [versions, setVersions] = useState(() => versionIndex([]));
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      loadFavoriteVersions()
+        .then((data) => alive && setVersions(versionIndex(data.Items)))
+        .catch(() => {});
+    const changed = (e) => e.detail?.favorites && load();
+    load();
+    window.addEventListener('app:playlists-changed', changed);
+    return () => {
+      alive = false;
+      window.removeEventListener('app:playlists-changed', changed);
+    };
+  }, []);
   const [sleep, setSleep] = useState(null);
   const [error, setError] = useState(null);
   const [eq, setEqState] = useState(() => {
@@ -1310,24 +1327,31 @@ export function PlayerProvider({ children }) {
   );
 
   // Favoriten: sofort anzeigen, bei einem Fehler zurücknehmen
-  const isFavorite = useCallback((item) => favorites[item.id] ?? item.favorite ?? false, [favorites]);
+  const isFavorite = useCallback(
+    (item) =>
+      favorites[item.id] ??
+      (Boolean(item.favorite) || (!item.spotify && !item.local && versions.others(item).some((id) => favorites[id] ?? true))),
+    [favorites, versions]
+  );
   // wanted: fest setzen statt umschalten (die Auswahl mehrerer Titel legt alle zu den Favoriten)
   const toggleFavorite = useCallback(
-    async (item, wanted = !(favorites[item.id] ?? item.favorite ?? false)) => {
+    async (item, wanted = !isFavorite(item)) => {
       if (item.local) return setError('Lokale Titel liegen nicht in Jellyfin und kommen deshalb nicht in die Favoriten.');
-      setFavorites((f) => ({ ...f, [item.id]: wanted }));
+      // Herz weg: auch von jeder anderen Version desselben Songs, sonst bliebe er in den Favoriten
+      const others = wanted || item.spotify ? [] : versions.others(item);
+      setFavorites((f) => ({ ...f, [item.id]: wanted, ...Object.fromEntries(others.map((id) => [id, false])) }));
       try {
         if (item.spotify) await spotify.setSaved(item.id, wanted);
         else {
-          await api(`/music/favorite/${item.id}`, { method: 'POST', body: { favorite: wanted } });
+          await Promise.all([item.id, ...others].map((id) => api(`/music/favorite/${id}`, { method: 'POST', body: { favorite: wanted } })));
           // Erst nach dem Speichern: Favoritenseite und Zähler in der Bibliothek laden dann neu
           playlistsChanged({ id: 'favorites', favorites: true });
         }
       } catch {
-        setFavorites((f) => ({ ...f, [item.id]: !wanted }));
+        setFavorites((f) => ({ ...f, [item.id]: !wanted, ...Object.fromEntries(others.map((id) => [id, true])) }));
       }
     },
-    [favorites]
+    [isFavorite, versions]
   );
 
   // Nur den Herz-Stand setzen, ohne Anfrage (die Auswahl "Zu Playlist hinzufügen" speichert selbst)

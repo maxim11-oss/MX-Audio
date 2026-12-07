@@ -42,13 +42,16 @@ export async function openArtist(entry, go = openArtistTarget) {
 //  go      nimmt das Ziel (siehe openArtist)
 //  touch   Tippfläche nach oben und unten vergrößern (großer Player am Handy), ohne die Zeile zu verschieben
 //  inherit Farbe der Zeile übernehmen statt der Linkfarbe
-export default function ArtistLinks({ track, go, className = 'link', touch = false, inherit = false }) {
+//  inRow   in einer Titelzeile, die selbst ein Knopf ist: Spans mit role="link" statt Knöpfen (Knopf im Knopf ist
+//          kein gültiges HTML), nur die Maus öffnet, Finger und Stift tippen wie bisher die ganze Zeile an
+export default function ArtistLinks({ track, go, className = 'link', touch = false, inherit = false, inRow = false }) {
   const list = artistsOf(track);
   const [busy, setBusy] = useState(null);
   const running = useRef(false);
   if (!list.length) return track?.artist ?? '';
   const style = { ...(inherit ? { color: 'inherit' } : null), ...(touch ? { paddingBlock: '0.7rem', marginBlock: '-0.7rem' } : null) };
   const click = async (e, entry, i) => {
+    if (inRow && e.nativeEvent.pointerType !== 'mouse') return;
     e.stopPropagation();
     if (running.current) return;
     running.current = true;
@@ -63,6 +66,11 @@ export default function ArtistLinks({ track, go, className = 'link', touch = fal
   return list.map((entry, i) => (
     <span key={`${i}:${entry.name}`}>
       {i > 0 && entry.sep}
+      {inRow ? (
+        <span role="link" tabIndex={-1} className={className} aria-busy={busy === i || undefined} onClick={(e) => click(e, entry, i)} onDoubleClick={(e) => e.stopPropagation()}>
+          {entry.name}
+        </span>
+      ) : (
       <button
         type="button"
         className={className}
@@ -73,6 +81,7 @@ export default function ArtistLinks({ track, go, className = 'link', touch = fal
       >
         {entry.name}
       </button>
+      )}
     </span>
   ));
 }
