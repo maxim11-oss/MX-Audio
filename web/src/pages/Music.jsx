@@ -24,6 +24,7 @@ import ErrorBoundary from '../ErrorBoundary.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { TrackContextMenu, TrackMenuItems } from '../TrackMenu.jsx';
 import { openInMusic, takeMusicView } from '../musicNav.js';
+import { useHeardPlays } from '../heardPlays.js';
 import ArtistLinks, { openArtist } from '../ArtistLinks.jsx';
 import { AddToPlaylistHost, openAddToPlaylist } from '../AddToPlaylist.jsx';
 import { UploadHost, openUpload, useMayUpload } from '../Upload.jsx';
@@ -2907,7 +2908,8 @@ function AlbumDetail({ id, open, preview }) {
   const [headRef, past] = useHeadPast();
   // Spalte „Wiedergaben“: gezählt wie die Statistik (server/music.js /plays), nicht Jellyfins doppelt zählendes PlayCount
   const trackIds = data ? data[1].Items.map((t) => t.Id).join(',') : '';
-  const heard = useLoad(() => (trackIds ? api(`/music/plays?ids=${trackIds}`) : Promise.resolve(null)), [trackIds]);
+  // Nach jedem zu Ende gehörten Titel steigt die Zahl sofort (heardPlays.js)
+  const heard = useHeardPlays(trackIds);
   // Aus dem Raster geöffnet sind Bild und Name schon bekannt: Der Kopf steht sofort, der Rest lädt nach
   if (!data && (error || !preview?.name)) return <Status error={error} />;
   const [album, tracks] = data ? [data[0], data[1].Items] : [{ Name: preview.name }, []];
@@ -2969,11 +2971,11 @@ function AlbumDetail({ id, open, preview }) {
         discs.map((disc) => (
           <section key={disc}>
             <h2 className="disc-title">CD {disc}</h2>
-            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered table view plays={heard.data} from={fromAlbum(id, album.Name)} />
+            <TrackList items={tracks.filter((t) => (t.ParentIndexNumber ?? 1) === disc)} context={tracks} numbered table view plays={heard} from={fromAlbum(id, album.Name)} />
           </section>
         ))
       ) : (
-        data && (tracks.length ? <TrackList items={tracks} numbered table view plays={heard.data} from={fromAlbum(id, album.Name)} /> : <p className="widget-note">In diesem Album sind keine Titel.</p>)
+        data && (tracks.length ? <TrackList items={tracks} numbered table view plays={heard} from={fromAlbum(id, album.Name)} /> : <p className="widget-note">In diesem Album sind keine Titel.</p>)
       )}
       </div>
       {others.length > 0 && (
@@ -3390,7 +3392,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
   const narrowPage = useNarrow();
   const playsShown = playlistColumns.plays && !narrowPage;
   const playIds = playsShown && shown ? shown.Items.filter((item) => item.Type === 'Audio').slice(0, 300).map((item) => item.Id).join(',') : '';
-  const heard = useLoad(() => (playIds ? api(`/music/plays?ids=${playIds}`) : Promise.resolve(null)), [playIds]);
+  const heard = useHeardPlays(playIds);
   const [query, setQuery] = useState('');
   // Sortierung: wechselt die Playlist, wird die gemerkte der neuen gelesen
   const [sortState, setSortState] = useState(() => readPlaylistSort(id));
@@ -3598,7 +3600,7 @@ function PlaylistDetail({ id, name: initialName, imageId }) {
         </div>
       ) : (
         <>
-          <TrackList items={listItems} showAlbum table view="playlist" plays={heard.data} onRemove={remove} from={fromPlaylist(id, name)} />
+          <TrackList items={listItems} showAlbum table view="playlist" plays={heard} onRemove={remove} from={fromPlaylist(id, name)} />
         </>
       )}
       {tracks.length > 0 && !query && <PlaylistSuggestions key={id} id={id} have={tracks} />}

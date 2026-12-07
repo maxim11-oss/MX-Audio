@@ -685,8 +685,10 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   // Zähler ist rund doppelt so hoch und darum nicht der Ersatz).
   router.get('/plays', requireJellyfin, async (req, res) => {
     const ids = String(req.query.ids || '').split(',');
+    // fresh=1: gerade wurde ein Titel dieser Seite gehört, am Gemerkten des Dienstes vorbei zählen
+    const fresh = req.query.fresh === '1' ? '&fresh=1' : '';
     try {
-      const data = await social.call(`/plays?scope=all&ids=${encodeURIComponent(ids.join(','))}`);
+      const data = await social.call(`/plays?scope=all&ids=${encodeURIComponent(ids.join(','))}${fresh}`);
       res.json(data);
     } catch (err) {
       statsFail(res, err);

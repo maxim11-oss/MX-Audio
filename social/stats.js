@@ -120,8 +120,10 @@ export function createStats(request) {
   // doppelt so viel (Crème Brûlée 57 statt 27, Maxim 6.12.). Höchstens 300 Titel je Anfrage, eine Minute gemerkt.
   // everyone: alle Konten des Servers zusammen wie die weltweiten Zahlen bei Spotify (Maxim 6.12.). Konten, die sich
   // aus dem Vergleich herausgenommen haben (skip), zählen dann nicht mit, das eigene immer.
+  // fresh: am Gemerkten vorbei neu zählen. Das fragt die App, wenn gerade ein Titel der offenen Seite zu Ende gehört
+  // wurde, damit die Zahl gleich steigt (web/src/heardPlays.js); das Ergebnis wird für alle anderen neu gemerkt.
   const playsCache = new Map();
-  async function plays(userId, ids, { everyone = false, skip = new Set() } = {}) {
+  async function plays(userId, ids, { everyone = false, skip = new Set(), fresh = false } = {}) {
     if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
     const list = [...new Set(ids)].filter((id) => ID.test(id)).slice(0, 300).sort();
     if (!list.length) return {};
@@ -129,7 +131,7 @@ export function createStats(request) {
     const who = everyone ? (left.length ? `UserId NOT IN (${left.map((id) => `'${id}'`).join(', ')})` : '1 = 1') : `UserId = '${userId}'`;
     const key = `${everyone ? `alle-${left.join('+')}` : userId}:${list.join(',')}`;
     const cached = playsCache.get(key);
-    if (cached && Date.now() - cached.at < 60 * 1000) return cached.data;
+    if (!fresh && cached && Date.now() - cached.at < 60 * 1000) return cached.data;
     const rule = await heardRule(userId);
     const rows = await usage(
       `SELECT ItemId, COUNT(*) FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND ${who} AND ${rule.heard} AND ItemId IN (${list.map((id) => `'${id}'`).join(', ')}) GROUP BY 1`

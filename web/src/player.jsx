@@ -13,6 +13,7 @@ import { createChangeWriter, createLazyWriter } from './saveLater.js';
 import { notice, noticeAction } from './toast.js';
 import { STALL_MS, nextPlayable, nextStep, troubleKind } from './playTrouble.js';
 import { heardEnough } from './heard.js';
+import { announceHeard } from './heardPlays.js';
 import { artistsFromItem, tidyArtists } from './artistNames.js';
 import { warmCover } from './CoverSwap.jsx';
 import { playlistsChanged } from './playlistArt.jsx';
@@ -492,10 +493,13 @@ export function PlayerProvider({ children }) {
       if (event === 'stop') laterReport(body);
       return;
     }
-    api(`/music/report/${event}`, { method: 'POST', body }).catch((err) => {
-      // Keine Antwort oder Jellyfin gerade weg: später nachmelden, sonst fehlt der Titel in Verlauf und Last.fm
-      if (event === 'stop' && (err?.status === 0 || err?.status >= 500)) laterReport(body);
-    });
+    api(`/music/report/${event}`, { method: 'POST', body })
+      // Angekommen und gezählt: Die offene Album- oder Playlistseite zählt den Titel gleich mit (heardPlays.js)
+      .then(() => event === 'stop' && counts && announceHeard(item.id))
+      .catch((err) => {
+        // Keine Antwort oder Jellyfin gerade weg: später nachmelden, sonst fehlt der Titel in Verlauf und Last.fm
+        if (event === 'stop' && (err?.status === 0 || err?.status >= 500)) laterReport(body);
+      });
   }, []);
   // Nachgemeldet wird je Titel Start und Ende, damit Jellyfin eine ganze Wiedergabe sieht
   useEffect(() => {
@@ -510,6 +514,8 @@ export function PlayerProvider({ children }) {
           try {
             await api('/music/report/start', { method: 'POST', body: { ...body, positionMs: 0 } });
             await api('/music/report/stop', { method: 'POST', body });
+            // Nachgemeldet und gezählt (0:00 heißt abgebrochen): auch das zählt die offene Seite gleich mit
+            if (body.positionMs > 0) announceHeard(body.itemId);
           } catch (err) {
             // Jellyfin ist wieder weg: beim nächsten Mal weiter. Lehnt es die Meldung selbst ab (Titel gelöscht), fällt sie weg.
             if (!(err?.status >= 400 && err.status < 500)) break;
