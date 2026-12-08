@@ -1,27 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fold } from './fold.js';
+import { matchTracks, trackSeconds } from './match.js';
+import pkg from '../package.json' with { type: 'json' };
 
 const MUSICBRAINZ = 'https://musicbrainz.org/ws/2';
+// Nach MusicBrainz-Regel: Programmname/Version mit Kontaktangabe (hier die Projektseite, keine E-Mail)
+export const USER_AGENT = `MX-Audio/${pkg.version} ( https://github.com/maxim11-oss/MX-Audio )`;
+// Höchstens eine Anfrage pro Sekunde (1100 ms Abstand), bei 503 gilt Retry-After
+const MIN_GAP = 1100;
+const RETRY_DEFAULT = 5000;
+const RETRY_MAX = 120 * 1000;
+// Alben ohne Treffer oder ohne Besetzung kommen nach 14, dann nach 60 Tagen noch einmal dran
+const RECHECK_DAYS = [14, 60];
 const DAY = 24 * 60 * 60 * 1000;
 // In der Android-App läuft dieser Teil im UI-Thread der WebView (Browser-Kontext); am PC unter Node nicht
 const inBrowser = typeof window !== 'undefined';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// Namen und Titel vergleichbar machen: ohne Akzente, Klammerzusätze und Satzzeichen
-const fold = (text) =>
-  String(text || '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9а-яё$¥]+/g, '');
-const bare = (title) => {
-  let text = String(title || '');
-  for (let before; before !== text; ) {
-    before = text;
-    text = text.replace(/\([^()]*\)|\[[^[\]]*\]/g, ' ');
-  }
-  return fold(text);
-};
 
 const FEAT = /\s+(?:feat\.?|ft\.?|featuring)\s+/i;
 const FEAT_IN_TITLE = /[([]\s*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)/i;
@@ -35,7 +30,7 @@ const several = (text) =>
 // Gastkünstler stehen in den Dateien selten als eigene Künstler. Die App ergänzt sie beim Durchreichen:
 // aus Zusätzen wie "(feat. X)" und aus den Besetzungsangaben von MusicBrainz, die er nach und nach
 // für jedes Album der Bibliothek holt und in data/credits.json ablegt.
-export function createCredits(dataDir) {
+export function createCredits(dataDir, { fetchImpl = null, now = Date.now, wait = sleep } = {}) {
   const file = path.join(dataDir, 'credits.json');
   let albums = {}; // Album-Id → { at, tracks: { Titel-Id: [Namen] } }
   try {
@@ -99,25 +94,40 @@ export function createCredits(dataDir) {
     return data;
   }
 
-  // MusicBrainz erlaubt eine Anfrage pro Sekunde
-  let last = 0;
-  async function musicbrainz(pathname, attempt = 0) {
-    // Teststand (test/ui): MX_NO_MUSICBRAINZ=1 verhindert jede echte Anfrage nach außen
-    if (typeof process !== 'undefined' && process.env?.MX_NO_MUSICBRAINZ) throw new Error('MusicBrainz ist abgeschaltet.');
-    const wait = last + 1100 - Date.now();
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    last = Date.now();
-    const response = await fetch(`${MUSICBRAINZ}/${pathname}`, {
-      headers: { 'User-Agent': 'MX-Audio/1.0 (private music player)', Accept: 'application/json' },
+  // MusicBrainz erlaubt eine Anfrage pro Sekunde. Alle Aufrufe stehen in einer Warteschlange (Promise-Kette): Auch bei
+  // gleichzeitigen Aufrufen liegen zwischen zwei Anfragen mindestens MIN_GAP ms.
+  let nextAt = 0;
+  let queue = Promise.resolve();
+  const retryAfter = (header) => {
+    let ms = Number.NaN;
+    if (header != null && header !== '') {
+      ms = /^\d+$/.test(String(header).trim()) ? Number(header) * 1000 : Date.parse(header) - now();
+    }
+    if (!Number.isFinite(ms)) ms = RETRY_DEFAULT;
+    return Math.min(Math.max(ms, MIN_GAP), RETRY_MAX);
+  };
+  async function request(pathname, retried) {
+    const gap = nextAt - now();
+    if (gap > 0) await wait(gap);
+    nextAt = now() + MIN_GAP;
+    const response = await (fetchImpl || fetch)(`${MUSICBRAINZ}/${pathname}`, {
+      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
       signal: AbortSignal.timeout(20000),
     });
-    // 503 heißt dort: gerade zu viele Anfragen, kurz warten
-    if (response.status === 503 && attempt < 3) {
-      last = Date.now() + 5000;
-      return musicbrainz(pathname, attempt + 1);
+    // 503 heißt dort: gerade zu viele Anfragen. Retry-After abwarten, einmal wiederholen
+    if (response.status === 503 && !retried) {
+      nextAt = now() + retryAfter(response.headers?.get?.('retry-after'));
+      return request(pathname, true);
     }
-    if (!response.ok) throw new Error(`MusicBrainz meldet Fehler ${response.status}.`);
+    if (!response.ok) throw Object.assign(new Error(`MusicBrainz meldet Fehler ${response.status}.`), { status: response.status });
     return response.json();
+  }
+  function musicbrainz(pathname) {
+    // Teststand (test/ui): MX_NO_MUSICBRAINZ=1 verhindert jede echte Anfrage nach außen
+    if (typeof process !== 'undefined' && process.env?.MX_NO_MUSICBRAINZ) return Promise.reject(new Error('MusicBrainz ist abgeschaltet.'));
+    const job = queue.then(() => request(pathname, false));
+    queue = job.catch(() => {});
+    return job;
   }
 
   const quote = (text) => `"${String(text).replace(/[\\"]/g, ' ')}"`;
@@ -135,43 +145,63 @@ export function createCredits(dataDir) {
     return null;
   }
 
+  const RELEASE_INC = 'recordings+artist-credits';
+  // mbid: Release-Id aus Jellyfin (ProviderIds.MusicBrainzAlbum); ohne sie oder wenn MusicBrainz sie nicht kennt, Textsuche
   async function loadAlbum(album, tracks) {
     const credits = {};
-    const id = await findRelease(album.Name, album.AlbumArtist, tracks.length);
-    if (id) {
-      const release = await musicbrainz(`release/${id}?inc=recordings+artist-credits&fmt=json`);
-      const byTitle = new Map();
-      for (const medium of release.media || []) {
-        for (const track of medium.tracks || []) {
-          const names = (track['artist-credit'] || track.recording?.['artist-credit'] || []).map((credit) => credit.name).filter(Boolean);
-          if (names.length > 1 && !byTitle.has(bare(track.title))) byTitle.set(bare(track.title), names);
-        }
-      }
-      // Nur bei gleichem Titel – eine falsch erkannte Ausgabe soll keine fremden Gäste eintragen
-      for (const track of tracks) {
-        const names = byTitle.get(bare(track.Name));
-        if (names) credits[track.Id] = names;
+    let release = null;
+    const mbid = album.ProviderIds?.MusicBrainzAlbum;
+    if (mbid) {
+      try {
+        release = await musicbrainz(`release/${mbid}?inc=${RELEASE_INC}&fmt=json`);
+      } catch (err) {
+        if (err.status !== 404 && err.status !== 400) throw err;
       }
     }
-    albums[album.Id] = { at: Date.now(), tracks: credits };
+    if (!release) {
+      const id = await findRelease(album.Name, album.AlbumArtist, tracks.length);
+      if (id) release = await musicbrainz(`release/${id}?inc=${RELEASE_INC}&fmt=json`);
+    }
+    if (release) {
+      // Nur Titel, die sich über Disc/Position oder Namen und Länge sicher zuordnen lassen – eine falsch erkannte
+      // Ausgabe soll keine fremden Gäste eintragen
+      const matched = matchTracks(
+        release,
+        tracks.map((track) => ({ id: track.Id, name: track.Name, disc: track.ParentIndexNumber, pos: track.IndexNumber, seconds: trackSeconds(track.RunTimeTicks) }))
+      );
+      for (const [id, { entry }] of matched) {
+        const names = (entry['artist-credit'] || entry.recording?.['artist-credit'] || []).map((credit) => credit.name).filter(Boolean);
+        if (names.length > 1) credits[id] = names;
+      }
+    }
+    const checks = (albums[album.Id]?.n || 0) + 1;
+    albums[album.Id] = { at: Date.now(), n: checks, found: Boolean(release), tracks: credits };
     persist();
   }
 
-  // Geht die Bibliothek durch und holt, was noch fehlt. Alben ohne Treffer kommen nach 30 Tagen wieder dran.
+  // Wann ein Album erneut gefragt wird: mit Gästen nie; sonst (kein Treffer oder keine Gäste) nach 14, dann nach 60
+  // Tagen, danach alle 180 Tage
+  const isDue = (have) => {
+    if (!have) return true;
+    if (Object.keys(have.tracks).length) return false;
+    const days = RECHECK_DAYS[(have.n || 1) - 1] ?? 180;
+    return Date.now() - have.at >= days * DAY;
+  };
+
+  // Geht die Bibliothek durch und holt, was noch fehlt (über die Warteschlange, also höchstens 1 Anfrage/s)
   let running = false;
   async function fill(jellyfin) {
     if (running) return;
     running = true;
     try {
-      const library = await jellyfin('Items', { includeItemTypes: 'MusicAlbum', recursive: 'true', limit: '20000', enableUserData: 'false' });
+      const library = await jellyfin('Items', { includeItemTypes: 'MusicAlbum', recursive: 'true', limit: '20000', enableUserData: 'false', fields: 'ProviderIds' });
       if (!library) return;
       let scanned = 0;
       let done = 0;
       for (const album of library.Items) {
         // In der App: die Schleife über tausende Alben gibt dem UI-Thread zwischendurch Luft
         if (inBrowser && ++scanned % 200 === 0) await sleep(0);
-        const have = albums[album.Id];
-        if (have && (Object.keys(have.tracks).length || Date.now() - have.at < 30 * DAY)) continue;
+        if (!isDue(albums[album.Id])) continue;
         try {
           const tracks = await jellyfin('Items', { parentId: album.Id, includeItemTypes: 'Audio', enableUserData: 'false' });
           if (!tracks) return;
@@ -196,5 +226,5 @@ export function createCredits(dataDir) {
     setInterval(() => fill(jellyfin), DAY / 4).unref?.();
   }
 
-  return { enrich, enrichAll, start, musicbrainz, findRelease };
+  return { enrich, enrichAll, start, musicbrainz, findRelease, fill, isDue };
 }

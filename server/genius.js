@@ -2,16 +2,9 @@
 // Springt nur ein, wenn MusicBrainz für einen Titel keine Personen kennt (bei neuen Alben fast immer).
 // Braucht einen Zugangsschlüssel (Client Access Token von genius.com/api-clients), am PC als GENIUS_TOKEN in der .env.
 
-const API = 'https://api.genius.com';
+import { fold, bare } from './fold.js';
 
-// Gleiche Regeln wie fold in dna.js (hier wiederholt, damit genius.js ohne dna.js testbar bleibt)
-const fold = (text) =>
-  String(text || '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9а-яё$¥]+/g, '');
-const bare = (title) => fold(String(title || '').replace(/\([^()]*\)|\[[^[\]]*\]/g, ' '));
+const API = 'https://api.genius.com';
 
 // Freie Bezeichnungen aus custom_performances ("Mixing Engineer", "Label", "Recorded At" …) → Rolle wie in
 // MB_ROLES (dna.js) oder null, wenn die Zeile keine Person beschreibt

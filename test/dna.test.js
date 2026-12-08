@@ -199,3 +199,271 @@ test('Song-Seite wartet nur kurz auf MusicBrainz, der Abruf läuft weiter', asyn
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal((await dna.song('t1', library)).complete, true);
 });
+
+// ---------- Instrumente, Release-Ebene, MBID, Abgleich über Position ----------
+
+const art = (name, id) => ({ name, id });
+const rel = (type, artist, attributes = [], extra = {}) => ({ 'target-type': 'artist', type, attributes, artist, ...extra });
+
+test('Instrumente und Gesang aus den Attributen, deutsch bei den häufigen', () => {
+  const rel1 = {
+    media: [
+      {
+        position: 1,
+        tracks: [
+          {
+            position: 1,
+            title: 'Song',
+            recording: {
+              relations: [
+                rel('instrument', art('Gitarrist', 'g1'), ['guitar']),
+                rel('instrument', art('Multi', 'm1'), ['electric guitar', 'additional', 'ocarina']),
+                rel('instrument', art('Schlagwerker', 'd1'), ['drums', 'guest']),
+                rel('instrument', art('Ohne', 'o1'), []),
+                rel('performer', art('Pianist', 'p1'), ['piano']),
+                rel('vocal', art('Sängerin', 's1'), ['lead vocals']),
+                rel('vocal', art('Gast', 's2'), ['guest', 'lead vocals']),
+                rel('vocal', art('Chorist', 's3'), ['background vocals']),
+                rel('vocal', art('Chor', 's4'), []),
+                rel('mastering', art('Mastering Engineer', 'e1')),
+                rel('recording', art('Techniker', 'e2')),
+                rel('performing orchestra', art('Orchester X', 'x1')),
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
+  const { people } = parseRelease(rel1, [{ id: 't', name: 'Song' }]).t;
+  const roles = (name) => people.filter(([n]) => n === name).map(([, r]) => r);
+  assert.deepEqual(roles('Gitarrist'), ['Gitarre']);
+  assert.deepEqual(roles('Multi'), ['E-Gitarre', 'Ocarina']);
+  assert.deepEqual(roles('Schlagwerker'), ['Schlagzeug']);
+  assert.deepEqual(roles('Ohne'), []);
+  assert.deepEqual(roles('Pianist'), ['Klavier']);
+  assert.deepEqual(roles('Sängerin'), ['Gesang']);
+  assert.deepEqual(roles('Gast'), ['Gastgesang']);
+  assert.deepEqual(roles('Chorist'), ['Hintergrundgesang']);
+  assert.deepEqual(roles('Chor'), ['Gesang']);
+  assert.deepEqual(roles('Mastering Engineer'), ['Mastering']);
+  assert.deepEqual(roles('Techniker'), ['Technik']);
+  assert.deepEqual(roles('Orchester X'), ['Orchester']);
+});
+
+test('Release-Ebene: Produzent, Mix und Mastering gelten fürs Album, wenn der Titel für die Rolle nichts hat', () => {
+  const doc = {
+    relations: [rel('producer', art('Album-Produzent', 'ap')), rel('mix', art('Album-Mixer', 'am')), rel('mastering', art('Master', 'ma')), rel('instrument', art('Egal', 'eg'), ['guitar'])],
+    media: [
+      {
+        position: 1,
+        tracks: [
+          { position: 1, title: 'Eins', recording: { relations: [rel('producer', art('Eigener Produzent', 'ep'))] } },
+          { position: 2, title: 'Zwei', recording: { relations: [] } },
+        ],
+      },
+    ],
+  };
+  const out = parseRelease(doc, [{ id: 'a', name: 'Eins' }, { id: 'b', name: 'Zwei' }, { id: 'c', name: 'Bonus' }]);
+  // Eins hat selbst einen Produzenten: der des Albums kommt nicht dazu; Mix und Mastering schon
+  assert.deepEqual(out.a.people.map(([n, r]) => [n, r]), [['Eigener Produzent', 'Produzent'], ['Album-Mixer', 'Mix'], ['Master', 'Mastering']]);
+  assert.deepEqual(out.b.people.map(([n, r]) => [n, r]), [['Album-Produzent', 'Produzent'], ['Album-Mixer', 'Mix'], ['Master', 'Mastering']]);
+  // Nicht zugeordneter Titel bekommt gar nichts, Instrumente am Release gelten nicht fürs Album
+  assert.equal(out.c, undefined);
+  assert.ok(!out.a.people.some(([n]) => n === 'Egal'));
+  // Zwei Produzenten am Release kommen beide
+  const two = { relations: [rel('producer', art('P1', '1')), rel('producer', art('P2', '2'))], media: [{ position: 1, tracks: [{ position: 1, title: 'Eins', recording: { relations: [] } }] }] };
+  assert.deepEqual(parseRelease(two, [{ id: 'a', name: 'Eins' }]).a.people.map(([n]) => n), ['P1', 'P2']);
+});
+
+test('Abgleich im Release: Intro und Live-Fassung über Disc und Position, MBID nur beim ersten Eintrag einer Person', () => {
+  const doc = {
+    media: [
+      { position: 1, tracks: [{ position: 1, title: 'Intro', length: 60000, recording: { relations: [rel('producer', art('Erste', 'p-1'))] } }, { position: 2, title: 'Song', length: 200000, recording: { relations: [rel('producer', art('Zweite', 'p-2')), rel('mix', art('Zweite', 'p-2'))] } }] },
+      { position: 2, tracks: [{ position: 1, title: 'Intro', length: 80000, recording: { relations: [rel('producer', art('Dritte', 'p-3'))] } }] },
+    ],
+  };
+  const out = parseRelease(doc, [
+    { id: 'i2', name: 'Intro', disc: 2, pos: 1, seconds: 80 },
+    { id: 'i1', name: 'Intro', disc: 1, pos: 1, seconds: 60 },
+    { id: 's', name: 'Song', disc: 1, pos: 2, seconds: 200 },
+  ]);
+  assert.deepEqual(out.i1.people, [['Erste', 'Produzent', 'p-1']]);
+  assert.deepEqual(out.i2.people, [['Dritte', 'Produzent', 'p-3']]);
+  assert.deepEqual(out.s.people, [['Zweite', 'Produzent', 'p-2'], ['Zweite', 'Mix']]);
+});
+
+test('Index: Personen über MBID zusammenführen, Namensvettern trennen', async () => {
+  const list = [
+    item('a', 'Eins', ['Interpret'], { AlbumId: 'al1' }),
+    item('b', 'Zwei', ['Interpret'], { AlbumId: 'al1' }),
+    item('c', 'Drei', ['Interpret'], { AlbumId: 'al2', People: [{ Name: 'John Smith', Type: 'Producer' }] }),
+  ];
+  const extras = {
+    al1: { tracks: { a: { people: [['Aubrey Graham', 'Texter', 'mbid-drake'], ['John Smith', 'Produzent', 'mbid-smith1']] }, b: { people: [['Drake', 'Produzent', 'mbid-drake'], ['John Smith', 'Mix', 'mbid-smith2']] } } },
+  };
+  const index = await buildIndex(list, extras);
+  // Zwei Schreibweisen, eine Person
+  const drake = songView(index, 'b').people.find((p) => p.roles.includes('Produzent'));
+  const graham = songView(index, 'a').people.find((p) => p.roles.includes('Texter'));
+  assert.equal(drake.key, graham.key);
+  assert.equal(index.persons.get(drake.key).trackIds.size, 2);
+  // Zwei Menschen, ein Name: zwei Personen
+  const smiths = [...index.persons.values()].filter((p) => p.name === 'John Smith');
+  assert.equal(smiths.length, 2);
+  assert.notEqual(smiths[0].key, smiths[1].key);
+  assert.equal(smiths[0].key, 'johnsmith');
+  assert.ok(smiths[1].key.startsWith('johnsmith-'));
+  // Ohne MBID (Jellyfin-People) geht der mehrdeutige Name zum einfachen Schlüssel
+  assert.ok(songView(index, 'c').people.some((p) => p.key === 'johnsmith'));
+  // Ohne jede MBID gilt der alte Weg
+  const plain = await buildIndex(list, { al1: { tracks: { a: { people: [['Aubrey Graham', 'Texter']] } } } });
+  assert.ok(plain.persons.has('aubreygraham'));
+});
+
+test('Index: Name aus der Bibliothek ist der Anzeigename, auch wenn MusicBrainz anders schreibt', async () => {
+  const list = [item('a', 'Eins', ['Drake'], { AlbumId: 'al1' }), item('b', 'Zwei', ['X'], { AlbumId: 'al2' })];
+  const extras = { al2: { tracks: { b: { people: [['Aubrey Graham', 'Texter', 'mbid-drake']] } } }, al1: { tracks: { a: { people: [['Drake', 'Produzent', 'mbid-drake']] } } } };
+  const index = await buildIndex(list, extras);
+  const person = songView(index, 'b').people.find((p) => p.roles.includes('Texter'));
+  assert.equal(person.name, 'Drake');
+  assert.equal(index.persons.get(person.key).trackIds.size, 2);
+});
+
+test('Nicht-lateinische Künstler bilden keinen gemeinsamen leeren Schlüssel', async () => {
+  const list = [item('j', '夜に駆ける', ['YOASOBI']), item('k', '愛のうた', ['宇多田ヒカル']), item('l', 'Wow', ['!!!', 'Mø'])];
+  const index = await buildIndex(list);
+  assert.ok(!index.persons.has(''));
+  assert.deepEqual([...index.persons.keys()].sort(), ['!!!', 'mo', 'yoasobi', '宇多田ヒカル'].sort());
+  const view = personView(index, '宇多田ヒカル');
+  assert.deepEqual(view.songs.map((s) => s.id), ['k']);
+});
+
+// ---- Dienst: MBID, Wiederholung nach 14/60 Tagen ----
+const service = (overrides = {}) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dna-'));
+  const asked = [];
+  const credits = {
+    enrich: (x) => x,
+    findRelease: async (...args) => {
+      asked.push(['find', ...args]);
+      return overrides.found === false ? null : 'rel-by-search';
+    },
+    musicbrainz: async (pathname) => {
+      asked.push(['load', pathname.split('?')[0]]);
+      if (pathname.startsWith('release/dead')) throw Object.assign(new Error('weg'), { status: 404 });
+      return overrides.release || { media: [{ position: 1, tracks: [{ position: 1, title: 'Love Me', recording: { relations: [rel('producer', art('P', 'pm'))] } }] }] };
+    },
+  };
+  return { dir, asked, credits };
+};
+const one = [item('t1', 'Love Me', ['Lil Wayne'], { IndexNumber: 1, ParentIndexNumber: 1, ProviderIds: { MusicBrainzAlbum: 'good' } })];
+const lib = (list) => (pathname, params) => Promise.resolve(params.ids ? { Items: list.filter((x) => x.Id === params.ids) } : { Items: list, TotalRecordCount: list.length });
+
+test('Release-Id aus Jellyfin: direkt laden statt Textsuche; unbekannte Id fällt auf die Suche zurück', async () => {
+  const a = service();
+  await createDna(a.dir, a.credits).song('t1', lib(one));
+  const dna = createDna(a.dir, a.credits);
+  await dna.person('lilwayne', lib(one));
+  assert.deepEqual(a.asked, []);
+  const view = await dna.song('t1', lib(one));
+  assert.deepEqual(a.asked, [['load', 'release/good']]);
+  assert.ok(view.people.some((p) => p.name === 'P' && p.roles.includes('Produzent')));
+  // Unbekannte Id
+  const b = service();
+  const dead = [{ ...one[0], ProviderIds: { MusicBrainzAlbum: 'dead' } }];
+  const dnaB = createDna(b.dir, b.credits);
+  await dnaB.person('lilwayne', lib(dead));
+  await dnaB.song('t1', lib(dead));
+  assert.deepEqual(b.asked.map((x) => x[0] + ':' + x[1]), ['load:release/dead', 'find:Album', 'load:release/rel-by-search']);
+  // Ohne ProviderIds: wie bisher
+  const c = service();
+  const plain = [{ ...one[0], ProviderIds: undefined }];
+  const dnaC = createDna(c.dir, c.credits);
+  await dnaC.person('lilwayne', lib(plain));
+  await dnaC.song('t1', lib(plain));
+  assert.deepEqual(c.asked.map((x) => x[0]), ['find', 'load']);
+});
+
+test('Album mit Treffer, aber ohne Personen: nach 14 und nach 60 Tagen erneut, danach nicht mehr', async () => {
+  const empty = { media: [{ position: 1, tracks: [{ position: 1, title: 'Love Me', recording: { relations: [] } }] }] };
+  const s = service({ release: empty });
+  const dna = createDna(s.dir, s.credits);
+  const realNow = Date.now;
+  let day = 0;
+  Date.now = () => realNow() + day * 86400000;
+  try {
+    await dna.person('lilwayne', lib(one));
+    const loads = () => s.asked.filter((x) => x[0] === 'load').length;
+    await dna.song('t1', lib(one));
+    assert.equal(loads(), 1);
+    day = 13;
+    await dna.song('t1', lib(one));
+    assert.equal(loads(), 1, 'vor 14 Tagen nicht');
+    day = 15;
+    await dna.song('t1', lib(one));
+    assert.equal(loads(), 2, 'nach 14 Tagen');
+    day = 15 + 59;
+    await dna.song('t1', lib(one));
+    assert.equal(loads(), 2);
+    day = 15 + 61;
+    await dna.song('t1', lib(one));
+    assert.equal(loads(), 3, 'nach 60 Tagen');
+    day = 1000;
+    await dna.song('t1', lib(one));
+    assert.equal(loads(), 3, 'danach nicht mehr');
+  } finally {
+    Date.now = realNow;
+  }
+  // Mit Personen: nie wieder
+  const full = service();
+  const dnaFull = createDna(full.dir, full.credits);
+  await dnaFull.person('lilwayne', lib(one));
+  await dnaFull.song('t1', lib(one));
+  Date.now = () => realNow() + 500 * 86400000;
+  try {
+    await dnaFull.song('t1', lib(one));
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal(full.asked.filter((x) => x[0] === 'load').length, 1);
+});
+
+test('Wiederholung läuft im Hintergrund nach einem frischen Index, nicht nur beim Öffnen', async () => {
+  const empty = { media: [{ position: 1, tracks: [{ position: 1, title: 'Love Me', recording: { relations: [] } }] }] };
+  const s = service({ release: empty });
+  // Alter Eintrag auf der Platte: einmal gefragt vor 20 Tagen, ohne Personen
+  fs.writeFileSync(path.join(s.dir, 'dna.json'), JSON.stringify({ albums: { al1: { at: Date.now() - 20 * 86400000, found: true, tracks: { t1: { people: [], uses: [], usedIn: [] } } } }, songs: {} }));
+  const dna = createDna(s.dir, s.credits);
+  await dna.person('lilwayne', lib(one));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(s.asked.filter((x) => x[0] === 'load').length, 1);
+});
+
+test('Namensvetter: Person-Seite findet den Schlüssel mit Anhang', async () => {
+  const s = service();
+  const list = [item('a', 'Eins', ['X'], { AlbumId: 'al1' }), item('b', 'Zwei', ['Y'], { AlbumId: 'al2' })];
+  fs.writeFileSync(
+    path.join(s.dir, 'dna.json'),
+    JSON.stringify({ albums: { al1: { at: Date.now(), found: true, n: 1, share: 1, tracks: { a: { people: [['John Smith', 'Mix', 'aaaaaaaa-1']], uses: [], usedIn: [] } } }, al2: { at: Date.now(), found: true, n: 1, share: 1, tracks: { b: { people: [['John Smith', 'Mix', 'bbbbbbbb-2']], uses: [], usedIn: [] } } } }, songs: {} })
+  );
+  const dna = createDna(s.dir, s.credits);
+  const second = (await dna.song('b', lib(list))).people.find((p) => p.roles.includes('Mix'));
+  assert.equal(second.key, 'johnsmith-bbbbbbbb');
+  assert.deepEqual((await dna.person(second.key, lib(list))).songs.map((x) => x.id), ['b']);
+  assert.deepEqual((await dna.person('John Smith', lib(list))).songs.map((x) => x.id), ['a']);
+});
+
+test('Bibliothek: Disc, Position, Länge und Release-Id (einmal je Album) kommen in den Index', async () => {
+  const data = [
+    { Id: 'x1', Type: 'Audio', Name: 'A', AlbumId: 'al', IndexNumber: 1, ParentIndexNumber: 2, RunTimeTicks: 2000000000, ProviderIds: { MusicBrainzAlbum: 'mbid', MusicBrainzTrack: 'nicht' } },
+    { Id: 'x2', Type: 'Audio', Name: 'B', AlbumId: 'al', IndexNumber: 2, ParentIndexNumber: 2, RunTimeTicks: 1000000000, ProviderIds: { MusicBrainzAlbum: 'mbid' } },
+  ];
+  const items = await loadTracks(async () => ({ Items: data, TotalRecordCount: 2 }), 5);
+  assert.equal(items[0].ProviderIds.MusicBrainzAlbum, 'mbid');
+  assert.equal(items[0].ProviderIds.MusicBrainzTrack, undefined);
+  assert.equal(items[1].ProviderIds, undefined);
+  const index = await buildIndex(items);
+  assert.equal(index.albumMbids.get('al'), 'mbid');
+  assert.deepEqual([index.tracks.get('x1').disc, index.tracks.get('x1').pos, index.tracks.get('x1').seconds], [2, 1, 200]);
+});

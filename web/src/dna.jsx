@@ -43,6 +43,7 @@ const ROLE_GROUP = {
   Dirigent: 2,
   Produzent: 3,
   Mix: 3,
+  Mastering: 3,
   Technik: 3,
   Remix: 3,
   Programmierung: 3,
