@@ -10,6 +10,10 @@ test('Aussetzer (null, Fehlerform, Liste) behält die bisherigen Zahlen', () => 
   assert.equal(keepPlays(old, []), old);
   assert.deepEqual(keepPlays(old, { a: 6, b: 2 }), { a: 6, b: 2 });
   assert.equal(keepPlays(null, null), null);
+  // Leeres Objekt oder fremde Titel: Aussetzer, nicht „alles 0“
+  assert.equal(keepPlays(old, {}, 'a,b'), old);
+  assert.equal(keepPlays(old, { z: 3 }, ['a', 'b']), old);
+  assert.deepEqual(keepPlays(old, { a: 0, b: 0 }, 'a,b'), { a: 0, b: 0 });
 });
 
 test('Untergrenze bleibt, bis der Dienst aufgeholt hat', () => {

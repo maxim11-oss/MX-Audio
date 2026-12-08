@@ -45,9 +45,9 @@ export function useHeardPlays(ids) {
       api(`/music/plays?ids=${ids}`).then(
         (data) => {
           if (!alive) return;
-          if (keepPlays(null, data)) {
+          if (keepPlays(null, data, ids)) {
             got = true;
-            setServer((old) => keepPlays(old, data));
+            setServer((old) => keepPlays(old, data, ids));
           } else again();
         },
         () => alive && again()
@@ -92,7 +92,7 @@ export function useHeardPlays(ids) {
         api(`/music/plays?ids=${ids}&fresh=1`).then(
           (data) => {
             if (!alive) return;
-            if (keepPlays(null, data)) setServer((old) => keepPlays(old, data));
+            if (keepPlays(null, data, ids)) setServer((old) => keepPlays(old, data, ids));
             else if (left) timer = setTimeout(() => ask(left - 1), 5000);
           },
           () => alive && left && (timer = setTimeout(() => ask(left - 1), 5000))

@@ -2,8 +2,13 @@
 
 // Antwort des Dienstes übernehmen oder das Bisherige behalten (Maxim 8.12.: „manchmal werden die Wiedergaben nicht
 // angezeigt“). Ein Aussetzer (null, Fehler, keine Zahlen) darf Zahlen, die schon dastehen, nicht wegwischen.
-export function keepPlays(old, data) {
-  return data && typeof data === 'object' && !Array.isArray(data) ? data : old;
+// ids: Titel der Seite (Liste oder durch Komma getrennt). Eine Antwort zählt nur, wenn sie für mindestens einen davon
+// eine Zahl hat: Der Dienst liefert jeden gefragten Titel mit (0 als Vorgabe), ein leeres Objekt ist ein Aussetzer.
+export function keepPlays(old, data, ids) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return old;
+  const list = typeof ids === 'string' ? ids.split(',').filter(Boolean) : ids;
+  if (list && !list.some((id) => typeof data[id] === 'number')) return old;
+  return data;
 }
 
 // Was die Seite zeigt: die Zahlen vom Dienst (server, null solange sie fehlen) und für Titel, die gerade gehört
