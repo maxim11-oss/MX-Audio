@@ -506,5 +506,26 @@ export function createStats(request) {
     return { total: people.reduce((sum, p) => sum + p.plays, 0), people };
   }
 
-  return { own, plays, playsBy, compare, nowOf, recent };
+  // Wer einen Künstler oder ein Album im Zeitraum wie oft gehört hat (Antippen in der Statistik „Ich“, Maxim 8.12.).
+  // Aus derselben Auswertung wie Rangliste und Freunde-Statistik (period): je Konto die Titel des Künstlers (erster
+  // Künstler des Titels, sonst Albumkünstler, wie dort) bzw. des Albums zusammengezählt. Wer nicht teilt, fehlt;
+  // das eigene Konto zählt immer.
+  async function playsIn(userId, range, { artistId = null, albumId = null } = {}, hidden = new Set()) {
+    if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
+    const target = ID.test(artistId || '') ? { key: 'artistId', id: artistId } : ID.test(albumId || '') ? { key: 'albumId', id: albumId } : null;
+    if (!target) return { total: 0, people: [] };
+    const [people, { users }] = await Promise.all([period(range, userId), now(userId)]);
+    const names = new Map(users.map((user) => [user.id, user.name]));
+    const out = [];
+    for (const [id, person] of people) {
+      if (!names.has(id) || (id !== userId && hidden.has(id))) continue;
+      let plays = 0;
+      for (const [itemId, count] of person.items) if (known.get(itemId)?.[target.key] === target.id) plays += count;
+      if (plays > 0) out.push({ id, plays, name: names.get(id), me: id === userId });
+    }
+    out.sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name));
+    return { total: out.reduce((sum, p) => sum + p.plays, 0), people: out };
+  }
+
+  return { own, plays, playsBy, playsIn, compare, nowOf, recent };
 }

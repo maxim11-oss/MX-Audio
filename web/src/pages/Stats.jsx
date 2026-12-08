@@ -18,7 +18,7 @@ import '../stats-recap.css';
 import '../stats-clean.css';
 import '../stats-spotify.css';
 import { mergeVersions } from '../sameSong.js';
-import { listenersOf, songWho, useWho, whoProps } from './music/PlaysWho.jsx';
+import { groupWho, listenersOf, songWho, useWho, whoProps } from './music/PlaysWho.jsx';
 
 // Vier Zeiträume, damit die Leiste am Handy in eine Reihe passt (6.12.: vorher sieben, am Handy drei Reihen vor der
 // ersten Zahl). Der Server kennt weiter auch 14, 60 und 90 Tage (server: social/stats.js, Last.fm: server/lastfm.js)
@@ -346,6 +346,17 @@ function Face({ person, className = 'stat-avatar' }) {
   );
 }
 
+// Bei „Ich“: Zahl eines Künstlers oder Albums antippbar, wer im Zeitraum wie viel gehört hat. Ohne Bibliotheks-Id
+// (nur bei Last.fm gezählt) bleibt sie einfacher Text.
+function MyWho({ show, id, kind, range, spot, children }) {
+  if (!id) return children;
+  return (
+    <span className="stat-who" {...whoProps(show, { key: spot, load: groupWho(kind, id, range) })}>
+      {children}
+    </span>
+  );
+}
+
 // Wer einen Titel gehört hat: die ersten zwei als Zeichen, ab drei mit „+n“
 function Listeners({ people, who }) {
   const shown = people.slice(0, 2);
@@ -415,6 +426,8 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, grou
       ? whoProps(showWho, { key: `${kind}-${index}`, people: listenersOf(entry.listeners, meId) })
       : kind === 'tracks' && entry.item?.Id
       ? whoProps(showWho, { key: `${kind}-${index}`, load: songWho(entry.item.Id) })
+      : kind !== 'tracks' && entry.id
+      ? whoProps(showWho, { key: `${kind}-${index}`, load: groupWho(kind === 'artists' ? 'artist' : 'album', entry.id, range) })
       : null;
   return (
     <Dialog className="stat-page" label={title} onClose={onClose} focusSelf>
@@ -1552,7 +1565,11 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                 <small>Top-Künstler</small>
                 <strong title={artists[0].name}>{artists[0].name}</strong>
                 <Cover id={artistPic(artists[0]).hasImage ? artistPic(artists[0]).id : null} size={360} className="round" />
-                <span>{playsText(artists[0].plays)}</span>
+                <span>
+                  <MyWho show={showWho} id={artistPic(artists[0]).id} kind="artist" range={range} spot="tile-artist">
+                    {playsText(artists[0].plays)}
+                  </MyWho>
+                </span>
               </button>
             )}
             {albums[0] && (
@@ -1563,7 +1580,9 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                 <span>
                   {albums[0].artist}
                   <br />
-                  {playsText(albums[0].plays)}
+                  <MyWho show={showWho} id={albums[0].id} kind="album" range={range} spot="tile-album">
+                    {playsText(albums[0].plays)}
+                  </MyWho>
                 </span>
               </button>
             )}
@@ -1586,7 +1605,11 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                   <button key={artist.id || artist.name} className="card" onClick={() => (artist.id ? open({ type: 'artist', id: artist.id, name: artist.name }) : onSearch(artist.name))} title={`${sources(artist)} · ${span(timeOf(artist, data))}`}>
                     {artist.id ? <Cover id={artist.hasImage ? artist.id : null} size={360} className="round" /> : <Art src={artist.image} round />}
                     <strong>{artist.name}</strong>
-                    <small>{playsText(artist.plays)}</small>
+                    <small>
+                      <MyWho show={showWho} id={artist.id} kind="artist" range={range} spot={`artist-${artist.id || artist.name}`}>
+                        {playsText(artist.plays)}
+                      </MyWho>
+                    </small>
                   </button>
                 ))}
               </div>
@@ -1639,7 +1662,10 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                     {album.id ? <Cover id={album.hasImage ? album.id : null} size={360} /> : <Art src={album.image} />}
                     <strong>{album.name}</strong>
                     <small>
-                      {album.artist} · {playsText(album.plays)}
+                      {album.artist} ·{' '}
+                      <MyWho show={showWho} id={album.id} kind="album" range={range} spot={`album-${album.id || album.name}`}>
+                        {playsText(album.plays)}
+                      </MyWho>
                     </small>
                   </button>
                 ))}

@@ -36,3 +36,15 @@ test('/plays/who: wer nicht teilt, fehlt bei den anderen, sieht sich selbst aber
   assert.deepEqual((await s.get('bob', `/plays/who?ids=${TRACKS.one.id}`)).body.people.map((p) => p.name), ['Alice', 'Bob']);
   await s.put('bob', '/sharing', { share: true });
 });
+
+test('/plays/in: Künstler und Album im Zeitraum, je Konto', async () => {
+  // Der Mock führt beide Titel unter Künstler hex('a',1) und Album hex('b',1); Alice 5, Bob 3 (helpers.js)
+  const artist = 'a'.repeat(31) + '1';
+  const album = 'b'.repeat(31) + '1';
+  const byArtist = (await s.get('alice', `/plays/in?range=30&artist=${artist}`)).body;
+  assert.deepEqual(byArtist.people.map((p) => [p.name, p.plays, p.me]), [['Alice', 5, true], ['Bob', 3, false]]);
+  assert.equal(byArtist.total, 8);
+  assert.deepEqual((await s.get('alice', `/plays/in?range=30&album=${album}`)).body.total, 8);
+  assert.deepEqual((await s.get('alice', '/plays/in?range=30')).body, { total: 0, people: [] }, 'ohne Ziel');
+  assert.deepEqual((await s.get('alice', `/plays/in?range=30&artist=${'f'.repeat(32)}`)).body, { total: 0, people: [] }, 'unbekannter Künstler');
+});

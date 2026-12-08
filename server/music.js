@@ -746,6 +746,22 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     }
   });
 
+  // Wer einen Künstler oder ein Album im Zeitraum wie oft gehört hat (Statistik „Ich“)
+  router.get('/plays/in', requireJellyfin, async (req, res) => {
+    const artist = String(req.query.artist || '');
+    const album = String(req.query.album || '');
+    if (!ID.test(artist) && !ID.test(album)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
+    try {
+      const query = new URLSearchParams({ range: rangeOf(req), ...(ID.test(artist) ? { artist } : { album }) });
+      const data = await social.call(`/plays/in?${query}`);
+      if (!data) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst laufen.' });
+      res.json(data);
+    } catch (err) {
+      if (err.status === 404) return res.status(409).json({ error: 'Der Vergleichsdienst am Server ist dafür zu alt.' });
+      statsFail(res, err);
+    }
+  });
+
   // Alle Konten dieses Servers nebeneinander: Rangliste, gemeinsamer Geschmack, was gerade läuft
   router.get('/friends', requireJellyfin, async (req, res) => {
     const range = rangeOf(req);

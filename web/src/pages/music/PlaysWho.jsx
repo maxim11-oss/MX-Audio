@@ -12,6 +12,8 @@ import { Avatar } from '../../ShareSheet.jsx';
 // Konten, die ihre Hördaten nicht teilen, fehlen hier wie in der Zahl.
 
 export const songWho = (id) => () => api(`/music/plays/who?id=${id}`);
+// Künstler oder Album im Zeitraum der Statistik (server/music.js /plays/in)
+export const groupWho = (kind, id, range) => () => api(`/music/plays/in?${new URLSearchParams({ range, [kind]: id })}`);
 
 // unit: was gezählt wird, sonst Wiedergaben; die Profilbilder der Freunde-Statistik zeigen so Minuten
 const PLAYS = { one: 'Wiedergabe', many: 'Wiedergaben' };
