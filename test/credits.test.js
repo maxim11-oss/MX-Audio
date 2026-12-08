@@ -5,9 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fold, bare } from '../server/fold.js';
 import { matchTracks } from '../server/match.js';
-import { createCredits, USER_AGENT } from '../server/credits.js';
+import { createCredits, userAgent } from '../server/credits.js';
 import { parseSong, pickHit } from '../server/genius.js';
-import pkg from '../package.json' with { type: 'json' };
 
 test('fold: Namen in allen Schriften ergeben nie einen leeren Schlüssel', () => {
   for (const name of ['宇多田ヒカル', '!!!', 'Σταύρος', 'Mø', '夜に駆ける', 'YOASOBI', '??? ', 'ガ']) assert.notEqual(fold(name), '', name);
@@ -173,8 +172,8 @@ test('MusicBrainz: User-Agent mit Version und Projektseite, ohne E-Mail', async 
   };
   const credits = createCredits(fs.mkdtempSync(path.join(os.tmpdir(), 'cr-')), { fetchImpl, now: clock.now, wait: clock.wait });
   await credits.musicbrainz('x');
-  assert.equal(agent, `MX-Audio/${pkg.version} ( https://github.com/maxim11-oss/MX-Audio )`);
-  assert.equal(USER_AGENT, agent);
+  assert.match(agent, /^MX-Audio\/\S+ \( https:\/\/github\.com\/maxim11-oss\/MX-Audio \)$/);
+  assert.equal(userAgent(), agent);
   assert.ok(!agent.includes('@'));
 });
 

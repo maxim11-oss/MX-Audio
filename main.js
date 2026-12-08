@@ -454,6 +454,7 @@ async function createWindow() {
     electron.components?.whenReady().catch((err) => console.warn('Widevine fehlt, Spotify bleibt stumm:', err?.message || err)),
     new Promise((resolve) => setTimeout(resolve, 3000)),
   ]);
+  process.env.MX_VERSION = app.getVersion(); // User-Agent für MusicBrainz (server/credits.js)
   const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop });
   serverPort = port;
   const home = `http://127.0.0.1:${port}`;

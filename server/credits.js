@@ -2,11 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fold } from './fold.js';
 import { matchTracks, trackSeconds } from './match.js';
-import pkg from '../package.json' with { type: 'json' };
 
 const MUSICBRAINZ = 'https://musicbrainz.org/ws/2';
 // Nach MusicBrainz-Regel: Programmname/Version mit Kontaktangabe (hier die Projektseite, keine E-Mail)
-export const USER_AGENT = `MX-Audio/${pkg.version} ( https://github.com/maxim11-oss/MX-Audio )`;
+// Version: am Handy beim Bauen eingesetzt (Vite, __MX_VERSION__), am PC von main.js (MX_VERSION), sonst "dev".
+// Nicht aus package.json lesen: die Datei liegt nicht neben dem Server im Paket.
+// Erst beim Anfragen gelesen, weil main.js die Umgebung erst nach den Importen setzt.
+export const userAgent = () => {
+  const version = typeof __MX_VERSION__ !== 'undefined' ? __MX_VERSION__ : (typeof process !== 'undefined' && process.env?.MX_VERSION) || 'dev';
+  return `MX-Audio/${version} ( https://github.com/maxim11-oss/MX-Audio )`;
+};
 // Höchstens eine Anfrage pro Sekunde (1100 ms Abstand), bei 503 gilt Retry-After
 const MIN_GAP = 1100;
 const RETRY_DEFAULT = 5000;
@@ -111,7 +116,7 @@ export function createCredits(dataDir, { fetchImpl = null, now = Date.now, wait 
     if (gap > 0) await wait(gap);
     nextAt = now() + MIN_GAP;
     const response = await (fetchImpl || fetch)(`${MUSICBRAINZ}/${pathname}`, {
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      headers: { 'User-Agent': userAgent(), Accept: 'application/json' },
       signal: AbortSignal.timeout(20000),
     });
     // 503 heißt dort: gerade zu viele Anfragen. Retry-After abwarten, einmal wiederholen
