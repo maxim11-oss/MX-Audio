@@ -3,7 +3,15 @@ import { useCallback } from 'react';
 import { streamUrl } from '../api.js';
 import { claimStand } from '../devices.js';
 import * as spotify from '../spotify.js';
+import { notice } from '../toast.js';
 import * as youtube from '../youtube.js';
+
+// Abspielen von Hand ausgelöst und vom Browser abgelehnt: sichtbar machen. AbortError ist normal (Pause oder
+// Titelwechsel unterbricht das Anspielen).
+const playFailed = (err) => {
+  if (err?.name === 'AbortError') return;
+  notice('Abspielen hat nicht geklappt');
+};
 
 export function useTransport(R, p) {
   const { audioRef, fading, contextRef, sp, vid, trouble, positionRef, trackRef, reported, listen, pauseTimer, remote } = R;
@@ -98,13 +106,13 @@ export function useTransport(R, p) {
   }, []);
 
   // Den Titel noch einmal von Jellyfin holen und an der letzten Stelle weiterspielen
-  const reload = useCallback((id) => {
+  const reload = useCallback((id, loud = false) => {
     const audio = audioRef.current;
     if (trackRef.current?.id !== id || vid.current.owns) return;
     const at = positionRef.current;
     audio.src = streamUrl(id);
     if (at > 0) audio.currentTime = at;
-    audio.play().catch(() => {});
+    audio.play().catch(loud ? playFailed : () => {});
   }, []);
 
   // own: genau die Reihe hier weiterspielen (Abspielknopf ihrer Seite), nie den Stand eines anderen Geräts holen
@@ -148,8 +156,8 @@ export function useTransport(R, p) {
       if (audio.error) {
         Object.assign(t, { wants: true, tries: 0, skips: 0 });
         setError(null);
-        reload(track.id);
-      } else audio.play().catch(() => {});
+        reload(track.id, true);
+      } else audio.play().catch(playFailed);
     } else pauseNow();
   }, [track, startSpotify, pauseNow, reload]);
   return { restart, next, seek, previous, pauseNow, reload, toggle };

@@ -134,7 +134,7 @@ export default function Palette({ onClose }) {
             className="bare"
             autoFocus
             role="combobox"
-            aria-expanded="true"
+            aria-expanded={items.length > 0}
             aria-controls="palette-list"
             aria-activedescendant={active ? `palette-${active.key}` : undefined}
             aria-autocomplete="list"
@@ -146,9 +146,13 @@ export default function Palette({ onClose }) {
           />
           <kbd>Esc</kbd>
         </label>
+        {/* Ansage der Trefferzahl für Screenreader, erst wenn etwas getippt wurde */}
+        <div className="sr-only" role="status" aria-live="polite">
+          {query.trim() ? (items.length === 0 ? 'Nichts gefunden' : `${items.length} Treffer`) : ''}
+        </div>
         <ul ref={listRef} id="palette-list" role="listbox" aria-label="Treffer">
           {items.length === 0 && (
-            <li className="palette-empty" role="presentation">
+            <li className="palette-empty" role="presentation" aria-hidden="true">
               Nichts gefunden.
             </li>
           )}
