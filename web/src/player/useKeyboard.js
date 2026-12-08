@@ -1,0 +1,67 @@
+// Tastenkürzel im Programmfenster
+import { useEffect } from 'react';
+import { steer, steered } from '../devices.js';
+
+export function useKeyboard(R, p) {
+  const { positionRef } = R;
+  const { track, toggle, seek, next, previous, toggleMute, toggleFavorite, setVolume } = p;
+  // Tastatur: Leertaste Pause, Pfeile spulen, Strg+Pfeile regeln die Lautstärke, N/P Titel, M stumm, F Favorit – außer beim Tippen
+  useEffect(() => {
+    // Nur wo man tippt oder ein Menü mit der Tastatur bedient, gehören die Tasten dem Feld. Regler, Schalter und
+    // Kästchen zählen nicht dazu: Nach dem Ziehen am Lautstärkeregler soll die Leertaste trotzdem pausieren.
+    const TYPING = 'input:not([type="range"], [type="checkbox"], [type="radio"], [type="button"], [type="submit"]), textarea, select, [contenteditable], [role="menu"], dialog.palette';
+    const onKey = (e) => {
+      const typing = e.target.closest?.(TYPING);
+      // Strg+Pfeil hoch/runter regelt die Lautstärke; die Pfeile allein blättern weiter durch die Seite
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        if (typing) return;
+        const step = e.key === 'ArrowUp' ? 0.05 : -0.05;
+        setVolume((v) => Math.max(0, Math.min(1, Math.round((v + step) * 100) / 100)));
+        e.preventDefault();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || typing) return;
+      // Leertaste ist immer Play/Pause (Maxims Wunsch vom 30.11.2026), auch wenn ein Knopf oder Link den Fokus hat:
+      // Nach jedem Klick stünde der Fokus dort, und die Leertaste drückte sonst diesen Knopf erneut. Knöpfe gehen
+      // mit der Tastatur weiter über Enter. Gedrückt halten löst nur einmal aus und scrollt die Seite nicht.
+      // Zeigt die Leiste ein anderes Gerät (MX Connect), gehen die Tasten dorthin
+      const other = steered();
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (other?.track) steer(other.id, other.playing ? 'pause' : 'play');
+        else if (track) toggle();
+        return;
+      }
+      if (other?.track && !e.repeat) {
+        const name = { n: 'next', p: 'previous' }[e.key.toLowerCase()];
+        if (name) {
+          steer(other.id, name);
+          e.preventDefault();
+          return;
+        }
+      }
+      if (!track || e.repeat) return;
+      const key = e.key.toLowerCase();
+      if (key === 'arrowright') seek(positionRef.current + 10);
+      else if (key === 'arrowleft') seek(positionRef.current - 10);
+      else if (key === 'n') next();
+      else if (key === 'p') previous();
+      else if (key === 'm') toggleMute();
+      else if (key === 'f') toggleFavorite(track);
+      else return;
+      e.preventDefault();
+    };
+    // Knöpfe lösen bei der Leertaste erst beim Loslassen aus: auch das verhindern, sonst klickte der Knopf zusätzlich
+    const onKeyUp = (e) => {
+      if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.(TYPING)) e.preventDefault();
+    };
+    // In der Einfangphase, damit kein Knopf oder Element darunter die Taste vorher für sich behält
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+    };
+  }, [track, toggle, seek, next, previous, toggleMute, toggleFavorite]);
+}

@@ -1,0 +1,95 @@
+// Titelwechsel: den neuen Titel laden und abspielen, den alten bei Jellyfin abmelden
+import { useEffect } from 'react';
+import { streamUrl } from '../api.js';
+import { isDownloaded, localAudio } from '../offline.js';
+import { noticeAction } from '../toast.js';
+import * as spotify from '../spotify.js';
+
+// Der Browser verweigert das Abspielen ohne Berührung der Seite (nach "load" von einem anderen Gerät): Der Titel
+// bleibt geladen und pausiert, ein Tipp auf den Hinweis startet ihn
+function blockedHint(err) {
+  if (err?.name !== 'NotAllowedError') return;
+  noticeAction('Zum Abspielen hier tippen', 'Abspielen', () => window.musikapp?.toggle(), 10000);
+}
+
+export function useTrackLoad(R, p) {
+  const { audioRef, handoff, sp, vid, startWanted, srcTurn, trouble, positionRef, saved, restoring, restored, pendingLoad, reported, pauseTimer } = R;
+  const { track, report, startSpotify, stopFading, setError, setDuration, setPlaying, setPosition } = p;
+  // Neuer Titel: laden, abspielen, den alten bei Jellyfin abmelden
+  useEffect(() => {
+    const audio = audioRef.current;
+    clearTimeout(trouble.current.timer);
+    clearTimeout(trouble.current.stall);
+    Object.assign(trouble.current, { tries: 0, run: null });
+    clearTimeout(pauseTimer.current);
+    if (reported.current && reported.current.id !== track?.id) {
+      report('stop', reported.current);
+      reported.current = null;
+    }
+    if (sp.current.uri && sp.current.uri !== track?.id) {
+      spotify.pause();
+      Object.assign(sp.current, { stale: sp.current.first, uri: null, loaded: false, started: false });
+    }
+    // Das andere Deck spielt diesen Titel schon (Überblenden oder lückenloser Übergang): nur noch melden
+    if (track && handoff.current === track.id) {
+      handoff.current = null;
+      setError(null);
+      setDuration(track.durationMs / 1000);
+      reported.current = track;
+      report('start', track);
+      return;
+    }
+    handoff.current = null;
+    stopFading();
+    if (!track) {
+      audio.removeAttribute('src');
+      audio.load();
+      setPlaying(false);
+      setPosition(0);
+      positionRef.current = 0;
+      setDuration(0);
+      return;
+    }
+    setError(null);
+    setDuration(track.durationMs / 1000);
+    // Der wiederhergestellte Titel startet nicht von selbst – auch nicht, wenn React diesen Effekt beim
+    // Entwickeln zweimal ausführt
+    if (pendingLoad.current && pendingLoad.current.id !== track.id) pendingLoad.current = null;
+    const sent = pendingLoad.current;
+    const resumed = Boolean(sent) || restoring.current || restored.current === track.id;
+    // Auf einem frisch eingerichteten Gerät gibt es noch keine gespeicherte Sitzung
+    const from = sent ? sent.position : saved?.position || 0;
+    const at = resumed ? Math.max(0, track.durationMs ? Math.min(from, track.durationMs / 1000 - 5) : from) : 0;
+    const wantPlay = sent ? sent.playing : !resumed;
+    restoring.current = false;
+    restored.current = resumed ? track.id : null;
+    setPosition(at);
+    positionRef.current = at;
+    if (track.spotify) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      setPlaying(false);
+      if (resumed) Object.assign(sp.current, { uri: track.id, loaded: false, started: false, paused: true });
+      else startSpotify(track);
+      return;
+    }
+    // Heruntergeladen: die Kopie auf dem Handy (offline.js), sonst von Jellyfin. Die Kopie kommt einen Augenblick
+    // später; bis dahin merkt sich startWanted, ob der Titel gleich spielen soll (das Musikvideo fragt danach).
+    startWanted.current = wantPlay;
+    trouble.current.wants = wantPlay;
+    if (sent && !wantPlay) {
+      audio.pause();
+      setPlaying(false);
+    }
+    const turn = (srcTurn.current += 1);
+    const begin = (src) => {
+      if (turn !== srcTurn.current) return;
+      audio.src = src;
+      if (resumed) audio.currentTime = at;
+      if (wantPlay && !vid.current.owns) audio.play().catch(sent ? blockedHint : () => {});
+    };
+    if (isDownloaded(track.id)) localAudio(track.id).then((url) => begin(url || streamUrl(track.id)));
+    else begin(streamUrl(track.id));
+  }, [track?.id, report, startSpotify, stopFading]); // eslint-disable-line react-hooks/exhaustive-deps
+}
