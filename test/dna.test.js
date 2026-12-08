@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildIndex, songView, personView, pairView, parseRelease, matchSamples, loadTracks, createDna } from '../server/dna.js';
+import { buildIndex, patchIndex, mergeExtras, songView, personView, pairView, parseRelease, matchSamples, loadTracks, createDna } from '../server/dna.js';
 
 const item = (Id, Name, Artists, extra = {}) => ({ Id, Type: 'Audio', Name, Artists, AlbumId: 'al1', Album: 'Album', ProductionYear: 2013, ...extra });
 const items = [
@@ -171,8 +171,13 @@ test('Bibliothek liegt auf der Platte und ist nach einem Neustart sofort da', as
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dna-'));
   const credits = { enrich: (item) => item, findRelease: async () => null, musicbrainz: async () => null };
   const library = (pathname, params) => Promise.resolve(params.ids ? { Items: items.filter((x) => x.Id === params.ids) } : { Items: items, TotalRecordCount: items.length });
-  await createDna(dir, credits).song('t1', library);
+  const first = createDna(dir, credits);
+  await first.song('t1', library);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  await first.flush();
   assert.ok(fs.existsSync(path.join(dir, 'dna-library.json')));
+  assert.equal(fs.readdirSync(dir).some((name) => name.endsWith('.tmp')), false);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'dna-library.json'), 'utf8'))), ['at', 'items']);
   // Neustart: Jellyfin antwortet nicht mehr mit der Liste, die Person-Seite kommt trotzdem aus der Kopie
   const hanging = (pathname, params) => (params.ids ? library(pathname, params) : new Promise(() => {}));
   const view = await createDna(dir, credits, { indexAge: -1 }).person('drake', hanging);
@@ -466,4 +471,116 @@ test('Bibliothek: Disc, Position, Länge und Release-Id (einmal je Album) kommen
   const index = await buildIndex(items);
   assert.equal(index.albumMbids.get('al'), 'mbid');
   assert.deepEqual([index.tracks.get('x1').disc, index.tracks.get('x1').pos, index.tracks.get('x1').seconds], [2, 1, 200]);
+});
+
+// ---------- Einsetzen statt Neuaufbau, Speichern ----------
+
+// Index so vergleichen, dass Reihenfolgen mitzählen (Titel je Person, Rollen, Anzeigenamen)
+const shape = (index) => ({
+  tracks: [...index.tracks.values()].map((t) => ({ ...t, people: [...t.people.values()] })),
+  persons: [...index.persons.values()].map((p) => ({ ...p, trackIds: [...p.trackIds] })).sort((a, b) => (a.key < b.key ? -1 : 1)),
+  byTitle: [...index.byTitle].map(([k, list]) => [k, list.map((t) => t.id)]),
+  albumTracks: [...index.albumTracks].map(([k, list]) => [k, list.map((t) => t.id)]),
+  partners: [...index.persons.keys()].sort().map((key) => [key, [...partnersOfTest(index, key)]]),
+});
+const partnersOfTest = (index, key) => {
+  const counts = new Map();
+  for (const id of index.persons.get(key).trackIds) for (const other of index.tracks.get(id).people.keys()) if (other !== key) counts.set(other, (counts.get(other) || 0) + 1);
+  return counts;
+};
+
+function library(n) {
+  const names = ['Drake', 'Björk', 'Lil Wayne', 'Beyoncé', 'Sigur Rós', 'Noah Shebib', 'Æon', 'Straße', 'Future'];
+  return Array.from({ length: n }, (_, i) => ({
+    Id: `x${i}`, Type: 'Audio', Name: `Lied ${i % 7} (Live)`, Artists: [names[i % names.length], ...(i % 3 === 0 ? [names[(i + 4) % names.length]] : [])], AlbumArtist: names[i % names.length],
+    AlbumId: `a${i % 4}`, Album: `Album ${i % 4}`, IndexNumber: i, ParentIndexNumber: 1, ArtistItems: [{ Name: names[i % names.length], Id: `ar${i % 5}` }],
+    People: [{ Name: names[(i + 2) % names.length], Type: 'Producer' }],
+  }));
+}
+
+test('Einsetzen: Index sieht aus wie ein ganzer Neuaufbau (Reihenfolgen, Anzeigenamen, Partner)', async () => {
+  const list = library(60);
+  let albums = {};
+  const songs = {};
+  const credits = (item) => item;
+  const index = await buildIndex(list, mergeExtras(albums, songs), credits);
+  const step = async (albumId, people, ids) => {
+    albums = {
+      ...albums,
+      [albumId]: { at: 1, found: true, tracks: Object.fromEntries(list.filter((t) => t.AlbumId === albumId).map((t, i) => [t.Id, { people: people(i), uses: [], usedIn: [] }])) },
+    };
+    assert.equal(patchIndex(index, mergeExtras(albums, songs), credits, ids || list.filter((t) => t.AlbumId === albumId).map((t) => t.Id)), true);
+    const fresh = await buildIndex(list, mergeExtras(albums, songs), credits);
+    assert.deepEqual(shape(index), shape(fresh));
+  };
+  await step('a0', (i) => [['Mike Will', 'Produzent', 'm0'], ['DRAKE', 'Texter'], ['Neu Person', 'Mix']]);
+  await step('a1', (i) => [['Mike Will', 'Produzent', 'm0'], ['Björk', 'Gesang']]);
+  // Eine Person fällt aus dem Album weg, eine andere kommt: alte Einträge müssen verschwinden
+  await step('a0', (i) => [['Jemand Anders', 'Komponist', 'j1']]);
+  await step('a2', () => []);
+  // Genius: ein einzelner Titel
+  songs.x5 = { at: 1, albumId: 'a1', people: [['Genius Mann', 'Autor']], uses: [], usedIn: [] };
+  assert.equal(patchIndex(index, mergeExtras(albums, songs), credits, ['x5']), true);
+  assert.deepEqual(shape(index), shape(await buildIndex(list, mergeExtras(albums, songs), credits)));
+});
+
+test('Einsetzen: Namensvetter ändern die Zuordnung anderer Titel, dann gibt patchIndex false zurück', async () => {
+  const list = library(12);
+  const credits = (item) => item;
+  const index = await buildIndex(list, {}, credits);
+  // Zwei verschiedene Menschen mit dem Namen „Drake“ (verschiedene MBIDs): der Name ist nicht mehr eindeutig
+  const albums = { a0: { tracks: { x0: { people: [['Drake', 'Produzent', 'aaaaaaaa-1'], ['Drake', 'Texter', 'bbbbbbbb-2']] } } } };
+  assert.equal(patchIndex(index, mergeExtras(albums, {}), credits, ['x0']), false);
+});
+
+test('Gleiche Bibliothek: Index bleibt, Datei wird nicht neu geschrieben; geänderte Bibliothek baut neu', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dna-'));
+  let enriched = 0;
+  const credits = { enrich: (x) => (enriched++, x), findRelease: async () => null, musicbrainz: async () => null };
+  let all = items;
+  const lib = (pathname, params) => Promise.resolve(params.ids ? { Items: all.filter((x) => x.Id === params.ids) } : { Items: all, TotalRecordCount: all.length });
+  const dna = createDna(dir, credits, { indexAge: -1 });
+  await dna.person('drake', lib);
+  await dna.flush();
+  const file = path.join(dir, 'dna-library.json');
+  const stamp = fs.statSync(file).mtimeMs;
+  const afterFirst = enriched;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await dna.person('drake', lib); // Liste ist alt (indexAge -1): Neuladen im Hintergrund
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await dna.person('drake', lib);
+  await dna.flush();
+  assert.equal(fs.statSync(file).mtimeMs, stamp);
+  assert.equal(enriched, afterFirst);
+  // Neuer Titel: neu bauen und schreiben
+  all = [...items, item('t9', 'Neu', ['Drake'])];
+  await dna.person('drake', lib);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok((await dna.person('drake', lib)).songs.some((song) => song.id === 't9'));
+  await dna.flush();
+  assert.ok(fs.statSync(file).mtimeMs > stamp);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).items.length, 5);
+});
+
+test('MusicBrainz-Antwort wird eingesetzt ohne Neuaufbau, dna.json wird gebündelt und atomar geschrieben', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dna-'));
+  let enriched = 0;
+  const credits = {
+    enrich: (x) => (enriched++, x),
+    findRelease: async () => 'rel',
+    musicbrainz: async () => ({ media: [{ tracks: [{ title: 'Love Me', recording: { relations: [{ 'target-type': 'artist', type: 'producer', artist: { name: 'Mike Will Made It' } }] } }] }] }),
+  };
+  const lib = (pathname, params) => Promise.resolve(params.ids ? { Items: items.filter((x) => x.Id === params.ids) } : { Items: items, TotalRecordCount: items.length });
+  const dna = createDna(dir, credits);
+  await dna.person('drake', lib);
+  const before = enriched;
+  const view = await dna.song('t1', lib);
+  assert.equal(view.complete, true);
+  assert.ok(view.people.some((p) => p.key === 'mikewillmadeit'));
+  // Nur die vier Titel des Albums wurden neu eingesetzt (kein zweiter Durchgang über 4 Titel mehr als nötig)
+  assert.ok(enriched - before <= items.length);
+  assert.equal(fs.existsSync(path.join(dir, 'dna.json')), false, 'noch gebündelt');
+  await dna.flush();
+  assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'dna.json'), 'utf8')).albums.al1.found);
+  assert.equal(fs.readdirSync(dir).some((name) => name.endsWith('.tmp')), false);
 });

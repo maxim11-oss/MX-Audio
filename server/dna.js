@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fold, bare } from './fold.js';
 import { matchTracks, trackSeconds } from './match.js';
 
@@ -11,6 +12,7 @@ import { matchTracks, trackSeconds } from './match.js';
 const DAY = 24 * 60 * 60 * 1000;
 // Alben ohne Treffer oder ohne Personen kommen nach 14, dann nach 60 Tagen noch einmal dran
 const RECHECK_DAYS = [14, 60];
+const HOUR = 60 * 60 * 1000;
 const INDEX_AGE = 10 * 60 * 1000;
 // So lange wartet eine Song-Anfrage auf MusicBrainz/Genius; danach antwortet sie mit dem, was da ist (complete:
 // false), der Abruf läuft im Hintergrund weiter und die Seite fragt von selbst nach. Vorher 15 s: Die Karte im
@@ -183,11 +185,70 @@ function makeResolver(extras) {
       }
     }
   }
-  return (name, mbid) => {
+  const resolve = (name, mbid) => {
     const folded = fold(name);
     if (!folded) return '';
     return (mbid && byMbid.get(mbid)) || byName.get(folded) || folded;
   };
+  resolve.byMbid = byMbid;
+  resolve.byName = byName;
+  return resolve;
+}
+
+// Ergibt die neue Zuordnung für alles, was schon aufgelöst wurde, dasselbe wie die alte? Nur dann darf der Index
+// am Platz ergänzt werden: Neue Namen, die auf sich selbst zeigen, und neue MBIDs ändern für andere Titel nichts.
+function sameResolution(before, after) {
+  for (const [mbid, key] of before.byMbid) if (after.byMbid.get(mbid) !== key) return false;
+  for (const [name, key] of before.byName) if (after.byName.get(name) !== key) return false;
+  for (const [name, key] of after.byName) if (!before.byName.has(name) && key !== name) return false;
+  return true;
+}
+
+// Ein Titel aus dem Jellyfin-Eintrag: { track, lib, item }. lib: Schlüssel, deren Name aus der Bibliothek stammt.
+function makeTrack(raw, resolve, extras, enrich) {
+  const item = enrich(raw);
+  const artists = (item.Artists?.length ? item.Artists : item.AlbumArtist ? [item.AlbumArtist] : []).filter(Boolean);
+  const artistImages = new Map((item.ArtistItems || []).map((artist) => [resolve(artist.Name), artist.Id]));
+  const people = new Map();
+  // lib: Name stammt aus der Bibliothek (nicht aus MusicBrainz) und gilt dann als Anzeigename der Person
+  const lib = new Set();
+  artists.forEach((name, index) => {
+    const key = resolve(name);
+    if (!key) return;
+    const person = addRole(people, key, name, index === 0 ? MAIN : GUEST, artistImages.get(key) || null);
+    person.main = true;
+    lib.add(key);
+  });
+  for (const entry of item.People || []) {
+    const role = PEOPLE_ROLES[entry.Type];
+    const key = resolve(entry.Name);
+    if (role && key) {
+      addRole(people, key, entry.Name, role);
+      lib.add(key);
+    }
+  }
+  const extra = extras[item.AlbumId]?.tracks?.[item.Id];
+  for (const [name, role, mbid] of extra?.people || []) {
+    const key = resolve(name, mbid);
+    if (key) addRole(people, key, name, role);
+  }
+  const track = {
+    id: item.Id,
+    name: item.Name || '',
+    year: item.ProductionYear || null,
+    artists,
+    albumId: item.AlbumId || null,
+    album: item.Album || '',
+    albumArtist: item.AlbumArtist || '',
+    imageId: item.ImageTags?.Primary ? item.Id : item.AlbumId || null,
+    disc: item.ParentIndexNumber || null,
+    pos: item.IndexNumber || null,
+    seconds: trackSeconds(item.RunTimeTicks),
+    people,
+    uses: extra?.uses || [],
+    usedIn: extra?.usedIn || [],
+  };
+  return { track, lib, item };
 }
 
 // items: Jellyfin-Titel (mit People, ArtistItems), extras: { Album-Id: { tracks: { Titel-Id: { people, uses, usedIn } } } }
@@ -199,54 +260,16 @@ export async function buildIndex(items, extras = {}, enrich = (item) => item, pa
   const byTitle = new Map(); // bare(Titel) → [Titel]
   const albumTracks = new Map(); // Album-Id → [Titel]
   const albumMbids = new Map(); // Album-Id → MusicBrainz-Release-Id aus Jellyfin
+  const meta = new Map(); // Titel-Id → { order, raw, lib }: damit sich einzelne Titel später neu einsetzen lassen
   const resolve = makeResolver(extras);
   let count = 0;
+  let order = 0;
   for (const raw of items) {
     if (pause && ++count % 500 === 0) await pause();
     if (!raw?.Id) continue;
-    const item = enrich(raw);
-    const artists = (item.Artists?.length ? item.Artists : item.AlbumArtist ? [item.AlbumArtist] : []).filter(Boolean);
-    const artistImages = new Map((item.ArtistItems || []).map((artist) => [resolve(artist.Name), artist.Id]));
-    const people = new Map();
-    // lib: Name stammt aus der Bibliothek (nicht aus MusicBrainz) und gilt dann als Anzeigename der Person
-    const libraryNames = new Set();
-    artists.forEach((name, index) => {
-      const key = resolve(name);
-      if (!key) return;
-      const person = addRole(people, key, name, index === 0 ? MAIN : GUEST, artistImages.get(key) || null);
-      person.main = true;
-      libraryNames.add(key);
-    });
-    for (const entry of item.People || []) {
-      const role = PEOPLE_ROLES[entry.Type];
-      const key = resolve(entry.Name);
-      if (role && key) {
-        addRole(people, key, entry.Name, role);
-        libraryNames.add(key);
-      }
-    }
-    const extra = extras[item.AlbumId]?.tracks?.[item.Id];
-    for (const [name, role, mbid] of extra?.people || []) {
-      const key = resolve(name, mbid);
-      if (key) addRole(people, key, name, role);
-    }
-    const track = {
-      id: item.Id,
-      name: item.Name || '',
-      year: item.ProductionYear || null,
-      artists,
-      albumId: item.AlbumId || null,
-      album: item.Album || '',
-      albumArtist: item.AlbumArtist || '',
-      imageId: item.ImageTags?.Primary ? item.Id : item.AlbumId || null,
-      disc: item.ParentIndexNumber || null,
-      pos: item.IndexNumber || null,
-      seconds: trackSeconds(item.RunTimeTicks),
-      people,
-      uses: extra?.uses || [],
-      usedIn: extra?.usedIn || [],
-    };
+    const { track, lib, item } = makeTrack(raw, resolve, extras, enrich);
     tracks.set(track.id, track);
+    meta.set(track.id, { order: order++, raw, lib });
     if (track.albumId) {
       if (!albumTracks.has(track.albumId)) albumTracks.set(track.albumId, []);
       albumTracks.get(track.albumId).push(track);
@@ -254,12 +277,16 @@ export async function buildIndex(items, extras = {}, enrich = (item) => item, pa
       if (mbid && !albumMbids.has(track.albumId)) albumMbids.set(track.albumId, mbid);
     }
     const title = bare(track.name);
-    if (title) byTitle.set(title, [...(byTitle.get(title) || []), track]);
-    for (const person of people.values()) {
+    if (title) {
+      const same = byTitle.get(title);
+      if (same) same.push(track);
+      else byTitle.set(title, [track]);
+    }
+    for (const person of track.people.values()) {
       let known = persons.get(person.key);
       if (!known) persons.set(person.key, (known = { key: person.key, name: person.name, imageId: null, trackIds: new Set(), lib: false }));
       // Anzeigename: der aus der Bibliothek, sonst der zuerst gesehene
-      if (!known.lib && libraryNames.has(person.key)) {
+      if (!known.lib && lib.has(person.key)) {
         known.name = person.name;
         known.lib = true;
       }
@@ -268,7 +295,66 @@ export async function buildIndex(items, extras = {}, enrich = (item) => item, pa
     }
   }
   const partnerCache = new Map();
-  return { tracks, persons, byTitle, albumTracks, albumMbids, partnerCache };
+  return { tracks, persons, byTitle, albumTracks, albumMbids, partnerCache, meta, resolve };
+}
+
+// Einzelne Titel (ids) mit neuen extras (MusicBrainz/Genius) im fertigen Index ersetzen, am Platz. Ergebnis wie ein
+// ganzer Neuaufbau (gleiche Reihenfolge der Titel einer Person, gleiche Anzeigenamen). false: Die Zuordnung der
+// Personen hat sich auch für andere Titel geändert (Namensvettern), dann muss neu gebaut werden.
+export function patchIndex(index, extras, enrich, ids) {
+  const resolve = makeResolver(extras);
+  if (!sameResolution(index.resolve, resolve)) return false;
+  const touched = new Set(); // Personen, deren Titelliste oder Namen sich ändern
+  const replaced = new Set();
+  for (const id of ids) {
+    const meta = index.meta.get(id);
+    const old = index.tracks.get(id);
+    if (!meta || !old) continue;
+    const { track, lib } = makeTrack(meta.raw, resolve, extras, enrich);
+    for (const key of old.people.keys()) touched.add(key);
+    for (const key of track.people.keys()) touched.add(key);
+    index.tracks.set(id, track);
+    meta.lib = lib;
+    replaced.add(id);
+    const swap = (list) => {
+      const at = list?.indexOf(old);
+      if (at >= 0) list[at] = track;
+    };
+    swap(index.albumTracks.get(track.albumId));
+    swap(index.byTitle.get(bare(track.name)));
+  }
+  if (!replaced.size) return true;
+  // Titel je Person in der Reihenfolge der Bibliothek, wie im Neuaufbau
+  const holders = new Map();
+  for (const key of touched) holders.set(key, []);
+  for (const id of replaced) {
+    for (const key of index.tracks.get(id).people.keys()) holders.get(key).push(id);
+  }
+  for (const key of touched) {
+    const known = index.persons.get(key);
+    const ids = new Set(holders.get(key));
+    for (const id of known?.trackIds || []) if (!replaced.has(id)) ids.add(id);
+    if (!ids.size) {
+      index.persons.delete(key);
+      continue;
+    }
+    const sorted = [...ids].sort((a, b) => index.meta.get(a).order - index.meta.get(b).order);
+    const person = { key, name: '', imageId: null, trackIds: new Set(), lib: false };
+    for (const id of sorted) {
+      const entry = index.tracks.get(id).people.get(key);
+      if (!person.trackIds.size) person.name = entry.name;
+      if (!person.lib && index.meta.get(id).lib.has(key)) {
+        person.name = entry.name;
+        person.lib = true;
+      }
+      if (!person.imageId && entry.imageId) person.imageId = entry.imageId;
+      person.trackIds.add(id);
+    }
+    index.persons.set(key, person);
+  }
+  index.partnerCache.clear();
+  index.resolve = resolve;
+  return true;
 }
 
 // Mitwirkende, die mit dieser Person auf Titeln stehen: Map key → gemeinsame Songs
@@ -499,6 +585,67 @@ export function mergeExtras(albums, songs) {
   return merged;
 }
 
+// Atomar (tmp + rename) und asynchron schreiben, höchstens ein Schreibvorgang gleichzeitig; kommt währenddessen
+// ein neuer Text, zählt nur der letzte. flushSync schreibt beim Beenden, was noch aussteht.
+let counter = 0; // gilt für alle Schreiber, damit zwei Dienste im selben Ordner nie dieselbe tmp-Datei benutzen
+function makeWriter(file, label) {
+  let pending = null; // Text, der noch nicht auf der Platte ist
+  let inflight = null; // Text, der gerade geschrieben wird
+  let running = null;
+
+  async function run() {
+    while (pending !== null) {
+      inflight = pending;
+      pending = null;
+      const tmp = `${file}.${process.pid}-${++counter}.tmp`;
+      try {
+        await fs.promises.writeFile(tmp, inflight);
+        await fs.promises.rename(tmp, file);
+      } catch (err) {
+        console.error(`${label} nicht gespeichert: ${err.message}`);
+        fs.promises.unlink(tmp).catch(() => {});
+      }
+      inflight = null;
+    }
+  }
+  return {
+    write(text) {
+      pending = text;
+      running ??= run().finally(() => {
+        running = null;
+      });
+      return running;
+    },
+    idle: () => running || Promise.resolve(),
+    flushSync(text = pending ?? inflight) {
+      if (text === null) return;
+      pending = null;
+      try {
+        fs.writeFileSync(`${file}.sync.tmp`, text);
+        fs.renameSync(`${file}.sync.tmp`, file);
+      } catch (err) {
+        console.error(`${label} nicht gespeichert: ${err.message}`);
+      }
+    },
+  };
+}
+
+// Beim Beenden (auch Strg+C, Beenden durch das System) wird noch Ausstehendes weggeschrieben
+const exitFlushers = new Set();
+let exitHooked = false;
+function hookExit() {
+  if (exitHooked || inBrowser || typeof process?.on !== 'function') return;
+  exitHooked = true;
+  const flushAll = () => exitFlushers.forEach((flush) => flush());
+  process.on('exit', flushAll);
+  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+    // Nur übernehmen, wenn sonst niemand das Signal behandelt (sonst beendet Node den Prozess ohne 'exit')
+    if (process.listenerCount(signal) === 0) process.on(signal, () => process.exit(code));
+  }
+}
+// So lange nach der letzten Änderung wird gespeichert (am PC)
+const SAVE_DELAY = 3000;
+
 export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra = WAIT_EXTRA, indexAge = INDEX_AGE, genius = null } = {}) {
   const file = path.join(dataDir, 'dna.json');
   let albums = {}; // Album-Id → { at, found, tracks: { Titel-Id: { people, uses, usedIn } } }
@@ -510,23 +657,32 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
   } catch (err) {
     if (err.code !== 'ENOENT') console.error(`${file} ist nicht lesbar und wird neu aufgebaut: ${err.message}`);
   }
-  const save = () => {
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ albums, songs }));
-    fs.renameSync(tmp, file);
-  };
-  // In der App gebündelt speichern
+  // Am PC asynchron und gebündelt, in der App (Browser-Kontext) wie bisher gebündelt und synchron
+  const writer = makeWriter(file, 'SongDNA');
   let saveTimer = null;
+  let unsaved = false;
+  const text = () => JSON.stringify({ albums, songs });
+  function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (!unsaved) return writer.idle();
+    unsaved = false;
+    return writer.write(text());
+  }
   const persist = () => {
-    if (!inBrowser) return save();
+    unsaved = true;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
+      if (!inBrowser) return void saveNow();
+      unsaved = false;
       try {
-        save();
+        fs.writeFileSync(`${file}.tmp`, text());
+        fs.renameSync(`${file}.tmp`, file);
       } catch (err) {
         console.error(`SongDNA nicht gespeichert: ${err.message}`);
       }
-    }, 5000);
+    }, inBrowser ? 5000 : SAVE_DELAY);
+    if (!inBrowser) saveTimer.unref?.();
   };
 
   // Bibliothek: Die Liste der Titel gilt 10 Min. als frisch. Danach wird sie im Hintergrund neu geholt, bis dahin
@@ -534,11 +690,18 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
   // die letzte Liste zusätzlich in dna-library.json: Nach einem Neustart ist SongDNA sofort da und wird nur
   // nachgeladen. Am Handy nicht, dort reicht der Speicher der Oberfläche (localStorage) dafür nicht.
   const libraryFile = path.join(dataDir, 'dna-library.json');
+  const libraryWriter = makeWriter(libraryFile, 'SongDNA-Bibliothek');
   let list = null; // { at, items }
+  let libraryHash = null; // Fingerabdruck der Titel auf der Platte bzw. zuletzt geladen; gleich: nichts neu bauen, nichts schreiben
+  let libraryDiskAt = 0;
+  const hashOf = (itemsText) => crypto.createHash('sha1').update(itemsText).digest('hex');
   if (!inBrowser) {
     try {
       const saved = JSON.parse(fs.readFileSync(libraryFile, 'utf8'));
-      if (Array.isArray(saved.items)) list = { at: Number(saved.at) || 0, items: saved.items };
+      if (Array.isArray(saved.items)) {
+        list = { at: Number(saved.at) || 0, items: saved.items };
+        libraryDiskAt = list.at;
+      }
     } catch (err) {
       if (err.code !== 'ENOENT') console.error(`${libraryFile} ist nicht lesbar: ${err.message}`);
     }
@@ -548,14 +711,18 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     if (!fetching) {
       fetching = loadTracks(library)
         .then((items) => {
-          list = { at: Date.now(), items };
-          if (!inBrowser) {
-            try {
-              fs.writeFileSync(`${libraryFile}.tmp`, JSON.stringify(list));
-              fs.renameSync(`${libraryFile}.tmp`, libraryFile);
-            } catch (err) {
-              console.error(`SongDNA-Bibliothek nicht gespeichert: ${err.message}`);
-            }
+          if (inBrowser) return (list = { at: Date.now(), items });
+          const itemsText = JSON.stringify(items);
+          const hash = hashOf(itemsText);
+          libraryHash ??= list ? hashOf(JSON.stringify(list.items)) : null;
+          const same = hash === libraryHash && list;
+          // Gleiche Titel: die alte Liste bleibt (derselbe Index gilt weiter), nur der Zeitpunkt wird neu
+          list = { at: Date.now(), items: same ? list.items : items };
+          libraryHash = hash;
+          // Gleiche Liste: nur selten neu schreiben, damit der Zeitpunkt auf der Platte nicht uralt wird
+          if (!same || list.at - libraryDiskAt > HOUR) {
+            libraryDiskAt = list.at;
+            libraryWriter.write(`{"at":${list.at},"items":${itemsText}}`);
           }
           return list;
         })
@@ -565,21 +732,51 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     }
     return fetching;
   }
-  // Index aus der Liste, neu gebaut, sobald die Liste neu ist oder MusicBrainz/Genius etwas brachten (version)
-  let version = 0;
-  let built = null; // { list, version, index: Promise }
+  // Index aus der Liste: neu gebaut nur, wenn sich die Titel der Bibliothek ändern. Was MusicBrainz/Genius für ein
+  // Album oder einen Titel brachten, wird in den fertigen Index eingesetzt (patchIndex); nur wenn sich dadurch die
+  // Zuordnung von Namen auch für andere Titel ändert, wird ganz neu gebaut.
+  let built = null; // { items, index: Promise, albums: Set, tracks: Set }
+  const build = (items) => buildIndex(items, mergeExtras(albums, songs), credits.enrich, inBrowser ? () => sleep(0) : () => new Promise((resolve) => setImmediate(resolve)));
+  function watch(entry) {
+    entry.index.then(
+      (index) => {
+        if (built === entry) recheck(index).catch(() => {});
+      },
+      () => {
+        if (built === entry) built = null;
+      }
+    );
+  }
+  function changed({ albumId, trackId }) {
+    if (!built) return;
+    if (albumId) built.albums.add(albumId);
+    if (trackId) built.tracks.add(trackId);
+  }
   function indexOf(current) {
-    if (!built || built.list !== current || built.version !== version) {
-      const entry = { list: current, version, index: buildIndex(current.items, mergeExtras(albums, songs), credits.enrich, inBrowser ? () => sleep(0) : null) };
+    if (!built || built.items !== current.items) {
+      const entry = { items: current.items, index: build(current.items), albums: new Set(), tracks: new Set() };
       built = entry;
-      entry.index.then(
-        (index) => {
-          if (built === entry) recheck(index).catch(() => {});
-        },
-        () => {
-          if (built === entry) built = null;
-        }
-      );
+      watch(entry);
+    } else if (built.albums.size || built.tracks.size) {
+      const entry = built;
+      const albumIds = [...entry.albums];
+      const trackIds = [...entry.tracks];
+      entry.albums.clear();
+      entry.tracks.clear();
+      entry.index = entry.index.then((index) => {
+        const ids = new Set(trackIds);
+        for (const albumId of albumIds) for (const track of index.albumTracks.get(albumId) || []) ids.add(track.id);
+        if (patchIndex(index, mergeExtras(albums, songs), credits.enrich, ids)) return index;
+        const fresh = build(entry.items);
+        fresh.then((next) => {
+          if (built === entry) recheck(next).catch(() => {});
+        }, () => {});
+        return fresh;
+      });
+      // Schlägt das Einsetzen fehl, kommt beim nächsten Aufruf ein Neuaufbau
+      entry.index.catch(() => {
+        if (built === entry) built = null;
+      });
     }
     return built.index;
   }
@@ -642,7 +839,7 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
       const entry = { at: Date.now(), n: (have?.n || 0) + 1, found: Boolean(release), tracks: found };
       entry.share = shareOf(entry, items.length);
       albums[albumId] = entry;
-      version++;
+      changed({ albumId });
       persist();
       return true;
     })().finally(() => loading.delete(albumId));
@@ -681,7 +878,7 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     const work = (async () => {
       const found = await genius.track(track.name, track.artists[0] || track.albumArtist);
       songs[track.id] = { at: Date.now(), albumId: track.albumId, ...(found || { people: [], uses: [], usedIn: [] }) };
-      version++;
+      changed({ trackId: track.id });
       persist();
       return true;
     })().finally(() => asking.delete(track.id));
@@ -784,5 +981,19 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     return view;
   }
 
-  return { song, person, pair };
+  // Ausstehendes sofort speichern (Beenden, Tests)
+  async function flush() {
+    await saveNow();
+    await libraryWriter.idle();
+  }
+  if (!inBrowser) {
+    hookExit();
+    exitFlushers.add(() => {
+      if (unsaved) writer.flushSync(text());
+      else writer.flushSync();
+      libraryWriter.flushSync();
+    });
+  }
+
+  return { song, person, pair, flush };
 }
