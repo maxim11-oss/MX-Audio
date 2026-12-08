@@ -6,7 +6,6 @@ import { CoverSwap } from './CoverSwap.jsx';
 import './track-menu.css';
 import './tablet-player.css';
 import './queue-actions.css';
-import { clock } from './format.js';
 import { Icon } from './icons.jsx';
 import { slideOut, swipe } from './swipe.js';
 import { tap } from './haptics.js';
