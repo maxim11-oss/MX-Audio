@@ -9,7 +9,10 @@ export const LEVEL_OFFSET_DB = 6;
 // albumMode: Der Titel läuft als Teil eines Albums in Reihenfolge (albumInOrder).
 export function levelFactor(track, enabled, albumMode = false) {
   if (!enabled) return 1;
-  const gain = albumMode && typeof track?.albumGainDb === 'number' ? track.albumGainDb : track?.gainDb;
+  const own = typeof track?.gainDb === 'number' ? track.gainDb : null;
+  const album = typeof track?.albumGainDb === 'number' ? track.albumGainDb : null;
+  // Ohne eigenen Messwert (kommt bei Jellyfin vor) gilt der des Albums, das ist besser als gar nicht angleichen
+  const gain = albumMode ? album ?? own : own ?? album;
   return typeof gain === 'number' ? Math.pow(10, Math.min(0, gain + LEVEL_OFFSET_DB) / 20) : 1;
 }
 

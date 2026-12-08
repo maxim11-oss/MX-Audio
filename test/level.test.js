@@ -32,3 +32,9 @@ test('Album in Reihenfolge: Nachbarn aus demselben Album, ohne Zufall', () => {
   assert.equal(albumInOrder(q, 4, false), false);
   assert.equal(albumInOrder(q, 0, true), false);
 });
+
+test('ohne Titelwert gilt der Albumwert, auch außerhalb des Albummodus', () => {
+  const f = levelFactor({ gainDb: null, albumGainDb: -8.2 }, true, false);
+  assert.ok(Math.abs(f - Math.pow(10, -2.2 / 20)) < 1e-9);
+  assert.equal(levelFactor({ gainDb: null, albumGainDb: null }, true, true), 1);
+});
