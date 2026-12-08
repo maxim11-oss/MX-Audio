@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
-import { ago, count } from '../format.js';
+import { ago, count, playsText } from '../format.js';
 import Waiting from '../Waiting.jsx';
 
 const minutes = (seconds) => `${count(Math.round(seconds / 60))}\u00a0Min.`;
@@ -116,7 +116,7 @@ export default function Friends({ range, period, open, lead = true }) {
           </p>
           <p className="stat-sub">
             {/* Geschützte Leerzeichen: Am Handy bricht die Zeile nur an den Punkten, nicht in „34 | verschiedene Titel“ */}
-            Du: {minutes(me.seconds)}{'\u00a0'}Musik{'\u00a0'}· {count(me.plays)}{'\u00a0'}Wiedergaben{'\u00a0'}· {count(me.tracks)}{'\u00a0'}verschiedene{'\u00a0'}Titel
+            Du: {minutes(me.seconds)}{'\u00a0'}Musik{'\u00a0'}· {playsText(me.plays)}{'\u00a0'}· {count(me.tracks)}{'\u00a0'}verschiedene{'\u00a0'}Titel
           </p>
             </>
           )}
@@ -151,7 +151,7 @@ export default function Friends({ range, period, open, lead = true }) {
                   <span className="rank-value">
                     {minutes(user.seconds)}
                     <small>
-                      {count(user.plays)} Wiedergaben · {count(user.tracks)} Titel
+                      {playsText(user.plays)} · {count(user.tracks)} Titel
                     </small>
                   </span>
                 </li>
@@ -183,7 +183,7 @@ export default function Friends({ range, period, open, lead = true }) {
                   {user.shared.artists.length > 0 && (
                     <div className="chips">
                       {user.shared.artists.map((artist) => (
-                        <button key={artist.id} onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title={`du ${artist.mine} · ${user.name} ${artist.theirs} Wiedergaben`}>
+                        <button key={artist.id} onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title={`du ${artist.mine} · ${user.name} ${playsText(artist.theirs)}`}>
                           {artist.name}
                         </button>
                       ))}

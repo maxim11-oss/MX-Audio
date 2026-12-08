@@ -38,3 +38,9 @@ export function span(seconds) {
 }
 
 export const count = (n) => new Intl.NumberFormat('de').format(n);
+
+// Zahl und Einheit bleiben zusammen (geschütztes Leerzeichen): Am Handy brach „5 Std. 43 Min.“ sonst mitten durch
+export const keep = (text) => String(text).replace(/ /g, ' ');
+
+// „1 Wiedergabe“, „2 Wiedergaben“
+export const playsText = (n) => keep(`${count(n)} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`);
