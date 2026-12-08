@@ -3,7 +3,7 @@ import { calm } from './util.js';
 
 // "Lebendiger Player" am Handy: Der Hintergrund des großen Players ist ein langsam drehendes Farbfeld aus der
 // Coverfarbe, und Cover und Farbfeld gehen mit dem Bass mit. Abschaltbar unter Einstellungen → Darstellung.
-// Styles: player-live.css
+// Styles: player-phone.css (Farbfeld, .np-aura), player.css (Ebenen)
 
 const KEY = 'musikapp.livePlayer';
 

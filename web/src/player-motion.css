@@ -1,5 +1,8 @@
-@media (max-width: 760px) {
+/* Bewegung am Handy: Mini-Player. Nur transform und opacity (die Keyframes des großen Players stehen in player.css).
+   Kurven: Öffnen cubic-bezier(0.2, 0, 0, 1), Schließen cubic-bezier(0.3, 0, 1, 1). Die Geste selbst
+   (Ziehen zum Schließen, Wischen über das Cover) steuert swipe.js. */
 
+@media (max-width: 760px) {
   /* Mini-Player: Tipp-Feedback, Fortschritt ohne Ruckeln */
   .player-left .player-now {
     transition: transform var(--m-fast) var(--m-ease-out), opacity var(--m-fast) var(--m-ease-out);

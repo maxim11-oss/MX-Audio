@@ -1,3 +1,7 @@
+/* Feinschliff am Handy: Bibliothek (Music.jsx, YourLibrary). Der große Player steht in player-phone.css. */
+
+/* Rechte Zeit im Regler ist ein Knopf (Länge oder Restzeit), sieht aber aus wie die linke */
+
 @media (max-width: 760px) {
   /* ── Bibliothek ── */
   /* Die Chips bleiben beim Scrollen oben stehen, damit man jederzeit zwischen Playlists, Alben und Künstlern wechselt */

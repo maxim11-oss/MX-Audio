@@ -1,3 +1,8 @@
+/* Tablet (Xiaomi Pad 7 Pro: ca. 1420 x 950 quer, 950 x 1420 hochkant): Kontextmenüs und Warteschlange
+   mit Fingerbedienung (der große Player steht in player-tablet.css). Es bleibt das PC-Layout (ab 761 px); die Klasse html.touch setzt main.jsx bei Capacitor-nativ
+   oder grobem Zeiger. Handy-Breite (bis 760 px) und PC mit Maus sind nicht betroffen.
+   Markup: Menu.jsx (.menu), PlayerBar.jsx (.queue). */
+
 /* ── Kontextmenüs (Menu.jsx, Dropdown): schwebend an Ort und Stelle, aber mit 48 px hohen Einträgen ── */
 @media (min-width: 761px) {
   html.touch .menu {

@@ -1,3 +1,10 @@
+/* Großer Player für ein anderes Gerät (MX Connect): Was sich von hier nicht steuern lässt, bleibt unsichtbar.
+   NowPlaying.jsx markiert solche Teile mit data-local-only: den Klang (er regelt nur dieses Gerät). Symbole in der Knopfreihe behalten ihren Platz (visibility), damit die übrigen
+   nicht verrutschen; Reiter, Textknöpfe und Griffe fallen ganz weg. */
+/* Gilt auch für die rechte Spalte und die Player-Leiste am PC, die das andere Gerät spiegeln */
+body.mx-remote :is(.np, .now-panel, .queue, footer.player) :not(.np-extras) > [data-local-only] {
+  display: none;
+}
 /* Umsortieren und Leeren (data-queue-edit) gehen, sobald das andere Gerät beides versteht */
 body.mx-remote:not(.mx-remote-edit) [data-queue-edit] {
   display: none;

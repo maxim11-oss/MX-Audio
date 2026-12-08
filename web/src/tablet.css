@@ -651,6 +651,11 @@
   html.touch :is(button, [role='button'], a, summary, label, select, .card, .card-wrap, .mix, .hs-tile, .gt-tile, .lib-row, .side-link) {
     touch-action: manipulation;
   }
+  /* Scrollflächen: Das Ende einer Liste reicht den Wisch nicht an die Fläche dahinter weiter (kein verschachteltes
+     Scrollen). -webkit-overflow-scrolling entfällt: Das kennt nur iOS, Android scrollt ohnehin auf der GPU. */
+  html.touch :is(.stage, .queue ol, .palette ul, .picker ul, .np-lyrics, .np-queue, .np-sound, .np-main, .stat-table, .set-body, .pm-pick-list, .pl-body) {
+    overscroll-behavior: contain;
+  }
 }
 
 /* ── Tablet hochkant: Titelzeilen mit Wiedergaben ────────────

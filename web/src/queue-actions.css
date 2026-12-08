@@ -1,3 +1,6 @@
+/* Knöpfe im Kopf der Warteschlange: klein und dezent, am Handy mit 40px Touch-Ziel */
+/* Der Umschlag füllt die 1fr-Zeile von .np-side und hält die Liste darin; mit display: contents wären Knöpfe und
+   Liste zwei Raster-Zeilen: Die Knöpfe bekämen die 1fr-Zeile, die Liste eine unbegrenzte auto-Zeile und scrollte nie. */
 .queue-actions {
   display: flex;
   flex: none;

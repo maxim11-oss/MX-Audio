@@ -290,6 +290,11 @@
   :root {
     --display: var(--body);
   }
+  :is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .stat-lead, .music .connect h2, .set-body h3, .set-nav h2, .picker h2, .genre strong) {
+    font-weight: 700;
+    font-variation-settings: normal;
+    letter-spacing: -0.02em;
+  }
   /* Die fette Grotesk läuft breiter als die Fraunces: kleinere Stufen, damit Wörter nicht mitten drin umbrechen */
   .detail h1,
   .detail h2 {

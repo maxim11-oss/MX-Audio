@@ -166,6 +166,8 @@ dialog.sheet-host.closing::backdrop {
   .tracks li.swiping.armed::before {
     opacity: 1;
   }
+
+  /* ── Warteschlange: Griff zum Umsortieren, nach links wischen entfernt ── */
   .queue ol {
     overflow-x: hidden;
   }

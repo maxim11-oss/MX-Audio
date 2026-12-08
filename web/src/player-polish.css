@@ -1,4 +1,4 @@
-/* Feinschliff des Players am PC mit Maus: Leiste, rechte Spalte, großer Player und Kino.
+/* Feinschliff des Players am PC mit Maus: Leiste und rechte Spalte (der große Player steht in player-pc.css).
    Alles steht unter html:not(.touch) ab 761 px, Handy und Tablet bleiben unberührt.
    Lange Titel kürzen sich hier, damit sie weder die Leiste sprengen noch die Knöpfe aus dem Bild schieben. */
 
@@ -28,6 +28,26 @@
     width: 100%;
   }
   html:not(.touch) footer.player .player-text > small span {
+    display: inline;
+  }
+
+  /* Künstler-Links: Name kürzt sich selbst, unterstrichen erst beim Zeigen */
+  html:not(.touch) :is(footer.player .player-text > small, .now-panel-title p, .np-title p) .link {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+  html:not(.touch) :is(footer.player .player-text > small, .now-panel-title p, .np-title p) .link:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+  html:not(.touch) :is(.now-panel-title p, .np-title p) span {
     display: inline;
   }
 
@@ -112,5 +132,21 @@
   }
   html:not(.touch) .queue.docked li > .icon-btn:hover {
     color: var(--ink);
+  }
+
+  /* ── Tastaturfokus überall sichtbar ────────────────────── */
+  html:not(.touch) :is(.np, .now-panel, .queue.docked, .lyrics-dock) :is(button, input, a, [tabindex='0']):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* In Listen und scrollenden Flächen liegt der Rahmen innen, sonst schneidet ihn der Rand ab */
+  html:not(.touch) :is(.queue.docked .queue-track, .now-panel-row, .now-panel-artist, .np-queue .np-row, .np-lyrics, .np-lyrics button):focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+@media (min-width: 761px) and (prefers-reduced-motion: reduce) {
+  html:not(.touch) :is(footer.player, .np, .now-panel, .queue.docked) :is(.icon-btn, .play-btn):active {
+    scale: 1;
   }
 }

@@ -1,3 +1,6 @@
+/* Mini-Player am Handy, aufgeräumt wie bei Spotify (PlayerBar.jsx). Überschreibt gezielt Regeln aus app.css und phone.css;
+   alles nur bis 760 px, der PC bleibt wie er ist. Der große Player steht in player.css und player-phone.css. */
+
 /* Touch: keine Hover-Hintergründe an den Knöpfen (sie blieben nach dem Antippen hängen), Fokus nur per Tastatur */
 @media (max-width: 760px) and (hover: none) {
   .player .icon-btn:hover {

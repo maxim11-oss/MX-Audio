@@ -86,6 +86,12 @@
     height: calc(100vw + 14rem + var(--edge-top));
     max-height: calc(38rem + var(--edge-top));
   }
+  /* Warteschlange (großer Player und Player-Leiste): Abstand zur Statusleiste nur, soweit das Blatt darunter liegt.
+     Bei halber Höhe steht der Griff direkt an der Kante (vorher eine leere Fläche so hoch wie die Statusleiste),
+     bei Vollbild unter der Statusleiste. --sheet-y setzt queueSheet in queueGestures.js */
+  :is(.np-side.open, .queue).queue-sheet {
+    padding-top: max(0px, var(--edge-top) - var(--sheet-y));
+  }
 
   /* Einstellungen: unten Luft für die Gestenleiste (der Kopf mit Statusleiste steht schon in app.css) */
   .set-body {

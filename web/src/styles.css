@@ -1499,7 +1499,6 @@ dialog::backdrop {
   gap: 0.5rem;
 }
 .listening {
-
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
   gap: 0.75rem;
@@ -2079,10 +2078,15 @@ dialog::backdrop {
 /* ── „Bewegung reduzieren“ für die ganze App ──
    Sicherheitsnetz hinter den Regeln der einzelnen Dateien: Alles kommt sofort an seinem Ziel an (Übergänge und
    Einblendungen 0,01 ms, Schleifen einmal, keine Wartezeiten), Ereignisse wie transitionend feuern weiter.
-   Ausnahmen: das Wachsen der Songtextzeile (lyrics-grow.css, Windows meldet „reduzieren“ schon bei abgeschalteten
+   Ausnahmen: das Wachsen der Songtextzeile (player.css, Songtext; Windows meldet „reduzieren“ schon bei abgeschalteten
    Effekten, Abu 3.12.2026) und die Schatten, die an der Scrollposition hängen (library-phone.css, edge-to-edge.css). */
 @media (prefers-reduced-motion: reduce) {
-  :not(.page-wrap)::before, ::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+  :not(.np-lyrics, .np-lyrics *, .np-card-lines, .np-card-lines *, .music .tabs.shelf),
+  :not(.page-wrap)::before,
+  ::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;

@@ -34,18 +34,19 @@ import './size-color.css';
 import './menu-clean.css';
 import './queue-sheet.css';
 import './library-phone.css';
-import './shuffle-toggle.css';
-import './edge-to-edge.css';
-import './finish.css';
-import './press.css';
-import './calm-touch.css';
-// Der große Player („Läuft gerade“, .np-*): alle Regeln in diesen Dateien, nach den Stylesheets der App, vor denen der einzelnen Bausteine
-// (siehe Kopf von player.css)
+// Der große Player („Läuft gerade“, .np-*): alle seine Regeln, siehe Kopf von player.css. Die Stelle in der Reihenfolge
+// ist Absicht (an ihr lag die letzte Player-Schicht); davor und danach stehen Stylesheets, mit denen er sich die
+// Elemente teilt (Reihenfolge nur ändern, wenn man die berechneten Stile vorher und nachher vergleicht: test/ui/styleSnapshot.mjs)
 import './player.css';
 import './player-phone.css';
 import './player-wide.css';
 import './player-tablet.css';
 import './player-pc.css';
+import './shuffle-toggle.css';
+import './edge-to-edge.css';
+import './finish.css';
+import './press.css';
+import './calm-touch.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';

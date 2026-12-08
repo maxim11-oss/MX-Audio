@@ -7,7 +7,7 @@ import { calm } from './util.js';
 // stehen. Der Bass hellt den Raum kurz auf (--beat von usePulse, live.jsx, an innerRef).
 //
 // Nur PC mit Maus: Im Android-WebView (Handy, Tablet) ließen bewegte große Ebenen andere Ebenen aufblitzen
-// (Status-Notiz, 24.11.). Dort bleibt das Farbfeld aus live.jsx. Styles: cover-flow.css
+// (Status-Notiz, 24.11.). Dort bleibt das Farbfeld aus live.jsx. Styles: player-wide.css und player-pc.css (treibender Hintergrund, .np-flow)
 
 export function CoverFlow({ src, playing, innerRef }) {
   // Jede Ebene ist ein Bild; die letzte ist die aktuelle, davor höchstens die, über die sie gerade blendet
