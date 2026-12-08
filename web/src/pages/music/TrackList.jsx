@@ -1,5 +1,5 @@
 // Titelliste mit Zeilen, Spaltenkopf, Mehrfachauswahl und Menüs
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { clock } from '../../format.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
@@ -8,6 +8,7 @@ import { useNarrow } from '../../narrow.js';
 import { toTrack, usePlayerActions, usePlayerValue } from '../../player.jsx';
 import { TrackMenuItems } from '../../TrackMenu.jsx';
 import { openInMusic } from '../../musicNav.js';
+import { songView } from '../../dna.jsx';
 import ArtistLinks from '../../ArtistLinks.jsx';
 import { swipe } from '../../swipe.js';
 import { tap } from '../../haptics.js';
@@ -18,6 +19,7 @@ import { addToPlaylist } from './shared.jsx';
 import { useNow } from './PlayButtons.jsx';
 import { useChunked } from './loading.jsx';
 import { useHeardPlays } from '../../heardPlays.js';
+const PlaysWho = lazy(() => import('./PlaysWho.jsx'));
 
 // Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
 // (läuft gerade, Favorit, ausgewählt, gerade eingereiht); ihre Handler holt sie beim Antippen aus host.
@@ -84,8 +86,9 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         {showAlbum && !noCover && <Cover id={track.imageId} size={96} />}
         <span className="track-title">
           <strong>
-            {/* Wie bei Spotify: Name spielt, Künstler und Album öffnen ihre Seite (nur mit der Maus) */}
-            <RowLink onGo={() => host.current.play(item)}>{item.Name}</RowLink>
+            {/* Mit der Maus: der Name öffnet die SongDNA des Songs (Maxim 8.12., vorher spielte er ab), Künstler und
+                Album öffnen ihre Seite. Titel ohne SongDNA (Spotify, lokale Dateien) spielen weiter ab */}
+            <RowLink onGo={() => (track.id && !track.spotify && !track.local ? openInMusic(songView(track.id, item.Name, track.imageId)) : host.current.play(item))}>{item.Name}</RowLink>
           </strong>
           <small>
             {/* Wie bei Spotify: der grüne Pfeil vor dem Künstler, wenn der Titel auf dem Handy liegt */}
@@ -120,7 +123,22 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
           </span>
         )}
         {showPlays && (
-          <span className="track-plays mono" title={count == null ? undefined : `Auf diesem Server ${count}-mal gehört`}>
+          <span
+            className={count ? 'track-plays mono who' : 'track-plays mono'}
+            title={count ? `${count}-mal gehört. Antippen: von wem` : undefined}
+            {...(count
+              ? {
+                  role: 'button',
+                  tabIndex: -1,
+                  // Antippen zeigt, wer wie oft gehört hat; die Zeile selbst spielt dabei nicht los
+                  onClick: (e) => {
+                    e.stopPropagation();
+                    host.current.whoPlayed(item);
+                  },
+                  onDoubleClick: (e) => e.stopPropagation(),
+                }
+              : {})}
+          >
             {count == null ? '' : table ? count.toLocaleString('de-DE') : count}
             {count != null && (
               <>
@@ -331,10 +349,16 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
   const chosen = [...selected].sort((a, b) => a - b).filter((n) => tracks[n]);
   const chosenTracks = chosen.map((n) => tracks[n]);
   const forPlaylist = chosen.map((n) => items[n]).filter((item) => !item.spotify && !item.local);
-  host.current = { player, play, select, onRemove, queued: setQueued, chosenTracks, forPlaylist };
+  const [who, setWho] = useState(null);
+  host.current = { player, play, select, onRemove, queued: setQueued, chosenTracks, forPlaylist, whoPlayed: setWho };
 
   return (
     <>
+    {who && (
+      <Suspense fallback={null}>
+        <PlaysWho item={who} onClose={() => setWho(null)} />
+      </Suspense>
+    )}
     {/* PC: Spaltenkopf der Tabelle (am Handy ausgeblendet) */}
     {table && (
       <div className={['dd-thead', showAlbum && has('cover') && 'dd-album', showPlays && 'dd-plays', own && 'dd-own'].filter(Boolean).join(' ')} style={cols}>

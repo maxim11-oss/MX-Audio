@@ -203,3 +203,62 @@
     }
   }
 }
+
+/* Zahl „Wiedergaben“ antippbar: zeigt, wer wie oft gehört hat (pages/music/PlaysWho.jsx) */
+.track-plays.who {
+  cursor: pointer;
+  border-radius: 4px;
+}
+@media (hover: hover) {
+  .track-plays.who:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+dialog.plays-who {
+  width: min(24rem, calc(100vw - 2rem));
+}
+dialog.plays-who .picker-body {
+  gap: 0.75rem;
+  width: auto;
+}
+.plays-who-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.plays-who-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+.plays-who-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plays-who-list li {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 48px;
+}
+.plays-who-list .avatar {
+  width: 2.5rem;
+  font-size: 1rem;
+}
+.plays-who-list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plays-who-list .mono {
+  justify-self: end;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}

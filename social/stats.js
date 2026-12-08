@@ -17,6 +17,37 @@ export const secondsNeeded = (length) => Math.max(20, Math.min(Math.round(length
 const failure = (message, status) => Object.assign(new Error(message), { status });
 
 // request(pfad, init) fragt Jellyfin und bringt Adresse und Anmeldung selbst mit
+// Derselbe Song auf Single und Album (Regel wie web/src/sameSong.js, hier kopiert: Der Dienst läuft ohne web/)
+const cleanName = (text) => String(text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+export function songKey(item) {
+  const name = cleanName(item?.Name);
+  if (!name) return '';
+  const artists = (item.Artists?.length ? item.Artists : String(item.AlbumArtist || '').split(',')).map(cleanName).filter(Boolean).sort();
+  return `${name}\u0000${artists.join('\u0001')}`;
+}
+const sameLength = (a, b) => Boolean(a && b) && Math.abs(a - b) <= 2000;
+const ticksMs = (item) => (item?.RunTimeTicks ? item.RunTimeTicks / 1e4 : 0);
+
+// Top-Songs: Versionen derselben Aufnahme zusammen, bevor gekürzt wird (sonst fiel die Album-Version unter die
+// Grenze und nur die Single zählte). Die meistgehörte Version steht für den Song. entries: [{ item, plays }]
+export function mergeVersions(entries) {
+  const byKey = new Map();
+  const out = [];
+  for (const entry of entries) {
+    const key = songKey(entry.item);
+    const twin = key ? (byKey.get(key) || []).find((group) => sameLength(ticksMs(group.lead.item), ticksMs(entry.item))) : null;
+    if (!twin) {
+      const group = { lead: entry, plays: entry.plays };
+      if (key) byKey.set(key, [...(byKey.get(key) || []), group]);
+      out.push(group);
+    } else {
+      twin.plays += entry.plays;
+      if (entry.plays > twin.lead.plays) twin.lead = entry;
+    }
+  }
+  return out.map((group) => ({ item: group.lead.item, plays: group.plays })).sort((a, b) => b.plays - a.plays);
+}
+
 export function createStats(request) {
   // Ein einzelner Serverfehler von Jellyfin soll die Auswertung nicht kippen: einmal neu versuchen
   async function jf(pathname, init) {
@@ -176,7 +207,7 @@ export function createStats(request) {
       // Pro Titel zählt höchstens seine echte Länge je Wiedergabe
       const length = item.RunTimeTicks ? item.RunTimeTicks / 1e7 : 600;
       const time = Math.min(Number(seconds), count * length);
-      if (tracks.length < 60) tracks.push({ item, plays: count });
+      tracks.push({ item, plays: count });
       // Dem Künstler des Titels zugerechnet, wie es auch Last.fm tut
       const artist = item.ArtistItems?.[0] || item.AlbumArtists?.[0];
       if (artist) {
@@ -207,7 +238,7 @@ export function createStats(request) {
       since: row[4] || null,
       perDay: perDay.map(([date, plays, seconds]) => ({ date, plays: Number(plays), seconds: Number(seconds) })),
       heat: heat.map(([weekday, hour, seconds]) => ({ weekday: Number(weekday), hour: Number(hour), seconds: Number(seconds) })),
-      topTracks: tracks,
+      topTracks: mergeVersions(tracks).slice(0, 60),
       topArtists,
       topAlbums: [...albums.values()].sort((a, b) => b.plays - a.plays).slice(0, 40),
     };
@@ -229,7 +260,7 @@ export function createStats(request) {
         known.set(
           id,
           item
-            ? { id, name: item.Name, artist: item.Artists?.[0] || item.AlbumArtist || artist?.Name || '', artistId: artist?.Id || null, artistName: artist?.Name || '', albumId: item.AlbumId || null, album: item.Album || '', albumArtist: item.AlbumArtist || artist?.Name || '', hasImage: Boolean(item.AlbumPrimaryImageTag) }
+            ? { id, name: item.Name, artist: item.Artists?.[0] || item.AlbumArtist || artist?.Name || '', artistId: artist?.Id || null, artistName: artist?.Name || '', albumId: item.AlbumId || null, album: item.Album || '', albumArtist: item.AlbumArtist || artist?.Name || '', hasImage: Boolean(item.AlbumPrimaryImageTag), song: songKey(item), ms: item.RunTimeTicks ? item.RunTimeTicks / 1e4 : 0 }
             : null
         );
       }
@@ -383,15 +414,33 @@ export function createStats(request) {
       })
       .sort((a, b) => b.seconds - a.seconds || b.plays - a.plays || a.name.localeCompare(b.name));
     // Top-Songs mit Freunden: die Titel aller sichtbaren Konten zusammengezählt, mit wer sie gehört hat
+    // Single und Album derselben Aufnahme zählen als ein Song (wie web/src/sameSong.js): gleicher Name, gleiche
+    // Künstler, Länge ±2 s. Der meistgehörte Eintrag steht für den Song.
     const together = new Map();
+    const leadOf = new Map(); // songKey → [Id des Eintrags, der für den Song steht]
+    const songId = (itemId) => {
+      const item = known.get(itemId);
+      if (!item?.song) return itemId;
+      const twins = leadOf.get(item.song) || [];
+      const twin = twins.find((id) => sameLength(known.get(id)?.ms, item.ms));
+      if (twin) return twin;
+      leadOf.set(item.song, [...twins, itemId]);
+      return itemId;
+    };
     for (const user of list) {
       for (const [itemId, plays] of (people.get(user.id) || empty).items) {
-        const entry = together.get(itemId) || { plays: 0, listeners: [] };
+        const key = songId(itemId);
+        const entry = together.get(key) || { plays: 0, listeners: [], best: { id: itemId, plays: 0 } };
         entry.plays += plays;
-        entry.listeners.push({ id: user.id, name: user.name, plays });
-        together.set(itemId, entry);
+        const listener = entry.listeners.find((l) => l.id === user.id);
+        if (listener) listener.plays += plays;
+        else entry.listeners.push({ id: user.id, name: user.name, plays });
+        entry.versions = { ...entry.versions, [itemId]: (entry.versions?.[itemId] || 0) + plays };
+        together.set(key, entry);
       }
     }
+    // Für den Song steht die meistgehörte Version
+    const leadId = (key, entry) => Object.entries(entry.versions || { [key]: 0 }).sort((a, b) => b[1] - a[1])[0][0];
     // Die Statistik „Freunde“ zeigt alle sichtbaren Konten zusammen wie ein einziges (Maxim 8.12.): Minuten,
     // Wiedergaben, Top-Künstler und Top-Alben, zusammengezählt aus den Titeln, mit wer wie viel beigetragen hat
     const artistsTogether = new Map();
@@ -423,7 +472,7 @@ export function createStats(request) {
       top: [...together]
         .sort((a, b) => b[1].plays - a[1].plays)
         .slice(0, 40)
-        .map(([id, entry]) => ({ ...track(id), plays: entry.plays, listeners: entry.listeners.sort((a, b) => b.plays - a.plays) }))
+        .map(([id, entry]) => ({ ...track(leadId(id, entry)), plays: entry.plays, listeners: entry.listeners.sort((a, b) => b.plays - a.plays) }))
         .filter((entry) => entry.name),
       artists: ranked(artistsTogether, 40),
       albums: ranked(albumsTogether, 40),
@@ -433,5 +482,25 @@ export function createStats(request) {
     return { range, days: RANGES[range], users: list, group };
   }
 
-  return { own, plays, compare, nowOf, recent };
+  // Wer einen Song wie oft gehört hat (Antippen der Zahl „Wiedergaben“, Maxim 8.12.): dieselbe Hör-Regel wie plays,
+  // über alle Versionen (ids), ohne Konten, die sich aus dem Vergleich herausgenommen haben (das eigene zählt immer)
+  async function playsBy(userId, ids, { skip = new Set() } = {}) {
+    if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
+    const list = [...new Set(ids)].filter((id) => ID.test(id)).slice(0, 50);
+    if (!list.length) return { total: 0, people: [] };
+    const rule = await heardRule(userId);
+    const [rows, { users }] = await Promise.all([
+      usage(`SELECT UserId, COUNT(*) FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND ${rule.heard} AND ItemId IN (${list.map((id) => `'${id}'`).join(', ')}) GROUP BY 1`),
+      now(userId),
+    ]);
+    const names = new Map(users.map((user) => [user.id, user.name]));
+    const people = rows
+      .map(([id, count]) => ({ id: String(id), plays: Number(count) }))
+      .filter((p) => p.plays > 0 && names.has(p.id) && (p.id === userId || !skip.has(p.id)))
+      .map((p) => ({ ...p, name: names.get(p.id), me: p.id === userId }))
+      .sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name));
+    return { total: people.reduce((sum, p) => sum + p.plays, 0), people };
+  }
+
+  return { own, plays, playsBy, compare, nowOf, recent };
 }

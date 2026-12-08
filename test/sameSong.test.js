@@ -98,3 +98,37 @@ test('Herz: andere Länge oder anderer Künstler ist ein anderer Song und färbt
   assert.equal(heartState(track('a'), {}, withHearts(radio)).shown, false);
   assert.equal(heartState({ ...track('a'), spotify: true, favorite: false }, {}, withHearts(cs)).shown, false);
 });
+
+test('Statistik: Single und Album zählen als ein Song, die meistgehörte Version steht dafür', async () => {
+  const { mergeVersions } = await import('../web/src/sameSong.js');
+  const { songKey: serviceKey } = await import('../social/stats.js');
+  const single = { Id: 's', Name: 'Party With The Boys', Artists: ['Don Toliver'], RunTimeTicks: 1550000000 };
+  const album = { Id: 'a', Name: 'Party With The Boys', Artists: ['Don Toliver'], RunTimeTicks: 1560000000 };
+  const edit = { Id: 'r', Name: 'Party With The Boys', Artists: ['Don Toliver'], RunTimeTicks: 1300000000 };
+  const other = { Id: 'o', Name: 'NEW LIFE', Artists: ['Don Toliver'], RunTimeTicks: 2310000000 };
+  const merged = mergeVersions(
+    [
+      { item: single, plays: 91, seconds: 10 },
+      { item: other, plays: 47, seconds: 5 },
+      { item: album, plays: 20, seconds: 2 },
+      { item: edit, plays: 3, seconds: 1 },
+    ],
+    (e) => e.item,
+    ['seconds']
+  );
+  assert.deepEqual(merged.map((e) => [e.item.Id, e.plays, e.seconds]), [['s', 111, 12], ['o', 47, 5], ['r', 3, 1]]);
+  // Dienst und App erkennen denselben Song gleich
+  assert.equal(serviceKey(single), songKey(album));
+  assert.notEqual(serviceKey(single), serviceKey(other));
+});
+
+test('Dienst: Versionen zusammen, bevor die Top-Liste gekürzt wird', async () => {
+  const { mergeVersions: serviceMerge } = await import('../social/stats.js');
+  const v = (Id, Album, ticks) => ({ Id, Name: 'Party With The Boys', Artists: ['Don Toliver'], RunTimeTicks: ticks, Album });
+  const out = serviceMerge([
+    { item: v('s', 'Single', 1555504760), plays: 91 },
+    { item: { Id: 'x', Name: 'Anders', Artists: ['Wer'], RunTimeTicks: 1e9 }, plays: 50 },
+    { item: v('a', 'NITROUS', 1554929710), plays: 16 },
+  ]);
+  assert.deepEqual(out.map((e) => [e.item.Id, e.plays]), [['s', 107], ['x', 50]]);
+});

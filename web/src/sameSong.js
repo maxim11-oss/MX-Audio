@@ -128,3 +128,27 @@ export function heartPlan(item, local, index, wanted) {
   const want = wanted ?? !state.shown;
   return { wanted: want, ids: want ? [item.id] : [item.id, ...state.others], before: { [item.id]: state.own, ...Object.fromEntries(state.others.map((id) => [id, true])) } };
 }
+
+// Ranglisten (Statistik): Einträge derselben Aufnahme zu einem zusammenlegen, Wiedergaben addiert (Maxim 8.12.: „Party
+// With The Boys“ als Single 91 und auf NITROUS 20, in der Statistik stand nur die Single). itemOf liefert den
+// Jellyfin-Eintrag oder Titel eines Eintrags. Der Eintrag mit den meisten Wiedergaben steht für den Song, die
+// Reihenfolge folgt danach den Summen. extra: weitere Zahlen, die mit addiert werden (z. B. seconds).
+export function mergeVersions(entries, itemOf, extra = []) {
+  const byKey = new Map();
+  const out = [];
+  for (const entry of entries || []) {
+    const item = itemOf(entry);
+    const key = songKey(item);
+    const twin = key ? (byKey.get(key) || []).find((other) => sameLength(lengthMs(itemOf(other.lead)), lengthMs(item))) : null;
+    if (!twin) {
+      const group = { lead: entry, plays: entry.plays || 0, sums: Object.fromEntries(extra.map((k) => [k, entry[k] || 0])) };
+      if (key) byKey.set(key, [...(byKey.get(key) || []), group]);
+      out.push(group);
+      continue;
+    }
+    twin.plays += entry.plays || 0;
+    for (const k of extra) twin.sums[k] += entry[k] || 0;
+    if ((entry.plays || 0) > (twin.lead.plays || 0)) twin.lead = entry;
+  }
+  return out.map((g) => ({ ...g.lead, ...g.sums, plays: g.plays })).sort((a, b) => b.plays - a.plays);
+}

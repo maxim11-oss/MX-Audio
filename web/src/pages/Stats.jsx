@@ -17,6 +17,7 @@ import StatStory from '../StatStory.jsx';
 import '../stats-recap.css';
 import '../stats-clean.css';
 import '../stats-spotify.css';
+import { mergeVersions } from '../sameSong.js';
 
 // Vier Zeiträume, damit die Leiste am Handy in eine Reihe passt (6.12.: vorher sieben, am Handy drei Reihen vor der
 // ersten Zahl). Der Server kennt weiter auch 14, 60 und 90 Tage (server: social/stats.js, Last.fm: server/lastfm.js)
@@ -1373,7 +1374,8 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
   );
   // Titel: was auf dem Server liegt, bleibt abspielbar; nur bei Last.fm Gezähltes steht darunter
   const tracks = useMemo(() => {
-    const server = (data?.topTracks || []).map((t) => ({ name: t.item.Name, artist: t.item.Artists?.[0] || t.item.AlbumArtist || '', plays: t.plays, item: t.item }));
+    // Single und Album zählen als ein Song (sameSong.js), wie Herz und Wiedergaben-Spalte
+    const server = mergeVersions(data?.topTracks || [], (t) => t.item).map((t) => ({ name: t.item.Name, artist: t.item.Artists?.[0] || t.item.AlbumArtist || '', plays: t.plays, item: t.item }));
     // Last.fm kennt oft nur einen der Künstler („Kalman Chodakiewitz“ statt „Petite Meller, Kalman …“):
     // gleicher Titel und der Künstler steckt im Eintrag vom Server, dann ist es derselbe
     const lastfm = (fm?.tracks || []).map((t) => {

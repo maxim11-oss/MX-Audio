@@ -731,6 +731,21 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     }
   });
 
+  // Wer einen Song wie oft gehört hat, über alle Versionen (Single und Album) wie die Zahl in der Liste
+  router.get('/plays/who', requireJellyfin, async (req, res) => {
+    const id = String(req.query.id || '');
+    if (!ID.test(id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
+    try {
+      const { groups } = versionGroups(await versionItems().catch(() => []), [id], 50);
+      const data = await social.call(`/plays/who?ids=${encodeURIComponent((groups[id] || [id]).join(','))}`);
+      if (!data) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst laufen.' });
+      res.json(data);
+    } catch (err) {
+      if (err.status === 404) return res.status(409).json({ error: 'Der Vergleichsdienst am Server ist dafür zu alt.' });
+      statsFail(res, err);
+    }
+  });
+
   // Alle Konten dieses Servers nebeneinander: Rangliste, gemeinsamer Geschmack, was gerade läuft
   router.get('/friends', requireJellyfin, async (req, res) => {
     const range = rangeOf(req);
