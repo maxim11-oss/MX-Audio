@@ -18,6 +18,7 @@ import '../stats-recap.css';
 import '../stats-clean.css';
 import '../stats-spotify.css';
 import { mergeVersions } from '../sameSong.js';
+import { listenersOf, songWho, useWho, whoProps } from './music/PlaysWho.jsx';
 
 // Vier Zeiträume, damit die Leiste am Handy in eine Reihe passt (6.12.: vorher sieben, am Handy drei Reihen vor der
 // ersten Zahl). Der Server kennt weiter auch 14, 60 und 90 Tage (server: social/stats.js, Last.fm: server/lastfm.js)
@@ -346,10 +347,10 @@ function Face({ person, className = 'stat-avatar' }) {
 }
 
 // Wer einen Titel gehört hat: die ersten zwei als Zeichen, ab drei mit „+n“
-function Listeners({ people }) {
+function Listeners({ people, who }) {
   const shown = people.slice(0, 2);
   return (
-    <span className="stat-listeners" title={people.map((p) => p.name).join(', ')}>
+    <span className={who ? 'stat-listeners who' : 'stat-listeners'} title={people.map((p) => p.name).join(', ')} {...(who || {})}>
       {shown.map((person) => (
         <Face key={person.id} person={person} />
       ))}
@@ -406,6 +407,15 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, grou
   const rows = useMemo(() => (group ? group[kind] : { tracks, artists, albums }[kind]).slice(0, 10), [kind, group, tracks, artists, albums]);
   // Die Listen der Gruppe kommen vollständig aus der Bibliothek, da gibt es nichts nachzuschlagen
   const withImage = useLibraryImages(group ? 'none' : kind, rows);
+  // Wer wie viel: bei den Freunden aus den Hörern der Zeile, bei „Ich“ für Songs aus der Bibliothek vom Server
+  const [whoBox, showWho] = useWho();
+  const meId = users?.find((u) => u.me)?.id;
+  const whoOf = (entry, index) =>
+    group
+      ? whoProps(showWho, { key: `${kind}-${index}`, people: listenersOf(entry.listeners, meId) })
+      : kind === 'tracks' && entry.item?.Id
+      ? whoProps(showWho, { key: `${kind}-${index}`, load: songWho(entry.item.Id) })
+      : null;
   return (
     <Dialog className="stat-page" label={title} onClose={onClose} focusSelf>
       <header className="stat-page-head">
@@ -492,17 +502,20 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, grou
                   <strong>{entry.name}</strong>
                   {kind !== 'artists' && entry.artist && <small>{entry.artist}</small>}
                   <span>
-                    {playsText(entry.plays)}
+                    <span className={whoOf(entry, i) ? 'stat-who' : undefined} {...(whoOf(entry, i) || {})}>
+                      {playsText(entry.plays)}
+                    </span>
                     {kind === 'artists' && !group ? `\u00a0· ${keep(span(timeOf(entry, data)))}` : ''}
                   </span>
                 </span>
-                {group && <Listeners people={entry.listeners || []} />}
+                {group && <Listeners people={entry.listeners || []} who={whoOf(entry, i)} />}
               </button>
             </li>
           );
         })}
       </ol>
       {!rows.length && <p className="widget-note">In diesem Zeitraum gibt es dazu noch nichts.</p>}
+      {whoBox}
     </Dialog>
   );
 }
@@ -1156,6 +1169,10 @@ function GroupStats({ answer, range, period, open, onSearch, TrackList }) {
   }, [ids]);
   const plays = useMemo(() => Object.fromEntries(lists.tracks.map((t) => [t.id, t.plays])), [lists]);
   const top = { track: lists.tracks[0], artist: lists.artists[0], album: lists.albums[0] };
+  // Wer wie viel: jede Zahl in Kacheln und Karten antippbar, mit den Hörern, die der Dienst mitliefert
+  const [whoBox, showWho] = useWho();
+  const meId = users.find((u) => u.me)?.id;
+  const who = (key, entry) => (entry?.listeners?.length ? { className: 'stat-who', ...whoProps(showWho, { key, people: listenersOf(entry.listeners, meId) }) } : {});
   return (
     <>
       <header className="sx-hero sx-group">
@@ -1187,7 +1204,7 @@ function GroupStats({ answer, range, period, open, onSearch, TrackList }) {
             <span>
               {top.track.artist}
               <br />
-              {playsText(top.track.plays)}
+              <span {...who('tile-track', top.track)}>{playsText(top.track.plays)}</span>
             </span>
           </button>
         )}
@@ -1196,7 +1213,9 @@ function GroupStats({ answer, range, period, open, onSearch, TrackList }) {
             <small>Top-Künstler</small>
             <strong title={top.artist.name}>{top.artist.name}</strong>
             <Cover id={top.artist.hasImage ? top.artist.id : null} size={360} className="round" />
-            <span>{playsText(top.artist.plays)}</span>
+            <span>
+              <span {...who('tile-artist', top.artist)}>{playsText(top.artist.plays)}</span>
+            </span>
           </button>
         )}
         {top.album && (
@@ -1207,7 +1226,7 @@ function GroupStats({ answer, range, period, open, onSearch, TrackList }) {
             <span>
               {top.album.artist}
               <br />
-              {playsText(top.album.plays)}
+              <span {...who('tile-album', top.album)}>{playsText(top.album.plays)}</span>
             </span>
           </button>
         )}
@@ -1228,7 +1247,9 @@ function GroupStats({ answer, range, period, open, onSearch, TrackList }) {
               <button key={artist.id} className="card" onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title={artist.listeners?.map((l) => `${l.name} ${l.plays}`).join(' · ')}>
                 <Cover id={artist.hasImage ? artist.id : null} size={360} className="round" />
                 <strong>{artist.name}</strong>
-                <small>{playsText(artist.plays)}</small>
+                <small>
+                  <span {...who(`artist-${artist.id}`, artist)}>{playsText(artist.plays)}</span>
+                </small>
               </button>
             ))}
           </div>
@@ -1265,13 +1286,14 @@ function GroupStats({ answer, range, period, open, onSearch, TrackList }) {
                 <Cover id={album.hasImage ? album.id : null} size={360} />
                 <strong>{album.name}</strong>
                 <small>
-                  {album.artist} · {playsText(album.plays)}
+                  {album.artist} · <span {...who(`album-${album.id}`, album)}>{playsText(album.plays)}</span>
                 </small>
               </button>
             ))}
           </div>
         </section>
       )}
+      {whoBox}
     </>
   );
 }
@@ -1404,6 +1426,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
 
   const { friends: myFriends } = useFriends();
   useEffect(() => watchLists(), []);
+  const [whoBox, showWho] = useWho();
   const [leaving, setLeaving] = useState(false);
   const disconnect = async () => {
     setLeaving(false);
@@ -1513,7 +1536,13 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                 <span>
                   {tracks[0].artist}
                   <br />
-                  {playsText(tracks[0].plays)}
+                  {tracks[0].item?.Id ? (
+                    <span className="stat-who" {...whoProps(showWho, { key: 'tile-track', load: songWho(tracks[0].item.Id) })}>
+                      {playsText(tracks[0].plays)}
+                    </span>
+                  ) : (
+                    playsText(tracks[0].plays)
+                  )}
                 </span>
               </button>
             )}
@@ -1642,6 +1671,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
             </section>
           )}
 
+          {whoBox}
           {data.plays > 0 && <TimeChart stats={data} />}
           {data.plays > 0 && <Heatmap stats={data} />}
 

@@ -311,3 +311,20 @@
 .plays-who-list li.me .plays-who-bar i {
   background: var(--accent);
 }
+
+/* Wer wie viel (pages/music/PlaysWho.jsx): Zahlen und Profilbilder antippbar, mit der Maus unterstrichen */
+.stat-who,
+.stat-listeners.who {
+  cursor: pointer;
+  border-radius: 4px;
+}
+@media (hover: hover) {
+  .stat-who:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .stat-listeners.who:hover {
+    opacity: 0.8;
+  }
+}

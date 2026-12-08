@@ -17,6 +17,7 @@ import { notice } from '../toast.js';
 import { useTint } from '../tint.js';
 import { groupedArtist } from '../artistNames.js';
 import { playTrackById } from './Chat.jsx';
+import { songWho, useWho, whoProps } from './music/PlaysWho.jsx';
 
 // Das Profil: Kopf mit Name, Zahlen und Bio, darunter Lieblingssong, „Hört gerade“, „Zuletzt gehört“, „Diesen Monat“ (Top-Künstler
 // und Top-Songs) und Playlists. Angeheftete Playlists öffnet der Dienst für alle Freunde (nur Lesen).
@@ -34,6 +35,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
   const player = usePlayerActions();
   const isMe = me.profile?.id === id;
   const [editing, setEditing] = useState(false);
+  const [whoBox, showWho] = useWho();
   const [asking, setAsking] = useState(null); // 'remove' | 'block'
   useEffect(() => {
     loadProfile(id).catch(() => {});
@@ -269,7 +271,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
                       <strong>{track.name}</strong>
                       <small>{track.artist}</small>
                     </span>
-                    <Plays n={track.plays} />
+                    <Plays n={track.plays} who={whoProps(showWho, { key: track.id, load: songWho(track.id) })} />
                   </button>
                 </li>
               ))}
@@ -365,6 +367,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
         )}
       </div>
 
+      {whoBox}
       {editing && <EditDialog profile={me.profile || profile} favorite={favorite} onClose={() => setEditing(false)} onSaved={() => loadProfile(id).catch(() => {})} />}
 
       {asking && (
@@ -392,10 +395,10 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
 }
 
 // Wiedergaben dieses Monats, klein und gedämpft rechts in der Zeile (ältere Antworten ohne Zahl: nichts)
-function Plays({ n }) {
+function Plays({ n, who }) {
   if (!Number.isFinite(n)) return null;
   return (
-    <span className="mono dim prof-plays" title={`${n} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`}>
+    <span className={who ? 'mono dim prof-plays stat-who' : 'mono dim prof-plays'} title={`${n} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`} {...(who || {})}>
       {n.toLocaleString('de-DE')}×
     </span>
   );

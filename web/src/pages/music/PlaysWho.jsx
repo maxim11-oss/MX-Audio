@@ -1,29 +1,35 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../api.js';
 import { Avatar } from '../../ShareSheet.jsx';
 
-// Antippen der Zahl „Wiedergaben“ (Maxim 8.12.): wer den Song wie oft gehört hat, über alle Versionen zusammen und
-// nach derselben Regel wie die Zahl selbst (server/music.js /plays/who). Konten, die ihre Hördaten nicht teilen,
-// fehlen hier wie in der Zahl. Ein kleines Feld direkt an der Zahl, ohne die Seite abzudunkeln (das erste, ein
-// Fenster in der Mitte, fand Maxim hässlich). Schließt bei Klick daneben, Esc und Scrollen.
-// anchor: getBoundingClientRect() der angetippten Zahl
-export default function PlaysWho({ item, anchor, onClose }) {
-  const [state, setState] = useState({ data: null, error: null });
+// Wer etwas wie oft gehört hat (Maxim 8.12.: „überall wo man die Wiedergaben hat“). Ein kleines Feld direkt an der
+// angetippten Stelle, ohne die Seite abzudunkeln (das erste, ein Fenster in der Mitte, fand Maxim hässlich). Schließt
+// bei Klick daneben, Esc und Scrollen; dieselbe Stelle noch einmal schließt es auch.
+// Die Zahlen kommen auf zwei Wegen:
+//   load:   holt { total, people } selbst, für einen Song über alle Versionen (server/music.js /plays/who)
+//   people: schon bekannt, etwa die Hörer einer Rangliste der Freunde-Statistik ({ id, name, plays, me })
+// Konten, die ihre Hördaten nicht teilen, fehlen hier wie in der Zahl.
+
+export const songWho = (id) => () => api(`/music/plays/who?id=${id}`);
+
+function WhoPopover({ anchor, load, people: given, host = document.body, onClose }) {
+  const [state, setState] = useState(() => (given ? { data: { total: given.reduce((n, p) => n + p.plays, 0), people: given }, error: null } : { data: null, error: null }));
   const box = useRef(null);
   const [place, setPlace] = useState(null);
 
   useEffect(() => {
+    if (given || !load) return undefined;
     let alive = true;
-    api(`/music/plays/who?id=${item.Id}`)
+    load()
       .then((data) => alive && setState({ data, error: null }))
       .catch((err) => alive && setState({ data: null, error: err.status === 409 ? err.message : 'Lässt sich gerade nicht laden.' }));
     return () => {
       alive = false;
     };
-  }, [item.Id]);
+  }, [load, given]);
 
-  // Unter der Zahl, rechtsbündig mit ihr; passt es unten nicht, darüber. Immer ganz im Fenster.
+  // Unter der Stelle, rechtsbündig mit ihr; passt es unten nicht, darüber. Immer ganz im Fenster.
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
@@ -36,8 +42,8 @@ export default function PlaysWho({ item, anchor, onClose }) {
   }, [anchor, state]);
 
   useEffect(() => {
-    // Ein Klick auf eine Zahl regelt das selbst (dieselbe schließt, eine andere öffnet dort)
-    const away = (e) => !box.current?.contains(e.target) && !e.target.closest?.('.track-plays.who') && onClose();
+    // Ein Klick auf eine Stelle mit Zahlen regelt das selbst (dieselbe schließt, eine andere öffnet dort)
+    const away = (e) => !box.current?.contains(e.target) && !e.target.closest?.('[data-who]') && onClose();
     const key = (e) => e.key === 'Escape' && onClose();
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', key);
@@ -52,31 +58,26 @@ export default function PlaysWho({ item, anchor, onClose }) {
   }, [onClose]);
 
   const { data, error } = state;
-  const top = data?.people[0]?.plays || 1;
-  const people = data?.people.length || 0;
-  // An den Körper der Seite gehängt: In der Liste lag es in deren Ebene, spätere Abschnitte malten darüber
+  const list = data ? [...data.people].sort((a, b) => b.plays - a.plays) : [];
+  const top = list[0]?.plays || 1;
+  // An den Körper der Seite gehängt (in einer Liste lag es in deren Ebene, spätere Abschnitte malten darüber), in
+  // einem offenen <dialog> an dieses: Das liegt über allem, ein Feld am Körper wäre darunter unsichtbar
   return createPortal(
-    <div
-      ref={box}
-      className={place?.below === false ? 'plays-who above' : 'plays-who'}
-      role="dialog"
-      aria-label={`Wer ${item.Name} gehört hat`}
-      style={place ? { left: place.left, top: place.top } : { visibility: 'hidden', left: 0, top: 0 }}
-    >
+    <div ref={box} className={place?.below === false ? 'plays-who above' : 'plays-who'} role="dialog" aria-label="Wer wie oft gehört hat" style={place ? { left: place.left, top: place.top } : { visibility: 'hidden', left: 0, top: 0 }}>
       <p className="plays-who-sum">
         {data ? (
           <>
             <strong>{data.total.toLocaleString('de-DE')}</strong> {data.total === 1 ? 'Wiedergabe' : 'Wiedergaben'}
-            {people > 1 && <span> · {people} Personen</span>}
+            {list.length > 1 && <span> · {list.length} Personen</span>}
           </>
         ) : (
           <span>{error || 'Wird geladen …'}</span>
         )}
       </p>
-      {data && !people && <p className="plays-who-none">Noch hat niemand den Song ganz gehört.</p>}
-      {people > 0 && (
+      {data && !list.length && <p className="plays-who-none">Noch hat das niemand gehört.</p>}
+      {list.length > 0 && (
         <ol className="plays-who-list">
-          {data.people.map((person) => (
+          {list.map((person) => (
             <li key={person.id} className={person.me ? 'me' : undefined}>
               <Avatar id={person.id} name={person.name} />
               <span className="plays-who-name">{person.me ? 'Du' : person.name}</span>
@@ -90,6 +91,46 @@ export default function PlaysWho({ item, anchor, onClose }) {
         </ol>
       )}
     </div>,
-    document.body
+    host
   );
+}
+
+// Für jede Seite: [Feld, öffnen]. whoProps(öffnen, { key, load | people }) macht eine Stelle antippbar; sie darf in
+// einem Knopf liegen (die Zeile selbst reagiert dann nicht).
+export function useWho() {
+  const [who, setWho] = useState(null);
+  const close = useCallback(() => setWho(null), []);
+  const show = useCallback((e, spec) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget;
+    const anchor = el.getBoundingClientRect();
+    const host = el.closest('dialog[open]') || document.body;
+    // Dieselbe Stelle noch einmal schließt; eine andere (etwa Zahl statt Profilbilder derselben Zeile) öffnet dort
+    setWho((open) => (open?.el === el ? null : { ...spec, anchor, host, el }));
+  }, []);
+  return [who ? <WhoPopover key={`${who.key}-${who.anchor.left}-${who.anchor.top}`} anchor={who.anchor} load={who.load} people={who.people} host={who.host} onClose={close} /> : null, show];
+}
+
+export const whoProps = (show, spec, label = 'Wer wie oft gehört hat') => ({
+  role: 'button',
+  tabIndex: 0,
+  'data-who': '',
+  'aria-label': label,
+  title: label,
+  onClick: (e) => show(e, spec),
+  onDoubleClick: (e) => e.stopPropagation(),
+  onKeyDown: (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    show(e, spec);
+  },
+});
+
+// Hörer einer Rangliste (Freunde-Statistik), „du“ markiert
+export const listenersOf = (listeners, meId) => (listeners || []).map((l) => ({ id: l.id, name: l.name, plays: l.plays, me: l.id === meId }));
+
+// Die Zahl in Titellisten (TrackList.jsx)
+export default function PlaysWho({ item, anchor, host, onClose }) {
+  const load = useRef(songWho(item.Id)).current;
+  return <WhoPopover anchor={anchor} load={load} host={host} onClose={onClose} />;
 }
