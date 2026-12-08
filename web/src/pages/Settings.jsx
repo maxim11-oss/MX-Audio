@@ -13,6 +13,7 @@ import { LASTFM_SHOWN } from '../lastfmShown.js';
 import { loadMe, saveMe, socialErrorText, useMyProfile, useSocialAvailable } from '../social.js';
 import { notice } from '../toast.js';
 import { pickMyAvatar, removeMyAvatar, useMyAvatar } from '../MyAvatar.jsx';
+import { NO_SPACE_TEXT } from '../downloadSpace.js';
 import { allowFolder, clearAll, offlineAvailable, offlineOnPcAvailable, setOfflineSetting, sizeText, usage, useFolder, useOffline } from '../offline.js';
 import LocalFolders from '../settings/LocalFolders.jsx';
 import { ConfirmButton, Row, Switch, mirrorHint, useMirror } from '../settings/parts.jsx';
@@ -391,7 +392,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
 
   // Offline und Speicher. Am Handy immer; am PC erst nach dem Schalter „Herunterladen am PC“, vorher steht nur
   // er da (und „Downloads löschen“, falls von früher noch etwas liegt)
-  const { settings, progress, reachable } = offline;
+  const { settings, progress, reachable, noSpace } = offline;
   const left = progress.total - progress.done;
   if (offlineOnPcAvailable) {
     const pcHint = 'Zeigt den Pfeil auf Alben und Playlists. Heruntergeladenes spielt auch ohne Verbindung zu Jellyfin.';
@@ -471,7 +472,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     }
   }
   if (offlineAvailable || count > 0) {
-    const usageHint = [`${count} Titel, ${sizeText(bytes)}`, free != null && `noch ${sizeText(free)} frei`, left > 0 && `lädt ${left} weitere`, reachable === false && 'Jellyfin nicht erreichbar'].filter(Boolean).join(' · ');
+    const usageHint = [noSpace && NO_SPACE_TEXT, `${count} Titel, ${sizeText(bytes)}`, free != null && `noch ${sizeText(free)} frei`, left > 0 && !noSpace && `lädt ${left} weitere`, reachable === false && 'Jellyfin nicht erreichbar'].filter(Boolean).join(' · ');
     add(
       'offline',
       'clear',

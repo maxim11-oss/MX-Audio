@@ -3,6 +3,7 @@ import path from 'node:path';
 import electron, { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, nativeTheme, screen, shell } from 'electron';
 import updater from 'electron-updater';
 import { startServer } from './server/index.js';
+import { createCrashLog, createRestartLimiter, injectionScript, installCrashHandlers } from './server/crashGuard.js';
 import { linuxAutostart } from './server/autostart.js';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
@@ -25,6 +26,10 @@ if (process.platform === 'win32') app.setAppUserModelId('local.musikapp');
 const NAME = 'MX Audio';
 
 let win = null;
+// Abstürze: Fehler des Hauptprozesses und des Servers ins Protokoll (server/crashGuard.js); der Prozess läuft weiter
+const crashLog = createCrashLog(app.getPath('userData'));
+installCrashHandlers(crashLog);
+const reloads = createRestartLimiter({ max: 3, windowMs: 5 * 60 * 1000 });
 // Discord-Status: an und aus und die Application-ID stehen in window.json (state.discord)
 const presence = createPresence();
 // Fernbedienung vom Handy: an und aus und der geheime Schlüssel im Link stehen in window.json (state.remote)
@@ -431,6 +436,16 @@ function buildTray() {
   refreshTray();
 }
 
+let unresponsive = false;
+// Fehlerseite statt Neuladeschleife: nennt den Grund und den Ort des Protokolls
+function showCrashPage(source) {
+  const esc = (text) => String(text).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  const html = `<!doctype html><meta charset="utf-8"><title>${NAME}</title><body style="background:#000;color:#ddd;font:15px sans-serif;padding:48px;max-width:640px">
+<h2>Die Anzeige ist mehrfach abgestürzt</h2><p>Grund: ${esc(source)}. Das Fenster lädt sich nicht mehr von selbst neu. Starte ${NAME} neu.</p>
+<p>Das Protokoll liegt in:<br>${esc(crashLog.file)}</p>`;
+  win?.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
+}
+
 async function createWindow() {
   // Spotify spielt nur mit Widevine; der Baustein dafür kommt mit dem Electron von castLabs und lädt sich
   // beim ersten Start selbst nach. Ohne ihn läuft alles außer Spotify.
@@ -505,6 +520,37 @@ async function createWindow() {
   });
   win.on('closed', () => {
     win = null;
+  });
+  // Stirbt oder hängt die Anzeige, lädt das Fenster sich neu (die gemerkte Wiedergabe kommt aus dem Speicher der
+  // Oberfläche zurück). Höchstens dreimal in fünf Minuten, danach eine Fehlerseite statt Endlosschleife.
+  const recover = (source, error) => {
+    crashLog.record(source, error);
+    if (!win || win.isDestroyed()) return;
+    if (reloads.allow()) win.webContents.reload();
+    else showCrashPage(source);
+  };
+  win.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return;
+    recover('Anzeige beendet', new Error(`Die Anzeige wurde beendet (${details.reason}, Code ${details.exitCode}).`));
+  });
+  win.on('unresponsive', () => {
+    crashLog.record('Anzeige reagiert nicht', new Error('Die Anzeige reagiert nicht mehr.'));
+    // Warten statt sofort neu laden: Oft löst sich ein langer Auftrag von selbst
+    setTimeout(() => {
+      if (win && !win.isDestroyed() && unresponsive) recover('Anzeige hängt', new Error('Die Anzeige hat sich nicht erholt.'));
+    }, 15000).unref();
+    unresponsive = true;
+  });
+  win.on('responsive', () => {
+    unresponsive = false;
+  });
+  // Eingetragene Fehler des Hauptprozesses erscheinen nach dem Laden unter "Anzeige-Fehler"
+  win.webContents.on('did-finish-load', () => {
+    if (!crashLog.hasPending() || win.webContents.getURL().startsWith('data:')) return;
+    win.webContents.executeJavaScript(injectionScript(crashLog.take())).catch(() => {});
+  });
+  win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+    if (isMainFrame && code !== -3) crashLog.record('Laden fehlgeschlagen', new Error(`${description} (${code})`));
   });
   // Fensterknöpfe der Oberfläche (preload.cjs): Befehle annehmen und melden, ob maximiert oder im Vollbild
   const sendWinState = () => win?.webContents.send('win-state', { maximized: win.isMaximized(), fullscreen: win.isFullScreen() });

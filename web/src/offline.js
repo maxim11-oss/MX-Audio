@@ -5,6 +5,7 @@ import { toTrack } from './player.jsx';
 import { readPins } from './pins.js';
 import { IMAGE_TAG_CHANGED, imageTag, offlineCoverOutdated } from './imageTags.js';
 import { audioType, copyState, entryState } from './downloadCheck.js';
+import { NO_SPACE_TEXT, backoffDelay, classifyDownloadError, estimateBytes, freeBytes, hasSpace } from './downloadSpace.js';
 import { oneVersion } from './sameSong.js';
 import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutText, storeRemove, storeRequestAccess, storeStatus, storeWipe } from './native/store.js';
 
@@ -167,7 +168,7 @@ export function useOffline() {
       window.removeEventListener('app:reachability', update);
     };
   }, []);
-  return { index: load(), progress, reachable: reachability(), settings: offlineSettings() };
+  return { index: load(), progress, reachable: reachability(), settings: offlineSettings(), noSpace: spaceStop };
 }
 
 // ── Lokale Kopien abspielen und zeigen ──
@@ -275,6 +276,30 @@ let running = 0;
 const PARALLEL = 2;
 const MAX_FAILS = 6;
 let failsInRow = 0;
+// Fehlversuche am Stück ohne Erfolg, für die wachsende Wartezeit bis zum nächsten Abgleich (downloadSpace.js)
+let retryAttempt = 0;
+// Kein Platz mehr: Die Warteschlange hält an (die Titel bleiben darin), bis Platz frei ist oder man es erneut anstößt
+let spaceStop = false;
+export const downloadsStopped = () => spaceStop;
+const stopForSpace = () => {
+  if (spaceStop) return;
+  spaceStop = true;
+  changed();
+};
+// Nach dem Löschen, auf Knopfdruck oder beim nächsten Abgleich: weitermachen; pump() prüft den Platz erneut
+function resumeDownloads() {
+  if (!spaceStop) return;
+  spaceStop = false;
+  changed();
+  pump();
+}
+async function freeSpace() {
+  try {
+    return freeBytes(await navigator.storage?.estimate?.());
+  } catch {
+    return null;
+  }
+}
 
 function cellular() {
   const type = navigator.connection?.type;
@@ -374,7 +399,7 @@ async function upgradeImages() {
 
 function pump() {
   while (running < PARALLEL && queue.length) {
-    if (reachability() === false) return;
+    if (reachability() === false || spaceStop) return;
     const job = queue.find((j) => !j.busy);
     if (!job) return;
     // Von selbst geladen wird im Mobilfunk nur, wenn es erlaubt ist; Knopfdruck lädt immer
@@ -383,7 +408,15 @@ function pump() {
     running += 1;
     progress = { ...progress, active: job.track.name };
     changed();
-    fetchTrack(job)
+    // Vor dem Laden den Platz prüfen (geschätzte Größe plus Reserve); reicht er nicht, hält alles an
+    freeSpace()
+      .then((free) => {
+        if (!hasSpace({ free, needed: estimateBytes(job.track, offlineSettings().quality) })) {
+          job.spaceStop = true;
+          throw Object.assign(new Error('Zu wenig Platz'), { name: 'QuotaExceededError' });
+        }
+        return fetchTrack(job);
+      })
       .then(async ({ bytes, blob, type, checked }) => {
         const data = load();
         data.tracks[job.track.id] = { track: job.track, bytes, quality: offlineSettings().quality, type, ...(checked && { checked }) };
@@ -395,9 +428,16 @@ function pump() {
         save();
         progress = { ...progress, done: progress.done + 1 };
         failsInRow = 0;
+        retryAttempt = 0;
       })
-      .catch(() => {
-        // Nicht geklappt (Server weg, kein Platz): beim nächsten Abgleich neu versuchen
+      .catch((error) => {
+        // Kein Platz: nicht jeden weiteren Titel scheitern lassen, sondern anhalten; der Titel bleibt in der Schlange
+        if (classifyDownloadError(error) === 'space') {
+          job.spaceStop = true;
+          stopForSpace();
+          return;
+        }
+        // Nicht geklappt (Server weg): beim nächsten Abgleich neu versuchen
         job.failed = true;
         failsInRow += 1;
         checkServer();
@@ -406,10 +446,18 @@ function pump() {
         if (failsInRow >= MAX_FAILS) {
           queue = queue.filter((j) => j.busy);
           failsInRow = 0;
+          // Von selbst wieder anlaufen, mit wachsender Wartezeit und Zufallsanteil (statt bis zum Abgleich in 30 Minuten)
+          scheduleSync(backoffDelay(retryAttempt++));
         }
       })
       .finally(() => {
-        queue = queue.filter((j) => j !== job);
+        job.busy = false;
+        // Wegen fehlendem Platz bleibt der Auftrag in der Warteschlange
+        if (!job.spaceStop) queue = queue.filter((j) => j !== job);
+        else {
+          job.spaceStop = false;
+          if (running === 1) progress = { ...progress, active: null };
+        }
         running -= 1;
         if (!queue.length) progress = { active: null, done: 0, total: 0 };
         changed();
@@ -487,6 +535,7 @@ export async function downloadSet(desc) {
   } catch {
     // Ohne dauerhafte Ablage darf das Handy bei Platzmangel aufräumen
   }
+  resumeDownloads();
   return keepSet(desc, { manual: true });
 }
 
@@ -500,11 +549,14 @@ export async function removeSet(type, id) {
   save();
   await prune();
   changed();
+  // Es ist wieder Platz da: angehaltene Downloads dürfen weiter (pump prüft den Platz erneut)
+  resumeDownloads();
 }
 
 export async function clearAll() {
   index = { tracks: {}, sets: {} };
   queue = [];
+  spaceStop = false;
   progress = { active: null, done: 0, total: 0 };
   save();
   for (const url of urls.values()) URL.revokeObjectURL(url);
@@ -636,6 +688,7 @@ async function syncAuto() {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncAuto, 30 * 60 * 1000);
   if (!offlineAvailable || reachability() === false) return;
+  resumeDownloads();
   const data = load();
   const settings = offlineSettings();
   const wanted = settings.auto ? [{ type: 'favorites', id: null, name: 'Favoriten', sub: 'Automatisch' }, ...readPins().filter((pin) => pin.type === 'album' || pin.type === 'playlist').map((pin) => ({ type: pin.type, id: pin.id, name: pin.name, imageId: pin.imageId, sub: pin.sub }))] : [];
@@ -681,7 +734,12 @@ export function startOffline() {
   started = true;
   whenTroubled(() => checkServer());
   checkServer();
-  window.addEventListener('online', () => checkServer());
+  // Netz zurück: Haben Downloads zuletzt dauerhaft versagt, läuft der Abgleich nach kurzer, zufälliger Pause wieder an
+  window.addEventListener('online', () => {
+    checkServer().then((ok) => {
+      if (ok && retryAttempt > 0) scheduleSync(backoffDelay(0, { base: 2000 }));
+    });
+  });
   window.addEventListener('offline', () => setReachable(false));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
