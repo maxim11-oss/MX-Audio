@@ -9,7 +9,7 @@ import { cover, isNative } from './api.js';
 import { captureVolumeKeys, onVolumeKey, stepVolume } from './native/volumeKeys.js';
 import { castTo, connectDevice, defaultDeviceName, disconnectDevice, deviceIsTablet, deviceKind, handoffTo, NAME_MAX, setDeviceName, steer, useDeviceName, useFollowed, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, useWatchDevices } from './devices.js';
 import { activeDevice, deviceText, tapAction } from './devicesClaim.js';
-import { friendlyError } from './nowplaying/friendlyError.js';
+import { friendly as friendlyError } from './friendly.js';
 import { sliderKey, volumeText } from './nowplaying/sliderKeys.js';
 
 // Geräte des eigenen Kontos steuern und die Wiedergabe umziehen (devices.js): der Knopf im Player, der Hinweis

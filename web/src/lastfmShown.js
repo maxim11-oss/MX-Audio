@@ -2,4 +2,4 @@
 // Last.fm in der App ausgeblendet: Statistik, Einstellungen und „Für dich“ auf der Startseite. Eine gespeicherte
 // Verbindung bleibt erhalten; mit true ist alles wieder da. Der Teststand schaltet es mit VITE_MX_LASTFM=1 ein,
 // damit die Last.fm-Teile weiter getestet werden.
-export const LASTFM_SHOWN = false || import.meta.env?.VITE_MX_LASTFM === '1';
+export const LASTFM_SHOWN = import.meta.env?.VITE_MX_LASTFM === '1';

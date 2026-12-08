@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { positionText, sliderKey, volumeText } from '../web/src/nowplaying/sliderKeys.js';
-import { friendlyError } from '../web/src/nowplaying/friendlyError.js';
+import { friendly as friendlyError } from '../web/src/friendly.js';
 import { canSaveQueue } from '../web/src/nowplaying/queueSave.js';
 
 const pos = { min: 0, max: 225, small: 5, big: 30 };

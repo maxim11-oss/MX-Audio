@@ -6,9 +6,9 @@ const CODE = /^[a-z0-9_.:-]+$/i;
 const GERMAN = /[äöüßÄÖÜ]|\b(nicht|kein|keine|der|die|das|und|ist|du|dein|deine|bitte|noch|wieder|gerade)\b/i;
 
 export function friendly(error, fallback = 'Das hat nicht geklappt.') {
-  const text = String(error?.message ?? '').trim();
+  const text = String(error?.message ?? error ?? '').trim();
   if (!text) return fallback;
-  if (NETWORK.test(text)) return typeof navigator !== 'undefined' && navigator.onLine === false ? 'Keine Verbindung zum Netzwerk.' : 'Keine Verbindung. Versuch es gleich noch einmal.';
+  if (NETWORK.test(text) || error?.name === 'AbortError' || error?.name === 'TimeoutError') return typeof navigator !== 'undefined' && navigator.onLine === false ? 'Keine Verbindung zum Netzwerk.' : 'Keine Verbindung. Versuch es gleich noch einmal.';
   if (CODE.test(text) && !text.includes(' ')) return fallback;
   return GERMAN.test(text) ? text : fallback;
 }

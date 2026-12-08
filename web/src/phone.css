@@ -277,7 +277,7 @@
 }
 @media (max-width: 760px) {
   /* Wie bei Spotify: der gewählte Bereich unten weiß, die anderen grau */
-  .bottom-nav button[aria-pressed='true'] {
+  .bottom-nav button[aria-current='page'] {
     color: var(--ink);
   }
 }

@@ -10,6 +10,7 @@ const SPECIAL_RE = new RegExp(`[${Object.keys(SPECIAL).join('')}]`, 'g');
 // Ergebnisse merken, bei Überlauf leeren. Reines ASCII (die meisten Titel) geht ohne normalize und Unicode-Regex.
 const CACHE_MAX = 50000;
 const cache = new Map();
+// eslint-disable-next-line no-control-regex -- gewollt: der ganze ASCII-Bereich
 const ASCII = /^[\x00-\x7f]*$/;
 
 function compute(text) {

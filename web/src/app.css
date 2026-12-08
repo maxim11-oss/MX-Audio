@@ -860,7 +860,7 @@ dialog.settings {
     font-size: 0.75rem;
     font-weight: 600;
   }
-  .bottom-nav button[aria-pressed='true'] {
+  .bottom-nav button[aria-current='page'] {
     color: var(--accent);
   }
   .music-head {

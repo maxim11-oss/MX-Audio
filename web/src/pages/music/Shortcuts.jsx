@@ -16,6 +16,7 @@ const SHORTCUTS = [
   ['/', 'Suche'],
   ['Alt + ←', 'Eine Ebene zurück (auch die Zurück-Taste der Maus)'],
   ['Strg + K', 'Schnellsuche'],
+  ['Strg + Z', 'Letzte Aktion rückgängig (solange der Hinweis „Rückgängig“ zu sehen ist)'],
   ['Strg + ,', 'Einstellungen'],
   ['Strg + 1 … 9', 'Bereich wechseln (Entdecken bis Spotify)'],
   ['Strg + F', 'Suche'],
