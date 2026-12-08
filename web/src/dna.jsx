@@ -5,6 +5,8 @@ import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
 import { toTrack, usePlayerActions } from './player.jsx';
 import { useTint } from './tint.js';
+import Waiting from './Waiting.jsx';
+import { HELIX_WAVE, NET_LABEL, NET_LABEL_HUB, curve, edge, helix, isWired, layoutNet, plainSize, pulseOf, revealDelay } from './dnaLayout.js';
 import './dna.css';
 
 // SongDNA: Graph aus Songs und Personen der eigenen Bibliothek. Song-Seite, Person-Seite und Paar-Seite liegen als
@@ -20,7 +22,13 @@ export const pairView = (a, b, names = [], tintId = null) => ({ type: 'dna-pair'
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // Überschrift: lange Namen eine Stufe kleiner (dna.css .long), damit sie nicht über vier Zeilen laufen
 const LONG_TITLE = 32;
-const titleClass = (text) => (String(text || '').length > LONG_TITLE ? 'long' : undefined);
+// Noch längere (Zusätze wie „Extended Radio Edit Remastered 2024“) eine weitere Stufe kleiner: In 17 Zeilen am Handy
+// stand sonst nur noch die Überschrift auf dem Bildschirm
+const LONGER_TITLE = 64;
+const titleClass = (text) => {
+  const n = String(text || '').length;
+  return n > LONGER_TITLE ? 'long longer' : n > LONG_TITLE ? 'long' : undefined;
+};
 // Rollengruppen mit je einer Akzentfarbe aus der Seitenfarbe (dna.css: --dna-c1 bis --dna-c3)
 const GROUP_NAMES = { 1: 'Künstler', 2: 'Text und Komposition', 3: 'Produktion und Technik' };
 const ROLE_GROUP = {
@@ -210,26 +218,26 @@ function Face({ imageId, name, round = true, size = 240 }) {
 // Farbe der Seite als Eigenschaft (--dna-tint); ohne Farbe bleibt es neutral grau
 const tintStyle = (tint) => (tint ? { '--dna-tint': tint } : undefined);
 
-function Note({ error, retry, children }) {
-  if (error)
-    return (
-      <p className="widget-note failure" role="alert">
-        {error}{' '}
-        <button className="link" onClick={retry}>
-          Erneut versuchen
-        </button>
-      </p>
-    );
-  return <p className="widget-note" role="status">{children}</p>;
-}
-
 // Songs als Liste: Tipp auf die Zeile spielt (mit der ganzen Liste als Warteschlange), der Pfeil öffnet die Song-Seite.
 // lines(song) liefert die Rollenzeilen unter dem Titel als { name, roles }.
+// Lange Listen (eine Person mit 200 Songs) erscheinen in Stücken: Alle Zeilen mit Bild auf einmal waren am Handy eine
+// einzige lange Aufgabe (rund 150 ms bei 4-facher Drosselung, danach hakte das Scrollen). Gespielt wird immer die
+// ganze Liste. (content-visibility für die Zeilen probiert: Beim schnellen Wischen musste der Browser jede Zeile erst
+// beim Hinscrollen berechnen, das ruckelte stärker als die einmalige Rechnung in Stücken.)
+const ROWS_FIRST = 20;
+const ROWS_STEP = 16;
+const ROWS_PAUSE = 50;
 function SongRows({ songs, lines, open, from }) {
   const play = usePlaySongs(from);
+  const [shown, setShown] = useState(ROWS_FIRST);
+  useEffect(() => {
+    if (shown >= songs.length) return undefined;
+    const timer = setTimeout(() => setShown((n) => n + ROWS_STEP), ROWS_PAUSE);
+    return () => clearTimeout(timer);
+  }, [shown, songs.length]);
   return (
     <ol className="dna-songs">
-      {songs.map((song, i) => (
+      {songs.slice(0, shown).map((song, i) => (
         <li key={song.id}>
           <button className="dna-song-main" onClick={() => play(songs, i)} aria-label={`${song.name} abspielen`}>
             <Cover id={song.imageId} size={96} />
@@ -271,77 +279,7 @@ function PlayAll({ songs, from }) {
   );
 }
 
-// ── Netz der Mitwirkenden ──
-// Waagerecht wischbare Fläche mit Kreisen wie auf einer Karte und feinen Linien von der Mitte zu jedem Kreis. Die
-// Plätze ergeben sich nur aus Reihenfolge und Schlüssel (nichts springt): Spalten im Wechsel aus zwei Kreisen
-// (oben und unten) und einem in der Mitte, jeder Kreis leicht verschoben. Die Spaltenbreite folgt dem breitesten
-// Kreis und dem Namensfeld, darum überlappt nichts.
-const NET_LABEL = 124;
-// Die Mitte bekommt ein breiteres Namensfeld: „Hauptkünstler + 1 Rolle“ brach sonst in drei Zeilen um. Die Nachbarspalten
-// haben neben ihren Kreisen genug Rand dafür, und ihre Namen stehen höher oder tiefer.
-const NET_LABEL_HUB = 164;
-const NET_GAP = 4;
-const NET_LANES = { top: 80, mid: 186, bottom: 292 };
-const NET_HEIGHT = 440;
-// Rand um das Netz, damit Ring und Schein der Mitte nicht abgeschnitten werden
-const NET_PAD = 48;
-// Höhe unter einem Kreis für Name und zwei Zeilen
-const NET_TEXT = 72;
-const hashOf = (text) => {
-  let h = 5381;
-  for (const c of String(text)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
-  return h;
-};
-// Größe eines Kreises, der keine Besonderheit hat: 80 bis 92 px, aus dem Schlüssel
-const plainSize = (key) => 80 + (hashOf(key) % 13);
-
-function layoutNet(nodes) {
-  const [hub, ...rest] = nodes;
-  // Die Hauptperson steht in der Mitte des ersten Bildschirms: bei genug Mitwirkenden links eine Spalte mit zwei Kreisen,
-  // rechts davon der Rest im Wechsel aus zwei Kreisen und einem
-  const columns = [];
-  let i = 0;
-  if (rest.length >= 4) {
-    columns.push({ lanes: ['top', 'bottom'], group: rest.slice(0, 2) });
-    i = 2;
-  }
-  columns.push({ lanes: ['mid'], group: [hub] });
-  for (let c = 0; i < rest.length; c++) {
-    const lanes = c % 2 === 0 ? ['top', 'bottom'] : ['mid'];
-    columns.push({ lanes, group: rest.slice(i, i + lanes.length) });
-    i += lanes.length;
-  }
-  const spots = [];
-  let x = NET_PAD;
-  for (const { lanes, group } of columns) {
-    const width = Math.max(NET_LABEL, ...group.map((node) => node.size)) + NET_GAP;
-    group.forEach((node, k) => {
-      const h = hashOf(node.key);
-      spots.push({ node, x: x + width / 2 + ((h % 11) - 5), y: NET_LANES[lanes[k]] + (((h >> 5) % 25) - 12) });
-    });
-    x += width;
-  }
-  // Der erste Eintrag bleibt die Mitte
-  spots.sort((p, q) => (p.node === hub ? -1 : q.node === hub ? 1 : 0));
-  // Nur die Mitte allein: keine leere Fläche darüber und darunter, das Netz schrumpft auf den einen Kreis
-  if (spots.length === 1) {
-    const only = spots[0];
-    only.y = NET_PAD + only.node.size / 2;
-    return { spots, width: x + NET_PAD, height: NET_PAD + only.node.size + NET_TEXT + NET_PAD / 2 };
-  }
-  return { spots, width: x + NET_PAD, height: NET_HEIGHT };
-}
-
-// Linie von der Mitte bis an den Rand der Kreise (nicht durch sie hindurch)
-function edge(from, to) {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const a = from.node.size / 2 + 3;
-  const b = to.node.size / 2 + 3;
-  return { x1: from.x + (dx / len) * a, y1: from.y + (dy / len) * a, x2: to.x - (dx / len) * b, y2: to.y - (dy / len) * b };
-}
-
+// (Plätze, Linien, Helix: dnaLayout.js)
 // Mit der Maus: Mausrad (senkrecht) schiebt waagerecht, solange noch Platz ist; Ziehen wischt. Ein Zug löst keinen Klick aus.
 function useNetScroll() {
   const ref = useRef(null);
@@ -402,71 +340,6 @@ function useNetScroll() {
   };
 }
 
-// Doppelhelix als Rückgrat des Netzes, räumlich: Zwei Stränge umeinander; wo cos(θ) > 0 liegt Strang A vorne (hell,
-// dick), sonst Strang B. Querstreben (Basenpaare) im Wechsel in den drei Gruppenfarben. Die Helix ist eine Welle
-// länger als die Fläche und gleitet in dna.css um genau eine Welle nach links: nahtlos endlos.
-// Eine Welle = 12 Basenpaare (alle 20 px), durch 3 teilbar: Die Farbfolge passt beim Neustart der Schleife nahtlos
-const HELIX_WAVE = 240;
-const HELIX_AMP = 54;
-const HELIX_STEP = 4;
-function helix(width) {
-  // Auf Höhe der mittleren Kreisreihe, damit die Stränge zwischen den Kreisen hindurchlaufen
-  const mid = NET_LANES.mid;
-  const total = width + HELIX_WAVE;
-  const at = (x) => (x / HELIX_WAVE) * 2 * Math.PI;
-  const y = (x, sign) => (mid + sign * HELIX_AMP * Math.sin(at(x))).toFixed(1);
-  let front = '';
-  let back = '';
-  for (let x = 0; x < total; x += HELIX_STEP) {
-    const aFront = Math.cos(at(x + HELIX_STEP / 2)) > 0;
-    const segA = `M${x},${y(x, 1)}L${x + HELIX_STEP},${y(x + HELIX_STEP, 1)}`;
-    const segB = `M${x},${y(x, -1)}L${x + HELIX_STEP},${y(x + HELIX_STEP, -1)}`;
-    if (aFront) {
-      front += segA;
-      back += segB;
-    } else {
-      front += segB;
-      back += segA;
-    }
-  }
-  const rungs = ['', '', ''];
-  for (let x = 10, n = 0; x < total; x += 20, n++) {
-    if (Math.abs(Math.sin(at(x))) < 0.25) continue;
-    rungs[n % 3] += `M${x},${y(x, 1)}V${y(x, -1)}`;
-  }
-  return { front, back, rungs };
-}
-
-// Signal von der Mitte zu einem Kreis: jeder Kreis bekommt seinen eigenen Takt aus dem Schlüssel, damit nicht alle
-// Lichtpunkte gleichzeitig loslaufen
-const pulseOf = (key) => ({ duration: 2.6 + (hashOf(key) % 17) / 10, delay: (hashOf(`${key}*`) % 30) / 10 });
-
-// Reihenfolge beim Öffnen: Das Netz wächst wie eine Welle von der Mitte nach außen. spot: { node, x, y } eines Kreises,
-// hub: die Mitte, index: Platz in der Liste (0 = Mitte). Rückgabe: Verzögerung in ms. Ab 900 px Abstand ist Schluss
-// (Kreise weit rechts liegen am Anfang außerhalb des Bildes), darum ist alles nach spätestens 1,1 s da.
-const REVEAL_START = 150;
-const REVEAL_SPAN = 950;
-const REVEAL_REACH = 900;
-function revealDelay(spot, hub, index) {
-  if (index === 0) return 0;
-  const distance = Math.hypot(spot.x - hub.x, spot.y - hub.y);
-  return REVEAL_START + (Math.min(distance, REVEAL_REACH) / REVEAL_REACH) * REVEAL_SPAN;
-}
-
-// Welche Kreise eine eigene Linie von der Mitte bekommen. Ziehen alle eine Linie, laufen die zu weit entfernten
-// Kreisen als dickes Bündel waagerecht durch die Mitte, quer über Namen und Kreise dazwischen (am Handy mit 20
-// Mitwirkenden ein einziger Strich-Wust). Kreise ohne Linie hängen nur an der Helix. spot: { node, x, y }, hub: die
-// Mitte (gleiche Form), index: Platz in der Liste (1 = erster nach der Mitte), count: Zahl der Kreise ohne die Mitte.
-// Rückgabe: true = Linie und Lichtpunkt.
-// Nach Abstand: Kreise rund um die Mitte (bis WIRE_REACH, etwa eine Spalte links und rechts) bekommen eine Linie,
-// weiter entfernte nicht. Bei wenigen Mitwirkenden behält jeder seine Linie, sonst wirkt das Netz leer.
-const WIRE_REACH = 300;
-const WIRE_ALL = 5;
-function isWired(spot, hub, index, count) {
-  if (count <= WIRE_ALL) return true;
-  return Math.hypot(spot.x - hub.x, spot.y - hub.y) <= WIRE_REACH;
-}
-
 // Läuft nur, solange das Netz zu sehen ist: Endlos-Animationen kosten am Handy sonst Akku im Hintergrund
 function useInView(ref) {
   const [seen, setSeen] = useState(true);
@@ -480,11 +353,9 @@ function useInView(ref) {
   return seen;
 }
 
-// Geschwungene Kurve von Rand zu Rand
-function curve({ x1, y1, x2, y2 }) {
-  const dx = (x2 - x1) / 2;
-  return `M${x1.toFixed(1)},${y1.toFixed(1)}C${(x1 + dx).toFixed(1)},${y1.toFixed(1)} ${(x2 - dx).toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
-}
+// So viele Kreise (mit der Mitte) stehen im ersten Bild, danach kommen je Bild so viele dazu
+const FIRST_NODES = 9;
+const NODES_PER_FRAME = 8;
 
 // nodes: { key, name, imageId, size, group (1 bis 3), lines: [Text], still } – der erste ist die Mitte. onPick(node, Element) macht
 // die Kreise zu Knöpfen; ohne onPick (oder mit node.still) bleibt ein Kreis reine Anzeige. Unter dem
@@ -518,8 +389,17 @@ function Net({ nodes, onPick, label }) {
   const uid = useId().replace(/:/g, '');
   const delays = spots.map((spot, i) => Math.max(0, Math.round(revealDelay(spot, hub, i)) || 0));
   const halo = hub.node.size + 22;
+  // Erst die Kreise rund um die Mitte, der Rest folgt in den nächsten Bildern: 30 Kreise mit Bild und Text auf einmal
+  // waren am Handy eine einzige lange Aufgabe (rund 110 ms bei 4-facher Drosselung), das Öffnen hakte
+  const [limit, setLimit] = useState(FIRST_NODES);
+  useEffect(() => {
+    if (limit >= spots.length) return undefined;
+    const frame = requestAnimationFrame(() => setLimit((n) => n + NODES_PER_FRAME));
+    return () => cancelAnimationFrame(frame);
+  }, [limit, spots.length]);
+  const shown = Math.min(limit, spots.length);
   // Linien nur zu den Kreisen, die isWired auswählt; die Kurve wird einmal gerechnet und für Linie und Lichtpunkt genutzt
-  const wires = spots.flatMap((spot, i) => (i > 0 && isWired(spot, hub, i, spots.length - 1) ? [{ spot, i, e: edge(hub, spot) }] : []));
+  const wires = spots.flatMap((spot, i) => (i > 0 && i < shown && isWired(spot, hub, i, spots.length - 1) ? [{ spot, i, e: edge(hub, spot) }] : []));
   // Umlaufbahnen als eigene kleine Fläche um die Mitte (dreht sich als Ganzes, siehe dna.css „Bewegung“)
   const orbit = hub.node.size / 2 + 104;
   const orbitBox = Math.ceil(orbit * 2 + 4);
@@ -586,7 +466,7 @@ function Net({ nodes, onPick, label }) {
           {spots.length > 1 && (
             <span className="dna-halo" aria-hidden="true" style={{ left: hub.x - halo / 2, top: hub.y - halo / 2, width: halo, height: halo }} />
           )}
-          {spots.map(({ node, x, y }, i) => {
+          {spots.slice(0, shown).map(({ node, x, y }, i) => {
             const Tag = onPick && !node.still ? 'button' : 'div';
             const mark = i === 0 ? undefined : () => setHot(node.key);
             const unmark = () => setHot((k) => (k === node.key ? null : k));
@@ -684,7 +564,7 @@ export function DnaSongPane({ id, name, imageId, tintId, open }) {
         )}
       </header>
 
-      {!data && <Note error={error} retry={retry}>Mitwirkende werden geladen …</Note>}
+      {!data && <Waiting error={error} retry={retry}>Mitwirkende werden geladen …</Waiting>}
       {data?.complete === false && (
         <p className="widget-note dna-hint" role="status">
           {waiting ? 'Weitere Mitwirkende werden geladen …' : 'Weitere Mitwirkende kommen beim nächsten Öffnen dazu.'}
@@ -895,7 +775,7 @@ export function DnaPersonPane({ keyName, name, imageId, tintId, open }) {
           />
         )}
       </header>
-      {!data && <Note error={error} retry={retry}>Mitwirkende werden geladen …</Note>}
+      {!data && <Waiting error={error} retry={retry}>Mitwirkende werden geladen …</Waiting>}
       {data && !songs.length && !partners.length && <p className="widget-note">Zu dieser Person gibt es in deiner Bibliothek noch keine Songs.</p>}
       {partners.length > 0 && (
         <section>
@@ -956,7 +836,7 @@ export function DnaPairPane({ a, b, names = [], tintId, open }) {
           )}
         </div>
       </header>
-      {!data && <Note error={error} retry={retry}>Gemeinsame Songs werden geladen …</Note>}
+      {!data && <Waiting error={error} retry={retry}>Gemeinsame Songs werden geladen …</Waiting>}
       {data && !songs.length && <p className="widget-note">Die beiden haben keine gemeinsamen Songs in deiner Bibliothek.</p>}
       {songs.length > 0 && (
         <section>
@@ -980,9 +860,31 @@ export function DnaCard({ track, variant = 'depth', onOpen }) {
   const id = songPath(track) ? track.id : null;
   // Wie die Seite: fehlt MusicBrainz noch, fragt die Karte von selbst nach. Die Karte steht sofort da: Bis die
   // Antwort kommt, zeigt sie den Hauptkünstler aus dem Titel selbst. Nur bei Fehler oder ganz ohne Personen bleibt sie weg.
-  const { data, error } = useDna(id ? songPath(track) : null);
+  const { data, error, retry } = useDna(id ? songPath(track) : null);
   const tint = useTint(id ? track.imageId : null);
-  if (!id || error || (data && !data.people?.length)) return null;
+  if (!id || (data && !data.people?.length)) return null;
+  // Fehler: nicht stumm verschwinden (dann fragt man sich, wo SongDNA geblieben ist), sondern sagen, was los ist
+  if (error) {
+    const failure = (
+      <p className="widget-note failure" role="alert">
+        SongDNA lässt sich gerade nicht laden.{' '}
+        <button className="link" onClick={retry}>
+          Erneut versuchen
+        </button>
+      </p>
+    );
+    return variant === 'panel' ? (
+      <section className="now-panel-card now-panel-dna" aria-label="SongDNA">
+        <h4>SongDNA</h4>
+        {failure}
+      </section>
+    ) : (
+      <section className="np-card np-card-dna" aria-label="SongDNA">
+        <h2>SongDNA</h2>
+        {failure}
+      </section>
+    );
+  }
   const people = data?.people || [{ key: 'main', name: track.mainArtist || track.artist || '', imageId: track.artistId || null, main: true }];
   const main = people.find((p) => p.main) || people[0];
   const others = people.length - 1;

@@ -112,6 +112,24 @@ export const PLAYLISTS = [playlist(IDS.rap), playlist(IDS.rap2)];
 const inPlaylist = () => [IDS.stronger, IDS.hellsBells].map((id) => ({ ...TRACKS.find((t) => t.Id === id), PlaylistItemId: `e${id}` }));
 const all = [...ARTISTS, ...ALBUMS, ...TRACKS];
 const byId = new Map(all.map((item) => [item.Id, item]));
+// Stress-Daten für SongDNA (nur mit MX_DNA_DATA=1, damit andere Tests unverändert bleiben): ein Titel mit sehr langem
+// Namen und 28 Mitwirkenden (lange Namen, alle Rollen), dazu ein Titel nur mit dem Interpreten
+if (process.env.MX_DNA_DATA) {
+  const roles = ['Composer', 'Lyricist', 'Producer', 'Mixer', 'Engineer', 'Arranger', 'Writer', 'Conductor'];
+  const many = Array.from({ length: 28 }, (_, i) => ({ Name: i % 5 === 0 ? `Maximilian Alexander von Hohenzollern-Sigmaringen der ${i + 1}.` : `Mitwirkende Person ${i + 1}`, Type: roles[i % roles.length] }));
+  IDS.dnaMany = hex('c', 40);
+  IDS.dnaFew = hex('c', 41);
+  const extra = [
+    track(IDS.dnaMany, 'Ein außergewöhnlich langer Titel mit sehr vielen Mitwirkenden und Zusatz (Extended Radio Edit Remastered 2024)', IDS.graduation, 3, ['Kanye West', 'T-Pain', 'Bonez MC'], [IDS.kanye, IDS.bonez], many),
+    track(IDS.dnaFew, 'Solo', IDS.hells, 3, ['AC/DC'], [IDS.acdc], []),
+  ];
+  for (const item of extra) {
+    item.UserData = { IsFavorite: false, PlayCount: 99 };
+    TRACKS.push(item);
+    all.unshift(item);
+    byId.set(item.Id, item);
+  }
+}
 
 // ── Dateien ──
 // Stille, 22,05 kHz mono 16 Bit (rund 44 KB je Sekunde, ähnlich wie echte Musik; bei sehr kleinen Dateien wartet

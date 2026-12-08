@@ -222,6 +222,10 @@
   font-size: clamp(1.25rem, 7.6cqi, 2.5rem);
   line-height: 1.12;
 }
+.dna-head h1.longer {
+  font-size: clamp(1.05rem, 5.6cqi, 1.75rem);
+  line-height: 1.18;
+}
 .dna-head.song .dna-meta {
   margin-top: 0.3rem;
   font-size: 0.9rem;
@@ -317,7 +321,11 @@
   position: relative;
   flex: none;
   margin-inline: auto;
-  overflow: hidden;
+}
+/* Unten etwas Luft: Der Text unter dem untersten Kreis (Name, Rollen, Songs) läuft bei großer Systemschrift länger als
+   die feste Höhe des Netzes und wurde dort abgeschnitten */
+.dna-net {
+  padding-bottom: 2.25rem;
 }
 .dna-net svg {
   position: absolute;
@@ -937,10 +945,16 @@ dialog.dna-pop:focus {
   html.np-open .dna-net .dna-pulse {
     animation-play-state: paused;
   }
-  /* Kleine Verbindungen (Paar-Kopf, Karte im Player): Signal fließt als Strichel */
+  /* Kleine Verbindungen (Paar-Kopf, Karte im Player): Signal fließt als Strichel. Nur am PC: Am Handy zeichnet jede
+     Strichel-Animation (stroke-dashoffset) in jedem Bild neu, auch wenn die Karte im Player gar nicht im Bild ist */
   .dna-duo-link path,
   .dna-card-link path {
     stroke-dasharray: 4 5;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .dna-duo-link path,
+  .dna-card-link path {
     animation: dna-flow 1.4s linear infinite;
   }
 }

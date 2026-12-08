@@ -61,7 +61,17 @@ export async function launchBrowser() {
         const { requestId, request } = msg.params;
         const hit = fakes.find(([pattern]) => pattern.test(request.url));
         if (!hit) return call('Fetch.continueRequest', { requestId }).catch(() => {});
-        const body = Buffer.from(JSON.stringify(hit[1](request.url))).toString('base64');
+        // Antwort der Funktion: JSON, oder { raw: true, status, body, delay } für eine Störung (Fehlercode, Verzögerung);
+        // delay: null hält die Anfrage für immer fest (Server antwortet nie)
+        let answer = hit[1](request.url);
+        // { pass: true }: diese Anfrage doch an den echten Server weitergeben (umschaltbare Störung)
+        if (answer?.pass) return call('Fetch.continueRequest', { requestId }).catch(() => {});
+        if (answer?.raw) {
+          if (answer.delay === null) return undefined;
+          const send = () => call('Fetch.fulfillRequest', { requestId, responseCode: answer.status || 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(answer.body ?? {})).toString('base64') }).catch(() => {});
+          return answer.delay ? void setTimeout(send, answer.delay) : send();
+        }
+        const body = Buffer.from(JSON.stringify(answer)).toString('base64');
         return call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body }).catch(() => {});
       }
       if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text);
@@ -79,6 +89,20 @@ export async function launchBrowser() {
         const regex = new RegExp(`^${glob.split('*').map((part) => part.replace(/[.?+^$()[\]{}|\\]/g, '\\$&')).join('.*')}$`);
         fakes.push([regex, reply, glob]);
         await call('Fetch.enable', { patterns: fakes.map(([, , urlPattern]) => ({ urlPattern })) });
+      },
+      // Rohe DevTools-Anfrage (CPU drosseln, Trace, …)
+      cdp: (method, params) => call(method, params),
+      // Ereignis der Seite abonnieren (z. B. 'Tracing.dataCollected'); gibt die Abmeldung zurück
+      on(method, handler) {
+        const listener = (msg) => msg.sessionId === sessionId && msg.method === method && handler(msg.params);
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      // Alle Fakes entfernen (nächster Versuch ohne Störung)
+      async unfake(glob) {
+        for (let i = fakes.length - 1; i >= 0; i--) if (!glob || fakes[i][2] === glob) fakes.splice(i, 1);
+        if (fakes.length) await call('Fetch.enable', { patterns: fakes.map(([, , urlPattern]) => ({ urlPattern })) });
+        else await call('Fetch.disable');
       },
       // Zeitzone des Browsers, z. B. 'Europe/Berlin'
       async timezone(timezoneId) {

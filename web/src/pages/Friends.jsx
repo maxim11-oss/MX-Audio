@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import { ago, count } from '../format.js';
+import Waiting from '../Waiting.jsx';
 
 const minutes = (seconds) => `${count(Math.round(seconds / 60))}\u00a0Min.`;
 import { Avatar } from '../ShareSheet.jsx';
@@ -60,6 +61,8 @@ function Listening({ users, open }) {
 export default function Friends({ range, period, open }) {
   const [state, setState] = useState({ data: null, error: null });
   const [busy, setBusy] = useState(false);
+  // Erneut versuchen nach einem Fehler oder langer Wartezeit
+  const [attempt, setAttempt] = useState(0);
   const root = useRef(null);
   const { friends: mine } = useFriends();
   const known = new Set(mine.map((friend) => friend.id));
@@ -77,7 +80,7 @@ export default function Friends({ range, period, open }) {
       alive = false;
       clearInterval(timer);
     };
-  }, [range]);
+  }, [range, attempt]);
 
   const { data, error } = state;
   const setSharing = async (share) => {
@@ -99,8 +102,9 @@ export default function Friends({ range, period, open }) {
 
   return (
     <div ref={root}>
-      {error && <p className="widget-note">{error}</p>}
-      {!data && !error && <p className="widget-note">Vergleich wird berechnet …</p>}
+      {/* Mit Daten steht ein Fehler (z. B. beim Umschalten des Teilens) einfach darüber; ohne Daten mit „Erneut versuchen“ */}
+      {data && error && <p className="widget-note failure" role="alert">{error}</p>}
+      {!data && <Waiting error={error} retry={() => setAttempt((n) => n + 1)}>Vergleich wird berechnet …</Waiting>}
       {data && others.length === 0 && <p className="widget-note">Auf diesem Server hat bisher nur dein Konto Musik gehört. Sobald Freunde mit ihrem eigenen Konto hören, erscheinen sie hier.</p>}
       {data && others.length > 0 && (
         <>
