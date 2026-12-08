@@ -6,6 +6,7 @@ import { Icon } from './icons.jsx';
 import { loadPlaylist } from './offline.js';
 import { toTrack } from './player.jsx';
 import { notice } from './toast.js';
+import { rovingKeys } from './rovingKeys.js';
 
 // "Zu dieser Playlist hinzufügen": geöffnet über app:playlist-add-songs mit detail { id, name }.
 // Bewusst kein showModal: Das hier ist ein nicht-modales <dialog>, damit der Hinweis (toast.js, hängt am body)
@@ -182,11 +183,11 @@ function Picker({ id, name, onClose }) {
         <div className="pl-add-head">
           <h2>Zu „{name}“ hinzufügen</h2>
           {!searching && (
-            <div className="pl-chips" role="tablist">
-              <button role="tab" aria-selected={tab === 'mix'} className={tab === 'mix' ? 'on' : ''} onClick={() => setTab('mix')}>
+            <div className="pl-chips" role="tablist" aria-label="Vorschläge" onKeyDown={rovingKeys}>
+              <button role="tab" aria-selected={tab === 'mix'} tabIndex={tab === 'mix' ? 0 : -1} className={tab === 'mix' ? 'on' : ''} onClick={() => setTab('mix')}>
                 Empfohlen
               </button>
-              <button role="tab" aria-selected={tab === 'recent'} className={tab === 'recent' ? 'on' : ''} onClick={() => setTab('recent')}>
+              <button role="tab" aria-selected={tab === 'recent'} tabIndex={tab === 'recent' ? 0 : -1} className={tab === 'recent' ? 'on' : ''} onClick={() => setTab('recent')}>
                 Zuletzt gehört
               </button>
             </div>

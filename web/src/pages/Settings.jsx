@@ -12,6 +12,7 @@ import { disconnectSpotify, useSpotify } from './Spotify.jsx';
 import { LASTFM_SHOWN } from '../lastfmShown.js';
 import { loadMe, saveMe, socialErrorText, useMyProfile, useSocialAvailable } from '../social.js';
 import { notice } from '../toast.js';
+import { rovingKeys, tabStop } from '../rovingKeys.js';
 import { pickMyAvatar, removeMyAvatar, useMyAvatar } from '../MyAvatar.jsx';
 import { NO_SPACE_TEXT } from '../downloadSpace.js';
 import { allowFolder, clearAll, offlineAvailable, offlineOnPcAvailable, setOfflineSetting, sizeText, usage, useFolder, useOffline } from '../offline.js';
@@ -284,12 +285,13 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     'Farbschema',
     'Abendlicht Mitternacht Wald',
     <Row title="Farbschema" stack>
-      <div className="set-themes" role="radiogroup" aria-label="Farbschema">
-        {THEMES.map(([id, name]) => (
+      <div className="set-themes" role="radiogroup" aria-label="Farbschema" onKeyDown={rovingKeys}>
+        {THEMES.map(([id, name], i) => (
           <button
             key={id}
             role="radio"
             aria-checked={theme === id}
+            tabIndex={tabStop(theme === id, i, THEMES.some(([t]) => t === theme))}
             className="set-theme"
             onClick={() => {
               applyTheme(id);
@@ -309,6 +311,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     </Row>,
     { words: 'farben dunkel theme design' }
   );
+  // Ohne Akzent ist „Schema“ gewählt; eine eigene Farbe aus dem Farbfeld trifft keinen der Knöpfe
+  const accentChosen = !accent || ACCENTS.some(([hex]) => hex === accent);
   const accentHint =
     accent && visibleAccent(accent) !== accent
       ? 'Auf dunklem Grund kaum zu sehen, die App hellt sie etwas auf.'
@@ -319,12 +323,12 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     'Akzentfarbe',
     accentHint,
     <Row title="Akzentfarbe" stack hint={accentHint}>
-      <span className="set-accents" role="radiogroup" aria-label="Akzentfarbe">
-        <button role="radio" aria-checked={!accent} className="set-accent set-accent-auto" onClick={() => chooseAccent(null)} title="Wie das Farbschema">
+      <span className="set-accents" role="radiogroup" aria-label="Akzentfarbe" onKeyDown={rovingKeys}>
+        <button role="radio" aria-checked={!accent} tabIndex={tabStop(!accent, 0, accentChosen)} className="set-accent set-accent-auto" onClick={() => chooseAccent(null)} title="Wie das Farbschema">
           Schema
         </button>
-        {ACCENTS.map(([hex, name]) => (
-          <button key={hex} role="radio" aria-checked={accent === hex} className="set-accent" style={{ '--swatch': hex }} onClick={() => chooseAccent(hex)} title={name} aria-label={name} />
+        {ACCENTS.map(([hex, name], i) => (
+          <button key={hex} role="radio" aria-checked={accent === hex} tabIndex={tabStop(accent === hex, i + 1, accentChosen)} className="set-accent" style={{ '--swatch': hex }} onClick={() => chooseAccent(hex)} title={name} aria-label={name} />
         ))}
         <label className="set-accent set-accent-own" title="Eigene Farbe" style={accent && !ACCENTS.some(([hex]) => hex === accent) ? { '--swatch': accent } : undefined}>
           <input type="color" value={accent || '#1ed760'} onChange={(e) => chooseAccent(e.target.value)} aria-label="Eigene Farbe" />
@@ -341,9 +345,9 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       'App-Symbol',
       iconHint,
       <Row title="App-Symbol" stack hint={iconHint}>
-        <span className="set-accents" role="radiogroup" aria-label="App-Symbol">
-          {APP_ICONS.map(({ id, name, background }) => (
-            <button key={id} role="radio" aria-checked={appIcon === id} className="set-accent" style={{ '--swatch': background }} onClick={() => chooseAppIcon(id)} title={name} aria-label={name} />
+        <span className="set-accents" role="radiogroup" aria-label="App-Symbol" onKeyDown={rovingKeys}>
+          {APP_ICONS.map(({ id, name, background }, i) => (
+            <button key={id} role="radio" aria-checked={appIcon === id} tabIndex={tabStop(appIcon === id, i, APP_ICONS.some((a) => a.id === appIcon))} className="set-accent" style={{ '--swatch': background }} onClick={() => chooseAppIcon(id)} title={name} aria-label={name} />
           ))}
         </span>
       </Row>,

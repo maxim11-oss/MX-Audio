@@ -12,6 +12,7 @@ import { slideOut, swipe } from './swipe.js';
 import { tap } from './haptics.js';
 import { useQueueGestures, useQueueSheet } from './queueGestures.js';
 import { queueKeys } from './queueKeys.js';
+import { rovingKeys } from './rovingKeys.js';
 import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
 import { useNarrow } from './narrow.js';
@@ -220,11 +221,11 @@ function Queue({ onClose, docked = false }) {
     return (
       <aside ref={ref} className="queue docked" aria-label="Warteschlange" tabIndex={-1} onKeyDown={escape}>
         <header>
-          <div className="queue-tabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'queue'} onClick={() => setTab('queue')}>
+          <div className="queue-tabs" role="tablist" aria-label="Liste" onKeyDown={rovingKeys}>
+            <button role="tab" aria-selected={tab === 'queue'} tabIndex={tab === 'queue' ? 0 : -1} onClick={() => setTab('queue')}>
               Warteschlange
             </button>
-            <button role="tab" aria-selected={tab === 'past'} onClick={() => setTab('past')}>
+            <button role="tab" aria-selected={tab === 'past'} tabIndex={tab === 'past' ? 0 : -1} onClick={() => setTab('past')}>
               Zuletzt gespielt
             </button>
           </div>
