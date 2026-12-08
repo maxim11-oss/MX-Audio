@@ -3,7 +3,7 @@ import { api, jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
-import { ago, span } from '../format.js';
+import { ago, keep, playsText, span } from '../format.js';
 import Friends from './Friends.jsx';
 import Art from '../Art.jsx';
 import { LastfmConnect, useLastfm } from './Lastfm.jsx';
@@ -17,6 +17,8 @@ import StatStory from '../StatStory.jsx';
 import '../stats-recap.css';
 import '../stats-clean.css';
 import '../stats-spotify.css';
+import { recordError } from '../errorLog.js';
+import { coverKey, fold } from './stats/coverKey.js';
 import { mergeVersions } from '../sameSong.js';
 import { groupWho, listenersOf, songWho, useWho, whoProps } from './music/PlaysWho.jsx';
 
@@ -31,9 +33,6 @@ const RANGES = [
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const WEEKDAYS_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const number = new Intl.NumberFormat('de');
-// Zahl und Einheit bleiben zusammen (geschütztes Leerzeichen): Am Handy brach „5 Std. 43 Min.“ sonst mitten durch
-const keep = (text) => String(text).replace(/ /g, '\u00a0');
-const playsText = (n) => keep(`${number.format(n)} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`);
 
 // Ob Last.fm in die Ranglisten einfließt; bleibt auf diesem Gerät gespeichert (Standard: an)
 const LASTFM_KEY = 'musikapp.stats.lastfm';
@@ -156,7 +155,7 @@ function TimeChart({ stats }) {
                 onMouseEnter={() => setActive(b)}
                 onFocus={() => setActive(b)}
                 onBlur={() => setActive(null)}
-                aria-label={`${b.label}: ${span(b.seconds)}, ${b.plays} Wiedergaben`}
+                aria-label={`${b.label}: ${span(b.seconds)}, ${playsText(b.plays)}`}
               >
                 <i style={{ height: `${(b.seconds / max) * 100}%` }} />
               </button>
@@ -285,25 +284,25 @@ function useLibraryImages(kind, entries) {
   const [found, setFound] = useState({});
   useEffect(() => {
     let alive = true;
-    const keep = (name, patch) => alive && setFound((known) => ({ ...known, [name]: patch }));
+    const keep = (entry, patch) => alive && setFound((known) => ({ ...known, [coverKey(kind, entry)]: patch }));
     const contains = (whole, part) => fold(whole).includes(fold(part));
     const publicCover = (entry, album) =>
       api(`/covers/find?${new URLSearchParams({ artist: entry.artist || '', album: album || '', title: kind === 'tracks' ? entry.name : '' })}`)
-        .then((answer) => answer.url && keep(entry.name, { image: answer.url }))
+        .then((answer) => answer.url && keep(entry, { image: answer.url }))
         .catch(() => {});
     for (const entry of entries) {
       if (kind === 'artists' && !entry.id) {
         jf('Artists/AlbumArtists', { searchTerm: entry.name, limit: 3 })
           .then((data) => {
             const hit = data.Items.find((item) => fold(item.Name) === fold(entry.name));
-            if (hit) keep(entry.name, { id: hit.Id, hasImage: Boolean(hit.ImageTags?.Primary) });
+            if (hit) keep(entry, { id: hit.Id, hasImage: Boolean(hit.ImageTags?.Primary) });
           })
           .catch(() => {});
       } else if (kind === 'tracks' && !entry.item && !entry.image) {
         jf('Items', { searchTerm: entry.name, includeItemTypes: 'Audio', recursive: true, limit: 8 })
           .then((data) => {
             const hit = data.Items.find((item) => fold(item.Name) === fold(entry.name) && contains((item.Artists || [item.AlbumArtist]).join(' '), entry.artist));
-            if (hit?.AlbumPrimaryImageTag) keep(entry.name, { item: hit });
+            if (hit?.AlbumPrimaryImageTag) keep(entry, { item: hit });
             else publicCover(entry);
           })
           .catch(() => publicCover(entry));
@@ -311,7 +310,7 @@ function useLibraryImages(kind, entries) {
         jf('Items', { searchTerm: entry.name, includeItemTypes: 'MusicAlbum', recursive: true, limit: 5 })
           .then((data) => {
             const hit = data.Items.find((item) => fold(item.Name) === fold(entry.name) && contains(item.AlbumArtist || '', entry.artist));
-            if (hit) keep(entry.name, { id: hit.Id, hasImage: Boolean(hit.ImageTags?.Primary) });
+            if (hit) keep(entry, { id: hit.Id, hasImage: Boolean(hit.ImageTags?.Primary) });
             else publicCover(entry, entry.name);
           })
           .catch(() => publicCover(entry, entry.name));
@@ -321,7 +320,10 @@ function useLibraryImages(kind, entries) {
       alive = false;
     };
   }, [kind, entries]);
-  return (entry) => (found[entry.name] ? { ...entry, ...found[entry.name] } : entry);
+  return (entry) => {
+    const patch = found[coverKey(kind, entry)];
+    return patch ? { ...entry, ...patch } : entry;
+  };
 }
 
 // Von wann bis wann, wie bei Spotify „26. Okt. – 1. Nov.“
@@ -376,16 +378,22 @@ function Listeners({ people, who }) {
 // dann mit Profilbildern oben und wer wie viel beigetragen hat
 function StatPage({ kind, range, period, data, fm, artists, tracks, albums, group, users, lastfm, open, onSearch, onClose }) {
   const [before, setBefore] = useState(null);
+  const hasGroup = Boolean(group);
   useEffect(() => {
-    if (!lastfm || range === 'all' || group) return undefined;
+    // Beim Wechsel des Zeitraums oder in die Gruppenansicht stehen keine Pfeile vom alten Stand mehr da
+    setBefore(null);
+    if (!lastfm || range === 'all' || hasGroup) return undefined;
     let alive = true;
     api(`/lastfm/overview?days=${range}&before=1`)
       .then((answer) => alive && setBefore(answer))
-      .catch(() => {});
+      .catch((err) => {
+        // Ohne Vergleich lieber keine Pfeile als falsche
+        if (alive) recordError('Statistik: Platzpfeile', err);
+      });
     return () => {
       alive = false;
     };
-  }, [kind, range, lastfm]);
+  }, [range, lastfm, hasGroup]);
   const go = (action) => {
     onClose();
     setTimeout(action, 60);
@@ -551,15 +559,14 @@ function StatSheet({ kind, lastfm, onClose }) {
         // fm: ob Last.fm diesmal wirklich Zahlen geliefert hat (ohne Pro-Konto nicht), nur dann steht es im Text
         alive && setWeeks({ list, before, fm: Boolean(fm?.weeks?.length) });
       })
-      .catch(() => alive && setWeeks({ list: [], before: 0 }));
+      .catch((err) => {
+        recordError('Statistik: Wochenvergleich', err);
+        if (alive) setWeeks({ list: [], before: 0 });
+      });
     return () => {
       alive = false;
     };
   }, [kind, lastfm]);
-  const go = (action) => {
-    onClose();
-    setTimeout(action, 60);
-  };
   let title;
   let body;
   if (kind === 'minutes') {
@@ -611,16 +618,6 @@ function StatSheet({ kind, lastfm, onClose }) {
     </Dialog>
   );
 }
-
-// Namen vergleichbar machen, damit derselbe Künstler aus beiden Quellen zusammenfällt
-const fold = (text) =>
-  String(text || '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9а-яё$]+/g, ' ')
-    .replace(/[$]/g, 's')
-    .replace(/^the /, '')
-    .trim();
 
 // Führt zwei Ranglisten zusammen. Was über diesen Server lief, wird auch zu Last.fm gemeldet – die Zahlen
 // zu addieren würde doppelt zählen. Darum gilt je Eintrag die größere der beiden.
@@ -1053,7 +1050,7 @@ function RecapEntry({ lastfm }) {
     let alive = true;
     api(`/music/stats?range=${RECAP_RANGE}`)
       .then((answer) => alive && setData(answer))
-      .catch(() => {});
+      .catch((err) => recordError('Statistik: Jahresrückblick', err));
     return () => {
       alive = false;
     };
@@ -1064,7 +1061,7 @@ function RecapEntry({ lastfm }) {
     let alive = true;
     api(`/lastfm/overview?days=${RECAP_RANGE}`)
       .then((answer) => alive && !answer.error && setFm(answer))
-      .catch(() => {});
+      .catch((err) => recordError('Statistik: Last.fm Jahresrückblick', err));
     return () => {
       alive = false;
     };
@@ -1392,7 +1389,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
     friendsFor.current = range;
     api(`/music/friends?range=${range}`)
       .then((answer) => alive && setFriends(answer))
-      .catch(() => {});
+      .catch((err) => recordError('Statistik: Freunde', err));
     return () => {
       alive = false;
     };
