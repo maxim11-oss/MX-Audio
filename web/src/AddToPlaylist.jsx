@@ -1,20 +1,16 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { api, jf, jfRemembered, reachability } from './api.js';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { api, jfRemembered, jf, reachability } from './api.js';
 import Dialog from './Dialog.jsx';
 import { tap } from './haptics.js';
 import { Icon } from './icons.jsx';
 import { useNarrow } from './narrow.js';
-import { PlaylistArt, cachedMembers, loadMembers, patchMembers, playlistsChanged, recentPlaylists, rememberPlaylists, setMembers } from './playlistArt.jsx';
+import { cachedMembers, loadMembers, patchMembers, recentPlaylists } from './playlistArt.jsx';
 import {
   FAVORITES,
-  applyChanges,
   expectedResults,
   choose,
-  chunks,
   defaultChoice,
   editable,
-  failureText,
-  haveFromRows,
   mapLimit,
   matches,
   nextChoice,
@@ -28,13 +24,15 @@ import {
   summarize,
 } from './playlistMembership.js';
 import { usePlayer } from './player.jsx';
-import { loadFavorites, loadFavoriteVersions } from './offline.js';
-import { versionIndex } from './sameSong.js';
+import { loadFavorites } from './offline.js';
 import { refreshLists, useShares } from './social.js';
-import { addToLibrary } from './library.js';
 import { dragToClose, slideOut } from './swipe.js';
 import { useTablet } from './tablet.js';
 import { notice } from './toast.js';
+import { LIST_PARAMS, NEW_PREFIX, ROW_H, HEAD_H, favoriteState, finishSave, freshEntries, haveOf, memory, rectOf, sameLists, seedHave } from './addtoplaylist/data.js';
+import { Row } from './addtoplaylist/Row.jsx';
+import { closeAddToPlaylist, getCurrent, openAddToPlaylist, subscribe } from './addtoplaylist/store.js';
+import { useVirtualRows } from './addtoplaylist/useVirtualRows.js';
 import './add-to-playlist.css';
 
 // "Zu Playlist hinzufügen" wie bei Spotify.
@@ -47,33 +45,8 @@ import './add-to-playlist.css';
 //
 // Antippen ändert nur die Auswahl; "Fertig" speichert die Differenz, "Abbrechen" und Esc verwerfen.
 
-// ── Ein einziger Host ───────────────────────────────────────
-let current = null;
-let counter = 0;
-const watchers = new Set();
-const emit = () => watchers.forEach((fn) => fn());
-const subscribe = (fn) => {
-  watchers.add(fn);
-  return () => watchers.delete(fn);
-};
-
-export function openAddToPlaylist(tracks, anchor) {
-  const list = Array.isArray(tracks) ? tracks : tracks ? [tracks] : [];
-  if (!list.length) {
-    notice('Kein Titel ausgewählt.');
-    return;
-  }
-  current = { tracks: list, anchor: anchor || null, key: (counter += 1) };
-  emit();
-}
-
-export function closeAddToPlaylist() {
-  current = null;
-  emit();
-}
-
 export function AddToPlaylistHost() {
-  const open = useSyncExternalStore(subscribe, () => current);
+  const open = useSyncExternalStore(subscribe, getCurrent);
   if (!open) return null;
   return (
     <AddToPlaylist
@@ -81,119 +54,15 @@ export function AddToPlaylistHost() {
       tracks={open.tracks}
       anchor={open.anchor}
       onClose={() => {
-        if (current === open) closeAddToPlaylist();
+        if (getCurrent() === open) closeAddToPlaylist();
       }}
     />
   );
 }
 
-// ── Hilfen ──────────────────────────────────────────────────
-const rectOf = (anchor) => {
-  try {
-    const rect = anchor?.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
-    return rect && Number.isFinite(rect.bottom) && (rect.width || rect.height) ? { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height } : null;
-  } catch {
-    return null;
-  }
-};
+export { openAddToPlaylist };
 
-const BIG = 5000;
-// Alle Einträge einer Playlist frisch von Jellyfin (für das Speichern); bei sehr langen Playlists mit allen Titeln.
-// Der frische Stand ersetzt den Zwischenspeicher gleich mit.
-const freshEntries = async (id, count) => {
-  const data = await jf(`Playlists/${id}/Items`, { limit: Math.max(BIG, count || 0), enableImages: false, enableUserData: false, enableTotalRecordCount: false });
-  const rows = (data.Items || []).map((item) => ({ item: item.Id, entry: item.PlaylistItemId }));
-  setMembers(id, rows);
-  return rows;
-};
-
-// Beim Öffnen sofort da: letzte Playlist-Liste und Favoriten-Zähler aus dem Speicher (danach im Hintergrund erneuert)
-const LIST_PARAMS = { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName', fields: 'ChildCount,DateLastMediaAdded,DateCreated' };
-let listsMemory = null;
-const sameLists = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x.Id === b[i].Id && x.Name === b[i].Name && x.ChildCount === b[i].ChildCount && x.DateLastMediaAdded === b[i].DateLastMediaAdded && Boolean(x.ImageTags?.Primary) === Boolean(b[i].ImageTags?.Primary)));
-let favCountMemory = null;
-
-// Mitgliedschaft einer Playlist aus dem Zwischenspeicher: Map Titel-Id -> Eintragskennungen; loose = nach eigenem
-// Speichern ohne Kennungen neuer Titel (Entfernen liest dann beim Speichern frisch)
-const haveOf = (members, ids) => {
-  const value = haveFromRows(members.rows, ids);
-  if (members.loose) value.loose = true;
-  return value;
-};
-const seedHave = (lists, ids) => {
-  const out = new Map();
-  for (const list of lists || []) {
-    const hit = cachedMembers(list.Id);
-    if (hit) out.set(list.Id, haveOf(hit, ids));
-  }
-  return out;
-};
-
-// Welche der Titel sind Favorit? Map Titel-Id -> Ids mit Herz (frisch von Jellyfin). Wie bei Spotify zählt auch eine
-// andere Version desselben Songs (Single und Album, sameSong.js): Der Titel gilt dann als Favorit, und Entfernen
-// nimmt das Herz von jeder dieser Versionen.
-async function favoriteState(ids) {
-  const state = new Map();
-  const [versions] = await Promise.all([
-    loadFavoriteVersions()
-      .then((data) => versionIndex(data.Items))
-      .catch(() => versionIndex([])),
-    mapLimit(chunks(ids, 100), 4, async (block) => {
-      const data = await jf('Items', { ids: block.join(','), enableImages: false });
-      for (const item of data.Items || []) state.set(item.Id, { item, own: Boolean(item.UserData?.IsFavorite) });
-    }),
-  ]);
-  const out = new Map();
-  for (const [id, { item, own }] of state) {
-    const liked = [...(own ? [id] : []), ...versions.others(item)];
-    if (liked.length) out.set(id, [...new Set(liked)]);
-  }
-  return out;
-}
-
-const NEW_PREFIX = 'new:';
-// Feste Höhen der Listenteile (passen zu add-to-playlist.css)
-const ROW_H = 60;
-const HEAD_H = 36;
-const OVERSCAN = 320;
-
-// Das eigentliche Speichern, unabhängig vom Dialog (der ist da meist schon zu)
-async function finishSave(plan, ids, io, getPlayer) {
-  let results;
-  try {
-    results = await applyChanges(plan, ids, io, { trusted: true, limit: 4 });
-  } catch (err) {
-    results = plan.map(({ target }) => ({ id: target.id, name: target.name, kind: target.kind, status: 'failed', added: 0, removed: 0, error: err?.message || 'Das hat nicht geklappt.' }));
-  }
-  const summary = summarize(results);
-  // Alle verständigen, die zeigen, was sich geändert hat: Bibliothek, Cover, Seiten, Herz
-  const touched = [];
-  for (const result of results) {
-    const entry = plan.find((job) => job.target.id === result.id);
-    if (result.kind === 'favorites') {
-      // Nicht gespeicherte Titel: Herz zurücknehmen (bei Komplettausfall alle)
-      const undo = result.status === 'failed' ? result.failedIds || [] : [];
-      if (undo.length) getPlayer()?.markFavorite?.(undo, entry?.choice !== 'on');
-      if (result.status !== 'failed' || result.changedIds?.length || undo.length) playlistsChanged({ id: FAVORITES, favorites: true });
-      continue;
-    }
-    if (result.status === 'failed' && !result.added && !result.removed && !result.createdId) {
-      // Es hat nichts geändert, trotzdem die Anzeige am Server ausrichten
-      playlistsChanged({ id: result.id, name: result.name });
-      continue;
-    }
-    const id = result.createdId || result.id;
-    // Neu angelegte Playlists stehen gleich in der Bibliothek
-    if (result.createdId) addToLibrary({ type: 'playlist', id: result.createdId });
-    playlistsChanged({ id, name: result.name });
-    if (result.added > 0) touched.push(id);
-  }
-  if (touched.length) rememberPlaylists(touched);
-  if (!summary.ok) notice(failureText(summary), 6000);
-}
-
-export default AddToPlaylist;
-export function AddToPlaylist({ tracks, anchor, onClose }) {
+export default function AddToPlaylist({ tracks, anchor, onClose }) {
   const list = Array.isArray(tracks) ? tracks : [];
   // Wer den Dialog selbst rendert, reicht oft bei jedem Zeichnen eine neue Liste herein: nur der Inhalt zählt
   const split = splitTracks(list);
@@ -209,10 +78,10 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
   const shares = useShares();
 
   const [generation, setGeneration] = useState(0);
-  const [lists, setLists] = useState(() => listsMemory);
+  const [lists, setLists] = useState(() => memory.lists);
   const [loadError, setLoadError] = useState(null);
-  const [fav, setFav] = useState(() => ({ count: favCountMemory, have: null }));
-  const [have, setHave] = useState(() => seedHave(listsMemory, ids)); // Playlist -> Map | 'error'
+  const [fav, setFav] = useState(() => ({ count: memory.favCount, have: null }));
+  const [have, setHave] = useState(() => seedHave(memory.lists, ids)); // Playlist -> Map | 'error'
   const [sharesChecked, setSharesChecked] = useState(shares.loaded);
   const [selection, setSelection] = useState(() => new Map());
   const [news, setNews] = useState([]);
@@ -305,15 +174,15 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
     jf('Items', LIST_PARAMS)
       .then((data) => {
         const next = data.Items || [];
-        listsMemory = next;
+        memory.lists = next;
         if (live) setLists((now) => (sameLists(now, next) ? now : next));
       })
       .catch((err) => live && !listsShown.current && setLoadError(err));
     // Wie die Favoritenseite: derselbe Song auf Single und Album zählt einmal (sameSong.js)
     loadFavorites()
       .then((data) => {
-        favCountMemory = data.TotalRecordCount ?? null;
-        if (live) setFav((now) => ({ ...now, count: favCountMemory }));
+        memory.favCount = data.TotalRecordCount ?? null;
+        if (live) setFav((now) => ({ ...now, count: memory.favCount }));
       })
       .catch(() => {});
     favoriteState(ids)
@@ -337,7 +206,6 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
     return () => {
       live = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shares.loaded]);
 
   const readOnlyKey = shares.incoming.map((share) => share.playlistId).sort().join(',');
@@ -440,66 +308,11 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
   const navIds = useMemo(() => [...shownNews.map((item) => item.id), ...flat.list.filter((entry) => entry.kind === 'row').map((entry) => entry.id)], [shownNews, flat]);
   const tabId = navIds.includes(rove) ? rove : navIds[0];
 
-  const [win, setWin] = useState({ top: 0, h: 560 });
-  const [offset, setOffset] = useState(0);
   const virt = useRef(null);
-  const pendingFocus = useRef(null);
   const bodyOn = ids.length > 0 && !offline && !loadError;
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return undefined;
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      setWin((now) => (now.top === el.scrollTop && now.h === el.clientHeight ? now : { top: el.scrollTop, h: el.clientHeight }));
-    };
-    const soon = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    read();
-    el.addEventListener('scroll', soon, { passive: true });
-    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(soon);
-    watch?.observe(el);
-    return () => {
-      cancelAnimationFrame(frame);
-      el.removeEventListener('scroll', soon);
-      watch?.disconnect();
-    };
-  }, [bodyOn]);
-  // Wo die Liste im Scrollbereich beginnt (darüber stehen Neue Playlist, neue Zeilen, Hinweise)
-  useLayoutEffect(() => {
-    const top = virt.current?.offsetTop ?? 0;
-    setOffset((now) => (now === top ? now : top));
-  });
-  // Eine Zeile, die per Pfeiltaste angesteuert wurde und erst jetzt gezeichnet ist, bekommt den Fokus
-  useLayoutEffect(() => {
-    const id = pendingFocus.current;
-    if (!id) return;
-    const el = panel.current?.querySelector(`[data-row="${id}"]`);
-    if (el) {
-      pendingFocus.current = null;
-      el.focus({ preventScroll: true });
-    }
-  });
-
-  const shownRows = useMemo(() => {
-    const list = flat.list;
-    const from = win.top - offset - OVERSCAN;
-    const to = win.top + win.h - offset + OVERSCAN;
-    // erste Zeile, die unter "from" noch hineinragt (binäre Suche)
-    let lo = 0;
-    let hi = list.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (list[mid].y + list[mid].h <= from) lo = mid + 1;
-      else hi = mid;
-    }
-    const keep = new Set();
-    for (let i = lo; i < list.length && list[i].y < to; i++) keep.add(i);
-    // Die Zeile mit dem Tab-Stopp und eine angesteuerte Zeile bleiben immer gezeichnet
-    for (const id of [tabId, pendingFocus.current]) if (flat.at.has(id)) keep.add(flat.at.get(id));
-    return [...keep].sort((a, b) => a - b).map((i) => list[i]);
-  }, [flat, win, offset, tabId]);
+  const noMatch = Boolean(playlists) && Boolean(query.trim()) && !parts.saved.length && !parts.rest.length && !shownNews.length;
+  const layoutKey = `${naming}|${shownNews.length}|${playlists ? 1 : 0}|${noMatch}|${flat.list.length ? 1 : 0}`;
+  const { shownRows, offset, setWin, pendingFocus } = useVirtualRows({ flat, scroller, virt, panel, bodyOn, layoutKey, tabId });
 
   // Antippen: nur die Auswahl ändern. Neue Playlists verschwinden beim Abwählen wieder.
   const latest = useRef({});
@@ -796,48 +609,3 @@ export function AddToPlaylist({ tracks, anchor, onClose }) {
     </Dialog>
   );
 }
-
-// Eine Zeile: Cover, Name, Anzahl und rundes Häkchen. Nur einfache Werte als Eigenschaften, damit eine Auswahl
-// nur die geänderte Zeile neu zeichnet (große Bibliotheken).
-const Row = memo(function Row({ id, kind, name, count, imageId, initial, choice, tab, onToggle, onFocusRow }) {
-  const pending = initial === 'pending';
-  const broken = initial === 'error';
-  // Ungeprüfte Zeilen sind antippbar; das Häkchen zeigt "Prüft", bis etwas angetippt ist
-  const mark = pending && choice === 'off' ? 'pending' : broken ? 'error' : choice;
-  const sub = kind === 'new' ? 'Wird mit „Fertig“ angelegt' : broken ? 'Konnte nicht geprüft werden' : count != null ? songsText(count) : pending ? 'Prüft …' : '';
-  return (
-    <button
-      type="button"
-      className="atp-row"
-      role="checkbox"
-      aria-checked={choice === 'partial' ? 'mixed' : choice === 'on'}
-      aria-disabled={broken || undefined}
-      data-nav
-      data-row={id}
-      tabIndex={tab ? 0 : -1}
-      onClick={() => onToggle(id)}
-      onFocus={() => onFocusRow(id)}
-    >
-      <span className="atp-art" aria-hidden="true">
-        {kind === 'favorites' ? (
-          <span className="atp-liked">
-            <Icon name="heart-full" size={20} />
-          </span>
-        ) : kind === 'new' ? (
-          <span className="atp-liked plain">
-            <Icon name="plus" size={20} />
-          </span>
-        ) : (
-          <PlaylistArt id={id} imageId={imageId} size={96} />
-        )}
-      </span>
-      <span className="atp-text">
-        <strong>{name}</strong>
-        {sub && <small>{sub}</small>}
-      </span>
-      <span className={`atp-check ${mark}`} aria-hidden="true">
-        {choice === 'on' && !broken && <Icon name="check" size={13} />}
-      </span>
-    </button>
-  );
-});

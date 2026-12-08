@@ -188,7 +188,7 @@ export async function launchBrowser() {
         await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       },
       async press(key) {
-        const keys = { Space: { key: ' ', code: 'Space', keyCode: 32, text: ' ' }, Enter: { key: 'Enter', code: 'Enter', keyCode: 13, text: '\r' }, Escape: { key: 'Escape', code: 'Escape', keyCode: 27 } };
+        const keys = { Space: { key: ' ', code: 'Space', keyCode: 32, text: ' ' }, Enter: { key: 'Enter', code: 'Enter', keyCode: 13, text: '\r' }, Escape: { key: 'Escape', code: 'Escape', keyCode: 27 }, Shift: { key: 'Shift', code: 'ShiftLeft', keyCode: 16 } };
         const k = keys[key];
         await call('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', key: k.key, code: k.code, windowsVirtualKeyCode: k.keyCode, text: k.text });
         await call('Input.dispatchKeyEvent', { type: 'keyUp', key: k.key, code: k.code, windowsVirtualKeyCode: k.keyCode });

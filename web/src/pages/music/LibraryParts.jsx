@@ -211,7 +211,7 @@ export const LIB_FILTERS = [
 // Was die Bibliothek sagt, wenn unter dem gewählten Chip noch nichts steht
 export const LIB_EMPTY = {
   all: 'Deine Bibliothek ist noch leer. Tippe auf einer Album-, Künstler- oder Playlistseite auf das Plus, um etwas hinzuzufügen.',
-  playlists: 'Noch keine Playlists in deiner Bibliothek. Lege eine an oder tippe auf einer Playlistseite auf das Plus.',
+  playlists: 'Noch keine Playlists in deiner Bibliothek. Leg eine an oder tippe auf einer Playlistseite auf das Plus.',
   albums: 'Noch keine Alben in deiner Bibliothek. Tippe auf einer Albumseite auf das Plus, um es hinzuzufügen.',
   artists: 'Noch keine Künstler in deiner Bibliothek. Tippe auf einer Künstlerseite auf das Plus, um sie hinzuzufügen.',
 };

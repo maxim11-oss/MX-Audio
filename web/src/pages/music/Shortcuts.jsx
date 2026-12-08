@@ -4,6 +4,7 @@ import Dialog from '../../Dialog.jsx';
 const SHORTCUTS = [
   ['Doppelklick', 'Titel abspielen (ein Klick wählt ihn aus)'],
   ['Strg / Umschalt + Klick', 'Mehrere Titel auswählen'],
+  ['Umschalt + Eingabe auf einem Titel', 'Zeigt, wer ihn wie oft gehört hat'],
   ['Strg + A', 'Alle Titel der Liste auswählen (Esc hebt die Auswahl auf)'],
   ['↑ / ↓ in einer Titelliste', 'Zum vorigen / nächsten Titel (mit Umschalt: Auswahl erweitern)'],
   ['Leertaste', 'Wiedergabe / Pause'],

@@ -5,6 +5,7 @@ import { tap } from './haptics.js';
 import { Icon } from './icons.jsx';
 import { loadPlaylist } from './offline.js';
 import { toTrack } from './player.jsx';
+import { rovingKeys } from './rovingKeys.js';
 import { notice } from './toast.js';
 
 // "Zu dieser Playlist hinzufügen": geöffnet über app:playlist-add-songs mit detail { id, name }.
@@ -182,11 +183,11 @@ function Picker({ id, name, onClose }) {
         <div className="pl-add-head">
           <h2>Zu „{name}“ hinzufügen</h2>
           {!searching && (
-            <div className="pl-chips" role="tablist">
-              <button role="tab" aria-selected={tab === 'mix'} className={tab === 'mix' ? 'on' : ''} onClick={() => setTab('mix')}>
+            <div className="pl-chips" role="tablist" aria-label="Vorschläge" onKeyDown={rovingKeys}>
+              <button role="tab" aria-selected={tab === 'mix'} tabIndex={tab === 'mix' ? 0 : -1} className={tab === 'mix' ? 'on' : ''} onClick={() => setTab('mix')}>
                 Empfohlen
               </button>
-              <button role="tab" aria-selected={tab === 'recent'} className={tab === 'recent' ? 'on' : ''} onClick={() => setTab('recent')}>
+              <button role="tab" aria-selected={tab === 'recent'} tabIndex={tab === 'recent' ? 0 : -1} className={tab === 'recent' ? 'on' : ''} onClick={() => setTab('recent')}>
                 Zuletzt gehört
               </button>
             </div>
@@ -197,7 +198,7 @@ function Picker({ id, name, onClose }) {
           {loading ? (
             <p className="dim pl-hint">Lädt …</p>
           ) : !items.length ? (
-            <p className="dim pl-hint">{searching ? 'Nichts gefunden.' : 'Hier gibt es noch nichts.'}</p>
+            <p className="dim pl-hint">{searching ? 'Nichts gefunden. Prüf die Schreibweise.' : 'Hier gibt es noch nichts. Such oben nach einem Titel.'}</p>
           ) : (
             <ul className="pl-songs">
               {items.map((item) => {

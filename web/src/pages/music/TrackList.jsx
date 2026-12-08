@@ -72,6 +72,17 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
           else host.current.select(i, e);
         }}
         onDoubleClick={() => host.current.play(item)}
+        // Umschalt+Eingabe zeigt per Tastatur, wer wie oft gehört hat (das Feld in der Zeile ist kein eigener Tab-Stopp)
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || !e.shiftKey || !count) return;
+          const cell = e.currentTarget.querySelector('.track-plays[data-who]');
+          if (!cell) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const anchor = cell.getBoundingClientRect();
+          const where = cell.closest('dialog[open]') || document.body;
+          host.current.whoPlayed((open) => (open?.item === item ? null : { item, anchor, where }));
+        }}
       >
         <span className="track-no mono" title="Abspielen">
           <span className="track-index">
@@ -126,7 +137,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
           <span
             className={count ? 'track-plays mono who' : 'track-plays mono'}
             data-who={count ? '' : undefined}
-            title={count ? `${count}-mal gehört. Antippen: von wem` : undefined}
+            title={count ? `${count}-mal gehört. Antippen oder Umschalt+Eingabe: von wem` : undefined}
             {...(count
               ? {
                   role: 'button',

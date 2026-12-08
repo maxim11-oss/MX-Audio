@@ -256,7 +256,7 @@ export function Artists({ open }) {
     []
   );
   if (!data) return <Status error={error} shape="grid" />;
-  if (!data.Items.length) return <Status empty="Keine Künstler gefunden." />;
+  if (!data.Items.length) return <Status empty="Keine Künstler gefunden. Such stattdessen nach Titeln oder Alben." />;
   return (
     <>
       <div className="toolbar">

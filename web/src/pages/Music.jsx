@@ -85,7 +85,7 @@ export default function Music() {
 
   const { status, loadStatus, social, unreadTotal } = useMusicAccount(tab, setTab);
 
-  const { scrolls, restore, scroller, depth, tabScroll, tabTo, origins, plain, terms, termNow, open, stashed, trail, arriving, revive } = useBackStack({
+  const { scrolls, scroller, depth, tabScroll, tabTo, origins, plain, terms, termNow, open, stashed, trail, arriving, revive } = useBackStack({
     tab, shelf, stack, setStack, setQuery, setTerm, term, root,
   });
   const onRequest = useCallback((text) => handlers.current.request(text), []);
@@ -181,7 +181,7 @@ export default function Music() {
       <nav className="bottom-nav" aria-label="Bereiche">
         {PHONE_TABS.map(([id, label, icon]) => (
           // Der Bereich bleibt markiert, auch wenn darin ein Album oder Künstler offen ist (wie bei Spotify)
-          <button key={id} aria-pressed={tab === id && (id === 'search' || !searching)} onClick={() => chooseFromNav(id)}>
+          <button key={id} aria-current={tab === id && (id === 'search' || !searching) ? 'page' : undefined} onClick={() => chooseFromNav(id)}>
             <Icon name={icon} size={22} />
             <span>{label}</span>
           </button>
