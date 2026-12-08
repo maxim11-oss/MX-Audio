@@ -556,7 +556,7 @@ test('MX Connect: „Als Nächstes“ am Handy folgt sofort, springt nicht zurü
   const onPc = () => pc.run(() => window.musikapp.state().upcoming.map((t) => t.name));
   await openBig(phone);
   await phone.click('dialog[open] button[aria-label="Warteschlange"]');
-  await phone.waitFor(`document.querySelectorAll('.np-queue li').length > 3`, 'Warteschlange am Handy', 20000);
+  await phone.waitFor(`document.querySelectorAll('.np-queue li .np-row').length > 3`, 'Warteschlange am Handy', 20000);
   await sleep(900);
   // Zeichnet die Liste nicht bei jedem Takt neu: Über drei Sekunden (zwei Abfragen, sechs Schläge der Uhr) ändert sich nichts
   const changes = await phone.run(
@@ -589,12 +589,14 @@ test('MX Connect: „Als Nächstes“ am Handy folgt sofort, springt nicht zurü
 
   // Entfernen und nach unten schieben
   const list = await names();
+  await phone.waitFor(`!!document.querySelector('.np-queue li .icon-btn:not(.queue-grip)')`, 'Menüknopf der Zeile');
   await phone.run(() => document.querySelector('.np-queue li .icon-btn:not(.queue-grip)').click());
   await phone.waitFor(`[...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].some((b) => b.innerText === 'Nach unten')`, 'Menü der Zeile');
   await phone.run(() => [...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].find((b) => b.innerText === 'Nach unten').click());
   await pc.waitFor(`window.musikapp.state().upcoming[0].name === ${JSON.stringify(list[1])} && window.musikapp.state().upcoming[1].name === ${JSON.stringify(list[0])}`, 'PC sortiert um', 20000);
   await phone.waitFor(`document.querySelector('.np-queue .np-row strong').innerText === ${JSON.stringify(list[1])}`, 'Handy zeigt die neue Folge');
   await sleep(800);
+  await phone.waitFor(`!!document.querySelector('.np-queue li .icon-btn:not(.queue-grip)')`, 'Menüknopf der Zeile');
   await phone.run(() => document.querySelector('.np-queue li .icon-btn:not(.queue-grip)').click());
   await phone.waitFor(`[...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].some((b) => b.innerText === 'Aus der Warteschlange entfernen')`, 'Menü der Zeile');
   await phone.run(() => [...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].find((b) => b.innerText === 'Aus der Warteschlange entfernen').click());

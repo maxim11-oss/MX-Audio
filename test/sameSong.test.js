@@ -42,3 +42,59 @@ test('Wiedergaben: unbekannter Titel und volle Anfrage bleiben bei der eigenen Z
   assert.deepEqual(versionGroups([single, album], ['zz']).groups, { zz: ['zz'] });
   assert.deepEqual(versionGroups([single, album], ['b'], 1).groups, { b: ['b'] });
 });
+
+// ── Herz im Player: heartState und heartPlan ──
+import { heartPlan, heartState } from '../web/src/sameSong.js';
+
+const track = (id, name = 'CENTERSTAGE') => ({ id, name, artists: [{ name: 'Don Toliver' }], durationMs: 155_000 });
+const cs = item('b', 'CENTERSTAGE', ['Don Toliver'], 155, 'NITROUS');
+const csSingle = item('a', 'CENTERSTAGE', ['Don Toliver'], 155, 'CENTERSTAGE');
+const withHearts = (...items) => versionIndex(items);
+
+test('Herz: kein Herz auf irgendeiner Version ist grau, Druck setzt nur diesen Titel', () => {
+  const index = withHearts();
+  assert.equal(heartState(track('a'), {}, index).shown, false);
+  assert.deepEqual(heartPlan(track('a'), {}, index), { wanted: true, ids: ['a'], before: { a: false } });
+});
+
+test('Herz: Herz auf einer anderen Version zeigt grün, Druck nimmt es von allen weg', () => {
+  const index = withHearts(cs);
+  const state = heartState(track('a'), {}, index);
+  assert.deepEqual([state.own, state.others, state.shown], [false, ['b'], true]);
+  const plan = heartPlan(track('a'), {}, index);
+  assert.equal(plan.wanted, false);
+  assert.deepEqual(plan.ids, ['a', 'b']);
+});
+
+test('Herz: auf beiden Versionen ein Herz, Druck nimmt beide weg und Fehler setzt beide zurück', () => {
+  const index = withHearts(cs, csSingle);
+  const plan = heartPlan(track('a'), {}, index);
+  assert.deepEqual(plan.ids, ['a', 'b']);
+  assert.deepEqual(plan.before, { a: true, b: true });
+});
+
+test('Herz: genau dieser Titel (Wunsch „an“) lässt andere Versionen in Ruhe, auch wenn grün angezeigt', () => {
+  const plan = heartPlan(track('a'), {}, withHearts(cs), true);
+  assert.deepEqual([plan.wanted, plan.ids], [true, ['a']]);
+});
+
+test('Herz: was dieses Gerät gerade gesetzt hat, geht vor der Liste', () => {
+  const index = withHearts(cs);
+  // Gerade von allen Versionen genommen, Jellyfin hat die Liste noch nicht neu geliefert
+  assert.equal(heartState(track('a'), { a: false, b: false }, index).shown, false);
+  // Gerade gesetzt
+  assert.equal(heartState(track('a'), { a: true }, withHearts()).shown, true);
+});
+
+test('Herz: eine vollständige Liste von Jellyfin schlägt das veraltete Merkmal am Titel', () => {
+  const stale = { ...track('a'), favorite: true };
+  assert.equal(heartState(stale, {}, withHearts()).shown, false);
+  assert.equal(heartState(stale, {}, versionIndex(null)).shown, true, 'ohne Liste zählt das Merkmal');
+  assert.equal(heartState(stale, {}, versionIndex([], { known: false })).shown, true, 'unvollständige Liste zählt nicht');
+});
+
+test('Herz: andere Länge oder anderer Künstler ist ein anderer Song und färbt das Herz nicht', () => {
+  const radio = item('r', 'CENTERSTAGE', ['Don Toliver'], 120);
+  assert.equal(heartState(track('a'), {}, withHearts(radio)).shown, false);
+  assert.equal(heartState({ ...track('a'), spotify: true, favorite: false }, {}, withHearts(cs)).shown, false);
+});

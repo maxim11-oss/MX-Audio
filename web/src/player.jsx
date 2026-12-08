@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { api, cover, isNative, jf, reachability, streamUrl } from './api.js';
 import { dropBroken, isDownloaded, loadFavoriteVersions, localAudio } from './offline.js';
-import { versionIndex } from './sameSong.js';
+import { heartPlan, heartState, versionIndex } from './sameSong.js';
 import { eqPeakDb } from './eqMath.js';
 import * as spotify from './spotify.js';
 import * as youtube from './youtube.js';
@@ -14,6 +14,9 @@ import { notice, noticeAction } from './toast.js';
 import { STALL_MS, nextPlayable, nextStep, troubleKind } from './playTrouble.js';
 import { heardEnough } from './heard.js';
 import { announceHeard } from './heardPlays.js';
+import { createListened, playedSeconds, reportOnClose } from './listen.js';
+import { levelFactor, albumInOrder } from './level.js';
+import { GAPLESS_LEAD, nextLead, deckReady } from './gapless.js';
 import { artistsFromItem, tidyArtists } from './artistNames.js';
 import { warmCover } from './CoverSwap.jsx';
 import { playlistsChanged } from './playlistArt.jsx';
@@ -116,6 +119,9 @@ function laterReport(body) {
   }
 }
 
+// Wer länger als so viel pausiert, hat die Wiedergabe für Jellyfin beendet; beim Weiterhören beginnt eine neue
+const PAUSE_STOP_MS = 60000;
+
 const SESSION_KEY = 'musikapp.session';
 const SESSION_LIMIT = 500;
 // Die Stelle im Titel liegt separat und klein ({ id, at }); die Warteschlange ändert sich selten und ist groß
@@ -175,6 +181,7 @@ export function castTrack(t) {
     favorite: Boolean(t.favorite),
     hasLyrics: Boolean(t.hasLyrics),
     gainDb: Number.isFinite(t.gainDb) ? t.gainDb : null,
+    albumGainDb: Number.isFinite(t.albumGainDb) ? t.albumGainDb : null,
   };
 }
 
@@ -203,6 +210,8 @@ export function toTrack(item) {
     hasLyrics: Boolean(item.HasLyrics),
     // Jellyfins Messwert: um so viele Dezibel müsste der Titel lauter (+) oder leiser (−) werden
     gainDb: typeof item.NormalizationGain === 'number' ? item.NormalizationGain : null,
+    // Der Messwert des ganzen Albums (Jellyfin: AlbumNormalizationGain), gilt beim Hören eines Albums in Reihenfolge
+    albumGainDb: typeof item.AlbumNormalizationGain === 'number' ? item.AlbumNormalizationGain : null,
     // Aus einem Ordner auf diesem PC (localMusic.js): Jellyfin kennt ihn nicht
     ...(item.local && { local: true }),
   };
@@ -229,13 +238,6 @@ export const EQ_PRESETS = [
 const EQ_Q = 1;
 // Faktor, um den der Pegel vor dem Klangregler sinkt: genau so viel, wie die Regler zusammen anheben
 const eqHeadroom = (values, sampleRate) => Math.pow(10, -eqPeakDb(EQ_BANDS, values, sampleRate, EQ_Q) / 20);
-
-// Lautstärke angleichen (in den Einstellungen, von Haus aus aus): Laute Titel werden abgesenkt, damit zwischen zwei Liedern niemand zum Regler greifen
-// muss. Jellyfin misst gegen einen recht leisen Zielpegel; der Aufschlag hebt das Ziel an, sodass durchschnittlich
-// laute Musik nur wenig leiser wird. Angehoben wird nie – das würde übersteuern.
-const LEVEL_OFFSET_DB = 6;
-const levelFactor = (track, enabled) =>
-  enabled && typeof track?.gainDb === 'number' ? Math.pow(10, Math.min(0, track.gainDb + LEVEL_OFFSET_DB) / 20) : 1;
 
 // Reglerwerte der Audiokette nie hart setzen: Ein Sprung des Wertes ist ein Knacken (bei Lautstärke, Klangregler,
 // Pegel), und im Hintergrund, wo Zeitgeber gedrosselt laufen, fiele jede von Hand gerechnete Rampe stufig aus.
@@ -272,8 +274,6 @@ function shuffled(list) {
 export const CROSSFADE_CHOICES = [0, 2, 4, 6, 8, 12];
 // So früh vor dem Ende lädt das zweite Deck den nächsten Titel vor
 const PRELOAD_SECONDS = 20;
-// Lückenlos: so knapp vor dem Ende startet der nächste Titel, damit zwischen beiden keine Stille entsteht
-const GAPLESS_LEAD = 0.04;
 
 // Gleiche Lautheit beim Überblenden: Der alte Titel wird mit dem Kosinus leiser, der neue mit dem Sinus lauter
 const fadeCurve = (rising) => Float32Array.from({ length: 64 }, (_, i) => (rising ? Math.sin : Math.cos)((i / 63) * (Math.PI / 2)));
@@ -297,8 +297,14 @@ export function PlayerProvider({ children }) {
   const gainRef = useRef(null);
   const filtersRef = useRef([]);
   const headroomRef = useRef(null);
-  const levelRef = useRef(null);
+  // Angleichen je Deck: Beim Überblenden klingt der alte Titel mit seinem eigenen Pegel aus, der neue kommt mit seinem
+  // (ein gemeinsamer Regler risse den auslaufenden Titel auf den Pegel des neuen). Deck → Regler
+  const deckLevels = useRef(new Map());
   const levelValue = useRef(1);
+  // Albumwert statt Titelwert beim Hören eines ganzen Albums in Reihenfolge (level.js)
+  const albumModeRef = useRef(false);
+  const playStamp = useRef(0);
+  const startLead = useRef(GAPLESS_LEAD);
   // Spotify-Titel spielt Spotifys eigener Player, nicht das <audio> unten. uri: der geladene Titel; loaded:
   // ob er dort schon angefordert ist; started/first: ab wann und mit welchem Titel er läuft; at/stamp: die
   // zuletzt gemeldete Stelle, von der aus die Anzeige weiterzählt
@@ -342,12 +348,20 @@ export function PlayerProvider({ children }) {
   const [crossfade, setCrossfade] = useState(() => (CROSSFADE_CHOICES.includes(stored('musikapp.crossfade', 0)) ? stored('musikapp.crossfade', 0) : 0));
   const [favorites, setFavorites] = useState({});
   // Alle Versionen mit Herz (Single und Album desselben Songs, sameSong.js): Ein Herz auf einer gilt für alle
-  const [versions, setVersions] = useState(() => versionIndex([]));
+  const [versions, setVersions] = useState(() => versionIndex(null));
+  const heartsSaving = useRef(0); // laufende Speichervorgänge: Solange einer läuft, gilt die Liste von Jellyfin noch nicht
   useEffect(() => {
     let alive = true;
     const load = () =>
       loadFavoriteVersions()
-        .then((data) => alive && setVersions(versionIndex(data.Items)))
+        .then((data) => {
+          if (!alive) return;
+          // Unvollständige Liste (mehr Favoriten als geladen): dann zählt weiter, was der Titel selbst mitbringt
+          const known = !(data.TotalRecordCount > (data.Items || []).length);
+          setVersions(versionIndex(data.Items, { known }));
+          // Jellyfin hat das Wort: Was dieses Gerät sich gemerkt hat, gilt nicht mehr (Spotify-Titel behalten es)
+          if (known && !heartsSaving.current) setFavorites((f) => Object.fromEntries(Object.entries(f).filter(([id]) => !/^[0-9a-f]{32}$/.test(id))));
+        })
         .catch(() => {});
     const changed = (e) => e.detail?.favorites && load();
     load();
@@ -370,6 +384,12 @@ export function PlayerProvider({ children }) {
   const orderRef = useRef(queue); // Reihenfolge ohne Zufall, um sie wiederherstellen zu können
   const sleepRef = useRef(null);
   const reported = useRef(null);
+  // Gehörte Zeit des gemeldeten Titels ({ id, listened }), die Id, deren Hörzeit nach einer langen Pause weiterläuft,
+  // das letzte Ende, das unterwegs ist, und der Zeitgeber für „lange Pause“
+  const listen = useRef(null);
+  const keepListen = useRef(null);
+  const pendingStop = useRef(null);
+  const pauseTimer = useRef(0);
 
   const track = queue[index] || null;
   trackRef.current = track;
@@ -478,29 +498,87 @@ export function PlayerProvider({ children }) {
   // ListenBrainz-Plugins von Jellyfin scrobbeln ihn wie sonst auch.
   // finished: der Titel lief von selbst bis ans Ende und wird gerade ausgeblendet (die Stelle liegt dann bis zu
   // 12 Sekunden vor dem Ende, zählt aber als durchgehört).
-  const report = useCallback((event, item, paused = false, finished = false) => {
-    if (item.spotify || item.local) return;
+  // Die Meldung zu einem Titel: der Rumpf für Jellyfin und ob der Titel als gehört zählt. Gerechnet wird mit der gehörten
+  // Zeit (listen.js), nicht mit der Stelle: Auf 95 % gespult ist nicht gehört.
+  const reportBody = useCallback((event, item, paused = false, finished = false) => {
     const audio = audioRef.current;
     const v = vid.current;
     const length = (item.durationMs || 0) / 1000;
     const seconds = v.owns && v.trackId === item.id && v.length ? (Math.min(v.at, v.length) / v.length) * length : audio?.currentTime || 0;
+    // Ohne Zähler (kein Start gemeldet) bleibt nur die Stelle
+    const tracked = listen.current?.id === item.id;
+    const listened = tracked ? listen.current.listened.seconds : seconds;
     // Abgebrochen: 0:00 melden, damit Last.fm und ListenBrainz nicht scrobbeln (heard.js)
-    const counts = finished || heardEnough(seconds, length);
-    const body = { itemId: item.id, positionMs: event === 'stop' && !counts ? 0 : Math.round(seconds * 1000), paused };
+    const counts = heardEnough(playedSeconds({ listened, position: seconds, length, finished }), length);
+    const at = event === 'stop' && counts ? Math.max(seconds, listened) : seconds;
+    return { counts, body: { itemId: item.id, positionMs: event === 'stop' && !counts ? 0 : Math.round(at * 1000), paused } };
+  }, []);
+  // keep: Pause lang genug für ein eigenes Ende. Die gehörte Zeit bleibt dann stehen, damit der Rest nach dem
+  // Weiterhören dazugezählt wird (sonst zählte ein Titel mit längerer Pause nie).
+  const report = useCallback((event, item, paused = false, finished = false, keep = false) => {
+    if (item.spotify || item.local) return;
+    if (event === 'start') {
+      // Neue Wiedergabe: neue Hörzeit. Nach einer langen Pause desselben Titels läuft die alte weiter.
+      if (keepListen.current === item.id && listen.current?.id === item.id) listen.current.listened.jump();
+      else listen.current = { id: item.id, listened: createListened() };
+      keepListen.current = null;
+    }
+    const { counts, body } = reportBody(event, item, paused, finished);
+    if (event === 'stop') {
+      if (keep && !counts) keepListen.current = item.id;
+      else {
+        keepListen.current = null;
+        if (listen.current?.id === item.id) listen.current = null;
+      }
+    }
     // Offline gehört: Das Ende merkt sich die App und meldet es nach, sobald Jellyfin wieder da ist (dann scrobbelt
     // es auch). Zwischenstände offline zählen nicht.
     if (reachability() === false) {
       if (event === 'stop') laterReport(body);
       return;
     }
-    api(`/music/report/${event}`, { method: 'POST', body })
-      // Angekommen und gezählt: Die offene Album- oder Playlistseite zählt den Titel gleich mit (heardPlays.js)
+    // Ein neuer Start wartet auf das Ende davor (Wiederholung desselben Titels): Jellyfin soll Ende und Anfang in der
+    // richtigen Reihenfolge sehen
+    const send = () => api(`/music/report/${event}`, { method: 'POST', body });
+    const job = (event === 'start' && pendingStop.current ? pendingStop.current.then(send) : send())
+      // Angekommen und von Jellyfin angenommen (der Server meldet Fehler ehrlich zurück): Erst jetzt zählt die offene
+      // Album- oder Playlistseite den Titel mit (heardPlays.js)
       .then(() => event === 'stop' && counts && announceHeard(item.id))
       .catch((err) => {
         // Keine Antwort oder Jellyfin gerade weg: später nachmelden, sonst fehlt der Titel in Verlauf und Last.fm
         if (event === 'stop' && (err?.status === 0 || err?.status >= 500)) laterReport(body);
       });
-  }, []);
+    if (event === 'stop') pendingStop.current = job;
+    return job;
+  }, [reportBody]);
+  // Die laufende Meldung beenden und vergessen: lange Pause, Abgabe an ein anderes Gerät. Beim Weiterhören meldet der
+  // Player den Titel neu an.
+  const closeSession = useCallback(
+    (keep) => {
+      clearTimeout(pauseTimer.current);
+      const item = reported.current;
+      if (!item) return;
+      reported.current = null;
+      report('stop', item, false, false, keep);
+    },
+    [report]
+  );
+  // Fenster zu: Die Meldung muss die Seite überleben (listen.js, reportOnClose)
+  useEffect(() => {
+    const onClose = () => {
+      const item = reported.current;
+      if (!item || item.spotify || item.local) return;
+      reported.current = null;
+      const { body } = reportBody('stop', item);
+      if (reachability() === false) laterReport(body);
+      else reportOnClose(body, { native: isNative, send: (url, init) => fetch(url, init), later: laterReport });
+    };
+    window.addEventListener('pagehide', onClose);
+    return () => {
+      window.removeEventListener('pagehide', onClose);
+      clearTimeout(pauseTimer.current);
+    };
+  }, [reportBody]);
   // Nachgemeldet wird je Titel Start und Ende, damit Jellyfin eine ganze Wiedergabe sieht
   useEffect(() => {
     let running = false;
@@ -537,6 +615,7 @@ export function PlayerProvider({ children }) {
     clearTimeout(trouble.current.timer);
     clearTimeout(trouble.current.stall);
     Object.assign(trouble.current, { tries: 0, run: null });
+    clearTimeout(pauseTimer.current);
     if (reported.current && reported.current.id !== track?.id) {
       report('stop', reported.current);
       reported.current = null;
@@ -716,6 +795,11 @@ export function PlayerProvider({ children }) {
           v.at = time;
           positionRef.current = time;
           setPosition(time);
+          // Gehörte Zeit, umgerechnet auf die Länge der Datei wie bei der Meldung
+          const now = listen.current;
+          if (item && state === 'playing' && now?.id === item.id && reported.current?.id === item.id && v.length && item.durationMs) {
+            now.listened.tick((time / v.length) * (item.durationMs / 1000), performance.now());
+          }
         }
         if (length) {
           v.length = length;
@@ -725,6 +809,7 @@ export function PlayerProvider({ children }) {
           Object.assign(v, { paused: false, intent: true });
           setPlaying(true);
           setError(null);
+          clearTimeout(pauseTimer.current);
           if (!item) return;
           if (reported.current?.id === item.id) report('progress', item, false);
           else {
@@ -735,14 +820,19 @@ export function PlayerProvider({ children }) {
         } else if (state === 'paused') {
           v.paused = true;
           setPlaying(false);
-          if (item && reported.current?.id === item.id) report('progress', item, true);
+          listen.current?.listened.jump();
+          if (item && reported.current?.id === item.id) {
+            report('progress', item, true);
+            clearTimeout(pauseTimer.current);
+            pauseTimer.current = setTimeout(() => closeSession(true), PAUSE_STOP_MS);
+          }
         } else if (state === 'ended') {
           v.paused = true;
           v.at = v.length;
           endedRef.current();
         }
       }),
-    [report]
+    [report, closeSession]
   );
 
   // Spotify meldet die Stelle nur bei Änderungen; dazwischen zählt die Anzeige selbst weiter
@@ -818,19 +908,20 @@ export function PlayerProvider({ children }) {
         });
         const headroom = context.createGain();
         headroom.gain.value = eqHeadroom(eqRef.current, context.sampleRate);
-        const level = context.createGain();
-        level.gain.value = levelValue.current;
-        levelRef.current = level;
-        // Jedes Deck → eigener Regler fürs Überblenden → Angleichen → Pegelabsenkung → Klangregler → Anzeige → Lautstärke
+        // Jedes Deck → eigenes Angleichen → eigener Regler fürs Überblenden → Pegelabsenkung → Klangregler → Anzeige → Lautstärke
         for (const deck of [deckA.current, deckB.current]) {
+          const level = context.createGain();
+          level.gain.value = deck === audioRef.current ? levelValue.current : 1;
           const fade = context.createGain();
           fade.gain.value = deck === audioRef.current ? 1 : 0;
-          context.createMediaElementSource(deck).connect(fade);
-          fade.connect(level);
+          context.createMediaElementSource(deck).connect(level);
+          level.connect(fade);
+          fade.connect(headroom);
+          deckLevels.current.set(deck, level);
           deckGains.current.set(deck, fade);
           deck.volume = 1;
         }
-        [level, headroom, ...filters, analyser].reduce((from, to) => (from.connect(to), to));
+        [headroom, ...filters, analyser].reduce((from, to) => (from.connect(to), to));
         filtersRef.current = filters;
         headroomRef.current = headroom;
         // Anzeige → Begrenzer → Lautstärke (der Regler liegt hinter dem Begrenzer: Er senkt nur noch)
@@ -951,12 +1042,17 @@ export function PlayerProvider({ children }) {
   }, [volume]);
   useEffect(() => store('musikapp.repeat', repeat), [repeat]);
   useEffect(() => store('musikapp.crossfade', crossfade), [crossfade]);
-  // Beim Titelwechsel gilt der neue Pegel sofort, damit der Anfang nicht zu laut kommt
+  // Beim Titelwechsel gilt der neue Pegel sofort, damit der Anfang nicht zu laut kommt, aber nur für das Deck, das ihn
+  // spielt. Beim Überblenden ist das schon das neue (audioRef zeigt vor dem Titelwechsel um); das auslaufende Deck behält
+  // seinen Pegel. Ob Album- oder Titelwert gilt, wird nur beim Titelwechsel entschieden: Ein Wechsel mitten im Titel
+  // wäre ein hörbarer Sprung.
   useEffect(() => {
-    levelValue.current = levelFactor(track, normalize);
-    if (levelRef.current) rampTo(levelRef.current.gain, levelValue.current, contextRef.current, 0.01);
+    albumModeRef.current = albumInOrder(queue, index, shuffle);
+    levelValue.current = levelFactor(track, normalize, albumModeRef.current);
+    const level = deckLevels.current.get(audioRef.current);
+    if (level) rampTo(level.gain, levelValue.current, contextRef.current, 0.01);
     store('musikapp.normalize', normalize);
-  }, [track, normalize]);
+  }, [track, normalize]); // eslint-disable-line react-hooks/exhaustive-deps
   const setEq = useCallback((values) => {
     eqRef.current = values;
     const context = contextRef.current;
@@ -995,26 +1091,40 @@ export function PlayerProvider({ children }) {
   }, []);
 
   // Den geladenen Titel von vorn abspielen
+  // Ein neuer Anlauf desselben Titels (Wiederholen, noch einmal angetippt) ist für Jellyfin eine neue Wiedergabe: Ende der
+  // alten, Start der neuen. Sonst zählte der Titel nur einmal. finished: Der Titel lief von selbst zu Ende.
   const restart = useCallback(
-    (item) => {
+    (item, finished = false) => {
       if (item.spotify) return startSpotify(item);
+      const again = reported.current?.id === item.id;
+      if (again) {
+        clearTimeout(pauseTimer.current);
+        report('stop', item, false, finished);
+      }
+      const restarted = () => {
+        if (!again) return;
+        reported.current = item;
+        report('start', item);
+      };
       if (vid.current.owns) {
         vid.current.intent = true;
         youtube.seek(0);
+        restarted();
         return youtube.play();
       }
       audioRef.current.currentTime = 0;
+      restarted();
       audioRef.current.play().catch(() => {});
     },
-    [startSpotify]
+    [startSpotify, report]
   );
 
   const next = useCallback(
     (auto = false) => {
-      if (auto && repeat === 'one') return restart(trackRef.current);
+      if (auto && repeat === 'one') return restart(trackRef.current, true);
       if (index + 1 < queue.length) setIndex(index + 1);
       else if (repeat === 'all' && queue.length > 1) setIndex(0);
-      else if (repeat === 'all' && queue.length === 1) restart(trackRef.current);
+      else if (repeat === 'all' && queue.length === 1) restart(trackRef.current, auto);
     },
     [index, queue.length, repeat, restart]
   );
@@ -1027,6 +1137,7 @@ export function PlayerProvider({ children }) {
     if (v.owns) {
       const target = Math.max(0, Math.min(seconds, (v.length || seconds) - 0.5));
       v.at = target;
+      listen.current?.listened.jump();
       youtube.seek(target);
       positionRef.current = target;
       setPosition(target);
@@ -1153,8 +1264,11 @@ export function PlayerProvider({ children }) {
     previous,
     playing,
     load: loadSent,
+    // Abgegeben an ein anderes Gerät: Hier ist die Wiedergabe für Jellyfin zu Ende. Wer sie hier wieder startet, beginnt neu.
     pauseHere: () => {
-      if (remote.current.playing) pauseNow();
+      if (!remote.current.playing) return;
+      pauseNow();
+      closeSession(false);
     },
     // Ohne laufenden oder geladenen Titel und bei Spotify gibt es nichts zum Mitnehmen
     snapshot: () => {
@@ -1332,32 +1446,28 @@ export function PlayerProvider({ children }) {
     [playTracks]
   );
 
-  // Favoriten: sofort anzeigen, bei einem Fehler zurücknehmen
-  const isFavorite = useCallback(
-    (item) =>
-      favorites[item.id] ??
-      (Boolean(item.favorite) || (!item.spotify && !item.local && versions.others(item).some((id) => favorites[id] ?? true))),
-    [favorites, versions]
-  );
+  // Favoriten: sofort anzeigen, bei einem Fehler zurücknehmen (sameSong.js: heartState, heartPlan)
+  const isFavorite = useCallback((item) => heartState(item, favorites, versions).shown, [favorites, versions]);
   // wanted: fest setzen statt umschalten (die Auswahl mehrerer Titel legt alle zu den Favoriten)
   const toggleFavorite = useCallback(
-    async (item, wanted = !isFavorite(item)) => {
+    async (item, wanted) => {
       if (item.local) return setError('Lokale Titel liegen nicht in Jellyfin und kommen deshalb nicht in die Favoriten.');
-      // Herz weg: auch von jeder anderen Version desselben Songs, sonst bliebe er in den Favoriten
-      const others = wanted || item.spotify ? [] : versions.others(item);
-      setFavorites((f) => ({ ...f, [item.id]: wanted, ...Object.fromEntries(others.map((id) => [id, false])) }));
-      try {
-        if (item.spotify) await spotify.setSaved(item.id, wanted);
-        else {
-          await Promise.all([item.id, ...others].map((id) => api(`/music/favorite/${id}`, { method: 'POST', body: { favorite: wanted } })));
-          // Erst nach dem Speichern: Favoritenseite und Zähler in der Bibliothek laden dann neu
-          playlistsChanged({ id: 'favorites', favorites: true });
-        }
-      } catch {
-        setFavorites((f) => ({ ...f, [item.id]: !wanted, ...Object.fromEntries(others.map((id) => [id, true])) }));
+      const plan = heartPlan(item, favorites, versions, wanted);
+      setFavorites((f) => ({ ...f, ...Object.fromEntries(plan.ids.map((id) => [id, plan.wanted])) }));
+      // Jede Anfrage einzeln: Was nicht ankam, geht zurück, was ankam, bleibt
+      const send = (id) => (item.spotify ? spotify.setSaved(id, plan.wanted) : api(`/music/favorite/${id}`, { method: 'POST', body: { favorite: plan.wanted } }));
+      heartsSaving.current++;
+      const results = await Promise.allSettled(plan.ids.map(send)).finally(() => heartsSaving.current--);
+      const failed = plan.ids.filter((_, i) => results[i].status === 'rejected');
+      if (failed.length) {
+        setFavorites((f) => ({ ...f, ...Object.fromEntries(failed.map((id) => [id, plan.before[id] ?? !plan.wanted])) }));
+        const why = results.find((r) => r.status === 'rejected').reason?.message;
+        setError(`${plan.wanted ? 'Das Herz' : 'Das Entfernen'} wurde nicht gespeichert${why ? `: ${why}` : '.'}`);
       }
+      // Erst nach dem Speichern: Favoritenseite und Zähler in der Bibliothek laden dann neu
+      if (!item.spotify && failed.length < plan.ids.length) playlistsChanged({ id: 'favorites', favorites: true });
     },
-    [isFavorite, versions]
+    [favorites, versions]
   );
 
   // Nur den Herz-Stand setzen, ohne Anfrage (die Auswahl "Zu Playlist hinzufügen" speichert selbst)
@@ -1548,9 +1658,11 @@ export function PlayerProvider({ children }) {
     if (!following || following.spotify || repeat === 'one' || sleep?.endOfTrack) return undefined;
     const together = Boolean(following.albumId) && following.albumId === track.albumId;
     const seconds = together || !contextRef.current ? 0 : crossfade;
-    const lead = Math.max(seconds, GAPLESS_LEAD);
+    const followIndex = index + 1 < queue.length ? index + 1 : 0;
     let timer;
     const check = () => {
+      // Der Vorlauf folgt der gemessenen Startverzögerung dieses Geräts (gapless.js)
+      const lead = Math.max(seconds, startLead.current);
       const audio = audioRef.current;
       const spare = spareDeck();
       if (!Number.isFinite(audio.duration) || audio.paused) {
@@ -1560,6 +1672,12 @@ export function PlayerProvider({ children }) {
       const left = audio.duration - audio.currentTime;
       if (left <= seconds + PRELOAD_SECONDS && spare.dataset.track !== following.id) {
         spare.dataset.track = following.id;
+        // Das Deck ist noch stumm: Es bekommt jetzt den Pegel seines Titels, hart, ohne dass das auslaufende Deck davon etwas hört
+        const spareLevel = deckLevels.current.get(spare);
+        if (spareLevel && contextRef.current) {
+          spareLevel.gain.cancelScheduledValues(contextRef.current.currentTime);
+          spareLevel.gain.setValueAtTime(levelFactor(following, normalize, albumInOrder(queue, followIndex, shuffle)), contextRef.current.currentTime);
+        }
         const fill = (src) => {
           if (spare.dataset.track !== following.id) return;
           spare.src = src;
@@ -1573,6 +1691,13 @@ export function PlayerProvider({ children }) {
         timer = setTimeout(check, left - lead < 1.5 ? 15 : 250);
         return;
       }
+      // Hat das nächste Deck noch nicht genug geladen, wartet die Übergabe, solange der alte Titel noch läuft: sonst käme
+      // Stille, bis es geladen ist. Erst die letzten 0,1 Sekunden übergeben auch ein Deck, das nicht bereit meldet
+      // (manche Browser laden ein pausiertes Element nie weiter), dann wie bisher.
+      if ((!deckReady(spare) || spare.dataset.track !== following.id) && left > 0.1) {
+        timer = setTimeout(check, 50);
+        return;
+      }
       // Übergabe: das andere Deck startet, das laufende klingt aus. Jellyfin erfährt das Ende des alten Titels
       // jetzt, solange audioRef noch auf ihn zeigt; sonst ginge die Stelle des neuen (0:00) mit, und Last.fm
       // zählte ihn nicht
@@ -1583,6 +1708,8 @@ export function PlayerProvider({ children }) {
       handoff.current = following.id;
       audioRef.current = spare;
       fading.current = audio;
+      // Messen, wie lange es bis zum ersten Ton dauert (onPlaying)
+      playStamp.current = performance.now();
       spare.play().catch(() => {});
       clearTimeout(fadeTimer.current);
       fadeTimer.current = setTimeout(() => {
@@ -1590,11 +1717,17 @@ export function PlayerProvider({ children }) {
         fading.current = null;
         emptyDeck(audio);
       }, seconds * 1000 + 500);
-      setIndex(index + 1 < queue.length ? index + 1 : 0);
+      setIndex(followIndex);
+      // Derselbe Titel gleich nochmal: Der Titelwechsel bleibt aus (gleiche Id), also meldet er hier den neuen Start
+      if (following.id === track.id) {
+        handoff.current = null;
+        reported.current = following;
+        report('start', following);
+      }
     };
     check();
     return () => clearTimeout(timer);
-  }, [playing, track, index, queue, repeat, sleep, crossfade, fadeDecks, videoActive]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [playing, track, index, queue, repeat, sleep, crossfade, fadeDecks, videoActive, normalize, shuffle]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Discord-Status (nur im Programm am PC): Titel, Künstler und Restzeit. Das Cover geht nur bei Spotify-Titeln
   // mit, denn Bilder aus Jellyfin sind außerhalb des Heimnetzes nicht zu sehen.
@@ -1718,6 +1851,7 @@ export function PlayerProvider({ children }) {
       if (!mine(e)) return;
       trouble.current.wants = true;
       setPlaying(true);
+      clearTimeout(pauseTimer.current);
       // Nach einer Übergabe meldet der Titelwechsel selbst den neuen Titel an
       if (!track || handoff.current) return;
       if (reported.current?.id === track.id) report('progress', track, false);
@@ -1733,11 +1867,25 @@ export function PlayerProvider({ children }) {
       clearTimeout(trouble.current.timer);
       clearTimeout(trouble.current.stall);
       Object.assign(trouble.current, { wants: false, run: null });
-      if (track && reported.current?.id === track.id && !audioRef.current.ended) report('progress', track, true);
+      listen.current?.listened.jump();
+      if (track && reported.current?.id === track.id && !audioRef.current.ended) {
+        report('progress', track, true);
+        // Lange Pause: für Jellyfin ist die Wiedergabe zu Ende (und zählt, wenn genug gehört wurde)
+        clearTimeout(pauseTimer.current);
+        pauseTimer.current = setTimeout(() => closeSession(true), PAUSE_STOP_MS);
+      }
     },
     onWaiting: (e) => mine(e) && watchStall(e.currentTarget),
     onStalled: (e) => mine(e) && watchStall(e.currentTarget),
-    onPlaying: (e) => mine(e) && clearTimeout(trouble.current.stall),
+    onPlaying: (e) => {
+      if (!mine(e)) return;
+      clearTimeout(trouble.current.stall);
+      // Erster Ton nach einer Übergabe: Die Dauer seit play() ist die Startverzögerung dieses Geräts
+      if (playStamp.current) {
+        startLead.current = nextLead(startLead.current, (performance.now() - playStamp.current) / 1000);
+        playStamp.current = 0;
+      }
+    },
     onTimeUpdate: (e) => {
       if (!mine(e)) return;
       // Es läuft wieder: Zähler zurück, Hinweis weg
@@ -1747,11 +1895,16 @@ export function PlayerProvider({ children }) {
         Object.assign(t, { tries: 0, skips: 0 });
       }
       positionRef.current = e.currentTarget.currentTime;
+      if (listen.current && listen.current.id === reported.current?.id && !e.currentTarget.paused) {
+        listen.current.listened.tick(e.currentTarget.currentTime, performance.now());
+      }
       // Im Hintergrund sieht niemand die Leiste: nur alle 5 Sekunden neu zeichnen (die Stelle selbst stimmt immer)
       if (document.hidden && Math.abs(positionRef.current - shownAt.current) < 5) return;
       shownAt.current = positionRef.current;
       setPosition(positionRef.current);
     },
+    // Gespult: Der Sprung zählt nicht als gehört
+    onSeeking: (e) => mine(e) && listen.current?.listened.jump(),
     onSeeked: (e) => mine(e) && reportNative(),
     onDurationChange: (e) => {
       if (mine(e) && Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);

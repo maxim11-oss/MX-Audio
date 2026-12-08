@@ -638,7 +638,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const { itemId, positionMs, paused } = req.body || {};
     if (!path || !/^[0-9a-f]{32}$/.test(String(itemId))) return res.status(400).json({ error: 'Ungültige Meldung.' });
     try {
-      await fetch(base() + path, {
+      const upstream = await fetch(base() + path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: authHeader() },
         body: JSON.stringify({
@@ -650,10 +650,16 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
         }),
         signal: AbortSignal.timeout(8000),
       });
+      if (upstream.ok) return res.json({ ok: true });
+      // Jellyfin hat die Meldung nicht angenommen. Der Player muss das wissen, sonst zählt er einen Titel, den Jellyfin
+      // (und damit Last.fm) nie sah. Fehler, die später vorbei sein können (Jellyfin kaputt, Zugang kurz abgelehnt,
+      // zu viele Anfragen), kommen als 502: Der Player meldet nach. Alles andere (Titel gelöscht) ist endgültig.
+      const later = upstream.status >= 500 || [401, 403, 408, 429].includes(upstream.status);
+      res.status(later ? 502 : upstream.status).json({ ok: false, error: `Jellyfin hat die Meldung nicht angenommen (${upstream.status}).` });
     } catch {
-      // Eine verlorene Meldung darf die Wiedergabe nicht stören
+      // Jellyfin nicht erreichbar: ehrlich zurückmelden, damit der Player nachmeldet; die Wiedergabe selbst läuft weiter
+      res.status(502).json({ ok: false, error: 'Jellyfin ist nicht erreichbar.' });
     }
-    res.json({ ok: true });
   });
 
   // ── Hörstatistik aus dem Jellyfin-Plugin "Playback Reporting" ──
