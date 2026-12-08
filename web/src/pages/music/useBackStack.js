@@ -1,0 +1,158 @@
+// Der Stapel geöffneter Ebenen der Musikseite (Album, Künstler, Playlist …) samt Browser-Verlauf, Scrollstellen und
+// dem mitwandernden Cover. Die Reihenfolge der Hooks und Effekte ist dieselbe wie vorher in Music().
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { isNative } from '../../api.js';
+import { takeMusicView } from '../../musicNav.js';
+import { morph } from '../../morph.js';
+import { touchWide } from '../../tablet.js';
+import { rememberSearch } from './Search.jsx';
+
+// Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
+const HEAD_COVER = '.detail > .cover';
+
+export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, term, root }) {
+  const scrolls = useRef([]);
+  const restore = useRef(null);
+  const scroller = () => root.current?.closest('.page-wrap');
+
+  // Eine Ebene tiefer: Scrollstand merken und einen Eintrag im Browser-Verlauf anlegen,
+  // damit auch die Zurück-Taste von Browser und Maus eine Ebene zurückführt
+  const depth = useRef(0);
+  depth.current = stack.length;
+  // Scrollstelle je Bereich, und wohin ein Wechsel aus einer geöffneten Ebene heraus führt
+  const tabScroll = useRef(new Map());
+  const tabTo = useRef(null);
+  // from: das angeklickte Cover; es wandert in den Kopf der neuen Seite und beim Zurückgehen wieder an seinen Platz
+  const origins = useRef([]);
+  const plain = useRef(false);
+  // Suchbegriff je Ebene: Wer einen Treffer öffnet und zurückgeht, steht wieder in seiner Suche
+  const terms = useRef([]);
+  const termNow = useRef('');
+  termNow.current = term;
+  const open = useCallback((view, from) => {
+    if (termNow.current) rememberSearch(termNow.current, view);
+    scrolls.current[depth.current] = scroller()?.scrollTop || 0;
+    origins.current[depth.current] = from || null;
+    terms.current[depth.current] = termNow.current;
+    window.history.pushState({ musicDepth: depth.current + 1 }, '');
+    restore.current = 0;
+    depth.current += 1;
+    morph(
+      () => {
+        setQuery('');
+        setTerm('');
+        setStack((current) => [...current, view]);
+      },
+      { name: 'cover', from, target: HEAD_COVER }
+    );
+  }, []);
+
+  // Handy: Jeder Bereich der Leiste (Start, Suche, Bibliothek, auch Statistik und Freunde aus dem Menü) behält seine
+  // geöffneten Ebenen und seinen Suchbegriff, wie bei Spotify. Beim Wechsel wird der Stand des alten Bereichs gemerkt
+  // (stashed), beim Zurückkommen steht er wieder da. trail sind die Bereiche davor: Zurück ganz oben in einem Bereich
+  // führt in den vorigen statt immer zum Start. arriving ist der Stand, der nach dem Verlassen der Ebenen (popstate)
+  // wiederhergestellt wird.
+  const stashed = useRef(new Map());
+  const trail = useRef([]);
+  const arriving = useRef(null);
+  const revive = useCallback((entry) => {
+    const levels = entry.stack.length;
+    for (let level = 1; level <= levels; level += 1) window.history.pushState({ musicDepth: level }, '');
+    scrolls.current = entry.scrolls.slice();
+    origins.current = entry.origins.slice();
+    terms.current = entry.terms.slice();
+    depth.current = levels;
+    restore.current = levels ? entry.scrolls[levels] || 0 : null;
+    setStack(entry.stack);
+    if (entry.term) {
+      setQuery(entry.term);
+      setTerm(entry.term);
+    }
+  }, []);
+
+  // Nach dem Neuladen mit geöffnetem Album steht dessen Ebene noch im Verlauf, obwohl die App wieder oben beginnt
+  useEffect(() => {
+    if (window.history.state?.musicDepth) window.history.replaceState(null, '');
+  }, []);
+
+  useEffect(() => {
+    const onPop = (e) => {
+      const target = e.state?.musicDepth || 0;
+      // Jemand ist vorwärts gegangen (Vor-Taste, Wischgeste), ohne dass es eine Ebene dort gibt: sofort wieder zurück,
+      // sonst stünde der Verlauf eine Ebene weiter als die Ansicht und Zurück wirkte erst beim zweiten Druck
+      if (target > depth.current && (isNative || touchWide())) {
+        window.history.back();
+        return;
+      }
+      if (target === depth.current) return;
+      restore.current = scrolls.current[target] || 0;
+      // Über die Leiste in einen anderen Bereich: dessen eigene Stelle, nicht die des verlassenen
+      if (plain.current && tabTo.current !== null) restore.current = tabScroll.current.get(tabTo.current) || 0;
+      tabTo.current = null;
+      const searched = plain.current ? '' : terms.current[target];
+      const update = () => {
+        setStack((current) => current.slice(0, target));
+        if (searched) {
+          setQuery(searched);
+          setTerm(searched);
+        }
+      };
+      // Beim Wechsel des Bereichs blendet schon die neue Ansicht ein; nur der Weg zurück führt das Cover heim
+      if (plain.current) {
+        update();
+        // Wechsel in einen Bereich mit gemerkten Ebenen (Handy): erst raus aus den alten, dann die neuen wieder öffnen
+        const entry = arriving.current;
+        arriving.current = null;
+        if (entry) revive(entry);
+      } else {
+        morph(update, { name: 'cover', to: () => origins.current[target], target: HEAD_COVER });
+        // Der Fokus kehrt auf die Karte zurück, von der man kam (sonst fiele er auf die Seite)
+        setTimeout(() => {
+          const from = origins.current[target]?.closest('button, a');
+          if (from?.offsetParent && (!document.activeElement || document.activeElement === document.body)) from.focus({ preventScroll: true });
+        }, 80);
+      }
+      plain.current = false;
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [revive]);
+
+  // Nach dem Wechsel der Ebene an die gemerkte Stelle scrollen. Hängt am Stapel selbst, nicht an seiner Länge:
+  // Beim Wechsel des Bereichs kann der neue Stapel gleich tief sein wie der alte.
+  useLayoutEffect(() => {
+    if (restore.current === null) return;
+    const target = restore.current;
+    restore.current = null;
+    const element = scroller();
+    if (element) element.scrollTop = target;
+  }, [stack]);
+
+  // Jeder Bereich (Start, Suche, Bibliothek …) behält beim Wechseln seine eigene Stelle
+  useLayoutEffect(() => {
+    if (depth.current) return;
+    const element = scroller();
+    if (element) element.scrollTop = tabScroll.current.get(tab) || 0;
+  }, [tab]);
+
+  // Ein anderer Chip der Bibliothek beginnt oben (nur, wenn der Bereich gerade zu sehen ist)
+  const shelfBefore = useRef(shelf);
+  useLayoutEffect(() => {
+    if (shelfBefore.current === shelf) return;
+    shelfBefore.current = shelf;
+    const element = scroller();
+    if (element && !depth.current && tab === 'library') element.scrollTop = 0;
+  }, [shelf, tab]);
+
+  useEffect(() => {
+    const onOpen = () => {
+      const next = takeMusicView();
+      if (next) open(next);
+    };
+    onOpen();
+    window.addEventListener('app:music-open', onOpen);
+    return () => window.removeEventListener('app:music-open', onOpen);
+  }, [open]);
+
+  return { scrolls, restore, scroller, depth, tabScroll, tabTo, origins, plain, terms, termNow, open, stashed, trail, arriving, revive };
+}

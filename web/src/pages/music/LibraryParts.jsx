@@ -1,0 +1,373 @@
+// Bausteine der Bibliothek: Zeile, Buchstabenleiste, Leiste mit Sortierung, Ziehen zum Sortieren
+import { memo, useEffect, useRef, useState } from 'react';
+import { Icon } from '../../icons.jsx';
+import { Cover } from '../../Cover.jsx';
+import Menu, { cancelContextMenu, openContextMenu } from '../../Menu.jsx';
+import { ShareItem } from '../../ShareSheet.jsx';
+import { initialOfName } from '../../sortName.js';
+import { tap } from '../../haptics.js';
+import { notice } from '../../toast.js';
+import { PlaylistArt } from '../../playlistArt.jsx';
+import { ViewMenu } from '../../TitleBar.jsx';
+import { isPinned, isSpecialPin, movePin, togglePin } from '../../pins.js';
+import { inLibrary, toggleLibrary, useLibrary } from '../../library.js';
+
+// Eine Zeile der Bibliothek auf dem Handy. Lange drücken öffnet wie bei Spotify ein kleines Menü zum Anheften;
+// der Knopf dafür liegt unsichtbar am rechten Rand, damit das Menü dort aufgeht.
+// drag: Eigenschaften zum Verschieben angehefteter Kacheln (usePinDrag)
+// live: 'playing' oder 'paused', wenn gerade aus diesem Album oder dieser Playlist gehört wird; saved: liegt
+// vollständig auf dem Handy; onPlay(entry, next) spielt den Eintrag ab oder reiht ihn als Nächstes ein
+// Gemerkt wie die Titelzeilen: In einer Liste mit 800 Alben zeichnet nur neu, was sich an der Zeile selbst ändert
+export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload, bare }) {
+  const inside = inLibrary(useLibrary(), entry.id);
+  return (
+    <div
+      {...drag}
+      data-initial={initial || undefined}
+      className={['card-wrap lib-row', current && 'on', drag?.className].filter(Boolean).join(' ')}
+      onContextMenu={(e) => {
+        drag?.onContextMenu?.(e);
+        if (!entry.type || e.defaultPrevented) return;
+        if (!openContextMenu(e)) e.preventDefault();
+      }}
+    >
+      <button className="card" onClick={onClick || ((e) => open(entry, e.currentTarget.querySelector('.cover')))}>
+        {bare ? null : art || (entry.type === 'playlist' ? <PlaylistArt id={entry.id} imageId={entry.imageId} size={coverSize} /> : <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />)}
+        <strong className={live ? 'lib-live' : undefined}>{entry.name}</strong>
+        <small>
+          {live && (
+            <span className={live === 'playing' ? 'eq lib-eq' : 'eq lib-eq still'} role="img" aria-label="Läuft gerade">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
+          {pinned && (
+            <span className="pin-mark" role="img" aria-label="Angeheftet">
+              <Icon name="pin" size={13} />
+            </span>
+          )}
+          {saved && (
+            <span className="dl-mark" role="img" aria-label="Heruntergeladen">
+              <Icon name="downloaded" size={13} />
+            </span>
+          )}
+          {entry.sub}
+        </small>
+      </button>
+      {entry.type && (
+        <Menu
+          label={`Mehr zu ${entry.name}`}
+          className="icon-btn lib-row-menu"
+          head={{ imageId: entry.imageId, title: entry.name, subtitle: entry.sub, round: entry.type === 'artist' }}
+        >
+          {onPlay && entry.type !== 'artist' && (
+            <>
+              <button role="menuitem" onClick={() => onPlay(entry, 'play')}>
+                Abspielen
+              </button>
+              <button role="menuitem" onClick={() => onPlay(entry, 'shuffle')}>
+                Zufällig abspielen
+              </button>
+              <button role="menuitem" onClick={() => onPlay(entry, 'next')}>
+                Als Nächstes
+              </button>
+              {onDownload && (
+                <button role="menuitem" onClick={() => onDownload(entry, saved)}>
+                  {saved ? 'Download entfernen' : 'Herunterladen'}
+                </button>
+              )}
+            </>
+          )}
+          {/* Die Favoriten gehören immer dazu und stehen immer bei den Angehefteten */}
+          {!isSpecialPin(entry.id) && (
+            <>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  notice(toggleLibrary(entry) ? 'Zur Bibliothek hinzugefügt' : 'Aus der Bibliothek entfernt');
+                }}
+              >
+                {inside ? 'Aus Bibliothek entfernen' : 'Zur Bibliothek hinzufügen'}
+              </button>
+              <button role="menuitem" onClick={() => togglePin(entry)}>
+                {pinned ? 'Lösen' : 'Anheften'}
+              </button>
+            </>
+          )}
+          {/* Dasselbe wie Ziehen, ohne Geste (für Bedienungshilfen und unruhige Hände) */}
+          {pinned && (
+            <>
+              <button role="menuitem" onClick={() => movePin(entry.id, -1)}>
+                Nach vorne
+              </button>
+              <button role="menuitem" onClick={() => movePin(entry.id, 1)}>
+                Nach hinten
+              </button>
+            </>
+          )}
+          {entry.type === 'playlist' && <ShareItem target={{ type: 'playlist', id: entry.id, name: entry.name }} />}
+          <button role="menuitem" onClick={() => open(entry)}>
+            Öffnen
+          </button>
+        </Menu>
+      )}
+    </div>
+  );
+});
+
+// Lange Listen der Bibliothek: Der erste Schwung steht sofort, der Rest kommt in kleinen Portionen nach, ohne
+// dass man scrollen muss (anders als useChunked: Buchstabenleiste und schnelles Wischen brauchen bald alle
+// Zeilen). key steht für die Ansicht (Chip, Sortierung, Suche); wechselt sie, beginnt die Liste wieder klein.
+export function useGrowing(items, key, first = 40, step = 120) {
+  const [state, setState] = useState({ key, count: first });
+  let count = state.count;
+  if (state.key !== key) {
+    count = first;
+    setState({ key, count: first });
+  }
+  const total = items.length;
+  useEffect(() => {
+    if (count >= total) return undefined;
+    const timer = setTimeout(() => setState((now) => (now.key === key ? { key, count: now.count + step } : now)), 40);
+    return () => clearTimeout(timer);
+  }, [count, total, key]);
+  return count >= total ? items : items.slice(0, count);
+}
+
+// Sortieren nach Namen und Buchstabenleiste: überall derselbe Schlüssel (sortName.js)
+export const initialOf = initialOfName;
+
+// Buchstabenleiste am rechten Rand (Handy, alphabetische Sortierung): Antippen oder mit dem Finger darüberfahren
+// springt zum ersten Eintrag mit diesem Buchstaben. Die Zeilen tragen dafür data-initial.
+export function AlphaRail({ letters }) {
+  const [active, setActive] = useState(null);
+  const last = useRef(null);
+  const pick = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const at = Math.max(0, Math.min(letters.length - 1, Math.floor(((e.clientY - box.top) / box.height) * letters.length)));
+    const letter = letters[at];
+    if (letter === last.current) return;
+    last.current = letter;
+    setActive(letter);
+    tap(5);
+    // Zweimal: Zeilen außerhalb des Bildes haben nur eine geschätzte Höhe, erst der zweite Sprung sitzt genau
+    const jump = () => document.querySelector(`.lib-row[data-initial="${letter}"]`)?.scrollIntoView({ block: 'start' });
+    jump();
+    requestAnimationFrame(jump);
+  };
+  const end = () => {
+    last.current = null;
+    setActive(null);
+  };
+  return (
+    <>
+      <div
+        className="alpha-rail"
+        role="group"
+        aria-label="Zu einem Buchstaben springen"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          pick(e);
+        }}
+        onPointerMove={(e) => last.current !== null && pick(e)}
+        onPointerUp={end}
+        onPointerCancel={end}
+      >
+        {letters.map((letter) => (
+          <span key={letter} className={letter === active ? 'on' : undefined}>
+            {letter}
+          </span>
+        ))}
+      </div>
+      {active && (
+        <div className="alpha-bubble" aria-hidden="true">
+          {active}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Angeheftetes zuerst (in der Reihenfolge der Pins), dann der Rest in seiner Sortierung
+export function pinnedFirst(entries, pins) {
+  const pinned = pins.map((pin) => entries.find((e) => e.id === pin.id) || pin);
+  return [...pinned, ...entries.filter((e) => !isPinned(pins, e.id))];
+}
+
+export const NO_ROWS = [];
+export const SIDE_VIEWS = [['compact'], ['list'], ['grid']];
+// Die Sortierung gilt für alles, was nicht angeheftet ist. Angeheftetes steht immer, wie es gezogen wurde (Version
+// 0.9.74 sortierte es mit um; das warf die eigene Reihenfolge durcheinander).
+export const LIB_SORTS = [['recent'], ['added'], ['name'], ['creator']];
+const LIB_SORT_LABELS = { recent: 'Zuletzt gespielt', added: 'Zuletzt hinzugefügt', name: 'Alphabetisch', creator: 'Ersteller' };
+// Die Chips der Bibliothek in Spotifys Reihenfolge (Genres nur in der großen Ansicht am Handy)
+export const LIB_FILTERS = [
+  ['playlists', 'Playlists'],
+  ['albums', 'Alben'],
+  ['artists', 'Künstler'],
+];
+
+// Was die Bibliothek sagt, wenn unter dem gewählten Chip noch nichts steht
+export const LIB_EMPTY = {
+  all: 'Deine Bibliothek ist noch leer. Tippe auf einer Album-, Künstler- oder Playlistseite auf das Plus, um etwas hinzuzufügen.',
+  playlists: 'Noch keine Playlists in deiner Bibliothek. Lege eine an oder tippe auf einer Playlistseite auf das Plus.',
+  albums: 'Noch keine Alben in deiner Bibliothek. Tippe auf einer Albumseite auf das Plus, um es hinzuzufügen.',
+  artists: 'Noch keine Künstler in deiner Bibliothek. Tippe auf einer Künstlerseite auf das Plus, um sie hinzuzufügen.',
+};
+
+// Die Zeile über der Bibliothek, wie bei Spotify: links Suchen und Sortieren, rechts Raster oder Liste
+export function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onView, compact = false }) {
+  const [searching, setSearching] = useState(Boolean(query));
+  const field = useRef(null);
+  useEffect(() => {
+    if (searching) field.current?.focus();
+  }, [searching]);
+  const close = () => {
+    onQuery('');
+    setSearching(false);
+  };
+  // Am Handy öffnet die Lupe oben im Kopf das Suchfeld dieser Zeile
+  useEffect(() => {
+    if (!compact) return undefined;
+    const openSearch = () => {
+      setSearching(true);
+      field.current?.focus();
+    };
+    window.addEventListener('app:lib-search', openSearch);
+    return () => window.removeEventListener('app:lib-search', openSearch);
+  }, [compact]);
+  return (
+    <div className="toolbar lib-bar">
+      {searching ? (
+        <label className="lib-search">
+          <Icon name="search" size={16} />
+          <input
+            ref={field}
+            className="bare"
+            type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
+            value={query}
+            onChange={(e) => onQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && close()}
+            placeholder="In Bibliothek suchen"
+            aria-label="In Bibliothek suchen"
+          />
+          <button className="icon-btn" onClick={close} aria-label="Suche schließen">
+            <Icon name="close" size={16} />
+          </button>
+        </label>
+      ) : (
+        onQuery && !compact && (
+          <button className="icon-btn" onClick={() => setSearching(true)} aria-label="In Bibliothek suchen" title="In Bibliothek suchen">
+            <Icon name="search" size={18} />
+          </button>
+        )
+      )}
+      {!searching && (
+        <span className="lib-sort">
+          <Icon name="sort" size={16} />
+          <label className="select">
+            Sortieren
+            <select value={sort} onChange={(e) => onSort(e.target.value)} aria-label="Sortieren">
+              {LIB_SORTS.map(([id]) => (
+                <option key={id} value={id}>
+                  {compact && id === 'recent' ? 'Zuletzt' : LIB_SORT_LABELS[id]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </span>
+      )}
+      <span className="lib-gap" />
+      {onView && !searching && <ViewMenu view={view} onView={onView} />}
+      {onLayout && !searching && (
+        <button className="icon-btn" onClick={() => onLayout(layout === 'grid' ? 'list' : 'grid')} aria-label={layout === 'grid' ? 'Als Liste zeigen' : 'Als Raster zeigen'}>
+          <Icon name={layout === 'grid' ? 'list' : 'grid'} size={18} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Angeheftete Kacheln direkt verschieben: am Handy kurz gedrückt halten, bis die Kachel sich hebt, dann ziehen;
+// mit der Maus einfach ziehen. Die Kachel folgt dem Finger, die Kachel darunter wird markiert; losgelassen
+// rückt die gezogene an deren Platz (onMove). Solange gezogen wird, scrollt die Seite nicht.
+export function usePinDrag(onMove) {
+  const [drag, setDrag] = useState(null); // { id, dx, dy, over }
+  const state = useRef(null);
+  const stop = useRef(() => {});
+  useEffect(() => () => stop.current(), []);
+  const begin = (e, id) => {
+    if (e.button > 0) return;
+    stop.current();
+    const s = { id, x: e.clientX, y: e.clientY, active: false, mouse: e.pointerType === 'mouse', over: id };
+    state.current = s;
+    const blockScroll = (ev) => (s.active || s.held) && ev.cancelable && ev.preventDefault();
+    const activate = () => {
+      s.active = true;
+      navigator.vibrate?.(12);
+      setDrag({ id, dx: 0, dy: 0, over: id });
+    };
+    // Mit dem Finger hebt langes Drücken die Kachel nicht sofort: Es "hält" nur (held), und das Menü der Zeile
+    // (contextmenu, Menu.jsx) geht beim Loslassen auf, wie bei Spotify. Bewegt sich der Finger nach dem Halten,
+    // wird daraus Verschieben, und das wartende Menü bleibt zu. Mit der Maus wird sofort gezogen.
+    const hold = !s.mouse;
+    const timer = s.mouse ? null : setTimeout(() => (s.held = true), 380);
+    const move = (ev) => {
+      const dx = ev.clientX - s.x;
+      const dy = ev.clientY - s.y;
+      if (!s.active) {
+        if (s.mouse && Math.hypot(dx, dy) > 6) activate();
+        else if (hold && s.held && Math.hypot(dx, dy) > 10) {
+          // Das Menü, falls schon offen oder beim Loslassen fällig, bleibt nicht unter der Kachel stehen
+          cancelContextMenu();
+          document.querySelector('[popover="auto"]:popover-open')?.hidePopover?.();
+          activate();
+        } else if (!s.mouse && !s.held && Math.hypot(dx, dy) > 10) finish(false);
+        return;
+      }
+      const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-pin-id]');
+      s.over = under?.dataset.pinId || s.over;
+      setDrag({ id, dx, dy, over: s.over });
+    };
+    const finish = (done = true) => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      document.removeEventListener('touchmove', blockScroll);
+      stop.current = () => {};
+      if (done && s.active && s.over !== s.id) onMove(s.id, s.over);
+      // Der Klick nach dem Loslassen öffnet nicht die Kachel
+      s.dropped = s.active;
+      setDrag(null);
+    };
+    const up = () => finish(true);
+    const cancel = () => finish(false);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    document.addEventListener('touchmove', blockScroll, { passive: false });
+    stop.current = () => finish(false);
+  };
+  // Was jede angeheftete Kachel bekommt
+  const props = (id) => ({
+    'data-pin-id': id,
+    className: drag?.id === id ? 'dragging' : drag && drag.over === id ? 'drop-target' : undefined,
+    style: drag?.id === id ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined,
+    onPointerDown: (e) => begin(e, id),
+    onClickCapture: (e) => {
+      if (state.current?.dropped) {
+        state.current.dropped = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    // Langes Drücken öffnet sonst das Menü der Kachel
+    onContextMenu: (e) => {
+      // Nur, wenn die Kachel schon gehoben ist; sonst öffnet langes Drücken das Menü der Zeile
+      if (state.current && !state.current.mouse && state.current.active) e.preventDefault();
+    },
+  });
+  return { dragging: Boolean(drag), props };
+}
