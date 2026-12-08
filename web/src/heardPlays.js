@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { keepPlays, mergePlays } from './playsMerge.js';
+
+export { keepPlays, mergePlays };
 
 // Spalte „Wiedergaben“ auf Album- und Playlistseiten (Maxim 7.12.: „mach dass die zahl nach jedem titel sofort steigt“).
 // Die Zahlen zählt der Vergleichsdienst (social/stats.js, plays). Meldet der Player einen Titel als zu Ende gehört
@@ -15,21 +18,10 @@ export function announceHeard(id) {
   window.dispatchEvent(new CustomEvent(HEARD, { detail: { id } }));
 }
 
-// Was die Seite zeigt: die Zahlen vom Dienst (server, null solange sie fehlen) und für Titel, die gerade gehört
-// wurden, die Untergrenze aus der App (floor: Id → Zahl, die mindestens dastehen muss).
-// Liefert { shown, floor }: shown die angezeigten Zahlen, floor die Untergrenzen, die noch gebraucht werden.
-export function mergePlays(server, floor) {
-  // Ohne Zahlen vom Dienst bleibt die Spalte leer: Eine Untergrenze von 1 wäre vor der ersten Antwort meist falsch
-  if (!server) return { shown: null, floor };
-  const shown = { ...server };
-  const kept = {};
-  for (const [id, least] of Object.entries(floor)) {
-    // Das Größere gewinnt, damit die Zahl nie zurückspringt; hat der Dienst aufgeholt, wird die Untergrenze nicht mehr gebraucht
-    shown[id] = Math.max(server[id] ?? 0, least);
-    if ((server[id] ?? 0) < least) kept[id] = least;
-  }
-  return { shown, floor: kept };
-}
+
+
+// Wartezeiten für weitere Versuche, wenn beim Öffnen keine Zahlen kommen (Dienst kurz nicht erreichbar oder zu langsam)
+export const RETRY_MS = [1500, 4000, 10000, 30000];
 
 // ids: Titel-Ids der Seite, durch Komma getrennt ('' = keine Spalte)
 export function useHeardPlays(ids) {
@@ -38,14 +30,47 @@ export function useHeardPlays(ids) {
   const latest = useRef({ ids, server, floor });
   latest.current = { ids, server, floor };
 
-  // Neue Seite oder andere Titel: von vorn
+  // Neue Seite oder andere Titel: von vorn. Bleiben die Zahlen aus, noch ein paar Mal nachfragen, dazu sobald das
+  // Netz zurück ist oder das Fenster wieder in den Vordergrund kommt.
   useEffect(() => {
     let alive = true;
+    let timer = 0;
+    let tries = 0;
+    let got = false;
     setServer(null);
     setFloor({});
-    if (ids) api(`/music/plays?ids=${ids}`).then((data) => alive && setServer(data), () => {});
+    if (!ids) return undefined;
+    const load = () => {
+      clearTimeout(timer);
+      api(`/music/plays?ids=${ids}`).then(
+        (data) => {
+          if (!alive) return;
+          if (keepPlays(null, data)) {
+            got = true;
+            setServer((old) => keepPlays(old, data));
+          } else again();
+        },
+        () => alive && again()
+      );
+    };
+    const again = () => {
+      if (got || tries >= RETRY_MS.length) return;
+      timer = setTimeout(load, RETRY_MS[tries++]);
+    };
+    const wake = () => {
+      if (!got && alive && document.visibilityState !== 'hidden') {
+        tries = 0;
+        load();
+      }
+    };
+    load();
+    window.addEventListener('online', wake);
+    document.addEventListener('visibilitychange', wake);
     return () => {
       alive = false;
+      clearTimeout(timer);
+      window.removeEventListener('online', wake);
+      document.removeEventListener('visibilitychange', wake);
     };
   }, [ids]);
 
@@ -62,9 +87,17 @@ export function useHeardPlays(ids) {
       setFloor((old) => ({ ...old, [id]: before + 1 }));
       // Mehrere Titel kurz hintereinander (Vorspulen): eine Nachfrage
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        api(`/music/plays?ids=${ids}&fresh=1`).then((data) => alive && setServer(data), () => {});
-      }, CONFIRM_MS);
+      // Kommt dabei nichts, bleiben die bisherigen Zahlen samt Untergrenze stehen und es gibt einen zweiten Versuch
+      const ask = (left) =>
+        api(`/music/plays?ids=${ids}&fresh=1`).then(
+          (data) => {
+            if (!alive) return;
+            if (keepPlays(null, data)) setServer((old) => keepPlays(old, data));
+            else if (left) timer = setTimeout(() => ask(left - 1), 5000);
+          },
+          () => alive && left && (timer = setTimeout(() => ask(left - 1), 5000))
+        );
+      timer = setTimeout(() => ask(1), CONFIRM_MS);
     };
     window.addEventListener(HEARD, onHeard);
     return () => {
