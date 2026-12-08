@@ -1,6 +1,8 @@
 // Tastenkürzel im Programmfenster
 import { useEffect } from 'react';
 import { steer, steered } from '../devices.js';
+import { runUndo } from '../toast.js';
+import { isNavKey, ownsNavKey } from './keyGuard.js';
 
 export function useKeyboard(R, p) {
   const { positionRef } = R;
@@ -20,7 +22,14 @@ export function useKeyboard(R, p) {
         e.preventDefault();
         return;
       }
+      // Strg+Z macht die Aktion eines stehenden „Rückgängig“-Hinweises rückgängig (sonst bleibt die Taste unberührt)
+      if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing && runUndo()) {
+        e.preventDefault();
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey || typing) return;
+      // Regler, Reiter, Auswahlgruppen, Menüs und der Seitenleisten-Griff brauchen Pfeile, Pos1 und Ende für sich
+      if (isNavKey(e.key) && ownsNavKey(e.target, e.key)) return;
       // Leertaste ist immer Play/Pause (Maxims Wunsch vom 30.11.2026), auch wenn ein Knopf oder Link den Fokus hat:
       // Nach jedem Klick stünde der Fokus dort, und die Leertaste drückte sonst diesen Knopf erneut. Knöpfe gehen
       // mit der Tastatur weiter über Enter. Gedrückt halten löst nur einmal aus und scrollt die Seite nicht.
