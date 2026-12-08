@@ -72,6 +72,8 @@ export function useTransport(R, p) {
     }
     const target = Math.max(0, Math.min(seconds, (audio.duration || seconds) - 0.25));
     audio.currentTime = target;
+    // Sofort merken wie bei Video und Spotify: Mehrmals schnell Pfeil rechts springt sonst vom alten Stand aus
+    positionRef.current = target;
     setPosition(target);
   }, []);
 

@@ -1,6 +1,6 @@
 // Alle Refs, die mehrere Teile des Players gemeinsam nutzen (Decks, Audiokette, Meldungen, Störung …). Sie werden
 // hier genau einmal angelegt und den Hooks als ein Objekt weitergegeben.
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { GAPLESS_LEAD } from '../gapless.js';
 import { readSession } from './useSession.js';
 
@@ -46,7 +46,8 @@ export function usePlayerRefs({ volume, eq }) {
   const trackRef = useRef(null);
   const endedRef = useRef(() => {});
   // Was beim letzten Mal lief, steht nach dem Neuladen wieder bereit – pausiert an derselben Stelle
-  const saved = useRef(readSession()).current;
+  // Nur beim ersten Render lesen (useState mit Funktion), nicht bei jedem: das Parsen der Reihe kostet bei 500 Titeln
+  const [saved] = useState(readSession);
   const restoring = useRef(Boolean(saved?.queue?.length));
   const restored = useRef(null);
   // Von einem anderen Gerät hergeschickt (load): Titel, Stelle und ob er gleich spielen soll. Gilt wie die
