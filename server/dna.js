@@ -592,7 +592,7 @@ function makeWriter(file, label) {
   let pending = null; // Text, der noch nicht auf der Platte ist
   let inflight = null; // Text, der gerade geschrieben wird
   let running = null;
-
+  let current = null; // tmp-Datei des laufenden Schreibvorgangs
   async function run() {
     while (pending !== null) {
       inflight = pending;
