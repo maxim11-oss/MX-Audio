@@ -5,12 +5,15 @@ export function norm(s) {
   return String(s || '')
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/\(.*?\)|\[.*?\]/g, ' ')
     .replace(/\s-\s.*$/, ' ')
     .replace(/\b(feat|ft)\b\.?.*$/, ' ')
     .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9]+/g, ' ')
+    // Buchstaben und Ziffern jeder Schrift behalten: Mit nur a–z blieb von „カワキヲアメク“ oder „無能“ nichts übrig,
+    // solche Titel wurden nie gefunden, obwohl sie auf dem Server lagen (Maxim 8.12.). \p{M}: japanische Zeichen
+    // tragen nach NFD ihr Dakuten einzeln
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
     .trim();
 }
 
@@ -93,6 +96,44 @@ export function matcher(library) {
     }
     return best ? { track: best, exact: false } : null;
   };
+}
+
+// Eine Playlist in der Reihenfolge ihrer Wunschliste: Titel an ihren Platz, was fehlt als { Missing } dazwischen.
+// tracks: Titel der Playlist (Jellyfin), wanted: [{ title, artist, album, id }]. Die gemerkte Liste kann veraltet
+// sein: Steht ein Eintrag ohne Id in Wahrheit schon in der Playlist, rückt der Titel an seinen Platz, statt oben
+// „Nicht vorhanden“ zu zeigen und ihn unten noch einmal anzuhängen (Abuzz' „Chromed“, 8.12.). Nur sichere Treffer.
+// Was die Liste gar nicht kennt, steht am Ende.
+export function placeWishlist(tracks, wanted) {
+  if (!wanted.length) return tracks;
+  const waiting = new Map();
+  for (const track of tracks) {
+    if (waiting.has(track.Id)) waiting.get(track.Id).push(track);
+    else waiting.set(track.Id, [track]);
+  }
+  const used = new Set();
+  const linked = wanted.map((entry) => {
+    const track = entry.id ? waiting.get(entry.id)?.shift() : null;
+    if (track) used.add(track);
+    return track || null;
+  });
+  // Erst nach den festen Zuordnungen, damit kein Eintrag einem anderen seinen Titel wegnimmt
+  let spare = tracks.filter((track) => !used.has(track));
+  const rows = [];
+  wanted.forEach((entry, i) => {
+    if (linked[i]) return rows.push(linked[i]);
+    if (spare.length) {
+      const find = matcher(spare.map((track) => ({ track, title: track.Name, artist: track.Artists?.join(', ') || track.AlbumArtist || '', album: track.Album || '' })));
+      const hit = find(entry);
+      if (hit?.exact) {
+        spare = spare.filter((track) => track !== hit.track.track);
+        return rows.push(hit.track.track);
+      }
+    }
+    // Ein zugeordneter Titel, der aus der Playlist entfernt wurde, taucht nicht als fehlend auf
+    if (!entry.id) rows.push({ Missing: true, Name: entry.title, Artist: entry.artist });
+    return undefined;
+  });
+  return rows.concat(spare);
 }
 
 // CSV-Parser (Anführungszeichen, Trennzeichen und Zeilenumbrüche in Feldern)

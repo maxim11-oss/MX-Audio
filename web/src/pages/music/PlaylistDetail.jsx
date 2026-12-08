@@ -7,7 +7,7 @@ import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
 import Menu from '../../Menu.jsx';
 import Dialog from '../../Dialog.jsx';
-import { matcher } from '../../importLib.js';
+import { matcher, placeWishlist } from '../../importLib.js';
 import { useNarrow } from '../../narrow.js';
 import { ShareItem } from '../../ShareSheet.jsx';
 import { toTrack } from '../../player.jsx';
@@ -27,27 +27,6 @@ import { loadLibrary } from './lazy.js';
 import { PlayButtons } from './PlayButtons.jsx';
 import { editPlaylist, addSongs } from './PlaylistDialogs.jsx';
 import { TrackList } from './TrackList.jsx';
-
-// Importierte Playlist in ihrer ursprünglichen Reihenfolge: was in der Bibliothek fehlt, steht als Platzhalter
-// an seinem Platz; was später in Jellyfin dazukam, hängt am Ende.
-function withMissing(tracks, wanted) {
-  if (!wanted.length) return tracks;
-  const waiting = new Map();
-  for (const track of tracks) {
-    if (waiting.has(track.Id)) waiting.get(track.Id).push(track);
-    else waiting.set(track.Id, [track]);
-  }
-  const rows = [];
-  const used = new Set();
-  for (const entry of wanted) {
-    const track = entry.id ? waiting.get(entry.id)?.shift() : null;
-    if (track) {
-      rows.push(track);
-      used.add(track);
-    } else if (!entry.id) rows.push({ Missing: true, Name: entry.title, Artist: entry.artist });
-  }
-  return rows.concat(tracks.filter((track) => !used.has(track)));
-}
 
 // Umbenennen und Löschen einer Playlist, jeweils mit eigener Rückfrage
 function PlaylistEdit({ id, name, mode, onRenamed, onDeleted, onClose }) {
@@ -238,7 +217,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   // Sortieren und Platzhalter einfügen kostet bei 5000 Titeln: nur neu, wenn sich Daten oder Sortierung ändern
   const view = useMemo(() => {
     if (!shown) return null;
-    const rows = sortPlaylistRows(withMissing(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted), { by: sort.by, desc: sort.desc });
+    const rows = sortPlaylistRows(placeWishlist(shown.Items.filter((item) => item.Type === 'Audio'), shown.wanted), { by: sort.by, desc: sort.desc });
     const tracks = rows.filter((item) => !item.Missing);
     return { rows, tracks, missing: rows.length - tracks.length };
   }, [shown, sort.by, sort.desc]);

@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { matchAll, matcher, parseCSV, similarity, tracksFromText } from '../web/src/importLib.js';
+import { matchAll, matcher, parseCSV, placeWishlist, similarity, tracksFromText } from '../web/src/importLib.js';
 
 const lib = [
   { id: 1, title: 'Paper Moons', artist: 'Kiri Vale', album: 'Seven Windows' },
@@ -55,3 +55,28 @@ assert.strictEqual(result[0].exact, true);
 assert.strictEqual(result[1].found, null);
 
 console.log('import tests ok');
+
+// Andere Schriften: japanische Titel wurden nie gefunden, weil nur a–z übrig blieb
+const world = matcher([{ id: 'jp', title: 'カワキヲアメク', artist: '美波', album: '' }, { id: 'kanji', title: '無能', artist: 'Österreich', album: '' }]);
+assert.strictEqual(world({ title: 'カワキヲアメク', artist: '美波' }).track.id, 'jp');
+assert.strictEqual(world({ title: '無能', artist: 'Österreich' }).track.id, 'kanji');
+assert.strictEqual(world({ title: 'ガ', artist: '美波' }), null);
+
+// Veraltete Wunschliste: Was schon in der Playlist steht, rückt an seinen Platz; Fehlendes bleibt Platzhalter
+const inList = [
+  { Id: 'a', Name: 'Louise', Artists: ['TV Girl'] },
+  { Id: 'b', Name: 'skin', Artists: ['otuka'] },
+  { Id: 'c', Name: "World's A Fuck", Artists: ['Sematary', 'Ghost Mountain'] },
+  { Id: 'd', Name: 'Extra', Artists: ['Wer'] },
+];
+const old = [
+  { title: 'skin', artist: 'otuka', id: null },
+  { title: 'Louise', artist: 'TV Girl', id: 'a' },
+  { title: 'One More Love Song', artist: 'Mac DeMarco', id: null },
+  { title: "World's A Fuck", artist: 'Sematary, Ghost Mountain', id: null },
+  { title: 'Entfernt', artist: 'X', id: 'weg' },
+  { title: 'skin', artist: 'otuka', id: null },
+];
+const placed = placeWishlist(inList, old);
+assert.deepStrictEqual(placed.map((row) => (row.Missing ? `fehlt ${row.Name}` : row.Id)), ['b', 'a', 'fehlt One More Love Song', 'c', 'fehlt skin', 'd']);
+assert.strictEqual(placeWishlist(inList, []), inList);
