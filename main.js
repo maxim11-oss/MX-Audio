@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import electron, { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, nativeTheme, screen, shell } from 'electron';
+import electron, { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, nativeTheme, screen, session, shell } from 'electron';
 import updater from 'electron-updater';
 import { startServer } from './server/index.js';
 import { createCrashLog, createRestartLimiter, injectionScript, installCrashHandlers } from './server/crashGuard.js';
@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import { createPresence } from './server/discord.js';
 import { createRemote } from './server/remote.js';
+import { newToken, permissionAllowed, sameOrigin } from './server/guard.js';
 import { execFile } from 'node:child_process';
 import { setLauncherIcon, setShortcutIcons } from './server/appIcon.js';
 import { appIconId, appIconName } from './web/src/appIcons.js';
@@ -34,7 +35,10 @@ const reloads = createRestartLimiter({ max: 3, windowMs: 5 * 60 * 1000 });
 const presence = createPresence();
 // Fernbedienung vom Handy: an und aus und der geheime Schlüssel im Link stehen in window.json (state.remote)
 let serverPort = null;
+// Sitzungs-Token: Der Server (server/index.js) verlangt es für /api; es kommt nur im eigenen Fenster und hier an
+const sessionToken = newToken();
 const remote = createRemote({
+  coverHeaders: () => ({ 'X-MX-Token': sessionToken }),
   getState: () => player('state'),
   command: (name, arg) => command(name, arg)(),
   cover: (id) => `http://127.0.0.1:${serverPort}/api/music/jf/Items/${id}/Images/Primary?fillWidth=500&fillHeight=500&quality=90`,
@@ -455,7 +459,7 @@ async function createWindow() {
     new Promise((resolve) => setTimeout(resolve, 3000)),
   ]);
   process.env.MX_VERSION = app.getVersion(); // User-Agent für MusicBrainz (server/credits.js)
-  const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop });
+  const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop, token: sessionToken });
   serverPort = port;
   const home = `http://127.0.0.1:${port}`;
   loadState();
@@ -483,22 +487,44 @@ async function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      // Der Preload nutzt nur contextBridge und ipcRenderer, das geht auch in der Sandbox
+      sandbox: true,
+      webviewTag: false,
       spellcheck: false,
       backgroundThrottling: false,
       preload: path.join(import.meta.dirname, 'preload.cjs'),
     },
   });
   if (state.maximized && !process.argv.includes(HIDDEN)) win.maximize();
+  // Das Token geht an jede Anfrage, die das eigene Fenster an den eigenen Server schickt (auch <img> und
+  // <audio>); fremde Rahmen darin (YouTube, Spotify) scheitern schon an Origin und Sec-Fetch-Site im Server
+  const own = win.webContents;
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${home}/*`] }, (details, callback) => {
+    const headers = { ...details.requestHeaders };
+    if (details.webContentsId === undefined || details.webContentsId === own.id) headers['X-MX-Token'] = sessionToken;
+    callback({ requestHeaders: headers });
+  });
+  // Berechtigungen: nur, was die App braucht (server/guard.js)
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    callback(permissionAllowed(permission, [details.requestingUrl, details.embeddingOrigin], home));
+  });
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
+    permissionAllowed(permission, [requestingOrigin, details?.embeddingOrigin], home));
   // Links nach außen (Last.fm, MusicBrainz) öffnet der normale Browser; das Fenster bleibt bei der App
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event, url) => {
-    if (url.startsWith(home)) return;
+    if (sameOrigin(url, home)) return;
     event.preventDefault();
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
   });
+  // Auch Weiterleitungen dürfen das Fenster nicht von der App wegführen; Webviews gibt es nicht
+  win.webContents.on('will-redirect', (event, url) => {
+    if (!sameOrigin(url, home)) event.preventDefault();
+  });
+  win.webContents.on('will-attach-webview', (event) => event.preventDefault());
   // Läuft beim Schließen gerade Musik, verschwindet nur das Fenster: Die App spielt weiter und bleibt über
   // das Symbol im Infobereich erreichbar. Ohne laufende Musik beendet Schließen die App wie gewohnt.
   win.on('close', (event) => {
@@ -556,14 +582,18 @@ async function createWindow() {
   // Fensterknöpfe der Oberfläche (preload.cjs): Befehle annehmen und melden, ob maximiert oder im Vollbild
   const sendWinState = () => win?.webContents.send('win-state', { maximized: win.isMaximized(), fullscreen: win.isFullScreen() });
   for (const event of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(event, sendWinState);
-  win.webContents.ipc.on('win', (_event, command) => {
+  // Befehle nur von der Seite der App im Hauptrahmen, nicht von einem fremden Rahmen darin
+  const fromApp = (event) => event.senderFrame && !event.senderFrame.parent && sameOrigin(event.senderFrame.url, home);
+  win.webContents.ipc.on('win', (event, command) => {
+    if (!fromApp(event)) return;
     if (command === 'minimize') win.minimize();
     else if (command === 'toggle-maximize') win.isMaximized() ? win.unmaximize() : win.maximize();
     else if (command === 'close') win.close();
     else if (command === 'state') sendWinState();
   });
   // Musikordner wählen (Einstellungen → Musikordner auf diesem PC): Der Dialog des Systems liefert den Pfad
-  win.webContents.ipc.handle('pick-folder', async () => {
+  win.webContents.ipc.handle('pick-folder', async (event) => {
+    if (!fromApp(event)) return null;
     const result = await dialog.showOpenDialog(win, { title: 'Musikordner wählen', properties: ['openDirectory'] });
     return result.canceled ? null : result.filePaths[0] || null;
   });

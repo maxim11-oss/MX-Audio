@@ -8,6 +8,7 @@ import os from 'node:os';
 //   getState: liefert, was läuft (siehe window.musikapp.state in player.jsx)
 //   command:  führt einen Befehl der Wiedergabe aus
 //   cover:    Adresse eines Covers im eingebauten Server, oder null
+//   coverHeaders: Kopfzeilen für diesen Abruf (das Sitzungs-Token des eingebauten Servers)
 const PORT = 4311;
 const COMMANDS = new Set(['toggle', 'next', 'previous', 'setVolume', 'seek']);
 
@@ -26,7 +27,7 @@ const same = (a, b) => {
   return left.length === right.length && crypto.timingSafeEqual(left, right);
 };
 
-export function createRemote({ getState, command, cover }) {
+export function createRemote({ getState, command, cover, coverHeaders }) {
   let server = null;
   let token = null;
   let port = null;
@@ -56,7 +57,12 @@ export function createRemote({ getState, command, cover }) {
       let body = '';
       for await (const chunk of req) {
         body += chunk;
-        if (body.length > 2000) break;
+        if (body.length > 2000) {
+          // Zu groß: nicht weiterlesen, die Verbindung schließen
+          res.statusCode = 413;
+          res.setHeader('Connection', 'close');
+          return res.end('{}');
+        }
       }
       let wanted = null;
       try {
@@ -73,7 +79,7 @@ export function createRemote({ getState, command, cover }) {
       return res.end('{"ok":true}');
     }
     if (action === 'cover' && /^[0-9a-f]{32}$/.test(id || '')) {
-      const upstream = await fetch(cover(id)).catch(() => null);
+      const upstream = await fetch(cover(id), { headers: coverHeaders?.(), signal: AbortSignal.timeout(8000) }).catch(() => null);
       if (!upstream?.ok) {
         res.statusCode = 404;
         return res.end();

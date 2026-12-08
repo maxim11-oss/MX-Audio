@@ -52,8 +52,14 @@ export function createSpotify(store, openExternal) {
           res.end();
           return;
         }
+        // Ohne passendes state (fremde Anfrage, etwa von einer Webseite) bleibt der Rückruf offen
+        if (u.searchParams.get('state') !== state) {
+          res.statusCode = 400;
+          res.end();
+          return;
+        }
         const code = u.searchParams.get('code');
-        const ok = code && u.searchParams.get('state') === state;
+        const ok = Boolean(code);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.end(`<html><body style="font-family:sans-serif;background:#13100e;color:#f3ebde;padding:48px"><h2>${ok ? 'Fertig' : 'Abgebrochen'}</h2><p>Du kannst dieses Fenster schließen und zu MX Audio zurückgehen.</p></body></html>`);
         clearTimeout(timer);
@@ -95,6 +101,7 @@ export function createSpotify(store, openExternal) {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, client_id: clientId, code_verifier: verifier }),
+      signal: AbortSignal.timeout(15000),
     });
     if (!tokenRes.ok) throw new Error('Spotify hat den Login nicht akzeptiert (Client-ID prüfen).');
     return tokenRes.json();
@@ -107,7 +114,7 @@ export function createSpotify(store, openExternal) {
     const { access_token: token } = await authorize(clientId, 'playlist-read-private playlist-read-collaborative');
     const headers = { Authorization: `Bearer ${token}` };
 
-    const infoRes = await fetch(`https://api.spotify.com/v1/playlists/${id}?fields=name`, { headers });
+    const infoRes = await fetch(`https://api.spotify.com/v1/playlists/${id}?fields=name`, { headers, signal: AbortSignal.timeout(15000) });
     if (!infoRes.ok) throw new Error(`Playlist nicht gefunden oder kein Zugriff darauf. ${await reason(infoRes)}`);
     const name = (await infoRes.json()).name || 'Spotify-Import';
 
@@ -118,7 +125,7 @@ export function createSpotify(store, openExternal) {
       let failed = false;
       tracks.length = 0;
       while (url) {
-        const r = await fetch(url, { headers });
+        const r = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
         if (!r.ok) {
           failed = true;
           break;
@@ -157,7 +164,7 @@ export function createSpotify(store, openExternal) {
     try {
       res.json(await load(clientId, req.body?.link));
     } catch (err) {
-      res.status(502).json({ error: err.cause ? 'Spotify ist nicht erreichbar.' : err.message });
+      res.status(502).json({ error: err.cause || err.name === 'TimeoutError' ? 'Spotify ist nicht erreichbar.' : err.message });
     } finally {
       busy = false;
     }
@@ -210,7 +217,7 @@ export function createSpotify(store, openExternal) {
     try {
       const tokens = await authorize(clientId, PLAY_SCOPE);
       if (!tokens.refresh_token) throw new Error('Spotify hat keinen dauerhaften Zugang ausgestellt.');
-      const me = await fetch('https://api.spotify.com/v1/me', { headers: { Authorization: `Bearer ${tokens.access_token}` } })
+      const me = await fetch('https://api.spotify.com/v1/me', { headers: { Authorization: `Bearer ${tokens.access_token}` }, signal: AbortSignal.timeout(15000) })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
       store.data.spotifyClientId = clientId;
@@ -219,7 +226,7 @@ export function createSpotify(store, openExternal) {
       access = { token: tokens.access_token, until: Date.now() + tokens.expires_in * 1000 };
       res.json({ connected: true, name: store.data.spotify.name });
     } catch (err) {
-      res.status(502).json({ error: err.cause ? 'Spotify ist nicht erreichbar.' : err.message });
+      res.status(502).json({ error: err.cause || err.name === 'TimeoutError' ? 'Spotify ist nicht erreichbar.' : err.message });
     } finally {
       busy = false;
     }
