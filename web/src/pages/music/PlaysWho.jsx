@@ -47,6 +47,20 @@ function WhoPopover({ anchor, load, people: given, unit = PLAYS, align = 'right'
     setPlace({ left, top, below });
   }, [anchor, state, align]);
 
+  // Fokus ins Feld, sobald es steht (sonst bliebe er am Auslöser und das Feld am Ende der Tab-Reihenfolge);
+  // beim Schließen zurück zum Auslöser, falls der Fokus noch im Feld oder verloren war
+  const placed = Boolean(place);
+  useEffect(() => {
+    const element = box.current;
+    if (!placed || !element) return undefined;
+    const before = document.activeElement;
+    element.focus({ preventScroll: true });
+    return () => {
+      const now = document.activeElement;
+      if ((!now || now === document.body || element.contains(now)) && before?.isConnected && before !== document.body) before.focus({ preventScroll: true });
+    };
+  }, [placed]);
+
   useEffect(() => {
     // Ein Klick auf eine Stelle mit Zahlen regelt das selbst (dieselbe schließt, eine andere öffnet dort)
     const away = (e) => !box.current?.contains(e.target) && !e.target.closest?.('[data-who]') && onClose();
@@ -69,7 +83,7 @@ function WhoPopover({ anchor, load, people: given, unit = PLAYS, align = 'right'
   // An den Körper der Seite gehängt (in einer Liste lag es in deren Ebene, spätere Abschnitte malten darüber), in
   // einem offenen <dialog> an dieses: Das liegt über allem, ein Feld am Körper wäre darunter unsichtbar
   return createPortal(
-    <div ref={box} className={place?.below === false ? 'plays-who above' : 'plays-who'} role="dialog" aria-label={unit === PLAYS ? 'Wer wie oft gehört hat' : `Wer wie viele ${unit.many} gehört hat`} style={place ? { left: place.left, top: place.top } : { visibility: 'hidden', left: 0, top: 0 }}>
+    <div ref={box} className={place?.below === false ? 'plays-who above' : 'plays-who'} role="dialog" tabIndex={-1} aria-label={unit === PLAYS ? 'Wer wie oft gehört hat' : `Wer wie viele ${unit.many} gehört hat`} style={place ? { left: place.left, top: place.top } : { visibility: 'hidden', left: 0, top: 0 }}>
       <p className="plays-who-sum">
         {data ? (
           <>

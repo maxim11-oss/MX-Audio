@@ -24,6 +24,10 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
   const tabTo = useRef(null);
   // from: das angeklickte Cover; es wandert in den Kopf der neuen Seite und beim Zurückgehen wieder an seinen Platz
   const origins = useRef([]);
+  // Was beim Öffnen den Fokus hatte (auch Links ohne Cover): dorthin kehrt der Fokus beim Zurückgehen
+  const triggers = useRef([]);
+  // Per Tastatur geöffnet: die neue Ebene bekommt den Fokus auf ihre Überschrift (siehe focusHeading)
+  const focusNew = useRef(false);
   const plain = useRef(false);
   // Suchbegriff je Ebene: Wer einen Treffer öffnet und zurückgeht, steht wieder in seiner Suche
   const terms = useRef([]);
@@ -33,6 +37,10 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
     if (termNow.current) rememberSearch(termNow.current, view);
     scrolls.current[depth.current] = scroller()?.scrollTop || 0;
     origins.current[depth.current] = from || null;
+    const active = document.activeElement;
+    triggers.current[depth.current] = active && active !== document.body ? active : null;
+    // :focus-visible trifft nur bei Tastaturbedienung zu; mit Maus und Finger bleibt der Ablauf wie bisher
+    focusNew.current = Boolean(active?.matches?.(':focus-visible'));
     terms.current[depth.current] = termNow.current;
     window.history.pushState({ musicDepth: depth.current + 1 }, '');
     restore.current = 0;
@@ -106,10 +114,15 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
         if (entry) revive(entry);
       } else {
         morph(update, { name: 'cover', to: () => origins.current[target], target: HEAD_COVER });
-        // Der Fokus kehrt auf die Karte zurück, von der man kam (sonst fiele er auf die Seite)
+        // Der Fokus kehrt auf die Karte (oder den Link) zurück, von der man kam (sonst fiele er auf die Seite);
+        // ein Eingabefeld (Suche) behält ihn
+        const card = origins.current[target]?.closest('button, a');
+        const back = card?.isConnected ? card : triggers.current[target];
         setTimeout(() => {
-          const from = origins.current[target]?.closest('button, a');
-          if (from?.offsetParent && (!document.activeElement || document.activeElement === document.body)) from.focus({ preventScroll: true });
+          const now = document.activeElement;
+          const typing = now?.matches?.('input, textarea, select, [contenteditable]');
+          const goal = card?.offsetParent ? card : back;
+          if (goal?.isConnected && goal.offsetParent && !typing) goal.focus({ preventScroll: true });
         }, 80);
       }
       plain.current = false;
@@ -126,6 +139,33 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
     restore.current = null;
     const element = scroller();
     if (element) element.scrollTop = target;
+  }, [stack]);
+
+  // Per Tastatur geöffnete Ebene: Fokus auf ihre Überschrift (h1, tabIndex -1), damit er nicht auf der versteckten
+  // Karte verloren geht und der Screenreader die Seite ansagt. Die Ansichten laden nach, daher wird beobachtet.
+  useEffect(() => {
+    if (!focusNew.current || !stack.length || !root.current) return undefined;
+    const node = root.current;
+    const seek = () => {
+      const heading = node.querySelector('[class^="view-"] h1');
+      if (!heading) return false;
+      heading.tabIndex = -1;
+      heading.style.outline = 'none';
+      heading.focus({ preventScroll: true });
+      focusNew.current = false;
+      return true;
+    };
+    if (seek()) return undefined;
+    const watch = new MutationObserver(() => seek() && watch.disconnect());
+    watch.observe(node, { childList: true, subtree: true });
+    const stop = setTimeout(() => {
+      watch.disconnect();
+      focusNew.current = false;
+    }, 3000);
+    return () => {
+      watch.disconnect();
+      clearTimeout(stop);
+    };
   }, [stack]);
 
   // Jeder Bereich (Start, Suche, Bibliothek …) behält beim Wechseln seine eigene Stelle
