@@ -29,6 +29,11 @@ import ArtistLinks, { openArtist } from '../ArtistLinks.jsx';
 import { AddToPlaylistHost, openAddToPlaylist } from '../AddToPlaylist.jsx';
 import { UploadHost, openUpload, useMayUpload } from '../Upload.jsx';
 import { artistParts, artistsOf, singleArtists } from '../artistNames.js';
+import { topResult } from '../searchRank.js';
+import { compareNames, initialOfName } from '../sortName.js';
+import { fetchAllPages } from '../jfPages.js';
+import { isSingleOrEp, isVariousArtists } from '../albumKind.js';
+import { orderArtistTracks } from '../artistPlay.js';
 import { morph } from '../morph.js';
 import { slideOut, swipe } from '../swipe.js';
 import { tap } from '../haptics.js';
@@ -1420,7 +1425,7 @@ function Albums({ open }) {
 function Genres({ open }) {
   const { data, error } = useLoad(() => jf('MusicGenres', { sortBy: 'SortName', fields: 'ItemCounts' }), []);
   // Schreibweisen desselben Genres ("Hip Hop", "Hip-Hop") stehen wie in der Suche als ein Eintrag da, hier nach Namen
-  const groups = useMemo(() => groupGenres(data?.Items || []).sort((a, b) => DE.compare(a.name, b.name)), [data]);
+  const groups = useMemo(() => groupGenres(data?.Items || []).sort(compareNames), [data]);
   if (!data) return <Status error={error} shape="grid" />;
   if (!data.Items.length) return <Status empty="Jellyfin kennt in deiner Bibliothek keine Genres." />;
   return (
@@ -1468,7 +1473,11 @@ function GenreDetail({ id, name, open }) {
 }
 
 function Artists({ open }) {
-  const { data, error } = useLoad(() => jf('Artists/AlbumArtists', { sortBy: 'SortName', limit: 1000 }), []);
+  // Alle Künstler seitenweise (keine stille Grenze); Sammel-Einträge wie "Various Artists" sind keine Künstler
+  const { data, error } = useLoad(
+    () => fetchAllPages((params) => jf('Artists/AlbumArtists', params), { sortBy: 'SortName' }).then((all) => ({ ...all, Items: all.Items.filter((a) => !isVariousArtists(a.Name)).sort(compareNames) })),
+    []
+  );
   if (!data) return <Status error={error} shape="grid" />;
   if (!data.Items.length) return <Status empty="Keine Künstler gefunden." />;
   return (
@@ -1622,14 +1631,8 @@ function useGrowing(items, key, first = 40, step = 120) {
   return count >= total ? items : items.slice(0, count);
 }
 
-// Sortieren nach Namen: ein vorbereiteter Vergleich ist um ein Vielfaches schneller als localeCompare je Paar
-const DE = new Intl.Collator('de');
-
-// Anfangsbuchstabe für die Buchstabenleiste: A bis Z, alles andere unter #
-const initialOf = (name) => {
-  const letter = (name || '').trim().charAt(0).toLocaleUpperCase('de').normalize('NFD').charAt(0);
-  return letter >= 'A' && letter <= 'Z' ? letter : '#';
-};
+// Sortieren nach Namen und Buchstabenleiste: überall derselbe Schlüssel (sortName.js)
+const initialOf = initialOfName;
 
 // Buchstabenleiste am rechten Rand (Handy, alphabetische Sortierung): Antippen oder mit dem Finger darüberfahren
 // springt zum ersten Eintrag mit diesem Buchstaben. Die Zeilen tragen dafür data-initial.
@@ -1929,7 +1932,7 @@ function Downloads() {
           HasLyrics: Boolean(t.hasLyrics),
           NormalizationGain: t.gainDb ?? undefined,
         }))
-        .sort((a, b) => a.Name.localeCompare(b.Name, 'de')),
+        .sort(compareNames),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [Object.keys(index.tracks).join('|')]
   );
@@ -2129,6 +2132,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
       type: 'album',
       id: album.Id,
       name: album.Name,
+      sortName: album.SortName,
       imageId: imageOf(album),
       sub: ['Album', album.AlbumArtist].filter(Boolean).join(' · '),
       played: albumPlayed.get(album.Id)?.date || '',
@@ -2139,6 +2143,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
       type: 'artist',
       id: artist.Id,
       name: artist.Name,
+      sortName: artist.SortName,
       imageId: artist.ImageTags?.Primary ? artist.Id : null,
       sub: 'Künstler',
       played: artistPlayed.get(artist.Name) || '',
@@ -2163,8 +2168,8 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
       const [x, y] = [when(a, key), when(b, key)];
       return y > x ? 1 : y < x ? -1 : (b.added || '').localeCompare(a.added || '');
     };
-    const byName = (a, b) => DE.compare(a.name, b.name);
-    entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => DE.compare(a.creator || a.name, b.creator || b.name) || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
+    const byName = compareNames;
+    entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => compareNames(a.creator || a.name, b.creator || b.name) || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
     return entries;
   }, [ready, data, filter, sort, library, details]);
   const q = query.trim().toLowerCase();
@@ -2174,7 +2179,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
     const rest = entries.filter((e) => !isPinned(pins, e.id) && (!q || `${e.name} ${e.sub}`.toLowerCase().includes(q)));
     const railOn = !side && sort === 'name' && !q && rest.length > 30;
     const initials = new Map();
-    if (railOn) for (const entry of rest) if (!initials.has(initialOf(entry.name))) initials.set(initialOf(entry.name), entry.id);
+    if (railOn) for (const entry of rest) if (!initials.has(initialOf(entry))) initials.set(initialOf(entry), entry.id);
     return { rest, railOn, initials, letters: [...initials.keys()] };
   }, [entries, pins, q, side, sort]);
   const shownRest = useGrowing(listed?.rest || NO_ROWS, `${filter}|${sort}|${q}`);
@@ -2258,7 +2263,7 @@ function YourLibrary({ open, filter: outerFilter, side = false, current, compact
             current={current === entry.id}
             coverSize={rowCover}
             bare={bare}
-            initial={railOn && initials.get(initialOf(entry.name)) === entry.id ? initialOf(entry.name) : undefined}
+            initial={railOn && initials.get(initialOf(entry)) === entry.id ? initialOf(entry) : undefined}
             {...rowExtras(entry)}
           />
         ))}
@@ -2616,34 +2621,11 @@ const SEARCH_CHIPS = [
   ['playlists', 'Playlists'],
 ];
 
-// Bester Treffer: ein exakter Namenstreffer zuerst (Künstler vor Album vor Song vor Playlist), dann ein Name, der
-// mit dem Suchbegriff beginnt, sonst der erste Song
-function topResult(term, { artists, albums, songs, playlists }) {
-  const q = term.trim().toLowerCase();
-  const same = (item) => item.Name?.trim().toLowerCase() === q;
-  const exact = [
-    ['artist', artists.find(same)],
-    ['album', albums.find(same)],
-    ['song', songs.find(same)],
-    ['playlist', playlists.find(same)],
-  ].find(([, item]) => item);
-  if (exact) return { kind: exact[0], item: exact[1] };
-  // Wie bei Spotify: Name beginnt mit dem Suchbegriff ("bonez" → Bonez MC), Künstler vor Album vor Song
-  const starts = (item) => item.Name?.trim().toLowerCase().startsWith(q);
-  const prefix = [
-    ['artist', artists.find(starts)],
-    ['album', albums.find(starts)],
-    ['song', songs.find(starts)],
-  ].find(([, item]) => item);
-  if (prefix) return { kind: prefix[0], item: prefix[1] };
-  // Ein Künstler, dessen Name den Suchbegriff enthält, schlägt den ersten Song (artists sind nur Einzelkünstler)
-  const inside = artists.find((item) => item.Name?.trim().toLowerCase().includes(q));
-  if (inside) return { kind: 'artist', item: inside };
-  if (songs.length) return { kind: 'song', item: songs[0] };
-  if (artists.length) return { kind: 'artist', item: artists[0] };
-  if (albums.length) return { kind: 'album', item: albums[0] };
-  if (playlists.length) return { kind: 'playlist', item: playlists[0] };
-  return null;
+// Alle Titel eines Künstlers (seitenweise, ohne Grenze), nach Erscheinungsjahr des Albums, Disc und Titelnummer.
+// years (wahlweise): Album-Id → Jahr; sonst gilt das Jahr des Titels.
+async function allArtistSongs(artistId, years) {
+  const all = await fetchAllPages((params) => jf('Items', params), { albumArtistIds: artistId, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT });
+  return { ...all, Items: orderArtistTracks(all.Items, years) };
 }
 
 // Das große Top-Ergebnis: Antippen öffnet, der grüne Knopf rechts unten spielt (wie die Abspielknöpfe sonst)
@@ -2673,7 +2655,7 @@ function TopResult({ hit, term, songs, open }) {
       } else {
         const data =
           kind === 'artist'
-            ? await jf('Items', { albumArtistIds: item.Id, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT, limit: 500 })
+            ? await allArtistSongs(item.Id)
             : kind === 'album'
               ? await jf('Items', { parentId: item.Id, includeItemTypes: 'Audio', sortBy: TRACK_SORT })
               : await jf(`Playlists/${item.Id}/Items`, { limit: 5000 });
@@ -3015,7 +2997,7 @@ function ArtistDetail({ id, name, open, preview }) {
       Promise.all([
         jf(`Items/${id}`),
         jf('Items', { artistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 10 }),
-        jf('Items', { albumArtistIds: id, includeItemTypes: 'MusicAlbum', recursive: true, fields: 'ChildCount', sortBy: 'ProductionYear,SortName', sortOrder: 'Descending' }),
+        jf('Items', { albumArtistIds: id, includeItemTypes: 'MusicAlbum', recursive: true, fields: 'ChildCount,RunTimeTicks', sortBy: 'ProductionYear,SortName', sortOrder: 'Descending' }),
         jf(`Artists/${id}/Similar`, { limit: 10 }).catch(() => ({ Items: [] })),
       ]).then(async (all) => {
         // Kennt Jellyfin keine Ähnlichen, gelten Künstler aus denselben Genres der Bibliothek
@@ -3040,7 +3022,8 @@ function ArtistDetail({ id, name, open, preview }) {
   const playAll = async () => {
     setProblem(null);
     try {
-      const songs = await jf('Items', { albumArtistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'Album,' + TRACK_SORT, limit: 500 });
+      const years = data ? new Map(data[2].Items.filter((a) => a.ProductionYear).map((a) => [a.Id, a.ProductionYear])) : undefined;
+      const songs = await allArtistSongs(id, years);
       player.playTracks(songs.Items.map(toTrack), 0, { shuffle, from: fromArtist(id, artist.Name || name) });
     } catch (err) {
       setProblem(err.message);
@@ -3048,9 +3031,9 @@ function ArtistDetail({ id, name, open, preview }) {
   };
   if (!data && (error || !preview?.name)) return <Status error={error} />;
   const [artist, top, albumData, similar] = data || [{ Name: preview.name }, { Items: [] }, { Items: [] }, { Items: [] }];
-  // Jellyfin unterscheidet Alben und Singles nicht – bis drei Titel gilt hier als Single oder EP
-  const albums = albumData.Items.filter((a) => (a.ChildCount ?? 99) > 3);
-  const singles = albumData.Items.filter((a) => (a.ChildCount ?? 99) <= 3);
+  // Jellyfin unterscheidet Alben und Singles nicht sicher: Feld falls da, sonst Titelzahl und Laufzeit (albumKind.js)
+  const albums = albumData.Items.filter((a) => !isSingleOrEp(a));
+  const singles = albumData.Items.filter(isSingleOrEp);
   const played = top.Items.filter((t) => t.UserData?.PlayCount > 0).slice(0, 5);
   // Jellyfin führt manche Künstler doppelt – auch der Namensvetter gehört nicht in die eigene Liste
   const others = similar.Items.filter((a) => a.Id !== id && a.Name !== artist.Name).slice(0, narrow ? 10 : 8);
@@ -3284,9 +3267,9 @@ function sortPlaylistRows(rows, { by, desc }) {
     .sort((a, b) => {
       const x = key(a.item);
       const y = key(b.item);
-      let c = typeof x === 'number' ? x - y : DE.compare(x, y);
+      let c = typeof x === 'number' ? x - y : compareNames(x, y);
       // Bei Gleichstand (außer beim Titel selbst): nach Titel, am Ende die bisherige Reihenfolge
-      if (!c && by !== 'title') c = DE.compare(text(a.item), text(b.item));
+      if (!c && by !== 'title') c = compareNames(text(a.item), text(b.item));
       if (!c) return a.n - b.n;
       return desc ? -c : c;
     })
