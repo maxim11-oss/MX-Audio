@@ -1,10 +1,7 @@
 import './migrate.js';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/fraunces/opsz.css';
-import '@fontsource-variable/fraunces/wonk-italic.css';
-import '@fontsource-variable/instrument-sans';
-import '@fontsource-variable/jetbrains-mono';
+import './fonts.css';
 import './styles.css';
 import './app.css';
 import './desktop.css';

@@ -923,9 +923,6 @@ dialog.dna-pop:focus {
   .dna-pulses {
     will-change: transform;
   }
-  .dna-net.live .dna-pulse {
-    animation: dna-pulse var(--pulse, 3s) cubic-bezier(0.4, 0, 0.6, 1) calc(var(--delay, 0ms) + var(--pulse-delay, 0s) + 1s) infinite;
-  }
   .dna-helix {
     animation: dna-drift 18s linear infinite;
   }
@@ -953,6 +950,10 @@ dialog.dna-pop:focus {
   }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  /* Lichtpunkte nur am PC: stroke-dashoffset zeichnet am Handy in jedem Bild neu (wie dna-flow) */
+  .dna-net.live .dna-pulse {
+    animation: dna-pulse var(--pulse, 3s) cubic-bezier(0.4, 0, 0.6, 1) calc(var(--delay, 0ms) + var(--pulse-delay, 0s) + 1s) infinite;
+  }
   .dna-duo-link path,
   .dna-card-link path {
     animation: dna-flow 1.4s linear infinite;
