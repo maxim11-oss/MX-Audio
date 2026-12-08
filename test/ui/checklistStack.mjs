@@ -28,7 +28,7 @@ async function freePort() {
   }
 }
 
-async function waitUrl(url, what, ms = 30000) {
+async function waitUrl(url, what, ms = 90000) {
   const end = Date.now() + ms;
   for (;;) {
     if (await fetch(url).then((r) => r.status < 500).catch(() => false)) return;
@@ -37,7 +37,8 @@ async function waitUrl(url, what, ms = 30000) {
   }
 }
 
-export async function startStack() {
+// buildDir: schon gebaute Oberfläche (vite build --outDir …) statt Entwicklungsserver, für Messungen wie am Gerät
+export async function startStack({ buildDir = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-checklist-'));
   const mock = await startMock();
   const fake = await startFakeJellyfin(mock);
@@ -68,7 +69,7 @@ export async function startStack() {
   });
   if (!login.ok) throw new Error(`Anmeldung: ${login.status} ${await login.text()}`);
   const vite = path.join(ROOT, 'node_modules/vite/bin/vite.js');
-  run([vite, '--config', 'web/vite.config.js', '--port', String(webPort), '--strictPort', '--host', '127.0.0.1'], { MX_API: `http://127.0.0.1:${appPort}`, VITE_MX_LASTFM: '1' });
+  run([vite, ...(buildDir ? ['preview', '--outDir', buildDir] : []), '--config', 'web/vite.config.js', '--port', String(webPort), '--strictPort', '--host', '127.0.0.1'], { MX_API: `http://127.0.0.1:${appPort}`, VITE_MX_LASTFM: '1' });
   const web = `http://127.0.0.1:${webPort}`;
   await waitUrl(web, 'Vite');
   return {

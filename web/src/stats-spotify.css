@@ -4,7 +4,11 @@
    Chips in einer Reihe, Rückblicke nebeneinander, Höhepunkte als Querkarten, Woche mit sieben benannten Säulen.
    Flächen auf dem Verlauf sind halbdurchsichtig weiß wie Spotifys Schnellkacheln, damit die Farbe durchscheint. */
 
+/* Die Seite richtet sich nach der Breite ihrer Spalte, nicht des Bildschirms: Am Tablet hochkant (820 px) steht die
+   Statistik neben der Bibliothek in einer Spalte von gut 500 px, mit den Regeln für den PC lief die große Zahl über den
+   Rand und drei Karten quetschten sich in eine Reihe. Darum Container-Abfragen (@container stats) statt @media. */
 .stats {
+  container: stats / inline-size;
   --sx-glass: rgb(255 255 255 / 0.07);
   --sx-glass-hover: rgb(255 255 255 / 0.12);
   position: relative;
@@ -63,16 +67,16 @@ html:not(.touch) .stats .stat-chips button[aria-pressed='true']:hover {
     'face lead'
     'face sub';
   align-items: end;
-  column-gap: clamp(1rem, 2.4vw, 1.75rem);
-  margin: clamp(1.5rem, 4vw, 3rem) 0 clamp(1.5rem, 3vw, 2rem);
+  column-gap: clamp(1rem, 3cqi, 1.75rem);
+  margin: clamp(1.5rem, 5cqi, 3rem) 0 clamp(1.5rem, 4cqi, 2rem);
 }
 .stats .sx-hero .sx-face {
   grid-area: face;
-  width: clamp(6rem, 15vw, 11.5rem);
+  width: clamp(6rem, 19cqi, 11.5rem);
   border: 0;
   background: color-mix(in srgb, var(--sx-tint, #3a3a3a) 60%, #000);
   box-shadow: 0 8px 40px rgb(0 0 0 / 0.5);
-  font: 700 clamp(2.4rem, 6vw, 4.5rem) / 1 var(--body);
+  font: 700 clamp(2.4rem, 7.5cqi, 4.5rem) / 1 var(--body);
   color: var(--ink);
 }
 html .stats .sx-hero .stat-lead.stat-lead {
@@ -89,10 +93,11 @@ html .stats .sx-hero .stat-lead.stat-lead {
   font-weight: 600;
 }
 .stats .sx-hero .stat-lead strong {
-  font: 800 clamp(2.6rem, 7.2vw, 6rem) / 0.95 var(--body);
+  font: 800 clamp(2.6rem, 9cqi, 6rem) / 0.95 var(--body);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.045em;
-  white-space: nowrap;
+  /* „Minuten“ rutscht in die nächste Zeile, wenn es neben der Zahl nicht mehr passt (sonst lief die Zeile über den Rand) */
+  white-space: normal;
 }
 html .stats .sx-hero .stat-sub {
   grid-area: sub;
@@ -113,7 +118,7 @@ html .stats .sx-hero .stat-sub {
 html .stats .sx-hero .stat-sub {
   --sx-sep: 1.1rem;
   margin-inline-start: calc(-1 * var(--sx-sep));
-  clip-path: inset(-0.5rem -0.5rem -0.5rem calc(var(--sx-sep) - 4px));
+  clip-path: inset(-1rem -0.5rem -1rem calc(var(--sx-sep) - 4px));
 }
 .stats .sx-hero .stat-sub > *::before {
   content: '•';
@@ -161,12 +166,12 @@ html .stats .stat-tiles.stat-tiles {
 /* Nie eine Karte allein in der letzten Reihe: drei Karten stehen in einer Reihe, vier als 2 × 2 (sehr breit: 4).
    Nur ab Tablet-Breite: Der Selektor ist stärker als die Handy-Regel unten und quetschte dort bei drei Karten
    (Monat, Jahr) alle in eine Reihe, die Namen waren nur noch ein Buchstabe */
-@media (min-width: 761px) {
+@container stats (min-width: 760px) {
   html .stats .stat-tiles.stat-tiles:not(:has(> :nth-child(4))):has(> :nth-child(3)) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-@media (min-width: 1500px) {
+@container stats (min-width: 1170px) {
   html .stats .stat-tiles.stat-tiles {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -277,6 +282,9 @@ html .stats .stat-tiles > .stat-tile > strong {
     position: relative;
     z-index: 2;
   }
+}
+/* Schmale Spalte (Handy, Tablet hochkant neben der Bibliothek) */
+@container stats (max-width: 759px) {
   html .stats .stats-head {
     flex-wrap: nowrap;
     gap: 8px 10px;
@@ -307,11 +315,10 @@ html .stats .stat-tiles > .stat-tile > strong {
     align-self: center;
     grid-row: 1;
   }
-  /* Die Zahl bleibt im Bildschirm: Größe nach der Breite (vw wächst nicht mit der Systemschrift des Handys mit, rem
-     schon), und „Minuten“ rutscht in die nächste Zeile, wenn fünf Stellen nicht neben das Profilbild passen
+  /* Die Zahl bleibt im Bildschirm: Größe nach der Breite (cqi statt vw: die Spalte ist am Tablet schmaler als der Bildschirm; rem wächst mit der Systemschrift mit), und „Minuten“ rutscht in die nächste Zeile, wenn fünf Stellen nicht neben das Profilbild passen
      (vorher lief „17.382 Minuten“ bei Monat und Jahr rechts aus dem Bild) */
   .stats .sx-hero .stat-lead strong {
-    font-size: min(11vw, 3.25rem);
+    font-size: min(12cqi, 3.25rem);
     white-space: normal;
   }
   html .stats .sx-hero .stat-sub {
@@ -368,6 +375,21 @@ html .stats .stat-tiles > .stat-tile > strong {
   }
 }
 
+/* Handy: Wer und Zeitraum brauchen zusammen rund 450 px (Ich, Freunde, Woche, Monat, Jahr, Alles). In einer wischbaren
+   Reihe lagen „Jahr“ und „Alles“ außerhalb des Bildes und waren nur zu finden, wenn man darauf kam, die Reihe zu
+   verschieben. Darum zwei kurze Reihen untereinander, alles sofort sichtbar. */
+@container stats (max-width: 479px) {
+  html .stats .stats-head {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  html .stats .stats-head > .stat-chips,
+  html .stats .stats-head > .stat-chips + .stat-chips {
+    flex: 1 1 100%;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .stats :is(.stat-chips button, .recap-entry, .stat-tile, .bars-days span) {
     transition: none;

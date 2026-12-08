@@ -353,6 +353,54 @@ test('Statistik: die Woche geht von Montag bis Sonntag', { skip }, async () => {
   await closePage(page);
 });
 
+test('Statistik am Tablet hochkant: große Zahl und Karten passen in die schmale Spalte; Fehler und lange Wartezeit zeigen „Erneut versuchen“', { skip }, async () => {
+  // Tablet hochkant (820 px) mit Bibliothek links: die Spalte der Statistik ist nur gut 500 px breit. Mit den Regeln nach
+  // Bildschirmbreite lief „180.000 Minuten“ über den Rand, und drei Karten standen gequetscht in einer Reihe.
+  const page = await browser.newPage({ width: 820, height: 1180, mobile: true });
+  await page.goto(stack.web);
+  await page.run(() => localStorage.setItem('musikapp.forceTablet', '1'));
+  await fakeLastfm(page);
+  const item = (id, name) => ({ Id: id, Name: name, Artists: ['Kanye West'], AlbumArtist: 'Kanye West', AlbumId: IDS.graduation, Album: 'Graduation', AlbumPrimaryImageTag: 'x', RunTimeTicks: 2400000000, ArtistItems: [{ Id: IDS.kanye, Name: 'Kanye West' }], AlbumArtists: [{ Id: IDS.kanye, Name: 'Kanye West' }], ImageTags: {} });
+  const stats = (range) => ({ range, days: 7, plays: 5000, seconds: 3600 * 3000, tracks: 40, activeDays: 7, since: null, perDay: [], heat: [], topTracks: [{ item: item(IDS.stronger, 'Ein außergewöhnlich langer Titel mit sehr vielen Zusätzen'), plays: 90 }], topArtists: [{ id: IDS.kanye, name: 'Kanye West', plays: 300, seconds: 9000, hasImage: false }], topAlbums: [{ id: IDS.graduation, name: 'Graduation', artist: 'Kanye West', hasImage: true, plays: 200, seconds: 8000 }] });
+  let mode = 'ok';
+  await page.fake('*/api/music/stats*', (url) => (mode === 'error' ? { raw: true, status: 502, body: { error: 'Jellyfin ist gerade nicht erreichbar.' } } : mode === 'hang' ? { raw: true, delay: null } : stats(new URL(url).searchParams.get('range'))));
+  try {
+    await openStats(page);
+    await page.waitFor(`!!document.querySelector('.sx-hero')`, 'Kopf der Statistik');
+    const fit = await page.run(() => {
+      const width = document.documentElement.clientWidth;
+      const hero = document.querySelector('.stat-lead strong').getBoundingClientRect();
+      const tiles = [...document.querySelectorAll('.stat-tiles .stat-tile')].map((t) => Math.round(t.getBoundingClientRect().width));
+      return { width, heroRight: Math.round(hero.right), hscroll: document.documentElement.scrollWidth > width + 1, tiles };
+    });
+    assert.ok(fit.heroRight <= fit.width, `Zahl läuft über den Rand: ${JSON.stringify(fit)}`);
+    assert.equal(fit.hscroll, false, 'waagerechte Scrollleiste');
+    assert.ok(fit.tiles.every((w) => w > 350), `Karten zu schmal (nicht untereinander): ${fit.tiles.join(', ')}`);
+    // Alle Zeiträume sichtbar, kein seitlich verstecktes „Jahr“
+    const chips = await page.run(() => [...document.querySelectorAll('.stats-head .stat-chips button')].map((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
+    assert.ok(chips.every(Boolean), 'ein Zeitraum liegt außerhalb des Bildes');
+
+    // Fehler: Meldung mit Knopf, nach dem Neuversuch steht die Statistik da
+    mode = 'error';
+    await page.run(() => localStorage.removeItem('musikapp.statsLast'));
+    await openStats(page);
+    await page.waitFor(`document.querySelector('.stats .widget-note.failure')?.innerText.includes('Erneut versuchen')`, 'Fehlermeldung mit Neuversuch');
+    mode = 'ok';
+    await page.click('.stats .widget-note .link');
+    await page.waitFor(`!!document.querySelector('.sx-hero')`, 'Statistik nach Neuversuch');
+
+    // Hängender Server: erst „wird berechnet“, nach 8 s der Hinweis mit Neuversuch
+    mode = 'hang';
+    await page.run(() => localStorage.removeItem('musikapp.statsLast'));
+    await openStats(page);
+    assert.match(await text(page, '.stats .widget-note'), /Statistik wird berechnet/);
+    await page.waitFor(`document.querySelector('.stats .widget-note')?.innerText.includes('Das dauert länger als sonst')`, 'Hinweis bei langer Wartezeit', 15000);
+    assert.ok(await page.run(() => Boolean(document.querySelector('.stats .widget-note .link'))));
+  } finally {
+    await closePage(page);
+  }
+});
+
 test('Profil eines Freundes: „Zuletzt gehört“ mit „vor …“ (nicht in der Zukunft), „Diesen Monat“ gefüllt', { skip }, async () => {
   const zone = 'Europe/Berlin';
   // Playback Reporting speichert die Ortszeit des Servers ohne Zone, mit sieben Nachkommastellen

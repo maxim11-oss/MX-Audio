@@ -10,6 +10,7 @@ import { LastfmConnect, useLastfm } from './Lastfm.jsx';
 import { MyAvatar, useUserImage } from '../MyAvatar.jsx';
 import { showProfile, useFriends, watchLists } from '../social.js';
 import { useTint } from '../tint.js';
+import Waiting from '../Waiting.jsx';
 import { groupedArtist } from '../artistNames.js';
 import { mondayOf, weekSpan } from '../../../server/week.js';
 import StatStory from '../StatStory.jsx';
@@ -1255,8 +1256,8 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
 
       {who === 'friends' && <Friends range={range} period={period} open={open} />}
       <div hidden={who !== 'me'}>
-      {error && <p className="widget-note">{error}</p>}
-      {!data && !error && <p className="widget-note">Statistik wird berechnet …</p>}
+      {/* Immer eine Antwort: Meldung mit „Erneut versuchen“ bei Fehler, bei langer Wartezeit ein Hinweis */}
+      {!data && <Waiting error={error} retry={() => { setState((old) => ({ ...old, error: null })); setFresh((n) => n + 1); }}>Statistik wird berechnet …</Waiting>}
       {data && data.plays === 0 && !fm?.artists.length && <p className="widget-note">In diesem Zeitraum wurde keine gehörte Musik aufgezeichnet.</p>}
       {/* Kopf wie das Spotify-Profil: Profilbild, darüber was es ist, die Zahl groß, darunter die Fakten */}
       {hasData && (

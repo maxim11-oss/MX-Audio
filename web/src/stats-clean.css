@@ -20,7 +20,7 @@
 }
 
 /* PC und Tablet: Kacheln in einer Reihe, gleich hoch, statt versetzt in Spalten */
-@media (min-width: 761px) {
+@container stats (min-width: 760px) {
   .stats .stat-tiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
@@ -49,11 +49,11 @@
 
 
 /* Kopf am Handy: Der Kopfsatz bleibt, nur kleiner */
-@media (max-width: 760px) {
+@container stats (max-width: 759px) {
   .stats .stat-lead {
     display: block;
     margin-top: 1.25rem;
-    font: 700 clamp(1.9rem, 8.5vw, 2.2rem)/1.05 var(--body);
+    font: 700 clamp(1.9rem, 8.5cqi, 2.2rem)/1.05 var(--body);
     letter-spacing: -0.03em;
   }
 }
@@ -87,6 +87,20 @@
 }
 html.touch .stats .stat-chips button {
   height: 36px;
+}
+/* Tipp-Fläche mindestens 44 px hoch, ohne dass die Chips größer aussehen: unsichtbarer Rand um jeden Chip, der Platz
+   dafür steht im Innenabstand der Reihe (sonst schnitte die seitlich wischbare Reihe ihn ab) */
+html.touch .stats .stat-chips {
+  padding-block: 4px;
+  margin-block: -4px;
+}
+html.touch .stats .stat-chips button {
+  position: relative;
+}
+html.touch .stats .stat-chips button::after {
+  content: '';
+  position: absolute;
+  inset: -4px -2px;
 }
 html:not(.touch) .stats .stat-chips button:hover {
   background: color-mix(in srgb, var(--ink) 12%, var(--panel-2));
@@ -122,12 +136,12 @@ html:not(.touch) .stats .stat-chips button:hover {
 
 /* Meistgehörte Alben: sechs Stück in vollen Reihen (breit 6, schmaler 3), kein einzelnes Album in einer zweiten Reihe */
 /* (pages-polish.css setzt für alle Kartenraster auto-fill; hier braucht es mehr Gewicht) */
-@media (min-width: 761px) {
+@container stats (min-width: 560px) {
   html .stats .grid.stat-albums.stat-albums:not(.rows) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-@media (min-width: 1200px) {
+@container stats (min-width: 1000px) {
   html .stats .grid.stat-albums.stat-albums:not(.rows) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
@@ -179,10 +193,27 @@ html:not(.touch) .stats .bars button:hover i {
 
 /* Handy: Künstler und Alben als Reihe zum Wischen. Eine spätere .grid-Regel (drei Spalten) machte die ersten drei
    Einträge 0 px breit, sie waren unsichtbar. */
-@media (max-width: 760px) {
+@container stats (max-width: 559px) {
+  /* Gleiche Reihe wie die Handy-Regel in app.css (nur bis 760 px Bildschirmbreite): Am Tablet hochkant ist die Spalte
+     genauso schmal, dort stand sonst ein einzelnes riesiges Bild pro Zeile */
   .stats .grid.stat-albums {
     grid-template-columns: none;
+    grid-auto-flow: column;
     grid-auto-columns: 38%;
+    gap: 0.75rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    margin-inline: calc(-1 * var(--dd-pad, 1.25rem));
+    padding-inline: var(--dd-pad, 1.25rem);
+    scroll-padding-inline: var(--dd-pad, 1.25rem);
+  }
+  .stats .grid.stat-albums .card {
+    scroll-snap-align: start;
+  }
+  .stats .grid.stat-albums::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -193,7 +224,7 @@ html:not(.touch) .stats .bars button:hover i {
   aspect-ratio: 1;
   margin: 0 0 0.45rem;
   border: 0;
-  font-size: clamp(1.6rem, 4vw, 2.6rem);
+  font-size: clamp(1.6rem, 5cqi, 2.6rem);
 }
 .stats .stat-people .stat-avatar {
   position: relative;
@@ -368,4 +399,14 @@ html:not(.touch) .stats .rank-who:hover {
 }
 html:not(.touch) .stats .taste .chips button:hover {
   background: color-mix(in srgb, var(--ink) 12%, var(--panel-2));
+}
+
+/* Kleine Textknöpfe („Alle anzeigen“, „Als Tabelle“, „Wochen vergleichen“, „Last.fm dazunehmen“) sind nur eine Zeile
+   hoch: Am Touchscreen ist die Tipp-Fläche durch unsichtbaren Innenabstand mindestens 44 px hoch, der Platz dafür wird
+   mit negativem Außenabstand wieder abgezogen (nichts verschiebt sich). */
+html.touch .stats .stat-block > header .ghost,
+html.touch .stats .stat-sub .link,
+html.touch .stats .stats-sources .link {
+  padding-block: 0.75rem;
+  margin-block: -0.75rem;
 }
