@@ -265,7 +265,7 @@ export async function startService(mock, { env = {}, dir } = {}) {
       throw new Error(`${err.message} (${err.cause?.code}), Dienst beendet: ${child.exitCode ?? child.signalCode}, Log: ${logs.join('')}`);
     });
     const text = await res.text();
-    let data = null;
+    let data;
     try {
       data = text ? JSON.parse(text) : null;
     } catch {

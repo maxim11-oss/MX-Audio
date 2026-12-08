@@ -1,5 +1,6 @@
 import { registerPlugin } from '@capacitor/core';
 import { isNative } from '../api.js';
+import { quiet } from '../quiet.js';
 
 // Der Ordner "MX Audio" im Gerätespeicher (android/app/src/main/java/local/musikapp/OfflineStorePlugin.java):
 // Kopien der Downloads, die das Neuinstallieren überleben. Nur in der Android-App und nur mit dem Zugriff auf alle
@@ -18,7 +19,7 @@ export async function storeStatus() {
   }
 }
 
-export const storeRequestAccess = () => Store?.requestAccess().catch(() => {});
+export const storeRequestAccess = () => Store?.requestAccess().catch(quiet('Speicher'));
 
 // Ganze Datei schreiben, in Stücken (die Brücke zum Gerät verträgt keine Dutzende MB am Stück)
 export async function storePut(name, blob) {
@@ -35,7 +36,7 @@ export async function storePut(name, blob) {
     }
     return true;
   } catch {
-    await Store.remove({ name }).catch(() => {});
+    await Store.remove({ name }).catch(quiet('Speicher'));
     return false;
   }
 }
@@ -63,5 +64,5 @@ export async function storeGet(name, type) {
 export const storePutText = (name, text) => Store?.writeText({ name, text }).then(() => true, () => false) ?? Promise.resolve(false);
 export const storeGetText = (name) => Store?.readText({ name }).then((res) => res?.text ?? null, () => null) ?? Promise.resolve(null);
 export const storeList = (dir = 'Audio') => Store?.list({ dir }).then((res) => res?.files || [], () => []) ?? Promise.resolve([]);
-export const storeRemove = (name) => Store?.remove({ name }).catch(() => {});
-export const storeWipe = () => Store?.wipe().catch(() => {});
+export const storeRemove = (name) => Store?.remove({ name }).catch(quiet('Speicher'));
+export const storeWipe = () => Store?.wipe().catch(quiet('Speicher'));

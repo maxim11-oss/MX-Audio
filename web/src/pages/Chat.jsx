@@ -105,13 +105,16 @@ function Frame({ name, friendId, single, onBack, onProfile, children }) {
   );
 }
 
+// Gleiche leere Liste in jedem Zeichnen, damit die Memos darunter stabil bleiben
+const NONE = [];
+
 function Thread({ friendId, name, single, onBack, onProfile, open }) {
   const chat = useChat(friendId);
   const unread = useUnread();
   const shares = useShares();
   const player = usePlayerActions();
   const phoneLike = useNarrow() || document.documentElement.classList.contains('touch');
-  const all = chat?.messages || [];
+  const all = chat?.messages ?? NONE;
   // Angezeigt werden nur echte Nachrichten, Reaktionen hängen an ihnen
   const messages = useMemo(() => all.filter((m) => m.type !== 'reaction'), [all]);
   const reactions = useMemo(() => reactionsOf(all), [all]);

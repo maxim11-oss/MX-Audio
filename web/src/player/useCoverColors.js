@@ -86,7 +86,7 @@ export function useCoverColors(p) {
     return () => {
       alive = false;
     };
-  }, [coverImage, coverColors]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [coverImage, coverColors]);
 
   // Das große Cover (und das des nächsten Titels) lädt schon beim Titelwechsel im Hintergrund: Der große Player
   // fordert es in 700 Pixeln an, ein anderes Bild als das kleine der Leiste, und stünde sonst erst nach dem Öffnen da

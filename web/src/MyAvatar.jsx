@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { api } from './api.js';
+import { api, friendly } from './api.js';
 import { notice } from './toast.js';
+import { forget, storeText, storedText } from './player/storage.js';
 import { initial } from './util.js';
 
 // Das eigene Profilbild. Es liegt bei Jellyfin am Konto (server/music.js, /music/profile/image); hier steht der
@@ -10,21 +11,9 @@ import { initial } from './util.js';
 const KEY = 'musikapp.avatar';
 const SIDE = 256;
 
-const remembered = () => {
-  try {
-    return localStorage.getItem(KEY) || null;
-  } catch {
-    return null;
-  }
-};
-const remember = (src) => {
-  try {
-    if (src) localStorage.setItem(KEY, src);
-    else localStorage.removeItem(KEY);
-  } catch {
-    // Ohne Speicher gilt das Bild bis zum Neustart
-  }
-};
+const remembered = () => storedText(KEY) || null;
+// Ohne Speicher gilt das Bild bis zum Neustart
+const remember = (src) => (src ? storeText(KEY, src) : forget(KEY));
 
 let state = { src: remembered(), busy: false };
 let started = false;
@@ -95,7 +84,7 @@ export async function setMyAvatar(file) {
     notice('Profilbild gespeichert');
   } catch (err) {
     set({ busy: false });
-    notice(err?.message || 'Das Profilbild ließ sich nicht speichern.', 3500);
+    notice(friendly(err, 'Das Profilbild ließ sich nicht speichern.'), 3500);
   }
 }
 
@@ -108,7 +97,7 @@ export async function removeMyAvatar() {
     notice('Profilbild entfernt');
   } catch (err) {
     set({ busy: false });
-    notice(err?.message || 'Das Profilbild ließ sich nicht entfernen.', 3500);
+    notice(friendly(err, 'Das Profilbild ließ sich nicht entfernen.'), 3500);
   }
 }
 

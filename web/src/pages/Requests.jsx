@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Art from '../Art.jsx';
-import { Icon } from '../icons.jsx';
 
 // confirm: Rückfrage vor Anfragen, die viel auf einmal bestellen (alle Alben eines Künstlers)
 export function RequestButton({ inLibrary, state, label, onClick, confirm }) {

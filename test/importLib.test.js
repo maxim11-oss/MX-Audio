@@ -35,7 +35,7 @@ assert.deepStrictEqual(tracksFromText('﻿"Track URI","Track Name","Album Name",
 assert.deepStrictEqual(tracksFromText('Titel;Interpret\nPaper Moons;Kiri Vale\n'), [{ title: 'Paper Moons', artist: 'Kiri Vale', album: '' }]);
 
 // M3U
-assert.deepStrictEqual(tracksFromText('#EXTM3U\n#EXTINF:187,Kiri Vale - Paper Moons\nC:\Musik\a.mp3\n#EXTINF:-1,Nur Titel\nb.mp3\n'), [
+assert.deepStrictEqual(tracksFromText('#EXTM3U\n#EXTINF:187,Kiri Vale - Paper Moons\nC:Musika.mp3\n#EXTINF:-1,Nur Titel\nb.mp3\n'), [
   { title: 'Paper Moons', artist: 'Kiri Vale', album: '', loose: true },
   { title: 'Nur Titel', artist: '', album: '' },
 ]);

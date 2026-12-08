@@ -214,6 +214,7 @@ export default function Import() {
         )}
         <ul className="import-list">
           {shown.map(([item, i]) => (
+            // i ist die feste Nummer in der Gesamtliste (nicht die Stelle in der gefilterten Ansicht), Titel können doppelt vorkommen
             <li key={i} className={item.found ? undefined : 'missing'}>
               <label>
                 <input className="bare" type="checkbox" checked={picked.has(i)} disabled={!item.found} onChange={() => toggle(i)} aria-label={`${item.title} übernehmen`} />

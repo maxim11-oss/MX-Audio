@@ -20,6 +20,21 @@ export const stored = (key, fallback) => {
     return fallback;
   }
 };
+// Reiner Text (keine JSON-Zeichenkette), zum Beispiel eine Kennung oder ein Bild als Data-URL
+export const storedText = (key, fallback = null) => {
+  try {
+    return localStorage.getItem(key) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+export const forget = (key) => {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Nichts zu löschen, wenn der Speicher gesperrt ist
+  }
+};
 export const storeText = (key, text) => {
   try {
     localStorage.setItem(key, text);

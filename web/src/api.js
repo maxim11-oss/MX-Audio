@@ -1,6 +1,9 @@
 import { jellyfinSession } from './native/files.js';
 import { idleLater } from './saveLater.js';
+import { store, stored } from './player/storage.js';
 import { IMAGE_TAG_CHANGED, imageTag, noteImageTags } from './imageTags.js';
+
+export { friendly } from './friendly.js';
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -74,11 +77,7 @@ const cacheKey = (path) => `https://cache.mx-audio.local${path}`;
 let recent = null;
 function touch(path) {
   if (!recent) {
-    try {
-      recent = JSON.parse(localStorage.getItem(API_KEYS) || '[]');
-    } catch {
-      recent = [];
-    }
+    recent = stored(API_KEYS, []);
   }
   // Steht der Pfad schon vorn, ändert sich an der Liste nichts: kein neuer Schreibvorgang
   if (recent[0] === path) return [];
@@ -88,11 +87,8 @@ function touch(path) {
   clearTimeout(touch.timer);
   touch.timer = setTimeout(() => {
     idleLater(() => {
-      try {
-        localStorage.setItem(API_KEYS, JSON.stringify(recent));
-      } catch {
-        // Ohne Speicher wächst nur die Liste nicht mit
-      }
+      // Ohne Speicher wächst nur die Liste nicht mit
+      store(API_KEYS, recent);
     }, 3000);
   }, 1500);
   return dropped;
@@ -290,6 +286,11 @@ export const pixels = (size) => {
   return STEPS.find((step) => step >= want) || STEPS.at(-1);
 };
 
+// Kleine Vorschaubilder dürfen stärker komprimiert sein (kaum zu sehen, deutlich weniger Bytes), große Cover und
+// Hintergründe bleiben fein. Heruntergeladene Cover sucht offline.js nach Titel und Variante, nicht nach der
+// Adresse: Die Qualität spielt dort keine Rolle.
+export const coverQuality = (px) => (px <= 300 ? 80 : px <= 640 ? 85 : 90);
+
 export const cover = (id, size = 300, exact = false) => {
   if (!id) return null;
   // Bei Spotify-Titeln ist die Kennung des Bildes schon seine Adresse
@@ -298,7 +299,7 @@ export const cover = (id, size = 300, exact = false) => {
   if (id.startsWith('local:')) return `/api/local/cover/${id.slice(6)}`;
   const px = exact ? size : pixels(size);
   const tag = imageTag(id);
-  const query = `fillWidth=${px}&fillHeight=${px}&quality=92${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`;
+  const query = `fillWidth=${px}&fillHeight=${px}&quality=${coverQuality(px)}${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`;
   if (!isNative) return `/api/music/jf/Items/${id}/Images/Primary?${query}`;
   const session = jellyfinSession();
   return session ? `${session.server}/Items/${id}/Images/Primary?${query}` : null;

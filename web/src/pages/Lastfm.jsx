@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Art from '../Art.jsx';
 import { Cover } from '../Cover.jsx';
-import { Icon } from '../icons.jsx';
 import { RequestButton } from './Requests.jsx';
 import { LASTFM_SHOWN } from '../lastfmShown.js';
 

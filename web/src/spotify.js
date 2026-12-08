@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { quiet } from './quiet.js';
 
 // Spotify in MX Audio: Abfragen an Spotifys Web-API und der Player, der die Musik im eigenen Fenster
 // abspielt (Web Playback SDK). Der Ton ist geschützt und läuft an Klangregler und Anzeige vorbei.
@@ -207,12 +208,12 @@ export async function play(uri, positionMs = 0) {
   }
 }
 
-export const pause = () => player?.pause().catch(() => {});
-export const resume = () => player?.resume().catch(() => {});
-export const seek = (ms) => player?.seek(Math.max(0, Math.round(ms))).catch(() => {});
+export const pause = () => player?.pause().catch(quiet('Spotify'));
+export const resume = () => player?.resume().catch(quiet('Spotify'));
+export const seek = (ms) => player?.seek(Math.max(0, Math.round(ms))).catch(quiet('Spotify'));
 export function setVolume(value) {
   volume = value;
-  player?.setVolume(value).catch(() => {});
+  player?.setVolume(value).catch(quiet('Spotify'));
 }
 // Nach dem Trennen des Kontos: Gerät abmelden und den Zugang vergessen
 export function disconnect() {

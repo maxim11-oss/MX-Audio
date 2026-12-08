@@ -10,7 +10,7 @@ import Menu from '../Menu.jsx';
 import { PlaylistArt } from '../playlistArt.jsx';
 import { usePlayerActions } from '../player.jsx';
 import { Switch } from '../settings/parts.jsx';
-import { MyAvatar, pickMyAvatar, removeMyAvatar, useMyAvatar } from '../MyAvatar.jsx';
+import { MyAvatar, pickMyAvatar } from '../MyAvatar.jsx';
 import { Avatar, ItemPicker } from '../ShareSheet.jsx';
 import { blockUser, loadProfile, removeFriend, saveMe, showProfile, socialErrorText, useFriends, useMyProfile, useProfile } from '../social.js';
 import { notice } from '../toast.js';

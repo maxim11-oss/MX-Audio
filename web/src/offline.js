@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { cover, isNative, jf, jfRemembered, pingJellyfin, pixels, reachability, setReachable, whenTroubled } from './api.js';
+import { store, stored } from './player/storage.js';
 import { jellyfinSession } from './native/files.js';
 import { toTrack } from './player.jsx';
 import { readPins } from './pins.js';
 import { IMAGE_TAG_CHANGED, imageTag, offlineCoverOutdated } from './imageTags.js';
 import { audioType, copyState, entryState } from './downloadCheck.js';
-import { NO_SPACE_TEXT, backoffDelay, classifyDownloadError, estimateBytes, freeBytes, hasSpace } from './downloadSpace.js';
+import { backoffDelay, classifyDownloadError, estimateBytes, freeBytes, hasSpace } from './downloadSpace.js';
 import { oneVersion } from './sameSong.js';
 import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutText, storeRemove, storeRequestAccess, storeStatus, storeWipe } from './native/store.js';
 
@@ -26,11 +27,7 @@ export const offlineOnPcAvailable = !isNative;
 const alwaysOffline = isNative || import.meta.env.DEV;
 export let offlineAvailable = alwaysOffline || readPcSwitch();
 function readPcSwitch() {
-  try {
-    return Boolean(JSON.parse(localStorage.getItem('musikapp.offlineSettings') || '{}').pc);
-  } catch {
-    return false;
-  }
+  return Boolean(stored('musikapp.offlineSettings', {})?.pc);
 }
 
 const AUDIO = 'mx-audio-v1';
@@ -66,19 +63,12 @@ export const peekFavorites = () => Promise.resolve(jfRemembered(...FAVORITES)).t
 // Am PC lädt nichts von selbst, solange man es nicht will: Die Favoriten können viele Gigabyte sein
 const DEFAULTS = { quality: 'small', auto: isNative, wifiOnly: true, pc: false };
 export function offlineSettings() {
-  try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS) || '{}') };
-  } catch {
-    return { ...DEFAULTS };
-  }
+  return { ...DEFAULTS, ...stored(SETTINGS, {}) };
 }
 export function setOfflineSetting(name, value) {
   const next = { ...offlineSettings(), [name]: value };
-  try {
-    localStorage.setItem(SETTINGS, JSON.stringify(next));
-  } catch {
-    // Ohne Speicher gilt die Wahl bis zum Neuladen nicht
-  }
+  // Ohne Speicher gilt die Wahl bis zum Neuladen nicht
+  store(SETTINGS, next);
   if (name === 'pc') {
     offlineAvailable = alwaysOffline || Boolean(value);
     if (offlineAvailable) startAuto();
@@ -95,11 +85,7 @@ const urls = new Map();
 let index = null;
 function load() {
   if (index) return index;
-  try {
-    index = JSON.parse(localStorage.getItem(INDEX) || 'null');
-  } catch {
-    index = null;
-  }
+  index = stored(INDEX, null);
   index ??= { tracks: {}, sets: {} };
   dropEmpty();
   return index;
@@ -128,11 +114,8 @@ export function dropBroken(id) {
   return true;
 }
 function save() {
-  try {
-    localStorage.setItem(INDEX, JSON.stringify(index));
-  } catch {
-    // Kein Platz mehr für die Liste: Die Dateien bleiben, gehen aber beim nächsten Start verloren
-  }
+  // Ohne Platz für die Liste bleiben die Dateien, gehen aber beim nächsten Start verloren
+  store(INDEX, index);
   mirrorIndex();
 }
 // Was die Ansichten neu zeichnen lässt: Fortschritt, fertige Titel, Einstellungen
@@ -280,7 +263,6 @@ let failsInRow = 0;
 let retryAttempt = 0;
 // Kein Platz mehr: Die Warteschlange hält an (die Titel bleiben darin), bis Platz frei ist oder man es erneut anstößt
 let spaceStop = false;
-export const downloadsStopped = () => spaceStop;
 const stopForSpace = () => {
   if (spaceStop) return;
   spaceStop = true;
@@ -583,7 +565,6 @@ let mirrorReady = false;
 let mirrorTimer = null;
 const extOf = (type) => (/flac/.test(type || '') ? 'flac' : /ogg|opus/.test(type || '') ? 'ogg' : /mp4|aac|m4a/.test(type || '') ? 'm4a' : 'mp3');
 
-export const mirrorState = () => mirror;
 export function useFolder() {
   const [, tick] = useState(0);
   useEffect(() => {

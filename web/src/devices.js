@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { api, isNative } from './api.js';
-import { activeDevice, addHold, applyHold, autoExpired, createStartDetector, keepSame, optimisticQueue, optimisticStep, prepareQueueTracks, queueSignature, queueTargetIndex, standToTake } from './devicesClaim.js';
+import { api, friendly, isNative } from './api.js';
+import { activeDevice, addHold, applyHold, autoExpired, createStartDetector, keepSame, optimisticQueue, optimisticStep, prepareQueueTracks, queueSignature, standToTake } from './devicesClaim.js';
+import { forget, storeText, storedText } from './player/storage.js';
 import { notice } from './toast.js';
 import { isTablet } from './tablet.js';
 import { sleep } from './util.js';
@@ -15,23 +16,14 @@ import { sleep } from './util.js';
 // Server-Seite: social/devices.js, Weiterleitung in server/music.js (/music/devices).
 
 const ID_KEY = 'musikapp.deviceId';
-const read = (key) => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
+const read = (key) => storedText(key);
 
 function ownId() {
   let id = read(ID_KEY);
   if (!id || !/^[A-Za-z0-9_-]{8,40}$/.test(id)) {
     id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('');
-    try {
-      localStorage.setItem(ID_KEY, id);
-    } catch {
-      // Ohne Speicher gilt die Kennung bis zum Neuladen
-    }
+    // Ohne Speicher gilt die Kennung bis zum Neuladen
+    storeText(ID_KEY, id);
   }
   return id;
 }
@@ -64,12 +56,9 @@ export function setDeviceName(value) {
   const next = cleanName(value) || defaultDeviceName;
   if (next === ownName) return;
   ownName = next;
-  try {
-    if (next === defaultDeviceName) localStorage.removeItem(NAME_KEY);
-    else localStorage.setItem(NAME_KEY, next);
-  } catch {
-    // Ohne Speicher gilt der Name bis zum Neuladen
-  }
+  // Ohne Speicher gilt der Name bis zum Neuladen
+  if (next === defaultDeviceName) forget(NAME_KEY);
+  else storeText(NAME_KEY, next);
   nameListeners.forEach((listener) => listener());
   nudge();
 }
@@ -220,7 +209,7 @@ export const useFollowed = () => useSyncExternalStore(subscribe, followed);
 // Ein Befehl an das aktive Gerät. Wer es steuert, bleibt mit ihm verbunden, auch nach „Pause“
 export function steer(id, name, arg) {
   connectDevice(id, { auto: true });
-  return sendToDevice(id, name, arg).catch((err) => notice(err.message || 'Das Gerät antwortet nicht.', 2500));
+  return sendToDevice(id, name, arg).catch((err) => notice(friendly(err, 'Das Gerät antwortet nicht.'), 2500));
 }
 
 // Wo spielt, was man hier wählt? Wie bei Spotify auf dem aktiven Gerät: dem gewählten, sonst dem, das gerade spielt.
@@ -244,7 +233,7 @@ export function playOnTarget({ queue, index, origin }, here) {
   connectDevice(id, { auto: true });
   sendToDevice(id, 'load', { queue, index, position: 0, playing: true, ...(origin && { origin }) }).catch((err) => {
     disconnectDevice();
-    notice(err.status === 404 && here ? 'Das andere Gerät ist nicht mehr da. Spielt jetzt hier.' : err.message || 'Das Gerät antwortet nicht.', 3000);
+    notice(err.status === 404 && here ? 'Das andere Gerät ist nicht mehr da. Spielt jetzt hier.' : friendly(err, 'Das Gerät antwortet nicht.'), 3000);
     if (err.status === 404) here?.();
   });
   return true;
@@ -263,7 +252,7 @@ export async function queueOnDevice(id, where, tracks, map) {
     await sendToDevice(id, where === 'next' ? 'queueNext' : 'queueAdd', { tracks: list });
     notice(`Auf ${device?.name || 'dem anderen Gerät'} ${where === 'next' ? 'als Nächstes' : 'ans Ende der Warteschlange'}${skipped ? ' (ohne Spotify-Titel)' : ''}`, 2500);
   } catch (err) {
-    notice(err.message || 'Das Gerät antwortet nicht.', 3000);
+    notice(friendly(err, 'Das Gerät antwortet nicht.'), 3000);
   }
 }
 
@@ -365,11 +354,8 @@ function notePlayed() {
   // Nicht bei jedem Takt schreiben
   if (lastPlayedAt - savedPlayedAt < 10000) return;
   savedPlayedAt = lastPlayedAt;
-  try {
-    localStorage.setItem(PLAYED_KEY, String(lastPlayedAt));
-  } catch {
-    // Ohne Speicher gilt es bis zum Neuladen
-  }
+  // Ohne Speicher gilt es bis zum Neuladen
+  storeText(PLAYED_KEY, String(lastPlayedAt));
 }
 // Befehle von außen dürfen keine Übernahme auslösen: Solange ein solcher Befehl läuft (oder hier selbst
 // weitergespielt wird), steht das hier höher als 0
@@ -387,7 +373,7 @@ export function claimStand() {
   pullFrom(device.id)
     .catch((err) => {
       // Ging es nicht, spielt dieses Gerät wie gewünscht seinen eigenen Stand
-      notice(err.message || 'Das hat nicht geklappt.', 3500);
+      notice(friendly(err, 'Das hat nicht geklappt.'), 3500);
       outside += 1;
       try {
         player()?.toggle();
