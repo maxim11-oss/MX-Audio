@@ -118,7 +118,7 @@ export function ArtistDetail({ id, name, open, preview }) {
       {narrow && popular.length > 0 && (
         <>
           <h2 className="section-title">Beliebt</h2>
-          <TrackList items={popular} showAlbum showPlays={popular.some((t) => t.UserData?.PlayCount > 0)} from={fromArtist(id, artist.Name || name)} />
+          <TrackList items={popular} showAlbum showPlays from={fromArtist(id, artist.Name || name)} />
           {top.Items.length > 5 && (
             <button className="ghost artist-more" onClick={() => setMoreTop(!moreTop)} aria-expanded={moreTop}>
               {moreTop ? 'Weniger anzeigen' : 'Mehr anzeigen'}

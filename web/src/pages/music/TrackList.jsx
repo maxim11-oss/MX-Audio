@@ -17,6 +17,7 @@ import { isDownloaded, offlineAvailable } from '../../offline.js';
 import { addToPlaylist } from './shared.jsx';
 import { useNow } from './PlayButtons.jsx';
 import { useChunked } from './loading.jsx';
+import { useHeardPlays } from '../../heardPlays.js';
 
 // Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
 // (läuft gerade, Favorit, ausgewählt, gerade eingereiht); ihre Handler holt sie beim Antippen aus host.
@@ -121,8 +122,12 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         {showPlays && (
           <span className="track-plays mono" title={count == null ? undefined : `Auf diesem Server ${count}-mal gehört`}>
             {count == null ? '' : table ? count.toLocaleString('de-DE') : count}
-            <span className="wide-only"> {count === 1 ? 'Wiedergabe' : 'Wiedergaben'}</span>
-            <span className="narrow-only">×</span>
+            {count != null && (
+              <>
+                <span className="wide-only"> {count === 1 ? 'Wiedergabe' : 'Wiedergaben'}</span>
+                <span className="narrow-only">×</span>
+              </>
+            )}
           </span>
         )}
         {!hideTime && <span className="mono dim">{clock(track.durationMs / 1000)}</span>}
@@ -217,6 +222,11 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
   const noCover = own && kind === 'playlist' && compact;
   const showPlays = own ? columns.plays : playsProp;
   const hideTime = own ? !columns.time : false;
+  // „Wiedergaben“ heißt überall: alle Konten dieses Servers zusammen (Maxim 8.12.). Wer die Zahlen nicht mitgibt
+  // (Startseite, Künstlerseite), bekommt sie hier geholt. Nie Jellyfins PlayCount: Das zählt nur das eigene Konto,
+  // wer den Titel selbst nicht gehört hatte, sah dort 0.
+  const fetched = useHeardPlays(showPlays && plays === undefined ? items.filter((item) => item.Id && !item.Missing).slice(0, 300).map((item) => item.Id).join(',') : '');
+  const counts = plays === undefined ? fetched : plays;
   // Spalten der Reihe nach mit Breite; gezogene Breiten in Pixeln, sonst teilen sie sich den Platz mit dem Titel
   const sized = (id, auto) => (columns.widths?.[id] ? `${columns.widths[id]}px` : auto);
   const layout = own
@@ -387,7 +397,7 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
             showAlbum={showAlbum}
             showPlays={showPlays}
             // Albumseite (own): nur die Zahl der Statistik; solange sie fehlt, bleibt die Zelle leer
-            count={own ? plays?.[item.Id] : (plays?.[item.Id] ?? item.UserData?.PlayCount ?? 0)}
+            count={counts?.[item.Id]}
             removable={Boolean(onRemove)}
             table={table}
             artistCol={artistCol}
