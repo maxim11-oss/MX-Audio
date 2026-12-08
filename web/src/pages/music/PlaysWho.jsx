@@ -13,7 +13,10 @@ import { Avatar } from '../../ShareSheet.jsx';
 
 export const songWho = (id) => () => api(`/music/plays/who?id=${id}`);
 
-function WhoPopover({ anchor, load, people: given, host = document.body, onClose }) {
+// unit: was gezählt wird, sonst Wiedergaben; die Profilbilder der Freunde-Statistik zeigen so Minuten
+const PLAYS = { one: 'Wiedergabe', many: 'Wiedergaben' };
+
+function WhoPopover({ anchor, load, people: given, unit = PLAYS, align = 'right', host = document.body, onClose }) {
   const [state, setState] = useState(() => (given ? { data: { total: given.reduce((n, p) => n + p.plays, 0), people: given }, error: null } : { data: null, error: null }));
   const box = useRef(null);
   const [place, setPlace] = useState(null);
@@ -29,17 +32,18 @@ function WhoPopover({ anchor, load, people: given, host = document.body, onClose
     };
   }, [load, given]);
 
-  // Unter der Stelle, rechtsbündig mit ihr; passt es unten nicht, darüber. Immer ganz im Fenster.
+  // Unter der Stelle, rechtsbündig mit ihr (align 'left': linksbündig, etwa an den Profilbildern ganz links, sonst ragt
+  // es über die Seitenleiste); passt es unten nicht, darüber. Immer ganz im Fenster.
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
     const { width, height } = element.getBoundingClientRect();
     const gap = 8;
-    const left = Math.min(Math.max(12, anchor.right - width), window.innerWidth - width - 12);
+    const left = Math.min(Math.max(12, align === 'left' ? anchor.left : anchor.right - width), window.innerWidth - width - 12);
     const below = anchor.bottom + gap + height <= window.innerHeight - 12;
     const top = below ? anchor.bottom + gap : Math.max(12, anchor.top - gap - height);
     setPlace({ left, top, below });
-  }, [anchor, state]);
+  }, [anchor, state, align]);
 
   useEffect(() => {
     // Ein Klick auf eine Stelle mit Zahlen regelt das selbst (dieselbe schließt, eine andere öffnet dort)
@@ -63,11 +67,11 @@ function WhoPopover({ anchor, load, people: given, host = document.body, onClose
   // An den Körper der Seite gehängt (in einer Liste lag es in deren Ebene, spätere Abschnitte malten darüber), in
   // einem offenen <dialog> an dieses: Das liegt über allem, ein Feld am Körper wäre darunter unsichtbar
   return createPortal(
-    <div ref={box} className={place?.below === false ? 'plays-who above' : 'plays-who'} role="dialog" aria-label="Wer wie oft gehört hat" style={place ? { left: place.left, top: place.top } : { visibility: 'hidden', left: 0, top: 0 }}>
+    <div ref={box} className={place?.below === false ? 'plays-who above' : 'plays-who'} role="dialog" aria-label={unit === PLAYS ? 'Wer wie oft gehört hat' : `Wer wie viele ${unit.many} gehört hat`} style={place ? { left: place.left, top: place.top } : { visibility: 'hidden', left: 0, top: 0 }}>
       <p className="plays-who-sum">
         {data ? (
           <>
-            <strong>{data.total.toLocaleString('de-DE')}</strong> {data.total === 1 ? 'Wiedergabe' : 'Wiedergaben'}
+            <strong>{data.total.toLocaleString('de-DE')}</strong> {data.total === 1 ? unit.one : unit.many}
             {list.length > 1 && <span> · {list.length} Personen</span>}
           </>
         ) : (
@@ -109,7 +113,7 @@ export function useWho() {
     // Dieselbe Stelle noch einmal schließt; eine andere (etwa Zahl statt Profilbilder derselben Zeile) öffnet dort
     setWho((open) => (open?.el === el ? null : { ...spec, anchor, host, el }));
   }, []);
-  return [who ? <WhoPopover key={`${who.key}-${who.anchor.left}-${who.anchor.top}`} anchor={who.anchor} load={who.load} people={who.people} host={who.host} onClose={close} /> : null, show];
+  return [who ? <WhoPopover key={`${who.key}-${who.anchor.left}-${who.anchor.top}`} anchor={who.anchor} load={who.load} people={who.people} unit={who.unit} align={who.align} host={who.host} onClose={close} /> : null, show];
 }
 
 export const whoProps = (show, spec, label = 'Wer wie oft gehört hat') => ({

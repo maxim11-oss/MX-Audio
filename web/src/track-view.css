@@ -328,3 +328,8 @@
     opacity: 0.8;
   }
 }
+@media (hover: hover) {
+  .sx-faces.stat-who:hover {
+    opacity: 0.85;
+  }
+}

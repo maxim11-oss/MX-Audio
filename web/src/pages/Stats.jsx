@@ -1176,7 +1176,8 @@ function GroupStats({ answer, range, period, open, onSearch, TrackList }) {
   return (
     <>
       <header className="sx-hero sx-group">
-        <span className="sx-faces" aria-hidden="true">
+        {/* Antippen zeigt, wer wie viele Minuten beigetragen hat (Maxim 8.12.) */}
+        <span className="sx-faces stat-who" {...whoProps(showWho, { key: 'faces', align: 'left', unit: { one: 'Minute', many: 'Minuten' }, people: users.map((u) => ({ id: u.id, name: u.name, plays: Math.round(u.seconds / 60), me: u.me })) }, 'Wer wie viele Minuten gehört hat')}>
           {users.slice(0, 4).map((user) => (
             <Face key={user.id} person={user} className="stat-avatar" />
           ))}
