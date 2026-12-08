@@ -5,7 +5,8 @@
 // test/social/helpers.js. Nie das echte Jellyfin.
 //
 // Störungen für die Tests: fault.audio = 'down' (Verbindung reißt ab) oder 502, fault.all = 'down' (alles weg),
-// fault.slow = Sekunden Vorlauf (Musik tröpfelt danach, cutStreams() reißt sie ab), fault.download = 'empty' (200 ohne Inhalt beim Herunterladen).
+// fault.slow = Sekunden Vorlauf (Musik tröpfelt danach, cutStreams() reißt sie ab), fault.download = 'empty' (200 ohne Inhalt beim Herunterladen),
+// fault.favorite = Status, mit dem Herz setzen und nehmen scheitert; favorites = Ids mit Herz.
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { USERS } from '../social/helpers.js';
@@ -30,6 +31,9 @@ export const IDS = {
   feature: hex('c', 7),
   rap: hex('d', 1),
   rap2: hex('d', 2),
+  // Zweite Version von „Stronger“ auf einer Single (gleicher Name, Künstler, Länge) für den Favoritentest
+  strongerSingle: hex('c', 8),
+  singleAlbum: hex('b', 5),
 };
 const SECONDS = 240;
 const TICKS = SECONDS * 10_000_000;
@@ -54,7 +58,9 @@ const album = (id, name, artistId, year) => ({
   UserData: { IsFavorite: false, PlayCount: 0 },
 });
 export const ALBUMS = [album(IDS.graduation, 'Graduation', IDS.kanye, 2007), album(IDS.grau, 'Grau in Grau', IDS.bonez, 2020), album(IDS.hells, 'Back in Black', IDS.acdc, 1980), album(IDS.long, 'Lange Nacht', IDS.acdc, 1990)];
-const byAlbum = Object.fromEntries(ALBUMS.map((a) => [a.Id, a]));
+// Die Single liegt nicht in ALBUMS: Bibliothek und Prüfliste sehen sie nicht, nur die Suche nach dem Titel findet sie
+const SINGLE_ALBUM = album(IDS.singleAlbum, 'Stronger (Single)', IDS.kanye, 2007);
+const byAlbum = Object.fromEntries([...ALBUMS, SINGLE_ALBUM].map((a) => [a.Id, a]));
 
 // artists: Namen wie Jellyfin sie liefert (auch der Sammelname), items: verlinkte Künstler
 const track = (id, name, albumId, index, artists, items, people) => ({
@@ -95,6 +101,8 @@ export const TRACKS = [
   track(IDS.hellsBells, 'Hells Bells', IDS.hells, 1, ['AC/DC'], [IDS.acdc]),
   track(IDS.backInBlack, 'Back in Black', IDS.hells, 2, ['AC/DC'], [IDS.acdc]),
   track(IDS.feature, 'Gastauftritt (feat. Kanye West)', IDS.grau, 3, ['Bonez MC', 'Kanye West'], [IDS.bonez, IDS.kanye], [jonas, mara]),
+  // Gleiche Aufnahme auf der Single, ohne Wiedergaben (steht nicht oben in „Am häufigsten gehört“)
+  { ...track(IDS.strongerSingle, 'Stronger', IDS.singleAlbum, 1, ['Kanye West'], [], []), UserData: { IsFavorite: false, PlayCount: 0 } },
   // Ein langes Album für die Warteschlange rechts
   ...Array.from({ length: 30 }, (_, i) => ({ ...track(hex('d', i + 1), `Nachtlied ${i + 1}`, IDS.long, i + 1, ['AC/DC'], [IDS.acdc]), UserData: { IsFavorite: false, PlayCount: 0 } })),
 ];
@@ -187,7 +195,7 @@ const list = (url, items) => {
   return { Items: items.slice(start, start + limit), TotalRecordCount: items.length, StartIndex: start };
 };
 const typesOf = (url) => (param(url, 'includeItemTypes') || '').split(',').filter(Boolean);
-function query(url) {
+function query(url, favs) {
   const ids = (param(url, 'ids') || '').split(',').filter(Boolean);
   if (ids.length) return ids.map((id) => byId.get(id)).filter(Boolean);
   let items = all;
@@ -203,14 +211,14 @@ function query(url) {
   const term = (param(url, 'searchTerm') || param(url, 'nameStartsWith') || '').toLowerCase();
   // Wie Jellyfin: gesucht wird nur im Namen, „kanye“ findet keinen Titel von Kanye West, nur den mit „feat. Kanye West“
   if (term) items = items.filter((item) => item.Name.toLowerCase().includes(term));
-  if (param(url, 'isFavorite') === 'true' || (param(url, 'filters') || '').includes('IsFavorite')) items = [];
+  if (param(url, 'isFavorite') === 'true' || (param(url, 'filters') || '').includes('IsFavorite')) items = items.filter((item) => favs.has(item.Id));
   if (types.includes('Playlist')) items = PLAYLISTS.filter((list) => !term || list.Name.toLowerCase().includes(term));
   if (types.includes('MusicGenre')) items = [];
   return items;
 }
 
 // Antwortet auf Bibliotheksabfragen; null heißt: nicht zuständig (geht an das Mock)
-function library(req, url, fault) {
+function library(req, url, fault, favs) {
   const p = url.pathname.replace(/^\/Users\/[0-9a-f]{32}(?=\/Items)/, '');
   const audio = /^\/Audio\/([0-9a-f]{32})\/(stream|universal)/.exec(p);
   if (audio) return { audio: audio[1] };
@@ -219,7 +227,7 @@ function library(req, url, fault) {
   if (fault.json) return { status: fault.json, body: {} };
   if (/^\/Users\/[0-9a-f]{32}\/Images/.test(p)) return { status: 404, body: {} };
   if (p === '/Items/Latest') return { status: 200, body: ALBUMS };
-  if (p === '/Items' || p === '/Items/Filters') return { status: 200, body: list(url, query(url)) };
+  if (p === '/Items' || p === '/Items/Filters') return { status: 200, body: list(url, query(url, favs).map((item) => ({ ...item, UserData: { ...item.UserData, IsFavorite: favs.has(item.Id) } }))) };
   if (p === '/Artists' || p === '/Artists/AlbumArtists') {
     const term = (param(url, 'searchTerm') || '').toLowerCase();
     return { status: 200, body: list(url, ARTISTS.filter((a) => !term || a.Name.toLowerCase().includes(term))) };
@@ -232,7 +240,15 @@ function library(req, url, fault) {
   if (/^\/Playlists\/[0-9a-f]{32}\/Items$/.test(p)) return { status: 200, body: { Items: inPlaylist(), TotalRecordCount: 2 } };
   if (p === '/System/Info/Public') return { status: 200, body: { ServerName: 'Test', Version: '10.11.0', Id: 'f'.repeat(32) } };
   if (/^\/Sessions\/Playing/.test(p)) return { status: 204, body: null };
-  if (/^\/UserFavoriteItems|^\/Users\/[0-9a-f]{32}\/FavoriteItems/.test(p)) return { status: 200, body: { IsFavorite: req.method === 'POST' } };
+  // Herz setzen und nehmen merkt sich der Teststand (api.favorites); fault.favorite = Status, mit dem es scheitert
+  const heart = /^\/UserFavoriteItems\/([0-9a-f]{32})|^\/Users\/[0-9a-f]{32}\/FavoriteItems\/([0-9a-f]{32})/.exec(p);
+  if (heart) {
+    const id = heart[1] || heart[2];
+    if (fault.favorite) return { status: fault.favorite, body: {} };
+    if (!byId.has(id)) return { status: 404, body: {} };
+    favs[req.method === 'POST' ? 'add' : 'delete'](id);
+    return { status: 200, body: { IsFavorite: req.method === 'POST' } };
+  }
   return null;
 }
 
@@ -270,7 +286,8 @@ function sendAudio(req, res, fault, streams) {
 
 // Startet den Vorschalt-Server. mock: startMock() aus test/social/helpers.js
 export async function startFakeJellyfin(mock) {
-  const fault = { audio: null, all: null, json: null, slow: false, download: null };
+  const fault = { audio: null, all: null, json: null, slow: false, download: null, favorite: null };
+  const favorites = new Set();
   const streams = new Set();
   const log = [];
   const server = http.createServer(async (req, res) => {
@@ -297,7 +314,7 @@ export async function startFakeJellyfin(mock) {
       const user = Object.values(USERS).find((u) => u.name.toLowerCase() === name);
       return user ? send(res, 200, { AccessToken: user.token, User: { Id: user.id, Name: user.name }, ServerId: 'f'.repeat(32) }) : send(res, 401, {});
     }
-    const hit = library(req, url, fault);
+    const hit = library(req, url, fault, favorites);
     if (hit?.audio) {
       if (fault.audio === 'down') return req.socket.destroy();
       if (fault.audio) return send(res, fault.audio, {});
@@ -333,6 +350,8 @@ export async function startFakeJellyfin(mock) {
     url: `http://127.0.0.1:${server.address().port}`,
     fault,
     log,
+    // Ids mit Herz (wie Jellyfin sie für das Konto speichert)
+    favorites,
     audioRequests: () => log.filter((line) => /\/Audio\//.test(line)),
     // Reißt alle laufenden Musik-Antworten ab (Funkloch)
     cutStreams() {
