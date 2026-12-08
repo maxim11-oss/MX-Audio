@@ -1,3 +1,5 @@
+import { matchScore } from './searchText.js';
+
 // Künstlernamen eines Titels: welche Namen es gibt, welche Id zu welchem gehört und wie ein Name ohne Id
 // sicher zu seiner Künstlerseite führt. Reine Funktionen ohne Oberfläche (getestet in test/artistNames.test.js).
 //
@@ -256,7 +258,6 @@ const hasImage = (item) => Boolean(item?.ImageTags?.Primary);
 //             jeweils mit oftWith = Name des gesuchten Künstlers
 // lookup(pfad, parameter) fragt Jellyfin (in der App: jf). Fehler einzelner Abfragen schaden nicht.
 export async function singleArtists({ term, artists, songs = [], lookup, maxSuggestions = 6 }) {
-  const q = fold(term);
   const pool = [];
   const seen = new Set();
   for (const item of artists || []) {
@@ -293,13 +294,8 @@ export async function singleArtists({ term, artists, songs = [], lookup, maxSugg
     if (grouped) groups.push(grouped);
     else singles.push(item);
   }
-  const score = (name) => {
-    const n = fold(name);
-    if (!q) return null;
-    if (n === q) return 0;
-    if (n.startsWith(q)) return 1;
-    return n.includes(q) ? 2 : null;
-  };
+  // Rangfolge ohne Akzente: "beyonce" findet "Beyoncé" als genauen Treffer (searchText.js)
+  const score = (name) => matchScore(name, term);
   const rank = (list) =>
     list
       .map((item, i) => ({ item, i, s: score(item.Name) }))
