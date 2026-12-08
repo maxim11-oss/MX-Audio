@@ -27,7 +27,7 @@ import { playTrackById } from './Chat.jsx';
 const since = (at) => new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-export default function Profile({ id, single, onBack, onMessage, onGone, open }) {
+export default function Profile({ id, single, full, onBack, onMessage, onGone, open }) {
   const state = useProfile(id);
   const me = useMyProfile();
   const { friends } = useFriends();
@@ -66,14 +66,9 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
 
   const head = (
     <header className="prof-top">
-      {single && (
+      {(single || full) && onBack && (
         <button className="icon-btn" onClick={onBack} aria-label="Zurück" title="Zurück">
           <Icon name="back" size={22} />
-        </button>
-      )}
-      {!single && onBack && (
-        <button className="ghost prof-back" onClick={onBack}>
-          <Icon name="back" size={16} /> Zum Chat
         </button>
       )}
     </header>
@@ -81,7 +76,7 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
 
   if (!profile) {
     return (
-      <section className="prof" aria-label="Profil">
+      <section className={full ? 'prof full' : 'prof'} aria-label="Profil">
         {head}
         <div className="prof-state">
           <p className={state?.error ? 'error soc-error' : 'widget-note'} role={state?.error ? 'alert' : 'status'}>
@@ -148,7 +143,7 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
   const nothing = !isMe && !favorite && !hasNow && !hasRecent && !loadingRecent && !hasTopData && !loadingTop && !playlists.length;
 
   return (
-    <section className={`${single ? 'prof single' : 'prof'} px`} style={tint ? { '--px-tint': tint } : undefined} aria-label={`Profil von ${first}`}>
+    <section className={`${single ? 'prof single' : full ? 'prof full' : 'prof'} px`} style={tint ? { '--px-tint': tint } : undefined} aria-label={`Profil von ${first}`}>
       {head}
       <div className="prof-body">
         {/* Kopf wie das Spotify-Profil: großes rundes Bild, darüber „Profil“, der Name riesig, darunter die Fakten mit

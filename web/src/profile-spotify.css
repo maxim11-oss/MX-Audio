@@ -4,11 +4,15 @@
    riesig, Fakten mit Punkten. Darunter die Aktionsreihe mit umrandetem Knopf, dann Reihen aus Karten wie bei Spotify:
    Top-Künstler rund, Top-Titel nummeriert, Playlists quadratisch, Freunde rund. */
 
+/* Der Verlauf liegt im scrollenden Teil und wandert mit dem Kopf nach oben weg wie bei Spotify */
 .prof.px {
+  position: relative;
+}
+.prof.px .prof-body {
   position: relative;
   isolation: isolate;
 }
-.prof.px::before {
+.prof.px .prof-body::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -193,4 +197,36 @@ html:not(.touch) .px .px-tracks button:hover {
   grid-auto-rows: 0;
   row-gap: 0;
   overflow: hidden;
+}
+
+/* Ganze Seite am PC (Freunde-Bereich ohne Liste daneben): volle Breite, der Pfeil schwebt über dem Kopf */
+.soc.full {
+  grid-template-columns: minmax(0, 1fr);
+}
+.prof.full .prof-top {
+  position: absolute;
+  z-index: 2;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0;
+}
+.prof.full .prof-top .icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.45);
+}
+.prof.full.px .prof-body {
+  max-width: none;
+  padding: 0 clamp(1.25rem, 3cqi, 2rem) 3rem;
+}
+.prof.full.px .prof-hero {
+  padding-top: clamp(3.5rem, 8cqi, 5.5rem);
+  gap: clamp(1.25rem, 2.5cqi, 2rem);
+}
+.prof.full.px .prof-hero .avatar {
+  width: clamp(9rem, 18cqi, 14.5rem);
+}
+.prof.full.px .prof-hero h2 {
+  font-size: clamp(3rem, 9cqi, 6.5rem);
 }

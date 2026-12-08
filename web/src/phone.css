@@ -603,8 +603,11 @@
 .stat-friends li {
   display: grid;
   justify-items: center;
+  align-content: start;
   flex: none;
-  width: 4.75rem;
+  /* So breit wie der Name, höchstens 7,5 rem: vorher fest 4,75 rem, „Konstantin“ und Songs waren abgeschnitten */
+  min-width: 4.75rem;
+  max-width: 7.5rem;
   gap: 0.2rem;
   text-align: center;
 }
@@ -617,9 +620,15 @@
 .stat-friends strong,
 .stat-friends small {
   max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* Der Song darf zwei Zeilen haben, erst danach „…“ */
+.stat-friends small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .stat-friends small {
   color: var(--dim);

@@ -8,7 +8,8 @@ import { notice } from '../toast.js';
 import Chat from './Chat.jsx';
 import Profile from './Profile.jsx';
 
-// Der Bereich „Freunde“. Breit: links Freunde, Anfragen und Suche, rechts Chat oder Profil. Schmal (Handy, Tablet im
+// Der Bereich „Freunde“. Breit: links Freunde, Anfragen und Suche, rechts der Chat; ein Profil füllt wie bei Spotify
+// die ganze Seite (Maxim 8.12.), der Pfeil oben links führt zurück. Schmal (Handy, Tablet im
 // Hochformat): nur die Liste, Chat und Profil liegen als eigene Ebene darüber (natives <dialog>: Esc und die
 // Zurück-Taste von Android schließen zuerst die oberste Ebene).
 
@@ -103,13 +104,14 @@ export default function Social({ open }) {
     view.type === 'chat' ? (
       <Chat key={view.id} friendId={view.id} name={nameOf(view.id)} single={inSheet} onBack={inSheet ? pop : clear} onProfile={(id) => push({ type: 'profile', id })} open={open} />
     ) : (
-      <Profile key={view.id} id={view.id} single={inSheet} onBack={inSheet ? pop : index > 0 ? pop : null} onMessage={message} onGone={clear} open={open} />
+      <Profile key={view.id} id={view.id} single={inSheet} full={!inSheet} onBack={inSheet || index > 0 ? pop : clear} onMessage={message} onGone={clear} open={open} />
     );
 
   const top = stack.at(-1);
+  const full = !single && top?.type === 'profile';
   return (
-    <div className={single ? 'soc single' : 'soc'}>
-      <FriendList selected={!single ? top : null} onChat={(id) => select({ type: 'chat', id })} onProfile={(id) => select({ type: 'profile', id })} onOwn={() => myId && select({ type: 'profile', id: myId })} own={me.profile?.name} ownOpen={Boolean(myId) && !single && top?.type === 'profile' && top.id === myId} />
+    <div className={single ? 'soc single' : full ? 'soc full' : 'soc'}>
+      {!full && <FriendList selected={!single ? top : null} onChat={(id) => select({ type: 'chat', id })} onProfile={(id) => select({ type: 'profile', id })} onOwn={() => myId && select({ type: 'profile', id: myId })} own={me.profile?.name} ownOpen={Boolean(myId) && !single && top?.type === 'profile' && top.id === myId} />}
       {!single && (
         <div className="soc-detail">
           {top ? (
