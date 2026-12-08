@@ -80,6 +80,10 @@ export async function launchBrowser() {
         fakes.push([regex, reply, glob]);
         await call('Fetch.enable', { patterns: fakes.map(([, , urlPattern]) => ({ urlPattern })) });
       },
+      // Medienmerkmale des Browsers vorgeben, z. B. page.media([{ name: 'prefers-reduced-motion', value: 'reduce' }]); [] hebt auf
+      async media(features) {
+        await call('Emulation.setEmulatedMedia', { features });
+      },
       // Zeitzone des Browsers, z. B. 'Europe/Berlin'
       async timezone(timezoneId) {
         await call('Emulation.setTimezoneOverride', { timezoneId });

@@ -290,11 +290,6 @@
   :root {
     --display: var(--body);
   }
-  :is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .stat-lead, .music .connect h2, .set-body h3, .set-nav h2, .picker h2, .genre strong) {
-    font-weight: 700;
-    font-variation-settings: normal;
-    letter-spacing: -0.02em;
-  }
   /* Die fette Grotesk läuft breiter als die Fraunces: kleinere Stufen, damit Wörter nicht mitten drin umbrechen */
   .detail h1,
   .detail h2 {
@@ -631,14 +626,6 @@ html.win-overlay {
     right: var(--wco-w);
     height: var(--bar-h);
     -webkit-app-region: drag;
-  }
-  /* Großer Player und Kino-Ansicht: Das Schließen-Kreuz wandert neben die Fensterknöpfe, der Inhalt beginnt darunter */
-  html.win-overlay .np {
-    padding-top: max(clamp(1.25rem, 3.5vw, 3.5rem), var(--bar-h));
-  }
-  html.win-overlay .np-close {
-    top: calc((var(--bar-h) - 44px) / 2);
-    right: calc(var(--wco-w) + 0.75rem);
   }
 
   /* ── Konto-Menü oben rechts ───────────────────────────── */

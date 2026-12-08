@@ -1,0 +1,1481 @@
+@media (max-width: 760px) {
+  .np-bands label {
+    grid-template-columns: minmax(0, 1fr) 4rem;
+  }
+  .np-bands label span {
+    grid-column: 1 / -1;
+  }
+  .np {
+    grid-template-rows: auto;
+    padding: 3.75rem 1.1rem 1.5rem;
+  }
+  .np-main {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    max-height: none;
+    gap: 1.5rem;
+  }
+  .np-cover {
+    width: min(62%, 15rem);
+  }
+  .np .np-seek {
+    display: grid;
+  }
+  .np-side {
+    height: 70dvh;
+  }
+  .np-lyrics {
+    padding: 4vh 0 22vh;
+  }
+  /* Großer Player: Klang und Warteschlange scrollen in ihrem Bereich, statt über die Reiter zu ragen */
+  .np-sound,
+  .np-queue {
+    align-self: start;
+    max-height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  /* Großer Player auf dem Handy: Der Player füllt den Bildschirm; Songtext, Warteschlange und Klang öffnen
+     eine eigene Seite darüber, mit dem laufenden Titel oben und den wichtigsten Knöpfen unten */
+  .np-side {
+    height: auto;
+  }
+  .np-side > .tabs {
+    justify-self: center;
+  }
+  .np-side.open {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    height: 100dvh;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    gap: 0.9rem;
+    padding: 0.75rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
+    background: color-mix(in srgb, var(--ambient, var(--deep)) 38%, #0c0c0c);
+    animation: rise var(--m-base) var(--m-ease-emph) both;
+  }
+  .np-side.open > .tabs {
+    justify-self: start;
+  }
+  .np-side.open .np-lyrics {
+    padding: 2vh 0 10vh;
+  }
+  .np-sheet-head {
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .np-sheet-head .cover {
+    width: 3rem;
+    border-radius: 6px;
+  }
+  .np-sheet-head p {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+  }
+  .np-sheet-head strong,
+  .np-sheet-head small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .np-sheet-head small {
+    color: var(--dim);
+  }
+  .np-sheet-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2.5rem;
+  }
+  .np-sheet-controls .play-btn {
+    width: 56px;
+    height: 56px;
+  }
+  /* Großer Player auf dem Handy wie in einer Musik-App: oben Zurück und Album, darunter Cover und gleich
+     der mitlaufende Songtext, unten Titel, Fortschritt und Knöpfe. Alles passt auf einen Bildschirm. */
+  .np {
+    grid-template-rows: minmax(0, 1fr);
+    padding: 0.5rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
+    overflow: hidden;
+  }
+  .np-close,
+  .np-visualizer,
+  .np-side:not(.open) {
+    display: none;
+  }
+  .np-main {
+    height: 100%;
+  }
+  .np-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    height: 100%;
+    min-height: 0;
+  }
+  .np-top {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+  }
+  .np-top .icon-btn svg {
+    rotate: -90deg;
+  }
+  .np-top p {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+  }
+  .np-top small {
+    color: var(--dim);
+    font-size: 0.78rem;
+  }
+  .np-top strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .np-cover {
+    flex: none;
+    width: min(70vw, 34dvh);
+    margin: 0 auto;
+  }
+  .np-inline-lyrics {
+    flex: 1 1 0;
+    min-height: 4.5rem;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  /* Der Auslauf unten ist ein eigenes Element: Als Innenabstand machte er die Fläche in niedrigen Fenstern höher als
+     ihren Platz, und der Songtext lief hinter dem Titel weiter */
+  .np-inline-lyrics .np-lyrics::after {
+    content: '';
+    display: block;
+    height: 9rem;
+  }
+  .np-inline-lyrics .np-lyrics {
+    padding: 0.25rem 0 0;
+    mask-image: linear-gradient(transparent, #000 10%, #000 70%, transparent);
+  }
+  /* Rechts Platz für die größere laufende Zeile (lyrics-grow.css), sonst schneidet der Rand sie ab */
+  .np-inline-lyrics .np-lyrics.synced button {
+    padding: 0.2rem 12% 0.2rem 0;
+    font-size: 1.3rem;
+  }
+  .np-inline-lyrics .np-lyrics p {
+    padding: 0.1rem 0;
+    font-size: 1.05rem;
+  }
+  .np-inline-lyrics .np-empty {
+    font-size: 0.9rem;
+    text-align: center;
+  }
+  .np-title h1 {
+    font-size: 1.5rem;
+  }
+  .np-extras {
+    justify-content: space-around;
+  }
+  .np-extras .ghost {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+  /* Großer Player wie bei Finamp: oben Zurück, Album und Warteschlange, dann groß das Cover, darunter Titel,
+     Fortschritt, die Knöpfe und eine Reihe Symbole. Dahinter liegt das Cover, verschwommen und abgedunkelt;
+     solange es lädt, trägt der Grund schon seine Farbe. */
+  .np {
+    background: var(--ambient, var(--deep));
+  }
+  .np-backdrop {
+    inset: -20%;
+    width: 140%;
+    height: 140%;
+    filter: blur(36px) saturate(1.6) brightness(0.5);
+    animation: np-backdrop-in var(--m-slower) var(--m-ease-out) both;
+  }
+  @keyframes np-backdrop-in {
+    from {
+      opacity: 0;
+    }
+  }
+  .np-cover {
+    width: min(86vw, 44dvh);
+    margin: auto auto 0;
+  }
+  .np-title {
+    margin-top: auto;
+  }
+  .np-title h1 {
+    font-family: var(--body);
+    font-weight: 700;
+    font-variation-settings: normal;
+    letter-spacing: -0.02em;
+  }
+  .np-title h1 {
+    font-size: 1.35rem;
+  }
+  .np-cover.small {
+    width: min(52vw, 25dvh);
+    margin: 0.5rem auto 0;
+  }
+  .np-title-phone {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    row-gap: 0.55rem;
+    margin-top: auto;
+  }
+  .np-title-phone h1 {
+    grid-column: 1 / -1;
+    margin: 0;
+    text-align: center;
+    font: 700 1.4rem/1.2 var(--body);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .np .np-buttons .play-btn.big {
+    width: 68px;
+    height: 68px;
+    border-radius: 14px;
+  }
+  .np-extras-phone {
+    justify-content: space-around;
+  }
+  .np-extras-phone .ghost {
+    min-height: 44px;
+    padding: 0 0.4rem;
+    gap: 0.45rem;
+    color: var(--ink);
+    font-size: 0.92rem;
+  }
+  .np {
+    animation-duration: var(--m-base);
+  }
+  .np-cover {
+    animation: none;
+  }
+  .np-cover .cover {
+    transform: none;
+    transition: none;
+  }
+  .np-side.open {
+    animation-duration: var(--m-base);
+  }
+  /* ── Großer Player auf dem Handy: Titelblock kompakter, Cover größer ──
+     Titel, Chips und Fortschritt nehmen weniger Platz; das gewonnene Stück geht ans Cover. */
+  .np-cover {
+    width: min(90vw, 46dvh);
+  }
+  .np-cover.small {
+    width: min(60vw, 29dvh);
+  }
+  .np-stage {
+    gap: 0.45rem;
+  }
+  .np-title-phone {
+    row-gap: 0.35rem;
+  }
+  .np-title-phone h1 {
+    font-size: 1.2rem;
+  }
+  .np-seek {
+    font-size: 0.78rem;
+  }
+  /* Cover im großen Player auf dem Handy: Antippen spielt oder pausiert, Wischen springt weiter oder zurück */
+  .np-cover {
+    touch-action: pan-y;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .np-cover.np-video {
+    width: 100%;
+  }
+  .np-cover.np-video.small {
+    width: 100%;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Öffnen 300 ms, Schließen 220 ms; will-change setzt nur die Geste (swipe.js) und nur solange sie läuft */
+  .np {
+    animation: phone-sheet-in var(--m-slow) var(--m-ease-out) backwards;
+  }
+  /* Der Hintergrund des Dialogs bliebe sonst schon schwarz stehen, bevor der Player oben ist */
+  .np::backdrop {
+    background: transparent;
+  }
+  .np.closing {
+    transform: translateY(100%) !important;
+    transition: transform var(--m-base) var(--m-ease-in) !important;
+    pointer-events: none;
+  }
+  /* Im hereingleitenden Player springt das Cover nicht zusätzlich */
+  .np .np-cover {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  /* ── Großer Player wie bei Spotify ───────────────────────────
+     Titel groß und links, der Künstler grau darunter, das Herz rechts daneben. Die Knöpfe über die ganze Breite:
+     Zufällig und Wiederholen außen (an in der Akzentfarbe), Abspielen als weißer Kreis. Unten nur Symbole. */
+  .np-title-phone {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    row-gap: 0;
+  }
+  .np-title-phone > div {
+    display: grid;
+    min-width: 0;
+    gap: 0.15rem;
+  }
+  .np-title-phone h1 {
+    grid-column: auto;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1.45rem;
+    text-wrap: nowrap;
+  }
+  .np-artist {
+    justify-self: start;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--dim);
+    font-size: 1rem;
+    text-align: left;
+  }
+  .np-title-phone .np-heart {
+    width: 44px;
+    height: 44px;
+    color: var(--ink);
+  }
+  .np-title-phone .np-heart.lit {
+    color: var(--theme-accent);
+  }
+  .np .np-buttons {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .np .np-buttons .icon-btn {
+    color: var(--ink);
+  }
+  .np .np-buttons .icon-btn.lit {
+    color: var(--theme-accent);
+  }
+  .np .np-buttons .play-btn.big {
+    width: 66px;
+    height: 66px;
+    border-radius: 50%;
+    background: var(--ink);
+    color: #000;
+    box-shadow: none;
+  }
+  .np-extras-phone {
+    display: flex;
+    justify-content: flex-start;
+    gap: 0.25rem;
+  }
+  .np-extras-phone .np-extras-gap {
+    flex: 1;
+  }
+  .np-extras-phone .icon-btn {
+    width: 44px;
+    height: 44px;
+    color: var(--dim);
+  }
+  .np-extras-phone .icon-btn.lit {
+    color: var(--accent);
+  }
+  /* Oben rechts das Menü als drei Punkte übereinander (die Regel für .np-top dreht schon jedes Symbol) */
+  .np-top > button[popovertarget] {
+    width: 44px;
+    height: 44px;
+  }
+  /* Zeit unter dem Regler: 12 statt 10 Pixel, fast deckend statt 70 % durchsichtig */
+  .np .np-seek {
+    color: color-mix(in srgb, var(--ink) 85%, transparent);
+  }
+  .np .np-seek .mono {
+    font-size: 0.75rem;
+  }
+  /* Künstler im großen Player: 44 Pixel zum Antippen, ohne die Zeile zu verschieben */
+  .np-title-phone .np-artist {
+    min-height: 44px;
+    margin-block: -0.6rem;
+    padding-block: 0.6rem;
+  }
+  /* Kein Überziehen des Browsers beim Ziehen am Player */
+  .np {
+    overscroll-behavior: none;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Der Hintergrund wandert mit dem Player und blendet kurz statt lang ein, damit nichts nachzieht */
+  .np-backdrop {
+    animation: np-backdrop-in var(--m-base) var(--m-ease-out) both;
+  }
+  /* Warteschlange, Songtext, Klang: gleitet von unten, wie der Player */
+  .np-side.open {
+    animation: np-sheet-up var(--m-slow) var(--m-ease-out) backwards;
+  }
+  /* Neuer Titel: Cover und Text blenden sanft über (das erste Cover kommt mit dem Player selbst) */
+  .np .np-cover:not(.arrived) {
+    animation: np-cover-in var(--m-base) var(--m-ease-out) backwards;
+  }
+  .np-swap {
+    animation: np-fade var(--m-base) var(--m-ease-out) backwards;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .np,
+  .np-side.open {
+    animation: np-fade var(--m-fast) both;
+  }
+  .np-backdrop {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  /* Der Rahmen scrollt jetzt im Inneren (np-main) und lässt rechts und links den Rand an np-main */
+  .np {
+    padding: 0;
+  }
+  .np-main {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+    padding: 0.5rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
+    align-items: start;
+    gap: 0;
+  }
+  .np-main::-webkit-scrollbar {
+    display: none;
+  }
+  .np-stage {
+    display: block;
+    height: auto;
+    min-height: 0;
+  }
+  /* Erster Bildschirm: so hoch wie der sichtbare Bereich von np-main ohne seine Innenabstände */
+  .np-first {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    height: calc(100dvh - 1.4rem - env(safe-area-inset-bottom, 0px));
+    min-height: 0;
+  }
+  /* Kopfzeile: haftet oben, sobald die Knöpfe aus dem Bild sind. Der Wrapper hat keine Höhe, damit nichts rutscht. */
+  .np-mini {
+    position: sticky;
+    top: -0.5rem;
+    z-index: 3;
+    height: 0;
+    margin-inline: -1.1rem;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .np-mini.shown {
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .np-mini-text,
+  .np-mini-play {
+    position: absolute;
+    top: 0;
+    height: 52px;
+  }
+  .np-mini::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 52px;
+    background: color-mix(in srgb, var(--ambient, var(--deep)) 86%, #000);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+  .np-mini-text {
+    left: 0;
+    right: 56px;
+    display: grid;
+    align-content: center;
+    gap: 0.05rem;
+    padding: 0 1.1rem;
+    text-align: left;
+    color: var(--ink);
+    min-width: 0;
+  }
+  .np-mini-text strong,
+  .np-mini-text small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .np-mini-text strong {
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  .np-mini-text small {
+    color: var(--dim);
+    font-size: 0.8rem;
+  }
+  .np-mini-play {
+    right: 0.5rem;
+    width: 44px;
+    margin-top: 4px;
+    height: 44px;
+    color: var(--ink);
+  }
+  /* Karten */
+  .np-depth {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+    /*Der untere Innenabstand von np-main zählt beim Scrollen im Raster nicht mit, darum hier*/
+    padding-bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
+  }
+  .np-card {
+    --card: color-mix(in srgb, var(--ambient, var(--deep)) 90%, #000);
+    min-width: 0;
+    overflow: hidden;
+    padding: 16px;
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--ink);
+  }
+  .np-card h2 {
+    margin: 0 0 12px;
+    font: 700 1rem/1.25 var(--body);
+    letter-spacing: 0;
+  }
+  .np-card-more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 4px 0 -12px;
+    padding: 0;
+    color: var(--ink);
+    font: 700 0.9rem/1 var(--body);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* Songtext */
+  .np-card-lines {
+    display: grid;
+    gap: 0.45rem;
+  }
+  .np-card-lines button,
+  .np-card-lines p {
+    margin: 0;
+    padding: 0;
+    text-align: left;
+    font: 700 1.3rem/1.25 var(--body);
+    color: color-mix(in srgb, var(--ink) 55%, transparent);
+    text-wrap: balance;
+    transition: color var(--m-slow) var(--m-ease-out);
+  }
+  /* Mitlaufender Songtext: ein Fenster fester Höhe, hinter dem die Zeilen nach oben gleiten (PlayerDepth.jsx) */
+  .np-card-flow {
+    height: 13.5rem;
+    margin: 0 -16px;
+    padding: 0 16px;
+    overflow: hidden;
+    overflow: clip;
+    mask-image: linear-gradient(transparent, #000 1.9rem, #000 72%, transparent);
+  }
+  .np-card-flow .np-card-lines {
+    position: relative;
+    padding-bottom: 13.5rem;
+  }
+  .np-card-flow .np-card-lines button {
+    width: 100%;
+    /*Platz für die größere laufende Zeile*/
+    padding-inline-end: 10%;
+    transform-origin: left center;
+  }
+  .np-card-flow .np-card-lines button.past {
+    color: color-mix(in srgb, var(--ink) 32%, transparent);
+  }
+  .np-card-lines p {
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 1.1rem;
+  }
+  .np-card-lines button[aria-current='true'] {
+    color: #fff;
+  }
+  /* Künstler */
+  .np-card-artist {
+    padding: 0;
+  }
+  .np-artist-head {
+    position: relative;
+    display: grid;
+    align-content: space-between;
+    gap: 0.5rem;
+    min-height: 11.5rem;
+    padding: 16px;
+    background: color-mix(in srgb, var(--ambient, var(--deep)) 90%, #000);
+  }
+  .np-artist-head.plain {
+    min-height: 0;
+  }
+  .np-artist-head img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .np-artist-head::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(rgb(0 0 0 / 0.55), transparent 45%, rgb(0 0 0 / 0.55));
+    pointer-events: none;
+  }
+  .np-artist-head.plain::after {
+    display: none;
+  }
+  .np-artist-head > h2,
+  .np-artist-head > button {
+    position: relative;
+    z-index: 1;
+    margin: 0;
+  }
+  .np-artist-name {
+    justify-self: start;
+    max-width: 100%;
+    min-height: 44px;
+    margin-bottom: -10px !important;
+    padding: 0;
+    color: #fff;
+    text-align: left;
+    font: 800 1.6rem/1.15 var(--body);
+    overflow-wrap: anywhere;
+  }
+  .np-artist-body {
+    padding: 16px;
+  }
+  .np-artist-body p {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    color: color-mix(in srgb, var(--ink) 85%, transparent);
+    font-size: 0.95rem;
+    line-height: 1.45;
+  }
+  .np-artist-body p.open {
+    display: block;
+  }
+  .np-artist-body .np-card-more {
+    margin-bottom: -16px;
+  }
+  /* Credits */
+  .np-card-credits dl {
+    display: grid;
+    gap: 0.85rem;
+    margin: 0;
+  }
+  .np-card-credits dl > div {
+    display: grid;
+    gap: 0.1rem;
+  }
+  .np-card-credits dt {
+    color: color-mix(in srgb, var(--ink) 65%, transparent);
+    font-size: 0.8rem;
+  }
+  .np-card-credits dd {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  /* Als Nächstes */
+  .np-card-next ol {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .np-next-row {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 4px 0;
+    text-align: left;
+    color: inherit;
+  }
+  .np-next-row .cover {
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+  }
+  .np-next-row span {
+    display: grid;
+    min-width: 0;
+  }
+  .np-next-row strong,
+  .np-next-row small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .np-next-row strong {
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  .np-next-row small {
+    color: color-mix(in srgb, var(--ink) 65%, transparent);
+    font-size: 0.82rem;
+  }
+  /* Bewegung: die Kopfzeile blendet ein, die Karten sind sofort da */
+  /* Songtext-Karte: gleiten und wachsen wie oben im Player, auch bei „weniger Bewegung“ (lyrics-grow.css) */
+  .np-card-flow .np-card-lines.flowing {
+    transition: transform var(--m-slower) var(--m-ease-emph);
+  }
+  .np-card-flow .np-card-lines button {
+    transition: color var(--m-slow) var(--m-ease-out), transform var(--m-slower) var(--m-ease-out);
+  }
+  .np-card-flow .np-card-lines button[aria-current='true'] {
+    transform: scale(1.08);
+    transition: color var(--m-slow) var(--m-ease-out), transform var(--m-slower) var(--m-ease-emph);
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .np-mini {
+    opacity: 0;
+    transition: opacity var(--m-base) var(--m-ease-out), visibility 0s var(--m-base) var(--m-ease-out);
+  }
+  .np-mini.shown {
+    opacity: 1;
+    transition: opacity var(--m-base) var(--m-ease-out);
+  }
+}
+@media (max-width: 760px) {
+  /* ── Warteschlange: Griff zum Umsortieren, nach links wischen entfernt ── */
+  .np-queue {
+    overflow-x: hidden;
+  }
+  .np-queue li {
+    position: relative;
+    touch-action: pan-y;
+  }
+  .np-queue li.swiping::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 100%;
+    width: 100%;
+    height: 100%;
+    background: #e22134 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'/%3E%3C/svg%3E") no-repeat left 1.25rem center / 24px;
+    opacity: 0.6;
+  }
+  .np-queue li.swiping.armed::before {
+    opacity: 1;
+  }
+  .np-queue li.drop-before {
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+  .np-queue li.drop-after {
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .np-queue li.dragging {
+    position: relative;
+    z-index: 1;
+    opacity: 1;
+    background: var(--panel-2);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
+  }
+  body:has(dialog.sheet-host) .np * {
+    animation-play-state: paused !important;
+  }
+  /* Grund: ruhiger senkrechter Verlauf von der Coverfarbe nach fast Schwarz, ohne Lichtfleck (das verschwommene
+     Cover als Hintergrund entfällt in NowPlaying.jsx) */
+  .np {
+    --np-top: var(--ambient, #3a3a3a);
+    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 46%, #121212) 45%, #121212 80%);
+  }
+  .np .np-backdrop {
+    display: none;
+  }
+  /* Seitenränder überall 24 px: Cover, Titel, Regler, Knöpfe, Karten */
+  .np .np-main {
+    padding-inline: 24px;
+  }
+  .np-mini {
+    margin-inline: -24px;
+  }
+  .np-mini::before {
+    background: color-mix(in srgb, var(--ambient, #3a3a3a) 86%, #000);
+  }
+  .np-mini-text {
+    padding-inline: 24px;
+  }
+  /* Kopfzeile: Pfeil nach unten, in der Mitte zwei Zeilen, rechts das Menü */
+  .np-top small {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    line-height: 1.3;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+  }
+  .np-top strong {
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+  .np-top > .icon-btn:first-child,
+  .np-top > button[popovertarget] {
+    color: var(--ink);
+  }
+  .np-top > .icon-btn:first-child {
+    margin-left: -10px;
+  }
+  .np-top > button[popovertarget] {
+    margin-right: -10px;
+  }
+  /* Cover: quadratisch über die ganze Inhaltsbreite (bei niedrigen Bildschirmen begrenzt die Höhe), 8 px Ecken */
+  .np .np-cover:not(.small) {
+    width: min(100%, 44dvh);
+  }
+  .np .np-cover .cover {
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  }
+  /* Titel groß und fett, Künstler gedämpft; Laufschrift, wenn der Text überläuft */
+  .np .np-title-phone {
+    column-gap: 16px;
+  }
+  .np .np-title-phone > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .np .np-title-phone h1 {
+    font: 700 1.5rem/1.2 var(--body);
+    letter-spacing: -0.01em;
+    text-align: left;
+  }
+  .np .np-title-phone .np-artist {
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+    font: 500 1rem/1.3 var(--body);
+  }
+  .np .np-title-phone .np-heart {
+    margin-right: -10px;
+  }
+  .np-marq {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Fortschritt: Balken über die volle Breite, die Zeiten klein darunter */
+  .np .np-seek {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: 'bar bar' 'cur dur';
+    gap: 0;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+  }
+  .np .np-seek input {
+    grid-area: bar;
+    width: 100%;
+    height: 32px;
+    margin: 0;
+  }
+  .np .np-seek > :first-child {
+    grid-area: cur;
+    text-align: left;
+  }
+  .np .np-seek > :last-child {
+    grid-area: dur;
+    text-align: right;
+  }
+  .np .np-seek .mono {
+    margin-top: -8px;
+    font: 500 0.75rem/1.2 var(--body);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+  .np .np-seek input::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, #fff var(--fill, 0%), rgb(255 255 255 / 0.3) var(--fill, 0%));
+  }
+  .np .np-seek input::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, #fff var(--fill, 0%), rgb(255 255 255 / 0.3) var(--fill, 0%));
+  }
+  /* Knopf wächst beim Ziehen von 12 auf 16 px: über scale statt Breite/Höhe, damit nichts neu ausgemessen wird */
+  .np .np-seek input::-webkit-slider-thumb {
+    width: 12px;
+    height: 12px;
+    margin-top: -4px;
+    background: #fff;
+    transition: transform var(--m-fast) var(--m-ease-out);
+  }
+  .np .np-seek input::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    background: #fff;
+    transition: transform var(--m-fast) var(--m-ease-out);
+  }
+  /* Getrennt: eine Regel mit beiden Browser-Namen verwirft Chromium ganz */
+  .np .np-seek input:active::-webkit-slider-thumb {
+    transform: scale(1.3333);
+  }
+  .np .np-seek input:active::-moz-range-thumb {
+    transform: scale(1.3333);
+  }
+  /* Knopfreihe über die ganze Breite; die äußeren Symbole schließen bündig mit dem Rand ab */
+  .np .np-buttons {
+    justify-content: space-between;
+    margin-block: 4px;
+  }
+  .np .np-buttons .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .np .np-buttons .icon-btn.np-skip {
+    width: 48px;
+    height: 48px;
+  }
+  .np .np-buttons > .icon-btn:first-child {
+    margin-left: -10px;
+  }
+  .np .np-buttons > .icon-btn:last-child {
+    margin-right: -10px;
+  }
+  .np .np-buttons .play-btn.big {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: #fff;
+    color: #000;
+  }
+  .np .np-buttons .play-btn.big svg {
+    width: 28px;
+    height: 28px;
+  }
+  /* Aktiv: Akzentfarbe mit kleinem Punkt darunter */
+  .np .np-buttons .icon-btn.lit::after,
+  .np .np-extras-phone .icon-btn.lit::after {
+    content: '';
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  /* Untere Reihe: dezente Symbole gleicher Größe, Warteschlange bündig rechts */
+  .np .np-extras-phone {
+    margin-block: 0;
+  }
+  .np .np-extras-phone .icon-btn {
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+  }
+  .np .np-extras-phone .icon-btn.lit {
+    color: var(--theme-accent);
+  }
+  .np .np-extras-phone > .icon-btn:first-child:not(:last-child) {
+    margin-left: -10px;
+  }
+  .np .np-extras-phone > .icon-btn:last-child {
+    margin-right: -10px;
+  }
+  /* Griff */
+  /* Karten: 16 px innen, 12 px Ecken, 16 px Abstand; Überschriften gleich */
+  .np .np-depth {
+    gap: 16px;
+    margin-top: 16px;
+  }
+  .np .np-card {
+    --card: #232323;
+    padding: 16px;
+    border-radius: 12px;
+  }
+  .np .np-card.np-card-artist {
+    padding: 0;
+  }
+  .np .np-card-lyrics {
+    /*Etwas dunkler als der Grund: Kommende Zeilen stehen halb durchsichtig darauf*/
+    --card: color-mix(in srgb, var(--ambient, #3a3a3a) 80%, #000);
+  }
+  .np .np-card h2 {
+    margin: 0 0 12px;
+    font: 700 1rem/1.25 var(--body);
+    letter-spacing: 0;
+    color: var(--ink);
+  }
+  .np .np-artist-head {
+    background: #232323;
+  }
+  .np .np-artist-head > h2 {
+    margin: 0;
+    color: #fff;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Laufschrift nur mit Bewegung; sonst bleibt es bei den drei Punkten */
+  .np-marq.run {
+    text-overflow: clip;
+  }
+  .np-marq.run > span {
+    display: inline-block;
+    animation: np-marquee var(--dur, 8s) linear infinite alternate;
+  }
+}
+@media (max-width: 760px) and (hover: none) {
+  .np .icon-btn:hover,
+  .np .ghost:hover,
+  .np-mini-play:hover {
+    background: none;
+  }
+  .np .icon-btn:focus:not(:focus-visible),
+  .np .ghost:focus:not(:focus-visible) {
+    outline: none;
+    background: none;
+  }
+}
+@media (max-width: 760px) {
+  /* Lebendiger Player am Handy (live.jsx, NowPlaying.jsx): ruhiges Farbfeld aus der Coverfarbe, der Schein hinter
+     dem Cover geht mit dem Bass mit (--beat, 0 bis 1), Songtext im Vollbild. Nur bis 760 px. */
+  /* Farbfeld: liegt hinter dem Inhalt und läuft nach unten in das Schwarz der App aus */
+  .np-aura {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .np-aura canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    /*Das Feld dreht sich nicht mehr und ist nur so groß wie der Player. Die große drehende Fläche (190vmax, dann
+       150vmax) drückte im Android-WebView andere Ebenen (Knopfreihen, Cover-Ecke) kurz weg.*/
+    width: 100%;
+    height: 100%;
+    opacity: 0.8;
+  }
+  .np-aura::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgb(18 18 18 / 0.12) 0%, rgb(18 18 18 / 0.5) 45%, #121212 82%);
+  }
+  .np.live .np-main {
+    position: relative;
+    z-index: 1;
+  }
+  /* Schein in der Coverfarbe hinter dem Cover; die Deckkraft folgt dem Bass */
+  .np.live .np-cover {
+    position: relative;
+    isolation: isolate;
+  }
+  .np.live .np-cover::before {
+    content: '';
+    position: absolute;
+    inset: -4% -12% -20%;
+    z-index: -1;
+    /*Weicher Schein ohne Weichzeichner-Filter: ein Verlauf, der nach außen ausläuft*/
+    background: radial-gradient(closest-side, var(--ambient, #3a3a3a) 35%, transparent 100%);
+    opacity: calc(0.22 + var(--beat, 0) * 0.5);
+    will-change: opacity;
+  }
+  /* Songtext im Vollbild: Fläche in der Coverfarbe, große fette Zeilen, unten Regler und Knöpfe */
+  .np-side.open.lyrics-full {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 12px 24px calc(16px + env(safe-area-inset-bottom, 0px));
+    background: color-mix(in srgb, var(--ambient, #3a3a3a) 80%, #000);
+  }
+  .np-side.open.lyrics-full > .tabs {
+    display: none;
+  }
+  .np-side.open.lyrics-full .np-sheet-head small {
+    color: rgb(255 255 255 / 0.7);
+  }
+  .np-side.open.lyrics-full .np-lyrics {
+    padding: 12vh 0 34vh;
+    mask-image: linear-gradient(transparent, #000 9%, #000 78%, transparent);
+  }
+  .np-side.open.lyrics-full .np-lyrics.synced button {
+    padding: 7px 0;
+    border-radius: 0;
+    font: 700 1.75rem/1.2 var(--body);
+    letter-spacing: -0.015em;
+    color: rgb(255 255 255 / 0.5);
+    transform: none;
+    transition: color var(--m-slow) var(--m-ease-out), opacity var(--m-slow) var(--m-ease-out);
+  }
+  .np-side.open.lyrics-full .np-lyrics.synced button.past {
+    color: rgb(255 255 255 / 0.28);
+  }
+  .np-side.open.lyrics-full .np-lyrics.synced button[aria-current='true'] {
+    color: #fff;
+  }
+  .np-side.open.lyrics-full .np-lyrics p {
+    padding: 4px 0;
+    font: 600 1.25rem/1.45 var(--body);
+    color: #fff;
+  }
+  .np-side.open.lyrics-full .np-empty {
+    align-self: center;
+    color: rgb(255 255 255 / 0.8);
+  }
+  .np-sheet-foot {
+    display: grid;
+    gap: 4px;
+  }
+  /* Auf der farbigen Fläche wie im Player: weißer Knopf, schwarzes Zeichen */
+  .np-side.open.lyrics-full .np-sheet-controls .play-btn {
+    background: #fff;
+    color: #000;
+  }
+  .np-side.open.lyrics-full .np-sheet-controls .icon-btn,
+  .np-side.open.lyrics-full .np-sheet-head .icon-btn {
+    color: #fff;
+  }
+  /* Cover und Schein haben bewusst keinen CSS-Übergang: usePulse (live.jsx) glättet den Wert selbst, ein Übergang
+     finge bei jedem Schritt neu an und ließ im Android-WebView andere Ebenen kurz schwarz aufblitzen. Das Cover
+     pulsiert seit dem 25.11.2026 nicht mehr; den Takt zeigt der Schein dahinter. */
+  /* Knopfreihen (Zufällig, Zurück, Abspielen, Weiter, Wiederholen und die untere Reihe) auf einer eigenen Ebene. Der Regler
+     direkt darüber zeichnet sich vier Mal pro Sekunde neu (Fortschritt, Zeit); ohne eigene Ebene teilen sich Regler und
+     Knöpfe dieselben Kacheln, und jede Neuzeichnung des Reglers rastert auch die Knöpfe mit. */
+  .np .np-buttons,
+  .np .np-extras-phone {
+    transform: translateZ(0);
+  }
+  /* Künstler-Karte im Player: Bild als Hintergrund */
+  .np .np-artist-head {
+    background-size: cover;
+    background-position: center 25%;
+  }
+  /* ── Großer Player ── */
+  /* Cover-Karussell: Der Streifen trägt das laufende Cover; voriges und nächstes stehen mit 24 px Abstand
+     links und rechts daneben, im Ruhezustand genau außerhalb des Bildes */
+  .np .np-cover {
+    position: relative;
+  }
+  .np-strip {
+    position: relative;
+    touch-action: pan-y;
+  }
+  .np-slot {
+    display: block;
+  }
+  .np-slot.prev,
+  .np-slot.next {
+    position: absolute;
+    top: 0;
+    width: 100%;
+  }
+  /* Im Ruhezustand unsichtbar (sonst ragen Rand und Schatten der Nachbarn ins Bild); zu sehen nur, solange der
+     Finger zieht (swiping) oder der Streifen gleitet (moving) */
+  .np-slot.prev,
+  .np-slot.next {
+    visibility: hidden;
+  }
+  .np-strip.swiping .np-slot,
+  .np-strip.moving .np-slot {
+    visibility: visible;
+  }
+  .np-slot.prev {
+    right: calc(100% + 24px);
+  }
+  .np-slot.next {
+    left: calc(100% + 24px);
+  }
+  .np-top .np-origin {
+    display: grid;
+    min-width: 0;
+    min-height: 44px;
+    align-content: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: center;
+  }
+  /* Beim Ziehen am Regler: die Zeit, zu der gespult wird, tritt hervor */
+  .np .np-seek.scrubbing > .mono:first-child {
+    color: #fff;
+    font-weight: 700;
+  }
+  .np .np-seek .np-time {
+    justify-self: end;
+    text-align: right;
+  }
+  .np .np-extras-phone .ghost.lit {
+    min-height: 44px;
+    padding: 0 0.3rem;
+    color: var(--accent);
+    font-size: 0.8rem;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Hereingleiten von Player und Seiten steuert swipe.js (slideIn): Es beginnt erst, wenn die Fläche gezeichnet
+     ist. Die CSS-Animationen aus phone.css, app.css und player-motion.css entfallen dafür. */
+  .np,
+  .np-side.open {
+    animation: none;
+  }
+  /* Was erst nach dem Hereingleiten entsteht, blendet weich ein statt aufzuspringen */
+  .np-aura,
+  .np-depth {
+    animation: np-fade var(--m-slower) var(--m-ease-out) backwards;
+  }
+  .np.live .np-cover::before {
+    animation: np-fade var(--m-slower) var(--m-ease-out) backwards;
+  }
+  /* Titelwechsel: Titel und Künstler kommen aus der Richtung des neuen Covers (--swap setzt NowPlaying.jsx) */
+  .np .np-swap {
+    animation: np-swap-in var(--m-slow) var(--m-ease-out) backwards;
+  }
+  /* Songtext unter dem kleinen Cover: steigt weich auf, während das Cover an seinen Platz wandert */
+  .np-inline-lyrics {
+    animation: np-lyrics-in var(--m-slow) var(--m-ease-out) backwards;
+  }
+  /* Beim Hinausgleiten ruht alles andere */
+  .np.closing {
+    will-change: transform;
+  }
+  .np-heart.pop svg {
+    animation: np-heart-pop var(--m-slow) var(--m-ease-out);
+  }
+}
+@media (max-width: 760px) {
+  /* ── Im großen Player (NowPlaying.jsx): die Seite „Als Nächstes“ ── */
+  /* Im Player liegen Scrim und Sheet beide in .np-main (Geschwister): Der Scrim braucht eigenen, niedrigeren
+     z-index als das Sheet, sonst fängt er (fixed, 40) jeden Fingertipp ab. 4/5 liegen über der Mini-Leiste (3). */
+  .np-main > .queue-scrim {
+    z-index: 4;
+  }
+  .np-side.open.queue-sheet {
+    inset: 0;
+    z-index: 5;
+    height: 100dvh;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    gap: 0.5rem;
+    padding-top: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -10px 36px rgb(0 0 0 / 0.5);
+    animation: none;
+    transform: translate3d(0, 100%, 0);
+  }
+  /* Knöpfe unten würden bei halber Höhe unter dem Bildrand liegen; die Zeilen sind selbst bedienbar */
+  .np-side.open.queue-sheet > .np-sheet-foot {
+    display: none;
+  }
+  .np-side.open.queue-sheet .np-sheet-head,
+  .np-side.open.queue-sheet > .tabs {
+    touch-action: none;
+  }
+  .np-side.open.queue-sheet .np-sheet-head {
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  }
+  .np-side.open.queue-sheet .np-sheet-head .cover {
+    width: 2.5rem;
+  }
+  .np-side.open.queue-sheet .np-queue {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+  }
+  /* ── Ruhelagen ── */
+  .np-side.open.queue-sheet[data-snap='half'] {
+    transform: translate3d(0, 33.3334%, 0);
+  }
+  .np-side.open.queue-sheet[data-snap='full'] {
+    transform: translate3d(0, 0, 0);
+  }
+  /* Die Liste scrollt in beiden Lagen nativ; bei halber Höhe fährt das erste Scrollen das Sheet auf Vollbild
+     (queueSheet in queueGestures.js) */
+  .queue-sheet :is(ol, .np-queue) {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* ── Großer Player am Handy und im schmalen Fenster (Tablet-Popup) wie bei Spotify ──
+     Maxims Wunsch vom 29.11.2026 nach einem Bildvergleich (links Spotify, rechts MX Audio). Nur Angleichungen an
+     Vorhandenem, keine neuen Teile:
+     - Kopf "Wiedergabe aus Playlist" in normaler Schrift statt in gesperrten Großbuchstaben
+     - Künstler unter dem Titel grau und ohne Unterstrich (bleibt antippbar)
+     - Zufall und Wiederholen leuchten grün, wenn sie an sind
+     - kein Fokusrahmen um den runden Play-Knopf nach dem Antippen
+     Lädt nach player-clean.css und polish-phone.css; edge-to-edge.css kommt danach. */
+  /* Kopf ist ein Knopf (zum Album) oder ein Absatz (Playlist, anderes Gerät) */
+  .np .np-top :is(.np-origin, p) small {
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: normal;
+    color: color-mix(in srgb, var(--ink) 85%, transparent);
+  }
+  /* Die Links erben die Farbe (color: inherit im Element), darum gilt die Farbe am Behälter */
+  .np .np-artist {
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+  }
+  .np .np-artist .link {
+    text-decoration: none;
+  }
+  .np .np-buttons .icon-btn.lit {
+    color: var(--theme-accent);
+  }
+  /* ── Großer Player an Handy und Tablet, ruhiger (30.11.2026) ─────────────────
+     Nur weglassen und ausrichten, nichts Neues:
+     - Reiter als Text statt als Kasten mit weißer Fläche
+     - Warteschlange ohne Zeiten und Unterstriche, Symbole leiser
+     - Tablet: Regler wie am Handy (volle Breite, Zeiten darunter), Titel nutzt die ganze Breite, Knöpfe schließen bündig mit
+       dem Cover ab, „Song / Video“ als Text in der unteren Reihe
+     - Handy: Menüpunkt auf derselben Kante wie Herz und Warteschlange, Farbfeld und Schein leiser
+     Der PC mit Maus bleibt, wie er ist. Lädt nach player-spotify-phone.css. */
+  /* ── Reiter: Songtext, Als Nächstes, Klang ── */
+  .np .np-side .tabs {
+    display: flex;
+    gap: 1.5rem;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .np .np-side .tabs button {
+    position: relative;
+    min-height: 44px;
+    padding: 0;
+    background: none;
+    color: color-mix(in srgb, var(--ink) 60%, transparent);
+    font: 700 1rem/1.2 var(--body);
+  }
+  .np .np-side .tabs button[aria-pressed='true'] {
+    background: none;
+    color: var(--ink);
+  }
+  /* Der Strich sagt auch ohne Farbe, was gewählt ist */
+  .np .np-side .tabs button[aria-pressed='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 6px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--ink);
+  }
+  /* ── Warteschlange ── */
+  .np .queue-actions {
+    padding: 0;
+  }
+  .np.np .queue-actions .link {
+    padding: 0;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+    opacity: 1;
+  }
+  .np .np-queue .np-row {
+    padding-inline: 0;
+  }
+  .np .np-queue .np-row > .mono {
+    display: none;
+  }
+  .np .np-queue li > .icon-btn {
+    color: color-mix(in srgb, var(--ink) 55%, transparent);
+  }
+  .np .np-queue li > .queue-grip {
+    margin-right: -10px;
+  }
+  /* Kein ⋯ in den Zeilen (Maxims Wunsch 5.12.): Halten öffnet dasselbe Menü, Wischen entfernt. Der Knopf bleibt
+     unsichtbar im Dokument, weil langes Drücken ihn drückt (openContextMenu in Menu.jsx) */
+  .np .np-queue li [data-sheet] {
+    display: none;
+  }
+  /* Die Liste war nur so breit wie ihr Inhalt (align-self: start aus app.css), ohne ⋯ stand der Griff dann nicht
+     mehr rechts bündig mit „Warteschlange leeren“ */
+  .np .np-queue-wrap > .np-queue {
+    align-self: stretch;
+  }
+  /* ── Handy ── */
+  /* Die drei Punkte standen 10 px neben Herz, Wiederholen und Warteschlange: Am Handy ist der Auslöser kein
+     popovertarget-Knopf, die Regel in player-clean.css griff nicht */
+  .np .np-top > .icon-btn:last-of-type {
+    justify-self: end;
+    margin-right: -10px;
+    color: var(--ink);
+  }
+  .np .np-sheet-head > .icon-btn {
+    margin-right: -10px;
+  }
+  /* „Mehr“ in den Karten: fett genügt */
+  .np .np-card-more {
+    text-decoration: none;
+  }
+  /* Das Farbfeld bleibt, aber als Ahnung: Der ruhige Verlauf des Players trägt den Grund */
+  .np .np-aura canvas {
+    opacity: 0.35;
+  }
+  .np.live .np-cover::before {
+    opacity: calc(0.1 + var(--beat, 0) * 0.3);
+  }
+  /* Großer Player: Der Verlauf (.np) läuft hinter der Statusleiste weiter, Pfeil, Quelle und Menü stehen darunter.
+     Die Höhe des ersten Bildschirms (player-depth.css) verliert den Abstand oben, damit unten nichts herausragt. */
+  .np .np-main {
+    padding-top: calc(0.5rem + var(--edge-top));
+  }
+  .np-first {
+    height: calc(100dvh - 1.4rem - env(safe-area-inset-bottom, 0px) - var(--edge-top));
+  }
+  /* Mitlaufende Kopfzeile: Die Fläche reicht nach oben hinter die Statusleiste, Titel und Knopf bleiben darunter */
+  /* Kein eigenes top: sticky zählt schon ab dem Innenabstand von .np-main, der die Statusleiste enthält; das
+     top: -0.5rem aus player-depth.css setzt die Zeile damit direkt unter die Statusleiste */
+  .np-mini::before {
+    inset: calc(-1 * var(--edge-top)) 0 auto;
+    height: calc(52px + var(--edge-top));
+  }
+  /* Seiten über dem Player (Songtext, Warteschlange, Klang): oben unter der Statusleiste */
+  .np-side.open {
+    padding-top: calc(0.75rem + var(--edge-top));
+  }
+  .np-side.open.lyrics-full {
+    padding-top: calc(12px + var(--edge-top));
+  }
+  /* Warteschlange (großer Player und Player-Leiste): Abstand zur Statusleiste nur, soweit das Blatt darunter liegt.
+     Bei halber Höhe steht der Griff direkt an der Kante (vorher eine leere Fläche so hoch wie die Statusleiste),
+     bei Vollbild unter der Statusleiste. --sheet-y setzt queueSheet in queueGestures.js */
+  :is(.np-side.open, .queue).queue-sheet {
+    padding-top: max(0px, var(--edge-top) - var(--sheet-y));
+  }
+}
+@media (max-width: 800px) {
+  /* Im Sheet ist .np-side ein Raster mit festen Zeilen: Der Umschlag füllt die letzte Zeile, die Knöpfe stehen
+     oben darin, nur die Liste scrollt */
+  .np-side.open.queue-sheet .np-queue-wrap {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .np-side.open.queue-sheet .np-queue-wrap .np-queue {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+}

@@ -1,28 +1,4 @@
-/* Bewegung am Handy: großer Player und Mini-Player. Nur transform und opacity.
-   Kurven: Öffnen cubic-bezier(0.2, 0, 0, 1), Schließen cubic-bezier(0.3, 0, 1, 1). Die Geste selbst
-   (Ziehen zum Schließen, Wischen über das Cover) steuert swipe.js. */
-@keyframes np-fade {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes np-cover-in {
-  from {
-    opacity: 0;
-    transform: scale(0.98);
-  }
-}
-@keyframes np-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-
 @media (max-width: 760px) {
-  /* Kein Überziehen des Browsers beim Ziehen am Player */
-  .np {
-    overscroll-behavior: none;
-  }
 
   /* Mini-Player: Tipp-Feedback, Fortschritt ohne Ruckeln */
   .player-left .player-now {
@@ -52,19 +28,6 @@
 }
 
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
-  /* Der Hintergrund wandert mit dem Player und blendet kurz statt lang ein, damit nichts nachzieht */
-  .np-backdrop {
-    animation: np-backdrop-in var(--m-base) var(--m-ease-out) both;
-  }
-  /* Warteschlange, Songtext, Klang: gleitet von unten, wie der Player */
-  .np-side.open {
-    animation: np-sheet-up var(--m-slow) var(--m-ease-out) backwards;
-  }
-  /* Neuer Titel: Cover und Text blenden sanft über (das erste Cover kommt mit dem Player selbst) */
-  .np .np-cover:not(.arrived) {
-    animation: np-cover-in var(--m-base) var(--m-ease-out) backwards;
-  }
-  .np-swap,
   .player-text {
     animation: np-fade var(--m-base) var(--m-ease-out) backwards;
   }
@@ -75,13 +38,6 @@
 
 /* Weniger Bewegung: nur ein- und ausblenden. Ziehen folgt weiter dem Finger (direkte Manipulation). */
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
-  .np,
-  .np-side.open {
-    animation: np-fade var(--m-fast) both;
-  }
-  .np-backdrop {
-    animation: none;
-  }
   .player-left .player-now,
   .player-left .icon-btn,
   .player .play-btn,

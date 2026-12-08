@@ -1050,259 +1050,6 @@ dialog::backdrop {
 .menu button:focus-visible {
   background: color-mix(in srgb, var(--ink) 9%, transparent);
 }
-
-/* ── Vollbild-Player ─────────────────────────────────────── */
-.np {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100dvh;
-  margin: 0;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  padding: clamp(1.25rem, 3.5vw, 3.5rem);
-  background: var(--deep);
-  overflow: hidden auto;
-  animation: appear var(--m-slow) both;
-}
-.np::backdrop {
-  background: var(--deep);
-  backdrop-filter: none;
-}
-.np-backdrop {
-  position: fixed;
-  inset: -12%;
-  width: 124%;
-  height: 124%;
-  object-fit: cover;
-  filter: blur(70px) saturate(1.5) brightness(0.38);
-  animation: appear 1s both;
-  pointer-events: none;
-}
-.np-close {
-  position: absolute;
-  right: 1.25rem;
-  top: 1.25rem;
-  z-index: 1;
-  width: 44px;
-  height: 44px;
-  color: var(--ink);
-}
-.np .icon-btn:hover,
-.np .ghost:hover {
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
-}
-.np .icon-btn,
-.np .ghost {
-  color: color-mix(in srgb, var(--ink) 78%, transparent);
-}
-/* Aktiv ist grün wie in der Player-Leiste und am Handy (wie Spotify). Vorher die Coverfarbe: Bei hellgrauen Covern
-   sahen Zufall, Wiederholen und Herz dann aus wie aus. --accent ist im Player selbst die Coverfarbe (app.css), die
-   gewählte Akzentfarbe heißt hier --theme-accent. */
-.np .icon-btn.lit,
-.np .ghost.lit {
-  color: var(--theme-accent);
-}
-.np-main {
-  position: relative;
-  width: min(78rem, 100%);
-  min-height: 0;
-  margin: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
-  gap: clamp(1.5rem, 5vw, 5rem);
-  align-items: center;
-  height: 100%;
-  max-height: 46rem;
-}
-.np-stage {
-  display: grid;
-  gap: 0.9rem;
-  min-width: 0;
-}
-.np-cover {
-  width: min(100%, 40vh);
-  margin: 0 auto 0.4rem;
-  animation: rise var(--m-slower) var(--m-ease-emph) both;
-}
-.np-cover .cover {
-  border-radius: 6px;
-  box-shadow: 0 30px 60px -30px #000;
-  transform: scale(0.94);
-  transition: transform var(--m-slower) var(--m-ease-emph);
-}
-.np-cover.playing .cover {
-  transform: none;
-}
-.np-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-width: 0;
-}
-.np-title > div {
-  min-width: 0;
-}
-.np-title h1 {
-  font: 400 clamp(1.6rem, 2.6vw, 2.4rem) / 1.08 var(--display);
-  font-variation-settings: 'opsz' 144;
-  letter-spacing: -0.015em;
-  text-wrap: balance;
-}
-.np-title p {
-  margin-top: 0.3rem;
-  color: color-mix(in srgb, var(--ink) 72%, transparent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.np-title .link {
-  color: inherit;
-  text-decoration-color: transparent;
-}
-.np-title .link:hover {
-  color: var(--ink);
-  text-decoration-color: currentColor;
-}
-.np .np-heart.lit {
-  color: var(--theme-accent);
-}
-.np-visualizer {
-  display: block;
-  width: 100%;
-  height: 56px;
-  color: var(--accent);
-}
-.np-seek {
-  color: color-mix(in srgb, var(--ink) 70%, transparent);
-}
-.np-seek input::-webkit-slider-runnable-track {
-  background: linear-gradient(to right, var(--ink) var(--fill, 0%), color-mix(in srgb, var(--ink) 20%, transparent) var(--fill, 0%));
-}
-.np-seek input::-moz-range-track {
-  background: linear-gradient(to right, var(--ink) var(--fill, 0%), color-mix(in srgb, var(--ink) 20%, transparent) var(--fill, 0%));
-}
-.np-buttons {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.9rem;
-}
-.np-buttons .icon-btn {
-  width: 48px;
-  height: 48px;
-}
-.np-extras {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
-.np-side {
-  align-self: stretch;
-  min-width: 0;
-  min-height: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 1rem;
-}
-.np-side .tabs {
-  justify-self: start;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  border-color: transparent;
-}
-.np-side .tabs button[aria-pressed='true'] {
-  background: var(--ink);
-}
-.np-empty {
-  align-self: center;
-  color: color-mix(in srgb, var(--ink) 60%, transparent);
-  font-size: 1.1rem;
-}
-.np-lyrics {
-  position: relative;
-  overflow-y: auto;
-  padding: 18vh 0 30vh;
-  scrollbar-width: none;
-  mask-image: linear-gradient(transparent, #000 18%, #000 72%, transparent);
-}
-.np-lyrics.synced button {
-  display: block;
-  width: 100%;
-  padding: 0.4rem 0.75rem;
-  border-radius: 8px;
-  text-align: left;
-  font: 600 clamp(1.35rem, 2.3vw, 2.1rem) / 1.25 var(--body);
-  letter-spacing: -0.01em;
-  color: color-mix(in srgb, var(--ink) 42%, transparent);
-  transform-origin: left center;
-  transition: color var(--m-slow) var(--m-ease-out), transform var(--m-slower) var(--m-ease-emph);
-  text-wrap: balance;
-}
-.np-lyrics.synced button.past {
-  color: color-mix(in srgb, var(--ink) 24%, transparent);
-}
-.np-lyrics.synced button:hover {
-  color: color-mix(in srgb, var(--ink) 80%, transparent);
-}
-.np-lyrics.synced button[aria-current='true'] {
-  color: var(--ink);
-  transform: scale(1.04);
-}
-.np-lyrics p {
-  padding: 0.15rem 0.75rem;
-  font-size: 1.2rem;
-  line-height: 1.6;
-  color: color-mix(in srgb, var(--ink) 85%, transparent);
-}
-.np-queue {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  scrollbar-color: color-mix(in srgb, var(--ink) 25%, transparent) transparent;
-}
-.np-queue li {
-  display: flex;
-  align-items: center;
-  gap: 0.15rem;
-}
-.np-queue .np-row {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.8rem;
-  padding: 0.4rem 0.6rem;
-  border-radius: 8px;
-  text-align: left;
-}
-.np-queue .np-row:hover {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-}
-.np-queue .cover {
-  border-radius: 4px;
-}
-.np-queue span {
-  display: grid;
-  min-width: 0;
-}
-.np-queue strong,
-.np-queue small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.np-queue strong {
-  font-weight: 500;
-}
-.np-queue small,
-.np-queue .mono {
-  color: color-mix(in srgb, var(--ink) 60%, transparent);
-}
 .queue header .ghost {
   margin-left: auto;
 }
@@ -1337,16 +1084,6 @@ dialog::backdrop {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.lyrics-dock .np-lyrics {
-  padding: 12vh 0.5rem 30vh;
-}
-.lyrics-dock .np-lyrics.synced button {
-  font-size: 1.3rem;
-}
-.lyrics-dock .np-empty {
-  padding: 0 1.25rem;
-  color: var(--dim);
 }
 /* ── Zwei Apps nebeneinander ─────────────────────────────── */
 .stage.split {
@@ -1966,55 +1703,9 @@ dialog::backdrop {
   color: var(--dim);
   font-size: 0.82rem;
 }
-
-/* ── Vollbild: Klang ─────────────────────────────────────── */
-.np-sound {
-  align-self: center;
-  display: grid;
-  gap: 1.5rem;
-  max-width: 32rem;
-}
-.np-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.np-presets .secondary {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  border-color: transparent;
-}
-.np-presets .secondary[aria-pressed='true'],
 .toolbar-filters .secondary[aria-pressed='true'] {
   background: var(--ink);
   color: var(--on-accent);
-}
-.np-bands {
-  display: grid;
-  gap: 0.6rem;
-}
-.np-bands label {
-  grid-template-columns: 9.5rem minmax(0, 1fr) 4rem;
-  align-items: center;
-  gap: 0.9rem;
-  color: var(--ink);
-  font-size: 0.95rem;
-}
-.np-bands small {
-  color: color-mix(in srgb, var(--ink) 60%, transparent);
-}
-.np-bands input::-webkit-slider-runnable-track {
-  background: linear-gradient(to right, var(--ink) var(--fill, 0%), color-mix(in srgb, var(--ink) 20%, transparent) var(--fill, 0%));
-}
-.np-bands input::-moz-range-track {
-  background: linear-gradient(to right, var(--ink) var(--fill, 0%), color-mix(in srgb, var(--ink) 20%, transparent) var(--fill, 0%));
-}
-.np-bands output {
-  text-align: right;
-  color: color-mix(in srgb, var(--ink) 75%, transparent);
-}
-.np-source {
-  color: color-mix(in srgb, var(--ink) 60%, transparent);
-  font-size: 0.9rem;
 }
 
 /* ── Startseite: Schnellzugriff und Störungen ────────────── */
@@ -2233,12 +1924,6 @@ dialog::backdrop {
   .mix-play {
     translate: 0 0;
   }
-  .np-cover {
-    animation-name: appear;
-  }
-  .np-cover .cover {
-    transform: none;
-  }
   .eq i,
   .clock b {
     animation: none;
@@ -2280,12 +1965,6 @@ dialog::backdrop {
     opacity: 1;
     translate: 0 0;
   }
-  .np-bands label {
-    grid-template-columns: minmax(0, 1fr) 4rem;
-  }
-  .np-bands label span {
-    grid-column: 1 / -1;
-  }
   .heat-row i {
     aspect-ratio: 0.8;
   }
@@ -2313,28 +1992,6 @@ dialog::backdrop {
   }
   .player .narrow-only {
     display: inline-grid;
-  }
-  .np {
-    grid-template-rows: auto;
-    padding: 3.75rem 1.1rem 1.5rem;
-  }
-  .np-main {
-    grid-template-columns: minmax(0, 1fr);
-    height: auto;
-    max-height: none;
-    gap: 1.5rem;
-  }
-  .np-cover {
-    width: min(62%, 15rem);
-  }
-  .np .np-seek {
-    display: grid;
-  }
-  .np-side {
-    height: 70dvh;
-  }
-  .np-lyrics {
-    padding: 4vh 0 22vh;
   }
   .player-left .icon-btn {
     display: none;
@@ -2419,38 +2076,13 @@ dialog::backdrop {
   }
 }
 
-/* Der Songname im großen Player ist ein Knopf zum Album, sieht aber aus wie die Überschrift */
-.np-name {
-  display: block;
-  max-width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-align: inherit;
-  cursor: pointer;
-}
-.np-name:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 4px;
-}
-
 /* ── „Bewegung reduzieren“ für die ganze App ──
    Sicherheitsnetz hinter den Regeln der einzelnen Dateien: Alles kommt sofort an seinem Ziel an (Übergänge und
    Einblendungen 0,01 ms, Schleifen einmal, keine Wartezeiten), Ereignisse wie transitionend feuern weiter.
    Ausnahmen: das Wachsen der Songtextzeile (lyrics-grow.css, Windows meldet „reduzieren“ schon bei abgeschalteten
    Effekten, Abu 3.12.2026) und die Schatten, die an der Scrollposition hängen (library-phone.css, edge-to-edge.css). */
 @media (prefers-reduced-motion: reduce) {
-  :not(.np-lyrics, .np-lyrics *, .np-card-lines, .np-card-lines *, .music .tabs.shelf),
-  :not(.page-wrap)::before,
-  ::after,
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
+  :not(.page-wrap)::before, ::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;

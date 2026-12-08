@@ -55,10 +55,6 @@
   border-radius: 6px;
   background: #000;
 }
-/* Im großen Player: dieselbe Höhe wie das Cover, aber im Breitformat */
-.np-cover.np-video {
-  width: min(100%, 71vh);
-}
 
 /* Umschalter Song / Video */
 .video-switch {
@@ -87,49 +83,8 @@
   background: var(--ink);
   color: var(--bg);
 }
-.np-video-switch {
-  align-self: center;
-  justify-self: center;
-  margin: 0 auto 0.4rem;
-}
-
-/* Kino-Ansicht am PC: Läuft im großen Player ein Video, bekommt es fast das ganze Fenster (so groß, wie es im
-   Breitformat über Titel, Zeitleiste und Knöpfe passt). Songtext, Warteschlange und Klang treten so lange
-   zurück; mit "Song" kommt die gewohnte Ansicht wieder. */
-@media (min-width: 761px) {
-  .np.np-kino {
-    padding-block: clamp(1rem, 2.5vh, 2rem);
-  }
-  .np-kino .np-main {
-    display: block;
-    width: 100%;
-    max-height: none;
-  }
-  .np-kino .np-side,
-  .np-kino .np-visualizer {
-    display: none;
-  }
-  .np-kino .np-stage {
-    width: min(100%, max(28rem, calc((100dvh - 22rem) * 16 / 9)));
-    margin: 0 auto;
-    gap: 0.75rem;
-  }
-  .np-kino .np-cover.np-video {
-    width: 100%;
-    margin-bottom: 0.25rem;
-  }
-  .np-kino .np-video-switch {
-    margin-bottom: 0;
-  }
-}
 
 @media (max-width: 760px) {
-  .np-cover.np-video {
-    width: 100%;
-  }
-  .np-cover.np-video.small {
-    width: 100%;
-  }
   /* Über der kleinen Player-Leiste und der Leiste unten */
   .video-host.mini {
     left: 8px;

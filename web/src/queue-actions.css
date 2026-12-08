@@ -1,16 +1,3 @@
-/* Knöpfe im Kopf der Warteschlange: klein und dezent, am Handy mit 40px Touch-Ziel */
-/* Der Umschlag füllt die 1fr-Zeile von .np-side und hält die Liste darin; mit display: contents wären Knöpfe und
-   Liste zwei Raster-Zeilen: Die Knöpfe bekämen die 1fr-Zeile, die Liste eine unbegrenzte auto-Zeile und scrollte nie. */
-.np-queue-wrap {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.np-queue-wrap > .np-queue {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: none;
-}
 .queue-actions {
   display: flex;
   flex: none;
@@ -70,24 +57,12 @@ html:not(.touch) .queue.docked li:not(:hover, :focus-within) > :is(.icon-btn, .m
   padding: 0;
   overflow: hidden;
 }
-html.touch .queue-actions .link,
-.np-side .queue-actions .link {
+html.touch .queue-actions .link {
   min-height: 40px;
   padding: 0 4px;
 }
 @media (max-width: 800px) {
   .queue-actions {
     padding: 0 16px;
-  }
-  /* Im Sheet ist .np-side ein Raster mit festen Zeilen: Der Umschlag füllt die letzte Zeile, die Knöpfe stehen
-     oben darin, nur die Liste scrollt */
-  .np-side.open.queue-sheet .np-queue-wrap {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .np-side.open.queue-sheet .np-queue-wrap .np-queue {
-    flex: 1 1 auto;
-    min-height: 0;
   }
 }

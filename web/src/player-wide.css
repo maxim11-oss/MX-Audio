@@ -1,19 +1,44 @@
-/* Großer Player am PC: Hintergrund aus dem treibenden, verwischten Cover (CoverFlow.jsx). Nur ab 761 px und ohne
-   html.touch; Handy und Tablet behalten das Farbfeld aus player-live.css.
-
-   Leistung: Bewegt wird nur transform der Flecken (.np-flow-spot), der Weichzeichner sitzt auf dem Bild darin. So
-   rechnet der Browser die Unschärfe einmal und schiebt danach nur fertige Flächen, statt 60 Mal pro Sekunde neu
-   zu verwischen. Der Bass ändert nur Deckkraft und Größe fertiger Ebenen. */
-
 @media (min-width: 761px) {
-  html:not(.touch) .np.flow {
-    background: #000;
+  :is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .stat-lead, .music .connect h2, .set-body h3, .set-nav h2, .picker h2, .genre strong) {
+    font-weight: 700;
+    font-variation-settings: normal;
+    letter-spacing: -0.02em;
   }
-  html:not(.touch) .np.flow .np-main {
-    position: relative;
-    z-index: 1;
+  /* Großer Player und Kino-Ansicht: Das Schließen-Kreuz wandert neben die Fensterknöpfe, der Inhalt beginnt darunter */
+  html.win-overlay .np {
+    padding-top: max(clamp(1.25rem, 3.5vw, 3.5rem), var(--bar-h));
   }
-
+  html.win-overlay .np-close {
+    top: calc((var(--bar-h) - 44px) / 2);
+    right: calc(var(--wco-w) + 0.75rem);
+  }
+  /* Kino-Ansicht am PC: Läuft im großen Player ein Video, bekommt es fast das ganze Fenster (so groß, wie es im
+     Breitformat über Titel, Zeitleiste und Knöpfe passt). Songtext, Warteschlange und Klang treten so lange
+     zurück; mit "Song" kommt die gewohnte Ansicht wieder. */
+  .np.np-kino {
+    padding-block: clamp(1rem, 2.5vh, 2rem);
+  }
+  .np-kino .np-main {
+    display: block;
+    width: 100%;
+    max-height: none;
+  }
+  .np-kino .np-side,
+  .np-kino .np-visualizer {
+    display: none;
+  }
+  .np-kino .np-stage {
+    width: min(100%, max(28rem, calc((100dvh - 22rem) * 16 / 9)));
+    margin: 0 auto;
+    gap: 0.75rem;
+  }
+  .np-kino .np-cover.np-video {
+    width: 100%;
+    margin-bottom: 0.25rem;
+  }
+  .np-kino .np-video-switch {
+    margin-bottom: 0;
+  }
   .np-flow {
     position: fixed;
     inset: 0;
@@ -37,7 +62,6 @@
     transform: scale(calc(1 + var(--beat, 0) * 0.12));
     will-change: transform, opacity;
   }
-
   /* Drei Flecken: groß links oben, groß rechts unten, kleiner in der Mitte. Jeder kreist auf eigener Bahn und mit
      eigener Dauer, damit sich nie dasselbe Bild wiederholt. */
   .np-flow-spot {
@@ -56,7 +80,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    /* Abgedunkelt schon im Bild: Auch ein weißes Cover ergibt einen Raum, auf dem weiße Schrift steht */
+    /*Abgedunkelt schon im Bild: Auch ein weißes Cover ergibt einen Raum, auf dem weiße Schrift steht*/
     filter: blur(6vmax) saturate(3.6) brightness(0.56);
     border-radius: 50%;
     user-select: none;
@@ -96,7 +120,6 @@
   .np-flow-spot.c img {
     transform: scaleX(-1);
   }
-
   @keyframes np-flow-a {
     0% {
       transform: translate3d(0, 0, 0) rotate(0deg);
@@ -133,15 +156,13 @@
       transform: translate3d(-20vmax, 8vmax, 0) rotate(360deg) scale(1);
     }
   }
-
   /* Die Helligkeit regelt schon das Bild (höchstens 56 %, so hell wie der alte Hintergrund, damit weiße Schrift auch
      bei weißem Cover lesbar bleibt). Hier nur ein Rand zu den Ecken und nach unten. Der Bass nimmt ihn kurz zurück,
      der Raum atmet mit. Pausiert wird es etwas dunkler. */
   .np-flow-shade {
     position: absolute;
     inset: 0;
-    background:
-      radial-gradient(120% 90% at 30% 45%, rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.34) 85%),
+    background: radial-gradient(120% 90% at 30% 45%, rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.34) 85%),
       linear-gradient(180deg, transparent 55%, rgb(0 0 0 / 0.3) 100%);
     opacity: calc(1 - var(--beat, 0) * 0.9);
     will-change: opacity;
@@ -150,41 +171,9 @@
   .np-flow:not(.playing) .np-flow-shade {
     background-color: rgb(0 0 0 / 0.22);
   }
-
-  /* Schein in den Coverfarben hinter dem Cover, der mit dem Bass mitgeht (wie am Handy, player-live.css) */
-  html:not(.touch) .np.flow .np-cover {
-    position: relative;
-    isolation: isolate;
-  }
-  /* Das Cover selbst schlägt mit (eigene Eigenschaft scale, damit es sich nicht mit transform anderer Regeln beißt).
-     Am Handy entfernt (25.11., Android-WebView), am PC unbedenklich */
-  html:not(.touch) .np.flow .np-cover:not(.np-video) {
-    scale: calc(1 + var(--beat, 0) * 0.035);
-    will-change: scale;
-  }
-  html:not(.touch) .np.flow .np-cover:not(.np-video)::before {
-    content: '';
-    position: absolute;
-    /* Nach unten knapp: Dort stehen Titel und Künstler */
-    inset: -30% -30% -4%;
-    z-index: -1;
-    background: radial-gradient(closest-side, color-mix(in srgb, var(--ambient, #3a3a3a) 60%, #fff) 30%, transparent 100%);
-    opacity: calc(0.35 + var(--beat, 0) * 0.65);
-    will-change: opacity;
-    pointer-events: none;
-  }
-  /* Titel, Regler und Knöpfe liegen über dem Cover und seinem Schein (das Cover ist positioniert und malte sonst darüber) */
-  html:not(.touch) .np.flow .np-first > :not(.np-cover) {
-    position: relative;
-    z-index: 1;
-  }
-  html:not(.touch) .np.flow .np-cover .cover {
-    box-shadow: 0 40px 80px -36px rgb(0 0 0 / 0.85);
-  }
 }
-
-/* Wer weniger Bewegung möchte: ein stehendes Bild, kein Treiben, kein Atmen */
 @media (min-width: 761px) and (prefers-reduced-motion: reduce) {
+  /* Wer weniger Bewegung möchte: ein stehendes Bild, kein Treiben, kein Atmen */
   .np-flow-spot {
     animation: none;
   }

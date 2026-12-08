@@ -115,7 +115,4 @@
   html:not(.touch) .queue-body {
     padding: 0 0.75rem 1rem;
   }
-  html:not(.touch) .lyrics-dock .np-lyrics.synced button {
-    font-size: 1.5rem;
-  }
 }

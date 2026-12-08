@@ -166,22 +166,17 @@ dialog.sheet-host.closing::backdrop {
   .tracks li.swiping.armed::before {
     opacity: 1;
   }
-
-  /* ── Warteschlange: Griff zum Umsortieren, nach links wischen entfernt ── */
-  .queue ol,
-  .np-queue {
+  .queue ol {
     overflow-x: hidden;
   }
-  .queue li,
-  .np-queue li {
+  .queue li {
     position: relative;
     touch-action: pan-y;
   }
   .queue li.swiping {
     background: var(--panel);
   }
-  .queue li.swiping::before,
-  .np-queue li.swiping::before {
+  .queue li.swiping::before {
     content: '';
     position: absolute;
     top: 0;
@@ -191,8 +186,7 @@ dialog.sheet-host.closing::backdrop {
     background: #e22134 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'/%3E%3C/svg%3E") no-repeat left 1.25rem center / 24px;
     opacity: 0.6;
   }
-  .queue li.swiping.armed::before,
-  .np-queue li.swiping.armed::before {
+  .queue li.swiping.armed::before {
     opacity: 1;
   }
   .queue-grip {
@@ -201,14 +195,7 @@ dialog.sheet-host.closing::backdrop {
     touch-action: none;
     cursor: grab;
   }
-  .np-queue li.drop-before {
-    box-shadow: inset 0 2px 0 var(--accent);
-  }
-  .np-queue li.drop-after {
-    box-shadow: inset 0 -2px 0 var(--accent);
-  }
-  .queue li.dragging,
-  .np-queue li.dragging {
+  .queue li.dragging {
     position: relative;
     z-index: 1;
     opacity: 1;
@@ -237,8 +224,5 @@ dialog.sheet-host.closing::backdrop {
   body:has(dialog.np[open]) dialog.sheet-host .sheet {
     will-change: transform;
     animation-fill-mode: backwards;
-  }
-  body:has(dialog.sheet-host) .np * {
-    animation-play-state: paused !important;
   }
 }

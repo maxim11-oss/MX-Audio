@@ -1,40 +1,3 @@
-/* Feinschliff am Handy: Bibliothek (Music.jsx, YourLibrary) und großer Player (NowPlaying.jsx). */
-
-/* Rechte Zeit im Regler ist ein Knopf (Länge oder Restzeit), sieht aber aus wie die linke */
-.np-time {
-  position: relative;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.np-time::after {
-  content: '';
-  position: absolute;
-  inset: -10px -8px;
-}
-
-@keyframes np-swap-in {
-  from {
-    opacity: 0;
-    transform: translate3d(var(--swap, 0px), 0, 0);
-  }
-}
-@keyframes np-lyrics-in {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 20px, 0);
-  }
-}
-@keyframes np-heart-pop {
-  40% {
-    transform: scale(1.3);
-  }
-}
-
 @media (max-width: 760px) {
   /* ── Bibliothek ── */
   /* Die Chips bleiben beim Scrollen oben stehen, damit man jederzeit zwischen Playlists, Alben und Künstlern wechselt */
@@ -113,12 +76,6 @@
     padding-right: 14px;
   }
 
-  /* Künstler-Karte im Player: Bild als Hintergrund */
-  .np .np-artist-head {
-    background-size: cover;
-    background-position: center 25%;
-  }
-
   /* ── Einstellungen ── */
   /* Alle Bereiche untereinander auf einer Seite: Jeder beginnt mit einer großen Überschrift. Oben eine Reihe
      Knöpfe, die dorthin springen. */
@@ -180,99 +137,5 @@
   /* Zeilen mit Schalter sind ein label; ihr Titel soll so hell sein wie die übrigen */
   label.set-row .set-text strong {
     color: var(--ink);
-  }
-
-  /* ── Großer Player ── */
-  /* Cover-Karussell: Der Streifen trägt das laufende Cover; voriges und nächstes stehen mit 24 px Abstand
-     links und rechts daneben, im Ruhezustand genau außerhalb des Bildes */
-  .np .np-cover {
-    position: relative;
-  }
-  .np-strip {
-    position: relative;
-    touch-action: pan-y;
-  }
-  .np-slot {
-    display: block;
-  }
-  .np-slot.prev,
-  .np-slot.next {
-    position: absolute;
-    top: 0;
-    width: 100%;
-  }
-  /* Im Ruhezustand unsichtbar (sonst ragen Rand und Schatten der Nachbarn ins Bild); zu sehen nur, solange der
-     Finger zieht (swiping) oder der Streifen gleitet (moving) */
-  .np-slot.prev,
-  .np-slot.next {
-    visibility: hidden;
-  }
-  .np-strip.swiping .np-slot,
-  .np-strip.moving .np-slot {
-    visibility: visible;
-  }
-  .np-slot.prev {
-    right: calc(100% + 24px);
-  }
-  .np-slot.next {
-    left: calc(100% + 24px);
-  }
-
-  .np-top .np-origin {
-    display: grid;
-    min-width: 0;
-    min-height: 44px;
-    align-content: center;
-    padding: 0;
-    border: 0;
-    background: none;
-    text-align: center;
-  }
-  /* Beim Ziehen am Regler: die Zeit, zu der gespult wird, tritt hervor */
-  .np .np-seek.scrubbing > .mono:first-child {
-    color: #fff;
-    font-weight: 700;
-  }
-  .np .np-seek .np-time {
-    justify-self: end;
-    text-align: right;
-  }
-  .np .np-extras-phone .ghost.lit {
-    min-height: 44px;
-    padding: 0 0.3rem;
-    color: var(--accent);
-    font-size: 0.8rem;
-  }
-}
-
-@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
-  /* Hereingleiten von Player und Seiten steuert swipe.js (slideIn): Es beginnt erst, wenn die Fläche gezeichnet
-     ist. Die CSS-Animationen aus phone.css, app.css und player-motion.css entfallen dafür. */
-  .np,
-  .np-side.open {
-    animation: none;
-  }
-  /* Was erst nach dem Hereingleiten entsteht, blendet weich ein statt aufzuspringen */
-  .np-aura,
-  .np-depth {
-    animation: np-fade var(--m-slower) var(--m-ease-out) backwards;
-  }
-  .np.live .np-cover::before {
-    animation: np-fade var(--m-slower) var(--m-ease-out) backwards;
-  }
-  /* Titelwechsel: Titel und Künstler kommen aus der Richtung des neuen Covers (--swap setzt NowPlaying.jsx) */
-  .np .np-swap {
-    animation: np-swap-in var(--m-slow) var(--m-ease-out) backwards;
-  }
-  /* Songtext unter dem kleinen Cover: steigt weich auf, während das Cover an seinen Platz wandert */
-  .np-inline-lyrics {
-    animation: np-lyrics-in var(--m-slow) var(--m-ease-out) backwards;
-  }
-  /* Beim Hinausgleiten ruht alles andere */
-  .np.closing {
-    will-change: transform;
-  }
-  .np-heart.pop svg {
-    animation: np-heart-pop var(--m-slow) var(--m-ease-out);
   }
 }

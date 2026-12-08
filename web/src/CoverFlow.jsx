@@ -1,4 +1,3 @@
-import './cover-flow.css';
 import { useEffect, useRef, useState } from 'react';
 import { calm } from './util.js';
 
