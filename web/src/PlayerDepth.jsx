@@ -10,7 +10,7 @@ import { ROLES, useTrackItem } from './credits.jsx';
 import { DnaCard } from './dna.jsx';
 
 // Unter den Bedienelementen des großen Players am Handy, wie bei Spotify: Karten zu Songtext, Künstler, Credits
-// und Warteschlange. Styles: player-depth.css
+// und Warteschlange. Styles: player-phone.css (Karten, .np-depth)
 
 
 // Eine Zeile der Karte, gemerkt: Beim Weiterrücken entstehen nur die beiden neu, die sich ändern
@@ -42,7 +42,7 @@ function LyricsFlow({ lines, active, seek }) {
       const before = at > 0 ? Math.min(node.children[at - 1].offsetHeight, 30) : 0;
       node.style.transform = `translate3d(0, ${-Math.max(0, (line?.offsetTop || 0) - before)}px, 0)`;
     };
-    // Beim ersten Mal ohne Bewegung an die Stelle, danach gleitend (Klasse flowing, player-depth.css)
+    // Beim ersten Mal ohne Bewegung an die Stelle, danach gleitend (Klasse flowing, player-phone.css)
     place();
     if (!placed.current) {
       placed.current = true;

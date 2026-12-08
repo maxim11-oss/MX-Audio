@@ -1,0 +1,654 @@
+/* Großer Player am Tablet: ab 761 px mit Fingerbedienung (html.touch). Gilt zusätzlich zu player.css und
+   player-wide.css, siehe player.css. */
+
+/* ── Fenster ─────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np {
+    touch-action: manipulation;
+    /* Grund: ruhiger senkrechter Verlauf von der Coverfarbe nach fast Schwarz (player-phone.css). Das verschwommene
+       Cover (124 % groß, blur 70 px, 1 s Einblenden) kostet bei jedem Bild Rechenzeit und entfällt. */
+    --np-top: var(--ambient, #3a3a3a);
+    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 46%, #121212) 45%, #121212 80%);
+    /* Kein Überziehen des Browsers beim Ziehen am Player */
+    overscroll-behavior: none;
+  }
+}
+@media (min-width: 761px) and (orientation: landscape) {
+  html.touch .np.np:not(.np-kino) {
+    padding: calc(1.25rem + var(--safe-top, 0px)) calc(2rem + var(--safe-right, 0px)) calc(1.25rem + var(--safe-bottom, 0px)) calc(2rem + var(--safe-left, 0px));
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  /* Doppelte Klasse: gibt der Regel mehr Gewicht als die für .np weiter oben (die Reihenfolge allein genügte nicht) */
+  html.touch .np.np:not(.np-kino) {
+    padding: calc(1.5rem + var(--safe-top, 0px)) 2rem calc(1rem + var(--safe-bottom, 0px));
+  }
+}
+@media (min-width: 761px) {
+  html.touch .np .queue-actions {
+    padding: 0;
+  }
+}
+
+/* ── Songtext ────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) and (orientation: landscape) {
+  /* Songtext beginnt oben statt nach einer leeren Viertelseite */
+  html.touch .np:not(.np-kino) .np-side .np-lyrics {
+    padding-block: 5dvh 30dvh;
+    mask-image: linear-gradient(transparent, #000 7%, #000 78%, transparent);
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  /* Songtext beginnt oben statt nach einer leeren Viertelseite */
+  html.touch .np:not(.np-kino) .np-side .np-lyrics {
+    padding-block: 3dvh 28dvh;
+    mask-image: linear-gradient(transparent, #000 6%, #000 80%, transparent);
+  }
+}
+@media (min-width: 761px) and (orientation: landscape) {
+  /* Dieselbe Regel steht in player.css; sie muss hier erneut nach der Regel davor stehen, die sie dort überstimmt */
+  .np-side.open.lyrics-full .np-lyrics.synced button {
+    padding-inline-end: 12%;
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  /* Dieselbe Regel steht in player.css; sie muss hier erneut nach der Regel davor stehen, die sie dort überstimmt */
+  .np-side.open.lyrics-full .np-lyrics.synced button {
+    padding-inline-end: 12%;
+  }
+}
+
+/* ── Fenster ─────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np.np .queue-actions .link {
+    padding: 0;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    opacity: 1;
+  }
+}
+@media (min-width: 761px) and (orientation: landscape) {
+  html.touch .np:not(.np-kino) {
+    padding: 1.25rem 2rem;
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) {
+    grid-template-rows: minmax(0, 1fr);
+    padding: 1.25rem 2rem 1.5rem;
+    overflow: hidden;
+  }
+}
+@media (min-width: 761px) {
+  /* Der Hintergrund des Dialogs bliebe sonst schon schwarz stehen, bevor der Player oben ist */
+  html.touch .np::backdrop {
+    background: transparent;
+  }
+}
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  /* Hereingleiten steuert swipe.js (slideIn): Es beginnt erst, wenn die Fläche gezeichnet ist */
+  html.touch .np,
+  html.touch .np-side.open {
+    animation: none;
+  }
+  /* Schließen: 220 ms nach unten hinaus (wie phone.css); will-change steht nur, solange der Player geht */
+  html.touch .np.closing {
+    transform: translateY(100%) !important;
+    transition: transform var(--m-base) var(--m-ease-in) !important;
+    pointer-events: none;
+    will-change: transform;
+  }
+}
+
+/* ── Hintergrundbild ─────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np .np-backdrop {
+    display: none;
+  }
+}
+
+/* ── Schließen ───────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  /* Großer Player: Abstand zu Status- und Navigationsleiste */
+  html.touch .np .np-close {
+    top: calc(1.25rem + var(--safe-top, 0px));
+    right: calc(1.25rem + var(--safe-right, 0px));
+  }
+  html.touch .np-close {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* ── Rahmen und Spalten ──────────────────────────────────────────────────── */
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np.np:not(.np-kino) .np-main {
+    max-width: none;
+    gap: 1.25rem;
+  }
+}
+@media (min-width: 761px) and (orientation: landscape) {
+  html.touch .np:not(.np-kino) .np-main {
+    width: 100%;
+    max-width: 96rem;
+    max-height: none;
+    grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
+    gap: clamp(2rem, 4vw, 4rem);
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-main {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 46rem;
+    height: 100%;
+    max-height: none;
+    gap: 1rem;
+    margin: 0 auto;
+  }
+}
+
+/* ── Bühne (Cover und Steuerung) ─────────────────────────────────────────── */
+@media (min-width: 761px) and (orientation: landscape) {
+  html.touch .np:not(.np-kino) .np-main .np-stage {
+    width: min(100%, 52dvh);
+    justify-self: center;
+  }
+}
+@media (min-width: 761px) and (orientation: landscape) and (max-height: 820px) {
+  /* Quer, niedriger Bildschirm (Xiaomi Pad quer ca. 1280 x 800): Die linke Spalte war bei einem zweizeiligen Titel 15 px
+     höher als der Bildschirm, Radio und Schlummern ragten unten heraus. Die Spalte (Cover und alles darunter) wird etwas
+     schmaler, die Abstände kleiner, der Titel zeigt wie am PC höchstens zwei Zeilen. */
+  html.touch .np:not(.np-kino) .np-main .np-stage {
+    width: min(100%, 44dvh);
+    gap: 0.6rem;
+  }
+  html.touch .np:not(.np-kino) .np-main .np-stage .player-clamp {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-main .np-stage {
+    display: grid;
+    grid-template-columns: minmax(0, min(42%, 30dvh)) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto auto auto minmax(0, 1fr);
+    column-gap: 2.25rem;
+    row-gap: 0.35rem;
+    width: 100%;
+    padding-top: 2.5rem;
+  }
+}
+@media (min-width: 761px) and (orientation: landscape) and (max-height: 820px) {
+  /* Quer auf niedrigem Bildschirm (Xiaomi Pad): Der Schalter unter dem Cover ist weg, das Cover darf wieder wachsen */
+  html.touch .np.np:not(.np-kino) .np-main .np-stage {
+    width: min(100%, 49dvh);
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-stage {
+    flex: none;
+    gap: 0.6rem;
+  }
+}
+
+/* ── Cover ───────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) and (orientation: landscape) {
+  html.touch .np:not(.np-kino) .np-main .np-cover {
+    width: 100%;
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-main .np-cover {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: center;
+    width: 100%;
+    margin: 0;
+  }
+}
+@media (min-width: 761px) {
+  /* Cover: Wischen für Weiter/Zurück läuft über Zeiger-Ereignisse; senkrechtes Ziehen gehört dem Schließen */
+  html.touch .np:not(.np-kino) .np-cover {
+    touch-action: pan-y;
+  }
+}
+@media (min-width: 761px) and (orientation: landscape) {
+  html.touch .np:not(.np-kino) .np-cover {
+    width: min(100%, 48vh);
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-cover {
+    width: min(100%, 36vh, 520px);
+    margin-bottom: 0;
+  }
+}
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  /* Im hereingleitenden Player springt das Cover nicht zusätzlich */
+  html.touch .np .np-cover {
+    animation: none;
+  }
+}
+
+/* ── Song/Video-Schalter ─────────────────────────────────────────────────── */
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-main .np-video-switch {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start;
+    align-self: end;
+  }
+}
+
+/* ── Titel ───────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) and (hover: none) {
+  html.touch .np-title .link:hover {
+    color: inherit;
+    text-decoration-color: transparent;
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-main .np-title {
+    grid-column: 2;
+    grid-row: 2;
+    /*Rechts oben liegt der Schließen-Knopf*/
+    /* Rechts oben liegt der Schließen-Knopf nur über der ersten Zeile */
+    padding-right: 0;
+  }
+}
+@media (min-width: 761px) {
+  html.touch .np .np-title > .menu-wrap,
+  html.touch .np .np-title > .ghost {
+    flex: none;
+  }
+  /* Titel über die ganze Breite, Herz und Menü dicht daneben; der Künstler wird erst am Ende der Zeile gekürzt */
+  html.touch .np:not(.np-kino) .np-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 0;
+    align-items: center;
+    width: 100%;
+    padding: 0;
+    text-align: left;
+  }
+  html.touch .np:not(.np-kino) .np-title > div:first-child {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    padding-right: 0.75rem;
+  }
+  html.touch .np:not(.np-kino) .np-title h1 {
+    font-size: 1.625rem;
+    line-height: 1.2;
+  }
+  html.touch .np:not(.np-kino) .np-title h1 .player-clamp {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+  html.touch .np:not(.np-kino) .np-title p {
+    max-width: none;
+    font-size: 0.9375rem;
+  }
+  html.touch .np:not(.np-kino) .np-title .link {
+    text-decoration: none;
+  }
+  html.touch .np:not(.np-kino) .np-title > :is(.icon-btn, .menu-wrap .icon-btn) {
+    width: 48px;
+    height: 48px;
+  }
+  html.touch .np:not(.np-kino) .np-title > .icon-btn:last-of-type {
+    margin-right: -12px;
+  }
+}
+
+/* ── Herz ────────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np .np-heart {
+    width: 52px;
+    height: 52px;
+  }
+}
+
+/* ── Regler ──────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-main .np-seek {
+    grid-column: 2;
+    grid-row: 3;
+  }
+}
+@media (min-width: 761px) {
+  /* Regler wie am Handy */
+  html.touch .np:not(.np-kino) .np-seek {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: 'bar bar' 'cur dur';
+    gap: 0;
+    width: 100%;
+    padding: 0;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+  }
+  html.touch .np:not(.np-kino) .np-seek input[type='range'] {
+    grid-area: bar;
+    width: 100%;
+    height: 40px;
+    margin: 0;
+  }
+  html.touch .np:not(.np-kino) .np-seek input[type='range']::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+  }
+  html.touch .np:not(.np-kino) .np-seek input[type='range']::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    transition: transform var(--m-fast) var(--m-ease-out);
+  }
+  /* Beim Ziehen 14 → 20 px, weich über scale statt sprunghaft über die Größe */
+  html.touch .np:not(.np-kino) .np-seek input[type='range']:active::-webkit-slider-thumb {
+    transform: scale(1.4286);
+  }
+  html.touch .np:not(.np-kino) .np-seek > :first-child {
+    grid-area: cur;
+    text-align: left;
+  }
+  html.touch .np:not(.np-kino) .np-seek > :last-child {
+    grid-area: dur;
+    text-align: right;
+  }
+  html.touch .np:not(.np-kino) .np-seek .mono {
+    margin-top: -10px;
+    font: 500 0.8125rem/1.2 var(--body);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+  /* Fortschrittsregler: 48 px hohe Trefferfläche, größerer Griff, größere Zeitanzeige */
+  html.touch .np .np-seek {
+    gap: 0.75rem;
+  }
+  html.touch .np .np-seek input[type='range'] {
+    height: 48px;
+    touch-action: none;
+  }
+  html.touch .np .np-seek input[type='range']::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+  }
+  html.touch .np .np-seek input[type='range']::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+  }
+  html.touch .np .np-seek input[type='range']::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+/* ── Knöpfe ──────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-main .np-buttons {
+    grid-column: 2;
+    grid-row: 4;
+  }
+}
+@media (min-width: 761px) {
+  /* Knöpfe: äußere Symbole bündig mit Cover und Regler */
+  html.touch .np:not(.np-kino) .np-buttons {
+    justify-content: space-between;
+    width: 100%;
+    gap: 1rem;
+  }
+  html.touch .np:not(.np-kino) .np-buttons > .icon-btn:first-child {
+    margin-left: -15px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons > .icon-btn:last-child {
+    margin-right: -15px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons .icon-btn {
+    width: 56px;
+    height: 56px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons .icon-btn svg {
+    width: 26px;
+    height: 26px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons .icon-btn.np-skip svg {
+    width: 34px;
+    height: 34px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons .play-btn.big {
+    width: 72px;
+    height: 72px;
+  }
+  html.touch .np:not(.np-kino) .np-buttons .play-btn.big svg {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* ── Zusatzknöpfe ────────────────────────────────────────────────────────── */
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-main .np-extras {
+    grid-column: 2;
+    grid-row: 5;
+  }
+}
+@media (min-width: 761px) {
+  /* Untere Reihe: links die Geräte, rechts Song oder Video */
+  html.touch .np:not(.np-kino) .np-extras-tablet {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.25rem;
+    width: 100%;
+    margin: 0;
+  }
+  html.touch .np:not(.np-kino) .np-extras-tablet > .icon-btn:first-child {
+    margin-left: -13px;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+  }
+  html.touch .np .np-extras-tablet .video-switch {
+    gap: 1.25rem;
+    margin-left: auto;
+    padding: 0;
+    background: none;
+  }
+}
+
+/* ── Warteschlange ───────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np .np-queue li > .icon-btn {
+    color: color-mix(in srgb, var(--ink) 55%, transparent);
+  }
+}
+
+/* ── Zusatzknöpfe ────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np .np-extras-tablet .video-switch button {
+    min-height: 48px;
+    padding: 0;
+    background: none;
+    color: color-mix(in srgb, var(--ink) 60%, transparent);
+    font: 600 0.9375rem/1.2 var(--body);
+  }
+}
+
+/* ── Songtext ────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) and (hover: none) {
+  html.touch .np-lyrics.synced button.past:hover {
+    color: color-mix(in srgb, var(--ink) 24%, transparent);
+  }
+}
+
+/* ── Seite: Songtext, Warteschlange, Klang ───────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np.np .np-side .tabs button {
+    position: relative;
+    min-height: 48px;
+    padding: 0;
+    background: none;
+    color: color-mix(in srgb, var(--ink) 60%, transparent);
+    font: 700 1.0625rem/1.2 var(--body);
+  }
+}
+
+/* ── Zusatzknöpfe ────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np .np-extras-tablet .video-switch button[aria-pressed='true'] {
+    background: none;
+    color: var(--ink);
+  }
+  html.touch .np .np-extras-tablet .video-switch svg {
+    display: none;
+  }
+  html.touch .np .np-extras .ghost,
+  html.touch .np .np-extras .icon-btn {
+    min-height: 48px;
+    min-width: 48px;
+  }
+}
+
+/* ── Seite: Songtext, Warteschlange, Klang ───────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np.np .np-side .tabs {
+    display: flex;
+    gap: 1.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+}
+
+/* ── Songtext ────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) and (hover: none) {
+  /* Songtext im großen Player: die zuletzt angetippte Zeile bleibt nicht hell */
+  html.touch .np-lyrics.synced button:hover:not(.past):not([aria-current='true']) {
+    color: color-mix(in srgb, var(--ink) 42%, transparent);
+  }
+}
+
+/* ── Seite: Songtext, Warteschlange, Klang ───────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np.np .np-side .tabs button[aria-pressed='true'] {
+    background: none;
+    color: var(--ink);
+  }
+  html.touch .np.np .np-side .tabs button[aria-pressed='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 7px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--ink);
+  }
+  html.touch .np .np-side .tabs button {
+    min-height: 48px;
+    padding-inline: 1.1rem;
+  }
+}
+@media (min-width: 761px) and (orientation: landscape) {
+  /* Oben rechts liegt der Schließen-Knopf; die Reiter bleiben links davon */
+  html.touch .np:not(.np-kino) .np-side {
+    padding-top: 2rem;
+  }
+}
+@media (min-width: 761px) and (orientation: portrait) {
+  html.touch .np:not(.np-kino) .np-side {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    gap: 0.5rem;
+  }
+}
+
+/* ── Songtext ────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np .np-queue .np-row {
+    padding-inline: 0;
+  }
+  html.touch .np .np-queue .np-row > .mono {
+    display: none;
+  }
+  /* Songtext auf derselben Kante wie die Reiter */
+  html.touch .np .np-side .np-lyrics.synced button {
+    padding-inline: 0;
+  }
+  html.touch .np .np-lyrics.synced button {
+    min-height: 48px;
+  }
+  html.touch .np-queue .np-row {
+    min-height: 64px;
+  }
+}
+
+/* ── Songtext (leer) ─────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  /* Ohne Songtext: ein Satz auf der Kante der Reiter statt eines Kastens mit Symbol */
+  html.touch .np .np-nolyrics {
+    gap: 1.5rem;
+    padding: 0.75rem 0 2rem;
+  }
+  html.touch .np .np-nolyrics-card {
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding: 0;
+    background: none;
+    text-align: left;
+  }
+  html.touch .np .np-nolyrics-icon {
+    display: none;
+  }
+  html.touch .np .np-nolyrics-card .link {
+    margin: 0;
+    padding: 0;
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  html.touch .np .np-nolyrics-title {
+    margin: 0;
+    color: var(--ink);
+    letter-spacing: 0;
+  }
+}
+
+/* ── Warteschlange ───────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html.touch .np .np-queue li > .queue-grip {
+    margin-right: -12px;
+  }
+  html.touch .np .np-nolyrics .np-queue-wrap {
+    margin-top: -1rem;
+  }
+  /* Songtext, Warteschlange und Klang daneben: Zeilen mit Fingerhöhe, Wischen nach links entfernt */
+  html.touch .np-queue li {
+    position: relative;
+    touch-action: pan-y;
+  }
+  html.touch .np-queue li.dragging {
+    position: relative;
+    z-index: var(--np-z-inhalt);
+    opacity: 1;
+    background: var(--panel-2);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
+  }
+}
+
+/* ── Klang ───────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  /* Klang beginnt oben wie Songtext und Warteschlange */
+  html.touch .np .np-sound {
+    align-self: start;
+    max-width: 36rem;
+    padding-top: 0.75rem;
+  }
+}

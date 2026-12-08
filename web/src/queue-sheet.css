@@ -1,7 +1,7 @@
 /* Warteschlange am Handy als Bottom-Sheet mit zwei Rastpunkten (halbe Höhe und Vollbild).
    Markup: PlayerBar.jsx (Queue: aside.queue.queue-sheet) und NowPlaying.jsx (section.np-side.open.queue-sheet,
    wenn „Als Nächstes“ im großen Player offen ist). Die Geste und die Rastpunkte steuert queueSheet in
-   queueGestures.js; hier steht nur die Lage im Ruhezustand.
+   queueGestures.js; hier steht nur die Lage im Ruhezustand. Die Regeln für np-side.open.queue-sheet stehen in player-phone.css.
 
    Das Sheet ist immer so hoch wie der Bildschirm (100dvh) und wird nur mit transform verschoben:
    data-snap="full"  -> translateY(0)
@@ -59,51 +59,11 @@
     width: 44px;
   }
 
-  /* ── Im großen Player (NowPlaying.jsx): die Seite „Als Nächstes“ ── */
-  /* Im Player liegen Scrim und Sheet beide in .np-main (Geschwister): Der Scrim braucht eigenen, niedrigeren
-     z-index als das Sheet, sonst fängt er (fixed, 40) jeden Fingertipp ab. 4/5 liegen über der Mini-Leiste (3). */
-  .np-main > .queue-scrim {
-    z-index: 4;
-  }
-  .np-side.open.queue-sheet {
-    inset: 0;
-    z-index: 5;
-    height: 100dvh;
-    grid-template-rows: auto auto auto minmax(0, 1fr);
-    gap: 0.5rem;
-    padding-top: 0;
-    border-top: 1px solid var(--line);
-    border-radius: 16px 16px 0 0;
-    box-shadow: 0 -10px 36px rgb(0 0 0 / 0.5);
-    animation: none;
-    transform: translate3d(0, 100%, 0);
-  }
-  /* Knöpfe unten würden bei halber Höhe unter dem Bildrand liegen; die Zeilen sind selbst bedienbar */
-  .np-side.open.queue-sheet > .np-sheet-foot {
-    display: none;
-  }
-  .np-side.open.queue-sheet .np-sheet-head,
-  .np-side.open.queue-sheet > .tabs {
-    touch-action: none;
-  }
-  .np-side.open.queue-sheet .np-sheet-head {
-    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
-  }
-  .np-side.open.queue-sheet .np-sheet-head .cover {
-    width: 2.5rem;
-  }
-  .np-side.open.queue-sheet .np-queue {
-    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-    overscroll-behavior: contain;
-  }
-
   /* ── Ruhelagen ── */
-  .queue.queue-sheet[data-snap='half'],
-  .np-side.open.queue-sheet[data-snap='half'] {
+  .queue.queue-sheet[data-snap='half'] {
     transform: translate3d(0, 33.3334%, 0);
   }
-  .queue.queue-sheet[data-snap='full'],
-  .np-side.open.queue-sheet[data-snap='full'] {
+  .queue.queue-sheet[data-snap='full'] {
     transform: translate3d(0, 0, 0);
   }
   /* Die Liste scrollt in beiden Lagen nativ; bei halber Höhe fährt das erste Scrollen das Sheet auf Vollbild

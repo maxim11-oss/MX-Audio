@@ -631,17 +631,6 @@
   html.touch .album-by .link:hover {
     text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
   }
-  html.touch .np-title .link:hover {
-    color: inherit;
-    text-decoration-color: transparent;
-  }
-  /* Songtext im großen Player: die zuletzt angetippte Zeile bleibt nicht hell */
-  html.touch .np-lyrics.synced button:hover:not(.past):not([aria-current='true']) {
-    color: color-mix(in srgb, var(--ink) 42%, transparent);
-  }
-  html.touch .np-lyrics.synced button.past:hover {
-    color: color-mix(in srgb, var(--ink) 24%, transparent);
-  }
 }
 
 /* ── Tippen ohne Verzögerung, ruhige Scrollflächen ───────────
@@ -651,8 +640,7 @@
   html.touch,
   html.touch body,
   html.touch #root,
-  html.touch .shell,
-  html.touch .np {
+  html.touch .shell {
     touch-action: manipulation;
   }
   html.touch {

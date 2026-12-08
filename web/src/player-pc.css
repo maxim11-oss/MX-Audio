@@ -1,0 +1,194 @@
+/* Großer Player am PC: ab 761 px mit Maus (html:not(.touch)). Gilt zusätzlich zu player.css und player-wide.css,
+   siehe player.css. */
+
+/* ── Fenster ─────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html:not(.touch) .np:not(.np-kino) {
+    --np-col: max(18rem, min(25rem, calc(100dvh - 31rem)));
+    padding-block: clamp(1rem, 3vh, 2.5rem);
+    overflow: hidden;
+  }
+  html:not(.touch) .np-kino .player-clamp {
+    -webkit-line-clamp: 1;
+  }
+}
+@media (min-width: 761px) and (max-height: 760px) {
+  html:not(.touch) .np:not(.np-kino) {
+    --np-col: max(14rem, min(25rem, calc(100dvh - 26rem)));
+  }
+}
+@media (min-width: 761px) {
+  /* Großer Player am PC: Hintergrund aus dem treibenden, verwischten Cover (CoverFlow.jsx). Nur ab 761 px und ohne
+     html.touch; Handy und Tablet behalten das Farbfeld aus player-phone.css.
+
+     Leistung: Bewegt wird nur transform der Flecken (.np-flow-spot), der Weichzeichner sitzt auf dem Bild darin. So
+     rechnet der Browser die Unschärfe einmal und schiebt danach nur fertige Flächen, statt 60 Mal pro Sekunde neu
+     zu verwischen. Der Bass ändert nur Deckkraft und Größe fertiger Ebenen. */
+  html:not(.touch) .np.flow {
+    background: #000;
+  }
+}
+
+/* ── Rahmen und Spalten ──────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html:not(.touch) .np:not(.np-kino) .np-main {
+    grid-template-columns: var(--np-col) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    max-height: 54rem;
+  }
+  html:not(.touch) .np.flow .np-main {
+    position: relative;
+    z-index: var(--np-z-inhalt);
+  }
+}
+
+/* ── Bühne (Cover und Steuerung) ─────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html:not(.touch) .np:not(.np-kino) .np-stage {
+    grid-template-columns: minmax(0, 1fr);
+    align-self: center;
+    max-height: 100%;
+    margin: -4px;
+    padding: 4px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+}
+
+/* ── Erste Seite (Handy) ─────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html:not(.touch) .np:not(.np-kino) .np-first {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  /* Titel, Regler und Knöpfe liegen über dem Cover und seinem Schein (das Cover ist positioniert und malte sonst darüber) */
+  html:not(.touch) .np.flow .np-first > :not(.np-cover) {
+    position: relative;
+    z-index: var(--np-z-inhalt);
+  }
+}
+
+/* ── Cover ───────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html:not(.touch) .np:not(.np-kino) .np-cover {
+    width: 100%;
+    margin: 0 0 0.25rem;
+  }
+}
+@media (min-width: 761px) and (max-height: 760px) {
+  /* Niedrige Fenster: die Balken treten zurück, Cover und Knöpfe bleiben */
+  html:not(.touch) .np:not(.np-kino) .np-visualizer {
+    display: none;
+  }
+}
+@media (min-width: 761px) {
+  /* Schein in den Coverfarben hinter dem Cover, der mit dem Bass mitgeht (wie am Handy, player-phone.css) */
+  html:not(.touch) .np.flow .np-cover {
+    position: relative;
+    isolation: isolate;
+  }
+  /* Das Cover selbst schlägt mit (eigene Eigenschaft scale, damit es sich nicht mit transform anderer Regeln beißt).
+     Am Handy entfernt (25.11., Android-WebView), am PC unbedenklich */
+  html:not(.touch) .np.flow .np-cover:not(.np-video) {
+    scale: calc(1 + var(--beat, 0) * 0.035);
+    will-change: scale;
+  }
+  html:not(.touch) .np.flow .np-cover:not(.np-video)::before {
+    content: '';
+    position: absolute;
+    /*Nach unten knapp: Dort stehen Titel und Künstler*/
+    inset: -30% -30% -4%;
+    z-index: var(--np-z-hinten);
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--ambient, #3a3a3a) 60%, #fff) 30%, transparent 100%);
+    opacity: calc(0.35 + var(--beat, 0) * 0.65);
+    will-change: opacity;
+    pointer-events: none;
+  }
+  html:not(.touch) .np.flow .np-cover .cover {
+    box-shadow: 0 40px 80px -36px rgb(0 0 0 / 0.85);
+  }
+}
+
+/* ── Titel ───────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html:not(.touch) .np .np-title h1 {
+    font-size: clamp(1.4rem, 2vw, 2rem);
+    line-height: 1.15;
+    text-wrap: pretty;
+  }
+  html:not(.touch) .np .np-name {
+    display: block;
+    max-width: 100%;
+  }
+  html:not(.touch) .np .np-format {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html:not(.touch) .np-kino .np-title p {
+    margin-top: 0.15rem;
+  }
+}
+
+/* ── Herz ────────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html:not(.touch) .np .np-title > .np-heart {
+    flex: none;
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* ── Regler ──────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  /* Regler: Punkt erst beim Zeigen, Fokus oder Ziehen, wie in der Leiste */
+  html:not(.touch) .np .np-seek input::-webkit-slider-thumb {
+    opacity: 0;
+    transition: opacity var(--m-fast) var(--m-ease-out);
+  }
+  html:not(.touch) .np .np-seek input:is(:hover, :focus-visible, :active)::-webkit-slider-thumb {
+    opacity: 1;
+  }
+  html:not(.touch) .np .np-seek .np-time {
+    color: inherit;
+    transition: color var(--m-fast) var(--m-ease-out);
+  }
+  html:not(.touch) .np .np-seek .np-time:hover {
+    color: var(--ink);
+  }
+}
+
+/* ── Knöpfe ──────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html:not(.touch) .np .np-buttons .icon-btn,
+  html:not(.touch) .np .np-buttons .play-btn {
+    flex: none;
+    transition: color var(--m-fast) var(--m-ease-out), background var(--m-fast) var(--m-ease-out), scale var(--m-fast) var(--m-ease-out);
+  }
+  html:not(.touch) .np .np-buttons .icon-btn:active,
+  html:not(.touch) .np .np-buttons .play-btn:active {
+    scale: 0.94;
+  }
+}
+@media (min-width: 761px) and (max-height: 760px) {
+  html:not(.touch) .np:not(.np-kino) .np-buttons {
+    gap: 0.15rem;
+  }
+  html:not(.touch) .np:not(.np-kino) .np-buttons .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  html:not(.touch) .np:not(.np-kino) .np-buttons .play-btn.big {
+    width: 52px;
+    height: 52px;
+  }
+}
+
+/* ── Songtext ────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html:not(.touch) .lyrics-dock .np-lyrics.synced button {
+    font-size: 1.5rem;
+  }
+}

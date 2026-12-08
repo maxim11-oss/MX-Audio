@@ -423,20 +423,3 @@ dialog.dev-sheet::backdrop {
     white-space: nowrap;
   }
 }
-/* Gerätename in Grün neben dem Geräte-Knopf im großen Player */
-.np-device-name {
-  min-width: 0;
-  overflow: hidden;
-  /* Im großen Player ist --accent die Coverfarbe */
-  color: var(--theme-accent);
-  font-size: 0.85rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Am PC steht die Zeile mit Symbol allein unter den Knöpfen */
-.np-extras > .np-device-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}

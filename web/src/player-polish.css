@@ -1,4 +1,4 @@
-/* Feinschliff des Players am PC mit Maus: Leiste, rechte Spalte, großer Player und Kino.
+/* Feinschliff des Players am PC mit Maus: Leiste und rechte Spalte (der große Player steht in player-pc.css).
    Alles steht unter html:not(.touch) ab 761 px, Handy und Tablet bleiben unberührt.
    Lange Titel kürzen sich hier, damit sie weder die Leiste sprengen noch die Knöpfe aus dem Bild schieben. */
 
@@ -134,89 +134,6 @@
     color: var(--ink);
   }
 
-  /* ── Großer Player: alles passt ohne Scrollen ins Fenster ─ */
-  html:not(.touch) .np:not(.np-kino) {
-    --np-col: max(18rem, min(25rem, calc(100dvh - 31rem)));
-    padding-block: clamp(1rem, 3vh, 2.5rem);
-    overflow: hidden;
-  }
-  html:not(.touch) .np:not(.np-kino) .np-main {
-    grid-template-columns: var(--np-col) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    max-height: 54rem;
-  }
-  html:not(.touch) .np:not(.np-kino) .np-stage {
-    grid-template-columns: minmax(0, 1fr);
-    align-self: center;
-    max-height: 100%;
-    margin: -4px;
-    padding: 4px;
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
-  html:not(.touch) .np:not(.np-kino) .np-first {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.75rem;
-    min-width: 0;
-  }
-  html:not(.touch) .np:not(.np-kino) .np-cover {
-    width: 100%;
-    margin: 0 0 0.25rem;
-  }
-  html:not(.touch) .np .np-title h1 {
-    font-size: clamp(1.4rem, 2vw, 2rem);
-    line-height: 1.15;
-    text-wrap: pretty;
-  }
-  html:not(.touch) .np .np-name {
-    display: block;
-    max-width: 100%;
-  }
-  html:not(.touch) .np .np-title > .np-heart {
-    flex: none;
-    width: 36px;
-    height: 36px;
-  }
-  html:not(.touch) .np .np-format {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* Regler: Punkt erst beim Zeigen, Fokus oder Ziehen, wie in der Leiste */
-  html:not(.touch) .np .np-seek input::-webkit-slider-thumb {
-    opacity: 0;
-    transition: opacity var(--m-fast) var(--m-ease-out);
-  }
-  html:not(.touch) .np .np-seek input:is(:hover, :focus-visible, :active)::-webkit-slider-thumb {
-    opacity: 1;
-  }
-  html:not(.touch) .np .np-seek .np-time {
-    color: inherit;
-    transition: color var(--m-fast) var(--m-ease-out);
-  }
-  html:not(.touch) .np .np-seek .np-time:hover {
-    color: var(--ink);
-  }
-  html:not(.touch) .np .np-buttons .icon-btn,
-  html:not(.touch) .np .np-buttons .play-btn {
-    flex: none;
-    transition: color var(--m-fast) var(--m-ease-out), background var(--m-fast) var(--m-ease-out), scale var(--m-fast) var(--m-ease-out);
-  }
-  html:not(.touch) .np .np-buttons .icon-btn:active,
-  html:not(.touch) .np .np-buttons .play-btn:active {
-    scale: 0.94;
-  }
-
-  /* ── Kino: Titel einzeilig, damit das Video Platz behält ── */
-  html:not(.touch) .np-kino .player-clamp {
-    -webkit-line-clamp: 1;
-  }
-  html:not(.touch) .np-kino .np-title p {
-    margin-top: 0.15rem;
-  }
-
   /* ── Tastaturfokus überall sichtbar ────────────────────── */
   html:not(.touch) :is(.np, .now-panel, .queue.docked, .lyrics-dock) :is(button, input, a, [tabindex='0']):focus-visible {
     outline: 2px solid var(--accent);
@@ -225,27 +142,6 @@
   /* In Listen und scrollenden Flächen liegt der Rahmen innen, sonst schneidet ihn der Rand ab */
   html:not(.touch) :is(.queue.docked .queue-track, .now-panel-row, .now-panel-artist, .np-queue .np-row, .np-lyrics, .np-lyrics button):focus-visible {
     outline-offset: -2px;
-  }
-}
-
-/* Niedrige Fenster: die Balken treten zurück, Cover und Knöpfe bleiben */
-@media (min-width: 761px) and (max-height: 760px) {
-  html:not(.touch) .np:not(.np-kino) .np-visualizer {
-    display: none;
-  }
-  html:not(.touch) .np:not(.np-kino) {
-    --np-col: max(14rem, min(25rem, calc(100dvh - 26rem)));
-  }
-  html:not(.touch) .np:not(.np-kino) .np-buttons {
-    gap: 0.15rem;
-  }
-  html:not(.touch) .np:not(.np-kino) .np-buttons .icon-btn {
-    width: 36px;
-    height: 36px;
-  }
-  html:not(.touch) .np:not(.np-kino) .np-buttons .play-btn.big {
-    width: 52px;
-    height: 52px;
   }
 }
 

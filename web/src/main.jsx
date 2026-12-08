@@ -13,13 +13,11 @@ import './offline.css';
 import './phone.css';
 import './motion-phone.css';
 import './player-motion.css';
-import './player-depth.css';
 import './detail-desktop.css';
 import './home-search.css';
 import './search-artist.css';
 import './gestures.css';
 import './player-clean.css';
-import './player-live.css';
 import './polish-phone.css';
 import './playlists.css';
 import './playlist-edit.css';
@@ -36,9 +34,14 @@ import './size-color.css';
 import './menu-clean.css';
 import './queue-sheet.css';
 import './library-phone.css';
-import './lyrics-grow.css';
-import './player-spotify-phone.css';
-import './player-calm.css';
+// Der große Player („Läuft gerade“, .np-*): alle seine Regeln, siehe Kopf von player.css. Die Stelle in der Reihenfolge
+// ist Absicht (an ihr lag die letzte Player-Schicht); davor und danach stehen Stylesheets, mit denen er sich die
+// Elemente teilt (Reihenfolge nur ändern, wenn man die berechneten Stile vorher und nachher vergleicht: test/ui/styleSnapshot.mjs)
+import './player.css';
+import './player-phone.css';
+import './player-wide.css';
+import './player-tablet.css';
+import './player-pc.css';
 import './shuffle-toggle.css';
 import './edge-to-edge.css';
 import './finish.css';

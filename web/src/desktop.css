@@ -632,14 +632,6 @@ html.win-overlay {
     height: var(--bar-h);
     -webkit-app-region: drag;
   }
-  /* Großer Player und Kino-Ansicht: Das Schließen-Kreuz wandert neben die Fensterknöpfe, der Inhalt beginnt darunter */
-  html.win-overlay .np {
-    padding-top: max(clamp(1.25rem, 3.5vw, 3.5rem), var(--bar-h));
-  }
-  html.win-overlay .np-close {
-    top: calc((var(--bar-h) - 44px) / 2);
-    right: calc(var(--wco-w) + 0.75rem);
-  }
 
   /* ── Konto-Menü oben rechts ───────────────────────────── */
   .acct {

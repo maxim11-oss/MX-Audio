@@ -6,7 +6,7 @@
    3. Überlagerungen (Menüs, Dialoge, Toasts) öffnen kurz mit opacity + leichtem scale/translateY.
    4. Tipp-Feedback einheitlich über :active (Kacheln scale, Zeilen Hintergrund), nur transform/opacity/background-color.
    5. Nur transform und opacity animieren, kein dauerhaftes will-change. Endlosanimationen aus, außer den eq-Balken.
-   Großer Player und Mini-Player stehen in phone.css / player-motion.css und werden hier nicht berührt. */
+   Der große Player steht in player*.css, der Mini-Player in phone.css / player-motion.css; beide werden hier nicht berührt. */
 
 /* Tokens (--m-fast … --m-ease-emph) stehen für die ganze App in styles.css */
 

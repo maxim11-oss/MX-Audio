@@ -48,7 +48,7 @@ export async function launchBrowser() {
     });
 
   // mobile: Handy (schmal, Touch, Android-Kennung), sonst PC-Fenster
-  async function newPage({ width = 1440, height = 900, mobile = false } = {}) {
+  async function newPage({ width = 1440, height = 900, mobile = false, blocked = ['*/api/videos/*', '*/api/music/lyrics*'] } = {}) {
     const { browserContextId } = await send('Target.createBrowserContext');
     const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
@@ -80,7 +80,7 @@ export async function launchBrowser() {
     await call('Page.enable');
     // Nichts nach draußen: keine Videosuche bei YouTube, keine Songtexte von lrclib.net
     await call('Network.enable');
-    await call('Network.setBlockedURLs', { urls: ['*/api/videos/*', '*/api/music/lyrics*'] });
+    await call('Network.setBlockedURLs', { urls: blocked });
     const page = {
       errors,
       // Antworten des App-Servers im Browser ersetzen: page.fake('*/api/lastfm/status*', (url) => ({ … })). Muster wie
@@ -103,6 +103,10 @@ export async function launchBrowser() {
         for (let i = fakes.length - 1; i >= 0; i--) if (!glob || fakes[i][2] === glob) fakes.splice(i, 1);
         if (fakes.length) await call('Fetch.enable', { patterns: fakes.map(([, , urlPattern]) => ({ urlPattern })) });
         else await call('Fetch.disable');
+      },
+      // Medienmerkmale des Browsers vorgeben, z. B. page.media([{ name: 'prefers-reduced-motion', value: 'reduce' }]); [] hebt auf
+      async media(features) {
+        await call('Emulation.setEmulatedMedia', { features });
       },
       // Zeitzone des Browsers, z. B. 'Europe/Berlin'
       async timezone(timezoneId) {
@@ -160,6 +164,23 @@ export async function launchBrowser() {
         const { x, y } = await page.center(target);
         await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
         for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
+      },
+      // Maus über ein Element halten (:hover); down/up halten die Taste gedrückt (:active)
+      async hover(target) {
+        const { x, y } = await page.center(target);
+        await page.hoverAt(x, y);
+      },
+      async hoverAt(x, y) {
+        page.lastX = x;
+        page.lastY = y;
+        await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      },
+      async mouseDown() {
+        await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: page.lastX ?? 0, y: page.lastY ?? 0, button: 'left', clickCount: 1 });
+      },
+      // Losgelassen wird weit weg vom gedrückten Element: Es gibt keinen Klick, nur der Zustand :active war zu sehen
+      async mouseUp() {
+        await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1, y: 1, button: 'left', clickCount: 1 });
       },
       async tap(target) {
         const { x, y } = await page.center(target);

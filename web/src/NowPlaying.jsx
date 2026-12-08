@@ -16,7 +16,6 @@ import { EASE_OUT, clearMotion, dragToClose, slideIn, slideOut, swipe as fingerS
 import { useNarrow } from './narrow.js';
 import { isTablet, touchWide, useTablet } from './tablet.js';
 import './tablet-player.css';
-import './lyrics-empty.css';
 import { tap } from './haptics.js';
 import { useQueueGestures, useQueueSheet } from './queueGestures.js';
 import { queueKeys } from './queueKeys.js';

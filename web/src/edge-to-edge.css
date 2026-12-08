@@ -86,29 +86,6 @@
     height: calc(100vw + 14rem + var(--edge-top));
     max-height: calc(38rem + var(--edge-top));
   }
-
-  /* Großer Player: Der Verlauf (.np) läuft hinter der Statusleiste weiter, Pfeil, Quelle und Menü stehen darunter.
-     Die Höhe des ersten Bildschirms (player-depth.css) verliert den Abstand oben, damit unten nichts herausragt. */
-  .np .np-main {
-    padding-top: calc(0.5rem + var(--edge-top));
-  }
-  .np-first {
-    height: calc(100dvh - 1.4rem - env(safe-area-inset-bottom, 0px) - var(--edge-top));
-  }
-  /* Mitlaufende Kopfzeile: Die Fläche reicht nach oben hinter die Statusleiste, Titel und Knopf bleiben darunter */
-  /* Kein eigenes top: sticky zählt schon ab dem Innenabstand von .np-main, der die Statusleiste enthält; das
-     top: -0.5rem aus player-depth.css setzt die Zeile damit direkt unter die Statusleiste */
-  .np-mini::before {
-    inset: calc(-1 * var(--edge-top)) 0 auto;
-    height: calc(52px + var(--edge-top));
-  }
-  /* Seiten über dem Player (Songtext, Warteschlange, Klang): oben unter der Statusleiste */
-  .np-side.open {
-    padding-top: calc(0.75rem + var(--edge-top));
-  }
-  .np-side.open.lyrics-full {
-    padding-top: calc(12px + var(--edge-top));
-  }
   /* Warteschlange (großer Player und Player-Leiste): Abstand zur Statusleiste nur, soweit das Blatt darunter liegt.
      Bei halber Höhe steht der Griff direkt an der Kante (vorher eine leere Fläche so hoch wie die Statusleiste),
      bei Vollbild unter der Statusleiste. --sheet-y setzt queueSheet in queueGestures.js */

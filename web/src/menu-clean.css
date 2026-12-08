@@ -92,14 +92,6 @@
   }
 }
 
-/* ── Großer Player am Tablet: Menü neben dem Herz ── */
-@media (min-width: 761px) {
-  html.touch .np .np-title > .menu-wrap,
-  html.touch .np .np-title > .ghost {
-    flex: none;
-  }
-}
-
 /* ── Bibliothek-Umschalter: Schrift mittig, feste Höhe (die allgemeinen Chip-Regeln ließen sie oben kleben) ── */
 @media (min-width: 761px) {
   .tabs.shelf.lib-switch button {

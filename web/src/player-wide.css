@@ -1,0 +1,225 @@
+/* Großer Player ab 761 px, PC und Tablet gemeinsam. Gilt zusätzlich zu player.css, siehe dort. */
+
+/* ── Bewegung ────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  @keyframes np-flow-a {
+    0% {
+      transform: translate3d(0, 0, 0) rotate(0deg);
+    }
+    50% {
+      transform: translate3d(30vmax, 20vmax, 0) rotate(180deg);
+    }
+    100% {
+      transform: translate3d(0, 0, 0) rotate(360deg);
+    }
+  }
+  @keyframes np-flow-b {
+    0% {
+      transform: translate3d(0, 0, 0) rotate(0deg);
+    }
+    50% {
+      transform: translate3d(-32vmax, -20vmax, 0) rotate(-180deg);
+    }
+    100% {
+      transform: translate3d(0, 0, 0) rotate(-360deg);
+    }
+  }
+  @keyframes np-flow-c {
+    0% {
+      transform: translate3d(-20vmax, 8vmax, 0) rotate(0deg) scale(1);
+    }
+    33% {
+      transform: translate3d(16vmax, -12vmax, 0) rotate(120deg) scale(1.4);
+    }
+    66% {
+      transform: translate3d(12vmax, 16vmax, 0) rotate(240deg) scale(0.8);
+    }
+    100% {
+      transform: translate3d(-20vmax, 8vmax, 0) rotate(360deg) scale(1);
+    }
+  }
+}
+
+/* ── Fenster ─────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  /* Großer Player und Kino-Ansicht: Das Schließen-Kreuz wandert neben die Fensterknöpfe, der Inhalt beginnt darunter */
+  html.win-overlay .np {
+    padding-top: max(clamp(1.25rem, 3.5vw, 3.5rem), var(--bar-h));
+  }
+  /* Kino-Ansicht am PC: Läuft im großen Player ein Video, bekommt es fast das ganze Fenster (so groß, wie es im
+     Breitformat über Titel, Zeitleiste und Knöpfe passt). Songtext, Warteschlange und Klang treten so lange
+     zurück; mit "Song" kommt die gewohnte Ansicht wieder. */
+  .np.np-kino {
+    padding-block: clamp(1rem, 2.5vh, 2rem);
+  }
+}
+
+/* ── Treibender Hintergrund (PC) ─────────────────────────────────────────── */
+@media (min-width: 761px) {
+  .np-flow {
+    position: fixed;
+    inset: 0;
+    z-index: var(--np-z-grund);
+    overflow: hidden;
+    pointer-events: none;
+    background: #000;
+    contain: strict;
+  }
+  .np-flow-layer {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 1.1s var(--m-ease-out, ease-out);
+    /* Der Bass pumpt den ganzen Raum ein Stück auf (eigene Ebene, nur transform). Ohne Übergang: usePulse glättet selbst */
+    transform: scale(calc(1 + var(--beat, 0) * 0.12));
+    will-change: transform, opacity;
+  }
+  .np-flow-layer.ready {
+    opacity: 1;
+  }
+}
+@media (min-width: 761px) and (prefers-reduced-motion: reduce) {
+  .np-flow-layer {
+    transition: none;
+  }
+}
+
+/* ── Schließen ───────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  html.win-overlay .np-close {
+    top: calc((var(--bar-h) - 44px) / 2);
+    right: calc(var(--wco-w) + 0.75rem);
+  }
+}
+
+/* ── Rahmen und Spalten ──────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  .np-kino .np-main {
+    display: block;
+    width: 100%;
+    max-height: none;
+  }
+}
+
+/* ── Bühne (Cover und Steuerung) ─────────────────────────────────────────── */
+@media (min-width: 761px) {
+  .np-kino .np-stage {
+    width: min(100%, max(28rem, calc((100dvh - 22rem) * 16 / 9)));
+    margin: 0 auto;
+    gap: 0.75rem;
+  }
+}
+
+/* ── Cover ───────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  .np-kino .np-cover.np-video {
+    width: 100%;
+    margin-bottom: 0.25rem;
+  }
+}
+
+/* ── Song/Video-Schalter ─────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  .np-kino .np-video-switch {
+    margin-bottom: 0;
+  }
+}
+
+/* ── Seite: Songtext, Warteschlange, Klang ───────────────────────────────── */
+@media (min-width: 761px) {
+  .np-kino .np-side,
+  .np-kino .np-visualizer {
+    display: none;
+  }
+}
+
+/* ── Songtext ────────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  /* Dieselbe Regel steht in player.css; sie muss hier erneut nach der Regel davor stehen, die sie dort überstimmt */
+  .np-lyrics.synced button {
+    padding-inline-end: 12%;
+  }
+}
+
+/* ── Hintergrund ─────────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  /* Drei Flecken: groß links oben, groß rechts unten, kleiner in der Mitte. Jeder kreist auf eigener Bahn und mit
+     eigener Dauer, damit sich nie dasselbe Bild wiederholt. */
+  .np-flow-spot {
+    position: absolute;
+    width: 95vmax;
+    height: 95vmax;
+    will-change: transform;
+    animation: np-flow-a 18s linear infinite;
+    animation-play-state: paused;
+  }
+  .np-flow.playing .np-flow-spot {
+    animation-play-state: running;
+  }
+  .np-flow-spot img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /*Abgedunkelt schon im Bild: Auch ein weißes Cover ergibt einen Raum, auf dem weiße Schrift steht*/
+    filter: blur(6vmax) saturate(3.6) brightness(0.56);
+    border-radius: 50%;
+    user-select: none;
+  }
+  /* Grund unter den Flecken: dasselbe Cover, stehend und über die ganze Fläche, damit nirgends Schwarz durchscheint */
+  .np-flow-base {
+    position: absolute;
+    inset: -15%;
+    width: 130%;
+    height: 130%;
+    object-fit: cover;
+    filter: blur(7vmax) saturate(3) brightness(0.48);
+    user-select: none;
+  }
+  .np-flow-spot.a {
+    left: -28vmax;
+    top: -38vmax;
+  }
+  .np-flow-spot.b {
+    right: -30vmax;
+    bottom: -42vmax;
+    animation-name: np-flow-b;
+    animation-duration: 24s;
+  }
+  /* Gespiegelt und gedreht, damit die Mitte andere Farben des Covers zeigt als die Ecken */
+  .np-flow-spot.b img {
+    transform: rotate(180deg);
+  }
+  .np-flow-spot.c {
+    left: calc(50% - 30vmax);
+    top: calc(50% - 30vmax);
+    width: 60vmax;
+    height: 60vmax;
+    animation-name: np-flow-c;
+    animation-duration: 31s;
+  }
+  .np-flow-spot.c img {
+    transform: scaleX(-1);
+  }
+  /* Die Helligkeit regelt schon das Bild (höchstens 56 %, so hell wie der alte Hintergrund, damit weiße Schrift auch
+     bei weißem Cover lesbar bleibt). Hier nur ein Rand zu den Ecken und nach unten. Der Bass nimmt ihn kurz zurück,
+     der Raum atmet mit. Pausiert wird es etwas dunkler. */
+  .np-flow-shade {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(120% 90% at 30% 45%, rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.34) 85%),
+      linear-gradient(180deg, transparent 55%, rgb(0 0 0 / 0.3) 100%);
+    opacity: calc(1 - var(--beat, 0) * 0.9);
+    will-change: opacity;
+    transition: background-color 0.6s ease;
+  }
+  .np-flow:not(.playing) .np-flow-shade {
+    background-color: rgb(0 0 0 / 0.22);
+  }
+}
+@media (min-width: 761px) and (prefers-reduced-motion: reduce) {
+  /* Wer weniger Bewegung möchte: ein stehendes Bild, kein Treiben, kein Atmen */
+  .np-flow-spot {
+    animation: none;
+  }
+}

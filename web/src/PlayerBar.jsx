@@ -5,7 +5,6 @@ import { CoverSwap } from './CoverSwap.jsx';
 // NowPlaying-Datei nachladen, kämen sie in der Kaskade nach player-polish.css & Co. und könnten deren Regeln überstimmen
 import './track-menu.css';
 import './tablet-player.css';
-import './lyrics-empty.css';
 import './queue-actions.css';
 import { clock } from './format.js';
 import { Icon } from './icons.jsx';

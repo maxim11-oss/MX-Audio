@@ -26,28 +26,10 @@
       transform: translateX(18px);
     }
   }
-
-  /* Öffnen 300 ms, Schließen 220 ms; will-change setzt nur die Geste (swipe.js) und nur solange sie läuft */
-  .np {
-    animation: phone-sheet-in var(--m-slow) var(--m-ease-out) backwards;
-  }
-  /* Der Hintergrund des Dialogs bliebe sonst schon schwarz stehen, bevor der Player oben ist */
-  .np::backdrop {
-    background: transparent;
-  }
-  .np.closing {
-    transform: translateY(100%) !important;
-    transition: transform var(--m-base) var(--m-ease-in) !important;
-    pointer-events: none;
-  }
   @keyframes phone-sheet-in {
     from {
       transform: translateY(100%);
     }
-  }
-  /* Im hereingleitenden Player springt das Cover nicht zusätzlich */
-  .np .np-cover {
-    animation: none;
   }
 }
 
@@ -358,88 +340,6 @@
   }
 }
 
-/* ── Großer Player wie bei Spotify ───────────────────────────
-   Titel groß und links, der Künstler grau darunter, das Herz rechts daneben. Die Knöpfe über die ganze Breite:
-   Zufällig und Wiederholen außen (an in der Akzentfarbe), Abspielen als weißer Kreis. Unten nur Symbole. */
-@media (max-width: 760px) {
-  .np-title-phone {
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 0.75rem;
-    row-gap: 0;
-  }
-  .np-title-phone > div {
-    display: grid;
-    min-width: 0;
-    gap: 0.15rem;
-  }
-  .np-title-phone h1 {
-    grid-column: auto;
-    overflow: hidden;
-    text-align: left;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 1.45rem;
-    text-wrap: nowrap;
-  }
-  .np-artist {
-    justify-self: start;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--dim);
-    font-size: 1rem;
-    text-align: left;
-  }
-  .np-title-phone .np-heart {
-    width: 44px;
-    height: 44px;
-    color: var(--ink);
-  }
-  .np-title-phone .np-heart.lit {
-    color: var(--theme-accent);
-  }
-  .np .np-buttons {
-    justify-content: space-between;
-    gap: 0;
-  }
-  .np .np-buttons .icon-btn {
-    color: var(--ink);
-  }
-  .np .np-buttons .icon-btn.lit {
-    color: var(--theme-accent);
-  }
-  .np .np-buttons .play-btn.big {
-    width: 66px;
-    height: 66px;
-    border-radius: 50%;
-    background: var(--ink);
-    color: #000;
-    box-shadow: none;
-  }
-  .np-extras-phone {
-    display: flex;
-    justify-content: flex-start;
-    gap: 0.25rem;
-  }
-  .np-extras-phone .np-extras-gap {
-    flex: 1;
-  }
-  .np-extras-phone .icon-btn {
-    width: 44px;
-    height: 44px;
-    color: var(--dim);
-  }
-  .np-extras-phone .icon-btn.lit {
-    color: var(--accent);
-  }
-  /* Oben rechts das Menü als drei Punkte übereinander (die Regel für .np-top dreht schon jedes Symbol) */
-  .np-top > button[popovertarget] {
-    width: 44px;
-    height: 44px;
-  }
-}
-
 /* ── Statistik: Fenster hinter den Kacheln ───────────────────
    Minuten: Säulen je Woche, die laufende in der Akzentfarbe, darüber die Veränderung zur Vorwoche.
    Sonst die Top 5 mit Platz, Bild und Wiedergaben. */
@@ -747,19 +647,6 @@
 /* ── Nach dem Design-Review (Apple HIG, 31.10.2026) ──────────
    Mindestgrößen für Text (11 pt) und Tippflächen (44 pt), Schrift einheitlich, große Schrift ohne Abschneiden. */
 @media (max-width: 760px) {
-  /* Zeit unter dem Regler: 12 statt 10 Pixel, fast deckend statt 70 % durchsichtig */
-  .np .np-seek {
-    color: color-mix(in srgb, var(--ink) 85%, transparent);
-  }
-  .np .np-seek .mono {
-    font-size: 0.75rem;
-  }
-  /* Künstler im großen Player: 44 Pixel zum Antippen, ohne die Zeile zu verschieben */
-  .np-title-phone .np-artist {
-    min-height: 44px;
-    margin-block: -0.6rem;
-    padding-block: 0.6rem;
-  }
   /* Griff zur Warteschlange: sichtbar bleibt der kleine Strich, antippen lässt sich ein 32-Pixel-Streifen */
   /* Fensterüberschriften in derselben Schrift wie der Rest der App */
   .picker h2 {

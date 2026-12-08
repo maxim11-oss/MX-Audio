@@ -57,7 +57,7 @@
      zu ziehen zeigte in der App Klötzchen (JPEG-Blöcke, 7.12.). Der Weichzeichner läuft an den Rändern ins Leere und
      würde dort dunkel; deshalb ist die Fläche links und rechts breiter als der Kopf und wird von overflow-x: clip am Kopf
      abgeschnitten (clip statt hidden: kein Scrollbereich, und nach oben darf der Grund weiter hinter die Suche reichen).
-     Abgedunkelt wie der Raum im großen Player (cover-flow.css), damit weiße Schrift lesbar bleibt, und nach unten in den
+     Abgedunkelt wie der Raum im großen Player (player-wide.css, treibender Hintergrund), damit weiße Schrift lesbar bleibt, und nach unten in den
      Verlauf auslaufend. Lädt das Bild nicht (offline), bleibt der Verlauf darunter sichtbar. */
   .music .dd-head.dd-head.dd-head {
     overflow-x: clip;
