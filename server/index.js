@@ -18,12 +18,15 @@ import { createCovers } from './covers.js';
 import { createVideos } from './videos.js';
 import { createLocalMusic } from './localMusic.js';
 import { createCrashLog, installCrashHandlers } from './crashGuard.js';
+import { fetchSiteAllowed, hostOriginAllowed, tokenAllowed } from './guard.js';
 
 // Der eingebaute Server von MX Audio, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
 // und kommt deshalb ohne eigenes Passwort aus.
 // openExternal öffnet eine Adresse im Browser des Rechners (für den Spotify-Login)
 // desktop: liest und setzt die Einstellungen des Programmfensters (im Hintergrund weiterspielen, Autostart)
-export function startServer({ dataDir, port, openExternal, desktop }) {
+// token: Sitzungs-Token (main.js); /api verlangt es in der Kopfzeile X-MX-Token. Ohne desktop (Entwicklung mit
+// Vite auf anderem Port, Tests) gilt jeder lokale Port und ohne token keine Anmeldung.
+export function startServer({ dataDir, port, openExternal, desktop, token }) {
   const config = loadConfig(dataDir);
   const store = new Store(config.dataDir);
   const credits = createCredits(config.dataDir);
@@ -50,13 +53,20 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
     next();
   });
 
-  // Nur das eigene Fenster darf den Server ansprechen: keine Webseite, die im Browser nebenher offen ist,
-  // und kein fremder Hostname, der auf diesen Rechner zeigt
-  const local = (host) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host || '');
+  // Nur das eigene Fenster darf den Server ansprechen: keine Webseite, die im Browser nebenher offen ist
+  // (auch nicht von einem anderen lokalen Port), und kein fremder Hostname, der auf diesen Rechner zeigt.
+  // Der echte Port steht erst nach dem Start fest (ownPort).
+  let ownPort = null;
+  const anyPort = !desktop;
   app.use((req, res, next) => {
-    if (!local(req.headers.host)) return res.status(403).json({ error: 'Fremde Herkunft.' });
-    const origin = req.headers.origin;
-    if (origin && !(URL.canParse(origin) && local(new URL(origin).host))) return res.status(403).json({ error: 'Fremde Herkunft.' });
+    if (!hostOriginAllowed({ host: req.headers.host, origin: req.headers.origin, port: ownPort, anyPort })) return res.status(403).json({ error: 'Fremde Herkunft.' });
+    next();
+  });
+  // Die API zusätzlich nur mit dem Token des eigenen Fensters (schützt auch vor anderen Benutzern am Rechner,
+  // die kein Origin senden). Bilder und Musik gehen ebenfalls durch: main.js hängt die Kopfzeile an jede
+  // Anfrage des Fensters an den Server an, auch an <img> und <audio>.
+  app.use('/api', (req, res, next) => {
+    if (!fetchSiteAllowed(req.headers['sec-fetch-site']) || !tokenAllowed(req.headers['x-mx-token'], token)) return res.status(403).json({ error: 'Fremde Herkunft.' });
     next();
   });
   // Großzügig genug für die Wunschliste einer langen importierten Playlist
@@ -116,6 +126,9 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
     app.use(express.static(config.webDir, { index: false, maxAge: '1h' }));
     app.get('/{*page}', (req, res) => {
       res.set('Cache-Control', 'no-store');
+      // Nur, was sicher nichts bricht: keine Plugins, keine fremde Basisadresse, Formulare nur an sich selbst.
+      // Eine volle CSP gibt es nicht (Spotify-Player, Jellyfin-Bilder von beliebigem Host, siehe Bericht).
+      res.set('Content-Security-Policy', "object-src 'none'; base-uri 'self'; form-action 'self'");
       // Mit root: Das AppImage läuft aus /tmp/.mount_…, und Ordner mit Punkt im vollen Pfad weist Express sonst ab
       res.sendFile('index.html', { root: config.webDir });
     });
@@ -125,7 +138,10 @@ export function startServer({ dataDir, port, openExternal, desktop }) {
 
   // Der feste Port hält Lautstärke, Warteschlange und Farbschema über Neustarts hinweg (der Browser-Speicher
   // hängt an der Adresse). Ist er belegt, nimmt die App für diesen Lauf irgendeinen freien.
-  return listenOnFreePort(app, port ?? config.port);
+  return listenOnFreePort(app, port ?? config.port).then((listening) => {
+    ownPort = listening.port;
+    return listening;
+  });
 }
 
 export function apiError(err, req, res, next) {
