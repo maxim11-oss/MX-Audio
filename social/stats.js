@@ -6,17 +6,18 @@
 export const RANGES = { 7: 7, 14: 14, 30: 30, 60: 60, 90: 90, 365: 365, all: null, month: 'month' };
 // Kurz angespielte Titel zählen nicht; kaputte Längen im Protokoll werden auf 10 Minuten begrenzt
 const ID = /^[0-9a-f]{32}$/;
-// Ab diesem Tag (Ortszeit, wie im Protokoll) zählt ein Titel erst, wenn 90 % seiner Länge gelaufen sind. Davor gilt
+// Ab diesem Tag (Ortszeit, wie im Protokoll) zählt ein Titel erst nach der Regel unten (secondsNeeded). Davor gilt
 // weiter „ab 20 Sekunden“, damit der Verlauf bis dahin unverändert bleibt.
 export const STRICT_SINCE = '2026-12-03 00:00:00';
-export const HEARD_SHARE = 0.9;
-// Beim Überblenden meldet die App das Ende bis zu 12 Sekunden früher; das zählt trotzdem als durchgehört
-const FADE_SLACK = 15;
-export const secondsNeeded = (length) => Math.max(20, Math.min(Math.round(length * HEARD_SHARE), Math.floor(length - FADE_SLACK)));
+// Wie Last.fm (Maxim 8.12., vorher 90 %): gehört ab der Hälfte, spätestens nach 4 Minuten. Last.fm zählt Titel unter
+// 30 s gar nicht; hier zählen sie ab 20 s oder wenn sie (bis auf eine Sekunde) ganz liefen, sonst bliebe ein kurzes
+// Intro für immer bei 0. Dieselbe Rechnung steht in web/src/heard.js (der Dienst läuft ohne web/).
+export const HEARD_SHARE = 0.5;
+export const HEARD_CAP = 240;
+export const secondsNeeded = (length) => Math.max(Math.min(20, Math.floor(length - 1)), Math.min(Math.round(length * HEARD_SHARE), HEARD_CAP));
 
 const failure = (message, status) => Object.assign(new Error(message), { status });
 
-// request(pfad, init) fragt Jellyfin und bringt Adresse und Anmeldung selbst mit
 // Derselbe Song auf Single und Album (Regel wie web/src/sameSong.js, hier kopiert: Der Dienst läuft ohne web/)
 const cleanName = (text) => String(text || '').toLowerCase().replace(/\s+/g, ' ').trim();
 export function songKey(item) {
@@ -47,6 +48,8 @@ export function mergeVersions(entries) {
   }
   return out.map((group) => ({ item: group.lead.item, plays: group.plays })).sort((a, b) => b.plays - a.plays);
 }
+
+// request(pfad, init) fragt Jellyfin und bringt Adresse und Anmeldung selbst mit
 
 export function createStats(request) {
   // Ein einzelner Serverfehler von Jellyfin soll die Auswertung nicht kippen: einmal neu versuchen
@@ -115,7 +118,8 @@ export function createStats(request) {
   // Welche Wiedergaben zählen und wie lange. Das Protokoll kennt die Titellänge nicht: Die Bibliothek liefert sie
   // für alles, was je lief (Längen ändern sich nicht, also wird gemerkt), und die Abfrage bekommt sie als kleine
   // Tabelle dazu (Spalten: Kennung, nötige Sekunden für „gehört“, Länge).
-  //   heard    ab STRICT_SINCE zählt eine Wiedergabe erst ab 90 % der Länge (ohne bekannte Länge ab 20 s)
+  //   heard    ab STRICT_SINCE zählt eine Wiedergabe ab der Hälfte, spätestens nach 4 Minuten (secondsNeeded; ohne
+  //            bekannte Länge ab 20 s). Vor dem Stichtag reichten 20 s.
   //   seconds  Hördauer eines Eintrags, höchstens so lang wie der Titel (ohne bekannte Länge höchstens 10 Min.).
   //            PlayDuration läuft bei Pause weiter: Einzelne Einträge hatten bis zu 19 Stunden, und mit der alten
   //            Grenze von 10 Minuten zählte ein vergessener 2:30-Titel viermal (Maxim 6.12.).

@@ -2,17 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStats, secondsNeeded, STRICT_SINCE } from '../social/stats.js';
 
-test('nötige Sekunden: 90 %, beim Überblenden etwas Luft, nie unter 20', () => {
-  assert.equal(secondsNeeded(200), 180);
-  assert.equal(secondsNeeded(300), 270);
-  // Kurzer Titel mit 12 Sekunden Überblenden: Ende wird bei 88 s gemeldet, 90 % wären 90 s
-  assert.equal(secondsNeeded(100), 85);
+test('nötige Sekunden: Hälfte, höchstens 4 Minuten, kurze ab 20 s', () => {
+  assert.equal(secondsNeeded(200), 100);
+  assert.equal(secondsNeeded(155), 78);
+  assert.equal(secondsNeeded(600), 240);
   assert.equal(secondsNeeded(25), 20);
+  assert.equal(secondsNeeded(15), 14);
 });
 
 // Die Abfragen laufen gegen echtes SQLite mit der Tabelle des Plugins „Playback Reporting“
 const sqlite = await import('node:sqlite').catch(() => null);
-test('ab dem Stichtag zählt nur, was zu 90 % lief', { skip: !sqlite && 'kein node:sqlite' }, async () => {
+test('ab dem Stichtag zählt, was zur Hälfte lief', { skip: !sqlite && 'kein node:sqlite' }, async () => {
   const db = new sqlite.DatabaseSync(':memory:');
   db.exec('CREATE TABLE PlaybackActivity (DateCreated TEXT, UserId TEXT, ItemId TEXT, ItemType TEXT, PlayDuration INTEGER)');
   const user = 'a'.repeat(32);
@@ -24,8 +24,9 @@ test('ab dem Stichtag zählt nur, was zu 90 % lief', { skip: !sqlite && 'kein no
     [before, long, 30], // alte Regel: zählt
     [before, long, 10], // zu kurz, auch früher nicht
     [after, long, 30], // abgebrochen: zählt nicht mehr
+    [after, long, 99], // knapp unter der Hälfte von 200 s: zählt nicht
     [after, long, 185], // 92 % von 200 s: zählt
-    [after, short, 86], // 100-s-Titel, mit Überblenden beendet: zählt
+    [after, short, 50], // 100-s-Titel zur Hälfte: zählt
     [after, unknown, 25], // Länge unbekannt: 20 Sekunden reichen
     [after, gone, 25], // aus der Bibliothek gelöscht: ebenso
   ]) {
