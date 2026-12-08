@@ -18,6 +18,8 @@ import { allowFolder, clearAll, offlineAvailable, offlineOnPcAvailable, setOffli
 import LocalFolders from '../settings/LocalFolders.jsx';
 import { ConfirmButton, Row, Switch, mirrorHint, useMirror } from '../settings/parts.jsx';
 import { Discord, ErrorLog, NativeUpdate, Remote } from '../settings/program.jsx';
+import { useDesktopSettings } from './settings/useDesktopSettings.js';
+import { rovingKeys } from '../rovingKeys.js';
 
 // Einstellungen. Am PC links die Bereiche und eine Suche, rechts der Inhalt; am Handy stehen alle Bereiche
 // untereinander auf einer Seite mit einer Reihe Sprungknöpfen oben. Jede Einstellung ist ein Eintrag (entries):
@@ -84,7 +86,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     if (narrow && initialSection) jump(initialSection, false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [desktop, setDesktop] = useState(null);
+  const { desktop, save: saveDesktop, refresh: refreshDesktop } = useDesktopSettings();
   const [lidarr, setLidarr] = useState(null);
   const [lastfm, setLastfm] = useState(null);
   const spotify = useSpotify();
@@ -109,20 +111,15 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     if (LASTFM_SHOWN) api('/lastfm/status').then(setLastfm).catch(() => setLastfm({ failed: true }));
   };
   useEffect(() => {
-    api('/desktop').then(setDesktop).catch(() => {});
+    refreshDesktop();
     loadAccounts();
   }, []);
 
+  // Speichern: siehe useDesktopSettings (optimistisch, bei Fehler zurück mit Hinweis)
   const chooseDesktop = (patch) => {
-    setDesktop((current) => ({
-      ...current,
-      ...patch,
-      discord: patch.discord ? { ...current.discord, ...patch.discord } : current.discord,
-      remote: patch.remote ? { ...current.remote, ...patch.remote } : current.remote,
-    }));
-    api('/desktop', { method: 'PUT', body: patch }).then(setDesktop).catch(() => {});
+    saveDesktop(patch);
     // Die Verbindung zu Discord und der Link der Fernbedienung stehen erst einen Moment später
-    if (patch.discord || patch.remote) setTimeout(() => api('/desktop').then(setDesktop).catch(() => {}), 1500);
+    if (patch.discord || patch.remote) setTimeout(refreshDesktop, 1500);
   };
   // Farbe des App-Icons: am PC merkt sie sich das Programmfenster, am Handy Android selbst. Im Browser gibt es keins.
   const [phoneIcon, setPhoneIcon] = useState(null);
@@ -145,7 +142,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const updateState = desktop?.update?.state;
   useEffect(() => {
     if (updateState !== 'checking' && updateState !== 'downloading') return undefined;
-    const timer = setInterval(() => api('/desktop').then(setDesktop).catch(() => {}), 2000);
+    const timer = setInterval(refreshDesktop, 2000);
     return () => clearInterval(timer);
   }, [updateState]);
   const updateText = {
@@ -158,7 +155,10 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     error: `Die Suche hat nicht geklappt: ${desktop?.update?.error || 'unbekannter Fehler'}`,
   }[updateState];
 
-  const disconnectFrom = (path) => api(path, { method: 'POST' }).catch(() => {}).then(loadAccounts);
+  const disconnectFrom = (path) =>
+    api(path, { method: 'POST' })
+      .catch(() => notice('Das Trennen hat nicht geklappt.', 3000))
+      .then(loadAccounts);
   const changePrivacy = (patch) => saveMe(patch).catch((err) => notice(socialErrorText(err), 3000));
 
   // ── Alle Einstellungen ───────────────────────────────────
@@ -284,12 +284,13 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     'Farbschema',
     'Abendlicht Mitternacht Wald',
     <Row title="Farbschema" stack>
-      <div className="set-themes" role="radiogroup" aria-label="Farbschema">
-        {THEMES.map(([id, name]) => (
+      <div className="set-themes" role="radiogroup" aria-label="Farbschema" onKeyDown={rovingKeys}>
+        {THEMES.map(([id, name], at) => (
           <button
             key={id}
             role="radio"
             aria-checked={theme === id}
+            tabIndex={theme === id || (at === 0 && !THEMES.some(([key]) => key === theme)) ? 0 : -1}
             className="set-theme"
             onClick={() => {
               applyTheme(id);
@@ -309,6 +310,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     </Row>,
     { words: 'farben dunkel theme design' }
   );
+  // Eigene Farbe gewählt: kein Eintrag der Gruppe ist an, der erste bleibt per Tab erreichbar
+  const ownAccent = accent && !ACCENTS.some(([hex]) => hex === accent);
   const accentHint =
     accent && visibleAccent(accent) !== accent
       ? 'Auf dunklem Grund kaum zu sehen, die App hellt sie etwas auf.'
@@ -319,12 +322,12 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     'Akzentfarbe',
     accentHint,
     <Row title="Akzentfarbe" stack hint={accentHint}>
-      <span className="set-accents" role="radiogroup" aria-label="Akzentfarbe">
-        <button role="radio" aria-checked={!accent} className="set-accent set-accent-auto" onClick={() => chooseAccent(null)} title="Wie das Farbschema">
+      <span className="set-accents" role="radiogroup" aria-label="Akzentfarbe" onKeyDown={rovingKeys}>
+        <button role="radio" aria-checked={!accent} tabIndex={!accent || ownAccent ? 0 : -1} className="set-accent set-accent-auto" onClick={() => chooseAccent(null)} title="Wie das Farbschema">
           Schema
         </button>
         {ACCENTS.map(([hex, name]) => (
-          <button key={hex} role="radio" aria-checked={accent === hex} className="set-accent" style={{ '--swatch': hex }} onClick={() => chooseAccent(hex)} title={name} aria-label={name} />
+          <button key={hex} role="radio" aria-checked={accent === hex} tabIndex={accent === hex ? 0 : -1} className="set-accent" style={{ '--swatch': hex }} onClick={() => chooseAccent(hex)} title={name} aria-label={name} />
         ))}
         <label className="set-accent set-accent-own" title="Eigene Farbe" style={accent && !ACCENTS.some(([hex]) => hex === accent) ? { '--swatch': accent } : undefined}>
           <input type="color" value={accent || '#1ed760'} onChange={(e) => chooseAccent(e.target.value)} aria-label="Eigene Farbe" />
@@ -341,9 +344,9 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       'App-Symbol',
       iconHint,
       <Row title="App-Symbol" stack hint={iconHint}>
-        <span className="set-accents" role="radiogroup" aria-label="App-Symbol">
-          {APP_ICONS.map(({ id, name, background }) => (
-            <button key={id} role="radio" aria-checked={appIcon === id} className="set-accent" style={{ '--swatch': background }} onClick={() => chooseAppIcon(id)} title={name} aria-label={name} />
+        <span className="set-accents" role="radiogroup" aria-label="App-Symbol" onKeyDown={rovingKeys}>
+          {APP_ICONS.map(({ id, name, background }, at) => (
+            <button key={id} role="radio" aria-checked={appIcon === id} tabIndex={appIcon === id || (at === 0 && !APP_ICONS.some((icon) => icon.id === appIcon)) ? 0 : -1} className="set-accent" style={{ '--swatch': background }} onClick={() => chooseAppIcon(id)} title={name} aria-label={name} />
           ))}
         </span>
       </Row>,
@@ -623,7 +626,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                 disabled={updateState === 'checking' || updateState === 'downloading'}
                 onClick={() => {
                   chooseDesktop({ checkUpdate: true });
-                  setTimeout(() => api('/desktop').then(setDesktop).catch(() => {}), 600);
+                  setTimeout(refreshDesktop, 600);
                 }}
               >
                 Jetzt suchen
