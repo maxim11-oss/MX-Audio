@@ -186,3 +186,11 @@ html:not(.touch) .px .px-tracks button:hover {
     font-size: 1.25rem;
   }
 }
+
+/* Top-Künstler und Freunde wie bei Spotify in genau einer Reihe: was nicht hineinpasst, fällt weg */
+.px .px-row.px-one {
+  grid-template-rows: auto;
+  grid-auto-rows: 0;
+  row-gap: 0;
+  overflow: hidden;
+}

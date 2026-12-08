@@ -15,6 +15,7 @@ import { Avatar, ItemPicker } from '../ShareSheet.jsx';
 import { blockUser, loadProfile, removeFriend, saveMe, showProfile, socialErrorText, useFriends, useMyProfile, useProfile } from '../social.js';
 import { notice } from '../toast.js';
 import { useTint } from '../tint.js';
+import { groupedArtist } from '../artistNames.js';
 import { playTrackById } from './Chat.jsx';
 
 // Das Profil: Kopf mit Name, Zahlen und Bio, darunter Lieblingssong, „Hört gerade“, „Zuletzt gehört“, „Diesen Monat“ (Top-Künstler
@@ -103,6 +104,9 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
   const top = state.top;
   const hasTopData = Boolean(top && (top.artists.length || top.tracks.length));
   const topKnown = profile.showTop !== undefined;
+  // Sammeleinträge wie „Jay-Z & Kanye West“ sind keine eigenen Künstler (so zählt es auch die Statistik): weg damit
+  const topNames = new Set((top?.artists || []).map((a) => a.name.toLowerCase()));
+  const topArtists = (top?.artists || []).filter((a) => !groupedArtist(a.name, (part) => topNames.has(part.toLowerCase())));
   const first = profile.name;
   const now = profile.now;
   const share = (patch) => saveMe(patch).then(() => loadProfile(id)).catch((err) => notice(socialErrorText(err), 3000));
@@ -239,11 +243,11 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
             </div>
             {profile.showTop === false && !isMe ? null : loadingTop ? (
               <p className="widget-note" role="status">Wird geladen …</p>
-            ) : !top?.artists?.length ? (
+            ) : !topArtists.length ? (
               <Empty text="Diesen Monat noch nichts gehört. Sobald du Musik hörst, stehen hier deine Top-Künstler." />
             ) : (
-              <div className="px-row">
-                {top.artists.map((artist) => (
+              <div className="px-row px-one">
+                {topArtists.map((artist) => (
                   <button key={artist.id} className="px-card" onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })}>
                     <Cover id={artist.hasImage ? artist.id : null} size={240} className="round" />
                     <strong>{artist.name}</strong>
@@ -353,7 +357,7 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
             <div className="prof-block-head">
               <h3>Freunde</h3>
             </div>
-            <div className="px-row">
+            <div className="px-row px-one">
               {friends.map((friend) => (
                 <button key={friend.id} className="px-card px-person" onClick={() => showProfile(friend.id)}>
                   <Avatar id={friend.id} name={friend.name} />
