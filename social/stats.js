@@ -229,7 +229,7 @@ export function createStats(request) {
         known.set(
           id,
           item
-            ? { id, name: item.Name, artist: item.Artists?.[0] || item.AlbumArtist || artist?.Name || '', artistId: artist?.Id || null, artistName: artist?.Name || '', albumId: item.AlbumId || null, hasImage: Boolean(item.AlbumPrimaryImageTag) }
+            ? { id, name: item.Name, artist: item.Artists?.[0] || item.AlbumArtist || artist?.Name || '', artistId: artist?.Id || null, artistName: artist?.Name || '', albumId: item.AlbumId || null, album: item.Album || '', albumArtist: item.AlbumArtist || artist?.Name || '', hasImage: Boolean(item.AlbumPrimaryImageTag) }
             : null
         );
       }
@@ -392,14 +392,44 @@ export function createStats(request) {
         together.set(itemId, entry);
       }
     }
+    // Die Statistik „Freunde“ zeigt alle sichtbaren Konten zusammen wie ein einziges (Maxim 8.12.): Minuten,
+    // Wiedergaben, Top-Künstler und Top-Alben, zusammengezählt aus den Titeln, mit wer wie viel beigetragen hat
+    const artistsTogether = new Map();
+    const albumsTogether = new Map();
+    const add = (map, key, base, user, plays) => {
+      const entry = map.get(key) || { ...base, plays: 0, listeners: new Map() };
+      entry.plays += plays;
+      entry.listeners.set(user.id, { id: user.id, name: user.name, plays: (entry.listeners.get(user.id)?.plays || 0) + plays });
+      map.set(key, entry);
+    };
+    for (const user of list) {
+      for (const [itemId, plays] of (people.get(user.id) || empty).items) {
+        const item = known.get(itemId);
+        if (!item) continue;
+        if (item.artistId) add(artistsTogether, item.artistId, { id: item.artistId, name: item.artistName }, user, plays);
+        if (item.albumId) add(albumsTogether, item.albumId, { id: item.albumId, name: item.album, artist: item.albumArtist, hasImage: item.hasImage }, user, plays);
+      }
+    }
+    const ranked = (map, count) =>
+      [...map.values()]
+        .filter((entry) => entry.name)
+        .sort((a, b) => b.plays - a.plays)
+        .slice(0, count)
+        .map((entry) => ({ ...entry, listeners: [...entry.listeners.values()].sort((a, b) => b.plays - a.plays) }));
     const group = {
       tracks: together.size,
+      plays: list.reduce((sum, user) => sum + user.plays, 0),
+      seconds: list.reduce((sum, user) => sum + user.seconds, 0),
       top: [...together]
         .sort((a, b) => b[1].plays - a[1].plays)
-        .slice(0, 10)
+        .slice(0, 40)
         .map(([id, entry]) => ({ ...track(id), plays: entry.plays, listeners: entry.listeners.sort((a, b) => b.plays - a.plays) }))
         .filter((entry) => entry.name),
+      artists: ranked(artistsTogether, 40),
+      albums: ranked(albumsTogether, 40),
     };
+    const artistItems = await itemsById(group.artists.map((a) => a.id), userId);
+    for (const artist of group.artists) artist.hasImage = Boolean(artistItems.get(artist.id)?.ImageTags?.Primary);
     return { range, days: RANGES[range], users: list, group };
   }
 

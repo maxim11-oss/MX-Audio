@@ -359,11 +359,12 @@ function Listeners({ people }) {
 
 // Die Seite hinter einer Kachel, wie Spotifys Streamingstatistik: Zeitraum, ein Satz mit der Gesamtzahl, darunter
 // die Rangliste mit großen Bildern. Pfeile zeigen, wie sich der Platz gegenüber dem Zeitraum davor verändert hat
-// (nach Last.fm). kind: 'tracks' | 'artists' | 'albums' | 'friends'
-function StatPage({ kind, range, period, data, fm, artists, tracks, albums, friends, lastfm, open, onSearch, onClose }) {
+// (nach Last.fm). kind: 'tracks' | 'artists' | 'albums'. group: die Listen aller Freunde zusammen (groupLists),
+// dann mit Profilbildern oben und wer wie viel beigetragen hat
+function StatPage({ kind, range, period, data, fm, artists, tracks, albums, group, users, lastfm, open, onSearch, onClose }) {
   const [before, setBefore] = useState(null);
   useEffect(() => {
-    if (!lastfm || range === 'all' || kind === 'friends') return undefined;
+    if (!lastfm || range === 'all' || group) return undefined;
     let alive = true;
     api(`/lastfm/overview?days=${range}&before=1`)
       .then((answer) => alive && setBefore(answer))
@@ -380,14 +381,17 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
   // Die Freundesliste lädt sonst erst auf der Freunde-Seite
   useEffect(() => watchLists(), []);
   const totals = fm?.totals || {};
-  const title = { tracks: 'Top-Songs', artists: 'Top-Künstler', albums: 'Top-Alben', friends: 'Top-Songs mit Freunden' }[kind];
-  const count = {
-    tracks: Math.max(data?.tracks || 0, totals.tracks || 0),
-    artists: Math.max(totals.artists || 0, artists.length),
-    albums: Math.max(totals.albums || 0, albums.length),
-    friends: friends?.group?.tracks || 0,
-  }[kind];
-  const noun = { tracks: 'Songs', artists: 'Künstler', albums: 'Alben', friends: 'Songs' }[kind];
+  const title = (group ? 'Eure ' : '') + { tracks: 'Top-Songs', artists: 'Top-Künstler', albums: 'Top-Alben' }[kind];
+  const count = group
+    ? kind === 'tracks'
+      ? group.count
+      : 0
+    : {
+        tracks: Math.max(data?.tracks || 0, totals.tracks || 0),
+        artists: Math.max(totals.artists || 0, artists.length),
+        albums: Math.max(totals.albums || 0, albums.length),
+      }[kind];
+  const noun = { tracks: 'Songs', artists: 'Künstler', albums: 'Alben' }[kind];
   // Eine Gesamtzahl nur, wo sie wirklich bekannt ist: Titel zählt der Server, Künstler und Alben nur Last.fm.
   // Sonst stünde da die Länge der Liste („10 Künstler“), obwohl es mehr waren.
   const exact = kind === 'tracks' || (kind === 'artists' && totals.artists > 0) || (kind === 'albums' && totals.albums > 0);
@@ -398,8 +402,9 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
     const source = { tracks: before.tracks, artists: before.artists, albums: before.albums }[kind] || [];
     source.forEach((entry, i) => previous.set(kind === 'artists' ? fold(entry.name) : `${fold(entry.name)}|${fold(entry.artist)}`, i));
   }
-  const rows = useMemo(() => (kind === 'friends' ? friends?.group?.top || [] : { tracks, artists, albums }[kind].slice(0, 10)), [kind, friends, tracks, artists, albums]);
-  const withImage = useLibraryImages(kind, rows);
+  const rows = useMemo(() => (group ? group[kind] : { tracks, artists, albums }[kind]).slice(0, 10), [kind, group, tracks, artists, albums]);
+  // Die Listen der Gruppe kommen vollständig aus der Bibliothek, da gibt es nichts nachzuschlagen
+  const withImage = useLibraryImages(group ? 'none' : kind, rows);
   return (
     <Dialog className="stat-page" label={title} onClose={onClose} focusSelf>
       <header className="stat-page-head">
@@ -409,9 +414,9 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
         <h1>{title}</h1>
         <span />
       </header>
-      {kind === 'friends' && friends?.users?.length > 0 && (
+      {group && users?.length > 0 && (
         <ul className="stat-friends">
-          {friends.users.map((user) => (
+          {users.map((user) => (
             <li key={user.id}>
               {mine.some((friend) => friend.id === user.id) ? (
                 <button onClick={() => go(() => showProfile(user.id))} aria-label={`Profil von ${user.name}`}>
@@ -431,10 +436,16 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
       )}
       <p className="stat-page-range">{rangeLine(range, data?.since)}</p>
       <h2 className="stat-page-lead">
-        {kind === 'friends' ? (
-          <>
-            Ihr habt {period} <em>{number.format(count)} Songs</em> gehört.
-          </>
+        {group ? (
+          kind === 'tracks' && count > 0 ? (
+            <>
+              Ihr habt {period} <em>{number.format(count)} Songs</em> gehört.
+            </>
+          ) : (
+            <>
+              Eure <em>Top-{noun}</em> {period}.
+            </>
+          )
         ) : exact ? (
           <>
             Du hast {period} <em>{number.format(count)} {noun}</em> gehört.
@@ -448,12 +459,12 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
       <hr />
       <ol className="stat-rank">
         {rows.map((raw, i) => {
-          const entry = kind === 'friends' ? raw : withImage(raw);
+          const entry = withImage(raw);
           const was = previous.size ? previous.get(keyOf(entry)) : undefined;
           const move = was === undefined ? null : was > i ? 'up' : was < i ? 'down' : null;
           let picture;
           let action;
-          if (kind === 'friends') {
+          if (group && kind === 'tracks') {
             picture = <Cover id={entry.hasImage ? entry.albumId : null} size={240} />;
             action = () => (entry.albumId ? open({ type: 'album', id: entry.albumId }) : onSearch(entry.name));
           } else if (kind === 'artists') {
@@ -469,7 +480,7 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
           }
           return (
             <li key={`${entry.id || ''}-${entry.artist || ''}-${entry.name}`}>
-              <button onClick={() => go(action)} title={kind === 'friends' ? undefined : sources(entry)}>
+              <button onClick={() => go(action)} title={group ? undefined : sources(entry)}>
                 <span className="stat-rank-no">
                   {move === 'up' && <i className="up" aria-label="gestiegen" />}
                   {i + 1}
@@ -481,10 +492,10 @@ function StatPage({ kind, range, period, data, fm, artists, tracks, albums, frie
                   {kind !== 'artists' && entry.artist && <small>{entry.artist}</small>}
                   <span>
                     {playsText(entry.plays)}
-                    {kind === 'artists' ? `\u00a0· ${keep(span(timeOf(entry, data)))}` : ''}
+                    {kind === 'artists' && !group ? `\u00a0· ${keep(span(timeOf(entry, data)))}` : ''}
                   </span>
                 </span>
-                {kind === 'friends' && <Listeners people={entry.listeners || []} />}
+                {group && <Listeners people={entry.listeners || []} />}
               </button>
             </li>
           );
@@ -1086,6 +1097,184 @@ function rememberStats(range, data) {
   }
 }
 
+// ── Freunde: dieselbe Ansicht wie „Ich“, aber alle Konten zusammen (Maxim 8.12.) ──
+// Aus /music/friends: group.top (Titel), group.artists, group.albums, group.plays/seconds. Ein älterer Dienst kennt
+// nur group.top: Dann kommen die Künstler aus den Top-5 jedes Kontos und die Minuten aus der Summe der Konten.
+function groupLists(answer) {
+  const group = answer?.group || {};
+  const users = answer?.users || [];
+  let artists = group.artists;
+  if (!artists) {
+    const sum = new Map();
+    for (const user of users) {
+      for (const artist of user.topArtists || []) {
+        const entry = sum.get(artist.id) || { id: artist.id, name: artist.name, plays: 0, listeners: [] };
+        entry.plays += artist.plays;
+        entry.listeners.push({ id: user.id, name: user.name, plays: artist.plays });
+        sum.set(artist.id, entry);
+      }
+    }
+    artists = [...sum.values()].filter((a) => a.name).sort((a, b) => b.plays - a.plays);
+  }
+  return {
+    tracks: group.top || [],
+    artists,
+    albums: group.albums || [],
+    count: group.tracks || 0,
+    plays: group.plays ?? users.reduce((n, u) => n + u.plays, 0),
+    seconds: group.seconds ?? users.reduce((n, u) => n + u.seconds, 0),
+  };
+}
+
+// Namen wie „Du, Anna und Ben“
+function namesLine(users) {
+  const names = users.map((u) => (u.me ? 'Du' : u.name));
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0] || '';
+}
+
+function GroupStats({ answer, range, period, open, onSearch, TrackList }) {
+  const lists = useMemo(() => groupLists(answer), [answer]);
+  const users = answer?.users || [];
+  const [sheet, setSheet] = useState(null);
+  // Die Top-Songs als echte Titel der Bibliothek, damit die Liste aussieht und spielt wie bei „Ich“
+  const ids = lists.tracks.slice(0, SHORT.tracks).map((t) => t.id).join(',');
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    if (!ids) return setItems([]);
+    let alive = true;
+    jf('Items', { ids })
+      .then((data) => {
+        if (!alive) return;
+        const byId = new Map((data.Items || []).map((item) => [item.Id, item]));
+        setItems(ids.split(',').map((id) => byId.get(id)).filter(Boolean));
+      })
+      .catch(() => alive && setItems([]));
+    return () => {
+      alive = false;
+    };
+  }, [ids]);
+  const plays = useMemo(() => Object.fromEntries(lists.tracks.map((t) => [t.id, t.plays])), [lists]);
+  const top = { track: lists.tracks[0], artist: lists.artists[0], album: lists.albums[0] };
+  return (
+    <>
+      <header className="sx-hero sx-group">
+        <span className="sx-faces" aria-hidden="true">
+          {users.slice(0, 4).map((user) => (
+            <Face key={user.id} person={user} className="stat-avatar" />
+          ))}
+        </span>
+        <div className="stat-lead">
+          <small>Musik {period} zusammen</small>
+          <strong>
+            {minutesOf(lists.seconds)} <span>Minuten</span>
+          </strong>
+        </div>
+        <p className="stat-sub">
+          <b>{namesLine(users)}</b>
+          <span>{playsText(lists.plays)}</span>
+          {lists.count > 0 && <span>{number.format(lists.count)} Titel</span>}
+        </p>
+      </header>
+
+      {sheet && <StatPage kind={sheet} range={range} period={period} group={lists} users={users} open={open} onSearch={onSearch} onClose={() => setSheet(null)} />}
+      <div className="stat-tiles">
+        {top.track && (
+          <button className="stat-tile" onClick={() => setSheet('tracks')}>
+            <small>Top-Song</small>
+            <strong title={top.track.name}>{top.track.name}</strong>
+            <Cover id={top.track.hasImage ? top.track.albumId : null} size={360} />
+            <span>
+              {top.track.artist}
+              <br />
+              {playsText(top.track.plays)}
+            </span>
+          </button>
+        )}
+        {top.artist && (
+          <button className="stat-tile" onClick={() => setSheet('artists')}>
+            <small>Top-Künstler</small>
+            <strong title={top.artist.name}>{top.artist.name}</strong>
+            <Cover id={top.artist.hasImage ? top.artist.id : null} size={360} className="round" />
+            <span>{playsText(top.artist.plays)}</span>
+          </button>
+        )}
+        {top.album && (
+          <button className="stat-tile" onClick={() => setSheet('albums')}>
+            <small>Top-Album</small>
+            <strong title={top.album.name}>{top.album.name}</strong>
+            <Cover id={top.album.hasImage ? top.album.id : null} size={360} />
+            <span>
+              {top.album.artist}
+              <br />
+              {playsText(top.album.plays)}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {lists.artists.length > 0 && (
+        <section className="stat-block">
+          <header>
+            <h2 className="section-title">Top-Künstler</h2>
+            {lists.artists.length > SHORT.artists && (
+              <button className="ghost" onClick={() => setSheet('artists')}>
+                Alle anzeigen
+              </button>
+            )}
+          </header>
+          <div className="grid stat-albums stat-artists">
+            {lists.artists.slice(0, SHORT.artists).map((artist) => (
+              <button key={artist.id} className="card" onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title={artist.listeners?.map((l) => `${l.name} ${l.plays}`).join(' · ')}>
+                <Cover id={artist.hasImage ? artist.id : null} size={360} className="round" />
+                <strong>{artist.name}</strong>
+                <small>{playsText(artist.plays)}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {items.length > 0 && (
+        <section className="stat-block">
+          <header>
+            <h2 className="section-title">Top-Songs</h2>
+            {lists.tracks.length > SHORT.tracks && (
+              <button className="ghost" onClick={() => setSheet('tracks')}>
+                Alle anzeigen
+              </button>
+            )}
+          </header>
+          <TrackList items={items} showAlbum showPlays plays={plays} />
+        </section>
+      )}
+
+      {lists.albums.length > 0 && (
+        <section className="stat-block">
+          <header>
+            <h2 className="section-title">Top-Alben</h2>
+            {lists.albums.length > SHORT.albums && (
+              <button className="ghost" onClick={() => setSheet('albums')}>
+                Alle anzeigen
+              </button>
+            )}
+          </header>
+          <div className="grid stat-albums">
+            {lists.albums.slice(0, SHORT.albums).map((album) => (
+              <button key={album.id} className="card" onClick={() => open({ type: 'album', id: album.id })} title={album.listeners?.map((l) => `${l.name} ${l.plays}`).join(' · ')}>
+                <Cover id={album.hasImage ? album.id : null} size={360} />
+                <strong>{album.name}</strong>
+                <small>
+                  {album.artist} · {playsText(album.plays)}
+                </small>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
 export default function Stats({ open, TrackList, onSearch, active, shown }) {
   const [range, setRange] = useState('7');
   // Neu laden, sobald die Seite wieder zu sehen ist (zurück vom Album, aus einem anderen Bereich, App wieder im
@@ -1156,7 +1345,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
 
   const { data, error } = state;
   const fm = useFm && scrobbles && !scrobbles.error ? scrobbles : null;
-  const [sheet, setSheet] = useState(null); // 'minutes' | 'tracks' | 'artists' | 'albums' | 'friends'
+  const [sheet, setSheet] = useState(null); // 'minutes' | 'tracks' | 'artists' | 'albums'
   // Für „Top-Songs mit Freunden“: alle Konten auf dem Server im selben Zeitraum
   const [friends, setFriends] = useState(null);
   const friendsFor = useRef(null);
@@ -1171,8 +1360,6 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
       alive = false;
     };
   }, [range, fresh]);
-  // Kachel „Mit Freunden“: der erste gemeinsame Song (siehe unten)
-  const together = friends?.users?.length > 1 ? friends.group?.top?.find((t) => t.listeners?.length > 1) || null : null;
   const period = { 7: 'diese Woche', 14: 'letzte und diese Woche', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
 
   const artists = useMemo(() => combine(splitGroups((data?.topArtists || []).map((a) => ({ ...a }))), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name)).slice(0, 10), [data, fm]);
@@ -1225,10 +1412,13 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
   const hasData = Boolean(data && (data.plays > 0 || fm?.artists.length > 0));
   const myName = friends?.users?.find((u) => u.me)?.name || '';
   // Der Kopf färbt sich wie das Spotify-Profil: Verlauf aus der Farbe eines Covers dieses Zeitraums
-  const tint = useTint(hasData && who === 'me' ? heroImage({ albums, tracks, artist: artists[0] ? artistPic(artists[0]) : null }) : null);
+  // Bei „Freunde“ färbt das gemeinsame Top-Album den Kopf
+  const groupAlbum = friends?.group?.albums?.find((a) => a.hasImage) || null;
+  const groupReady = who === 'friends' && friends?.users?.length > 1 && friends.group?.top?.length > 0;
+  const tint = useTint(who === 'me' ? (hasData ? heroImage({ albums, tracks, artist: artists[0] ? artistPic(artists[0]) : null }) : null) : groupAlbum?.id || null);
 
   return (
-    <div className={`stats${who === 'me' && hasData ? ' sx-tinted' : ''}`} style={tint ? { '--sx-tint': tint } : undefined}>
+    <div className={`stats${(who === 'me' && hasData) || groupReady ? ' sx-tinted' : ''}`} style={tint ? { '--sx-tint': tint } : undefined}>
       {/* Ein ruhiger Kopf wie die Chips in Suche und Bibliothek: wer, dann der Zeitraum, am PC in einer Reihe.
           Last.fm rechts als Schalter */}
       <div className="stats-head">
@@ -1254,7 +1444,9 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
         </div>
       </div>
 
-      {who === 'friends' && <Friends range={range} period={period} open={open} />}
+      {/* Freunde: oben wie „Ich“, nur für alle zusammen; darunter, was gerade läuft, die Rangliste und der Geschmack */}
+      {groupReady && <GroupStats answer={friends} range={range} period={period} open={open} onSearch={onSearch} TrackList={TrackList} />}
+      {who === 'friends' && <Friends range={range} period={period} open={open} lead={!groupReady} />}
       <div hidden={who !== 'me'}>
       {/* Immer eine Antwort: Meldung mit „Erneut versuchen“ bei Fehler, bei langer Wartezeit ein Hinweis */}
       {!data && <Waiting error={error} retry={() => { setState((old) => ({ ...old, error: null })); setFresh((n) => n + 1); }}>Statistik wird berechnet …</Waiting>}
@@ -1304,7 +1496,6 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
               artists={artists}
               tracks={tracks}
               albums={albums}
-              friends={friends}
               lastfm={useFm}
               open={open}
               onSearch={onSearch}
@@ -1341,21 +1532,6 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                   {albums[0].artist}
                   <br />
                   {playsText(albums[0].plays)}
-                </span>
-              </button>
-            )}
-            {/* Der meistgehörte Song, den mindestens zwei Konten gehört haben. Vorher stand hier einfach der
-                Spitzenreiter aller Konten zusammen, und wer selbst am meisten hört, sah nur seinen eigenen
-                Top-Song ein zweites Mal (Maxim 6.12.). Ohne gemeinsamen Song keine Kachel. */}
-            {together && (
-              <button className="stat-tile" onClick={() => setSheet('friends')}>
-                <small>Mit Freunden</small>
-                <strong title={together.name}>{together.name}</strong>
-                <Cover id={together.hasImage ? together.albumId : null} size={360} />
-                <span>
-                  {together.artist}
-                  <br />
-                  {together.listeners.map((l) => (friends.users.find((u) => u.id === l.id)?.me ? 'Du' : l.name)).join(', ')}
                 </span>
               </button>
             )}

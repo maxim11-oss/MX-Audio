@@ -1,0 +1,188 @@
+/* ── Profil wie Spotify (08.12.2026) ─────────────────────
+   Maxims „mach mir … das Profil genauso wie bei Spotify“. Kommt nach profile-settings.css und gilt nur in .prof.px.
+   Kopf mit Verlauf aus einer Farbe des Profils (wie die Statistik, stats-spotify.css), großes rundes Bild, der Name
+   riesig, Fakten mit Punkten. Darunter die Aktionsreihe mit umrandetem Knopf, dann Reihen aus Karten wie bei Spotify:
+   Top-Künstler rund, Top-Titel nummeriert, Playlists quadratisch, Freunde rund. */
+
+.prof.px {
+  position: relative;
+  isolation: isolate;
+}
+.prof.px::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 26rem;
+  background: linear-gradient(var(--px-tint, #3a3a3a), color-mix(in srgb, var(--px-tint, #3a3a3a) 30%, var(--bg)) 60%, var(--bg));
+  pointer-events: none;
+}
+.prof.px .prof-body {
+  gap: 2.25rem;
+}
+
+/* Kopf */
+.px .prof-hero {
+  align-items: flex-end;
+  padding-top: clamp(1.5rem, 5cqi, 3.5rem);
+}
+.px .prof-hero .avatar {
+  width: clamp(7.5rem, 22cqi, 14rem);
+  font-size: clamp(2.8rem, 8cqi, 5rem);
+  box-shadow: 0 8px 40px rgb(0 0 0 / 0.5);
+}
+.px .prof-kind {
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+.px .prof-hero h2 {
+  font: 800 clamp(2.4rem, 11cqi, 6rem) / 1 var(--body);
+  letter-spacing: -0.04em;
+}
+/* Fakten mit Punkten dazwischen, wie „2 öffentliche Playlists • 3 Freunde“ */
+.px .prof-facts {
+  display: flex;
+  flex-wrap: wrap;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 0.875rem;
+}
+.px .prof-facts span + span::before {
+  content: '•';
+  margin: 0 0.4rem;
+}
+
+/* Bio und Aktionen gehören zum Kopf, darum näher daran als die Abschnitte */
+.px .prof-body > .prof-bio {
+  max-width: 40rem;
+  margin: -1.25rem 0 0;
+}
+.px .prof-body > .prof-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: -1rem;
+}
+.px .px-outline {
+  min-height: 36px;
+  padding: 0 1.1rem;
+  border: 1px solid rgb(255 255 255 / 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: 700 0.875rem var(--body);
+  transition: border-color var(--m-fast) var(--m-ease-out), transform var(--m-fast) var(--m-ease-out);
+}
+html:not(.touch) .px .px-outline:hover {
+  border-color: var(--ink);
+  transform: scale(1.04);
+}
+
+/* Abschnitte: Titel groß, darunter klein, wer sie sieht */
+.px .prof-block h3 {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+.px .prof-block-head > div {
+  display: grid;
+  gap: 0.15rem;
+}
+.px .prof-block-head small {
+  font-size: 0.85rem;
+}
+
+/* Reihe aus Karten: so viele, wie in eine Zeile passen (wie Spotify, ohne Laufband) */
+.px .px-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+  margin-inline: -0.6rem;
+}
+.px .px-card {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  padding: 0.6rem;
+  border-radius: 8px;
+  text-align: left;
+  min-width: 0;
+}
+html:not(.touch) .px .px-card:hover {
+  background: rgb(255 255 255 / 0.07);
+}
+.px .px-card .cover,
+.px .px-card .mix-art,
+.px .px-card .avatar {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  margin-bottom: 0.4rem;
+}
+.px .px-card .avatar {
+  font-size: 2.6rem;
+}
+.px .px-card strong,
+.px .px-card small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.px .px-card small {
+  color: var(--dim);
+}
+
+/* Top-Titel: Nummer, Cover, Titel und Künstler, rechts die Wiedergaben */
+.px .px-tracks {
+  display: grid;
+  margin: 0 -0.6rem;
+  padding: 0;
+  list-style: none;
+  max-width: 52rem;
+}
+.px .px-tracks button {
+  display: grid;
+  grid-template-columns: 1.5rem 2.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  text-align: left;
+}
+html:not(.touch) .px .px-tracks button:hover {
+  background: rgb(255 255 255 / 0.07);
+}
+.px .px-tracks .cover {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+.px .px-no {
+  color: var(--dim);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Handy und schmale Spalte: Bild links, Name rechts daneben wie in der Spotify-App; Karten kleiner */
+@container prof (max-width: 34rem) {
+  .px .prof-hero,
+  .prof.single.px .prof-hero {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 1rem;
+  }
+  .px .prof-hero .avatar,
+  .prof.single.px .prof-hero .avatar {
+    width: 6.5rem;
+    font-size: 2.6rem;
+  }
+  .px .prof-hero h2,
+  .prof.single.px .prof-hero h2 {
+    font-size: clamp(1.8rem, 9cqi, 2.6rem);
+  }
+  .px .px-row {
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  }
+  .px .prof-block h3 {
+    font-size: 1.25rem;
+  }
+}

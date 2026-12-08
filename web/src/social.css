@@ -324,17 +324,29 @@
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
 }
+/* Geteilte Songs und Playlists als große Karte wie bei Spotify Messages: Cover über die ganze Breite, darunter Titel
+   und der runde Abspielknopf. Die Blase verliert dafür ihren Innenabstand. */
+.msg.card {
+  padding: 0;
+  overflow: hidden;
+  width: min(15rem, 72vw);
+}
 .chat-card {
   display: grid;
-  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: min(15rem, 70vw);
 }
-.chat-card .cover,
-.chat-card .mix-art {
-  width: 3.25rem;
-  height: 3.25rem;
+.chat-card > .cover,
+.chat-card > .mix-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 0;
+}
+.chat-card-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.6rem 0.6rem 0.8rem;
 }
 .chat-card-text {
   display: grid;
@@ -358,6 +370,56 @@
   background: var(--accent);
   color: var(--on-accent);
   border-radius: 50%;
+}
+/* Reaktionen hängen unten an der Blase, auf der Seite der schreibenden Person */
+.msg-line.reacted .msg {
+  margin-bottom: -0.45rem;
+}
+.msg-reacts {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 26px;
+  margin: 0 0.5rem;
+  padding: 0 0.4rem;
+  border-radius: 13px;
+  background: var(--panel);
+  border: 2px solid var(--bg);
+  font-size: 0.85rem;
+  line-height: 1;
+}
+.msg-reacts span {
+  color: var(--dim);
+  font: 600 0.72rem var(--body);
+}
+.msg-react-bar {
+  display: flex;
+  gap: 0.1rem;
+  margin-bottom: 0.3rem;
+  padding: 0.25rem;
+  border-radius: 24px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+}
+.msg-react-bar button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+.msg-react-bar button[aria-pressed='true'] {
+  background: var(--panel-2);
+}
+@media (hover: hover) {
+  .msg-react-bar button:hover {
+    background: var(--panel-2);
+  }
+}
+.msg {
+  -webkit-touch-callout: none;
 }
 .chat-card-actions {
   display: flex;

@@ -429,7 +429,7 @@ export async function loadOlder(friendId) {
   if (!first || chat.loadingOlder || chat.hasMore === false) return 0;
   setChat(friendId, { loadingOlder: true });
   try {
-    const data = await act(`/threads/${friendId}/messages?before=${encodeURIComponent(idOf(first))}`);
+    const data = await act(`/threads/${friendId}/messages?reactions=1&before=${encodeURIComponent(idOf(first))}`);
     const incoming = listOf(data);
     setChat(friendId, { messages: merge(chatOf(friendId).messages, incoming), hasMore: data?.hasMore === true, loadingOlder: false });
     return incoming.length;
@@ -483,6 +483,9 @@ async function post(friendId, body) {
 export const sendText = (friendId, text) => post(friendId, { type: 'text', text: String(text).replace(/\s+$/, '').slice(0, 1000) });
 export const sendTrack = (friendId, trackId) => post(friendId, { type: 'track', trackId });
 export const sendPlaylist = (friendId, shareId) => post(friendId, { type: 'playlist', shareId });
+// Reaktion auf eine Nachricht (leeres Zeichen nimmt sie zurück). Kommt wie jede Nachricht in den Verlauf, die
+// Oberfläche legt sie auf ihr Ziel (reactionsOf in pages/Chat.jsx). Ein älterer Dienst lehnt sie mit 400 ab.
+export const sendReaction = (friendId, target, emoji) => post(friendId, { type: 'reaction', target, emoji });
 
 let openId = null;
 let openLoop = null; // { friendId, stopped, controller }
@@ -532,7 +535,7 @@ export function openChat(friendId) {
       loop.controller = new AbortController();
       const started = Date.now();
       try {
-        const path = first ? `/threads/${friendId}/messages` : `/threads/${friendId}/wait?after=${encodeURIComponent(lastId(friendId))}`;
+        const path = first ? `/threads/${friendId}/messages?reactions=1` : `/threads/${friendId}/wait?reactions=1&after=${encodeURIComponent(lastId(friendId))}`;
         const data = await request(path, {
           signal: loop.controller.signal,
           timeout: first ? 20000 : 40000,

@@ -36,6 +36,12 @@ const front = http.createServer(async (req, res) => {
   const body = Buffer.concat(chunks);
   const hasBody = !['GET', 'HEAD'].includes(req.method);
   if (url.pathname === '/__ctl') {
+    // demo=1: Hördaten für Profil (Top des Monats) und Freunde-Statistik
+    if (url.searchParams.get('demo') === '1') {
+      mock.state.top[USERS.alice.id] = [[TRACKS.one.id, 5, 900], [TRACKS.two.id, 2, 400]];
+      mock.state.top[USERS.bob.id] = [[TRACKS.one.id, 3, 500]];
+      mock.state.last = [[USERS.alice.id, TRACKS.one.id, 120], [USERS.bob.id, TRACKS.two.id, 300]];
+    }
     mode = url.searchParams.get('social') || mode;
     return send(res, 200, { mode });
   }

@@ -6,6 +6,10 @@ import { LIMITS, MAX_TEXT, cleanText } from './limits.js';
 
 const bad = () => fail(400, 'Ungültige Anfrage.');
 export const PAGE = 50;
+// Reaktionen wie bei Spotify Messages: ein Zeichen je Person und Nachricht. Sie werden wie alles andere nur angehängt
+// ({type:'reaction', target, emoji}, leeres emoji nimmt sie zurück), die App legt sie auf die Nachricht. Ältere Apps
+// kennen sie nicht und bekommen sie nur mit ?reactions=1 zu sehen.
+export const REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👍'];
 
 export function createChat({ store, directory, friends, enforce, lookupTrack, holdMs = 25_000 }) {
   const { social } = store;
@@ -15,6 +19,7 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
     const base = { id: m.id, from: m.from, at: m.at, type: m.type };
     if (m.type === 'text') return { ...base, text: m.text };
     if (m.type === 'track') return { ...base, trackId: m.trackId, track: m.track };
+    if (m.type === 'reaction') return { ...base, target: m.target, emoji: m.emoji };
     // Eine Playlist-Freigabe kann inzwischen zurückgezogen sein
     const share = store.shares.shares[m.shareId];
     const live = share && !share.revokePending;
@@ -22,9 +27,10 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
   }
 
   // Eine Seite des Verlaufs (aufsteigend); siehe store.readPage. last ist die Nummer der neuesten Nachricht.
-  const page = (key, cursor) => {
+  const page = (key, cursor, reactions = false) => {
     const { messages, hasMore } = store.readPage(key, { ...cursor, limit: PAGE });
-    return { messages: messages.map(view), last: social.threads[key]?.last || 0, hasMore };
+    const shown = reactions ? messages : messages.filter((m) => m.type !== 'reaction');
+    return { messages: shown.map(view), last: social.threads[key]?.last || 0, hasMore };
   };
 
   // Fehlt die Angabe, ist sie undefined; Unbrauchbares (Text, negativ, Dezimalzahl) ist ein 400
@@ -34,12 +40,12 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
     return Number(value);
   };
 
-  async function messages(me, fid, after, before) {
+  async function messages(me, fid, after, before, reactions = false) {
     await friends.requireFriend(me.id, fid);
     const a = cursor(after);
     const b = cursor(before);
     if (a !== undefined && b !== undefined) throw bad();
-    return page(pairKey(me.id, fid), { after: a, before: b });
+    return page(pairKey(me.id, fid), { after: a, before: b }, reactions);
   }
 
   async function post(me, fid, body) {
@@ -57,6 +63,11 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
       const track = await lookupTrack(me, body.trackId);
       if (!track) throw fail(400, 'Dieser Titel wurde nicht gefunden.');
       payload = { type: 'track', trackId: track.id, track: { name: track.name, artist: track.artist, albumId: track.albumId } };
+    } else if (body.type === 'reaction') {
+      const key = pairKey(me.id, fid);
+      if (!Number.isSafeInteger(body.target) || body.target < 1 || body.target > (social.threads[key]?.last || 0)) throw bad();
+      if (body.emoji !== '' && !REACTIONS.includes(body.emoji)) throw bad();
+      payload = { type: 'reaction', target: body.target, emoji: body.emoji };
     } else if (body.type === 'playlist') {
       const share = typeof body.shareId === 'string' ? store.shares.shares[body.shareId] : null;
       // Nur eine eigene, noch gültige Freigabe an genau diesen Freund
@@ -71,8 +82,11 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
     const message = { from: me.id, at: Date.now(), ...payload };
     message.id = store.appendMessage(key, message);
     const t = store.thread(key);
-    Object.assign(t, { lastAt: message.at, lastFrom: me.id, lastType: payload.type, lastPreview: payload.type === 'text' ? payload.text.slice(0, 80) : payload.type === 'track' ? payload.track.name : payload.name });
-    t.unread[fid] = (t.unread[fid] || 0) + 1;
+    // Eine Reaktion ändert weder die Vorschau in der Liste noch die Zahl ungelesener Nachrichten
+    if (payload.type !== 'reaction') {
+      Object.assign(t, { lastAt: message.at, lastFrom: me.id, lastType: payload.type, lastPreview: payload.type === 'text' ? payload.text.slice(0, 80) : payload.type === 'track' ? payload.track.name : payload.name });
+      t.unread[fid] = (t.unread[fid] || 0) + 1;
+    }
     store.saveSocial();
     waiters.get(fid)?.key === key && waiters.get(fid).finish();
     return view(message);
@@ -123,11 +137,11 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
 
   // Long-Poll: kommt sofort zurück, wenn es Neues gibt, sonst nach holdMs leer. Je Konto wartet nur eine Anfrage:
   // die ältere kommt leer zurück.
-  async function wait(me, fid, after, cancelled) {
+  async function wait(me, fid, after, cancelled, reactions = false) {
     await friends.requireFriend(me.id, fid);
     const key = pairKey(me.id, fid);
     const since = cursor(after) ?? (social.threads[key]?.last || 0);
-    const now = page(key, { after: since });
+    const now = page(key, { after: since }, reactions);
     if (now.messages.length) return now;
     waiters.get(me.id)?.finish();
     return new Promise((resolve) => {
@@ -136,7 +150,7 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
         finish: () => {
           clearTimeout(timer);
           if (waiters.get(me.id) === entry) waiters.delete(me.id);
-          resolve(page(key, { after: since }));
+          resolve(page(key, { after: since }, reactions));
         },
       };
       const timer = setTimeout(entry.finish, holdMs);

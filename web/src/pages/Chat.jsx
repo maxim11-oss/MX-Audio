@@ -1,5 +1,5 @@
 import { fromPlaylist } from '../playsFrom.js';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
@@ -9,7 +9,7 @@ import { loadPlaylist } from '../offline.js';
 import { PlaylistArt } from '../playlistArt.jsx';
 import { toTrack, usePlayerActions } from '../player.jsx';
 import { Avatar, ItemPicker, shareErrorText } from '../ShareSheet.jsx';
-import { chatNoticeSeen, createShare, loadMe, loadOlder, markChatNoticeSeen, openChat, refreshLists, revokeShare, sendPlaylist, sendText, sendTrack, socialErrorText, useChat, useMyProfile, useShares, useUnread } from '../social.js';
+import { chatNoticeSeen, createShare, loadMe, loadOlder, markChatNoticeSeen, openChat, refreshLists, revokeShare, sendPlaylist, sendReaction, sendText, sendTrack, socialErrorText, useChat, useMyProfile, useShares, useUnread } from '../social.js';
 import { notice } from '../toast.js';
 
 // Der Chat mit einem Freund. Text steht nur als React-Text (white-space: pre-wrap in social.css), nie als HTML und
@@ -17,6 +17,24 @@ import { notice } from '../toast.js';
 
 // Entwürfe bleiben je Freund stehen, solange die App läuft
 const drafts = new Map();
+
+// Reaktionen wie bei Spotify Messages: sechs Zeichen, eins je Person und Nachricht (social/chat.js REACTIONS)
+export const REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👍'];
+// Reaktionen kommen als eigene Einträge im Verlauf; hier werden sie auf ihr Ziel gelegt. Je Person zählt die letzte,
+// ein leeres Zeichen nimmt sie zurück. Ergebnis: Ziel-Nummer → [{ from, emoji }]
+export function reactionsOf(messages) {
+  const byTarget = new Map();
+  for (const m of messages) {
+    if (m.type !== 'reaction') continue;
+    const people = byTarget.get(m.target) || new Map();
+    if (m.emoji) people.set(m.from, m.emoji);
+    else people.delete(m.from);
+    byTarget.set(m.target, people);
+  }
+  const out = new Map();
+  for (const [target, people] of byTarget) if (people.size) out.set(target, [...people].map(([from, emoji]) => ({ from, emoji })));
+  return out;
+}
 
 const time = (at) => new Date(at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 // Nachrichten derselben Person innerhalb von fünf Minuten bilden eine Gruppe mit einem Zeitstempel am Ende
@@ -93,8 +111,21 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
   const shares = useShares();
   const player = usePlayerActions();
   const phoneLike = useNarrow() || document.documentElement.classList.contains('touch');
-  const messages = chat?.messages || [];
-
+  const all = chat?.messages || [];
+  // Angezeigt werden nur echte Nachrichten, Reaktionen hängen an ihnen
+  const messages = useMemo(() => all.filter((m) => m.type !== 'reaction'), [all]);
+  const reactions = useMemo(() => reactionsOf(all), [all]);
+  const [picking, setPicking] = useState(null); // Nummer der Nachricht, deren Reaktionsleiste offen ist
+  const react = async (target, emoji) => {
+    setPicking(null);
+    const mine = reactions.get(target)?.find((r) => r.from !== friendId)?.emoji || '';
+    try {
+      await sendReaction(friendId, target, mine === emoji ? '' : emoji);
+    } catch (err) {
+      fail(err);
+      notice(err?.status === 400 ? 'Reaktionen gehen erst, wenn der Dienst am Server aktualisiert ist.' : socialErrorText(err));
+    }
+  };
   // Wie viele neue Nachrichten beim Öffnen auf dich warteten: Davor steht die Markierung „Ungelesen“
   const unreadNow = unread.byFriend[friendId] || 0;
   const [fresh, setFresh] = useState(null);
@@ -230,7 +261,21 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
             <div key={m.id} className="chat-row">
               {heading && <p className="chat-day">{label}</p>}
               {divider === m.id && <p className="chat-unread">Ungelesen</p>}
-              <Message m={m} opens={opens} closes={closes} mine={m.from !== friendId} friendId={friendId} name={name} player={player} shares={shares} open={open} />
+              <Message
+                m={m}
+                opens={opens}
+                closes={closes}
+                mine={m.from !== friendId}
+                friendId={friendId}
+                name={name}
+                player={player}
+                shares={shares}
+                open={open}
+                reacts={reactions.get(m.id)}
+                picking={picking === m.id}
+                onPick={(on) => setPicking(on ? m.id : null)}
+                onReact={(emoji) => react(m.id, emoji)}
+              />
             </div>
           );
         })}
@@ -291,19 +336,75 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
   );
 }
 
-function Message({ m, opens, closes, mine, friendId, name, player, shares, open }) {
-  const line = ['msg-line', mine && 'mine', opens && 'opens', closes && 'closes'].filter(Boolean).join(' ');
+function Message({ m, opens, closes, mine, friendId, name, player, shares, open, reacts, picking, onPick, onReact }) {
+  const card = m.type !== 'text';
+  const line = ['msg-line', mine && 'mine', opens && 'opens', closes && 'closes', reacts && 'reacted'].filter(Boolean).join(' ');
+  // Langes Drücken (Finger) oder Rechtsklick öffnet die Leiste, Doppeltipp setzt gleich ein Herz wie bei Spotify
+  const hold = useRef(null);
+  const press = {
+    onPointerDown: (e) => {
+      if (e.pointerType === 'mouse') return;
+      clearTimeout(hold.current);
+      hold.current = setTimeout(() => onPick(true), 450);
+    },
+    onPointerUp: () => clearTimeout(hold.current),
+    onPointerMove: () => clearTimeout(hold.current),
+    onPointerCancel: () => clearTimeout(hold.current),
+    onContextMenu: (e) => {
+      if (e.target.closest('button')) return;
+      e.preventDefault();
+      onPick(true);
+    },
+    onDoubleClick: (e) => {
+      if (e.target.closest('button')) return;
+      window.getSelection?.()?.removeAllRanges();
+      onReact('❤️');
+    },
+  };
+  const ownEmoji = reacts?.find((r) => r.from !== friendId)?.emoji;
   return (
     <div className={line}>
-      <div className={mine ? 'msg mine' : 'msg'} title={closes ? undefined : time(m.at)}>
+      {picking && <ReactionBar current={ownEmoji} onReact={onReact} onClose={() => onPick(false)} mine={mine} />}
+      <div className={['msg', mine && 'mine', card && 'card'].filter(Boolean).join(' ')} title={closes ? undefined : time(m.at)} {...press}>
         {m.type === 'text' && <p className="msg-text">{m.text}</p>}
         {m.type === 'track' && <TrackCard m={m} name={name} player={player} />}
         {m.type === 'playlist' && <PlaylistCard m={m} mine={mine} friendId={friendId} name={name} player={player} shares={shares} open={open} />}
       </div>
+      {reacts && (
+        <button className="msg-reacts" onClick={() => onPick(true)} aria-label={`Reaktionen: ${reacts.map((r) => `${r.from === friendId ? name : 'du'} ${r.emoji}`).join(', ')}`}>
+          {[...new Set(reacts.map((r) => r.emoji))].join('')}
+          {reacts.length > 1 && <span>{reacts.length}</span>}
+        </button>
+      )}
       {/* Innerhalb einer Gruppe nur für Screenreader; sichtbar steht die Zeit am Ende der Gruppe */}
       <time className={closes ? 'msg-time' : 'msg-time soc-sr'} dateTime={new Date(m.at).toISOString()}>
         {time(m.at)}
       </time>
+    </div>
+  );
+}
+
+// Die sechs Reaktionen über der Nachricht; die eigene ist markiert, erneutes Antippen nimmt sie zurück
+function ReactionBar({ current, onReact, onClose, mine }) {
+  const bar = useRef(null);
+  useEffect(() => {
+    bar.current?.querySelector('button')?.focus({ preventScroll: true });
+    const away = (e) => !bar.current?.contains(e.target) && onClose();
+    const key = (e) => e.key === 'Escape' && onClose();
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', key);
+    };
+  }, [onClose]);
+  return (
+    <div className={mine ? 'msg-react-bar mine' : 'msg-react-bar'} role="group" aria-label="Reagieren" ref={bar}>
+      {REACTIONS.map((emoji) => (
+        <button key={emoji} aria-pressed={current === emoji} onClick={() => onReact(emoji)} aria-label={`Mit ${emoji} reagieren`}>
+          {emoji}
+        </button>
+      ))}
     </div>
   );
 }
@@ -324,18 +425,21 @@ export async function playTrackById(player, trackId, info, from) {
   player.playTracks([track], 0, { from });
 }
 
+// Geteilte Songs und Playlists als große Karte wie bei Spotify: Cover oben, darunter Titel, Künstler und Abspielen
 function TrackCard({ m, name, player }) {
   const title = m.track?.name || 'Titel';
   return (
     <div className="chat-card">
-      <Cover id={m.track?.albumId || null} size={96} />
-      <span className="chat-card-text">
-        <strong>{title}</strong>
-        {m.track?.artist && <small>{m.track.artist}</small>}
-      </span>
-      <button className="icon-btn chat-play" onClick={() => playTrackById(player, m.trackId, m.track, { label: 'Aus dem Chat', name })} aria-label={`${title} abspielen`} title="Abspielen">
-        <Icon name="play" size={18} />
-      </button>
+      <Cover id={m.track?.albumId || null} size={360} />
+      <div className="chat-card-foot">
+        <span className="chat-card-text">
+          <strong>{title}</strong>
+          <small>{['Song', m.track?.artist].filter(Boolean).join(' · ')}</small>
+        </span>
+        <button className="icon-btn chat-play" onClick={() => playTrackById(player, m.trackId, m.track, { label: 'Aus dem Chat', name })} aria-label={`${title} abspielen`} title="Abspielen">
+          <Icon name="play" size={18} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -355,13 +459,12 @@ function PlaylistCard({ m, mine, name, player, shares, open }) {
   if (!active) {
     return (
       <div className="chat-card off">
-        <span className="cover cover-empty">
-          <Icon name="queue" />
-        </span>
-        <span className="chat-card-text">
-          <strong>{playlist.name || 'Playlist'}</strong>
-          <small>nicht mehr geteilt</small>
-        </span>
+        <div className="chat-card-foot">
+          <span className="chat-card-text">
+            <strong>{playlist.name || 'Playlist'}</strong>
+            <small>Playlist · nicht mehr geteilt</small>
+          </span>
+        </div>
       </div>
     );
   }
@@ -389,14 +492,16 @@ function PlaylistCard({ m, mine, name, player, shares, open }) {
   return (
     <>
       <div className="chat-card">
-        <PlaylistArt id={playlist.id} imageId={null} size={96} />
-        <span className="chat-card-text">
-          <strong>{playlist.name}</strong>
-          <small>Playlist, live geteilt</small>
-        </span>
-        <button className="icon-btn chat-play" onClick={play} disabled={busy} aria-label={`${playlist.name} abspielen`} title="Abspielen">
-          <Icon name="play" size={18} />
-        </button>
+        <PlaylistArt id={playlist.id} imageId={null} size={360} />
+        <div className="chat-card-foot">
+          <span className="chat-card-text">
+            <strong>{playlist.name}</strong>
+            <small>Playlist · live geteilt</small>
+          </span>
+          <button className="icon-btn chat-play" onClick={play} disabled={busy} aria-label={`${playlist.name} abspielen`} title="Abspielen">
+            <Icon name="play" size={18} />
+          </button>
+        </div>
       </div>
       <div className="chat-card-actions">
         <button className="ghost" onClick={() => open({ type: 'playlist', id: playlist.id, name: playlist.name })}>

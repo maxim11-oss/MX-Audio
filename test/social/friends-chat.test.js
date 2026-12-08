@@ -147,6 +147,30 @@ test('Chat: Text, Zähler, gelesen, Threads und after', async () => {
   assert.equal((await s.get('bob', '/v1/unread')).body.total, 0, 'eigene Nachrichten zählen nicht');
 });
 
+test('Chat: Reaktionen wie bei Spotify, nur für neue Apps sichtbar, ohne Vorschau und Zähler', async () => {
+  const s = await fresh();
+  await befriend(s, 'alice', 'bob');
+  const base = `/v1/threads/${bob.id}`;
+  await s.post('alice', `${base}/messages`, { type: 'text', text: 'Hör dir das an' });
+  await s.post('bob', '/v1/threads/' + alice.id + '/read');
+  const r = await s.post('bob', `/v1/threads/${alice.id}/messages`, { type: 'reaction', target: 1, emoji: '🔥' });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.message.type, r.body.message.target, r.body.message.emoji], ['reaction', 1, '🔥']);
+  // Weder Zähler noch Vorschau ändern sich
+  assert.deepEqual((await s.get('alice', '/v1/unread')).body, { total: 0, byFriend: {} });
+  assert.equal((await s.get('alice', '/v1/threads')).body.threads[0].last.preview, 'Hör dir das an');
+  // Ältere Apps sehen die Reaktion nicht, neue mit ?reactions=1 schon (auch im Long-Poll)
+  assert.deepEqual((await s.get('alice', `${base}/messages`)).body.messages.map((m) => m.type), ['text']);
+  assert.deepEqual((await s.get('alice', `${base}/messages?reactions=1`)).body.messages.map((m) => m.type), ['text', 'reaction']);
+  assert.deepEqual((await s.get('alice', `${base}/wait?reactions=1&after=1`)).body.messages.map((m) => m.emoji), ['🔥']);
+  // Zurücknehmen mit leerem Zeichen
+  assert.equal((await s.post('bob', `/v1/threads/${alice.id}/messages`, { type: 'reaction', target: 1, emoji: '' })).status, 200);
+  // Unbekanntes Zeichen, Ziel in der Zukunft oder kein Ziel: abgelehnt
+  assert.equal((await s.post('bob', `/v1/threads/${alice.id}/messages`, { type: 'reaction', target: 1, emoji: '🍕' })).status, 400);
+  assert.equal((await s.post('bob', `/v1/threads/${alice.id}/messages`, { type: 'reaction', target: 99, emoji: '❤️' })).status, 400);
+  assert.equal((await s.post('bob', `/v1/threads/${alice.id}/messages`, { type: 'reaction', target: '1', emoji: '❤️' })).status, 400);
+});
+
 test('Chat: Steuer- und Bidi-Zeichen fliegen raus, Längen und Typen werden geprüft', async () => {
   const s = await fresh();
   await befriend(s, 'alice', 'bob');

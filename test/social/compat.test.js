@@ -41,7 +41,16 @@ test('/compare: Antwortform unverändert, serverweit für alle Konten', async ()
   assert.equal(entry.now.item.name, 'Zweiter Song');
   assert.equal(entry.now.playing, true);
   assert.equal(res.body.users.find((u) => u.id === alice.id).me, true);
-  assert.deepEqual(Object.keys(res.body.group), ['tracks', 'top']);
+  // Seit 8.12. dazu die Summen und Listen für die gemeinsame Statistik; die alten Felder bleiben vorn
+  assert.deepEqual(Object.keys(res.body.group), ['tracks', 'plays', 'seconds', 'top', 'artists', 'albums']);
+  const users = res.body.users;
+  assert.equal(res.body.group.plays, users.reduce((n, u) => n + u.plays, 0), 'Wiedergaben aller Konten zusammen');
+  assert.equal(res.body.group.seconds, users.reduce((n, u) => n + u.seconds, 0));
+  for (const album of res.body.group.albums) {
+    assert.deepEqual(Object.keys(album).sort(), ['artist', 'hasImage', 'id', 'listeners', 'name', 'plays']);
+    assert.equal(album.listeners.reduce((n, l) => n + l.plays, 0), album.plays, 'Beiträge ergeben die Summe');
+  }
+  for (const artist of res.body.group.artists) assert.equal(artist.listeners.reduce((n, l) => n + l.plays, 0), artist.plays);
   // Auch ein Konto ohne Freunde und ohne Profil sieht den Vergleich
   assert.equal((await s.get('carol', '/compare')).status, 200);
 });

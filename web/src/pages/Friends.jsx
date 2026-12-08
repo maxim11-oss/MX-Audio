@@ -58,7 +58,8 @@ function Listening({ users, open }) {
 
 // Alle Konten dieses Jellyfin-Servers nebeneinander: was gerade läuft, wer am meisten hört und wie ähnlich
 // der Geschmack ist. Was läuft, wird alle halbe Minute neu geholt, solange die Ansicht zu sehen ist.
-export default function Friends({ range, period, open }) {
+// lead=false: Die gemeinsame Statistik steht schon darüber (Stats.jsx GroupStats), Platz und eigene Zahlen fallen weg
+export default function Friends({ range, period, open, lead = true }) {
   const [state, setState] = useState({ data: null, error: null });
   const [busy, setBusy] = useState(false);
   // Erneut versuchen nach einem Fehler oder langer Wartezeit
@@ -108,6 +109,8 @@ export default function Friends({ range, period, open }) {
       {data && others.length === 0 && <p className="widget-note">Auf diesem Server hat bisher nur dein Konto Musik gehört. Sobald Freunde mit ihrem eigenen Konto hören, erscheinen sie hier.</p>}
       {data && others.length > 0 && (
         <>
+          {lead && (
+            <>
           <p className="stat-lead">
             <em>Platz {place}</em> von {users.length} {period}.
           </p>
@@ -115,6 +118,8 @@ export default function Friends({ range, period, open }) {
             {/* Geschützte Leerzeichen: Am Handy bricht die Zeile nur an den Punkten, nicht in „34 | verschiedene Titel“ */}
             Du: {minutes(me.seconds)}{'\u00a0'}Musik{'\u00a0'}· {count(me.plays)}{'\u00a0'}Wiedergaben{'\u00a0'}· {count(me.tracks)}{'\u00a0'}verschiedene{'\u00a0'}Titel
           </p>
+            </>
+          )}
 
           {listening.length > 0 && (
             <section className="stat-block">

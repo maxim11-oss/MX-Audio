@@ -421,7 +421,7 @@ test('Profil eines Freundes: „Zuletzt gehört“ mit „vor …“ (nicht in d
   // Wie ein Tipp auf Bob in der Freundesliste (showProfile in social.js)
   await page.eval(`import('/src/social.js').then((m) => m.showProfile(${JSON.stringify(bob.id)}))`);
   await page.waitFor(`!!document.querySelector('section[aria-label="Zuletzt gehört"]')`, 'Profil von Bob');
-  await page.waitFor(`document.querySelector('section[aria-label="Diesen Monat"]')?.innerText.includes('Kanye West')`, 'Diesen Monat gefüllt');
+  await page.waitFor(`document.querySelector('section[aria-label="Top-Künstler diesen Monat"]')?.innerText.includes('Kanye West')`, 'Diesen Monat gefüllt');
   const recent = await text(page, 'section[aria-label="Zuletzt gehört"]');
   assert.match(recent, /Stronger[\s\S]*vor 5 Minuten/);
   assert.match(recent, /vor 2 Stunden/);

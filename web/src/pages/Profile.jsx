@@ -1,4 +1,5 @@
 import '../profile-settings.css';
+import '../profile-spotify.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
@@ -11,8 +12,9 @@ import { usePlayerActions } from '../player.jsx';
 import { Switch } from '../settings/parts.jsx';
 import { MyAvatar, pickMyAvatar, removeMyAvatar, useMyAvatar } from '../MyAvatar.jsx';
 import { Avatar, ItemPicker } from '../ShareSheet.jsx';
-import { blockUser, loadProfile, removeFriend, saveMe, socialErrorText, useFriends, useMyProfile, useProfile } from '../social.js';
+import { blockUser, loadProfile, removeFriend, saveMe, showProfile, socialErrorText, useFriends, useMyProfile, useProfile } from '../social.js';
 import { notice } from '../toast.js';
+import { useTint } from '../tint.js';
 import { playTrackById } from './Chat.jsx';
 
 // Das Profil: Kopf mit Name, Zahlen und Bio, darunter Lieblingssong, „Hört gerade“, „Zuletzt gehört“, „Diesen Monat“ (Top-Künstler
@@ -54,6 +56,12 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
       alive = false;
     };
   }, [wanted]);
+
+  // Der Kopf färbt sich wie bei Spotify nach einem Bild des Profils: Lieblingssong, sonst Top-Song, sonst was läuft
+  const favoriteItem = items[profile?.favoriteTrackId];
+  const tint = useTint(
+    (favoriteItem?.AlbumPrimaryImageTag && favoriteItem.AlbumId) || state?.top?.tracks?.find((t) => t.hasImage)?.albumId || (profile?.now?.item?.hasImage && profile.now.item.albumId) || null
+  );
 
   const head = (
     <header className="prof-top">
@@ -118,7 +126,7 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
 
   // Nur Zahlen, die es wirklich gibt: Playlists im Profil, bei dir die Freunde, bei Freunden seit wann
   const facts = [
-    playlists.length > 0 && count(playlists.length, 'Playlist', 'Playlists'),
+    playlists.length > 0 && count(playlists.length, 'öffentliche Playlist', 'öffentliche Playlists'),
     isMe && friends.length > 0 && count(friends.length, 'Freund', 'Freunde'),
     !isMe && profile.since && `Freunde seit ${since(profile.since)}`,
   ].filter(Boolean);
@@ -136,9 +144,11 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
   const nothing = !isMe && !favorite && !hasNow && !hasRecent && !loadingRecent && !hasTopData && !loadingTop && !playlists.length;
 
   return (
-    <section className={single ? 'prof single' : 'prof'} aria-label={`Profil von ${first}`}>
+    <section className={`${single ? 'prof single' : 'prof'} px`} style={tint ? { '--px-tint': tint } : undefined} aria-label={`Profil von ${first}`}>
       {head}
       <div className="prof-body">
+        {/* Kopf wie das Spotify-Profil: großes rundes Bild, darüber „Profil“, der Name riesig, darunter die Fakten mit
+            Punkten. Die Bio steht klein darunter (gibt es bei Spotify nicht, bei uns schon) */}
         <header className="prof-hero">
           {isMe ? (
             <button className="prof-avatar-edit" onClick={pickMyAvatar} aria-label="Profilbild ändern" title="Profilbild ändern">
@@ -151,61 +161,54 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
             <Avatar id={id} name={first} />
           )}
           <div className="prof-hero-text">
-            <p className="prof-kind">{isMe ? 'Dein Profil' : 'Profil'}</p>
+            <p className="prof-kind">Profil</p>
             <h2>{first}</h2>
-            {facts.length > 0 && <p className="prof-facts">{facts.join(' · ')}</p>}
-            {profile.bio ? (
-              <p className="prof-bio">{profile.bio}</p>
-            ) : (
-              isMe && (
-                <p className="prof-bio dim">
-                  Noch keine Bio.{' '}
-                  <button className="link prof-inline" onClick={() => setEditing(true)}>
-                    Bio schreiben
-                  </button>
-                </p>
-              )
+            {facts.length > 0 && (
+              <p className="prof-facts">
+                {facts.map((fact) => (
+                  <span key={fact}>{fact}</span>
+                ))}
+              </p>
             )}
-            <div className="prof-actions">
-              {isMe ? (
-                <button className="primary" onClick={() => setEditing(true)}>
-                  <Icon name="edit" size={16} /> Profil bearbeiten
-                </button>
-              ) : (
-                <>
-                  <button className="primary" onClick={() => onMessage(id)}>
-                    <Icon name="send" size={16} /> Nachricht
-                  </button>
-                  <Menu label={`Weitere Aktionen für ${first}`} className="icon-btn prof-more">
-                    <button role="menuitem" className="danger" onClick={() => setAsking('remove')}>
-                      Freund entfernen
-                    </button>
-                    <button role="menuitem" className="danger" onClick={() => setAsking('block')}>
-                      Blockieren
-                    </button>
-                  </Menu>
-                </>
-              )}
-            </div>
           </div>
         </header>
+        {profile.bio ? (
+          <p className="prof-bio">{profile.bio}</p>
+        ) : (
+          isMe && (
+            <p className="prof-bio dim">
+              Noch keine Bio.{' '}
+              <button className="link prof-inline" onClick={() => setEditing(true)}>
+                Bio schreiben
+              </button>
+            </p>
+          )
+        )}
+        {/* Aktionsreihe unter dem Kopf: beim eigenen Profil „Bearbeiten“ als umrandeter Knopf, bei Freunden „Nachricht“
+            und die drei Punkte */}
+        <div className="prof-actions">
+          {isMe ? (
+            <button className="px-outline" onClick={() => setEditing(true)}>
+              Bearbeiten
+            </button>
+          ) : (
+            <>
+              <button className="px-outline" onClick={() => onMessage(id)}>
+                Nachricht
+              </button>
+              <Menu label={`Weitere Aktionen für ${first}`} className="icon-btn prof-more">
+                <button role="menuitem" className="danger" onClick={() => setAsking('remove')}>
+                  Freund entfernen
+                </button>
+                <button role="menuitem" className="danger" onClick={() => setAsking('block')}>
+                  Blockieren
+                </button>
+              </Menu>
+            </>
+          )}
+        </div>
 
         {nothing && <p className="dim prof-nothing">{first} hat noch nichts im Profil geteilt.</p>}
-
-        {showFavorite && (
-          <section className="prof-block" aria-label="Lieblingssong">
-            <h3>Lieblingssong</h3>
-            {favorite ? (
-              <TrackRow item={favorite} player={player} />
-            ) : (
-              <Empty text="Wähle einen Song, den deine Freunde zuerst sehen.">
-                <button className="secondary" onClick={() => setEditing(true)}>
-                  Song wählen
-                </button>
-              </Empty>
-            )}
-          </section>
-        )}
 
         {showNow && (
           <section className="prof-block" aria-label="Hört gerade">
@@ -228,6 +231,90 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
           </section>
         )}
 
+        {showTop && (
+          <section className="prof-block" aria-label="Top-Künstler diesen Monat">
+            <div className="prof-block-head">
+              <h3>Top-Künstler diesen Monat</h3>
+              {isMe && <Visible name="Top-Künstler und Top-Titel" checked={profile.showTop !== false} onChange={(on) => share({ showTop: on })} />}
+            </div>
+            {profile.showTop === false && !isMe ? null : loadingTop ? (
+              <p className="widget-note" role="status">Wird geladen …</p>
+            ) : !top?.artists?.length ? (
+              <Empty text="Diesen Monat noch nichts gehört. Sobald du Musik hörst, stehen hier deine Top-Künstler." />
+            ) : (
+              <div className="px-row">
+                {top.artists.map((artist) => (
+                  <button key={artist.id} className="px-card" onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })}>
+                    <Cover id={artist.hasImage ? artist.id : null} size={240} className="round" />
+                    <strong>{artist.name}</strong>
+                    <small>Künstler</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {showTop && (profile.showTop !== false || isMe) && top?.tracks?.length > 0 && (
+          <section className="prof-block" aria-label="Top-Titel diesen Monat">
+            <div className="prof-block-head">
+              <h3>Top-Titel diesen Monat</h3>
+            </div>
+            <ol className="px-tracks">
+              {top.tracks.map((track, i) => (
+                <li key={track.id}>
+                  <button onClick={() => playTrackById(player, track.id, track, { label: 'Von ' + first, name: first })} title="Abspielen">
+                    <span className="px-no">{i + 1}</span>
+                    <Cover id={track.hasImage ? track.albumId : null} size={96} />
+                    <span className="track-title">
+                      <strong>{track.name}</strong>
+                      <small>{track.artist}</small>
+                    </span>
+                    <Plays n={track.plays} />
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {showFavorite && (
+          <section className="prof-block" aria-label="Lieblingssong">
+            <h3>Lieblingssong</h3>
+            {favorite ? (
+              <TrackRow item={favorite} player={player} />
+            ) : (
+              <Empty text="Wähle einen Song, den deine Freunde zuerst sehen.">
+                <button className="secondary" onClick={() => setEditing(true)}>
+                  Song wählen
+                </button>
+              </Empty>
+            )}
+          </section>
+        )}
+
+        {showLists && (
+          <section className="prof-block" aria-label="Öffentliche Playlists">
+            <h3>Öffentliche Playlists</h3>
+            {playlists.length > 0 ? (
+              <div className="prof-playlists px-row">
+                {playlists.map((list) => (
+                  <button key={list.Id} className="prof-list px-card" onClick={() => open({ type: 'playlist', id: list.Id, name: list.Name })}>
+                    <PlaylistArt id={list.Id} imageId={list.ImageTags?.Primary ? list.Id : null} size={240} />
+                    <strong>{list.Name}</strong>
+                    <small>Playlist</small>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <Empty text="Heft Playlists an dein Profil. Deine Freunde können sie öffnen und anhören, aber nicht ändern.">
+                <button className="secondary" onClick={() => setEditing(true)}>
+                  Playlists wählen
+                </button>
+              </Empty>
+            )}
+          </section>
+        )}
         {showRecent && (
           <section className="prof-block" aria-label="Zuletzt gehört">
             <div className="prof-block-head">
@@ -259,81 +346,22 @@ export default function Profile({ id, single, onBack, onMessage, onGone, open })
           </section>
         )}
 
-        {showTop && (
-          <section className="prof-block" aria-label="Diesen Monat">
-            <div className="prof-block-head">
-              <h3>Diesen Monat</h3>
-              {isMe && <Visible name="Diesen Monat" checked={profile.showTop !== false} onChange={(on) => share({ showTop: on })} />}
-            </div>
-            {profile.showTop === false ? (
-              <Empty text="Deine Freunde sehen deine Top-Künstler und Top-Songs nicht. Mit dem Schalter änderst du das." />
-            ) : loadingTop ? (
-              <p className="widget-note" role="status">Diesen Monat wird geladen …</p>
-            ) : !hasTopData ? (
-              <Empty text="Diesen Monat noch nichts gehört. Sobald du Musik hörst, stehen hier deine Top-Künstler und Top-Songs." />
-            ) : (
-              <>
-                {top.artists.length > 0 && (
-                  <div className="prof-group">
-                    <h4>Künstler</h4>
-                    <ul className="prof-recent">
-                      {top.artists.map((artist) => (
-                        <li key={artist.id}>
-                          <button onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title="Künstler öffnen">
-                            <Cover id={artist.hasImage ? artist.id : null} size={96} className="round" />
-                            <span className="track-title">
-                              <strong>{artist.name}</strong>
-                            </span>
-                            <Plays n={artist.plays} />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {top.tracks.length > 0 && (
-                  <div className="prof-group">
-                    <h4>Songs</h4>
-                    <ul className="prof-recent">
-                      {top.tracks.map((track) => (
-                        <li key={track.id}>
-                          <button onClick={() => playTrackById(player, track.id, track, { label: 'Von ' + first, name: first })} title="Abspielen">
-                            <Cover id={track.hasImage ? track.albumId : null} size={96} />
-                            <span className="track-title">
-                              <strong>{track.name}</strong>
-                              <small>{track.artist}</small>
-                            </span>
-                            <Plays n={track.plays} />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-        )}
 
-        {showLists && (
-          <section className="prof-block" aria-label="Playlists">
-            <h3>Playlists</h3>
-            {playlists.length > 0 ? (
-              <div className="prof-playlists">
-                {playlists.map((list) => (
-                  <button key={list.Id} className="prof-list" onClick={() => open({ type: 'playlist', id: list.Id, name: list.Name })}>
-                    <PlaylistArt id={list.Id} imageId={list.ImageTags?.Primary ? list.Id : null} size={240} />
-                    <strong>{list.Name}</strong>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <Empty text="Heft Playlists an dein Profil. Deine Freunde können sie öffnen und anhören, aber nicht ändern.">
-                <button className="secondary" onClick={() => setEditing(true)}>
-                  Playlists wählen
+        {/* Wie „Folge ich“ bei Spotify: die eigenen Freunde als runde Bilder */}
+        {isMe && friends.length > 0 && (
+          <section className="prof-block" aria-label="Freunde">
+            <div className="prof-block-head">
+              <h3>Freunde</h3>
+            </div>
+            <div className="px-row">
+              {friends.map((friend) => (
+                <button key={friend.id} className="px-card px-person" onClick={() => showProfile(friend.id)}>
+                  <Avatar id={friend.id} name={friend.name} />
+                  <strong>{friend.name}</strong>
+                  <small>Profil</small>
                 </button>
-              </Empty>
-            )}
+              ))}
+            </div>
           </section>
         )}
       </div>

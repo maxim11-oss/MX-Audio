@@ -354,8 +354,8 @@ const V1 = [
   ['GET', /^\/profiles\/([^/]+)\/recent$/, ({ me }, id) => friends.recent(me, id)],
   ['GET', /^\/profiles\/([^/]+)\/top$/, ({ me }, id) => friends.top(me, id)],
   ['GET', /^\/threads$/, async ({ me }) => ({ threads: await chat.threads(me) })],
-  ['GET', /^\/threads\/([^/]+)\/messages$/, ({ me, url }, id) => chat.messages(me, id, url.searchParams.get('after'), url.searchParams.get('before'))],
-  ['GET', /^\/threads\/([^/]+)\/wait$/, ({ me, url, cancelled }, id) => chat.wait(me, id, url.searchParams.get('after'), cancelled)],
+  ['GET', /^\/threads\/([^/]+)\/messages$/, ({ me, url }, id) => chat.messages(me, id, url.searchParams.get('after'), url.searchParams.get('before'), url.searchParams.get('reactions') === '1')],
+  ['GET', /^\/threads\/([^/]+)\/wait$/, ({ me, url, cancelled }, id) => chat.wait(me, id, url.searchParams.get('after'), cancelled, url.searchParams.get('reactions') === '1')],
   ['POST', /^\/threads\/([^/]+)\/messages$/, async ({ me, body }, id) => ({ message: await chat.post(me, id, body) })],
   ['POST', /^\/threads\/([^/]+)\/read$/, ({ me }, id) => chat.read(me, id)],
   [
