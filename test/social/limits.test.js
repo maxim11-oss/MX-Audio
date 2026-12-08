@@ -111,16 +111,16 @@ test('falsche Anmeldungen: je Adresse begrenzt, X-Forwarded-For nur vom eingetra
   const locked = await direct.get('ee'.repeat(16), '/v1/me', { headers: { 'X-Forwarded-For': '10.9.9.9' } });
   assert.equal(locked.status, 429);
   assert.equal(retryAfter(locked) >= 1, true);
-  // Die Sperre gilt für die Adresse, auch für ein gültiges Konto
-  assert.equal((await direct.get('alice', '/v1/me')).status, 429);
-  assert.equal((await direct.get('alice', '/stats')).status, 429, 'auch die alten Routen');
+  // Die Sperre gilt nur für diesen Zugang von dieser Adresse, gültige Konten bleiben frei (siehe hardening.test.js)
+  assert.equal((await direct.get('alice', '/v1/me')).status, 200);
+  assert.notEqual((await direct.get('alice', '/stats')).status, 429, 'auch die alten Routen');
   assert.equal((await direct.get(null, '/health')).status, 200, 'health bleibt offen');
 
   // Hinter dem eingetragenen Proxy zählt der Eintrag aus dem Header
   const proxied = await fresh({ env: { LOGIN_FAIL_MAX: '5', TRUSTED_PROXY: '127.0.0.1' } });
   for (let i = 0; i < 5; i++) assert.equal((await proxied.get('ee'.repeat(16), '/v1/me', { headers: { 'X-Forwarded-For': '203.0.113.7' } })).status, 401);
   assert.equal((await proxied.get('ee'.repeat(16), '/v1/me', { headers: { 'X-Forwarded-For': '203.0.113.7' } })).status, 429);
-  assert.equal((await proxied.get('alice', '/v1/me', { headers: { 'X-Forwarded-For': '203.0.113.7' } })).status, 429, 'gesperrter Client');
+  assert.equal((await proxied.get('alice', '/v1/me', { headers: { 'X-Forwarded-For': '203.0.113.7' } })).status, 200, 'gültiges Konto hinter derselben Adresse');
   assert.equal((await proxied.get('alice', '/v1/me', { headers: { 'X-Forwarded-For': '203.0.113.8' } })).status, 200, 'ein anderer Client hinter demselben Proxy');
   // Ein Angreifer, der einen eigenen Eintrag vorne anhängt, ändert nichts: der letzte Eintrag stammt vom Proxy
   assert.equal((await proxied.get('ee'.repeat(16), '/v1/me', { headers: { 'X-Forwarded-For': '198.51.100.1, 203.0.113.7' } })).status, 429);

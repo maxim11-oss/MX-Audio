@@ -36,6 +36,12 @@ Ohne den Dienst sieht nur ein Admin-Konto Statistik und Vergleich.
 
 6. Prüfen: `https://DEINE-JELLYFIN-ADRESSE/musikapp-social/health` zeigt `{"service":"musikapp-social",…}`.
 
+**Sicherheit:** Die App schickt den Jellyfin-Zugang des Kontos an den Dienst. Am besten läuft der Dienst nur im
+Heimnetz oder hinter dem Reverse Proxy mit HTTPS: Port 4320 nicht ins Internet weiterleiten und im Router/Firewall nur
+für das LAN offen lassen. Die App bevorzugt den Weg über die Jellyfin-Adresse (`/musikapp-social`); den direkten Weg
+über Port 4320 nutzt sie nur am selben Rechner und nur, wenn die Jellyfin-Adresse `http://` ist oder im Heimnetz liegt.
+Bei einer öffentlichen `https://`-Adresse gibt es keinen Rückfall auf Klartext.
+
 Die App findet den Dienst danach von selbst – unter der Jellyfin-Adresse mit diesem Pfad, im Heimnetz auch direkt
 auf Port 4320. In der App muss niemand etwas eintragen.
 
@@ -128,9 +134,26 @@ kaputte Datei als `*.defekt-<Zeit>` daneben. Die Chatdateien selbst werden nicht
 
 `X-Forwarded-For` gilt nur, wenn die direkte Gegenstelle die Adresse aus `TRUSTED_PROXY` ist (Adresse des Nginx Proxy
 Managers, als `TRUSTED_PROXY=<Adresse>` in der `.env`). Ohne den Eintrag zählt die direkte Gegenstelle, und alle
-Konten hinter dem Proxy teilen sich die Grenze für falsche Anmeldungen.
+Konten hinter dem Proxy teilen sich eine Adresse; der Dienst warnt im Protokoll, wenn er `X-Forwarded-For` sieht, aber
+`TRUSTED_PROXY` fehlt.
 
-Weitere Einstellungen, nur für Tests gedacht: `WAIT_MS`, `REVOKE_RETRY_MS`, `LOGIN_FAIL_MAX`, `BACKUP_REFRESH_MS`.
+Falsche Anmeldungen zählen je Adresse und Zugang (nur Zugänge in gültiger Form, die Jellyfin ablehnt); ein von Jellyfin
+bestätigter Zugang wird nie gesperrt, und die Sperre eines falschen Zugangs trifft keine anderen Konten hinter derselben
+Adresse.
+
+### Container
+
+Das Image läuft als Benutzer `node` (uid 1000), nicht als root, und hat einen `HEALTHCHECK` auf `/health`. Ein
+vorhandener `data/`-Ordner (vorher als root angelegt) muss ihm gehören: `sudo chown -R 1000:1000 data`.
+
+### Grenzen
+
+Verlauf je Chat: die letzten 2000 Nachrichten, ältere fallen heraus. `social.json` wird gebündelt (höchstens alle
+200 ms) geschrieben und beim Beenden (SIGTERM/SIGINT) sofort. Uploads dürfen bis zu 20 Minuten dauern; Kopfzeilen
+müssen binnen 30 Sekunden ankommen. Alle Routen außer `/v1` haben eine Obergrenze je Konto (600 Anfragen/Minute),
+`fresh=1` bei `/plays` höchstens 10 je Minute (darüber gibt es die gespeicherte Antwort).
+
+Weitere Einstellungen, nur für Tests gedacht: `WAIT_MS`, `REVOKE_RETRY_MS`, `LOGIN_FAIL_MAX`, `BACKUP_REFRESH_MS`, `SAVE_DELAY_MS`, `REQUEST_TIMEOUT_MS`, `HEADERS_TIMEOUT_MS`.
 
 ### Tests
 

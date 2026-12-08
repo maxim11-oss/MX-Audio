@@ -16,6 +16,12 @@ export const pairKey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 export const otherOf = (key, me) => key.split('_').find((id) => id !== me);
 
 const KEEP = 7;
+// Verlauf je Chat: Was darüber hinausgeht, fällt (ältestes zuerst) heraus. Gekürzt wird erst, wenn SLACK
+// Nachrichten drüber sind, damit nicht bei jeder Nachricht die Datei neu geschrieben wird.
+export const MAX_MESSAGES = 2000;
+const TRIM_SLACK = 200;
+// social.json wird gebündelt geschrieben: Änderungen innerhalb dieser Zeit ergeben einen Schreibvorgang
+const SAVE_DELAY = 200;
 const pad = (n) => String(n).padStart(2, '0');
 const dayOf = (t) => {
   const d = new Date(t);
@@ -30,7 +36,7 @@ function writeAtomic(file, text) {
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
-export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 60 * 1000 } = {}) {
+export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 60 * 1000, saveDelay = SAVE_DELAY, maxMessages = MAX_MESSAGES, trimSlack = TRIM_SLACK } = {}) {
   const chatDir = path.join(dir, 'chat');
   const backupDir = path.join(dir, 'backup');
   fs.mkdirSync(chatDir, { recursive: true });
@@ -126,7 +132,40 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     }
   }
 
+  // Verzögertes Speichern: der Stand wird erst beim Ablauf des Zeitgebers serialisiert (so landet immer der neueste
+  // geschrieben), flushAll() schreibt Ausstehendes sofort (beim Beenden). saveDelay 0 schreibt gleich.
+  const later = new Map(); // Name → { timer, data }
+  function persistLater(name, data) {
+    if (!saveDelay) return persist(name, data);
+    if (later.has(name)) return;
+    const timer = setTimeout(() => {
+      later.delete(name);
+      try {
+        persist(name, data);
+      } catch (err) {
+        log.error(`${name}.json konnte nicht gespeichert werden: ${err.message}`);
+      }
+    }, saveDelay);
+    later.set(name, { timer, data });
+  }
+  function flushAll() {
+    for (const [name, entry] of [...later]) {
+      clearTimeout(entry.timer);
+      later.delete(name);
+      try {
+        persist(name, entry.data);
+      } catch (err) {
+        log.error(`${name}.json konnte nicht gespeichert werden: ${err.message}`);
+      }
+    }
+    for (const name of Object.keys(pending)) {
+      clearTimeout(pending[name].timer);
+      flush(name);
+    }
+  }
+
   // ── Nachrichten ──
+  const counts = new Map(); // Schlüssel → Zahl der Nachrichten in der Datei (nach dem ersten Lesen)
   const chatFile = (key) => path.join(chatDir, `${key}.jsonl`);
   const scanned = new Set();
   const checked = new Set();
@@ -150,6 +189,7 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     const st = stamp(key);
     if (!st) {
       cache.delete(key);
+      counts.set(key, 0);
       return [];
     }
     const hit = cache.get(key);
@@ -167,6 +207,7 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     if (out.some((m, i) => i && m.id < out[i - 1].id)) out.sort((x, y) => x.id - y.id);
     cache.delete(key);
     cache.set(key, { ...st, list: out });
+    counts.set(key, out.length);
     if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
     return out;
   }
@@ -211,7 +252,20 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
       Object.assign(fresh, stamp(key));
     } else cache.delete(key);
     thread(key).last = id;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (counts.get(key) > maxMessages + trimSlack) trim(key);
     return id;
+  }
+
+  // Die ältesten Nachrichten abschneiden, atomar (tmp + rename)
+  function trim(key) {
+    const list = readAll(key);
+    if (list.length <= maxMessages) return;
+    const keep = list.slice(list.length - maxMessages);
+    writeAtomic(chatFile(key), keep.map((m) => `${JSON.stringify(m)}\n`).join(''));
+    cache.delete(key);
+    cache.set(key, { ...stamp(key), list: keep });
+    counts.set(key, keep.length);
   }
 
   // Eine Seite des Verlaufs, aufsteigend sortiert:
@@ -247,6 +301,7 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     scanned.delete(key);
     checked.delete(key);
     cache.delete(key);
+    counts.delete(key);
   }
 
   return {
@@ -254,7 +309,8 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     social,
     shares,
     thread,
-    saveSocial: () => persist('social', social),
+    saveSocial: () => persistLater('social', social),
+    flush: flushAll,
     saveShares: () => persist('shares', shares),
     appendMessage,
     readPage,

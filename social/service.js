@@ -5,8 +5,8 @@ import path from 'node:path';
 import { RANGES, createStats } from './stats.js';
 import { createSweep } from './sweep.js';
 import { createDevices } from './devices.js';
-import { createStore, notFound, norm } from './store.js';
-import { LIMITS, MAX_BODY, clientIp, createLimits } from './limits.js';
+import { createStore, fail, notFound, norm } from './store.js';
+import { LIMITS, MAX_BODY, clientIp, createLimits, hardenServer } from './limits.js';
 import { createDirectory, createFriends } from './friends.js';
 import { createChat } from './chat.js';
 import { createShares } from './shares.js';
@@ -37,6 +37,7 @@ const TRUSTED_PROXY = String(process.env.TRUSTED_PROXY || '').trim().replace(/^:
 const WAIT_MS = Number(process.env.WAIT_MS) || 25000;
 const REVOKE_RETRY_MS = Number(process.env.REVOKE_RETRY_MS) || 60 * 60 * 1000;
 const LOGIN_FAIL_MAX = Number(process.env.LOGIN_FAIL_MAX) || 20;
+let warnedProxy = false;
 
 if (!URL.canParse(JELLYFIN) || !/^[0-9a-f]{32}$/i.test(API_KEY)) {
   console.error('JELLYFIN_URL und JELLYFIN_API_KEY müssen gesetzt sein (siehe README.md).');
@@ -107,7 +108,7 @@ try {
 }
 function saveHidden() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ hidden: [...hidden] }));
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ hidden: [...hidden] }), { mode: 0o600 });
   fs.renameSync(`${file}.tmp`, file);
 }
 
@@ -221,12 +222,33 @@ function cleanLibrary(items) {
 // Jellyfin sagt, wem ein Zugang gehört. Die Antwort gilt ein paar Minuten, eine Ablehnung kurz.
 // Ergebnis: { id, name } oder null (unbekannt oder Konto deaktiviert)
 const sessions = new Map();
+const TOKEN = /^[0-9a-f]{32}$/i;
+const tokenKeyOf = (token) => crypto.createHash('sha256').update(token).digest('hex');
+// Zugänge, die Jellyfin schon einmal bestätigt hat (24 Stunden): Sie werden nie gesperrt
+const knownGood = new Map(); // Hash → Zeitpunkt
+const KNOWN_GOOD_MS = 24 * 60 * 60 * 1000;
+const isKnownGood = (key) => {
+  const at = knownGood.get(key);
+  if (at === undefined) return false;
+  if (Date.now() - at < KNOWN_GOOD_MS) return true;
+  knownGood.delete(key);
+  return false;
+};
+// Eine volle Map nicht ganz leeren (das würde auch gültige Einträge treffen): erst Abgelaufenes, dann die ältesten
+function evict(map, max, expired) {
+  if (map.size <= max) return;
+  for (const [key, entry] of map) if (expired(entry)) map.delete(key);
+  for (const key of map.keys()) {
+    if (map.size <= max * 0.75) break;
+    map.delete(key);
+  }
+}
 async function whoIs(token) {
-  if (!/^[0-9a-f]{32}$/i.test(token)) return null;
-  const key = crypto.createHash('sha256').update(token).digest('hex');
+  if (!TOKEN.test(token)) return null;
+  const key = tokenKeyOf(token);
   const hit = sessions.get(key);
   if (hit && Date.now() < hit.until) return hit.me;
-  if (sessions.size > 2000) sessions.clear();
+  evict(sessions, 2000, (entry) => Date.now() >= entry.until);
   const upstream = await jellyfin.user(token, '/Users/Me');
   if (upstream.status >= 500) throw new Error(`Jellyfin meldet Fehler ${upstream.status}.`);
   let me = null;
@@ -235,17 +257,32 @@ async function whoIs(token) {
     if (user.Id && !user.Policy?.IsDisabled) me = { id: norm(user.Id), name: String(user.Name || '') };
   }
   sessions.set(key, { me, until: Date.now() + (me ? 5 * 60 * 1000 : 30 * 1000) });
+  if (me) {
+    knownGood.set(key, Date.now());
+    evict(knownGood, 5000, (at) => Date.now() - at >= KNOWN_GOOD_MS);
+  } else knownGood.delete(key);
   return me;
 }
 
+// Body lesen (JSON). Zu groß: Der Rest wird verworfen und der Aufruf scheitert mit 413 (statt die Verbindung zu kappen).
 function readJson(req, limit = 10000) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    if (Number(req.headers['content-length']) > limit) {
+      req.resume();
+      return reject(fail(413, 'Die Anfrage ist zu groß.'));
+    }
     let text = '';
+    let tooLarge = false;
     req.on('data', (chunk) => {
+      if (tooLarge) return;
       text += chunk;
-      if (text.length > limit) req.destroy();
+      if (text.length > limit) {
+        tooLarge = true;
+        text = '';
+      }
     });
     req.on('end', () => {
+      if (tooLarge) return reject(fail(413, 'Die Anfrage ist zu groß.'));
       try {
         resolve(JSON.parse(text));
       } catch {
@@ -295,7 +332,7 @@ function readBody(req) {
 }
 
 // ── Freunde, Chat, Profil, Freigaben ──
-const store = createStore(DATA_DIR, { refresh: Number(process.env.BACKUP_REFRESH_MS) || undefined });
+const store = createStore(DATA_DIR, { refresh: Number(process.env.BACKUP_REFRESH_MS) || undefined, saveDelay: process.env.SAVE_DELAY_MS === undefined ? undefined : Number(process.env.SAVE_DELAY_MS) });
 const limits = createLimits({ loginMax: LOGIN_FAIL_MAX });
 const directory = createDirectory(jellyfin.admin);
 const hooks = { onEnd: async () => {}, onFriend: async () => {}, onPins: async () => {} };
@@ -400,16 +437,28 @@ const server = http.createServer(async (req, res) => {
     const route = `${req.method} ${pathname}`;
     if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, live: true });
 
-    // Falsche Anmeldungen zählen je Adresse; wer zu oft scheitert, wartet
+    // Falsche Anmeldungen zählen je Adresse und Zugang (nur Zugänge in gültiger Form, die Jellyfin ablehnt). Wer
+    // einen Zugang zu oft falsch benutzt, wartet; ein von Jellyfin schon bestätigter Zugang wird nie gesperrt, auch
+    // nicht, wenn jemand hinter derselben Adresse (Proxy, gemeinsames Netz) viel ausprobiert.
     const ip = clientIp(req, TRUSTED_PROXY);
-    const blocked = limits.loginBlocked(ip);
+    if (!TRUSTED_PROXY && req.headers['x-forwarded-for'] && !warnedProxy) {
+      warnedProxy = true;
+      console.warn('Anfragen mit X-Forwarded-For, aber TRUSTED_PROXY ist nicht gesetzt: Alle Konten hinter dem Proxy teilen sich eine Adresse (siehe README).');
+    }
+    const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+    const tokenKey = TOKEN.test(token) ? tokenKeyOf(token) : null;
+    const blocked = tokenKey && !isKnownGood(tokenKey) ? limits.loginBlocked(ip, tokenKey) : 0;
     if (blocked) return send(429, { error: 'Zu viele fehlgeschlagene Anmeldungen, bitte später erneut versuchen.' }, { 'Retry-After': String(blocked) });
-    const who = await whoIs((req.headers.authorization || '').replace(/^Bearer /, ''));
+    const who = await whoIs(token);
     if (!who) {
-      limits.loginFailed(ip);
+      if (tokenKey) limits.loginFailed(ip, tokenKey);
       return send(401, { error: 'Jellyfin kennt diesen Zugang nicht.' });
     }
     const userId = who.id;
+    // Alle Routen außer /v1 (zählt dort selbst) und den Wunschlisten haben eine Obergrenze je Konto; die Wartenden
+    // (Long-Poll) nicht, sie sind dauerhaft offen und werden von ihren eigenen Grenzen gehalten.
+    const waiting = route === 'GET /sync/wait' || /^GET \/devices\/[^/]+\/wait$/.test(route);
+    if (!waiting && !pathname.startsWith('/v1/') && !pathname.startsWith('/wishlists/')) limits.enforce(userId, LIMITS.api);
     // Ausstehende Entzüge dieses Kontos mit seinem Zugang nachholen, im Hintergrund
     shares.sweepOwner({ id: who.id, token: (req.headers.authorization || '').replace(/^Bearer /, '') });
 
@@ -457,7 +506,15 @@ const server = http.createServer(async (req, res) => {
     // zusammen, ohne die, die sich aus dem Vergleich herausgenommen haben
     if (route === 'GET /plays') {
       const everyone = url.searchParams.get('scope') === 'all';
-      const fresh = url.searchParams.get('fresh') === '1';
+      let fresh = url.searchParams.get('fresh') === '1';
+      // fresh=1 umgeht den Zwischenspeicher: über der Grenze gibt es stattdessen die gespeicherte Antwort
+      if (fresh) {
+        try {
+          limits.enforce(userId, LIMITS.fresh);
+        } catch {
+          fresh = false;
+        }
+      }
       return send(200, await stats.plays(userId, String(url.searchParams.get('ids') || '').split(','), { everyone, skip: hidden, fresh }));
     }
     if (route === 'GET /plays/who') return send(200, await stats.playsBy(userId, String(url.searchParams.get('ids') || '').split(','), { skip: hidden }));
@@ -566,5 +623,21 @@ const server = http.createServer(async (req, res) => {
     send(502, { error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
   }
 });
+
+hardenServer(server, { requestTimeout: Number(process.env.REQUEST_TIMEOUT_MS) || undefined, headersTimeout: Number(process.env.HEADERS_TIMEOUT_MS) || undefined });
+
+// Ein vergessenes catch in einem Hintergrundvorgang soll den Dienst (und alle Long-Polls) nicht beenden
+process.on('unhandledRejection', (reason) => console.error(`Unbehandelter Fehler: ${reason?.stack || reason}`));
+// Beim Beenden Ausstehendes wegschreiben (social.json wird gebündelt gespeichert)
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    try {
+      store.flush();
+    } catch (err) {
+      console.error(`Beim Beenden konnte nicht gespeichert werden: ${err.message}`);
+    }
+    process.exit(0);
+  });
+}
 
 server.listen(PORT, () => console.log(`Vergleichsdienst läuft auf Port ${PORT} für ${JELLYFIN}${lidarrOn ? `, Lidarr für alle: ${LIDARR}` : ''}`));

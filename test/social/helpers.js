@@ -209,7 +209,7 @@ export async function startService(mock, { env = {}, dir } = {}) {
     const logFile = path.join(os.tmpdir(), `mx-social-log-${process.pid}-${port}.txt`);
     const logFd = fs.openSync(logFile, 'w');
     child = spawn(process.execPath, [SERVICE], {
-      env: { ...process.env, JELLYFIN_URL: mock.url, JELLYFIN_API_KEY: API_KEY, PORT: String(port), DATA_DIR: dataDir, LIDARR_URL: '', LIDARR_API_KEY: '', TRUSTED_PROXY: '', ...env },
+      env: { ...process.env, JELLYFIN_URL: mock.url, JELLYFIN_API_KEY: API_KEY, PORT: String(port), DATA_DIR: dataDir, LIDARR_URL: '', LIDARR_API_KEY: '', TRUSTED_PROXY: '', SAVE_DELAY_MS: '0', ...env },
       stdio: ['ignore', logFd, logFd],
     });
     fs.closeSync(logFd);
