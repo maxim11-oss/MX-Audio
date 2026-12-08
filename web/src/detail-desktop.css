@@ -53,16 +53,22 @@
     background: linear-gradient(var(--dd-top) 30rem, var(--bg) 100%);
     pointer-events: none;
   }
-  /* Darüber das Cover selbst (--dd-art aus ddStyle in pages/Music.jsx): 32 Pixel groß gezogen, das macht es weich wie
-     verwischt. Abgedunkelt wie der Raum im großen Player (cover-flow.css), damit weiße Schrift lesbar bleibt, und nach
-     unten in den Verlauf auslaufend. Lädt das Bild nicht (offline), bleibt der Verlauf darunter sichtbar. */
+  /* Darüber das Cover selbst (--dd-art aus ddStyle in pages/Music.jsx), echt weichgezeichnet. Ein winziges Bild nur groß
+     zu ziehen zeigte in der App Klötzchen (JPEG-Blöcke, 7.12.). Der Weichzeichner läuft an den Rändern ins Leere und
+     würde dort dunkel; deshalb ist die Fläche links und rechts breiter als der Kopf und wird von overflow-x: clip am Kopf
+     abgeschnitten (clip statt hidden: kein Scrollbereich, und nach oben darf der Grund weiter hinter die Suche reichen).
+     Abgedunkelt wie der Raum im großen Player (cover-flow.css), damit weiße Schrift lesbar bleibt, und nach unten in den
+     Verlauf auslaufend. Lädt das Bild nicht (offline), bleibt der Verlauf darunter sichtbar. */
+  .music .dd-head.dd-head.dd-head {
+    overflow-x: clip;
+  }
   .music .dd-head.dd-head.dd-head::after {
     content: '';
     position: absolute;
     z-index: -1;
-    inset: -30rem 0 -5rem;
+    inset: -30rem -180px -5rem;
     background: var(--dd-art, none) center 30% / cover no-repeat;
-    filter: saturate(3.2) brightness(0.48);
+    filter: blur(48px) saturate(3.2) brightness(0.5);
     -webkit-mask-image: linear-gradient(#000 calc(30rem + 12%), transparent calc(100% - 2.5rem));
     mask-image: linear-gradient(#000 calc(30rem + 12%), transparent calc(100% - 2.5rem));
     pointer-events: none;

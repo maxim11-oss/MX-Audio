@@ -1023,11 +1023,10 @@ const tintStyle = (tint) => (tint ? { '--head-tint': tint } : undefined);
 const ddStyle = (tint, art) => {
   if (!tint) return undefined;
   const style = { '--dd-tint': tint };
-  // Dazu das Cover selbst als weicher Grund hinter dem Kopf (detail-desktop.css, ::after). Winzig geladen (32 px)
-  // und vom Browser groß gezogen: Das Strecken macht es weich, ohne Weichzeichner und ohne dessen dunklen Rand.
-  // Lokale Cover kommen nur in Originalgröße und bleiben deshalb beim Verlauf.
+  // Dazu das Cover selbst als weicher Grund hinter dem Kopf (detail-desktop.css, ::after, dort weichgezeichnet).
+  // 160 px reichen dafür; lokale Cover kommen nur in Originalgröße und bleiben deshalb beim Verlauf.
   const id = Array.isArray(art) ? art[0] : art;
-  const url = typeof id === 'string' && !id.startsWith('local:') ? cover(id, 32, true) : null;
+  const url = typeof id === 'string' && !id.startsWith('local:') ? cover(id, 160, true) : null;
   if (url) style['--dd-art'] = `url("${url}")`;
   return style;
 };
