@@ -1,10 +1,12 @@
 import { flushSync } from 'react-dom';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { api, cover, jf } from './api.js';
+import { cover, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import { DevicesButton } from './Devices.jsx';
 import Dialog from './Dialog.jsx';
 import { clock } from './format.js';
+import { Seek } from './nowplaying/Seek.jsx';
+import { canSaveQueue, saveQueueAsPlaylist } from './nowplaying/queueSave.js';
 import { Icon } from './icons.jsx';
 import Menu, { openContextMenu } from './Menu.jsx';
 import { TrackMenuItems } from './TrackMenu.jsx';
@@ -24,7 +26,7 @@ import PlayerDepth, { PlayerMiniBar } from './PlayerDepth.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
 import { Aura, useLive, usePulse } from './live.jsx';
 import { CoverFlow } from './CoverFlow.jsx';
-import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
+import { EQ_BANDS, EQ_PRESETS, REPEAT_LABEL, REPEAT_NEXT, usePlayer, usePlayerActions, usePlayerValue } from './player.jsx';
 import './queue-actions.css';
 import { calm } from './util.js';
 import { WindowButtons } from './TitleBar.jsx';
@@ -134,75 +136,6 @@ function Marquee({ children, tall = false }) {
 // "Aus dem Album" wird zu "Wiedergabe aus Album" (wie bei Spotify), andere Angaben bleiben
 const originLabel = (label) => (/^Aus (dem|der) /.test(label) ? `Wiedergabe aus ${label.replace(/^Aus (dem|der) /, '')}` : label);
 
-const TIME_LEFT = 'musikapp.timeLeft';
-
-// Fortschritt und Zeiten. Beim Ziehen läuft nur die Anzeige mit, gespult wird erst beim Loslassen: So springt
-// der Ton nicht bei jedem Zwischenwert. Ein Tipp auf die rechte Zeit wechselt zwischen Länge und Restzeit.
-function Seek() {
-  const { seek } = usePlayer();
-  const { position, duration } = useProgress();
-  const [drag, setDrag] = useState(null);
-  const held = useRef(false);
-  const wanted = useRef(null);
-  const [left, setLeft] = useState(() => {
-    try {
-      return localStorage.getItem(TIME_LEFT) === 'on';
-    } catch {
-      return false;
-    }
-  });
-  const total = duration || 0;
-  const shown = drag ?? Math.min(position, total);
-  const release = () => {
-    if (!held.current) return;
-    held.current = false;
-    if (wanted.current !== null) seek(wanted.current);
-    wanted.current = null;
-    setDrag(null);
-  };
-  const toggleLeft = () => {
-    tap();
-    setLeft((on) => {
-      try {
-        localStorage.setItem(TIME_LEFT, on ? 'off' : 'on');
-      } catch {
-        // Ohne Speicher gilt die Wahl bis zum Schließen
-      }
-      return !on;
-    });
-  };
-  return (
-    <div className={drag === null ? 'player-seek np-seek' : 'player-seek np-seek scrubbing'}>
-      <span className="mono">{clock(shown)}</span>
-      <input
-        type="range"
-        min={0}
-        max={total}
-        step={0.5}
-        value={shown}
-        onPointerDown={() => {
-          held.current = true;
-        }}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onBlur={release}
-        onChange={(e) => {
-          const value = Number(e.target.value);
-          // Mit der Tastatur gibt es kein Loslassen: gleich spulen
-          if (!held.current) return seek(value);
-          wanted.current = value;
-          return setDrag(value);
-        }}
-        style={{ '--fill': `${total ? (shown / total) * 100 : 0}%` }}
-        aria-label="Position im Titel"
-      />
-      <button className="mono np-time" onClick={toggleLeft} aria-label={left ? 'Restzeit, antippen für die Länge' : 'Länge, antippen für die Restzeit'}>
-        {left && total ? `-${clock(Math.max(0, total - shown))}` : clock(total)}
-      </button>
-    </div>
-  );
-}
-
 // Eine Zeile des Songtexts: gemerkt, damit beim Weiterrücken nur die beiden Zeilen neu entstehen, die sich ändern,
 // statt alle vier Mal pro Sekunde
 const LyricLine = memo(function LyricLine({ line, past, current, seek }) {
@@ -285,13 +218,7 @@ export function Lyrics({ track, fill = false, go }) {
 
 // Zwei dezente Textknöpfe im Kopf der Warteschlange: leeren (mit Rückgängig) und als Playlist speichern.
 // Nur da, wenn Titel folgen. Spotify-Titel und lokale Dateien gehören nicht in Jellyfin-Playlists und fallen heraus.
-export function saveQueueAsPlaylist(queue, index) {
-  const tracks = queue
-    .slice(index)
-    .filter((t) => t && !t.spotify && !t.local)
-    .map((t) => ({ id: t.id, name: t.name }));
-  if (tracks.length) window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: tracks }));
-}
+export { saveQueueAsPlaylist };
 
 export function QueueActions() {
   const upcoming = usePlayerValue((p) => p.queue.length > p.index + 1);
@@ -300,7 +227,7 @@ export function QueueActions() {
   const { clearQueue } = usePlayerActions();
   if (!upcoming) return null;
   const save = () => saveQueueAsPlaylist(queue, index);
-  const savable = queue.slice(index).some((t) => t && !t.spotify && !t.local);
+  const savable = canSaveQueue(queue, index);
   return (
     <div className="queue-actions">
       {savable && (

@@ -9,6 +9,8 @@ import { cover, isNative } from './api.js';
 import { captureVolumeKeys, onVolumeKey, stepVolume } from './native/volumeKeys.js';
 import { castTo, connectDevice, defaultDeviceName, disconnectDevice, deviceIsTablet, deviceKind, handoffTo, NAME_MAX, setDeviceName, steer, useDeviceName, useFollowed, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, useWatchDevices } from './devices.js';
 import { activeDevice, deviceText, tapAction } from './devicesClaim.js';
+import { friendlyError } from './nowplaying/friendlyError.js';
+import { sliderKey, volumeText } from './nowplaying/sliderKeys.js';
 
 // Geräte des eigenen Kontos steuern und die Wiedergabe umziehen (devices.js): der Knopf im Player, der Hinweis
 // und das Fenster "MX Connect" mit allen Geräten, eine Liste wie eine Auswahl: genau ein Gerät ist markiert.
@@ -16,7 +18,7 @@ import { activeDevice, deviceText, tapAction } from './devicesClaim.js';
 // app:devices. Die Leiste unten für ein anderes Gerät ist die Player-Leiste selbst (PlayerSlot.jsx).
 
 const openDevices = () => window.dispatchEvent(new Event('app:devices'));
-const send = (id, name, arg) => sendToDevice(id, name, arg).catch((err) => notice(err.message || 'Das Gerät antwortet nicht.', 2500));
+const send = (id, name, arg) => sendToDevice(id, name, arg).catch((err) => notice(friendlyError(err, 'Das Gerät antwortet nicht.'), 2500));
 
 // Wiedergabe umziehen: "cast" schickt sie von hier auf das Gerät, "pull" holt sie von dort hierher, "handoff" schickt
 // sie von einem Gerät (from) auf ein anderes (device). busy nennt, was gerade läuft (Art und Gerät), damit nichts
@@ -35,7 +37,7 @@ function useMove() {
       else await pullFrom(device.id);
       notice(kind === 'pull' ? 'Spielt jetzt hier' : `Spielt jetzt auf ${device.name}`, 2500);
     } catch (err) {
-      notice(err.message || 'Das hat nicht geklappt.', 3500);
+      notice(friendlyError(err, 'Das hat nicht geklappt.'), 3500);
     } finally {
       setBusy(null);
     }
@@ -102,6 +104,17 @@ function DeviceVolume({ device }) {
           setVolume(value);
           send(device.id, 'setVolume', value);
         }}
+        onKeyDown={(e) => {
+          // Pfeile in 5-%-Schritten (Standard wären 2 %)
+          const next = sliderKey(e, { value: shown, min: 0, max: 1, small: 0.05, big: 0.2 });
+          if (next === null) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const value = Math.round(next * 100) / 100;
+          setVolume(value);
+          send(device.id, 'setVolume', value);
+        }}
+        aria-valuetext={volumeText(shown)}
         onPointerUp={release}
         onKeyUp={release}
         aria-label={`Lautstärke auf ${device.name}`}

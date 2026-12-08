@@ -14,6 +14,11 @@ import { useQueueGestures, useQueueSheet } from './queueGestures.js';
 import { queueKeys } from './queueKeys.js';
 import { morph } from './morph.js';
 import { REPEAT_LABEL, REPEAT_NEXT, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
+import { notice } from './toast.js';
+import { rovingKeys } from './rovingKeys.js';
+import { Seek } from './nowplaying/Seek.jsx';
+import { canSaveQueue, saveQueueAsPlaylist } from './nowplaying/queueSave.js';
+import { sliderKey, volumeText } from './nowplaying/sliderKeys.js';
 import { useNarrow } from './narrow.js';
 import { isTablet, touchWide, useTablet } from './tablet.js';
 import { DeviceLine, DevicesButton } from './Devices.jsx';
@@ -38,7 +43,6 @@ const loadNow = () =>
   });
 const NowPanel = lazy(() => import('./NowPanel.jsx'));
 const Lyrics = lazy(() => loadNow().then((module) => ({ default: module.Lyrics })));
-const saveQueueAsPlaylist = (queue, index) => loadNow().then((module) => module.saveQueueAsPlaylist(queue, index));
 
 // Die Spalte rechts zeigt zuerst so viele Titel; „Weitere N Titel“ holt jeweils MORE nach. Das Zeichnen von
 // Hunderten Zeilen mit Cover ließ das Tablet beim Öffnen der Spalte und bei jedem Titelwechsel ruckeln.
@@ -203,7 +207,7 @@ function Queue({ onClose, docked = false }) {
 
   const hasNext = index < queue.length - 1;
   // Speichern geht nur mit Titeln aus Jellyfin; Spotify-Titel und lokale Dateien fallen heraus. Ohne einen davon kein Knopf.
-  const savable = hasNext && queue.slice(index).some((t) => t && !t.spotify && !t.local);
+  const savable = hasNext && canSaveQueue(queue, index);
   const escape = (e) => {
     if (e.key === 'Escape') (sheetMode ? sheet.dismiss() : onClose());
   };
@@ -220,11 +224,11 @@ function Queue({ onClose, docked = false }) {
     return (
       <aside ref={ref} className="queue docked" aria-label="Warteschlange" tabIndex={-1} onKeyDown={escape}>
         <header>
-          <div className="queue-tabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'queue'} onClick={() => setTab('queue')}>
+          <div className="queue-tabs" role="tablist" aria-label="Warteschlange" onKeyDown={rovingKeys}>
+            <button role="tab" aria-selected={tab === 'queue'} tabIndex={tab === 'queue' ? 0 : -1} onClick={() => setTab('queue')}>
               Warteschlange
             </button>
-            <button role="tab" aria-selected={tab === 'past'} onClick={() => setTab('past')}>
+            <button role="tab" aria-selected={tab === 'past'} tabIndex={tab === 'past' ? 0 : -1} onClick={() => setTab('past')}>
               Zuletzt gespielt
             </button>
           </div>
@@ -232,7 +236,7 @@ function Queue({ onClose, docked = false }) {
             <Icon name="close" size={18} />
           </button>
         </header>
-        <div className="queue-body">
+        <div className="queue-body" role="tabpanel" aria-label={tab === 'queue' ? 'Warteschlange' : 'Zuletzt gespielt'}>
           {tab === 'queue' ? (
             <>
               <h3>Aktueller Titel</h3>
@@ -342,27 +346,6 @@ function ProgressLine() {
   return <span className="player-progress" style={{ '--fill': `${ratio * 100}%`, '--fill-ratio': ratio }} />;
 }
 
-function Seek() {
-  const { seek } = usePlayerActions();
-  const { position, duration } = useProgress();
-  return (
-    <div className="player-seek">
-      <span className="mono">{clock(position)}</span>
-      <input
-        type="range"
-        min={0}
-        max={duration || 0}
-        step={0.5}
-        value={Math.min(position, duration || 0)}
-        onChange={(e) => seek(Number(e.target.value))}
-        style={{ '--fill': `${duration ? (position / duration) * 100 : 0}%` }}
-        aria-label="Position im Titel"
-      />
-      <span className="mono">{clock(duration)}</span>
-    </div>
-  );
-}
-
 // Was in der rechten Spalte am PC steht: „Läuft gerade“, Songtext, Warteschlange oder nichts.
 // Ohne gespeicherte Wahl gilt die alte Einstellung des Songtexts, sonst wie bei Spotify „Läuft gerade“.
 const PANELS = ['now', 'lyrics', 'queue', 'none'];
@@ -437,7 +420,8 @@ export default function PlayerBar() {
         { name: 'np', from: barCover() }
       );
     if (NowPlaying) show();
-    else loadNow().then(show).catch(() => {});
+    // Lädt die Datei nicht (kein Netz, App wurde gerade aktualisiert), soll der Klick nicht still verpuffen
+    else loadNow().then(show).catch(() => notice('Der Player lässt sich gerade nicht öffnen. Versuch es gleich noch einmal.', 3000));
   };
   // Der große Player wird nach dem ersten Zeichnen im Leerlauf vorgeladen, damit er beim ersten Öffnen ohne Pause erscheint
   useEffect(() => {
@@ -694,7 +678,7 @@ export default function PlayerBar() {
               {repeat === 'one' && <span className="badge">1</span>}
             </button>
           </div>
-          <Seek />
+          <Seek compact />
         </div>
 
         <div className="player-side">
@@ -727,10 +711,19 @@ export default function PlayerBar() {
               step={0.01}
               value={volume}
               onChange={(e) => p.setVolume(Number(e.target.value))}
+              onKeyDown={(e) => {
+                // Pfeile in 5-%-Schritten statt 1 %, Bild hoch/runter in 20-%-Schritten
+                const next = sliderKey(e, { value: volume, min: 0, max: 1, small: 0.05, big: 0.2 });
+                if (next === null) return;
+                e.preventDefault();
+                e.stopPropagation();
+                p.setVolume(Math.round(next * 100) / 100);
+              }}
               onWheel={(e) => p.setVolume(Math.max(0, Math.min(1, Math.round((volume + (e.deltaY < 0 ? 0.05 : -0.05)) * 100) / 100)))}
               title="Lautstärke (Mausrad oder Strg + Pfeil hoch/runter)"
               style={{ '--fill': `${volume * 100}%` }}
               aria-label="Lautstärke"
+              aria-valuetext={volumeText(volume)}
             />
           </div>
         </div>
