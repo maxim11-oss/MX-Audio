@@ -1,7 +1,7 @@
 // Aufruf: node --test test/sameSong.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { oneVersion, sameSong, songKey, versionIndex } from '../web/src/sameSong.js';
+import { oneVersion, sameSong, songKey, sumVersions, versionGroups, versionIndex } from '../web/src/sameSong.js';
 
 const s = 10_000_000; // Jellyfin-Ticks je Sekunde
 const item = (Id, Name, Artists, sec, Album = '') => ({ Id, Name, Artists, Album, RunTimeTicks: sec * s });
@@ -28,4 +28,17 @@ test('Titel aus toTrack (name, artists, durationMs) passen zu Jellyfin-Einträge
   const track = { id: 'b', name: 'Party With The Boys', artists: [{ name: 'Don Toliver', id: 'x' }], durationMs: 155_400 };
   assert.equal(sameSong(track, single), true);
   assert.deepEqual(versionIndex([single, album]).others(track), ['a']);
+});
+
+test('Wiedergaben: Single und Album zählen zusammen, andere Songs nicht', () => {
+  const intro = item('i', 'Intro', ['Don Toliver'], 40);
+  const { groups, all } = versionGroups([single, album, intro], ['b', 'i']);
+  assert.deepEqual(groups, { b: ['b', 'a'], i: ['i'] });
+  assert.deepEqual(all.sort(), ['a', 'b', 'i']);
+  assert.deepEqual(sumVersions(groups, { a: 91, b: 16, i: 3 }), { b: 107, i: 3 });
+});
+
+test('Wiedergaben: unbekannter Titel und volle Anfrage bleiben bei der eigenen Zahl', () => {
+  assert.deepEqual(versionGroups([single, album], ['zz']).groups, { zz: ['zz'] });
+  assert.deepEqual(versionGroups([single, album], ['b'], 1).groups, { b: ['b'] });
 });

@@ -7,6 +7,7 @@ import { RANGES, createStats } from '../social/stats.js';
 import { createSocial } from './social.js';
 import { mountFriends } from './friends.js';
 import { dropTranslations } from './lyricsClean.js';
+import { sumVersions, versionGroups } from '../web/src/sameSong.js';
 
 // Nur was der Player braucht, wird an Jellyfin durchgereicht
 const ALLOWED = new RegExp(
@@ -683,13 +684,42 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   // Statistik (social/stats.js, plays). Immer über den Vergleichsdienst, denn nur er weiß, wer sich aus dem Vergleich
   // herausgenommen hat (die zählen nicht mit). Ohne Dienst 502, die App zeigt dann keine Zahlen (Jellyfins eigener
   // Zähler ist rund doppelt so hoch und darum nicht der Ersatz).
+  // Derselbe Song auf Single und Album zählt zusammen (sameSong.js, versionGroups): Jede Version zeigt die Summe.
+  // Dafür braucht es alle Titel mit Name, Künstlern und Länge. Jellyfin braucht dafür bei 16.000 Titeln rund 15 s;
+  // deshalb wird die Liste beim Start geholt, danach alle 10 Minuten still im Hintergrund erneuert, während die alte
+  // weiter gilt. Ist noch keine da, wartet eine Seite höchstens 2 s und zählt sonst jeden Eintrag für sich wie vorher.
+  let versionList = null; // { at, items } die zuletzt geladene Liste
+  let versionLoading = null; // Promise, solange Jellyfin lädt
+  function loadVersions() {
+    versionLoading ??= library('Items', { includeItemTypes: 'Audio', recursive: 'true', enableUserData: 'false', enableImages: 'false', limit: '200000' })
+      .then((data) => {
+        if (!data) return versionList?.items || [];
+        const items = credits.enrichAll(data).Items.map((item) => ({ Id: item.Id, Name: item.Name, Artists: item.Artists, AlbumArtist: item.AlbumArtist, RunTimeTicks: item.RunTimeTicks }));
+        versionList = { at: Date.now(), items };
+        return items;
+      })
+      .finally(() => {
+        versionLoading = null;
+      });
+    return versionLoading;
+  }
+  async function versionItems() {
+    if (versionList) {
+      if (Date.now() - versionList.at > 10 * 60 * 1000) loadVersions().catch(() => {});
+      return versionList.items;
+    }
+    return Promise.race([loadVersions(), new Promise((resolve) => setTimeout(resolve, 2000, []))]);
+  }
+  setTimeout(() => store.data.jellyfin && loadVersions().catch(() => {}), 5000).unref?.();
+
   router.get('/plays', requireJellyfin, async (req, res) => {
-    const ids = String(req.query.ids || '').split(',');
+    const ids = String(req.query.ids || '').split(',').filter((id) => ID.test(id));
     // fresh=1: gerade wurde ein Titel dieser Seite gehört, am Gemerkten des Dienstes vorbei zählen
     const fresh = req.query.fresh === '1' ? '&fresh=1' : '';
     try {
-      const data = await social.call(`/plays?scope=all&ids=${encodeURIComponent(ids.join(','))}${fresh}`);
-      res.json(data);
+      const { groups, all } = versionGroups(await versionItems().catch(() => []), ids);
+      const data = await social.call(`/plays?scope=all&ids=${encodeURIComponent(all.join(','))}${fresh}`);
+      res.json(data && sumVersions(groups, data));
     } catch (err) {
       statsFail(res, err);
     }

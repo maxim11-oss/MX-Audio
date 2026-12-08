@@ -67,3 +67,41 @@ export function versionIndex(items) {
     },
   };
 }
+
+// Wiedergaben je Song statt je Eintrag (Maxim 8.12.: Single 91, Album 16, obwohl es derselbe Song ist).
+// library: alle Titel der Bibliothek (Jellyfin-Einträge), ids: Titel der offenen Seite.
+// Liefert { groups, all }: groups Id → Ids aller Versionen (die Id selbst zuerst), all alle Ids zum Abfragen.
+// cap: höchstens so viele Ids insgesamt (der Dienst zählt höchstens 300 je Anfrage); die Titel der Seite gehen vor,
+// fehlt danach Platz, bleibt ein Titel bei seiner eigenen Zahl.
+export function versionGroups(library, ids, cap = 300) {
+  const byId = new Map();
+  const byKey = new Map();
+  for (const item of library || []) {
+    const id = item.Id ?? item.id;
+    if (!id) continue;
+    byId.set(id, item);
+    const key = songKey(item);
+    if (key) byKey.set(key, [...(byKey.get(key) || []), item]);
+  }
+  const page = [...new Set(ids)];
+  const all = new Set(page);
+  const groups = {};
+  for (const id of page) {
+    const item = byId.get(id);
+    const ms = lengthMs(item);
+    const others = item ? (byKey.get(songKey(item)) || []).filter((v) => (v.Id ?? v.id) !== id && sameLength(lengthMs(v), ms)).map((v) => v.Id ?? v.id) : [];
+    const fresh = others.filter((o) => !all.has(o));
+    if (all.size + fresh.length > cap) {
+      groups[id] = [id];
+      continue;
+    }
+    for (const o of fresh) all.add(o);
+    groups[id] = [id, ...others];
+  }
+  return { groups, all: [...all] };
+}
+
+// Zahlen je Eintrag (counts: Id → Zahl) zu Zahlen je Song für die Titel der Seite
+export function sumVersions(groups, counts) {
+  return Object.fromEntries(Object.entries(groups).map(([id, versions]) => [id, versions.reduce((sum, v) => sum + (Number(counts?.[v]) || 0), 0)]));
+}
