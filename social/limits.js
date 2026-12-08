@@ -9,6 +9,11 @@ export const LIMITS = {
   friendRequests: ['Freundschaftsanfragen', 10, 3_600_000],
   shares: ['Freigaben', 5, 3_600_000],
   uploads: ['Uploads', 300, 3_600_000],
+  // Die alten Routen (Statistik, Pins, Bibliothek, Geräte, Last.fm …): großzügig, denn mehrere Geräte melden sich
+  // regelmäßig. Die Wartenden (Long-Poll) zählen nicht mit.
+  api: ['Anfragen (alt)', 600, 60_000],
+  // fresh=1 umgeht den Zwischenspeicher und kostet Jellyfin mehrere Abfragen
+  fresh: ['Frische Abfragen', 10, 60_000],
 };
 export const MAX_FRIENDS = 100;
 export const MAX_OPEN_REQUESTS = 20;
@@ -32,6 +37,20 @@ export function cleanText(value, { multiline = false } = {}) {
   return text.trim();
 }
 
+// Zeitlimits des HTTP-Servers. requestTimeout gilt für das Empfangen einer ganzen Anfrage: Ein 300-MB-Upload über
+// eine langsame Leitung braucht länger als Nodes Standard (5 Minuten), die App erlaubt 15 Minuten.
+export const SERVER_TIMEOUTS = { requestTimeout: 20 * 60_000, headersTimeout: 30_000, keepAliveTimeout: 5_000, maxConnections: 1000 };
+export function hardenServer(server, overrides = {}) {
+  const t = { ...SERVER_TIMEOUTS, ...Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== undefined)) };
+  server.requestTimeout = t.requestTimeout;
+  server.headersTimeout = t.headersTimeout;
+  server.keepAliveTimeout = t.keepAliveTimeout;
+  server.maxConnections = t.maxConnections;
+  return server;
+}
+
+// loginMax: falsche Anmeldungen je Adresse UND Zugang, bevor genau dieser Zugang von dieser Adresse aus gesperrt wird.
+// Andere Zugänge (und damit alle gültigen Konten hinter derselben Adresse) bleiben unberührt.
 export function createLimits({ now = Date.now, loginMax = 20, loginWindow = 10 * 60 * 1000 } = {}) {
   const buckets = new Map(); // Schlüssel → Zeitpunkte
   const recent = (key, window, t) => {
@@ -42,6 +61,11 @@ export function createLimits({ now = Date.now, loginMax = 20, loginWindow = 10 *
   };
   const wait = (list, window, t) => Math.max(1, Math.ceil((list[0] + window - t) / 1000));
 
+  // Alte Einträge wegräumen, damit viele verschiedene Schlüssel den Speicher nicht füllen
+  const prune = (t) => {
+    if (buckets.size > 20000) for (const k of [...buckets.keys()]) recent(k, k.startsWith('login:') ? loginWindow : 3_600_000, t);
+  };
+
   // Zählt einen Treffer; wirft 429 mit Retry-After, wenn das Fenster voll ist
   function enforce(key, [label, max, window]) {
     const t = now();
@@ -49,23 +73,25 @@ export function createLimits({ now = Date.now, loginMax = 20, loginWindow = 10 *
     if (list.length >= max) throw fail(429, 'Zu viele Anfragen, bitte kurz warten.', { retryAfter: wait(list, window, t) });
     list.push(t);
     buckets.set(`${label}:${key}`, list);
-    if (buckets.size > 20000) for (const k of buckets.keys()) recent(k, 3_600_000, t);
+    prune(t);
   }
 
-  // Fehlgeschlagene Anmeldungen je Adresse: nach zu vielen ist die Adresse eine Weile gesperrt
-  const loginKey = (ip) => `login:${ip}`;
+  // Fehlgeschlagene Anmeldungen je Adresse und Zugang (tokenKey: Hash des Zugangs, nie der Zugang selbst)
+  const pairKeyOf = (ip, tokenKey) => `login:${ip}:${tokenKey}`;
   return {
     enforce,
-    loginBlocked(ip) {
+    loginBlocked(ip, tokenKey = '') {
       const t = now();
-      const list = recent(loginKey(ip), loginWindow, t);
-      return list.length >= loginMax ? wait(list, loginWindow, t) : 0;
+      const pair = recent(pairKeyOf(ip, tokenKey), loginWindow, t);
+      return pair.length >= loginMax ? wait(pair, loginWindow, t) : 0;
     },
-    loginFailed(ip) {
+    loginFailed(ip, tokenKey = '') {
       const t = now();
-      const list = recent(loginKey(ip), loginWindow, t);
+      const key = pairKeyOf(ip, tokenKey);
+      const list = recent(key, loginWindow, t);
       list.push(t);
-      buckets.set(loginKey(ip), list);
+      buckets.set(key, list);
+      prune(t);
     },
   };
 }

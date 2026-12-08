@@ -232,15 +232,15 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
     const p = profileOf(id);
     const out = { id, name: user.name, bio: p.bio, favoriteTrackId: p.favoriteTrackId, pinnedPlaylistIds: p.pinnedPlaylistIds, showNow: p.showNow, showRecent: p.showRecent, showTop: p.showTop };
     if (id !== me.id) out.since = rel(me.id, id).since;
-    // Was gerade läuft, steht nur da, wenn das Konto es zeigt
-    if (p.showNow) out.now = await stats.nowOf(id).catch(() => null);
+    // Was gerade läuft, steht nur da, wenn das Konto es zeigt und seine Hördaten teilt (das eigene Profil sieht man ganz)
+    if (p.showNow && (id === me.id || !isHidden(id))) out.now = await stats.nowOf(id).catch(() => null);
     return out;
   }
 
   async function recent(me, id) {
     if (typeof id !== 'string' || !ID.test(id)) throw notFound();
     if (id !== me.id) await requireFriend(me.id, id);
-    if (!profileOf(id).showRecent && id !== me.id) return { visible: false, items: [] };
+    if ((!profileOf(id).showRecent || isHidden(id)) && id !== me.id) return { visible: false, items: [] };
     return { visible: true, items: await stats.recent(id) };
   }
 

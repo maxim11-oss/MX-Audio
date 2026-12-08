@@ -1,15 +1,30 @@
 // Zugang zum Vergleichsdienst (Ordner social/), der neben Jellyfin läuft. Die App sucht ihn selbst: unter
 // der Jellyfin-Adresse mit dem Pfad /musikapp-social (Reverse Proxy) oder am selben Rechner auf Port 4320.
-// Dorthin geht der eigene Jellyfin-Zugang, also nur an den Rechner, bei dem man ohnehin angemeldet ist.
+// Dorthin geht der eigene Jellyfin-Zugang, also nur an den Rechner, bei dem man ohnehin angemeldet ist. Der Weg über
+// den Pfad hat Vorrang, wenn beide antworten. Port 4320 (immer derselbe Host wie die Jellyfin-Adresse, unverschlüsselt)
+// gilt nur bei einer http-Jellyfin-Adresse oder wenn der Host im Heimnetz liegt: Eine öffentliche https-Adresse fällt
+// nie auf Klartext zurück. Weiterleitungen werden nie befolgt.
 //
 // Der Dienst meldet in /health seine Version. Ab Version 6 mit social:true kennt er Freunde, Chat und Profile
 // (/v1/*); available() sagt, ob das der Fall ist. Ältere Dienste laufen für Vergleich und Geräte unverändert weiter.
-export function createSocial(store, base) {
+// Adresse im Heimnetz: private IPv4-Bereiche, Loopback, lokales IPv6, Namen ohne Punkt oder auf .local/.lan/.home.arpa/.internal
+export function isLanHost(hostname) {
+  const host = String(hostname).toLowerCase().replace(/^\[|\]$/g, '');
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+  }
+  if (host.includes(':')) return host === '::1' || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host);
+  return !host.includes('.') || /\.(local|lan|home\.arpa|internal)$/.test(host);
+}
+
+export function createSocial(store, base, { directPort = 4320 } = {}) {
   let found = null; // { base, url, social, until }
 
   async function probe(url) {
     try {
-      const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(3000) });
+      const res = await fetch(`${url}/health`, { redirect: 'manual', signal: AbortSignal.timeout(3000) });
       if (!res.ok) return null;
       const health = await res.json();
       if (health.service !== 'musikapp-social') return null;
@@ -24,9 +39,12 @@ export function createSocial(store, base) {
     if (!server || !URL.canParse(server)) return null;
     if (found && found.base === server && Date.now() < found.until) return found;
     const { protocol, hostname } = new URL(server);
-    const hits = (await Promise.all([probe(`${server}/musikapp-social`), probe(`${protocol}//${hostname}:4320`)])).filter(Boolean);
-    // Ein Dienst mit Freunde-Funktion hat Vorrang vor einem älteren
-    const hit = hits.find((candidate) => candidate.social) || hits[0] || null;
+    // Direkt (Port 4320, derselbe Host) nur bei http oder im Heimnetz, sonst wäre es ein Rückfall auf Klartext im Internet
+    const candidates = [`${server}/musikapp-social`];
+    if (protocol === 'http:' || isLanHost(hostname)) candidates.push(`http://${hostname}:${directPort}`);
+    const hits = await Promise.all(candidates.map(probe));
+    // Der Proxy-Weg hat Vorrang, wenn er antwortet; sonst der direkte
+    const hit = hits.find(Boolean) || null;
     // Ohne Fund bald wieder nachsehen: Der Dienst kann gerade erst eingerichtet worden sein
     found = { base: server, url: hit?.url || null, social: Boolean(hit?.social), until: Date.now() + (hit ? 10 * 60 * 1000 : 60 * 1000) };
     return found;
@@ -43,6 +61,7 @@ export function createSocial(store, base) {
         method,
         headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
+        redirect: 'manual',
         signal: AbortSignal.timeout(timeout),
       });
     } catch {
@@ -71,6 +90,7 @@ export function createSocial(store, base) {
         method,
         headers: { Authorization: `Bearer ${store.data.jellyfin.token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
+        redirect: 'manual',
         signal: AbortSignal.timeout(timeout),
       });
     } catch {
@@ -96,6 +116,7 @@ export function createSocial(store, base) {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'Content-Length': String(length) },
         body: stream,
         duplex: 'half',
+        redirect: 'manual',
         signal: AbortSignal.timeout(15 * 60 * 1000),
       });
     } catch {
