@@ -17,6 +17,7 @@ import { createSpotifyMirror } from './spotifyMirror.js';
 import { createCovers } from './covers.js';
 import { createVideos } from './videos.js';
 import { createLocalMusic } from './localMusic.js';
+import { createCrashLog, installCrashHandlers } from './crashGuard.js';
 
 // Der eingebaute Server von MX Audio, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
 // und kommt deshalb ohne eigenes Passwort aus.
@@ -160,6 +161,7 @@ export function listenOnFreePort(app, wanted) {
 
 // Ohne Fenster starten (für die Arbeit an der Oberfläche): node server/index.js
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+  installCrashHandlers(createCrashLog(path.resolve(process.env.DATA_DIR || 'data')));
   const { port } = await startServer({ dataDir: path.resolve(process.env.DATA_DIR || 'data') });
   console.log(`Server von MX Audio läuft auf http://127.0.0.1:${port}`);
 }
