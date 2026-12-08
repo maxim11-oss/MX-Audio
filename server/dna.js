@@ -597,7 +597,7 @@ function makeWriter(file, label) {
     while (pending !== null) {
       inflight = pending;
       pending = null;
-      const tmp = `${file}.${process.pid}-${++counter}.tmp`;
+      const tmp = (current = `${file}.${process.pid}-${++counter}.tmp`);
       try {
         await fs.promises.writeFile(tmp, inflight);
         await fs.promises.rename(tmp, file);
@@ -623,6 +623,7 @@ function makeWriter(file, label) {
       try {
         fs.writeFileSync(`${file}.sync.tmp`, text);
         fs.renameSync(`${file}.sync.tmp`, file);
+        if (current) fs.rmSync(current, { force: true });
       } catch (err) {
         console.error(`${label} nicht gespeichert: ${err.message}`);
       }
