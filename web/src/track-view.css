@@ -216,49 +216,98 @@
     text-underline-offset: 3px;
   }
 }
-dialog.plays-who {
-  width: min(24rem, calc(100vw - 2rem));
+.plays-who {
+  position: fixed;
+  z-index: 60;
+  width: min(17rem, calc(100vw - 24px));
+  padding: 12px 14px 14px;
+  border-radius: 8px;
+  background: #282828;
+  box-shadow: 0 16px 24px rgb(0 0 0 / 0.3), 0 6px 8px rgb(0 0 0 / 0.2);
+  color: var(--ink);
+  animation: plays-who-in 120ms var(--m-ease-out, ease-out);
+  transform-origin: top right;
 }
-dialog.plays-who .picker-body {
-  gap: 0.75rem;
-  width: auto;
+.plays-who.above {
+  transform-origin: bottom right;
 }
-.plays-who-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
+@keyframes plays-who-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
 }
-.plays-who-head h2 {
+@media (prefers-reduced-motion: reduce) {
+  .plays-who {
+    animation: none;
+  }
+}
+.plays-who-sum {
+  margin: 0 0 10px;
+  color: var(--dim);
+  font-size: 0.8125rem;
+}
+.plays-who-sum strong {
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.plays-who-none {
   margin: 0;
-  font-size: 1.15rem;
-  overflow-wrap: anywhere;
+  color: var(--dim);
+  font-size: 0.875rem;
 }
 .plays-who-list {
   display: grid;
-  gap: 0.35rem;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* Bild links über beide Zeilen, rechts daneben Name und Zahl, darunter der Balken */
 .plays-who-list li {
   display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'face name n'
+    'face bar bar';
+  column-gap: 10px;
+  row-gap: 5px;
   align-items: center;
-  gap: 0.75rem;
-  min-height: 48px;
 }
 .plays-who-list .avatar {
-  width: 2.5rem;
-  font-size: 1rem;
+  grid-area: face;
+  width: 28px;
+  font-size: 0.75rem;
 }
-.plays-who-list strong {
+.plays-who-name {
+  grid-area: name;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
-.plays-who-list .mono {
-  justify-self: end;
-  font-size: 0.95rem;
+.plays-who-n {
+  grid-area: n;
+  color: var(--dim);
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
+}
+.plays-who-bar {
+  grid-area: bar;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.1);
+  overflow: hidden;
+}
+.plays-who-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: rgb(255 255 255 / 0.55);
+}
+/* Der eigene Anteil in Grün, wie überall in der App „du“ */
+.plays-who-list li.me .plays-who-bar i {
+  background: var(--accent);
 }

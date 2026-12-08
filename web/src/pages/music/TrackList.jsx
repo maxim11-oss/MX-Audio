@@ -1,5 +1,5 @@
 // Titelliste mit Zeilen, Spaltenkopf, Mehrfachauswahl und Menüs
-import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clock } from '../../format.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
@@ -133,7 +133,8 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
                   // Antippen zeigt, wer wie oft gehört hat; die Zeile selbst spielt dabei nicht los
                   onClick: (e) => {
                     e.stopPropagation();
-                    host.current.whoPlayed(item);
+                    const anchor = e.currentTarget.getBoundingClientRect();
+                    host.current.whoPlayed((open) => (open?.item === item ? null : { item, anchor }));
                   },
                   onDoubleClick: (e) => e.stopPropagation(),
                 }
@@ -349,14 +350,15 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
   const chosen = [...selected].sort((a, b) => a - b).filter((n) => tracks[n]);
   const chosenTracks = chosen.map((n) => tracks[n]);
   const forPlaylist = chosen.map((n) => items[n]).filter((item) => !item.spotify && !item.local);
-  const [who, setWho] = useState(null);
+  const [who, setWho] = useState(null); // { item, anchor }: wer den Titel wie oft gehört hat (PlaysWho.jsx)
+  const closeWho = useCallback(() => setWho(null), []);
   host.current = { player, play, select, onRemove, queued: setQueued, chosenTracks, forPlaylist, whoPlayed: setWho };
 
   return (
     <>
     {who && (
       <Suspense fallback={null}>
-        <PlaysWho item={who} onClose={() => setWho(null)} />
+        <PlaysWho item={who.item} anchor={who.anchor} onClose={closeWho} />
       </Suspense>
     )}
     {/* PC: Spaltenkopf der Tabelle (am Handy ausgeblendet) */}
