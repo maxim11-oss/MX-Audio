@@ -5,7 +5,7 @@ import { Avatar } from '../../ShareSheet.jsx';
 
 // Wer etwas wie oft gehört hat (Maxim 8.12.: „überall wo man die Wiedergaben hat“). Ein kleines Feld direkt an der
 // angetippten Stelle, ohne die Seite abzudunkeln (das erste, ein Fenster in der Mitte, fand Maxim hässlich). Schließt
-// bei Klick daneben, Esc und Scrollen; dieselbe Stelle noch einmal schließt es auch.
+// bei Klick daneben, Esc und wenn die Stelle beim Scrollen wegrutscht; dieselbe Stelle noch einmal schließt es auch.
 // Die Zahlen kommen auf zwei Wegen:
 //   load:   holt { total, people } selbst, für einen Song über alle Versionen (server/music.js /plays/who)
 //   people: schon bekannt, etwa die Hörer einer Rangliste der Freunde-Statistik ({ id, name, plays, me })
@@ -18,7 +18,17 @@ export const groupWho = (kind, id, range) => () => api(`/music/plays/in?${new UR
 // unit: was gezählt wird, sonst Wiedergaben; die Profilbilder der Freunde-Statistik zeigen so Minuten
 const PLAYS = { one: 'Wiedergabe', many: 'Wiedergaben' };
 
-function WhoPopover({ anchor, load, people: given, unit = PLAYS, align = 'right', host = document.body, onClose }) {
+// Ab so vielen Pixeln gilt die angetippte Stelle als verschoben (Feld steht dann falsch und schließt)
+const MOVED = 24;
+
+// Hat sich die angetippte Stelle merklich bewegt? Ohne Element (oder nicht mehr auf der Seite) gilt: ja
+export function anchorMoved(el, anchor, limit = MOVED) {
+  if (!el?.isConnected) return true;
+  const now = el.getBoundingClientRect();
+  return Math.abs(now.top - anchor.top) >= limit || Math.abs(now.left - anchor.left) >= limit;
+}
+
+function WhoPopover({ anchor, el, load, people: given, unit = PLAYS, align = 'right', host = document.body, onClose }) {
   const [state, setState] = useState(() => (given ? { data: { total: given.reduce((n, p) => n + p.plays, 0), people: given }, error: null } : { data: null, error: null }));
   const box = useRef(null);
   const [place, setPlace] = useState(null);
@@ -51,17 +61,23 @@ function WhoPopover({ anchor, load, people: given, unit = PLAYS, align = 'right'
     // Ein Klick auf eine Stelle mit Zahlen regelt das selbst (dieselbe schließt, eine andere öffnet dort)
     const away = (e) => !box.current?.contains(e.target) && !e.target.closest?.('[data-who]') && onClose();
     const key = (e) => e.key === 'Escape' && onClose();
+    // Am Handy kommen ständig kleine Scroll- und Größen-Ereignisse (Finger zuckt beim Antippen, Liste rückt beim
+    // Nachladen der Zahlen, Systemleiste blendet ein und aus). Maxim 9.12.: „geht schnell weg, obwohl man noch drauf
+    // ist“. Darum schließt es nur, wenn die Stelle wirklich weggerutscht ist bzw. das Fenster breiter oder schmaler wird.
+    const scroll = (e) => !box.current?.contains(e.target) && anchorMoved(el, anchor) && onClose();
+    const width = window.innerWidth;
+    const resize = () => window.innerWidth !== width && onClose();
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', key);
-    window.addEventListener('scroll', onClose, true);
-    window.addEventListener('resize', onClose);
+    window.addEventListener('scroll', scroll, true);
+    window.addEventListener('resize', resize);
     return () => {
       document.removeEventListener('pointerdown', away, true);
       document.removeEventListener('keydown', key);
-      window.removeEventListener('scroll', onClose, true);
-      window.removeEventListener('resize', onClose);
+      window.removeEventListener('scroll', scroll, true);
+      window.removeEventListener('resize', resize);
     };
-  }, [onClose]);
+  }, [onClose, el, anchor]);
 
   const { data, error } = state;
   const list = data ? [...data.people].sort((a, b) => b.plays - a.plays) : [];
@@ -115,7 +131,7 @@ export function useWho() {
     // Dieselbe Stelle noch einmal schließt; eine andere (etwa Zahl statt Profilbilder derselben Zeile) öffnet dort
     setWho((open) => (open?.el === el ? null : { ...spec, anchor, host, el }));
   }, []);
-  return [who ? <WhoPopover key={`${who.key}-${who.anchor.left}-${who.anchor.top}`} anchor={who.anchor} load={who.load} people={who.people} unit={who.unit} align={who.align} host={who.host} onClose={close} /> : null, show];
+  return [who ? <WhoPopover key={`${who.key}-${who.anchor.left}-${who.anchor.top}`} anchor={who.anchor} el={who.el} load={who.load} people={who.people} unit={who.unit} align={who.align} host={who.host} onClose={close} /> : null, show];
 }
 
 export const whoProps = (show, spec, label = 'Wer wie oft gehört hat') => ({
@@ -136,7 +152,7 @@ export const whoProps = (show, spec, label = 'Wer wie oft gehört hat') => ({
 export const listenersOf = (listeners, meId) => (listeners || []).map((l) => ({ id: l.id, name: l.name, plays: l.plays, me: l.id === meId }));
 
 // Die Zahl in Titellisten (TrackList.jsx)
-export default function PlaysWho({ item, anchor, host, onClose }) {
+export default function PlaysWho({ item, anchor, el, host, onClose }) {
   const load = useRef(songWho(item.Id)).current;
-  return <WhoPopover anchor={anchor} load={load} host={host} onClose={onClose} />;
+  return <WhoPopover anchor={anchor} el={el} load={load} host={host} onClose={onClose} />;
 }

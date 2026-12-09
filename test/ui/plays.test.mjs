@@ -58,3 +58,38 @@ test('Wiedergaben: erst zwei Fehler, dann Zahlen; ein leerer Nachtrag wischt sie
   assert.equal(after[0], String(Number(before[0]) + 1), 'gehörter Titel zeigt eins mehr');
   await pc.unfake('*/api/music/plays*');
 });
+
+// Maxim 9.12.: das Wer-wie-oft-Feld „geht schnell weg, obwohl man noch drauf ist“. Kleine Scroll- und
+// Größen-Ereignisse (Finger zuckt, Systemleiste am Handy) lassen es stehen; erst wenn die Zahl wegrutscht, geht es zu.
+test('Wer wie oft: bleibt bei kleinem Scrollen offen, schließt erst, wenn die Stelle wegrutscht', { skip }, async () => {
+  await pc.fake('*/api/music/plays?*', (url) => {
+    const ids = (new URL(url).searchParams.get('ids') || '').split(',').filter(Boolean);
+    return Object.fromEntries(ids.map((id, i) => [id, 10 + i]));
+  });
+  await pc.fake('*/api/music/plays/who*', () => ({ total: 12, people: [{ id: 'a'.repeat(32), name: 'maxim', plays: 9, me: true }, { id: 'b'.repeat(32), name: 'Konstantin', plays: 3 }] }));
+  await pc.resize(1400, 420, false);
+  await pc.goto(stack.web);
+  await pc.click(`js:[...document.querySelectorAll(".card")].find((e) => e.innerText.split("\\n")[0] === "Graduation")`);
+  await pc.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === 'Graduation') && [...document.querySelectorAll('.tracks .track-plays[data-who]')].some((e) => e.getClientRects().length && e.getBoundingClientRect().top > 0)`, 'Zahlen in der Albumliste', 15000);
+  // Die Zahl der dritten Zeile antippen; scrollbaren Vorfahren merken
+  await pc.run(() => {
+    const cell = [...document.querySelectorAll('.tracks .track-plays[data-who]')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().top > 0)[0];
+    if (!cell) throw new Error('Keine sichtbare Zahl gefunden');
+    window.__cell = cell;
+    let box = cell.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    window.__scroller = box || document.scrollingElement;
+    cell.click();
+  });
+  await pc.waitFor(`!!document.querySelector('.plays-who') && document.querySelector('.plays-who').innerText.includes('Konstantin')`, 'Feld offen');
+  // Kleines Zucken und eine Größenänderung ohne andere Breite (Systemleiste)
+  await pc.run(() => { window.__scroller.scrollTop += 4; window.dispatchEvent(new Event('resize')); });
+  await sleep(300);
+  assert.ok(await pc.eval(`!!document.querySelector('.plays-who')`), 'nach 4 px Scrollen noch offen');
+  // Richtig scrollen: die Zahl rutscht weg, das Feld geht zu
+  const moved = await pc.run(() => { const t0 = window.__cell.getBoundingClientRect().top; window.__scroller.scrollTop += 200; return t0 - window.__cell.getBoundingClientRect().top; });
+  assert.ok(moved >= 24, `Zahl ist um ${moved} px gerutscht`);
+  await pc.waitFor(`!document.querySelector('.plays-who')`, 'Feld nach Wegscrollen zu', 3000);
+  await pc.unfake('*/api/music/plays/who*');
+  await pc.unfake('*/api/music/plays?*');
+});

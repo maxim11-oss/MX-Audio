@@ -136,7 +136,8 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
                     e.stopPropagation();
                     const anchor = e.currentTarget.getBoundingClientRect();
                     const where = e.currentTarget.closest('dialog[open]') || document.body;
-                    host.current.whoPlayed((open) => (open?.item === item ? null : { item, anchor, where }));
+                    const el = e.currentTarget;
+                    host.current.whoPlayed((open) => (open?.item === item ? null : { item, anchor, where, el }));
                   },
                   onDoubleClick: (e) => e.stopPropagation(),
                 }
@@ -360,7 +361,7 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
     <>
     {who && (
       <Suspense fallback={null}>
-        <PlaysWho item={who.item} anchor={who.anchor} host={who.where} onClose={closeWho} />
+        <PlaysWho item={who.item} anchor={who.anchor} el={who.el} host={who.where} onClose={closeWho} />
       </Suspense>
     )}
     {/* PC: Spaltenkopf der Tabelle (am Handy ausgeblendet) */}
