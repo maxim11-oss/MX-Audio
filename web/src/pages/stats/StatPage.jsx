@@ -18,6 +18,9 @@ import { fold } from './coverKey.js';
 // die Rangliste mit großen Bildern. Pfeile zeigen, wie sich der Platz gegenüber dem Zeitraum davor verändert hat
 // (nach Last.fm). kind: 'tracks' | 'artists' | 'albums'. group: die Listen aller Freunde zusammen (groupLists),
 // dann mit Profilbildern oben und wer wie viel beigetragen hat
+// Künstler eines Eintrags kann Text oder Objekt sein
+const artistName = (entry) => (typeof entry.artist === 'object' ? entry.artist?.name : entry.artist) || '';
+
 export function StatPage({ kind, range, period, data, fm, artists, tracks, albums, group, users, lastfm, open, onSearch, onClose }) {
   const [before, setBefore] = useState(null);
   const hasGroup = Boolean(group);
@@ -59,11 +62,11 @@ export function StatPage({ kind, range, period, data, fm, artists, tracks, album
   // Sonst stünde da die Länge der Liste („10 Künstler“), obwohl es mehr waren.
   const exact = kind === 'tracks' || (kind === 'artists' && totals.artists > 0) || (kind === 'albums' && totals.albums > 0);
   // Platz im Zeitraum davor, nach Namen (Künstler) bzw. Name und Künstler
-  const keyOf = (entry) => (kind === 'artists' ? fold(entry.name) : `${fold(entry.name)}|${fold(entry.artist || entry.artist?.name || '')}`);
+  const keyOf = (entry) => (kind === 'artists' ? fold(entry.name) : `${fold(entry.name)}|${fold(artistName(entry))}`);
   const previous = new Map();
   if (before) {
     const source = { tracks: before.tracks, artists: before.artists, albums: before.albums }[kind] || [];
-    source.forEach((entry, i) => previous.set(kind === 'artists' ? fold(entry.name) : `${fold(entry.name)}|${fold(entry.artist)}`, i));
+    source.forEach((entry, i) => previous.set(kind === 'artists' ? fold(entry.name) : `${fold(entry.name)}|${fold(artistName(entry))}`, i));
   }
   const rows = useMemo(() => (group ? group[kind] : { tracks, artists, albums }[kind]).slice(0, 10), [kind, group, tracks, artists, albums]);
   // Die Listen der Gruppe kommen vollständig aus der Bibliothek, da gibt es nichts nachzuschlagen

@@ -79,3 +79,59 @@ test('Nachfragen gilt nicht, wenn inzwischen gespeichert wurde', async () => {
   await tick();
   assert.equal(last().autostart, true);
 });
+
+test('A ok, B scheitert (B zuerst): A bleibt stehen', async () => {
+  const { calls, saver, last, failed } = setup();
+  const load = saver.refresh();
+  calls[0].resolve({ a: false, b: false });
+  await load;
+  const first = saver.save({ a: true });
+  const second = saver.save({ b: true });
+  calls[2].reject(new Error('weg'));
+  await second;
+  assert.equal(last().a, true);
+  assert.equal(last().b, false);
+  calls[1].resolve({ a: true, b: false });
+  await first;
+  assert.deepEqual(last(), { a: true, b: false });
+  assert.equal(failed.length, 1);
+});
+
+test('A scheitert, B ok: B bleibt, A fällt zurück', async () => {
+  const { calls, saver, last } = setup();
+  const load = saver.refresh();
+  calls[0].resolve({ a: false, b: false });
+  await load;
+  const first = saver.save({ a: true });
+  const second = saver.save({ b: true });
+  calls[1].reject(new Error('weg'));
+  await first;
+  assert.equal(last().b, true);
+  calls[2].resolve({ a: false, b: true });
+  await second;
+  assert.deepEqual(last(), { a: false, b: true });
+});
+
+test('Ältere Antwort nach der neueren verwirft deren Wert nicht', async () => {
+  const { calls, saver, last } = setup();
+  const first = saver.save({ a: true });
+  const second = saver.save({ b: true });
+  calls[1].resolve({ a: false, b: true });
+  await second;
+  calls[0].resolve({ a: true, b: false });
+  await first;
+  assert.equal(last().a, true);
+  assert.equal(last().b, true);
+});
+
+test('Erster Speichervorgang scheitert vor der ersten Abfrage: nie null, danach Nachfrage', async () => {
+  const { calls, saver, shown } = setup();
+  const done = saver.save({ a: true });
+  calls[0].reject(new Error('weg'));
+  await done;
+  assert.ok(shown.every((s) => s !== null));
+  assert.equal(calls[1].method, 'GET');
+  calls[1].resolve({ a: false });
+  await tick();
+  assert.deepEqual(shown[shown.length - 1], { a: false });
+});

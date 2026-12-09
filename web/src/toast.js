@@ -6,11 +6,18 @@ let clearTimer = 0;
 let shownMs = 1500;
 // Beschriftung und Aufruf des Knopfes, solange ein Hinweis mit Knopf steht
 let action = null;
+// Zuletzt fokussiertes Element außerhalb des Hinweises: Dorthin kehrt der Fokus zurück, wenn der Hinweis ihn beim Ausblenden hält
+let lastOutside = null;
 
 function hide() {
   clearTimeout(timer);
   element.classList.remove('show');
   const button = element.querySelector('button');
+  // Hält der Hinweis den Fokus, vorher zurückgeben, sonst fällt er auf <body>
+  if (element.contains(document.activeElement)) {
+    const back = lastOutside;
+    if (back?.isConnected && !element.contains(back) && !back.closest('[inert]')) back.focus({ preventScroll: true });
+  }
   // Unsichtbar heißt nicht fokussierbar: Der Knopf hängt sonst mit alter Beschriftung weiter am Ende der Seite
   if (button) {
     button.tabIndex = -1;
@@ -59,7 +66,11 @@ function make() {
     };
     element.addEventListener('mouseenter', pause);
     element.addEventListener('mouseleave', resume);
-    element.addEventListener('focusin', pause);
+    element.addEventListener('focusin', (e) => {
+      pause();
+      const from = e.relatedTarget;
+      if (from instanceof Element && !element.contains(from)) lastOutside = from;
+    });
     element.addEventListener('focusout', resume);
     document.body.append(element);
   }

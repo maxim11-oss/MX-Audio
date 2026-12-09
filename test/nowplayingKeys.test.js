@@ -42,6 +42,10 @@ test('friendlyError: rohe Netz- und Serverfehler werden verständlich', () => {
   assert.equal(friendlyError(new Error('TypeError: x is undefined'), 'Nicht geklappt.'), 'Nicht geklappt.');
   assert.equal(friendlyError(new Error('Das andere Gerät ist nicht mehr da.')), 'Das andere Gerät ist nicht mehr da.');
   assert.equal(friendlyError(null, 'Nicht geklappt.'), 'Nicht geklappt.');
+  assert.equal(friendlyError(new Error('Verbinde zuerst Spotify.')), 'Verbinde zuerst Spotify.');
+  assert.equal(friendlyError(new Error('Zu viele offene Anfragen.')), 'Zu viele offene Anfragen.');
+  assert.equal(friendlyError(new Error('Failed to fetch')), 'Keine Verbindung. Versuch es gleich noch einmal.');
+  assert.equal(friendlyError(new Error('social_unavailable'), 'Ersatz'), 'Ersatz');
 });
 
 test('canSaveQueue: nur Jellyfin-Titel ab dem laufenden zählen', () => {

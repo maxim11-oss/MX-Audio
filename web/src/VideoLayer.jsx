@@ -42,8 +42,11 @@ export default function VideoLayer() {
     let last = 'x'; // erster Lauf schreibt oder leert immer
     const watched = new Set();
     const resize = new ResizeObserver(() => kick());
+    // Beobachtet genau die aktuellen Plätze; verschwundene werden abgemeldet
     const watch = (...els) => {
-      for (const el of els) if (el && !watched.has(el)) { watched.add(el); resize.observe(el); }
+      const now = new Set(els.filter(Boolean));
+      for (const el of watched) if (!now.has(el)) { watched.delete(el); resize.unobserve(el); }
+      for (const el of now) if (!watched.has(el)) { watched.add(el); resize.observe(el); }
     };
     const place = () => {
       const slot = findSlot();
@@ -64,6 +67,7 @@ export default function VideoLayer() {
         setMini(small);
       }
       let next = '';
+      if (!slot) watch();
       if (slot) {
         const box = slot.getBoundingClientRect();
         // Was aus dem scrollenden Bereich herausragt, wird abgeschnitten wie der Platz selbst

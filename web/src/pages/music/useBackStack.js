@@ -69,6 +69,7 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
     scrolls.current = entry.scrolls.slice();
     origins.current = entry.origins.slice();
     terms.current = entry.terms.slice();
+    triggers.current = [];
     depth.current = levels;
     restore.current = levels ? entry.scrolls[levels] || 0 : null;
     setStack(entry.stack);
@@ -165,6 +166,7 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
     return () => {
       watch.disconnect();
       clearTimeout(stop);
+      focusNew.current = false;
     };
   }, [stack]);
 

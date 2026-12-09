@@ -10,37 +10,54 @@ export function mergeDesktop(current, patch) {
   };
 }
 
-// request('GET') holt den Stand, request('PUT', patch) speichert; set(stand) zeigt ihn; fail(fehler) meldet ein Scheitern
+// request('GET') holt den Stand, request('PUT', patch) speichert; set(stand) zeigt ihn; fail(fehler) meldet ein Scheitern.
+// Angezeigt wird immer: zuletzt bestätigter Serverstand plus die noch laufenden Änderungen (in Reihenfolge).
+// Ein Fehler nimmt nur seine eigene Änderung heraus; ein neuerer Vorgang desselben Schlüssels bleibt darüber stehen.
 export function createDesktopSaver({ request, set, fail }) {
-  let state = null;
   let confirmed = null;
-  let seq = 0;
   let applied = 0;
-  let pending = 0;
-  const show = (next) => {
-    state = next;
-    set(next);
+  let seq = 0;
+  const running = new Map();
+  // je Schlüssel: Nummer des neuesten bestätigten Vorgangs
+  const keyApplied = {};
+  const view = () => {
+    if (confirmed === null && !running.size) return null;
+    let next = confirmed;
+    for (const patch of running.values()) next = mergeDesktop(next, patch);
+    return next;
   };
-  return {
+  // Nie null anzeigen: ohne bestätigten Stand und ohne laufende Änderung bleibt die Anzeige, wie sie ist
+  const render = () => {
+    const next = view();
+    if (next !== null) set(next);
+  };
+  const settle = (id, patch, answer) => {
+    running.delete(id);
+    if (answer !== undefined) {
+      if (id > applied) {
+        applied = id;
+        confirmed = answer;
+      } else {
+        // Ältere Antwort nach einer neueren: nur Schlüssel übernehmen, die kein neuerer Vorgang bestätigt hat
+        for (const key of Object.keys(patch)) {
+          if ((keyApplied[key] || 0) < id) confirmed = mergeDesktop(confirmed, { [key]: patch[key] });
+        }
+      }
+      for (const key of Object.keys(patch)) keyApplied[key] = Math.max(keyApplied[key] || 0, id);
+    }
+    render();
+  };
+  const self = {
     save(patch) {
       const id = ++seq;
-      pending++;
-      show(mergeDesktop(state, patch));
+      running.set(id, patch);
+      render();
       return request('PUT', patch)
-        .then((answer) => {
-          if (id > applied) {
-            applied = id;
-            confirmed = answer;
-          }
-          if (id === seq) show(answer);
-        })
+        .then((answer) => settle(id, patch, answer ?? {}))
         .catch((err) => {
-          // Nur der neueste Versuch rollt zurück; ein älterer wird vom neueren überholt
-          if (id === seq) show(confirmed);
+          settle(id, patch);
+          if (confirmed === null && !running.size) self.refresh();
           fail(err);
-        })
-        .finally(() => {
-          pending--;
         });
     },
     // Stand nachfragen; gilt nicht, wenn inzwischen gespeichert wurde oder wird
@@ -48,11 +65,12 @@ export function createDesktopSaver({ request, set, fail }) {
       const at = seq;
       return request('GET')
         .then((answer) => {
-          if (at !== seq || pending) return;
+          if (at !== seq || running.size) return;
           confirmed = answer;
-          show(answer);
+          render();
         })
         .catch(() => {});
     },
   };
+  return self;
 }
