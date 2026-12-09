@@ -23,8 +23,8 @@
     padding: 0;
     /* Grund: ruhiger senkrechter Verlauf von der Coverfarbe nach fast Schwarz, ohne Lichtfleck (das verschwommene
        Cover als Hintergrund entfällt in NowPlaying.jsx) */
-    --np-top: var(--ambient, #3a3a3a);
-    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 46%, #121212) 45%, #121212 80%);
+    --np-top: var(--ambient);
+    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 46%, var(--fixed-panel)) 45%, var(--fixed-panel) 80%);
   }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
@@ -51,7 +51,7 @@
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     gap: 0.9rem;
     padding: 0.75rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
-    background: color-mix(in srgb, var(--ambient, var(--deep)) 38%, #0c0c0c);
+    background: color-mix(in srgb, var(--ambient) 38%, #0c0c0c);
     animation: rise var(--m-base) var(--m-ease-emph) both;
     animation-duration: var(--m-base);
   }
@@ -155,7 +155,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgb(18 18 18 / 0.12) 0%, rgb(18 18 18 / 0.5) 45%, #121212 82%);
+    background: linear-gradient(180deg, rgb(18 18 18 / 0.12) 0%, rgb(18 18 18 / 0.5) 45%, var(--fixed-panel) 82%);
   }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
@@ -253,7 +253,7 @@
     content: '';
     position: absolute;
     box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent);
-    background: color-mix(in srgb, var(--ambient, #3a3a3a) 86%, #000);
+    background: color-mix(in srgb, var(--ambient) 86%, #000);
     /* Mitlaufende Kopfzeile: Die Fläche reicht nach oben hinter die Statusleiste, Titel und Knopf bleiben darunter */
     /* Kein eigenes top: sticky zählt schon ab dem Innenabstand von .np-main, der die Statusleiste enthält; das
        top: -0.5rem der Kopfzeile (.np-mini, weiter unten) setzt die Zeile damit direkt unter die Statusleiste */
@@ -457,7 +457,7 @@
     inset: -4% -12% -20%;
     z-index: var(--np-z-hinten);
     /*Weicher Schein ohne Weichzeichner-Filter: ein Verlauf, der nach außen ausläuft*/
-    background: radial-gradient(closest-side, var(--ambient, #3a3a3a) 35%, transparent 100%);
+    background: radial-gradient(closest-side, var(--ambient) 35%, transparent 100%);
     will-change: opacity;
     opacity: calc(0.1 + var(--beat, 0) * 0.3);
   }
@@ -678,7 +678,7 @@
   .np .np-seek input::-moz-range-track {
     height: 4px;
     border-radius: 2px;
-    background: linear-gradient(to right, #fff var(--fill, 0%), rgb(255 255 255 / 0.3) var(--fill, 0%));
+    background: linear-gradient(to right, #fff var(--fill, 0%), var(--white-30) var(--fill, 0%));
   }
   /* Knopf wächst beim Ziehen von 12 auf 16 px: über scale statt Breite/Höhe, damit nichts neu ausgemessen wird */
   .np .np-seek input::-webkit-slider-thumb {
@@ -902,7 +902,7 @@
     transition: color var(--m-slow) var(--m-ease-out), transform var(--m-slower) var(--m-ease-out);
   }
   .np-card-flow .np-card-lines button.past {
-    color: color-mix(in srgb, var(--ink) 32%, transparent);
+    color: color-mix(in srgb, var(--ink) 36%, transparent);
   }
   .np-card-lines p {
     color: var(--ink);
@@ -1064,7 +1064,7 @@
   }
   .np .np-card-lyrics {
     /*Etwas dunkler als der Grund: Kommende Zeilen stehen halb durchsichtig darauf*/
-    --card: color-mix(in srgb, var(--ambient, #3a3a3a) 80%, #000);
+    --card: color-mix(in srgb, var(--ambient) 80%, #000);
   }
   .np .np-card h2 {
     margin: 0 0 12px;
@@ -1110,7 +1110,7 @@
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 8px;
     padding: 12px 24px calc(16px + env(safe-area-inset-bottom, 0px));
-    background: color-mix(in srgb, var(--ambient, #3a3a3a) 80%, #000);
+    background: color-mix(in srgb, var(--ambient) 80%, #000);
     padding-top: calc(12px + var(--edge-top));
   }
   .np-side.open.lyrics-full > .tabs {
@@ -1292,7 +1292,7 @@
     padding-inline-end: 12%;
   }
   .np-side.open.lyrics-full .np-lyrics.synced button.past {
-    color: rgb(255 255 255 / 0.28);
+    color: rgb(255 255 255 / 0.36);
   }
   .np-side.open.lyrics-full .np-lyrics.synced button[aria-current='true'] {
     color: #fff;
@@ -1361,7 +1361,7 @@
     left: 100%;
     width: 100%;
     height: 100%;
-    background: #e22134 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'/%3E%3C/svg%3E") no-repeat left 1.25rem center / 24px;
+    background: var(--bad-solid) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'/%3E%3C/svg%3E") no-repeat left 1.25rem center / 24px;
     opacity: 0.6;
   }
   .np-queue li.swiping.armed::before {

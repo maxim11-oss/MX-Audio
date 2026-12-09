@@ -342,7 +342,8 @@
   resize: vertical;
 }
 .picker.import textarea:focus {
-  outline: none;
+  outline: 1px solid var(--channel);
+  outline-offset: 0;
   border-color: var(--channel);
 }
 .picker.import code {

@@ -400,7 +400,8 @@ dialog.dev-sheet::backdrop {
 }
 .dev-rename-input:focus {
   border-color: var(--accent);
-  outline: none;
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
 }
 
 .dev-row > .dev-rename-form {

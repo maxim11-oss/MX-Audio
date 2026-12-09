@@ -32,7 +32,7 @@ dialog.sheet-host.closing::backdrop {
   flex-direction: column;
   max-height: 80dvh;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: #282828;
+  background: var(--fixed-raised);
   border-radius: 12px 12px 0 0;
   /* Nur von unten hereingleiten; danach gehört transform der Geste */
   animation: sheet-in var(--m-slow) var(--m-ease-out);
@@ -53,7 +53,7 @@ dialog.sheet-host.closing::backdrop {
   height: 4px;
   margin: 8px auto 6px;
   border-radius: 2px;
-  background: rgb(255 255 255 / 0.3);
+  background: var(--white-30);
 }
 .sheet-head {
   flex: none;
@@ -108,7 +108,7 @@ dialog.sheet-host.closing::backdrop {
   background: none;
 }
 .sheet-list button:active {
-  background: rgb(255 255 255 / 0.1);
+  background: var(--white-10);
 }
 .sheet-list button:focus-visible {
   outline-offset: -2px;
@@ -131,7 +131,7 @@ dialog.sheet-host.closing::backdrop {
   max-width: calc(100vw - 2rem);
   padding: 0.7rem 1rem;
   border-radius: 6px;
-  background: #282828;
+  background: var(--fixed-raised);
   color: #fff;
   font-size: 0.9rem;
   font-weight: 500;
@@ -185,7 +185,7 @@ dialog.sheet-host.closing::backdrop {
     left: 100%;
     width: 100%;
     height: 100%;
-    background: #e22134 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'/%3E%3C/svg%3E") no-repeat left 1.25rem center / 24px;
+    background: var(--bad-solid) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'/%3E%3C/svg%3E") no-repeat left 1.25rem center / 24px;
     opacity: 0.6;
   }
   .queue li.swiping.armed::before {

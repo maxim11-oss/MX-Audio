@@ -18,7 +18,7 @@
   z-index: -1;
   inset: 0 0 auto;
   height: 26rem;
-  background: linear-gradient(var(--px-tint, #3a3a3a), color-mix(in srgb, var(--px-tint, #3a3a3a) 30%, var(--bg)) 60%, var(--bg));
+  background: linear-gradient(var(--px-tint, var(--tint-none)), color-mix(in srgb, var(--px-tint, var(--tint-none)) 30%, var(--bg)) 60%, var(--bg));
   pointer-events: none;
 }
 .prof.px .prof-body {
@@ -111,7 +111,7 @@ html:not(.touch) .px .px-outline:hover {
   min-width: 0;
 }
 html:not(.touch) .px .px-card:hover {
-  background: rgb(255 255 255 / 0.07);
+  background: var(--white-07);
 }
 .px .px-card .cover,
 .px .px-card .mix-art,
@@ -154,7 +154,7 @@ html:not(.touch) .px .px-card:hover {
   text-align: left;
 }
 html:not(.touch) .px .px-tracks button:hover {
-  background: rgb(255 255 255 / 0.07);
+  background: var(--white-07);
 }
 .px .px-tracks .cover {
   width: 2.75rem;

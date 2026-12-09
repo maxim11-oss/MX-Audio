@@ -101,7 +101,7 @@
     /*Nach unten knapp: Dort stehen Titel und Künstler*/
     inset: -30% -30% -4%;
     z-index: var(--np-z-hinten);
-    background: radial-gradient(closest-side, color-mix(in srgb, var(--ambient, #3a3a3a) 60%, #fff) 30%, transparent 100%);
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--ambient) 60%, #fff) 30%, transparent 100%);
     opacity: calc(0.35 + var(--beat, 0) * 0.65);
     will-change: opacity;
     pointer-events: none;

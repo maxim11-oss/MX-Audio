@@ -95,7 +95,7 @@
     min-width: 0;
     overflow: hidden;
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--white-07);
     transition: background var(--m-base) var(--m-ease-out);
   }
   .hs-tile:hover,
@@ -212,7 +212,7 @@
   .hs-shelf .card-wrap:focus-within,
   .hs-shelf .mix:hover,
   .hs-shelf .mix:focus-visible {
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--white-07);
   }
   .hs-shelf .card:hover .cover,
   .hs-shelf .mix:hover .mix-art,

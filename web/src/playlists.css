@@ -5,7 +5,7 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
-  background: #282828;
+  background: var(--fixed-raised);
   color: #7f7f7f;
 }
 .card > .pm-art {
@@ -70,7 +70,7 @@
   font-weight: 700;
 }
 .notice-action:active {
-  background: rgb(255 255 255 / 0.1);
+  background: var(--white-10);
 }
 
 /* ── Rahmen: Sheet am Handy, Dialog am PC ── */
@@ -196,7 +196,7 @@ form.pm-create input.pm-create-name:focus {
   text-align: left;
 }
 .pm-pick .pm-pick-row:active {
-  background: rgb(255 255 255 / 0.1);
+  background: var(--white-10);
 }
 .pm-pick .pm-pick-row .pm-art,
 .pm-pick .pm-pick-row .cover {
@@ -357,7 +357,7 @@ form.pm-create input.pm-create-name:focus {
   border-color: var(--ink);
 }
 .pm-add:active:not(:disabled) {
-  background: rgb(255 255 255 / 0.1);
+  background: var(--white-10);
 }
 .pm-add:disabled {
   opacity: 0.4;

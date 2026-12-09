@@ -9,7 +9,7 @@
    Rand und drei Karten quetschten sich in eine Reihe. Darum Container-Abfragen (@container stats) statt @media. */
 .stats {
   container: stats / inline-size;
-  --sx-glass: rgb(255 255 255 / 0.07);
+  --sx-glass: var(--white-07);
   --sx-glass-hover: rgb(255 255 255 / 0.12);
   position: relative;
   isolation: isolate;
@@ -25,8 +25,8 @@
   inset-inline: calc(-1 * var(--dd-pad, 1.25rem));
   height: 62rem;
   background: linear-gradient(
-    var(--sx-tint, #3a3a3a) 30rem,
-    color-mix(in srgb, var(--sx-tint, #3a3a3a) 38%, var(--bg)) 44rem,
+    var(--sx-tint, var(--tint-none)) 30rem,
+    color-mix(in srgb, var(--sx-tint, var(--tint-none)) 38%, var(--bg)) 44rem,
     var(--bg) 62rem
   );
   pointer-events: none;
@@ -74,7 +74,7 @@ html:not(.touch) .stats .stat-chips button[aria-pressed='true']:hover {
   grid-area: face;
   width: clamp(6rem, 19cqi, 11.5rem);
   border: 0;
-  background: color-mix(in srgb, var(--sx-tint, #3a3a3a) 60%, #000);
+  background: color-mix(in srgb, var(--sx-tint, var(--tint-none)) 60%, #000);
   box-shadow: 0 8px 40px rgb(0 0 0 / 0.5);
   font: 700 clamp(2.4rem, 7.5cqi, 4.5rem) / 1 var(--body);
   color: var(--ink);
@@ -258,7 +258,7 @@ html .stats .stat-tiles > .stat-tile > strong {
   background: rgb(255 255 255 / 0.16);
 }
 .stats .bars button.later i {
-  background: rgb(255 255 255 / 0.07);
+  background: var(--white-07);
 }
 .stats .bars-days {
   gap: clamp(0.5rem, 3%, 1.5rem);
@@ -407,7 +407,7 @@ html .stats .stat-tiles > .stat-tile > strong {
   width: clamp(2.75rem, 8cqi, 4.75rem);
   height: clamp(2.75rem, 8cqi, 4.75rem);
   margin-left: calc(clamp(2.75rem, 8cqi, 4.75rem) * -0.3);
-  border: 3px solid color-mix(in srgb, var(--sx-tint, #3a3a3a) 70%, #000);
+  border: 3px solid color-mix(in srgb, var(--sx-tint, var(--tint-none)) 70%, #000);
   font-size: clamp(1.1rem, 3cqi, 1.8rem);
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.4);
 }

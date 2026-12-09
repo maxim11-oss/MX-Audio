@@ -7,8 +7,8 @@
     touch-action: manipulation;
     /* Grund: ruhiger senkrechter Verlauf von der Coverfarbe nach fast Schwarz (player-phone.css). Das verschwommene
        Cover (124 % groß, blur 70 px, 1 s Einblenden) kostet bei jedem Bild Rechenzeit und entfällt. */
-    --np-top: var(--ambient, #3a3a3a);
-    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 46%, #121212) 45%, #121212 80%);
+    --np-top: var(--ambient);
+    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 46%, var(--fixed-panel)) 45%, var(--fixed-panel) 80%);
     /* Kein Überziehen des Browsers beim Ziehen am Player */
     overscroll-behavior: none;
   }
@@ -264,7 +264,6 @@
   }
 }
 @media (min-width: 761px) {
-  html.touch .np .np-title > .menu-wrap,
   html.touch .np .np-title > .ghost {
     flex: none;
   }

@@ -115,6 +115,15 @@
     color: var(--ink);
     font: 500 0.88rem var(--body);
   }
+  /* Antippbar auf 44 px (34 px sichtbar) */
+  .set-jump button {
+    position: relative;
+  }
+  .set-jump button::after {
+    content: '';
+    position: absolute;
+    inset: -5px -4px;
+  }
   /* Auswahlfelder und die Farbreihe stehen unter dem Text, damit er die volle Breite hat */
   .set-row.stack,
   .set-row:has(.select) {

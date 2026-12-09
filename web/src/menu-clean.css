@@ -85,7 +85,7 @@
   .tabs.shelf.lib-switch button[aria-pressed='true'] {
     border-color: var(--ink);
     background: var(--ink);
-    color: var(--bg, #000);
+    color: var(--bg);
   }
   html.touch .lib-switch button {
     min-height: 44px;

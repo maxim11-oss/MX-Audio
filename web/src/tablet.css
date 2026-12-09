@@ -361,7 +361,7 @@
     color: var(--dd-grey);
   }
   html.touch .music .tracks.dd-table li:active:not(.selected) {
-    background: rgb(255 255 255 / 0.1);
+    background: var(--white-10);
   }
   html.touch .tracks li:hover:not(.selected) {
     background: none;
@@ -377,7 +377,7 @@
     color: var(--dd-grey);
   }
   html.touch .music .dd-head.dd-head.dd-head .chip-action:hover:not(:disabled) {
-    border-color: rgb(255 255 255 / 0.3);
+    border-color: var(--white-30);
     color: var(--dd-grey);
   }
   html.touch .music .dd-head.dd-head.dd-head .actions > .primary:hover:not(:disabled) {
@@ -389,7 +389,7 @@
     filter: none;
   }
   html.touch .hs-tile:is(:hover, :focus-within) {
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--white-07);
   }
   html.touch .hs-tile:active {
     background: rgba(255, 255, 255, 0.14);
@@ -404,7 +404,7 @@
     background: transparent;
   }
   html.touch .hs-shelf :is(.card-wrap, .mix):active {
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--white-07);
   }
   html.touch .mix:hover .mix-art {
     filter: none;
@@ -544,8 +544,6 @@
   }
 
   /* Endlosanimationen aus (Ruhebildschirm: Wandern, blinkender Doppelpunkt); die eq-Balken bleiben */
-  html.touch .rest-body,
-  html.touch .rest-clock b,
   html.touch .clock b {
     animation: none;
   }

@@ -22,7 +22,6 @@
     --panel-2: var(--surface-up-2);
     --raised: hsl(var(--tone-h) calc(8% * var(--tone-s)) 13%);
     --hover: hsl(var(--tone-h) calc(8% * var(--tone-s)) 15%);
-    --select: hsl(var(--tone-h) calc(8% * var(--tone-s)) 19%);
     --dim: var(--tint-dim);
     --faint: var(--tint-faint);
     --line: var(--tint-line);
@@ -61,7 +60,7 @@
     background: var(--hover);
   }
   html:not(.touch) .music-head.top-head .search {
-    background: #121212;
+    background: var(--fixed-panel);
     border-color: rgb(255 255 255 / 0.06);
   }
   html:not(.touch) .music-head.top-head .search:hover {
