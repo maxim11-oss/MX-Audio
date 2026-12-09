@@ -456,7 +456,8 @@
   font: 1rem/1.4 var(--body);
 }
 .chat-compose textarea:focus {
-  outline: none;
+  outline: 1px solid var(--channel);
+  outline-offset: 0;
   border-color: var(--channel);
 }
 .chat-compose .icon-btn {
@@ -656,7 +657,8 @@ dialog.soc-sheet > .prof {
   resize: vertical;
 }
 .prof-field textarea:focus {
-  outline: none;
+  outline: 1px solid var(--channel);
+  outline-offset: 0;
   border-color: var(--channel);
 }
 .prof-field > button {

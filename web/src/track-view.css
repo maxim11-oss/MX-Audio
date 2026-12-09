@@ -163,6 +163,11 @@
   .col-grip:focus-visible {
     outline: none;
   }
+  /* Tastaturfokus: der Strich wird 2 px breit und deutlich heller */
+  .col-grip:focus-visible::after {
+    width: 2px;
+    background: rgb(255 255 255 / 0.7);
+  }
   html.col-resizing,
   html.col-resizing * {
     cursor: col-resize !important;

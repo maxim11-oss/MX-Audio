@@ -225,7 +225,9 @@ select {
 }
 input:not([type='range']):not(.bare):focus,
 select:focus {
-  outline: none;
+  /* Rand plus 1 px Ring = 2 px wie der Fokusring der Knöpfe (Textfelder zeigen den Fokus auch mit der Maus) */
+  outline: 1px solid var(--channel);
+  outline-offset: 0;
   border-color: var(--channel);
 }
 input[type='range'] {
