@@ -7,7 +7,7 @@ import globals from 'globals';
 const unused = ['warn', { args: 'none', varsIgnorePattern: '^[A-Z_]', caughtErrors: 'none' }];
 
 export default [
-  { ignores: ['web/dist/**', 'node_modules/**', 'android/**', 'dist/**', 'release/**', 'build/**'] },
+  { ignores: ['web/dist/**', 'node_modules/**', 'android/**', 'dist/**', 'release/**', 'build/**', '.claude/**'] },
   js.configs.recommended,
   {
     files: ['**/*.{js,jsx,mjs,cjs}'],
