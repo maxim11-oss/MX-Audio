@@ -560,7 +560,6 @@
   .np-title h1 {
     font-family: var(--body);
     font-weight: 700;
-    font-variation-settings: normal;
     letter-spacing: -0.02em;
     font-size: 1.35rem;
   }

@@ -202,7 +202,7 @@
   max-width: var(--measure);
 }
 /* Albumseite: der Kopf als Plattenhülle, ohne Kasten. Großes Cover mit echter Tiefe, der Titel in voller
-   Display-Größe, der Künstler in der kursiven Fraunces wie die Kernaussage der Statistik, die Fakten mono */
+   Display-Größe, der Künstler in der Textschrift, die Fakten mono */
 .view-album .album-head {
   grid-template-columns: clamp(13rem, 25vw, 21rem) minmax(0, 1fr);
   gap: clamp(1.25rem, 3vw, 2.75rem);
@@ -232,12 +232,10 @@
 .album-by {
   margin-top: 0.75rem;
   font: 400 clamp(1.3rem, 2vw, 1.75rem) / 1.2 var(--display);
-  font-variation-settings: 'opsz' 72;
   color: var(--dim);
 }
 .album-by em {
   font-style: italic;
-  font-variation-settings: 'WONK' 1;
   color: var(--accent);
 }
 .album-by .link {
@@ -1540,7 +1538,6 @@ dialog.settings {
   }
   .head-title {
     font: 500 1.75rem/1.1 var(--display);
-    font-variation-settings: 'opsz' 144;
     letter-spacing: -0.015em;
   }
 
@@ -1746,7 +1743,6 @@ dialog.settings {
   .view-artist .detail:not(.plain) h1 {
     font-family: var(--body);
     font-weight: 700;
-    font-variation-settings: normal;
     letter-spacing: -0.02em;
   }
   .head-title {

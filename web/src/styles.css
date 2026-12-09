@@ -29,7 +29,7 @@
   --good: #1ed760;
   --bad: #ff7a66;
   --channel: var(--accent);
-  --display: 'Fraunces Variable', Georgia, serif;
+  --display: var(--body);
   --body: 'Instrument Sans Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --radius: 8px;
@@ -298,7 +298,6 @@ input[type='range']::-moz-range-thumb {
 /* ── Startseite ──────────────────────────────────────────── */
 .connect em {
   color: var(--accent);
-  font-variation-settings: 'WONK' 1;
 }
 .widget-note {
   color: var(--dim);
@@ -394,7 +393,6 @@ input[type='range']::-moz-range-thumb {
 .detail h1,
 .detail h2 {
   font: 400 clamp(2rem, 4.5vw, 3.4rem) / 1.05 var(--display);
-  font-variation-settings: 'opsz' 144;
   letter-spacing: -0.015em;
   text-wrap: balance;
 }
@@ -485,7 +483,7 @@ input[type='range']::-moz-range-thumb {
   background: color-mix(in srgb, var(--accent) 10%, var(--panel-2));
 }
 .genre strong {
-  /* Wie die übrige Bibliothek eine Schrift (Instrument Sans); bis 1.12. Fraunces am Handy, Zähler mono */
+  /* Wie die übrige Bibliothek eine Schrift (Instrument Sans), Zähler mono */
   font-family: inherit;
   font-size: 1.05rem;
   font-weight: 600;
@@ -806,7 +804,6 @@ input[type='range']::-moz-range-thumb {
 /* ── Startseite: Uhr, Zusammenfassung, Kacheln ───────────── */
 .clock {
   font: 300 clamp(3.2rem, 8vw, 6rem) / 0.9 var(--display);
-  font-variation-settings: 'opsz' 144;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   color: var(--ink);
@@ -1249,13 +1246,11 @@ dialog::backdrop {
 .stat-lead {
   margin-top: 1.75rem;
   font: 400 clamp(2rem, 4.5vw, 3.6rem) / 1.05 var(--display);
-  font-variation-settings: 'opsz' 144;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
 .stat-lead em {
   color: var(--accent);
-  font-variation-settings: 'WONK' 1;
 }
 .stat-sub {
   margin-top: 0.6rem;

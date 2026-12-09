@@ -258,7 +258,6 @@ body.mx-remote-old .np [aria-label='Warteschlange'] {
 }
 .np-title h1 {
   font: 400 clamp(1.6rem, 2.6vw, 2.4rem) / 1.08 var(--display);
-  font-variation-settings: 'opsz' 144;
   letter-spacing: -0.015em;
   text-wrap: balance;
 }

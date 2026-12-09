@@ -2,7 +2,22 @@
    Schwarzer Grund mit drei abgerundeten Flächen: links die Seitenleiste (Bereiche und Angeheftetes), in der Mitte
    der Inhalt, rechts „Läuft gerade“, Songtext oder Warteschlange. Die Player-Leiste liegt direkt auf dem Schwarz.
    Die Farbe des laufenden Covers zeigt sich nur noch als Verlauf oben im Inhalt und im großen Player.
-   Lädt nach app.css und gilt nur im breiten Fenster; das Handy bleibt unberührt. */
+   Lädt nach app.css und gilt nur im breiten Fenster, außer den Überschriften gleich darunter. */
+
+/* Überschriften überall fett in der Textschrift (Instrument Sans), wie bei Spotify; --display ist gleich --body */
+:is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .stat-lead, .music .connect h2, .set-body h3, .set-nav h2, .picker h2, .genre strong) {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.album-by {
+  font-weight: 500;
+}
+.album-by em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--ink);
+}
+
 @media (min-width: 761px) {
   body,
   .shell {
@@ -289,16 +304,7 @@
     display: none;
   }
 
-  /* Schrift wie auf dem Handy und bei Spotify: Überschriften fett in der Textschrift statt in der Serifenschrift */
-  :root {
-    --display: var(--body);
-  }
-  :is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .stat-lead, .music .connect h2, .set-body h3, .set-nav h2, .picker h2, .genre strong) {
-    font-weight: 700;
-    font-variation-settings: normal;
-    letter-spacing: -0.02em;
-  }
-  /* Die fette Grotesk läuft breiter als die Fraunces: kleinere Stufen, damit Wörter nicht mitten drin umbrechen */
+  /* Die fette Grotesk läuft breit: Wörter in langen Titeln dürfen getrennt werden */
   .detail h1,
   .detail h2 {
     hyphens: auto;
@@ -311,15 +317,6 @@
   .view-album .album-head h1.long {
     font-size: clamp(1.8rem, 2.6vw, 2.8rem);
     line-height: 1.05;
-  }
-  .album-by {
-    font-weight: 500;
-  }
-  .album-by em {
-    font-style: normal;
-    font-weight: 700;
-    font-variation-settings: normal;
-    color: var(--ink);
   }
 }
 

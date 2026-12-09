@@ -20,8 +20,9 @@ colors:
   ambient: "#4a4a4a"
 typography:
   display:
-    fontFamily: "'Fraunces Variable', Georgia, serif"
-    note: "nur Handy und wenige große Titel; am PC ist --display gleich --body (Instrument Sans, fett)"
+    fontFamily: "'Instrument Sans Variable', system-ui, sans-serif"
+    fontWeight: 700
+    note: "--display ist gleich --body; Überschriften fett (700), überall gleich"
   body:
     fontFamily: "'Instrument Sans Variable', system-ui, sans-serif"
     fontSize: "15px"
@@ -118,13 +119,13 @@ Noch nicht vereinheitlicht: Fehlerfarben (`#ff7a66`, `#ff8a7a`, `#ffb0a4`, `#ff5
 
 ## Typography
 
-Instrument Sans Variable für Text, JetBrains Mono Variable für Messwerte (Format, kHz, Dauer, Zähler), Fraunces
-Variable über `--display`.
+Instrument Sans Variable für Text, JetBrains Mono Variable für Messwerte (Format, kHz, Dauer, Zähler). Fraunces
+ist seit dem 9.12.2026 entfernt (Beschluss des Besitzers, Variante A).
 
-- **PC (ab 761 px):** `--display` ist gleich `--body`; die wichtigsten Überschriften stehen fett (700) in
-  Instrument Sans (`desktop.css`).
-- **Handy:** `--display` bleibt Fraunces; Abschnittstitel (`.section-title`) in Fraunces 500, Fensterüberschriften
-  (`.picker h2`) in Instrument Sans.
+- **Überschriften:** `--display` ist gleich `--body` (nur noch ein Name, damit die Stellen nicht umgeschrieben
+  werden müssen). Die wichtigsten Überschriften stehen auf allen Geräten fett (700) mit `letter-spacing: -0.02em`,
+  die Regel steht am Anfang von `desktop.css` und gilt ohne Medienbedingung. Es gibt keine
+  `font-variation-settings` mehr.
 - **Body:** 15 px, Zeilenhöhe 1.5. Schriftgrößen sind nicht als Leiter festgelegt, sondern je Stelle in rem
   gesetzt (häufig 0.8, 0.82, 0.85, 0.875, 0.9 rem); keine Variablen dafür.
 - **Mono** nur für Messwerte und Daten, mit gleich breiten Ziffern.
