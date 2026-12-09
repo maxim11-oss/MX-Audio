@@ -10,12 +10,18 @@
   --panel-2: #1f1f1f;
   --raised: #282828;
   --hover: #2a2a2a;
-  --select: #333333;
-  --line: rgba(255, 255, 255, 0.1);
+  --line: var(--white-10);
+  /* feste Werte (nicht getönt, anders als --line, --dim, --raised, --panel am PC); jeweils mit dem Wert, der vorher dastand */
+  --white-07: rgba(255, 255, 255, 0.07);
+  --white-10: rgba(255, 255, 255, 0.1);
+  --white-30: rgba(255, 255, 255, 0.3);
+  --fixed-dim: #b3b3b3;
+  --fixed-raised: #282828;
+  --fixed-panel: #121212;
+  --bad-solid: #e22134;
   --ink: #ffffff;
   --dim: #b3b3b3;
   --faint: #a7a7a7;
-  --off: #6a6a6a;
   --accent: #1ed760;
   --accent-hover: #3be477;
   --on-accent: #000000;
@@ -28,6 +34,8 @@
   --radius: 8px;
   color-scheme: dark;
   --ambient: #4a4a4a;
+  /* Rückfall der Seitentönung (--sx-tint, --dd-tint, --px-tint, --cover-ambient), solange das Cover keine Farbe liefert */
+  --tint-none: #3a3a3a;
   /* Bewegung für die ganze App (PC, Tablet, Handy). Zeiten und Kurven nur aus diesen Tokens, in JS aus motion.js.
      fast: Tipp-, Hover- und Farbwechsel · base: kleine Ein- und Ausblendungen, Menüs · slow: Fenster, Blätter,
      Seitenwechsel · slower: große Flächen (großer Player, Kopfbilder) · ambient: Farbwechsel der Seitentönung.
@@ -41,8 +49,6 @@
   --m-ease-out: cubic-bezier(0.2, 0, 0, 1);
   --m-ease-in: cubic-bezier(0.3, 0, 1, 1);
   --m-ease-emph: cubic-bezier(0.16, 1, 0.3, 1);
-  --m-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-out: var(--m-ease-emph);
   --field-line: #7c7c7c;
   accent-color: var(--accent);
   caret-color: var(--accent);
@@ -1423,19 +1429,6 @@ dialog::backdrop {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rank-bar {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--line);
-  overflow: hidden;
-}
-.rank-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
-  transform-origin: left;
-}
 .rank-value {
   display: grid;
   justify-items: end;
@@ -1458,9 +1451,6 @@ dialog::backdrop {
 }
 .rank-row.me {
   background: var(--panel);
-}
-.rank-row:not(.me) .rank-bar i {
-  background: var(--dim);
 }
 .avatar {
   position: relative;
@@ -1503,34 +1493,6 @@ dialog::backdrop {
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
   gap: 0.75rem;
 }
-.listening-tile {
-  display: grid;
-  grid-template-columns: 4rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.9rem;
-  padding: 0.6rem;
-  border-radius: var(--radius);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  text-align: left;
-}
-.listening-tile:hover {
-  background: var(--panel-2);
-}
-/* Cover und Titel öffnen das Album, der Name davor das Profil */
-.listening-tile button {
-  min-width: 0;
-  text-align: left;
-}
-.listening-tile > button {
-  display: block;
-}
-.listening-tile .track-title button {
-  display: grid;
-}
-.listening-tile .link {
-  display: inline;
-}
 .listening .track-title {
   display: grid;
   min-width: 0;
@@ -1560,33 +1522,6 @@ dialog::backdrop {
   border-radius: var(--radius);
   background: var(--panel);
   border: 1px solid var(--line);
-}
-.taste-score {
-  margin: 0;
-  display: grid;
-  align-content: start;
-  gap: 0.3rem;
-  color: var(--accent);
-  font: 400 3rem / 1 var(--display);
-  font-variant-numeric: tabular-nums;
-}
-.taste-score small {
-  color: var(--dim);
-  font: 0.9rem / 1.4 var(--body);
-}
-.taste-body {
-  display: grid;
-  gap: 0.75rem;
-  min-width: 0;
-}
-.taste-body h3,
-.taste-body p {
-  margin: 0;
-}
-.taste-body h3 {
-  color: var(--dim);
-  font-size: 0.82rem;
-  font-weight: 600;
 }
 .chips {
   display: flex;

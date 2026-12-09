@@ -262,7 +262,7 @@
     border-radius: 4px;
   }
   .queue.docked li:hover {
-    background: rgb(255 255 255 / 0.1);
+    background: var(--white-10);
   }
   /* Im Reiter „Zuletzt gespielt“ stehen nur gelaufene Titel: nicht noch einmal abblenden */
   .queue.docked li.past {

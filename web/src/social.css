@@ -558,9 +558,6 @@ dialog.soc-sheet > .prof {
 .prof-top:empty {
   display: none;
 }
-.prof-back {
-  min-height: 44px;
-}
 .prof-body {
   flex: 1;
   min-height: 0;

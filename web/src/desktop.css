@@ -17,20 +17,23 @@
   .shell .lyrics-dock,
   .now-panel,
   .queue.docked {
-    /* Spotify: schwarzer Grund, die Flächen darauf #121212. Alles darin rückt eine Stufe heller, sonst
-       verschwinden Karten, Hover und klebende Kopfzeilen auf der Fläche. */
-    --bg: #121212;
-    --panel: #1f1f1f;
-    --panel-2: #2a2a2a;
     border: 0;
     border-radius: 8px;
     background: var(--bg);
+  }
+  /* Spotify: schwarzer Grund, die Flächen darauf #121212. Alles darin rückt eine Stufe heller, sonst
+     verschwinden Karten, Hover und klebende Kopfzeilen auf der Fläche. Nur am Touch-Gerät (Tablet); am PC
+     (html:not(.touch)) setzt size-color.css diese drei Stufen, dort wirkten die Werte nie. */
+  html.touch :is(.side, .stage, .shell .lyrics-dock, .now-panel, .queue.docked) {
+    --bg: #121212;
+    --panel: #1f1f1f;
+    --panel-2: #2a2a2a;
   }
   .stage {
     overflow: hidden;
   }
   .page-wrap {
-    background: linear-gradient(color-mix(in srgb, var(--cover-ambient, #3a3a3a) 60%, transparent), transparent 20rem) no-repeat local;
+    background: linear-gradient(color-mix(in srgb, var(--cover-ambient, var(--tint-none)) 60%, transparent), transparent 20rem) no-repeat local;
   }
 
   /* Suche oben im Inhalt: rund und flächig wie bei Spotify */
@@ -683,11 +686,5 @@ html.win-overlay {
     color: var(--faint);
     font: 600 0.75rem/1.3 var(--body);
     letter-spacing: 0.02em;
-  }
-  .menu-rule {
-    height: 1px;
-    margin: 0.3rem 0.25rem;
-    border: 0;
-    background: var(--line);
   }
 }

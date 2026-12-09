@@ -20,7 +20,7 @@
   .music {
     --dd-pad: clamp(1.25rem, 3vw, 3rem);
     --dd-cover: clamp(8rem, 17vw, 232px);
-    --dd-grey: #b3b3b3;
+    --dd-grey: var(--fixed-dim);
   }
   /* Den Verlauf zeichnet der Kopf selbst; der Schimmer vom laufenden Titel würde ihn stören. Nur ein sichtbarer Kopf
      zählt: Die Favoriten bleiben versteckt stehen und nahmen sonst auch der Startseite die Farbe. */
@@ -30,7 +30,7 @@
 
   /* ── Kopf ─────────────────────────────────────────────── */
   .music .dd-head.dd-head.dd-head {
-    --dd-top: var(--dd-tint, #3a3a3a);
+    --dd-top: var(--dd-tint, var(--tint-none));
     position: relative;
     display: grid;
     grid-template-columns: var(--dd-cover) minmax(0, 1fr);
@@ -257,7 +257,7 @@
   }
   .music .dd-head.dd-head.dd-head .chip-action {
     padding: 0.3rem 0.8rem;
-    border: 1px solid rgb(255 255 255 / 0.3);
+    border: 1px solid var(--white-30);
     border-radius: 4px;
     background: none;
     color: var(--dd-grey);
@@ -300,7 +300,7 @@
     align-items: center;
     gap: 1rem;
     padding: 0 var(--dd-pad);
-    background: color-mix(in srgb, var(--dd-tint, #3a3a3a) 86%, #000);
+    background: color-mix(in srgb, var(--dd-tint, var(--tint-none)) 86%, #000);
     opacity: 0;
     visibility: hidden;
     transition: opacity var(--m-base) var(--m-ease-out), visibility 0s var(--m-base) var(--m-ease-out);
@@ -359,7 +359,7 @@
     margin-bottom: 8px;
     /* links wie die Zeilen, rechts Platz für Herz und Menü der Zeile (2 x 32px + Ränder) */
     padding: 0 80px 0 16px;
-    border-bottom: 1px solid rgb(255 255 255 / 0.1);
+    border-bottom: 1px solid var(--white-10);
     color: var(--dd-grey);
     font-size: 0.875rem;
     font-weight: 500;
@@ -397,7 +397,7 @@
     gap: 0;
   }
   .music .tracks.dd-table li:hover {
-    background: rgb(255 255 255 / 0.1);
+    background: var(--white-10);
   }
   .music .tracks.dd-table li.selected {
     background: rgb(255 255 255 / 0.2);

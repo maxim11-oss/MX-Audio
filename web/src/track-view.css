@@ -222,7 +222,7 @@
   width: min(17rem, calc(100vw - 24px));
   padding: 12px 14px 14px;
   border-radius: 8px;
-  background: #282828;
+  background: var(--fixed-raised);
   box-shadow: 0 16px 24px rgb(0 0 0 / 0.3), 0 6px 8px rgb(0 0 0 / 0.2);
   color: var(--ink);
   animation: plays-who-in 120ms var(--m-ease-out, ease-out);
@@ -298,7 +298,7 @@
   grid-area: bar;
   height: 3px;
   border-radius: 2px;
-  background: rgb(255 255 255 / 0.1);
+  background: var(--white-10);
   overflow: hidden;
 }
 .plays-who-bar i {

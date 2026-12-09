@@ -89,10 +89,10 @@
     width: 36px;
     height: 4px;
     border-radius: 2px;
-    background: color-mix(in srgb, var(--ink, #fff) 32%, transparent);
+    background: color-mix(in srgb, var(--ink) 32%, transparent);
   }
   .queue-handle:active span {
-    background: color-mix(in srgb, var(--ink, #fff) 50%, transparent);
+    background: color-mix(in srgb, var(--ink) 50%, transparent);
   }
   .queue-handle:focus-visible {
     outline-offset: -4px;

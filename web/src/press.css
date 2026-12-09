@@ -15,7 +15,7 @@ html.touch {
   --press-in: 70ms;
   --press-out: 220ms;
   --press-ease: var(--m-ease-out);
-  --press-row: color-mix(in srgb, var(--ink, #fff) 9%, transparent);
+  --press-row: color-mix(in srgb, var(--ink) 9%, transparent);
 }
 
 /* 1. Flächen mit Text */
@@ -26,7 +26,6 @@ html.touch
     .quick-tile,
     .stat-tile,
     .gt-tile,
-    .listening-tile > button,
     .chips button,
     .tabs button,
     .chip-action,
@@ -51,7 +50,6 @@ html.touch
     .quick-tile,
     .stat-tile,
     .gt-tile,
-    .listening-tile > button,
     .chips button,
     .tabs button,
     .chip-action,
@@ -128,7 +126,7 @@ html.touch .grid.rows .lib-row .card:active {
 }
 /* Ausgewählte Zeilen behalten ihre Farbe und werden beim Tippen nur etwas heller */
 html.touch .tracks li.selected:active {
-  background-color: color-mix(in srgb, var(--ink, #fff) 6%, color-mix(in srgb, var(--accent) 12%, var(--panel-2)));
+  background-color: color-mix(in srgb, var(--ink) 6%, color-mix(in srgb, var(--accent) 12%, var(--panel-2)));
 }
 
 /* Namen und Text-Links: blasser beim Tippen, wie bei Spotify */
@@ -160,7 +158,6 @@ html.touch .player-left .player-now:active {
       .quick-tile,
       .stat-tile,
       .gt-tile,
-      .listening-tile > button,
       .chips button,
       .tabs button,
       .chip-action,

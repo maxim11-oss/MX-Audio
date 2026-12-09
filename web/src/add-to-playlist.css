@@ -2,13 +2,13 @@
    Fläche #282828, Text weiß und #B3B3B3, Auswahl in --accent (Rückfall #1ED760). Flach: keine Verläufe, kein Glas. */
 
 dialog.atp-host {
-  --atp-bg: #282828;
+  --atp-bg: var(--fixed-raised);
   --atp-ink: #fff;
-  --atp-dim: #b3b3b3;
-  --atp-line: rgb(255 255 255 / 0.1);
-  --atp-hover: rgb(255 255 255 / 0.1);
-  --atp-on: var(--accent, #1ed760);
-  --atp-on-ink: var(--on-accent, #000);
+  --atp-dim: var(--fixed-dim);
+  --atp-line: var(--white-10);
+  --atp-hover: var(--white-10);
+  --atp-on: var(--accent);
+  --atp-on-ink: var(--on-accent);
   position: fixed;
   inset: 0;
   width: 100%;
@@ -100,7 +100,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   height: 4px;
   margin: 8px auto 2px;
   border-radius: 2px;
-  background: rgb(255 255 255 / 0.3);
+  background: var(--white-30);
 }
 
 /* ── Kopf, Suche ── */
@@ -177,7 +177,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+  scrollbar-color: var(--white-30) transparent;
 }
 .atp-new,
 .atp-row {

@@ -6,7 +6,7 @@
   cursor: pointer;
 }
 .cover[data-open]:focus-visible {
-  outline: 2px solid var(--accent, #1ed760);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -49,7 +49,7 @@ dialog.cover-zoom::backdrop {
   aspect-ratio: 1;
   overflow: hidden;
   transform-origin: 0 0;
-  background: var(--panel, #282828);
+  background: var(--panel);
   box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.5);
 }
 .cover-zoom-frame .cover {

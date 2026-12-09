@@ -39,12 +39,12 @@ Vier Dinge zusammen, die andere Jellyfin-Clients so nicht bieten:
 - **Alles an einem Ort.** Playlist-Import, Anfragen an Lidarr, Last.fm und Songtext sind eingebaut; man verlässt
   die App nicht.
 
-**Messlatte:** Roon und Plexamp, also Programme für Liebhaber mit Klangqualität, Credits und Tiefe in den Daten.
-Spotify und Apple Music sind nicht das Vorbild.
+**Messlatte:** Beim Aussehen und Bedienen ist Spotify das Vorbild (dunkel, Grün, Maße wie dort); bei Klangqualität,
+Credits und Tiefe in den Daten Roon und Plexamp.
 
 ## Operating Context
 
-- Electron-Fenster unter Windows (mindestens 980 × 640), installiert per NSIS-Installer, mit automatischen Updates
+- Electron-Fenster unter Windows, daneben auch unter Linux (mindestens 980 × 640), installiert per NSIS-Installer, mit automatischen Updates
   aus `maxim11-oss/musikapp-releases`. Das Electron stammt von castLabs (mit Widevine, für Spotify) und wird beim
   Bauen bei castLabs unterschrieben (VMP).
 - Läuft im Hintergrund weiter: Symbol neben der Uhr, Wiedergabeknöpfe in der Taskleisten-Vorschau, Medientasten,
@@ -101,8 +101,8 @@ Stand der Wünsche vom 9. Oktober 2026, ergänzt am 16. Oktober 2026 um das inzw
    Biografie, Diskografie, ähnlichen Künstlern und dem, was in der Bibliothek fehlt, Stöbern nach Genre, Jahr
    und Label, sowie Klangdaten (Format, Auflösung, Dynamik, Signalweg).
 
-**Spielraum:** Der Aufbau darf neu gedacht werden; die Funktionen bleiben. Das Aussehen bleibt verwandt (siehe
-Brand Commitments).
+**Spielraum:** Der Aufbau darf neu gedacht werden; die Funktionen bleiben. Das Aussehen folgt dem Spotify-nahen
+Design (siehe Brand Commitments und `DESIGN.md`).
 
 **Android:** Es gibt eine eigene App (Capacitor) mit derselben Oberfläche. Der Umbau darf einen schmalen
 Bildschirm deshalb nicht verbauen. Andere Geräte (iPhone, Browser, Mac, Linux) sind nicht gewünscht.
@@ -124,8 +124,9 @@ Gemeinsames Hören geht jetzt weiter: Freundschaft nach Anfrage, Chat mit Text, 
 - Stimme: deutsch, per Du, schlicht und sachlich; Fehlermeldungen sagen, was los ist und was hilft.
 - Zeichen (seit 22.11.2026): drei weiße Klangbalken, außen hoch, in der Mitte kurz, auf
   orangem Grund #D97757 (`branding/app-icon.svg`, gebaut aus `build/icon.svg`). Dasselbe Klangbalken-Motiv tragen die Zeichen der Mixe.
-- Aussehen: Farben, Schriften und Stimmung bleiben beim Umbau grob erhalten. Die App soll dabei als eigenes
-  Programm erkennbar werden und nicht mehr wie ein Teil des Hubs wirken.
+- Aussehen: dunkel, schwarzer Grund, Flächen in Grau, Grün als Akzent, nah an Spotify (siehe `DESIGN.md`). Das
+  Cover liefert die Farbe nur für den großen Player und die Köpfe der Seiten. Als eigenes Programm erkennbar ist die App
+  über Name, Zeichen und Inhalt.
 
 ## Evidence on Hand
 

@@ -99,7 +99,7 @@ html:not(.touch) .recap-entry:hover {
   height: 3px;
   overflow: hidden;
   border-radius: 2px;
-  background: rgb(255 255 255 / 0.3);
+  background: var(--white-30);
 }
 .recap-progress li i {
   display: block;

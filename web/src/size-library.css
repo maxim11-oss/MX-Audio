@@ -141,7 +141,7 @@
     line-height: 22px;
   }
   html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card small {
-    color: #b3b3b3;
+    color: var(--fixed-dim);
     font-size: 14px;
     line-height: 20px;
   }
