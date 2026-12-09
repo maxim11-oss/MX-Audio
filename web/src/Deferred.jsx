@@ -11,28 +11,39 @@ export default function Deferred({ load, events, delay = 1500, children }) {
   useEffect(() => {
     if (on) return undefined;
     let idle = null;
+    let cancelled = false;
     const mount = () => setOn(true);
     const timer = setTimeout(() => {
       if (window.requestIdleCallback) idle = window.requestIdleCallback(mount, { timeout: 2000 });
       else mount();
     }, delay);
-    const early = (e) => {
+    // Ein Satz Listener: wird beim Ereignis und beim Aufräumen entfernt, nach einem Ladefehler neu gesetzt
+    const listen = () => events.forEach((name) => window.addEventListener(name, early, { once: true }));
+    const unlisten = () => events.forEach((name) => window.removeEventListener(name, early));
+    function early(e) {
+      unlisten();
+      // Der Zeitgeber würde nur ein zweites Mal einhängen
+      clearTimeout(timer);
+      if (idle !== null) window.cancelIdleCallback?.(idle);
       // Erst laden, dann einhängen: Scheitert das Laden, bleibt alles wie vorher und man kann es noch einmal versuchen
       load()
         .then(() => {
+          if (cancelled) return;
           mount();
           setTimeout(() => window.dispatchEvent(new CustomEvent(e.type, { detail: e.detail })), 80);
         })
         .catch(() => {
+          if (cancelled) return;
           notice('Das Fenster ließ sich nicht laden. Versuch es gleich noch einmal.', 3500);
-          events.forEach((name) => window.addEventListener(name, early, { once: true }));
+          listen();
         });
-    };
-    events.forEach((name) => window.addEventListener(name, early, { once: true }));
+    }
+    listen();
     return () => {
+      cancelled = true;
       clearTimeout(timer);
       if (idle !== null) window.cancelIdleCallback?.(idle);
-      events.forEach((name) => window.removeEventListener(name, early));
+      unlisten();
     };
   }, [on, load, events, delay]);
   return on ? <Suspense fallback={null}>{children}</Suspense> : null;

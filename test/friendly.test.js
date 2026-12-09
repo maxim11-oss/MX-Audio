@@ -14,3 +14,14 @@ test('deutsche Texte gehen durch, englische und Kennungen nicht', () => {
   assert.equal(friendly(new Error('Cannot read properties of undefined'), 'Ersatz'), 'Ersatz');
   assert.equal(friendly(undefined, 'Ersatz'), 'Ersatz');
 });
+test('deutsche Servermeldungen ohne Umlaut und Stoppwort gehen durch', () => {
+  for (const text of ['Verbinde zuerst Spotify (Einstellungen → Spotify).', 'Zu viele offene Anfragen.', 'Diese Datei gibt es schon.', 'Spotify hat keinen dauerhaften Zugang ausgestellt.']) {
+    assert.equal(friendly(new Error(text), 'x'), text);
+  }
+  assert.equal(friendly(new Error('Verbinde zuerst Spotify.'), 'x'), 'Verbinde zuerst Spotify.');
+});
+test('Technik-Texte werden ersetzt', () => {
+  for (const text of ['Unauthorized', 'social_unavailable', 'Internal Server Error', 'HTTP 502', 'Unexpected token < in JSON at position 0', 'TypeError: x is undefined', 'Not Found']) {
+    assert.equal(friendly(new Error(text), 'Ersatz'), 'Ersatz', text);
+  }
+});
