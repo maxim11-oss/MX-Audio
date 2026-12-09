@@ -48,7 +48,10 @@ export function TrackTitle({ track, p, artists, go, favorite, narrow, tablet, so
                        if (!favorite) {
                          const button = e.currentTarget;
                          button.classList.add('pop');
-                         button.addEventListener('animationend', () => button.classList.remove('pop'), { once: true });
+                         // Kommt animationend nie (Fenster im Hintergrund), räumt der Zeitgeber auf
+                         const done = () => button.classList.remove('pop');
+                         button.addEventListener('animationend', done, { once: true });
+                         setTimeout(done, 600);
                        }
                        p.toggleFavorite(track);
                      }}
