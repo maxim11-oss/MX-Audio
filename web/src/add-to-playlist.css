@@ -133,7 +133,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   height: 40px;
   margin: 0 16px 8px;
   padding: 0 12px;
-  border-radius: 4px;
+  border-radius: 8px;
   background: var(--atp-hover);
   color: var(--atp-dim);
   cursor: text;
@@ -195,7 +195,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   grid-template-columns: 24px minmax(0, 1fr) auto;
   min-height: 48px;
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 .atp-new-icon {
   display: grid;
@@ -226,7 +226,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   height: 40px;
   padding: 0 10px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 8px;
   background: var(--atp-hover);
   color: var(--atp-ink);
   font: inherit;
@@ -388,7 +388,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   border-radius: 999px;
   border: 1px solid #7c7c7c;
   color: var(--atp-ink);
-  font-weight: 700;
+  font-weight: 600;
 }
 .atp-retry:hover {
   border-color: var(--atp-ink);
@@ -416,7 +416,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   padding: 0 16px;
   color: var(--atp-dim);
   font-size: 0.9375rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 .atp-cancel:hover:not(:disabled) {
   color: var(--atp-ink);
@@ -432,7 +432,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   background: var(--atp-on);
   color: var(--atp-on-ink);
   font-size: 0.9375rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 .atp-done:hover:not(:disabled) {
   filter: brightness(1.08);

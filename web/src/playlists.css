@@ -67,7 +67,7 @@
   background: none;
   color: var(--accent);
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 .notice-action:active {
   background: var(--white-10);

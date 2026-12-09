@@ -125,7 +125,9 @@ ist seit dem 9.12.2026 entfernt (Beschluss des Besitzers, Variante A).
 
 - **Überschriften:** `--display` ist gleich `--body` (nur noch ein Name, damit die Stellen nicht umgeschrieben
   werden müssen). Die wichtigsten Überschriften stehen auf allen Geräten fett (700) mit `letter-spacing: -0.02em`,
-  die Regel steht am Anfang von `desktop.css` und gilt ohne Medienbedingung. Es gibt keine
+  die Regel steht am Ende von `styles.css` und gilt ohne Medienbedingung (`letter-spacing: -0.02em` nur bei den
+  großen Überschriften ab etwa 1,2 rem, kleine Labels wie `.set-body h3` bleiben normal). Nur `.album-by`
+  (500, Name 700) ist am PC in `desktop.css` fetter als am Handy (400, Name 600). Es gibt keine
   `font-variation-settings` mehr.
 - **Body:** 15 px, Zeilenhöhe 1.5. Schriftgrößen sind nicht als Leiter festgelegt, sondern je Stelle in rem
   gesetzt (häufig 0.8, 0.82, 0.85, 0.875, 0.9 rem); keine Variablen dafür.
@@ -149,8 +151,8 @@ Innenlinie (`inset 0 0 0 1px`, 6 % Weiß) die Spalten.
 ## Shapes
 
 Fortschrittsbalken 2 bis 4 px. Textknöpfe (`.primary`, `.secondary`, `.ghost`, `.pm-round`, `.eb button`,
-`.px-outline`, `.follow`, `.pl-delete`, `.notice-action`), Reiter und Chips sind Pillen (999 px). Karten, Felder,
-Menüs, Zeilen und Hinweise 8 px (`--radius`), Sheets und Dialoge 12 px, Kreise (50 %) für Symbol- und Abspielknöpfe.
+`.px-outline`, `.follow`, `.pl-delete`, `.notice-action`; Schrift 600), Reiter und Chips sind Pillen (999 px). Karten, Felder,
+Menüs und Hinweise 8 px (`--radius`), Listenzeilen und Kacheln (Titelzeilen, `side-link`, Warteschlange, `atp-row`, `quick-tile`) 4 px wie bei Spotify, Sheets und Dialoge 12 px, Kreise (50 %) für Symbol- und Abspielknöpfe.
 Cover behalten ihre Radien (4 bis 6 px je Stelle), ebenso Chatblasen und Balken in Diagrammen. Die Fehlerseite
 (`error-boundary.css`) behält ihre Rückfallwerte, damit sie ohne Stylesheet lesbar bleibt. Eine Skala als Variablen
 gibt es noch nicht.

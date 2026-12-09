@@ -2028,3 +2028,12 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── Überschriften: überall fett in der Textschrift (Instrument Sans), wie bei Spotify; --display ist gleich --body ── */
+:is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .stat-lead, .music .connect h2, .set-body h3, .set-nav h2, .picker h2, .lyrics-dock h2, .queue h2, .dna-head h1) {
+  font-weight: 700;
+}
+/* Enger gesetzt nur die großen Überschriften (ab etwa 1,2 rem), kleine Labels bleiben normal */
+:is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .stat-lead, .music .connect h2, .set-nav h2, .picker h2, .dna-head h1) {
+  letter-spacing: -0.02em;
+}

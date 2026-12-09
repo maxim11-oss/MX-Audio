@@ -317,12 +317,11 @@
   padding: 0 1rem;
   border-radius: 999px;
   background: var(--panel-2);
-  font-weight: 500;
+  font-weight: 600;
 }
 .pl-chips button.on {
   background: var(--ink);
   color: var(--on-ink);
-  font-weight: 600;
 }
 .pl-add .pl-body {
   padding-top: 0.5rem;
