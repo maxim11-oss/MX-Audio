@@ -8,7 +8,7 @@
   background: var(--bg);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: 0 40px 100px -20px #000;
   overflow: hidden;
 }
@@ -291,7 +291,7 @@
   min-height: 48px;
   margin-top: 2rem;
   border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent);
-  border-radius: 6px;
+  border-radius: 999px;
   color: var(--bad);
   font-weight: 600;
 }

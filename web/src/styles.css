@@ -141,7 +141,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  border-radius: 6px;
+  border-radius: 999px;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -166,7 +166,7 @@ button:disabled {
 .ghost {
   color: var(--dim);
   font-size: 0.85rem;
-  font-weight: 500;
+  font-weight: 600;
   padding: 0.3rem 0.7rem;
 }
 .ghost:hover {
@@ -430,7 +430,7 @@ input[type='range']::-moz-range-thumb {
   padding: 0 0.9rem;
   background: var(--panel);
   border: 1px solid var(--field-line);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .search:focus-within {
   border-color: var(--accent);
@@ -644,7 +644,7 @@ input[type='range']::-moz-range-thumb {
   min-width: 0;
   text-decoration: none;
   text-align: left;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .player-now .cover {
   width: 52px;
@@ -747,7 +747,7 @@ input[type='range']::-moz-range-thumb {
 .queue li {
   display: flex;
   align-items: center;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .queue li:hover {
   background: var(--panel-2);
@@ -1048,7 +1048,7 @@ dialog::backdrop {
 }
 .menu button {
   padding: 0.55rem 0.75rem;
-  border-radius: 6px;
+  border-radius: 8px;
   text-align: left;
   white-space: nowrap;
 }
@@ -1663,7 +1663,7 @@ dialog::backdrop {
   gap: 0.45rem;
   padding: 0.4rem 0.9rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--panel);
   text-decoration: none;
   font-weight: 600;

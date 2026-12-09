@@ -38,7 +38,7 @@
     grid-template-rows: auto auto minmax(0, 1fr);
     border: 0;
     border-top: 1px solid var(--line);
-    border-radius: 16px 16px 0 0;
+    border-radius: 12px 12px 0 0;
     box-shadow: 0 -10px 36px rgb(0 0 0 / 0.5);
     animation: none;
     transform: translate3d(0, 100%, 0);

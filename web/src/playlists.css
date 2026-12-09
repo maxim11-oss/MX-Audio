@@ -63,7 +63,7 @@
   min-height: 44px;
   margin: -0.7rem -0.5rem -0.7rem 0;
   padding: 0 0.9rem;
-  border-radius: 6px;
+  border-radius: 999px;
   background: none;
   color: var(--accent);
   font-size: 0.9rem;
@@ -79,7 +79,7 @@
   padding: 0 1.7rem;
   border-radius: 999px;
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 .pm-round:disabled {
   opacity: 0.5;
@@ -190,7 +190,7 @@ form.pm-create input.pm-create-name:focus {
   width: 100%;
   min-height: 64px;
   padding: 0.4rem 0.75rem;
-  border-radius: 6px;
+  border-radius: 8px;
   background: none;
   color: #fff;
   text-align: left;

@@ -201,7 +201,7 @@
   .hs-shelf .card-wrap,
   .hs-shelf .mix {
     padding: 12px;
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     transition: background var(--m-slow) var(--m-ease-out);
   }

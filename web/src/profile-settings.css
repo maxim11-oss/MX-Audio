@@ -371,7 +371,7 @@ dialog.prof-dialog {
   background: var(--panel);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   animation: rise var(--m-base) var(--m-ease-emph) both;
 }
 dialog.prof-dialog[open] {

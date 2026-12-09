@@ -130,7 +130,7 @@ dialog.sheet-host.closing::backdrop {
   z-index: 60;
   max-width: calc(100vw - 2rem);
   padding: 0.7rem 1rem;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--fixed-raised);
   color: #fff;
   font-size: 0.9rem;

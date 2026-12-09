@@ -198,7 +198,7 @@
   }
   .now-panel-card {
     overflow: hidden;
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--panel-2);
   }
   .now-panel-artist {

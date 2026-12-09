@@ -532,10 +532,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .music .dd-head.dd-head.dd-head .actions > .primary {
-      transition: transform var(--m-fast) var(--m-ease-out), filter var(--m-fast) var(--m-ease-out);
-    }
-    .music .dd-head.dd-head.dd-head .actions > .primary:hover:not(:disabled) {
-      transform: scale(1.06);
+      transition: filter var(--m-fast) var(--m-ease-out);
     }
   }
   @media (prefers-reduced-motion: reduce) {

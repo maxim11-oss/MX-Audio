@@ -380,9 +380,6 @@
     border-color: var(--white-30);
     color: var(--dd-grey);
   }
-  html.touch .music .dd-head.dd-head.dd-head .actions > .primary:hover:not(:disabled) {
-    transform: none;
-  }
 
   /* Startseite und Suche */
   html.touch .gt-tile:hover {

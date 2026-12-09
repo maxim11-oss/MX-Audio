@@ -62,7 +62,7 @@
     min-height: 32px;
     padding: 0 0.75rem;
     border-color: transparent;
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--panel-2);
     font-size: 0.875rem;
   }
@@ -99,7 +99,7 @@
   html:not(.touch) .music .grid:not(.rows, .side-lib, .skeleton) > .card,
   html:not(.touch) .music .grid:not(.rows, .side-lib) > .card-wrap {
     padding: 12px;
-    border-radius: 6px;
+    border-radius: 8px;
     transition: background var(--m-base) var(--m-ease-out);
   }
   html:not(.touch) .music .grid:not(.rows, .side-lib) > .card-wrap {

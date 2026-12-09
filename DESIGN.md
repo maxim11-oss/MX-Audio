@@ -15,6 +15,7 @@ colors:
   accent: "#1ed760"
   accent-hover: "#3be477"
   on-accent: "#000000"
+  on-ink: "#000000"
   good: "#1ed760"
   bad: "#ff7a66"
   ambient: "#4a4a4a"
@@ -38,7 +39,6 @@ typography:
     fontWeight: 400
 rounded:
   bar: "2px bis 4px"
-  control: "6px"
   surface: "8px"
   sheet: "12px"
   pill: "999px"
@@ -47,23 +47,23 @@ components:
   button-primary:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.pill}"
     padding: "0.6rem 1.25rem"
   button-secondary:
     backgroundColor: "{colors.panel-2}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.pill}"
     padding: "0.55rem 1.1rem"
   button-ghost:
     textColor: "{colors.dim}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.pill}"
   button-play:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
     rounded: "{rounded.round}"
   tab-pressed:
-    backgroundColor: "{colors.accent}"
-    textColor: "{colors.on-accent}"
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.on-ink}"
 ---
 
 # Design System: MX Audio
@@ -97,7 +97,8 @@ Alle Tokens stehen in `:root` in `web/src/styles.css`.
   `#121212`, `--panel-2` `#1f1f1f`, `--raised` `#282828` (Menüs, erhöhte Flächen), `--hover` `#2a2a2a`,
   `--line` `rgba(255,255,255,0.1)`, `--field-line` `#7c7c7c` (Rand von Eingabefeldern).
 - **Text:** `--ink` `#ffffff`, `--dim` `#b3b3b3` (Nebentext), `--faint` `#a7a7a7` (kaum dunkler als `--dim`).
-- **Akzent:** `--accent` `#1ed760` (Hover `--accent-hover` `#3be477`, Schrift darauf `--on-accent` `#000000`),
+- **Akzent:** `--accent` `#1ed760` (Hover `--accent-hover` `#3be477`, Schrift darauf `--on-accent` `#000000`;
+  `--on-ink` `#000000` ist die Schrift auf weißer Fläche, also auf dem gewählten Reiter oder Chip),
   `--channel` (= `--accent`, für Hauptknöpfe), `--good` `#1ed760`, `--bad` `#ff7a66`. Der Akzent ist in den
   Einstellungen wählbar (`musikapp.accent`, gesetzt über `theme.js`); drei Schemata (Standard, Mitternacht,
   Wald) ändern nur Akzent und die Grundfarbe des Players ohne Cover.
@@ -147,22 +148,28 @@ Innenlinie (`inset 0 0 0 1px`, 6 % Weiß) die Spalten.
 
 ## Shapes
 
-Tatsächlich im Code (gezählt in `audit-2/design.md`, Befund 5): Fortschrittsbalken 2 bis 4 px, Hauptknöpfe, Reiter
-und Chips 4 bis 6 px, Karten, Felder und Flächen 8 px (`--radius`), Sheets und Dialoge 12 px, Kreise für Symbol- und
-Abspielknöpfe. Pillenformen (999 px) gibt es bei den Statistik-Chips, den Reitern am Handy (`.tabs.shelf`), der
-Suche am PC und einigen Knöpfen (Playlist anlegen, Fehlerseite, Profil). Eine verbindliche Skala gibt es noch nicht.
+Fortschrittsbalken 2 bis 4 px. Textknöpfe (`.primary`, `.secondary`, `.ghost`, `.pm-round`, `.eb button`,
+`.px-outline`, `.follow`, `.pl-delete`, `.notice-action`), Reiter und Chips sind Pillen (999 px). Karten, Felder,
+Menüs, Zeilen und Hinweise 8 px (`--radius`), Sheets und Dialoge 12 px, Kreise (50 %) für Symbol- und Abspielknöpfe.
+Cover behalten ihre Radien (4 bis 6 px je Stelle), ebenso Chatblasen und Balken in Diagrammen. Die Fehlerseite
+(`error-boundary.css`) behält ihre Rückfallwerte, damit sie ohne Stylesheet lesbar bleibt. Eine Skala als Variablen
+gibt es noch nicht.
 
 ## Components
 
-- **Buttons** (`.primary`, `.secondary`, `.ghost`): 6 px Radius, Schrift 600, Hover über Farbe (Hauptknopf
-  `brightness(1.08)`). Primary: Akzent mit schwarzer Schrift, einmal je Ansicht für die Hauptaktion. Secondary:
-  `--panel-2` mit Linie. Ghost: ohne Fläche, gedämpft. Weitere Knopfformen: `.pm-round`, `.eb button`,
-  `.px-outline` (Pillen), Play-Kreis (Akzent, im großen Player größer).
+- **Buttons** (`.primary`, `.secondary`, `.ghost`): Pille, Schrift 600, Hover nur über Farbe oder Helligkeit
+  (Hauptknopf `brightness(1.08)`), keine Größenänderung. Primary: Akzent mit schwarzer Schrift, einmal je Ansicht
+  für die Hauptaktion. Secondary: `--panel-2` mit Linie. Ghost: ohne Fläche, gedämpft. Die Sonderfamilien
+  `.pm-round` (48 px), `.eb button` (44 px) und `.px-outline` (36 px, weißer Rand) haben dieselbe Schrift (600);
+  Höhen bleiben je Stelle wie sie waren. Runde Symbolknöpfe und der Play-Kreis (Akzent, im großen Player größer)
+  bleiben Kreise.
 - **Fokus:** Tastaturfokus als 2 px Ring in `--channel` mit 2 px Abstand (`:focus-visible` in `styles.css`);
   Textfelder zeigen zusätzlich den Rand in Akzentfarbe. Auf Touch-Geräten sind Tippflächen mindestens 44 px.
-- **Reiter** (`.tabs`): Gruppe auf einer Fläche mit Linie; der gewählte Reiter ist grün gefüllt (Schrift
-  `--on-accent`). Am Handy sind `.tabs.shelf` Pillen, am PC eckig mit grünem Rand beim Aktiven.
-  **Chips:** `.chips button` (Rand), `.stat-chips button` und `.chip-action` (grau, Pille).
+- **Reiter und Chips** (eine Auswahl-Optik): Pille, Fläche `--panel-2` (Reiter-Gruppe `.tabs` mit Linie), der
+  gewählte Eintrag weiß (`--ink`) mit schwarzer Schrift (`--on-ink`), Hover nur Farbe. Gilt für `.tabs` und
+  `.tabs.shelf` (Bibliothek, Suche, Diskografie, Handy, Tablet, PC), `.chips button`, `.stat-chips button`,
+  `.chip-action`, `.pl-chips` (Playlist-Vorschläge), die Reiter im großen Player (dort Strich in `--ink`) und den
+  Reiterstrich der Warteschlange am PC. Grün steht nur für „spielt gerade“ und den Hauptknopf.
 - **Karten:** Album-, Künstler- und Playlistkarten sind Cover mit Text darunter; Kacheln (Genres, `.quick-tile`,
   Mixe) mit Fläche.
 - **Titelliste:** Zeilen mit Nummer, kleinem Cover, Titel und Künstler, Dauer in Mono, Herz und Menü. Klick wählt,
@@ -178,4 +185,7 @@ Suche am PC und einigen Knöpfen (Playlist anlegen, Fehlerseite, Profil). Eine v
 - **Don't** Verläufe als Schmuck, Milchglas, Lichthöfe ohne Versatz oder Emojis als Symbole.
 - **Don't** einen hellen Standard einführen; MX Audio bleibt dunkel.
 - **Don't** Überschriften mit einem kleinen Etikett darüber versehen.
-- **Don't** neue Hover-Bewegung per `scale()`; Zustände zeigen sich über Farbe.
+- **Don't** neue Hover-Bewegung per `scale()`; Zustände zeigen sich über Farbe. Offen (Symbolknöpfe, nicht Textknöpfe):
+  `top-home` und die Play-Knöpfe der Leiste vergrößern sich noch beim Hover (`spotify-desktop.css`,
+  `player-bar-desktop.css`); die laufende Songtextzeile am Handy wächst auf 1,08 (`player-phone.css`), das ist
+  Hervorhebung, kein Hover.

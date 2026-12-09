@@ -81,7 +81,7 @@ dialog.dev-sheet::backdrop {
 
 /* ── Auswahl: eine Zeile je Gerät, genau eine ist markiert ── */
 .dev-row {
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .dev-row.current {
   background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
@@ -94,7 +94,7 @@ dialog.dev-sheet::backdrop {
   width: 100%;
   min-height: 64px;
   padding: 0.6rem 0.9rem;
-  border-radius: 10px;
+  border-radius: 8px;
   color: var(--ink);
   text-align: left;
 }
