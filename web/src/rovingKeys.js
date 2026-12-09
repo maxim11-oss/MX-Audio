@@ -5,6 +5,15 @@
 // Nur der gewählte Eintrag hat tabIndex 0, so landet Tab einmal in der Gruppe statt auf jedem Eintrag.
 const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
+// tabIndex für einen Eintrag der Gruppe: on = dieser Eintrag ist gewählt, index = seine Stelle in der Gruppe,
+// anyOn = irgendein Eintrag der Gruppe ist gewählt. Gibt 0 (per Tab erreichbar) oder -1 zurück.
+// Genau ein Eintrag muss 0 haben, sonst kommt man mit Tab nicht in die Gruppe
+// (Beispiel: Akzentfarbe mit eigener Farbe, dann ist keiner der Tupfer gewählt).
+// Ist nichts gewählt, nimmt der erste Eintrag den Platz ein.
+export function tabStop(on, index, anyOn) {
+  return on || (!anyOn && index === 0) ? 0 : -1;
+}
+
 export function rovingKeys(e) {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   const step = STEP[e.key];
