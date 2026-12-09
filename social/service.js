@@ -6,7 +6,7 @@ import { RANGES, createStats } from './stats.js';
 import { createSweep } from './sweep.js';
 import { createDevices } from './devices.js';
 import { createStore, fail, notFound, norm } from './store.js';
-import { LIMITS, MAX_BODY, clientIp, createLimits, hardenServer } from './limits.js';
+import { LIMITS, MAX_BODY, SERVER_TIMEOUTS, clientIp, createLimits, dropBody, hardenServer, limitConnections, watchRequest } from './limits.js';
 import { createDirectory, createFriends } from './friends.js';
 import { createChat } from './chat.js';
 import { createShares } from './shares.js';
@@ -37,6 +37,15 @@ const TRUSTED_PROXY = String(process.env.TRUSTED_PROXY || '').trim().replace(/^:
 const WAIT_MS = Number(process.env.WAIT_MS) || 25000;
 const REVOKE_RETRY_MS = Number(process.env.REVOKE_RETRY_MS) || 60 * 60 * 1000;
 const LOGIN_FAIL_MAX = Number(process.env.LOGIN_FAIL_MAX) || 20;
+// Abgelehnte Zugänge je Adresse und 10 Minuten, bevor weitere unbestätigte Zugänge dieser Adresse warten müssen
+const UNKNOWN_TOKEN_MAX = Number(process.env.UNKNOWN_TOKEN_MAX) || 60;
+// Zeitlimits (Millisekunden): ganze Anfrage bei allen Routen außer dem Upload, ganzer Upload, Stillstand beim Upload,
+// Frist zum Lesen des Rests nach einer frühen Antwort. Verbindungen je Adresse (Wartende zählen mit).
+const REQUEST_MS = Number(process.env.REQUEST_TIMEOUT_MS) || SERVER_TIMEOUTS.quickRequest;
+const UPLOAD_MS = Number(process.env.UPLOAD_TIMEOUT_MS) || SERVER_TIMEOUTS.requestTimeout;
+const IDLE_MS = Number(process.env.UPLOAD_IDLE_MS) || SERVER_TIMEOUTS.idle;
+const REJECT_GRACE_MS = Number(process.env.REJECT_GRACE_MS) || 2000;
+const MAX_CONN_PER_IP = Number(process.env.MAX_CONN_PER_IP) || SERVER_TIMEOUTS.perIp;
 let warnedProxy = false;
 
 if (!URL.canParse(JELLYFIN) || !/^[0-9a-f]{32}$/i.test(API_KEY)) {
@@ -222,11 +231,18 @@ function cleanLibrary(items) {
 // Jellyfin sagt, wem ein Zugang gehört. Die Antwort gilt ein paar Minuten, eine Ablehnung kurz.
 // Ergebnis: { id, name } oder null (unbekannt oder Konto deaktiviert)
 const sessions = new Map();
+// Abgelehnte Zugänge für sich, damit viele erfundene Tokens die gültigen Sitzungen nicht aus dem Zwischenspeicher drängen
+const rejected = new Map();
 const TOKEN = /^[0-9a-f]{32}$/i;
 const tokenKeyOf = (token) => crypto.createHash('sha256').update(token).digest('hex');
 // Zugänge, die Jellyfin schon einmal bestätigt hat (24 Stunden): Sie werden nie gesperrt
 const knownGood = new Map(); // Hash → Zeitpunkt
 const KNOWN_GOOD_MS = 24 * 60 * 60 * 1000;
+// Ob Jellyfin diesen Zugang gerade frisch bestätigt im Zwischenspeicher hat (dann kostet er keine Jellyfin-Anfrage)
+const isCached = (key) => {
+  const hit = sessions.get(key);
+  return Boolean(hit && Date.now() < hit.until);
+};
 const isKnownGood = (key) => {
   const at = knownGood.get(key);
   if (at === undefined) return false;
@@ -248,6 +264,8 @@ async function whoIs(token) {
   const key = tokenKeyOf(token);
   const hit = sessions.get(key);
   if (hit && Date.now() < hit.until) return hit.me;
+  const no = rejected.get(key);
+  if (no && Date.now() < no) return null;
   evict(sessions, 2000, (entry) => Date.now() >= entry.until);
   const upstream = await jellyfin.user(token, '/Users/Me');
   if (upstream.status >= 500) throw new Error(`Jellyfin meldet Fehler ${upstream.status}.`);
@@ -256,7 +274,12 @@ async function whoIs(token) {
     const user = await upstream.json();
     if (user.Id && !user.Policy?.IsDisabled) me = { id: norm(user.Id), name: String(user.Name || '') };
   }
-  sessions.set(key, { me, until: Date.now() + (me ? 5 * 60 * 1000 : 30 * 1000) });
+  if (me) sessions.set(key, { me, until: Date.now() + 5 * 60 * 1000 });
+  else {
+    sessions.delete(key);
+    rejected.set(key, Date.now() + 30 * 1000);
+    evict(rejected, 2000, (until) => Date.now() >= until);
+  }
   if (me) {
     knownGood.set(key, Date.now());
     evict(knownGood, 5000, (at) => Date.now() - at >= KNOWN_GOOD_MS);
@@ -333,7 +356,7 @@ function readBody(req) {
 
 // ── Freunde, Chat, Profil, Freigaben ──
 const store = createStore(DATA_DIR, { refresh: Number(process.env.BACKUP_REFRESH_MS) || undefined, saveDelay: process.env.SAVE_DELAY_MS === undefined ? undefined : Number(process.env.SAVE_DELAY_MS) });
-const limits = createLimits({ loginMax: LOGIN_FAIL_MAX });
+const limits = createLimits({ loginMax: LOGIN_FAIL_MAX, unknownMax: UNKNOWN_TOKEN_MAX });
 const directory = createDirectory(jellyfin.admin);
 const hooks = { onEnd: async () => {}, onFriend: async () => {}, onPins: async () => {} };
 
@@ -409,7 +432,13 @@ const V1 = [
 ];
 
 const server = http.createServer(async (req, res) => {
+  // Zeitgeber für den Rumpf; ein angemeldeter Upload bekommt weiter unten mehr Zeit
+  const watch = watchRequest(req, REQUEST_MS);
+  let authed = false;
   const send = (status, body, headers = {}) => {
+    // Antwort vor dem ganzen Rumpf (401, 403, 413, 429 …): den Rest nur kurz weiterlesen, dann trennen. Ohne
+    // Anmeldung gibt es dafür kaum Zeit, sonst hielte ein tröpfelnder Rumpf die Verbindung beliebig lange besetzt.
+    dropBody(req, res, authed ? 30_000 : REJECT_GRACE_MS);
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
     res.end(JSON.stringify(body));
   };
@@ -447,13 +476,17 @@ const server = http.createServer(async (req, res) => {
     }
     const token = (req.headers.authorization || '').replace(/^Bearer /, '');
     const tokenKey = TOKEN.test(token) ? tokenKeyOf(token) : null;
-    const blocked = tokenKey && !isKnownGood(tokenKey) ? limits.loginBlocked(ip, tokenKey) : 0;
+    let blocked = tokenKey && !isKnownGood(tokenKey) ? limits.loginBlocked(ip, tokenKey) : 0;
+    // Immer neue Zugänge von einer Adresse: nur was Jellyfin erst fragen müsste, ein bestätigter oder frisch
+    // zwischengespeicherter Zugang wartet nie
+    if (!blocked && tokenKey && !isKnownGood(tokenKey) && !isCached(tokenKey)) blocked = limits.unknownBlocked(ip);
     if (blocked) return send(429, { error: 'Zu viele fehlgeschlagene Anmeldungen, bitte später erneut versuchen.' }, { 'Retry-After': String(blocked) });
     const who = await whoIs(token);
     if (!who) {
       if (tokenKey) limits.loginFailed(ip, tokenKey);
       return send(401, { error: 'Jellyfin kennt diesen Zugang nicht.' });
     }
+    authed = true;
     const userId = who.id;
     // Alle Routen außer /v1 (zählt dort selbst) und den Wunschlisten haben eine Obergrenze je Konto; die Wartenden
     // (Long-Poll) nicht, sie sind dauerhaft offen und werden von ihren eigenen Grenzen gehalten.
@@ -466,6 +499,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET') return send(200, uploads.status(who));
       if (req.method === 'POST') {
         limits.enforce(who.id, LIMITS.uploads);
+        watch.extend(UPLOAD_MS, IDLE_MS);
         return send(201, await uploads.receive(who, url.searchParams.get('name'), req, { review: url.searchParams.get('review') === '1' }));
       }
     }
@@ -624,7 +658,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-hardenServer(server, { requestTimeout: Number(process.env.REQUEST_TIMEOUT_MS) || undefined, headersTimeout: Number(process.env.HEADERS_TIMEOUT_MS) || undefined });
+hardenServer(server, { requestTimeout: UPLOAD_MS, headersTimeout: Number(process.env.HEADERS_TIMEOUT_MS) || undefined });
+limitConnections(server, MAX_CONN_PER_IP, TRUSTED_PROXY, Number(process.env.HEADERS_TIMEOUT_MS) || undefined);
 
 // Ein vergessenes catch in einem Hintergrundvorgang soll den Dienst (und alle Long-Polls) nicht beenden
 process.on('unhandledRejection', (reason) => console.error(`Unbehandelter Fehler: ${reason?.stack || reason}`));

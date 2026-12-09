@@ -207,3 +207,15 @@ test('Dienst: /upload verlangt eine Anmeldung und sagt, wer darf', async () => {
     await mock.close();
   }
 });
+
+test('B4: gehört der Musikordner jemand anderem, gibt es eine klare Fehlermeldung statt eines Absturzes', { skip: process.getuid?.() === 0 && 'als root gibt es kein EACCES' }, async () => {
+  const logged = [];
+  const { dir, uploads } = setup({ log: { error: (text) => logged.push(text) } });
+  fs.chmodSync(path.dirname(dir), 0o555);
+  try {
+    await assert.rejects(uploads.receive(me, 'a.mp3', request(Buffer.from('x'))), (err) => err.status === 500 && /nicht schreiben/.test(err.message));
+    assert.ok(logged.some((line) => /SOCIAL_USER/.test(line)), 'das Protokoll nennt die Lösung');
+  } finally {
+    fs.chmodSync(path.dirname(dir), 0o755);
+  }
+});

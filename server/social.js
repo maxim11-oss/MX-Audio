@@ -2,8 +2,9 @@
 // der Jellyfin-Adresse mit dem Pfad /musikapp-social (Reverse Proxy) oder am selben Rechner auf Port 4320.
 // Dorthin geht der eigene Jellyfin-Zugang, also nur an den Rechner, bei dem man ohnehin angemeldet ist. Der Weg über
 // den Pfad hat Vorrang, wenn beide antworten. Port 4320 (immer derselbe Host wie die Jellyfin-Adresse, unverschlüsselt)
-// gilt nur bei einer http-Jellyfin-Adresse oder wenn der Host im Heimnetz liegt: Eine öffentliche https-Adresse fällt
-// nie auf Klartext zurück. Weiterleitungen werden nie befolgt.
+// gilt nur bei einer http-Jellyfin-Adresse. Eine https-Adresse fällt nie auf Klartext zurück, auch nicht bei Namen
+// im Heimnetz (.local, ohne Punkt): Die löst in einem fremden WLAN jeder auf, und dorthin ginge der Jellyfin-Zugang.
+// Weiterleitungen werden nie befolgt.
 //
 // Der Dienst meldet in /health seine Version. Ab Version 6 mit social:true kennt er Freunde, Chat und Profile
 // (/v1/*); available() sagt, ob das der Fall ist. Ältere Dienste laufen für Vergleich und Geräte unverändert weiter.
@@ -39,9 +40,9 @@ export function createSocial(store, base, { directPort = 4320 } = {}) {
     if (!server || !URL.canParse(server)) return null;
     if (found && found.base === server && Date.now() < found.until) return found;
     const { protocol, hostname } = new URL(server);
-    // Direkt (Port 4320, derselbe Host) nur bei http oder im Heimnetz, sonst wäre es ein Rückfall auf Klartext im Internet
+    // Direkt (Port 4320, derselbe Host) nur bei http: bei https wäre es ein Rückfall auf Klartext
     const candidates = [`${server}/musikapp-social`];
-    if (protocol === 'http:' || isLanHost(hostname)) candidates.push(`http://${hostname}:${directPort}`);
+    if (protocol === 'http:') candidates.push(`http://${hostname}:${directPort}`);
     const hits = await Promise.all(candidates.map(probe));
     // Der Proxy-Weg hat Vorrang, wenn er antwortet; sonst der direkte
     const hit = hits.find(Boolean) || null;
