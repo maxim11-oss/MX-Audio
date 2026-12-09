@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchSiteAllowed, hostOriginAllowed, permissionAllowed, sameOrigin, tokenAllowed } from '../server/guard.js';
+import { apiHostAllowed, fetchSiteAllowed, hostOriginAllowed, permissionAllowed, sameOrigin, tokenAllowed } from '../server/guard.js';
 
 const P = 4310;
 const ok = (host, origin, extra = {}) => hostOriginAllowed({ host, origin, port: P, ...extra });
@@ -58,13 +58,36 @@ test('Adressen: gleicher Ursprung statt Präfix', () => {
   assert.equal(sameOrigin('kaputt', home), false);
 });
 
-test('Berechtigungen: nur, was die App braucht', () => {
+test('/api: nur 127.0.0.1, nicht localhost (Herkunft von video.html)', () => {
+  assert.equal(apiHostAllowed({ host: `127.0.0.1:${P}`, origin: undefined }), true);
+  assert.equal(apiHostAllowed({ host: `127.0.0.1:${P}`, origin: `http://127.0.0.1:${P}` }), true);
+  assert.equal(apiHostAllowed({ host: `localhost:${P}`, origin: `http://localhost:${P}` }), false);
+  assert.equal(apiHostAllowed({ host: `localhost:${P}`, origin: undefined }), false);
+  assert.equal(apiHostAllowed({ host: `127.0.0.1:${P}`, origin: `http://localhost:${P}` }), false);
+  assert.equal(apiHostAllowed({ host: `localhost:${P}`, origin: `http://localhost:${P}`, anyPort: true }), true);
+});
+
+test('Berechtigungen: nur, was die App braucht, nach der Herkunft des fragenden Rahmens', () => {
   const home = 'http://127.0.0.1:4310';
-  assert.equal(permissionAllowed('clipboard-sanitized-write', [home + '/x'], home), true);
-  assert.equal(permissionAllowed('protected-media-identifier', ['https://sdk.scdn.co', home], home), true);
-  assert.equal(permissionAllowed('protected-media-identifier', ['https://evil.example'], home), false);
-  assert.equal(permissionAllowed('protected-media-identifier', ['https://spotify.com.evil.example'], home), false);
-  assert.equal(permissionAllowed('fullscreen', ['https://www.youtube.com'], home), true);
+  assert.equal(permissionAllowed('clipboard-sanitized-write', home + '/x', home), true);
+  assert.equal(permissionAllowed('screen-wake-lock', home + '/', home), true);
+  assert.equal(permissionAllowed('screen-wake-lock', 'https://www.youtube.com/embed/x', home), false);
+  // DRM mit realistischen URLs samt Pfad (Request-Handler) und als reine Herkunft (Check-Handler)
+  for (const name of ['mediaKeySystem', 'protected-media-identifier']) {
+    assert.equal(permissionAllowed(name, 'https://sdk.scdn.co/embedded/index.html', home), true, name);
+    assert.equal(permissionAllowed(name, 'https://open.spotify.com/', home), true, name);
+    assert.equal(permissionAllowed(name, 'https://sdk.scdn.co', home), true, name);
+    assert.equal(permissionAllowed(name, home + '/', home), true, name);
+    assert.equal(permissionAllowed(name, 'https://evil.example/', home), false, name);
+    assert.equal(permissionAllowed(name, 'https://spotify.com.evil.example/x', home), false, name);
+    assert.equal(permissionAllowed(name, 'http://open.spotify.com/', home), false, name);
+    assert.equal(permissionAllowed(name, undefined, home), false, name);
+  }
+  assert.equal(permissionAllowed('fullscreen', 'https://www.youtube.com/embed/abc?x=1', home), true);
+  assert.equal(permissionAllowed('fullscreen', 'https://www.youtube-nocookie.com/embed/abc', home), true);
+  // fremde Rahmen sind nicht die eigene Seite
+  assert.equal(permissionAllowed('clipboard-sanitized-write', 'https://www.youtube.com/embed/abc', home), false);
+  assert.equal(permissionAllowed('fullscreen', 'https://ads.example/frame', home), false);
   for (const permission of ['media', 'geolocation', 'notifications', 'clipboard-read', 'display-capture', 'midi', 'openExternal'])
-    assert.equal(permissionAllowed(permission, [home], home), false, permission);
+    assert.equal(permissionAllowed(permission, home, home), false, permission);
 });

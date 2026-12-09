@@ -50,15 +50,41 @@ export function sameOrigin(url, home) {
   }
 }
 
-// Berechtigungsanfragen des Fensters: nur, was die App braucht. Vollbild und Zwischenablage (Kopieren per
-// Klick) für die eigene Seite und den Videorahmen; Widevine (protected-media-identifier) auch für Spotifys
-// Player. Alles andere (Kamera, Mikrofon, Standort, Benachrichtigungen, Bildschirm …) wird abgelehnt.
-const SPOTIFY = /^https:\/\/([a-z0-9-]+\.)*(spotify\.com|scdn\.co|spotifycdn\.com)$/i;
-export function permissionAllowed(permission, origins, home) {
-  const own = origins.some((origin) => origin && sameOrigin(origin, home));
-  const spotify = origins.some((origin) => SPOTIFY.test(String(origin || '').replace(/\/$/, '')));
-  if (permission === 'fullscreen') return own || origins.some((o) => /^https:\/\/(www\.)?youtube(-nocookie)?\.com\/?$/.test(String(o || '')));
-  if (permission === 'clipboard-sanitized-write') return own;
-  if (permission === 'protected-media-identifier') return own || spotify;
+// Nur für /api im Programmfenster: Host und Origin müssen genau "127.0.0.1" sein, so lädt die App-Seite selbst.
+// "localhost" ist die Herkunft von video.html (YouTube-Skripte laufen darin) und bekommt keine API.
+// anyPort (Entwicklung) lässt beides zu.
+export function apiHostAllowed({ host, origin, anyPort = false }) {
+  if (anyPort) return true;
+  const h = splitHost(host);
+  if (!h || h.name !== '127.0.0.1') return false;
+  if (origin === undefined || origin === '') return true;
+  const m = /^http:\/\/([a-z0-9.]+)(?::\d{1,5})?$/i.exec(String(origin));
+  return !!m && m[1] === '127.0.0.1';
+}
+
+// Berechtigungsanfragen des Fensters: nur, was die App braucht. Beurteilt wird die Herkunft des Rahmens, der
+// fragt (requestingUrl bzw. requestingOrigin, mit oder ohne Pfad), nie die der Seite darum herum: Fremde
+// Unterrahmen gelten nicht als eigene Seite. Vollbild und Zwischenablage (Kopieren per Klick) und Wachhalten
+// des Bildschirms für die eigene Seite; Vollbild auch für den Videorahmen; DRM (Electron: mediaKeySystem,
+// der alte Name protected-media-identifier schadet nicht) für die eigene Seite und Spotifys Player.
+// Alles andere (Kamera, Mikrofon, Standort, Benachrichtigungen, Bildschirm …) wird abgelehnt.
+const SPOTIFY_HOST = /(^|\.)(spotify\.com|scdn\.co|spotifycdn\.com)$/i;
+const YOUTUBE_HOST = /^(www\.)?youtube(-nocookie)?\.com$/i;
+function parts(url) {
+  try {
+    const u = new URL(String(url || ''));
+    return u.protocol === 'https:' ? u.hostname : null;
+  } catch {
+    return null;
+  }
+}
+export function permissionAllowed(permission, requestingUrl, home) {
+  const own = !!requestingUrl && sameOrigin(requestingUrl, home);
+  const host = parts(requestingUrl);
+  const spotify = !!host && SPOTIFY_HOST.test(host);
+  const youtube = !!host && YOUTUBE_HOST.test(host);
+  if (permission === 'fullscreen') return own || youtube;
+  if (permission === 'clipboard-sanitized-write' || permission === 'screen-wake-lock') return own;
+  if (permission === 'mediaKeySystem' || permission === 'protected-media-identifier') return own || spotify;
   return false;
 }

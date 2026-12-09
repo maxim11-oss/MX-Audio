@@ -35,6 +35,7 @@ const reloads = createRestartLimiter({ max: 3, windowMs: 5 * 60 * 1000 });
 const presence = createPresence();
 // Fernbedienung vom Handy: an und aus und der geheime Schlüssel im Link stehen in window.json (state.remote)
 let serverPort = null;
+let flushServer = null;
 // Sitzungs-Token: Der Server (server/index.js) verlangt es für /api; es kommt nur im eigenen Fenster und hier an
 const sessionToken = newToken();
 const remote = createRemote({
@@ -459,7 +460,9 @@ async function createWindow() {
     new Promise((resolve) => setTimeout(resolve, 3000)),
   ]);
   process.env.MX_VERSION = app.getVersion(); // User-Agent für MusicBrainz (server/credits.js)
-  const { port } = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop, token: sessionToken });
+  const started = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop, token: sessionToken });
+  const { port } = started;
+  flushServer = started.flush;
   serverPort = port;
   const home = `http://127.0.0.1:${port}`;
   loadState();
@@ -501,15 +504,16 @@ async function createWindow() {
   const own = win.webContents;
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${home}/*`] }, (details, callback) => {
     const headers = { ...details.requestHeaders };
-    if (details.webContentsId === undefined || details.webContentsId === own.id) headers['X-MX-Token'] = sessionToken;
+    // Nur das Hauptfenster; Service Worker und fremde Rahmen (webContentsId fehlt) bekommen es nicht
+    if (details.webContentsId === own.id) headers['X-MX-Token'] = sessionToken;
     callback({ requestHeaders: headers });
   });
   // Berechtigungen: nur, was die App braucht (server/guard.js)
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
-    callback(permissionAllowed(permission, [details.requestingUrl, details.embeddingOrigin], home));
+    callback(permissionAllowed(permission, details.requestingUrl, home));
   });
   session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
-    permissionAllowed(permission, [requestingOrigin, details?.embeddingOrigin], home));
+    permissionAllowed(permission, details?.requestingUrl || requestingOrigin, home));
   // Links nach außen (Last.fm, MusicBrainz) öffnet der normale Browser; das Fenster bleibt bei der App
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
@@ -521,8 +525,9 @@ async function createWindow() {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
   });
   // Auch Weiterleitungen dürfen das Fenster nicht von der App wegführen; Webviews gibt es nicht
-  win.webContents.on('will-redirect', (event, url) => {
-    if (!sameOrigin(url, home)) event.preventDefault();
+  // (nur im Hauptrahmen: Weiterleitungen in YouTube- und Spotify-Rahmen darin bleiben unberührt)
+  win.webContents.on('will-redirect', (details) => {
+    if (details.isMainFrame && !sameOrigin(details.url, home)) details.preventDefault();
   });
   win.webContents.on('will-attach-webview', (event) => event.preventDefault());
   // Läuft beim Schließen gerade Musik, verschwindet nur das Fenster: Die App spielt weiter und bleibt über
@@ -628,6 +633,14 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', showWindow);
   app.on('before-quit', () => {
     quitting = true;
+  });
+  // Ausstehendes des Servers (SongDNA) vor dem Ende wegschreiben, höchstens 2 s, nur einmal
+  let flushed = false;
+  app.on('will-quit', (event) => {
+    if (flushed || !flushServer) return;
+    flushed = true;
+    event.preventDefault();
+    Promise.race([Promise.resolve().then(flushServer).catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))]).finally(() => app.quit());
   });
   // Scheitert der Start (etwa an einer beschädigten Einstellungsdatei), sagt die App warum, statt stumm zu bleiben
   app

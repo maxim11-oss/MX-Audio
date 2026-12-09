@@ -18,7 +18,8 @@ import { createCovers } from './covers.js';
 import { createVideos } from './videos.js';
 import { createLocalMusic } from './localMusic.js';
 import { createCrashLog, installCrashHandlers } from './crashGuard.js';
-import { fetchSiteAllowed, hostOriginAllowed, tokenAllowed } from './guard.js';
+import { holdSignals } from './dna.js';
+import { apiHostAllowed, fetchSiteAllowed, hostOriginAllowed, tokenAllowed } from './guard.js';
 
 // Der eingebaute Server von MX Audio, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
 // und kommt deshalb ohne eigenes Passwort aus.
@@ -30,7 +31,8 @@ export function startServer({ dataDir, port, openExternal, desktop, token }) {
   const config = loadConfig(dataDir);
   const store = new Store(config.dataDir);
   const credits = createCredits(config.dataDir);
-  const music = createMusic(store, config.jellyfin, credits, 'PC', createDna(config.dataDir, credits, { genius: createGenius(config.geniusToken) }));
+  const dna = createDna(config.dataDir, credits, { genius: createGenius(config.geniusToken) });
+  const music = createMusic(store, config.jellyfin, credits, 'PC', dna);
   credits.start(music.library);
   const requests = createRequests(store, config.lidarr, music.social);
   requests.start();
@@ -66,7 +68,8 @@ export function startServer({ dataDir, port, openExternal, desktop, token }) {
   // die kein Origin senden). Bilder und Musik gehen ebenfalls durch: main.js hängt die Kopfzeile an jede
   // Anfrage des Fensters an den Server an, auch an <img> und <audio>.
   app.use('/api', (req, res, next) => {
-    if (!fetchSiteAllowed(req.headers['sec-fetch-site']) || !tokenAllowed(req.headers['x-mx-token'], token)) return res.status(403).json({ error: 'Fremde Herkunft.' });
+    // Im Programmfenster nur von der Herkunft der App-Seite (127.0.0.1), nicht von localhost (video.html)
+    if (!apiHostAllowed({ host: req.headers.host, origin: req.headers.origin, anyPort }) || !fetchSiteAllowed(req.headers['sec-fetch-site']) || !tokenAllowed(req.headers['x-mx-token'], token)) return res.status(403).json({ error: 'Fremde Herkunft.' });
     next();
   });
   // Großzügig genug für die Wunschliste einer langen importierten Playlist
@@ -140,7 +143,11 @@ export function startServer({ dataDir, port, openExternal, desktop, token }) {
   // hängt an der Adresse). Ist er belegt, nimmt die App für diesen Lauf irgendeinen freien.
   return listenOnFreePort(app, port ?? config.port).then((listening) => {
     ownPort = listening.port;
-    return listening;
+    // Uploads (Musik an den Vergleichsdienst) laufen über diesen Server und dürfen bis zu 20 Minuten dauern;
+    // Nodes Vorgabe wären 5 Minuten. Die Kopfzeilen müssen dagegen schnell kommen.
+    listening.server.requestTimeout = 20 * 60_000;
+    listening.server.headersTimeout = 60_000;
+    return { ...listening, flush: dna.flush };
   });
 }
 
@@ -179,5 +186,7 @@ export function listenOnFreePort(app, wanted) {
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   installCrashHandlers(createCrashLog(path.resolve(process.env.DATA_DIR || 'data')));
   const { port } = await startServer({ dataDir: path.resolve(process.env.DATA_DIR || 'data') });
+  // Eigenständig beendet Strg+C/SIGTERM den Prozess; vorher wird Ausstehendes (SongDNA) 'exit'-sicher geschrieben
+  holdSignals();
   console.log(`Server von MX Audio läuft auf http://127.0.0.1:${port}`);
 }

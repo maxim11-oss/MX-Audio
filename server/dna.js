@@ -637,8 +637,13 @@ let exitHooked = false;
 function hookExit() {
   if (exitHooked || inBrowser || typeof process?.on !== 'function') return;
   exitHooked = true;
-  const flushAll = () => exitFlushers.forEach((flush) => flush());
-  process.on('exit', flushAll);
+  // 'exit' schreibt Ausstehendes weg; Signale übernimmt nur holdSignals() im eigenständigen Serverbetrieb
+  process.on('exit', () => exitFlushers.forEach((flush) => flush()));
+}
+// Nur für "node server/index.js": Strg+C und Beenden durch das System lösen 'exit' aus. Unter Electron nicht
+// aufrufen, dort beendet die App selbst geordnet (main.js, will-quit).
+export function holdSignals() {
+  if (inBrowser || typeof process?.on !== 'function' || process.versions?.electron) return;
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
     // Nur übernehmen, wenn sonst niemand das Signal behandelt (sonst beendet Node den Prozess ohne 'exit')
     if (process.listenerCount(signal) === 0) process.on(signal, () => process.exit(code));
