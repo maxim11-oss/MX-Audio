@@ -29,8 +29,10 @@ export const INSTRUMENT = `
   (function tick() { window.__perf.frames++; requestAnimationFrame(tick); })();
 `;
 
-export async function newDevice(browser, stack, name, { width, height, mobile, tablet, fontScale, cpu = CPU }) {
+export async function newDevice(browser, stack, name, { width, height, mobile, tablet, fontScale, cpu = CPU, media = process.env.REDUCE === '1' ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : null }) {
   const page = await browser.newPage({ width, height, mobile });
+  // Medienmerkmale (z. B. reduzierte Bewegung) schon vor dem Laden setzen
+  if (media) await page.media(media);
   await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT });
   await page.goto(stack.web);
   await page.run((n, t, f) => {
