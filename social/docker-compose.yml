@@ -3,6 +3,9 @@ services:
     build: .
     restart: unless-stopped
     env_file: .env
+    # Benutzer im Container (uid:gid). Standard: node (1000:1000). Für Uploads muss er dem Musikordner gehören,
+    # also hier (in .env) die uid:gid des Besitzers eintragen, siehe README.
+    user: "${SOCIAL_USER:-1000:1000}"
     ports:
       - "4320:4320"
     volumes:

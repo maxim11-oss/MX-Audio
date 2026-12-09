@@ -122,6 +122,14 @@ export function createUploads({ dir, users, ffprobePath = '/usr/lib/jellyfin-ffm
 
   // Reste abgebrochener Uploads vom letzten Lauf
   if (enabled) fs.rmSync(path.join(root, '.incoming'), { recursive: true, force: true });
+  // Früh melden, statt erst beim ersten Upload zu scheitern (Container ohne root, Ordner gehört jemand anderem)
+  if (enabled) {
+    try {
+      fs.accessSync(fs.existsSync(root) ? root : path.dirname(root), fs.constants.W_OK);
+    } catch {
+      log.error(`Warnung: Der Dienst darf in ${root} nicht schreiben, Uploads scheitern. Der Ordner muss dem Benutzer gehören, unter dem der Dienst läuft (im Container: SOCIAL_USER in .env, siehe README).`);
+    }
+  }
 
   // Neue Ordner und Dateien gehören wem der Musikordner gehört (Lidarr und Jellyfin kommen so heran)
   async function adopt(target, mode) {
@@ -201,6 +209,11 @@ export function createUploads({ dir, users, ffprobePath = '/usr/lib/jellyfin-ffm
   const serverFault = (err) => {
     if (err.expose) return err;
     log.error(`Upload gescheitert: ${err.message}`);
+    // Im Container läuft der Dienst nicht als root und kann den Besitzer nicht angleichen: Der Musikordner muss ihm gehören
+    if (err.code === 'EACCES' || err.code === 'EPERM') {
+      log.error(`Der Dienst darf in ${root} nicht schreiben. Der Ordner muss dem Benutzer gehören, unter dem der Dienst läuft (im Container: SOCIAL_USER in .env, siehe README).`);
+      return fail(500, 'Der Server darf im Musikordner nicht schreiben. Bitte den Betreiber informieren.');
+    }
     return fail(500, 'Der Server konnte die Datei nicht speichern.');
   };
 

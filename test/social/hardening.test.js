@@ -2,11 +2,12 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { startMock, startService, dispose, befriend, assertNoPlayback, waitFor, USERS, TRACKS } from './helpers.js';
 import { createStore, MAX_MESSAGES } from '../../social/store.js';
-import { SERVER_TIMEOUTS, createLimits, hardenServer, LIMITS } from '../../social/limits.js';
+import { SERVER_TIMEOUTS, createLimits, dropBody, hardenServer, LIMITS, watchRequest } from '../../social/limits.js';
 
 const { alice, bob } = USERS;
 let mock;
@@ -220,4 +221,187 @@ test('Dockerfile: kein root, Healthcheck', () => {
   assert.match(docker, /^USER node$/m);
   assert.match(docker, /^HEALTHCHECK /m);
   assert.match(docker, /\/health/);
+});
+
+// ── Runde 2, A1: langsame Verbindungen ohne Anmeldung ──
+const rawSocket = (port) =>
+  new Promise((resolve, reject) => {
+    const socket = net.connect(port, '127.0.0.1', () => resolve(socket));
+    socket.resume();
+    socket.on('error', () => {});
+    socket.once('error', reject);
+  });
+const closedWithin = (socket, ms) =>
+  new Promise((resolve) => {
+    if (socket.destroyed) return resolve(true);
+    const timer = setTimeout(() => resolve(false), ms);
+    socket.once('close', () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+
+test('A1: ein Upload mit falschem Token und tröpfelndem Rumpf wird nach der 401-Antwort getrennt', async () => {
+  const s = await fresh({ env: { REJECT_GRACE_MS: '500' } });
+  const socket = await rawSocket(s.port);
+  let received = '';
+  socket.on('data', (chunk) => (received += chunk));
+  socket.write(`POST /upload?name=a.mp3 HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${BAD(0xab)}\r\nContent-Length: 100000000\r\n\r\n`);
+  const drip = setInterval(() => socket.write('x'), 100);
+  try {
+    assert.equal(await closedWithin(socket, 5000), true, 'die Verbindung bleibt nicht offen');
+    assert.match(received, /^HTTP\/1\.1 401/);
+  } finally {
+    clearInterval(drip);
+    socket.destroy();
+  }
+  assert.equal((await s.get(null, '/health')).status, 200);
+});
+
+test('A1: ein Rumpf, der zu langsam kommt, bricht nach dem allgemeinen Zeitlimit ab (kein Upload)', async () => {
+  const s = await fresh({ env: { REQUEST_TIMEOUT_MS: '800' } });
+  const socket = await rawSocket(s.port);
+  socket.write(`PUT /v1/me HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${USERS.alice.token}\r\nContent-Type: application/json\r\nContent-Length: 500\r\n\r\n{`);
+  const drip = setInterval(() => socket.write(' '), 100);
+  try {
+    assert.equal(await closedWithin(socket, 5000), true);
+  } finally {
+    clearInterval(drip);
+    socket.destroy();
+  }
+});
+
+test('A1: Kopfzeilen, die nie fertig werden, und stumme Verbindungen werden getrennt', async () => {
+  const s = await fresh({ env: { HEADERS_TIMEOUT_MS: '1000' } });
+  const silent = await rawSocket(s.port);
+  const partial = await rawSocket(s.port);
+  partial.write('GET /health HTTP/1.1\r\nHost: x\r\n');
+  const drip = setInterval(() => partial.write('X-A: b\r\n'), 100);
+  try {
+    assert.equal(await closedWithin(silent, 6000), true);
+    assert.equal(await closedWithin(partial, 6000), true);
+  } finally {
+    clearInterval(drip);
+    silent.destroy();
+    partial.destroy();
+  }
+});
+
+test('A1: ein verlängerter (angemeldeter) Upload darf länger brauchen als das allgemeine Limit, aber nicht stillstehen', async () => {
+  const server = hardenServer(
+    http.createServer((req, res) => {
+      const watch = watchRequest(req, 600);
+      if (req.url === '/long') watch.extend(20_000, 1200);
+      req.resume();
+      req.on('end', () => res.end('ok'));
+    }),
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    // Ohne Verlängerung: nach dem allgemeinen Limit getrennt, auch wenn Bytes tröpfeln
+    const quick = await rawSocket(port);
+    quick.write('POST /quick HTTP/1.1\r\nHost: x\r\nContent-Length: 1000000\r\n\r\n');
+    const dripQuick = setInterval(() => quick.write('x'), 100);
+    assert.equal(await closedWithin(quick, 3000), true);
+    clearInterval(dripQuick);
+    // Mit Verlängerung: länger als das allgemeine Limit offen, solange Bytes kommen
+    const long = await rawSocket(port);
+    long.write('POST /long HTTP/1.1\r\nHost: x\r\nContent-Length: 1000000\r\n\r\n');
+    const drip = setInterval(() => long.write('x'), 200);
+    assert.equal(await closedWithin(long, 1800), false, 'der Upload läuft weiter');
+    clearInterval(drip);
+    // Stillstand: nach der Leerlaufzeit getrennt
+    assert.equal(await closedWithin(long, 4000), true);
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+});
+
+test('A1: je Adresse nur begrenzt viele Verbindungen, danach geht es wieder', async () => {
+  const s = await fresh({ env: { MAX_CONN_PER_IP: '4' } });
+  const held = [];
+  for (let i = 0; i < 4; i++) held.push(await rawSocket(s.port));
+  // Die fünfte wird sofort getrennt
+  const fifth = await rawSocket(s.port);
+  assert.equal(await closedWithin(fifth, 2000), true);
+  for (const socket of held) socket.destroy();
+  let ok = false;
+  for (let i = 0; i < 20 && !ok; i++) {
+    ok = (await s.get(null, '/health').catch(() => ({ status: 0 }))).status === 200;
+    if (!ok) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(ok, true);
+});
+
+test('A1: Limits-Helfer: dropBody trennt nur, wenn der Rumpf nicht fertig wird', async () => {
+  const server = hardenServer(http.createServer((req, res) => {
+    dropBody(req, res, 300);
+    res.writeHead(401).end();
+  }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const socket = await rawSocket(server.address().port);
+    socket.write('POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\nabc');
+    assert.equal(await closedWithin(socket, 3000), true);
+    socket.destroy();
+    // Ein kleiner, vollständiger Rumpf lässt die Verbindung offen (Keep-Alive)
+    const quick = await rawSocket(server.address().port);
+    quick.write('POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\n\r\nabc');
+    assert.equal(await closedWithin(quick, 800), false);
+    quick.destroy();
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+});
+
+// ── Runde 2, A2: immer neue Tokens ──
+test('A2: viele verschiedene abgelehnte Zugänge einer Adresse werden begrenzt, gültige Konten nie', async () => {
+  const s = await fresh({ env: { UNKNOWN_TOKEN_MAX: '8' } });
+  // Ein Zugang ist schon bestätigt
+  assert.equal((await s.get('alice', '/v1/me')).status, 200);
+  const before = mock.state.log.length;
+  const statuses = [];
+  for (let i = 1; i <= 14; i++) statuses.push((await s.get(BAD(0x30 + i), '/v1/me')).status);
+  assert.deepEqual(statuses.slice(0, 8), Array(8).fill(401));
+  assert.deepEqual(statuses.slice(8), Array(6).fill(429));
+  const asked = mock.state.log.slice(before).length;
+  assert.ok(asked <= 8, `nur die ersten 8 gehen an Jellyfin (${asked})`);
+  assert.equal((await s.get('alice', '/v1/me')).status, 200);
+  // Ein Zugang, den dieser Dienst noch nie bestätigt hat, wartet hinter einer solchen Adresse (Retry-After steht dabei);
+  // eine andere Adresse oder der Ablauf des Fensters löst das
+  const waiting = await s.get('bob', '/v1/me');
+  assert.equal(waiting.status, 429);
+  assert.ok(Number(waiting.headers.get('retry-after')) >= 1);
+});
+
+test('A2: Limits: die Grenze je Adresse zählt alle abgelehnten Zugänge, läuft ab, und prune läuft nicht bei jedem Aufruf', () => {
+  let t = 0;
+  const limits = createLimits({ now: () => t, unknownMax: 3, loginWindow: 1000 });
+  for (let i = 0; i < 3; i++) limits.loginFailed('1.1.1.1', `t${i}`);
+  assert.ok(limits.unknownBlocked('1.1.1.1') >= 1);
+  assert.equal(limits.unknownBlocked('2.2.2.2'), 0);
+  t = 1500;
+  assert.equal(limits.unknownBlocked('1.1.1.1'), 0);
+  // Über 20000 Einträge: Aufräumen höchstens alle 5 Sekunden, Ergebnisse bleiben richtig
+  const many = createLimits({ now: () => t, loginWindow: 1000 });
+  for (let i = 0; i < 20010; i++) many.loginFailed(`ip${i}`, 'x');
+  const started = process.hrtime.bigint();
+  for (let i = 0; i < 200; i++) many.loginFailed('burst', `k${i}`);
+  const ms = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.ok(ms < 1000, `200 Aufrufe über der Grenze brauchen ${ms} ms`);
+  t += 6000;
+  many.loginFailed('later', 'x');
+  assert.equal(many.loginBlocked('ip1', 'x'), 0);
+});
+
+// ── Runde 2, B4: Upload ohne Schreibrecht im Musikordner ──
+test('B4: Docker-Benutzer ist einstellbar, README und Beispiel nennen es', () => {
+  const read = (name) => fs.readFileSync(new URL(`../../social/${name}`, import.meta.url), 'utf8');
+  assert.match(read('docker-compose.yml'), /user: "\$\{SOCIAL_USER:-1000:1000\}"/);
+  assert.match(read('README.md'), /SOCIAL_USER/);
+  assert.match(read('.env.example'), /SOCIAL_USER/);
+  assert.match(read('Dockerfile'), /^USER node$/m);
 });

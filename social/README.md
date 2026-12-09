@@ -146,6 +146,20 @@ Adresse.
 Das Image läuft als Benutzer `node` (uid 1000), nicht als root, und hat einen `HEALTHCHECK` auf `/health`. Ein
 vorhandener `data/`-Ordner (vorher als root angelegt) muss ihm gehören: `sudo chown -R 1000:1000 data`.
 
+**Uploads und der Musikordner.** Als normaler Benutzer kann der Dienst den Besitzer neuer Ordner und Dateien nicht mehr
+angleichen (das ging nur als root). Der Musikordner (`UPLOAD_DIR`) muss deshalb dem Benutzer gehören, unter dem der
+Dienst läuft, sonst scheitern Uploads mit der Meldung „Der Server darf im Musikordner nicht schreiben“ (der Dienst
+schreibt beim Start und im Protokoll dasselbe). Am einfachsten läuft der Container unter dem Besitzer des Musikordners:
+
+1. `ls -ln <Musikordner>` zeigt uid und gid des Besitzers, zum Beispiel `1001 1001`.
+2. In `.env` eintragen: `SOCIAL_USER=1001:1001` (ohne den Eintrag gilt `1000:1000`).
+3. `data/` muss demselben Benutzer gehören: `sudo chown -R 1001:1001 data`.
+4. `docker compose up -d --build`.
+
+Neue Dateien gehören dann dem Musikordner-Besitzer, Lidarr und Jellyfin kommen heran. Ohne Docker (zum Beispiel als
+systemd-Dienst unter root) ändert sich nichts: Der Dienst gleicht den Besitzer wie bisher an. Mehr Rechte braucht der
+Container nicht.
+
 ### Grenzen
 
 Verlauf je Chat: die letzten 2000 Nachrichten, ältere fallen heraus. `social.json` wird gebündelt (höchstens alle
@@ -153,7 +167,15 @@ Verlauf je Chat: die letzten 2000 Nachrichten, ältere fallen heraus. `social.js
 müssen binnen 30 Sekunden ankommen. Alle Routen außer `/v1` haben eine Obergrenze je Konto (600 Anfragen/Minute),
 `fresh=1` bei `/plays` höchstens 10 je Minute (darüber gibt es die gespeicherte Antwort).
 
-Weitere Einstellungen, nur für Tests gedacht: `WAIT_MS`, `REVOKE_RETRY_MS`, `LOGIN_FAIL_MAX`, `BACKUP_REFRESH_MS`, `SAVE_DELAY_MS`, `REQUEST_TIMEOUT_MS`, `HEADERS_TIMEOUT_MS`.
+Gegen Verbindungen, die den Dienst ohne Anmeldung besetzt halten: Eine ganze Anfrage muss binnen 60 Sekunden da sein,
+Kopfzeilen binnen 30 Sekunden. Nur der Upload eines angemeldeten Kontos darf bis zu 20 Minuten dauern (und höchstens
+60 Sekunden stillstehen). Nach einer frühen Antwort (401, 403, 413, 429) wird der ungelesene Rest nur kurz weiter
+gelesen, dann die Verbindung getrennt. Je Adresse sind höchstens 100 Verbindungen gleichzeitig offen (Long-Polls
+zählen mit; eine App hält je Gerät ein paar, mehrere Geräte hinter einer Adresse haben Platz). Die Adresse des
+`TRUSTED_PROXY` ist davon ausgenommen. Immer neue, von Jellyfin abgelehnte Zugänge sind je Adresse auf 60 in
+10 Minuten begrenzt; ein von Jellyfin bestätigter Zugang wird nie gesperrt.
+
+Weitere Einstellungen, nur für Tests gedacht: `WAIT_MS`, `REVOKE_RETRY_MS`, `LOGIN_FAIL_MAX`, `UNKNOWN_TOKEN_MAX`, `BACKUP_REFRESH_MS`, `SAVE_DELAY_MS`, `REQUEST_TIMEOUT_MS`, `UPLOAD_TIMEOUT_MS`, `UPLOAD_IDLE_MS`, `REJECT_GRACE_MS`, `HEADERS_TIMEOUT_MS`, `MAX_CONN_PER_IP`.
 
 ### Tests
 

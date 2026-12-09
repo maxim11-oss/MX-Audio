@@ -55,10 +55,20 @@ test('bei einer öffentlichen https-Adresse wird Port 4320 nie angefragt, kein R
   assert.deepEqual(authed(calls), []);
 });
 
-test('bei einer https-Adresse im Heimnetz bleibt der direkte Weg erlaubt', async () => {
-  const calls = stub({ 'https://nas.local/musikapp-social/health': null, 'http://nas.local:4320/health': HEALTH, 'http://nas.local:4320/x': { ok: 3 } });
-  assert.deepEqual(await client('https://nas.local').call('/x'), { ok: 3 });
-  assert.equal(authed(calls)[0].url, 'http://nas.local:4320/x');
+test('auch bei einer https-Adresse im Heimnetz (.local, Name ohne Punkt, IP) gibt es keinen Rückfall auf Klartext', async () => {
+  for (const host of ['nas.local', 'nas', 'jf.lan', '192.168.1.5']) {
+    const calls = stub({ [`https://${host}/musikapp-social/health`]: null, [`http://${host}:4320/health`]: HEALTH, [`http://${host}:4320/x`]: { ok: 3 } });
+    const social = client(`https://${host}`);
+    assert.equal(await social.call('/x'), null, host);
+    assert.deepEqual(calls.filter((c) => c.url.startsWith('http://')), [], host);
+    assert.deepEqual(authed(calls), [], host);
+  }
+});
+
+test('https-Adresse mit Proxy-Pfad funktioniert weiter, auch im Heimnetz', async () => {
+  const calls = stub({ 'https://nas.local/musikapp-social/health': HEALTH, 'https://nas.local/musikapp-social/x': { ok: 4 } });
+  assert.deepEqual(await client('https://nas.local').call('/x'), { ok: 4 });
+  assert.equal(authed(calls)[0].url, 'https://nas.local/musikapp-social/x');
 });
 
 test('der Zugang geht nie an einen anderen Host als den der Jellyfin-Adresse und Weiterleitungen werden nicht befolgt', async () => {
