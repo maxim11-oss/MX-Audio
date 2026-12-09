@@ -1265,7 +1265,7 @@ dialog.settings {
     min-height: 34px;
     padding: 0 0.95rem;
     border: 0;
-    border-radius: 6px;
+    border-radius: 999px;
     background: var(--panel-2);
     color: var(--ink);
     font-size: 0.86rem;
@@ -1277,8 +1277,8 @@ dialog.settings {
     inset: -5px 0;
   }
   .tabs.shelf button[aria-pressed='true'] {
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--ink);
+    color: var(--on-ink);
   }
 
   /* Eine Zeile: links die Sortierung, rechts Anzahl und Filter */

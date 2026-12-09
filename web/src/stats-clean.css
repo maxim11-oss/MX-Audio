@@ -107,7 +107,7 @@ html:not(.touch) .stats .stat-chips button:hover {
 }
 .stats .stat-chips button[aria-pressed='true'] {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink);
 }
 /* Last.fm steht rechts, getrennt von der Wahl Ich/Freunde */
 .stats .stat-chips .stat-chip-fm {

@@ -49,8 +49,8 @@
     color: var(--ink);
   }
   html.touch .music .tabs.shelf:not(.lib-switch) button[aria-pressed='true'] {
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--ink);
+    color: var(--on-ink);
   }
 
   /* Playlist: eine Reihe runder Knöpfe, Sortieren vorn, seitlich wischbar (wie am Handy) */

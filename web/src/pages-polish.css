@@ -86,7 +86,7 @@
   }
   html:not(.touch) .music .toolbar-filters > .secondary[aria-pressed='true'] {
     background: var(--ink);
-    color: var(--bg);
+    color: var(--on-ink);
   }
 
   /* ── Kartenraster: überall dieselben Spalten ──────────── */
@@ -361,7 +361,7 @@
   }
   html:not(.touch) .music .search-chips button[aria-pressed='true'] {
     background: var(--ink);
-    color: var(--bg);
+    color: var(--on-ink);
   }
   html:not(.touch) .music .search-top {
     display: block;

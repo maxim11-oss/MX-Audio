@@ -81,7 +81,7 @@
 }
 .video-switch button[aria-pressed='true'] {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink);
 }
 
 @media (max-width: 760px) {

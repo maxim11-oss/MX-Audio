@@ -315,13 +315,13 @@
 .pl-chips button {
   min-height: 44px;
   padding: 0 1rem;
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--panel-2);
   font-weight: 500;
 }
 .pl-chips button.on {
-  background: var(--channel);
-  color: var(--on-accent);
+  background: var(--ink);
+  color: var(--on-ink);
   font-weight: 600;
 }
 .pl-add .pl-body {

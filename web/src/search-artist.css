@@ -218,8 +218,8 @@
     color: var(--ink);
   }
   html.touch .music .tabs.shelf.search-chips button[aria-pressed='true'] {
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--ink);
+    color: var(--on-ink);
   }
   /* Top-Ergebnis links, Songs rechts, sobald die mittlere Fläche breit genug ist (nicht neben der offenen rechten Spalte) */
   html.touch .music .pane:has(> .search-top) {

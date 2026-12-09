@@ -601,7 +601,7 @@ html.touch .np-nolyrics-card .link {
 }
 .np-presets .secondary[aria-pressed='true'] {
   background: var(--ink);
-  color: var(--on-accent);
+  color: var(--on-ink);
 }
 .np-bands {
   display: grid;

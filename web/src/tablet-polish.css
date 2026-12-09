@@ -173,7 +173,7 @@
    Nur was nichts sagt, fällt weg: Rahmen um die Chips, die Beschriftung von „Erstellen“ neben dem Titel (das Plus
    genügt, wie am schmalen PC), Raster mit festen Kachelmaßen statt gedehnter Spalten. */
 @media (min-width: 761px) {
-  /* Chips: gefüllte Fläche statt Rahmen; die gewählte bleibt grün */
+  /* Chips: gefüllte Fläche statt Rahmen; die gewählte ist weiß */
   html.touch .side-chips button:not([aria-pressed='true']):not(.on):not([aria-current]) {
     border-color: transparent;
     background: var(--panel-2);

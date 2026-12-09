@@ -56,7 +56,7 @@ html:not(.touch) .stats .stat-chips button:hover {
 .stats .stat-chips button[aria-pressed='true'],
 html:not(.touch) .stats .stat-chips button[aria-pressed='true']:hover {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink);
 }
 
 /* ── Kopf wie das Profil ── */
