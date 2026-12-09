@@ -902,7 +902,7 @@
     transition: color var(--m-slow) var(--m-ease-out), transform var(--m-slower) var(--m-ease-out);
   }
   .np-card-flow .np-card-lines button.past {
-    color: color-mix(in srgb, var(--ink) 36%, transparent);
+    color: color-mix(in srgb, var(--ink) 42%, transparent);
   }
   .np-card-lines p {
     color: var(--ink);
@@ -1292,7 +1292,7 @@
     padding-inline-end: 12%;
   }
   .np-side.open.lyrics-full .np-lyrics.synced button.past {
-    color: rgb(255 255 255 / 0.36);
+    color: rgb(255 255 255 / 0.5);
   }
   .np-side.open.lyrics-full .np-lyrics.synced button[aria-current='true'] {
     color: #fff;

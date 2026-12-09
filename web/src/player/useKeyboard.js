@@ -11,6 +11,10 @@ export function useKeyboard(R, p) {
   useEffect(() => {
     // Nur wo man tippt oder ein Menü mit der Tastatur bedient, gehören die Tasten dem Feld. Regler, Schalter und
     // Kästchen zählen nicht dazu: Nach dem Ziehen am Lautstärkeregler soll die Leertaste trotzdem pausieren.
+    // Schalter, Kästchen und Radios mit Tastaturfokus: die Leertaste gehört ihnen (umlegen), nicht Play/Pause.
+    // Nach einem Mausklick (kein :focus-visible) bleibt sie Play/Pause.
+    const TOGGLES = 'input[type="checkbox"], input[type="radio"], [role="switch"], [role="checkbox"], [role="radio"]';
+    const toggles = (el) => Boolean(el?.matches?.(TOGGLES) && el.matches(':focus-visible'));
     const TYPING = 'input:not([type="range"], [type="checkbox"], [type="radio"], [type="button"], [type="submit"]), textarea, select, [contenteditable], [role="menu"], dialog.palette';
     const onKey = (e) => {
       const typing = e.target.closest?.(TYPING);
@@ -36,6 +40,7 @@ export function useKeyboard(R, p) {
       // Zeigt die Leiste ein anderes Gerät (MX Connect), gehen die Tasten dorthin
       const other = steered();
       if (e.code === 'Space') {
+        if (toggles(e.target)) return;
         e.preventDefault();
         if (e.repeat) return;
         if (other?.track) steer(other.id, other.playing ? 'pause' : 'play');
@@ -63,7 +68,7 @@ export function useKeyboard(R, p) {
     };
     // Knöpfe lösen bei der Leertaste erst beim Loslassen aus: auch das verhindern, sonst klickte der Knopf zusätzlich
     const onKeyUp = (e) => {
-      if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.(TYPING)) e.preventDefault();
+      if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.(TYPING) && !toggles(e.target)) e.preventDefault();
     };
     // In der Einfangphase, damit kein Knopf oder Element darunter die Taste vorher für sich behält
     window.addEventListener('keydown', onKey, true);

@@ -50,3 +50,18 @@ test('Album mit der Maus öffnen: Fokus wandert nicht auf die Überschrift', { s
   await pc.eval('history.back()');
   await pc.waitFor(`(${CARD}) === document.activeElement`, 'Fokus zurück auf der Karte');
 });
+
+// Schalter per Tastatur (Gutachten Design H1): Die Leertaste legt einen fokussierten Schalter um und startet nicht
+// die Wiedergabe; nach einem Mausklick bliebe sie Play/Pause (dafür gibt es den Leertasten-Test in checklist).
+test('Einstellungen: Leertaste legt einen Schalter mit Tastaturfokus um', { skip }, async () => {
+  await pc.goto(`${stack.web}#settings`);
+  await pc.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', code: 'Comma', ctrlKey: true, bubbles: true }))`);
+  const SWITCH = `document.querySelector('input.switch[type=checkbox]')`;
+  await pc.waitFor(`!!${SWITCH}`, 'Schalter in den Einstellungen', 30000);
+  await pc.press('Shift');
+  await pc.eval(`${SWITCH}.focus()`);
+  const before = await pc.eval(`${SWITCH}.checked`);
+  await pc.press('Space');
+  await pc.waitFor(`${SWITCH}.checked === ${!before}`, 'Schalter umgelegt');
+  assert.equal(await pc.eval(`document.activeElement === ${SWITCH}`), true);
+});

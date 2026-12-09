@@ -418,7 +418,7 @@ body.mx-remote .np .np-extras [data-local-only] {
   text-wrap: balance;
 }
 .np-lyrics.synced button.past {
-  color: color-mix(in srgb, var(--ink) 36%, transparent);
+  color: color-mix(in srgb, var(--ink) 42%, transparent);
 }
 .np-lyrics.synced button:hover {
   color: color-mix(in srgb, var(--ink) 80%, transparent);

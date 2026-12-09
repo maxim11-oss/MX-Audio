@@ -81,7 +81,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
           e.stopPropagation();
           const anchor = cell.getBoundingClientRect();
           const where = cell.closest('dialog[open]') || document.body;
-          host.current.whoPlayed((open) => (open?.item === item ? null : { item, anchor, where }));
+          host.current.whoPlayed((open) => (open?.item === item ? null : { item, anchor, where, el: cell }));
         }}
       >
         <span className="track-no mono" title="Abspielen">
