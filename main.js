@@ -13,6 +13,7 @@ import { newToken, permissionAllowed, sameOrigin } from './server/guard.js';
 import { execFile } from 'node:child_process';
 import { setLauncherIcon, setShortcutIcons } from './server/appIcon.js';
 import { appIconId, appIconName } from './web/src/appIcons.js';
+import { cleanRestartEnv, waitForLock } from './server/restart.js';
 
 const { autoUpdater } = updater;
 
@@ -90,7 +91,12 @@ function saveState() {
 const keepsRunning = () => state.background !== false;
 
 function showWindow() {
-  if (!win) return;
+  // Kein Fenster mehr, aber die App beendet sich gerade: Dann hängt sie (so am 10.12. nach dem Update) und hält die
+  // Startsperre. Sofort beenden, damit der nächste Start wieder ein Fenster bekommt; Ausstehendes schreibt 'exit'.
+  if (!win) {
+    if (quitting) app.exit(0);
+    return;
+  }
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -322,6 +328,12 @@ function installUpdate() {
   if (update.state !== 'ready') return;
   quitting = true;
   saveState();
+  // Die neue Version startet als Kind dieser App; sie soll starten wie vom Desktop (server/restart.js)
+  if (process.platform === 'linux' && process.env.APPIMAGE) {
+    const clean = cleanRestartEnv(process.env);
+    for (const key of Object.keys(process.env)) if (!(key in clean)) delete process.env[key];
+    Object.assign(process.env, clean);
+  }
   autoUpdater.quitAndInstall(true, true);
 }
 // Beim Autostart öffnet die App ohne Fenster; das Symbol neben der Uhr holt es hervor
@@ -627,16 +639,14 @@ async function createWindow() {
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 // Ein zweiter Start holt das laufende Fenster nach vorn, statt einen zweiten Server zu öffnen
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
+function start() {
   app.on('second-instance', showWindow);
-  app.on('before-quit', () => {
-    quitting = true;
-  });
-  // Ausstehendes des Servers (SongDNA) vor dem Ende wegschreiben, höchstens 2 s, nur einmal
+  // Ausstehendes des Servers (SongDNA) vor dem Ende wegschreiben, höchstens 2 s, nur einmal. Das muss in
+  // 'before-quit' geschehen: Wird 'will-quit' aufgehalten, beendet ein weiteres app.quit() die App in Electron 44 nicht
+  // mehr (nachgestellt 10.12.). So blieb sie nach „Update installieren“ ohne Fenster hängen und hielt die Startsperre.
   let flushed = false;
-  app.on('will-quit', (event) => {
+  app.on('before-quit', (event) => {
+    quitting = true;
     if (flushed || !flushServer) return;
     flushed = true;
     event.preventDefault();
@@ -655,3 +665,9 @@ ${app.getPath('userData')}`);
     });
   app.on('window-all-closed', () => app.quit());
 }
+// Nach einem Update (der Updater setzt APPIMAGE_SILENT_INSTALL) hält die alte Version die Sperre noch kurz
+const afterUpdate = Boolean(process.env.APPIMAGE_SILENT_INSTALL);
+delete process.env.APPIMAGE_SILENT_INSTALL;
+if (app.requestSingleInstanceLock()) start();
+else if (afterUpdate) waitForLock(() => app.requestSingleInstanceLock()).then((got) => (got ? start() : app.quit()));
+else app.quit();
