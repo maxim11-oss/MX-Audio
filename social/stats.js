@@ -60,12 +60,29 @@ export function createStats(request) {
     return request(pathname, init);
   }
 
-  async function usage(sql) {
-    const upstream = await jf('/user_usage_stats/submit_custom_query', {
+  // Abfragen an „Playback Reporting“ laufen nacheinander, nie gleichzeitig. Das Plugin öffnet die SQLite-Datei bei
+  // jeder Anfrage neu (journal_mode „delete“); laufen mehrere gleichzeitig oder speichert es gerade eine Wiedergabe,
+  // antwortet es mit 500 „database is locked“. So am 10.12. abends: 171 Fehler in einer halben Stunde, Wiedergaben
+  // und Statistik in der App leer. Darum eine Schlange und bei 500 mehrere Versuche mit wachsender Pause.
+  let usageQueue = Promise.resolve();
+  const USAGE_WAITS = [300, 800, 1500];
+  function usage(sql) {
+    const run = usageQueue.then(() => usageOnce(sql));
+    usageQueue = run.catch(() => {});
+    return run;
+  }
+  async function usageOnce(sql) {
+    const init = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ CustomQueryString: sql, ReplaceUserId: false }),
-    });
+    };
+    let upstream = await request('/user_usage_stats/submit_custom_query', init);
+    for (const wait of USAGE_WAITS) {
+      if (upstream.status < 500) break;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      upstream = await request('/user_usage_stats/submit_custom_query', init);
+    }
     if (!upstream.ok) {
       throw failure(
         upstream.status === 404 ? 'In Jellyfin fehlt das Plugin „Playback Reporting“.' : upstream.status === 403 ? 'Die Statistik braucht ein Jellyfin-Konto mit Administratorrechten.' : `Jellyfin meldet Fehler ${upstream.status}.`,
