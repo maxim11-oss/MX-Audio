@@ -7,6 +7,7 @@ import { RANGES, createStats } from '../social/stats.js';
 import { createSocial } from './social.js';
 import { mountFriends } from './friends.js';
 import { dropTranslations } from './lyricsClean.js';
+import { pickTimed } from './lyricsPick.js';
 import { sumVersions, versionGroups } from '../web/src/sameSong.js';
 
 // Nur was der Player braucht, wird an Jellyfin durchgereicht
@@ -538,12 +539,12 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   const lyricsCache = new Map();
   const MISSING_MS = 30 * 60 * 1000;
   // trouble.failed wird gesetzt, wenn LrcLib auch beim zweiten Versuch nicht antwortet
-  async function lrclib(path, params, trouble) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+  async function lrclib(path, params, trouble, { tries = 2, wait = 10000 } = {}) {
+    for (let attempt = 0; attempt < tries; attempt++) {
       try {
         const upstream = await fetch(`https://lrclib.net/api/${path}?${new URLSearchParams(params)}`, {
           headers: { 'User-Agent': 'MX Audio (Heimnetz)' },
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.timeout(wait),
         });
         if (upstream.ok) return await upstream.json();
         if (upstream.status === 404) return null;
@@ -583,30 +584,42 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const own = await jellyfin(`/Audio/${id}/Lyrics`, 'GET').catch(() => null);
     // Ein Text ohne Zeiten läuft nicht mit – dann weitersuchen und ihn nur behalten, wenn sich nichts Besseres findet
     let plain = [];
+    let mine = null;
     if (own?.Lyrics?.length) {
-      if (timed(own.Lyrics)) return own.Lyrics;
-      plain = own.Lyrics;
+      if (timed(own.Lyrics)) mine = own.Lyrics;
+      else plain = own.Lyrics;
     }
     const item = await jellyfin(`/Items/${id}?userId=${store.data.jellyfin.userId}`, 'GET').catch(() => {
-      trouble.failed = true;
+      if (!mine) trouble.failed = true;
       return null;
     });
     const artist = item?.Artists?.[0] || item?.AlbumArtist || '';
-    if (!item?.Name || !artist) return plain;
-    return lookupLyrics({ name: item.Name, artist, album: item.Album || '', seconds: Math.round((item.RunTimeTicks || 0) / 1e7) }, plain, trouble);
+    if (!item?.Name || !artist) return mine || plain;
+    return lookupLyrics({ name: item.Name, artist, album: item.Album || '', seconds: Math.round((item.RunTimeTicks || 0) / 1e7) }, plain, trouble, mine);
   }
-  // Nachschlagen bei LrcLib nach Titel, Künstler, Album und Länge
-  async function lookupLyrics({ name, artist, album, seconds }, plain, trouble) {
-    const exact = await lrclib('get', { track_name: name, artist_name: artist, album_name: album, duration: seconds }, trouble);
-    if (exact && !exact.instrumental) {
-      const lines = fromLrc(exact);
-      if (timed(lines)) return lines;
-      if (!plain.length) plain = lines;
+  // Nachschlagen bei LrcLib nach Titel, Künstler, Album und Länge. mine: ein Text mit Zeiten, den wir schon
+  // haben (aus Jellyfin); er wird nur noch gegen die anderen Fassungen geprüft (lyricsPick.js).
+  async function lookupLyrics({ name, artist, album, seconds }, plain, trouble, mine = null) {
+    let first = mine;
+    if (!first) {
+      const exact = await lrclib('get', { track_name: name, artist_name: artist, album_name: album, duration: seconds }, trouble);
+      if (exact && !exact.instrumental) {
+        const lines = fromLrc(exact);
+        if (timed(lines)) first = lines;
+        else if (!plain.length) plain = lines;
+      }
     }
-    // Ohne Album und mit etwas Spielraum bei der Länge: andere Ausgaben desselben Titels
-    const candidates = ((await lrclib('search', { track_name: name, artist_name: artist }, trouble)) || [])
+    // Ohne Album und mit etwas Spielraum bei der Länge: andere Ausgaben desselben Titels. Haben wir schon einen
+    // Text mit Zeiten, ist das nur die Gegenprobe: ein kurzer Versuch, und klappt er nicht, bleibt der Text
+    // (und wird gemerkt, als wäre nichts gewesen).
+    const found = first
+      ? await lrclib('search', { track_name: name, artist_name: artist }, { failed: false }, { tries: 1, wait: 5000 })
+      : await lrclib('search', { track_name: name, artist_name: artist }, trouble);
+    const candidates = (found || [])
       .filter((entry) => !entry.instrumental && Math.abs((entry.duration || 0) - seconds) <= 3)
       .sort((a, b) => Boolean(b.syncedLyrics) - Boolean(a.syncedLyrics) || Math.abs(a.duration - seconds) - Math.abs(b.duration - seconds));
+    const others = candidates.slice(0, 8).map(fromLrc).filter(timed);
+    if (first || others.length) return pickTimed(first, others);
     const other = fromLrc(candidates[0]);
     return timed(other) || !plain.length ? other : plain;
   }
