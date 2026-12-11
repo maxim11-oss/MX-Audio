@@ -1,13 +1,19 @@
 // Störungen bei der Wiedergabe (playTrouble.js): hängt ein Titel oder meldet das Element einen Fehler
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { reachability, streamUrl } from '../api.js';
 import { dropBroken, isDownloaded } from '../offline.js';
-import { STALL_MS, nextPlayable, nextStep, troubleKind } from '../playTrouble.js';
+import { FROZEN_MS, STALL_MS, frozenStep, frozenWatch, nextPlayable, nextStep, troubleKind } from '../playTrouble.js';
 import { notice } from '../toast.js';
 
+// Zeilen mit diesem Anfang schreibt das Programmfenster ins Systemprotokoll (main.js), damit man später sieht,
+// was beim Stillstand los war
+const LOG = '[Wiedergabe]';
+
 export function useTrouble(R, p) {
-  const { audioRef, vid, srcTurn, trouble, trackRef } = R;
-  const { setPlaying, setError, setIndex, queue, index, repeat, next, reload } = p;
+  const { audioRef, vid, srcTurn, trouble, trackRef, contextRef } = R;
+  const { playing, setPlaying, setError, setIndex, queue, index, repeat, next, reload } = p;
+  // Der Wächter läuft in einem Intervall und braucht immer die aktuelle Fassung von troubled (Warteschlange, Index)
+  const troubledRef = useRef(null);
   // ── Störungen (playTrouble.js) ──
   const bufferedEnd = (audio) => (audio.buffered.length ? audio.buffered.end(audio.buffered.length - 1) : 0);
   // Hängt ein Titel, ohne dass noch Daten kommen und ohne dass der Browser einen Fehler meldet, gilt das als Störung
@@ -92,5 +98,49 @@ export function useTrouble(R, p) {
     window.addEventListener('app:reachability', back);
     return () => window.removeEventListener('app:reachability', back);
   }, []);
+
+  // Stillstand-Wächter (frozenWatch/frozenStep in playTrouble.js): Steht die Zeit, obwohl gespielt werden soll und
+  // Daten da sind, erst die Audiokette wecken, sonst den Titel an derselben Stelle neu laden
+  troubledRef.current = troubled;
+  useEffect(() => {
+    if (!playing) return undefined;
+    let audio = null;
+    let at = -1;
+    let since = 0;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      const deck = audioRef.current;
+      const t = trouble.current;
+      const watch = frozenWatch({
+        wants: t.wants,
+        retrying: Boolean(t.run),
+        video: vid.current.owns,
+        paused: deck.paused,
+        ended: deck.ended,
+        seeking: deck.seeking,
+        hasSrc: Boolean(deck.getAttribute('src')),
+        readyState: deck.readyState,
+        currentTime: deck.currentTime,
+        duration: deck.duration,
+      });
+      // Neues Deck, Zeit läuft weiter oder nichts zu bewachen: von vorn zählen
+      if (!watch || deck !== audioRef.current || deck !== audio || deck.currentTime !== at) {
+        audio = deck;
+        at = deck.currentTime;
+        since = now;
+        return;
+      }
+      if (now - since < FROZEN_MS) return;
+      since = now;
+      const context = contextRef.current;
+      const step = frozenStep(context?.state ?? null);
+      const name = trackRef.current?.name || '?';
+      console.warn(`${LOG} Zeit steht seit ${FROZEN_MS / 1000} s bei ${at.toFixed(1)} s („${name}“): Kontext ${context?.state ?? 'keiner'}, readyState ${deck.readyState}, networkState ${deck.networkState} → ${step === 'resume' ? 'wecken' : 'neu laden'}`);
+      if (step === 'resume') context.resume().catch((err) => console.warn(`${LOG} Wecken gescheitert: ${err?.name || err}`));
+      else troubledRef.current?.(2);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return { watchStall, troubled };
 }

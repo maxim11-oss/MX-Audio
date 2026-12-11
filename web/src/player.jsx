@@ -82,7 +82,7 @@ export function PlayerProvider({ children }) {
     next(true);
   };
 
-  const { watchStall, troubled } = useTrouble(R, { setPlaying, setError, setIndex, queue, index, repeat, next, reload });
+  const { watchStall, troubled } = useTrouble(R, { playing, setPlaying, setError, setIndex, queue, index, repeat, next, reload });
   const audioEvents = useAudioEvents(R, { track, setPlaying, setPosition, setDuration, setError, ensureAnalyser, report, closeSession, reportNative, watchStall, troubled });
 
   const value = useMemo(

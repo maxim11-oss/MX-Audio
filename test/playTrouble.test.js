@@ -1,7 +1,7 @@
 // Aufruf: node --test test/playTrouble.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_SKIPS, RETRY_MS, nextPlayable, nextStep, troubleKind } from '../web/src/playTrouble.js';
+import { MAX_SKIPS, RETRY_MS, frozenStep, frozenWatch, nextPlayable, nextStep, troubleKind } from '../web/src/playTrouble.js';
 
 test('troubleKind trennt Netz von kaputter Datei', () => {
   assert.equal(troubleKind(2, 200), 'network');
@@ -40,4 +40,28 @@ test('nextPlayable findet den nächsten Titel ohne Netz', () => {
   assert.equal(nextPlayable(queue, 2, only('a'), true), 0);
   assert.equal(nextPlayable(queue, 1, only('b'), true), -1);
   assert.equal(nextPlayable([], 0, only('a'), true), -1);
+});
+
+// Stillstand (11.12.): Element spielt, hat Daten, aber die Zeit steht
+const playingDeck = { wants: true, retrying: false, video: false, paused: false, ended: false, seeking: false, hasSrc: true, readyState: 4, currentTime: 0, duration: 281 };
+
+test('frozenWatch: schaut nur hin, wenn gespielt werden soll und Daten da sind', () => {
+  assert.equal(frozenWatch(playingDeck), true);
+  for (const change of [{ wants: false }, { retrying: true }, { video: true }, { paused: true }, { ended: true }, { seeking: true }, { hasSrc: false }]) {
+    assert.equal(frozenWatch({ ...playingDeck, ...change }), false, JSON.stringify(change));
+  }
+  // Lädt noch: das ist Sache von watchStall
+  assert.equal(frozenWatch({ ...playingDeck, readyState: 2 }), false);
+  assert.equal(frozenWatch({ ...playingDeck, readyState: 3 }), true);
+  // Kurz vor dem Ende darf die Zeit stehen, ohne Länge wird trotzdem geschaut
+  assert.equal(frozenWatch({ ...playingDeck, currentTime: 280.8 }), false);
+  assert.equal(frozenWatch({ ...playingDeck, duration: NaN }), true);
+});
+
+test('frozenStep: ruhende Kette wecken, sonst neu laden', () => {
+  assert.equal(frozenStep('suspended'), 'resume');
+  assert.equal(frozenStep('interrupted'), 'resume');
+  assert.equal(frozenStep('running'), 'reload');
+  assert.equal(frozenStep('closed'), 'reload');
+  assert.equal(frozenStep(null), 'reload');
 });

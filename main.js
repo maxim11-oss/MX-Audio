@@ -526,6 +526,12 @@ async function createWindow() {
   });
   session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
     permissionAllowed(permission, details?.requestingUrl || requestingOrigin, home));
+  // Meldungen des Players zu Aussetzern (web/src/player/useTrouble.js) ins Systemprotokoll, damit man sie später
+  // nachlesen kann (Linux: journalctl --user). Neuere Electron-Versionen geben ein Objekt, ältere einzelne Werte.
+  win.webContents.on('console-message', (event, _level, oldMessage) => {
+    const message = typeof event?.message === 'string' ? event.message : oldMessage;
+    if (typeof message === 'string' && message.startsWith('[Wiedergabe]')) console.log(message);
+  });
   // Links nach außen (Last.fm, MusicBrainz) öffnet der normale Browser; das Fenster bleibt bei der App
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);

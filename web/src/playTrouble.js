@@ -28,6 +28,26 @@ export function nextStep({ kind, wants, tries = 0, skips = 0, hasNext = false })
   return hasNext && skips < MAX_SKIPS ? { action: 'skip', delay: 1500 } : { action: 'stop' };
 }
 
+// ── Stillstand: „spielt“, Daten sind da, aber die Zeit steht ──
+// Hängt die Audiokette (Web Audio) oder das Deck selbst, meldet das Element weder „waiting“ noch einen Fehler: Es
+// steht auf Abspielen, hat genug Daten (readyState 4) und bleibt trotzdem stumm an derselben Stelle (11.12.: mehrere
+// Titel minutenlang bei 0:00, bis von Hand weitergeschaltet wurde). So lange darf die Zeit stehen:
+export const FROZEN_MS = 4000;
+
+// Soll der Wächter hinschauen? Nur wenn gespielt werden soll und das Element genug Daten hat. Lädt es noch, ist das
+// ein Hänger beim Laden (watchStall in useTrouble.js); kurz vor dem Ende darf die Zeit stehen.
+export function frozenWatch({ wants, retrying, video, paused, ended, seeking, hasSrc, readyState, currentTime, duration }) {
+  if (!wants || retrying || video || paused || ended || seeking || !hasSrc || readyState < 3) return false;
+  return !(Number.isFinite(duration) && duration - currentTime < 0.5);
+}
+
+// Was tun, wenn die Zeit seit FROZEN_MS steht? contextState: Zustand des AudioContext (null ohne Web Audio).
+// Ruht die Kette (suspended, interrupted), hilft nur Wecken, Neuladen nicht. Läuft sie, hängt das Deck: an derselben
+// Stelle neu laden wie nach einem Netz-Aussetzer.
+export function frozenStep(contextState) {
+  return contextState && contextState !== 'running' && contextState !== 'closed' ? 'resume' : 'reload';
+}
+
 // Ohne Verbindung: der nächste Titel, der ohne Netz spielt (heruntergeladen), sonst -1. Mit wrap auch von vorn.
 export function nextPlayable(queue, index, playable, wrap = false) {
   for (let i = index + 1; i < queue.length; i++) if (playable(queue[i])) return i;

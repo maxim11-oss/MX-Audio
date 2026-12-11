@@ -110,7 +110,9 @@ export function useDecks(R) {
         analyserRef.current = analyser;
         gainRef.current = gain;
       }
-      if (contextRef.current.state === 'suspended') contextRef.current.resume();
+      // Auch „interrupted“ (das System hat die Ausgabe kurz weggenommen) muss geweckt werden, sonst steht die Zeit
+      const state = contextRef.current.state;
+      if (state !== 'running' && state !== 'closed') contextRef.current.resume().catch(() => {});
     } catch {
       // Ohne Web Audio läuft die Musik trotzdem, nur ohne Anzeige
     }
