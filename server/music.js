@@ -911,7 +911,9 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       // Kleine Antworten, die kein JSON sind (Fehlertexte): im Ganzen weitergeben
       const headersOut = {};
       for (const name of PASS_HEADERS) if (upstream.headers.get(name)) headersOut[name] = upstream.headers.get(name);
-      return { kind: 'raw', status: upstream.status, headers: headersOut, body: Buffer.from(await upstream.arrayBuffer()) };
+      // Am Handy gibt es kein Buffer: Dort zählt nur der Status, den Text zeigt niemand an
+      const body = typeof Buffer === 'function' ? Buffer.from(await upstream.arrayBuffer()) : null;
+      return { kind: 'raw', status: upstream.status, headers: headersOut, body };
     });
     // Die Verbindung ist weg: nicht mehr warten (die Anfrage an Jellyfin bricht erst ab, wenn alle weg sind)
     res.on('close', call.leave);

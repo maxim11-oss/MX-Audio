@@ -8,7 +8,9 @@ import { Transform } from 'node:stream';
 // METADATA_BLOCK_PICTURE → XETADATA_BLOCK_PICTURE (mit neuer Seiten-CRC). Länge und Offsets bleiben gleich, also
 // stimmen Content-Length, Range und Content-Range weiter. Alles Unbekannte oder Unplausible geht unverändert durch.
 
-const EMPTY = Buffer.alloc(0);
+// Beim Laden nichts von Node anfassen: Am Handy steckt diese Datei im Paket der Oberfläche, dort gibt es kein Buffer
+// (0.10.4: der ganze Server-Teil lud nicht, die App zeigte nur „offline“). Gebraucht wird sie nur am PC.
+const EMPTY = typeof Buffer === 'function' ? Buffer.alloc(0) : null;
 const BAIL = new Error('Kopf nicht lesbar');
 const need = (total) => ({ k: 0, n: total });
 const skip = (n) => ({ k: 1, n });
