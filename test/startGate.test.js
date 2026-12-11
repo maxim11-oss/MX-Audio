@@ -1,8 +1,13 @@
 // Aufruf: node --test test/startGate.test.js
 // Startreihenfolge (web/src/startGate.js) und gebündelte GETs in api() (web/src/api.js)
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGate, visibleCoversSettled } from '../web/src/startGate.js';
+
+// Geprüft werden Zeitgeber mit unref (sie halten das Programm nicht am Leben). Node 22 (GitHub Actions) bricht einen
+// Test, der nur auf so einen wartet, sonst ab; dieser hier hält den Lauf solange offen.
+const alive = setInterval(() => {}, 1000);
+after(() => clearInterval(alive));
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

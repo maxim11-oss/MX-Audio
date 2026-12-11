@@ -2,13 +2,18 @@
 // SongDNA lädt eine gemerkte, aber veraltete Liste in der Anlaufzeit (calm) nicht neu: Die Oberfläche feuert beim Start
 // ~25 Anfragen. Mit der alten Liste antwortet es solange; ohne Liste lädt es wie immer. Schwere Abfragen laufen über
 // die gemeinsame Schlange (heavy.js), nie zwei zugleich.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createDna } from '../server/dna.js';
 import { createHeavy } from '../server/heavy.js';
+
+// Geprüft werden Zeitgeber mit unref (sie halten das Programm nicht am Leben). Node 22 (GitHub Actions) bricht einen
+// Test, der nur auf so einen wartet, sonst ab; dieser hier hält den Lauf solange offen.
+const alive = setInterval(() => {}, 1000);
+after(() => clearInterval(alive));
 
 const credits = { enrich: (item) => item, findRelease: async () => null, musicbrainz: async () => null };
 const items = [
