@@ -3,6 +3,7 @@ import { api, friendly } from './api.js';
 import { notice } from './toast.js';
 import { forget, storeText, storedText } from './player/storage.js';
 import { initial } from './util.js';
+import { afterFirstScreenDelay } from './startGate.js';
 
 // Das eigene Profilbild. Es liegt bei Jellyfin am Konto (server/music.js, /music/profile/image); hier steht der
 // Stand für alle Stellen der Oberfläche. Das zuletzt geladene Bild bleibt im Browser, damit es sofort da ist und
@@ -31,7 +32,9 @@ const snapshot = () => state;
 function load() {
   if (started) return;
   started = true;
-  api('/music/profile/image')
+  // Das gemerkte Bild steht schon da: Der Abgleich hat Zeit bis nach dem ersten Bildschirm
+  afterFirstScreenDelay(300)
+    .then(() => api('/music/profile/image'))
     .then((res) => {
       remember(res?.data || null);
       set({ src: res?.data || null });
@@ -133,7 +136,8 @@ function loadOther(id) {
   if (known && Date.now() - known.at < FRESH) return;
   const src = known?.src || null;
   others.set(id, { src, at: Date.now() });
-  api(`/music/profile/image?user=${encodeURIComponent(id)}`)
+  afterFirstScreenDelay(600)
+    .then(() => api(`/music/profile/image?user=${encodeURIComponent(id)}`))
     .then((res) => others.set(id, { src: res?.data || null, at: Date.now() }))
     // Gescheitert: beim nächsten Anzeigen noch einmal versuchen
     .catch(() => others.set(id, { src, at: 0 }))

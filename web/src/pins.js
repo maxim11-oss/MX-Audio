@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { startLibrarySync, syncLibrary, librarySyncAt } from './library.js';
+import { afterFirstScreenIn } from './startGate.js';
 
 // Angeheftete Alben, Playlists und Künstler (wie bei Spotify): Sie stehen oben in der Bibliothek. Neu Angeheftetes
 // kommt unten an, hinter die anderen Angehefteten; die Reihenfolge lässt sich ziehen. Die Liste liegt im Gerät und wird mit dem Jellyfin-Konto
@@ -250,10 +251,11 @@ function startLiveSync() {
   };
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('focus', onVisible);
-  const first = setTimeout(loop, 2500);
+  // Erst nach dem ersten Bildschirm: Die Dauer-Anfrage hält eine der wenigen Verbindungen zum Server besetzt
+  const stopFirst = afterFirstScreenIn(1500, loop);
   return () => {
     stopped = true;
-    clearTimeout(first);
+    stopFirst();
     if (wake) wake();
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('focus', onVisible);
@@ -270,7 +272,7 @@ export function startPinSync() {
   const visible = () => {
     if (document.visibilityState === 'visible') syncPins();
   };
-  const first = setTimeout(syncPins, 1500);
+  const stopFirst = afterFirstScreenIn(300, syncPins);
   const every = setInterval(visible, 2 * 60 * 1000);
   window.addEventListener(LOCAL_CHANGE, soon);
   window.addEventListener('focus', visible);
@@ -281,7 +283,7 @@ export function startPinSync() {
   return () => {
     stopLive();
     stopLibrary();
-    clearTimeout(first);
+    stopFirst();
     clearTimeout(timer);
     clearInterval(every);
     window.removeEventListener(LOCAL_CHANGE, soon);

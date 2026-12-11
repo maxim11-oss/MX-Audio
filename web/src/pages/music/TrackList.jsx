@@ -19,6 +19,7 @@ import { addToPlaylist } from './shared.jsx';
 import { useNow } from './PlayButtons.jsx';
 import { useChunked } from './loading.jsx';
 import { useHeardPlays } from '../../heardPlays.js';
+import { prefetchHeads } from '../../prefetchHeads.js';
 const PlaysWho = lazy(() => import('./PlaysWho.jsx'));
 
 // Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
@@ -296,6 +297,10 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
   // Einträge mit Missing stehen nur als Platzhalter in der Liste (fehlende Titel einer importierten Playlist)
   const tracks = useMemo(() => items.map((item) => (item.Missing ? null : toTrack(item))), [items]);
   const { shown, more } = useChunked(items);
+  // Die Köpfe der ersten Titel liegen beim Abspielen schon auf der Platte des Servers (server/headCache.js)
+  useEffect(() => {
+    prefetchHeads(items.slice(0, 30).map((item) => (item.Missing || item.spotify ? null : item.Id)));
+  }, [items]);
   // Welche Titel dieser Liste heruntergeladen sind (Abzeichen in der Zeile). Die Liste zeichnet nur neu, wenn sich
   // diese Menge ändert, nicht bei jedem Fortschritt.
   const downloadedIds = useDownloaded(items);

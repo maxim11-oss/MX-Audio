@@ -1,6 +1,7 @@
 // Audiokette: zwei Decks, Überblenden und lückenloser Übergang, Pegel, Klangregler, Begrenzer, Lautstärke
 import { useCallback, useEffect } from 'react';
-import { streamUrl } from '../api.js';
+import { isNative, streamUrl } from '../api.js';
+import { afterFirstScreenIn } from '../startGate.js';
 import { deckReady } from '../gapless.js';
 import { levelFactor, albumInOrder } from '../level.js';
 import { isDownloaded, localAudio } from '../offline.js';
@@ -114,6 +115,19 @@ export function useDecks(R) {
       // Ohne Web Audio läuft die Musik trotzdem, nur ohne Anzeige
     }
   }, []);
+
+  // Am PC entsteht die Kette schon nach dem ersten Bildschirm statt beim ersten Abspielen: Ihr Aufbau (rund 30 ms) hielt
+  // sonst den Start des ersten Songs auf. Bis etwas spielt, ruht der Kontext (suspend), damit kein stiller Tonstrom das
+  // Ausgabegerät offen hält; onPlay weckt ihn über ensureAnalyser.
+  useEffect(() => {
+    if (isNative) return undefined;
+    return afterFirstScreenIn(1500, () => {
+      if (contextRef.current) return;
+      ensureAnalyser();
+      const context = contextRef.current;
+      if (context && audioRef.current?.paused !== false && context.state === 'running') context.suspend().catch(() => {});
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return { spareDeck, emptyDeck, fadeDecks, stopFading, ensureAnalyser };
 }
 

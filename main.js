@@ -637,6 +637,10 @@ async function createWindow() {
 
 // Eine von einem anderen Gerät hergeschickte Wiedergabe (devices.js) startet ohne Klick im Fenster
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Das Fenster spricht nur mit dem eigenen Server auf 127.0.0.1 (HTTP/1.1). Chromium erlaubt dorthin sonst nur 6
+// gleichzeitige Verbindungen, zwei davon belegen Dauer-Warteanfragen (Pins, Geräte); beim Start standen dahinter sogar
+// Cover aus dem Cache bis zu 1,5 s an. Für den eigenen Server gilt die Grenze nicht (Electron-Schalter).
+app.commandLine.appendSwitch('ignore-connections-limit', '127.0.0.1');
 
 // Ein zweiter Start holt das laufende Fenster nach vorn, statt einen zweiten Server zu öffnen
 function start() {

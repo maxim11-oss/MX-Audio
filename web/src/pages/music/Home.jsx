@@ -1,6 +1,8 @@
 // Startseite (Entdecken) und Verlauf
-import { Suspense, useEffect, useState } from 'react';
-import { jf } from '../../api.js';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { cover, jf } from '../../api.js';
+import { store, stored } from '../../player/storage.js';
+import { afterFirstScreenIn, firstScreenWhenCoversSettled, useAfterFirstScreen } from '../../startGate.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
 import { MixArt } from '../../MixArt.jsx';
@@ -10,7 +12,7 @@ import { useNarrow } from '../../narrow.js';
 import { QuickTiles, Shelf } from '../../HomeShelf.jsx';
 import { toTrack, usePlayerActions } from '../../player.jsx';
 import { useTablet } from '../../tablet.js';
-import { useLoad, useJf } from './loading.jsx';
+import { useJf, useLoad } from './loading.jsx';
 import { imageOf, Status, PLAYED } from './shared.jsx';
 import { PlaylistSheet } from './PlaylistDialogs.jsx';
 import { AlbumGrid } from './Grids.jsx';
@@ -39,25 +41,42 @@ const MIXES = [
   { id: 'random', name: 'Quer durch', blurb: 'Zufällig aus allem', query: { ...AUDIO, sortBy: 'Random' } },
 ];
 
+// Welche Mischungen beim letzten Mal etwas enthielten: So steht die Reihe sofort richtig da, die Prüfung
+// (fünf Abfragen) kommt erst nach dem ersten Bildschirm und frischt den Stand nur auf
+const MIXES_KEY = 'musikapp.mixesFilled';
+
 // Fertige Mischungen zum Sofort-Abspielen, jede mit ihrem eigenen Zeichen (MixArt.jsx)
 function Mixes() {
   const player = usePlayerActions();
   // Leere Mischungen (etwa ohne einen einzigen Favoriten) bleiben weg: false heißt leer
-  const [filled, setFilled] = useState({});
+  const [filled, setFilled] = useState(() => stored(MIXES_KEY, {}));
   const [busy, setBusy] = useState(null);
   const [problem, setProblem] = useState(null);
 
   useEffect(() => {
     let alive = true;
-    for (const mix of MIXES) {
-      jf('Items', { ...mix.query, limit: 1 })
-        .then((data) => alive && setFilled((current) => ({ ...current, [mix.id]: data.Items.length > 0 })))
-        .catch(() => {});
-    }
+    const known = { ...filled };
+    // Nacheinander statt alle auf einmal: Die Prüfung ist nicht eilig
+    const check = async () => {
+      for (const mix of MIXES) {
+        if (!alive) return;
+        try {
+          const data = await jf('Items', { ...mix.query, limit: 1 });
+          if (!alive) return;
+          known[mix.id] = data.Items.length > 0;
+          setFilled((current) => (current[mix.id] === known[mix.id] ? current : { ...current, [mix.id]: known[mix.id] }));
+          store(MIXES_KEY, known);
+        } catch {
+          // Ohne Antwort bleibt der gemerkte Stand
+        }
+      }
+    };
+    const cancel = afterFirstScreenIn(200, check);
     return () => {
       alive = false;
+      cancel();
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const play = async (mix) => {
     setBusy(mix.id);
@@ -103,7 +122,7 @@ function Mixes() {
 // Playlists und den zuletzt gehörten Alben
 function QuickAccess({ albums, open }) {
   const narrow = useNarrow();
-  const lists = useLoad(() => jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'DatePlayed,SortName', sortOrder: 'Descending', limit: 3 }), []);
+  const lists = useJf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'DatePlayed,SortName', sortOrder: 'Descending', limit: 3 }, [], true);
   const tiles = [
     ...(lists.data?.Items || []).map((list) => ({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) })),
     ...albums.map((album) => ({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) })),
@@ -125,14 +144,87 @@ function QuickAccess({ albums, open }) {
   );
 }
 
+// „Mal wieder hören“: Die Auswahl, die beim letzten Mal vorab geholt wurde, steht sofort da und ihre Cover liegen schon im
+// Zwischenspeicher des Browsers. Erst nach dem ersten Bildschirm wird die nächste Auswahl geholt, gemerkt und ihre Cover
+// vorgeladen (so sind sie beim nächsten Start da). Ohne gemerkte Auswahl (erster Start) wird sie wie bisher gleich geholt.
+const RANDOM_KEY = 'musikapp.nextRandomAlbums';
+const RANDOM_QUERY = { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'Random', limit: 12 };
+// Größe der Albumkarte (AlbumGrid in Grids.jsx): Die Adresse muss genau die der Karte sein, sonst hilft das Vorladen nicht
+const CARD_COVER = 360;
+const keptRandom = () => {
+  const kept = stored(RANDOM_KEY, null);
+  return Array.isArray(kept?.Items) && kept.Items.length ? kept : null;
+};
+function preloadCovers(items, alive) {
+  const queue = items.map(imageOf).filter(Boolean);
+  // Zwei Bilder gleichzeitig: Die Verbindungen zum Server sind knapp
+  const next = () => {
+    const id = queue.shift();
+    if (!id || !alive()) return;
+    const url = cover(id, CARD_COVER);
+    if (!url) return next();
+    const img = new Image();
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      next();
+    };
+    const timer = setTimeout(finish, 4000);
+    img.onload = finish;
+    img.onerror = finish;
+    img.src = url;
+    return undefined;
+  };
+  next();
+  next();
+}
+function useRandomAlbums() {
+  const [state, setState] = useState(() => {
+    const kept = keptRandom();
+    return kept ? { data: kept, error: null, fresh: true } : { data: null, error: null, fresh: false };
+  });
+  const hadKept = useRef(state.data !== null);
+  useEffect(() => {
+    let alive = true;
+    if (!hadKept.current) {
+      jf('Items', RANDOM_QUERY)
+        .then((data) => alive && setState({ data, error: null, fresh: true }))
+        .catch((err) => alive && setState({ data: null, error: err.message, fresh: true }));
+    }
+    const cancel = afterFirstScreenIn(700, () => {
+      jf('Items', RANDOM_QUERY)
+        .then((next) => {
+          if (!alive || !next.Items?.length) return;
+          store(RANDOM_KEY, next);
+          preloadCovers(next.Items, () => alive);
+        })
+        .catch(() => {});
+    });
+    return () => {
+      alive = false;
+      cancel();
+    };
+  }, []);
+  return state;
+}
+
 export function Discover({ open, onRequest, onWeek }) {
   // Handy und Tablet: auf der Startseite nur eigene Musik, keine Vorschläge zum Anfragen
   const narrow = useNarrow();
   const tablet = useTablet();
-  const latest = useJf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'DateCreated', sortOrder: 'Descending', limit: 12 });
-  const random = useJf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'Random', limit: 12 });
-  const recent = useJf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 80 });
-  const top = useJf('Items', { ...PLAYED, sortBy: 'PlayCount', limit: 8 });
+  const latest = useJf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'DateCreated', sortOrder: 'Descending', limit: 12 }, [], true);
+  const random = useRandomAlbums();
+  const recent = useJf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 80 }, [], true);
+  const top = useJf('Items', { ...PLAYED, sortBy: 'PlayCount', limit: 8 }, [], true);
+  // Der erste Bildschirm steht, wenn die vier Hauptabfragen durch sind und die sichtbaren Cover geladen oder gescheitert
+  // sind (startGate.js): Danach startet, was dafür nicht nötig war
+  const late = useAfterFirstScreen(1200);
+  // Gespeicherter Stand genügt (er steht dann schon); ohne ihn zählt die Antwort. Die frischen Listen folgen danach.
+  const have = (q) => Boolean(q.data || q.error);
+  const settled = have(latest) && have(recent) && have(top) && have(random);
+  useEffect(() => (settled ? firstScreenWhenCoversSettled() : undefined), [settled]);
   if (latest.error) return <Status error={latest.error} />;
   if (!latest.data) return <Status shape="grid" />;
   if (!latest.data.Items.length) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
@@ -164,9 +256,11 @@ export function Discover({ open, onRequest, onWeek }) {
           <AlbumGrid albums={random.data.Items} open={open} swipe />
         </Shelf>
       )}
-      <Suspense fallback={null}>
-        <Recommendations open={open} onRequest={onRequest} ownOnly={narrow || tablet} />
-      </Suspense>
+      {late && (
+        <Suspense fallback={null}>
+          <Recommendations open={open} onRequest={onRequest} ownOnly={narrow || tablet} />
+        </Suspense>
+      )}
     </>
   );
 }

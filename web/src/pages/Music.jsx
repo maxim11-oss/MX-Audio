@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 // Die Reihenfolge der folgenden Importe bestimmt die Reihenfolge der Stylesheets in der gebauten Datei (Kaskade):
 // Sie ist dieselbe wie früher, als alle diese Module noch in dieser Datei gebraucht wurden. Nicht umsortieren.
 import { scheduleWarmPlaylists } from '../warmPlaylists.js';
+import { firstScreenWhenCoversSettled } from '../startGate.js';
+import { reportHome } from '../snapshot.js';
 import '../profile-settings.css';
 import '../FriendActivity.jsx';
 import '../WeekReminder.jsx';
@@ -61,6 +63,10 @@ export default function Music() {
   const ownLibrary = narrow || touchWide();
   useEffect(preloadPages, []);
   const { tab, setTab, shelf, setShelf } = useMusicNav(narrow, ownLibrary);
+  // Erster Bildschirm (startGate.js): Startseite und Statistik melden ihn selbst, jeder andere Startreiter gilt als fertig,
+  // sobald seine sichtbaren Cover da sind
+  const startTab = useRef(tab);
+  useEffect(() => (startTab.current === 'discover' || startTab.current === 'stats' ? undefined : firstScreenWhenCoversSettled(700)), []);
   // Einmal geöffnete Ansichten bleiben geladen: beim Zurückkommen stehen Liste und Sortierung noch da
   const [seen, setSeen] = useState(() => new Set([tab, shelf]));
   const [stack, setStack] = useState([]);
@@ -110,6 +116,10 @@ export default function Music() {
   }, [query]);
 
   useMusicKeys({ commands, root, search, depth, setSettingsOpen });
+
+  // Für das Abbild der Startseite (snapshot.js): nur die Startseite selbst, ohne Detailseite, Suche, Einstellungen oder Menü
+  const homeShown = Boolean(status?.connected) && !status.error && tab === 'discover' && !stack.length && !query && !term && !settingsOpen && !shortcutsOpen && !menuOpen;
+  useEffect(() => reportHome(homeShown), [homeShown]);
 
   // Hinweis „Deine Woche als Platte“ auf der Startseite führt in die Statistik (fest, damit die Startseite nicht neu zeichnet)
   const chooseNow = useRef(null);

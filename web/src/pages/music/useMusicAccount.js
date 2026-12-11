@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { refreshDevices } from '../../devices.js';
+import { afterFirstScreenIn } from '../../startGate.js';
 import { startSocial, useSocialAvailable, useUnread } from '../../social.js';
 
 export function useMusicAccount(tab, setTab) {
@@ -14,7 +15,18 @@ export function useMusicAccount(tab, setTab) {
   // Nach der Anmeldung gleich nachsehen, was auf den anderen Geräten des Kontos läuft (devices.js)
   const linked = Boolean(status?.connected);
   // Freunde und Chat: erst nach der Anmeldung starten, sonst bremsen die Fehler vor dem Login die erste Prüfung aus
-  useEffect(() => (linked ? startSocial() : undefined), [linked]);
+  // Erst nach dem ersten Bildschirm (startGate.js): Der Chat-Zähler darf ein paar Hundert Millisekunden später kommen
+  useEffect(() => {
+    if (!linked) return undefined;
+    let stop = null;
+    const cancel = afterFirstScreenIn(400, () => {
+      stop = startSocial();
+    });
+    return () => {
+      cancel();
+      stop?.();
+    };
+  }, [linked]);
   const social = useSocialAvailable();
   const unreadTotal = useUnread().total;
   useEffect(() => {

@@ -7,6 +7,8 @@ import { localImage } from './offline.js';
 import { CARD_FONTS, CARDS } from './statCards.js';
 import { measureCover } from './tint.js';
 import { isoWeek } from './WeekReminder.jsx';
+import { recentStats } from './pages/stats/remembered.js';
+import { afterFirstScreen } from './startGate.js';
 import { monthSpan, weekSpan } from '../../server/week.js';
 import './stat-story.css';
 
@@ -114,12 +116,17 @@ function useStory(kind) {
     let alive = true;
     const urls = [];
     (async () => {
-      const data = await api(`/music/stats?range=${kind === 'month' ? 'month' : '7'}`);
+      // Die Woche hat die Statistik eben selbst geholt: Dieselbe Antwort gilt, ohne noch einmal zu fragen
+      const range = kind === 'month' ? 'month' : '7';
+      const data = recentStats(range, 60000) || (await api(`/music/stats?range=${range}`));
       // Ein alter Vergleichsdienst kennt „month“ nicht und antwortet mit 30 Tagen: dann lieber keine Monatsbilder
       if (!alive || (kind === 'month' && data.range !== 'month')) return alive && setState((s) => ({ ...s, failed: true }));
       if (!data.plays) return setState((s) => ({ ...s, empty: true }));
       const info = storyInfo(kind, data);
       setState((s) => ({ ...s, info }));
+      // Das Zeichnen der Bilder (Canvas, Schriften, Cover) hat Zeit bis nach dem ersten Bildschirm
+      await afterFirstScreen();
+      if (!alive) return;
       const [color, album, tracks, artists] = await Promise.all([
         pickColor([info.albumImage, ...info.tracks.map((t) => t.image)]),
         loadImage(info.albumImage),

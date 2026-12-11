@@ -1,5 +1,6 @@
 // Selten gebrauchte Seiten, erst bei Bedarf geladen
-import { lazy, memo } from 'react';
+import { createElement, lazy, memo, useEffect, useState } from 'react';
+import { afterFirstScreen } from '../../startGate.js';
 
 // Selten geöffnete Seiten laden erst bei Bedarf und kurz nach dem Start im Leerlauf, damit der erste Klick sofort reagiert
 const loadStats = () => import('../Stats.jsx');
@@ -7,7 +8,35 @@ const loadSettings = () => import('../Settings.jsx');
 const loadSocial = () => import('../Social.jsx');
 export const Settings = lazy(loadSettings);
 export const Social = lazy(loadSocial);
-export const StatsPane = memo(lazy(loadStats));
+// Die Statistik ohne Suspense: React zeigt aufgelöste Suspense-Inhalte frühestens 300 ms nach dem Platzhalter, und die
+// Statistik als Startreiter stand deshalb erst dann da (das Laden selbst dauert wenige Millisekunden). Ein gewöhnliches
+// Aktualisieren der Ansicht kennt diese Wartezeit nicht. Wer in der Statistik startet, holt den Teil schon beim Laden der App.
+let statsView = null;
+let statsLoad = null;
+const loadStatsView = () => (statsLoad ??= loadStats().then((module) => (statsView = module.default)).catch((err) => {
+  statsLoad = null;
+  throw err;
+}));
+try {
+  if (localStorage.getItem('musikapp.tab') === 'stats') loadStatsView().catch(() => {});
+} catch {
+  // Ohne Speicher lädt der Teil beim ersten Zeichnen
+}
+export const StatsPane = memo(function StatsPane(props) {
+  const [View, setView] = useState(() => statsView);
+  const [failure, setFailure] = useState(null);
+  useEffect(() => {
+    if (View) return undefined;
+    let alive = true;
+    loadStatsView().then((loaded) => alive && setView(() => loaded), (err) => alive && setFailure(err));
+    return () => {
+      alive = false;
+    };
+  }, [View]);
+  // Fällt die Ansicht aus, fängt sie die Fehlergrenze der Musikseite auf (wie bei lazy)
+  if (failure) throw failure;
+  return View ? createElement(View, props) : null;
+});
 // Ebenso selten gebrauchte Teile (je eigene Datei statt im Hauptchunk): Spotify-Ansichten, Anfragen, Last.fm-Vorschläge,
 // Freunde, Import. Der große Player lädt in PlayerBar.jsx, die Fenster in App.jsx.
 const loadSpotify = () => import('../Spotify.jsx');
@@ -33,7 +62,7 @@ export const loadLibrary = (fresh) => loadImport().then((module) => module.loadL
 export function preloadPages() {
   const timers = [];
   [loadStats, loadSettings, loadSocial, loadSpotify, loadRequests, loadImport].forEach((load, i) => {
-    const run = () => load().catch(() => {});
+    const run = () => afterFirstScreen().then(() => load().catch(() => {}));
     timers.push(setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 3000 }) : run()), 2500 + i * 400));
   });
   return () => timers.forEach(clearTimeout);

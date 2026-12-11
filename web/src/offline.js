@@ -4,6 +4,7 @@ import { store, stored } from './player/storage.js';
 import { jellyfinSession } from './native/files.js';
 import { toTrack } from './player.jsx';
 import { readPins } from './pins.js';
+import { afterFirstScreenIn } from './startGate.js';
 import { IMAGE_TAG_CHANGED, imageTag, offlineCoverOutdated } from './imageTags.js';
 import { audioType, copyState, entryState } from './downloadCheck.js';
 import { backoffDelay, classifyDownloadError, estimateBytes, freeBytes, hasSpace } from './downloadSpace.js';
@@ -727,7 +728,8 @@ export function startOffline() {
     checkServer();
     refreshMirror();
   });
-  refreshMirror();
+  // Der Zugriff auf den Sicherungsordner hat Zeit, bis der erste Bildschirm steht
+  afterFirstScreenIn(500, refreshMirror);
   // Solange Jellyfin fehlt, alle 30 Sekunden nachsehen, sonst alle 5 Minuten
   // Im Hintergrund nur nachsehen, wenn Downloads warten: Jeder Ping weckt das Funkmodul (Akku)
   const quiet = () => document.hidden && !queue.length;

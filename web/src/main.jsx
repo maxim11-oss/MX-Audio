@@ -47,6 +47,7 @@ import './calm-touch.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';
+import { startSnapshot } from './snapshot.js';
 import { applyAccent, applyTheme, currentAccent, currentTheme } from './theme.js';
 
 // Touch-Gerät (Android-App oder Finger als Haupteingabe): tablet.css gilt nur mit dieser Klasse am <html>
@@ -75,6 +76,9 @@ installErrorLog();
 // nicht erst dann beginnt, startet das Laden schon jetzt, parallel zum ersten Zeichnen der Oberfläche.
 // Dieselbe Bedingung und derselbe Import wie in api.js; der Browser lädt die Datei nur einmal.
 if (window.Capacitor?.isNativePlatform?.()) import('./native/server.js').catch(() => {});
+
+// Abbild der Startseite vom letzten Mal (index.html) abgeben, sobald der erste Bildschirm steht; neues Abbild speichern
+startSnapshot();
 
 // Die äußerste Absicherung: Geht in der ganzen App etwas schief, steht der Fehlertext da, statt dass alles schwarz wird
 createRoot(document.getElementById('root')).render(

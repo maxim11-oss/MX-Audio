@@ -5,6 +5,7 @@ import { forget, storeText, storedText } from './player/storage.js';
 import { notice } from './toast.js';
 import { isTablet } from './tablet.js';
 import { sleep } from './util.js';
+import { afterFirstScreen } from './startGate.js';
 
 // MX Connect, die Geräte des eigenen Kontos (wie "Connect" bei Spotify): Dieses Gerät meldet dem Vergleichsdienst am Server,
 // was es spielt (ohne Titel steht es als "idle" bereit), und wartet dort auf Befehle; andere Geräte desselben
@@ -518,6 +519,10 @@ export function startDevices() {
 
   // Auf Befehle warten: Die Anfrage bleibt beim Dienst offen, bis einer kommt (höchstens 25 s)
   (async () => {
+    // Die Dauer-Anfrage belegt eine der wenigen Verbindungen zum Server: erst nach dem ersten Bildschirm. Die Geräteliste
+    // (refreshDevices) bleibt früh, denn MX Connect braucht sie schon beim ersten Abspielen (lookFirst).
+    await afterFirstScreen();
+    await sleep(800);
     while (!stopped) {
       // Auch das Warten auf Befehle ruht, solange die App am Handy im Hintergrund pausiert ist (hält sonst das
       // Funkmodul wach). Am PC wartet die App immer weiter.

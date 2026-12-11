@@ -9,6 +9,7 @@ import { useTint } from '../../tint.js';
 import { recordError } from '../../errorLog.js';
 import { number, RECAP_RANGE, NONE } from './common.js';
 import { useLibraryImages } from './useLibraryImages.js';
+import { afterStats } from './remembered.js';
 import { recapImage, buildRecap } from './statsMath.js';
 
 function RecapPic({ kind, entry }) {
@@ -316,8 +317,10 @@ export function RecapEntry({ lastfm }) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     let alive = true;
-    api(`/music/stats?range=${RECAP_RANGE}`)
-      .then((answer) => alive && setData(answer))
+    // Der Jahresrückblick (365 Tage, die schwerste Abfrage) wartet auf die Zahlen der Woche, die der erste Bildschirm braucht
+    afterStats(400)
+      .then(() => alive && api(`/music/stats?range=${RECAP_RANGE}`))
+      .then((answer) => answer && alive && setData(answer))
       .catch((err) => recordError('Statistik: Jahresrückblick', err));
     return () => {
       alive = false;
@@ -335,7 +338,9 @@ export function RecapEntry({ lastfm }) {
     };
   }, [lastfm]);
   const recap = useMemo(() => (data && (data.plays > 0 || fm?.artists?.length > 0) ? buildRecap(data, fm) : null), [data, fm]);
-  const top = useLibraryImages('artists', recap ? recap.artists.slice(0, 1) : NONE);
+  // Stabile Liste: Ein neues Feld je Zeichnen ließ useLibraryImages bei jedem Durchgang neu suchen
+  const topArtist = useMemo(() => (recap ? recap.artists.slice(0, 1) : NONE), [recap]);
+  const top = useLibraryImages('artists', topArtist);
   if (!recap) return null;
   const face = recap.artists[0] && top(recap.artists[0]);
   return (

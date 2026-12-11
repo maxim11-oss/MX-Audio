@@ -2,8 +2,12 @@
 // Läuft an zwei Stellen: in der App (ein Admin-Konto darf direkt fragen) und im Vergleichsdienst neben
 // Jellyfin, der für alle anderen Konten fragt. Deshalb kommt die Datei ohne fremde Pakete aus.
 
+import fs from 'node:fs';
+
 // month: der laufende Kalendermonat ab dem Ersten (für die Monatsbilder, web/src/StatStory.jsx)
 export const RANGES = { 7: 7, 14: 14, 30: 30, 60: 60, 90: 90, 365: 365, all: null, month: 'month' };
+// Wie lange ein Titel, den Jellyfin nicht kennt (gelöscht), nicht erneut nach seiner Länge gefragt wird
+const GONE_TTL = 60 * 60 * 1000;
 // Kurz angespielte Titel zählen nicht; kaputte Längen im Protokoll werden auf 10 Minuten begrenzt
 const ID = /^[0-9a-f]{32}$/;
 // Ab diesem Tag (Ortszeit, wie im Protokoll) zählt ein Titel erst nach der Regel unten (secondsNeeded). Davor gilt
@@ -49,9 +53,39 @@ export function mergeVersions(entries) {
   return out.map((group) => ({ item: group.lead.item, plays: group.plays })).sort((a, b) => b.plays - a.plays);
 }
 
-// request(pfad, init) fragt Jellyfin und bringt Adresse und Anmeldung selbst mit
+// Die Längen aller je gehörten Titel (Kennung → Sekunden) ändern sich praktisch nie. Mit lengthsFile liegen sie auf
+// der Platte und werden nach einem Neustart nicht neu bei Jellyfin geholt (das waren 650–970 ms der ersten
+// Auswertung). Ohne die Angabe (der Vergleichsdienst) bleibt alles im Speicher wie bisher.
+const LENGTHS_VERSION = 1;
+function readLengths(file) {
+  const found = new Map();
+  if (!file) return found;
+  try {
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (saved?.v === LENGTHS_VERSION && saved.lengths && typeof saved.lengths === 'object') {
+      for (const [id, seconds] of Object.entries(saved.lengths)) if (ID.test(id) && Number.isFinite(seconds) && seconds > 0) found.set(id, seconds);
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.error(`${file} ist nicht lesbar und wird neu aufgebaut: ${err.message}`);
+  }
+  return found;
+}
+// Erst auf das Laufwerk, dann umbenennen: Nach einem Stromausfall steht sonst eine halbe Datei da
+function writeLengths(file, lengths) {
+  const tmp = `${file}.tmp`;
+  const handle = fs.openSync(tmp, 'w', 0o600);
+  try {
+    fs.writeFileSync(handle, JSON.stringify({ v: LENGTHS_VERSION, lengths: Object.fromEntries(lengths) }));
+    fs.fsyncSync(handle);
+  } finally {
+    fs.closeSync(handle);
+  }
+  fs.renameSync(tmp, file);
+}
 
-export function createStats(request) {
+// request(pfad, init) fragt Jellyfin und bringt Adresse und Anmeldung selbst mit
+// options.lengthsFile: Datei für die gemerkten Titellängen (optional, siehe oben)
+export function createStats(request, { lengthsFile = null } = {}) {
   // Ein einzelner Serverfehler von Jellyfin soll die Auswertung nicht kippen: einmal neu versuchen
   async function jf(pathname, init) {
     const first = await request(pathname, init);
@@ -140,7 +174,9 @@ export function createStats(request) {
   //   seconds  Hördauer eines Eintrags, höchstens so lang wie der Titel (ohne bekannte Länge höchstens 10 Min.).
   //            PlayDuration läuft bei Pause weiter: Einzelne Einträge hatten bis zu 19 Stunden, und mit der alten
   //            Grenze von 10 Minuten zählte ein vergessener 2:30-Titel viermal (Maxim 6.12.).
-  const lengths = new Map();
+  const lengths = readLengths(lengthsFile);
+  // Titel, die Jellyfin nicht (mehr) kennt, nicht bei jeder Auswertung erneut fragen
+  const gone = new Map();
   let ruleAt = 0;
   let rulePending = null;
   async function heardRule(userId) {
@@ -149,10 +185,23 @@ export function createStats(request) {
     rulePending = (async () => {
       const rows = await usage(`SELECT DISTINCT ItemId FROM PlaybackActivity WHERE ItemType = 'Audio'`);
       const ids = rows.map((row) => String(row[0])).filter((id) => ID.test(id));
-      const missing = ids.filter((id) => !lengths.has(id));
+      const missing = ids.filter((id) => !lengths.has(id) && !(Date.now() - (gone.get(id) || 0) < GONE_TTL));
       if (missing.length) {
         const items = await itemsById(missing, userId);
-        for (const id of missing) if (items.get(id)?.RunTimeTicks) lengths.set(id, items.get(id).RunTimeTicks / 1e7);
+        let added = false;
+        for (const id of missing) {
+          if (items.get(id)?.RunTimeTicks) {
+            lengths.set(id, items.get(id).RunTimeTicks / 1e7);
+            added = true;
+          } else gone.set(id, Date.now());
+        }
+        if (added && lengthsFile) {
+          try {
+            writeLengths(lengthsFile, lengths);
+          } catch (err) {
+            console.error(`${lengthsFile} nicht gespeichert: ${err.message}`);
+          }
+        }
       }
       const values = ids.filter((id) => lengths.has(id)).map((id) => `('${id}', ${secondsNeeded(lengths.get(id))}, ${Math.ceil(lengths.get(id))})`);
       return {

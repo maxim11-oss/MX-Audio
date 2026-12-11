@@ -141,8 +141,15 @@ test('Künstler nicht doppelt, jeder Name öffnet die richtige Seite', { skip },
 });
 
 // Album von der Startseite öffnen
+// Die Startseite zeigt zuerst den gemerkten Stand und frischt ihre Listen nach dem ersten Bildschirm auf (startGate.js,
+// spätestens nach 2,5 s); erst danach klicken, sonst kann sich die Reihe unter dem Klick verschieben
+async function settledHome(page) {
+  await page.waitFor('document.querySelectorAll(".card").length > 0', 'Startseite');
+  await sleep(2800);
+}
 async function openAlbum(page, name) {
   await page.goto(stack.web);
+  await settledHome(page);
   await page.click(`js:[...document.querySelectorAll(".card")].find((e) => e.innerText.split("\\n")[0] === ${JSON.stringify(name)})`);
   await page.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === ${JSON.stringify(name)}) && document.querySelectorAll('.tracks .track').length > 0`, `Albumseite ${name}`);
   // Cover und Farbe kommen nach; erst klicken, wenn nichts mehr verrutscht
@@ -244,6 +251,7 @@ async function fakeLastfm(page) {
 }
 async function openStats(page) {
   await page.goto(stack.web);
+  await settledHome(page);
   await page.click('button[aria-label="Konto und Menü"]');
   await page.click('js:[...document.querySelectorAll("[role=menuitem], [role=menu] button")].find((e) => e.innerText.trim() === "Statistik")');
   await page.waitFor('!!document.querySelector(".stat-chip-fm")', 'Statistik mit Last.fm-Schalter');

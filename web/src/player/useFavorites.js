@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { loadFavoriteVersions } from '../offline.js';
 import { playlistsChanged } from '../playlistArt.jsx';
+import { afterFirstScreen } from '../startGate.js';
 import { heartPlan, heartState, versionIndex } from '../sameSong.js';
 import * as spotify from '../spotify.js';
 
@@ -12,6 +13,10 @@ export function useFavorites(p) {
   // Alle Versionen mit Herz (Single und Album desselben Songs, sameSong.js): Ein Herz auf einer gilt für alle
   const [versions, setVersions] = useState(() => versionIndex(null));
   const heartsSaving = useRef(0); // laufende Speichervorgänge: Solange einer läuft, gilt die Liste von Jellyfin noch nicht
+  // Die Liste (bis 2000 Einträge) kommt erst nach dem ersten Bildschirm; bis dahin zählt, was der Titel selbst mitbringt.
+  // Ein Herz davor wartet kurz auf sie (ensureLoaded), damit alle Versionen eines Songs mitgehen.
+  const loaded = useRef(null);
+  const ensureLoaded = useRef(() => Promise.resolve());
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -26,10 +31,19 @@ export function useFavorites(p) {
         })
         .catch(() => {});
     const changed = (e) => e.detail?.favorites && load();
-    load();
+    const first = () => (loaded.current ??= load());
+    ensureLoaded.current = () => Promise.race([first(), new Promise((resolve) => setTimeout(resolve, 1500))]);
+    afterFirstScreen().then(() => alive && first());
+    // Wer schon klickt oder tippt, hat seinen ersten Bildschirm: Dann kommt die Liste sofort, sonst zeigte ein gleich
+    // gestarteter Song mit Herz auf der anderen Version (Single/Album) kurz kein Herz
+    const early = () => alive && first();
+    window.addEventListener('pointerdown', early, { once: true, capture: true });
+    window.addEventListener('keydown', early, { once: true, capture: true });
     window.addEventListener('app:playlists-changed', changed);
     return () => {
       alive = false;
+      window.removeEventListener('pointerdown', early, { capture: true });
+      window.removeEventListener('keydown', early, { capture: true });
       window.removeEventListener('app:playlists-changed', changed);
     };
   }, []);
@@ -40,6 +54,7 @@ export function useFavorites(p) {
   const toggleFavorite = useCallback(
     async (item, wanted) => {
       if (item.local) return setError('Lokale Titel liegen nicht in Jellyfin und kommen deshalb nicht in die Favoriten.');
+      if (!loaded.current && !item.spotify) await ensureLoaded.current();
       const plan = heartPlan(item, favorites, versions, wanted);
       setFavorites((f) => ({ ...f, ...Object.fromEntries(plan.ids.map((id) => [id, plan.wanted])) }));
       // Jede Anfrage einzeln: Was nicht ankam, geht zurück, was ankam, bleibt

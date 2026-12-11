@@ -56,12 +56,17 @@ function describe(status) {
 // solange Jellyfin weg ist, antworten Abfragen sofort aus dem Zwischenspeicher, mit dem Stand vom letzten Laden.
 // Jede erfolgreiche Jellyfin-Abfrage landet dort (Cache Storage der Oberfläche), höchstens API_LIMIT Stück;
 // was offline heruntergeladen ist, frischt offline.js beim Abgleich auf.
+// Letzter bekannter Stand (vom vorigen Start): War Jellyfin zuletzt da, wartet der Start am PC nicht auf die erste
+// Prüfung, sondern fragt gleich. Am Handy bleibt es beim Warten (siehe api): Offline hängt dort sonst jede Abfrage.
+const REACHABLE_KEY = 'musikapp.reachable';
+const lastReachable = stored(REACHABLE_KEY, null);
 let reachable = null;
 let onTrouble = () => {};
 export const reachability = () => reachable;
 export function setReachable(value) {
   if (value === reachable) return;
   reachable = value;
+  store(REACHABLE_KEY, value);
   window.dispatchEvent(new CustomEvent('app:reachability', { detail: value }));
 }
 // offline.js meldet sich hier an: Scheitert eine Abfrage, prüft es gleich, ob Jellyfin noch da ist
@@ -212,10 +217,27 @@ function firstCheck(ms) {
   });
 }
 
+// Gleiche GETs, die gleichzeitig laufen, teilen sich eine Anfrage (der Start fragt dieselben Listen aus mehreren
+// Stellen). Nach dem Ende wird nichts gemerkt: Die nächste Abfrage geht wieder zum Server. Wer sich anhängt,
+// bekommt eine Kopie, damit niemand dem anderen die Daten unter den Händen ändert.
+const flying = new Map();
+const copyOf = (data) => (data !== null && typeof data === 'object' ? (typeof structuredClone === 'function' ? structuredClone(data) : JSON.parse(JSON.stringify(data))) : data);
 // timeout nur für Anfragen, die auf einen Menschen warten (Spotify-Login im Browser)
-export async function api(path, { method = 'GET', body, timeout } = {}) {
+export function api(path, options = {}) {
+  const { method = 'GET', timeout } = options;
+  if (method !== 'GET' || timeout !== undefined) return send(path, options);
+  const running = flying.get(path);
+  if (running) return running.then(copyOf);
+  const shared = send(path, options).finally(() => flying.delete(path));
+  flying.set(path, shared);
+  // Der erste behält das Original; sein then() liegt vor dem der Nachzügler und gibt es erst danach frei
+  return shared.then((data) => data);
+}
+const trustLast = !isNative && lastReachable === true;
+
+async function send(path, { method = 'GET', body, timeout } = {}) {
   const keep = cacheable(path, method);
-  if (keep && reachable === null) await firstCheck(4000);
+  if (keep && reachable === null && !trustLast) await firstCheck(4000);
   if (reachable === false && needsJellyfin(path)) {
     const hit = keep ? await remembered(path) : undefined;
     if (hit !== undefined) return hit;

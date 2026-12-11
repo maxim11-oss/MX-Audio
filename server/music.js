@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import os from 'node:os';
-import { Readable } from 'node:stream';
+import path from 'node:path';
+import { Readable, Transform, pipeline } from 'node:stream';
+import { defuseCover } from './mediaHead.js';
+import { createCoalescer } from './coalesce.js';
+import { createVersions } from './versions.js';
+import { createHeadCache, createPrefetchQueue } from './headCache.js';
+import { heavy as sharedHeavy, sinceStart } from './heavy.js';
 import express from 'express';
 import { RANGES, createStats } from '../social/stats.js';
 import { createSocial } from './social.js';
@@ -83,7 +89,9 @@ function discover(timeout = 1500) {
 
 // device: Name, unter dem Jellyfin dieses Gerät führt (Dashboard, Aktivität). Am PC "PC", in der Handy-App
 // "Handy" oder "Tablet" (web/src/native/server.js).
-export function createMusic(store, defaultUrl, credits, device = 'PC', dna = null) {
+// options.dataDir: Datenordner für die Versionsliste, die Längen der Statistik und den Kopf-Zwischenspeicher der Lieder
+// (ohne: nur im Speicher und ohne Zwischenspeicher, am Handy)
+export function createMusic(store, defaultUrl, credits, device = 'PC', dna = null, options = {}) {
   // Die Adresse des Jellyfin-Servers gibt man beim Verbinden an; bis dahin gilt der Vorschlag
   const base = () => store.data.server || defaultUrl;
 
@@ -121,7 +129,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     if (!server || !URL.canParse(server)) return res.status(400).json({ error: 'Die Server-Adresse fehlt oder ist ungültig, etwa http://192.168.1.50:8096.' });
     store.data.server = server;
     store.data.jellyfin = null;
-    libraryList = null;
+    versions.forget();
     let upstream;
     try {
       upstream = await fetch(`${base()}/Users/AuthenticateByName`, {
@@ -144,28 +152,20 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     res.json({ connected: true, userName: data.User.Name });
   });
 
-  // Die ganze Bibliothek als schlanke Liste für den Playlist-Import. Jellyfin braucht dafür bei ein paar tausend
-  // Titeln mehrere Sekunden; die Liste wird deshalb kurz gemerkt, und wer gleichzeitig fragt, wartet auf dieselbe
-  // Antwort. So kann die Oberfläche sie schon holen, während jemand noch seine Datei aussucht.
-  let libraryList = null; // { at, tracks: Promise }
-  function libraryTracks(fresh = false) {
-    if (fresh || !libraryList || Date.now() - libraryList.at > 2 * 60 * 1000) {
-      const tracks = library('Items', { includeItemTypes: 'Audio', recursive: 'true', enableUserData: 'false', enableImages: 'false', limit: '200000' }).then((data) =>
-        credits.enrichAll(data).Items.map((item) => ({
-          id: item.Id,
-          title: item.Name || '',
-          artist: item.Artists?.join(', ') || item.AlbumArtist || '',
-          album: item.Album || '',
-        }))
-      );
-      const entry = { at: Date.now(), tracks };
-      libraryList = entry;
-      tracks.catch(() => {
-        if (libraryList === entry) libraryList = null;
-      });
-    }
-    return libraryList.tracks;
-  }
+  // Die ganze Bibliothek als schlanke Liste: für die Wiedergabezahlen über alle Versionen eines Songs (plays, unten) und
+  // für den Playlist-Import. Jellyfin braucht dafür bei 18.000 Titeln 17–22 s und verlangsamt in dieser Zeit alles
+  // andere. Darum liegt die Liste auf der Platte (versions.json) und ist nach dem Start sofort da; erneuert wird sie
+  // nur noch um das, was sich seit dem letzten Stand geändert hat (server/versions.js).
+  const versions = createVersions({
+    file: options.dataDir ? path.join(options.dataDir, 'versions.json') : null,
+    // Server und Benutzer: nach einem Kontowechsel gilt eine fremde Liste nicht
+    who: () => (store.data.jellyfin ? `${base()}|${store.data.jellyfin.userId}` : null),
+    fetchItems: (params) => library('Items', params),
+    enrich: (data) => credits.enrichAll(data),
+    heavy: options.heavy || sharedHeavy,
+    sinceStart,
+  });
+  const libraryTracks = (fresh = false) => versions.tracks(fresh);
   router.get('/library', requireJellyfin, async (req, res) => {
     try {
       res.json({ tracks: await libraryTracks(req.query.fresh === '1') });
@@ -175,7 +175,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   });
 
   router.post('/disconnect', (req, res) => {
-    libraryList = null;
+    versions.forget();
     store.data.jellyfin = null;
     store.save();
     res.json({ connected: false });
@@ -678,58 +678,57 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   // ── Hörstatistik aus dem Jellyfin-Plugin "Playback Reporting" ──
   // Ein Admin-Konto fragt Jellyfin direkt. Allen anderen verweigert Jellyfin die Auskunft; für sie
   // antwortet der Vergleichsdienst am Server, sofern er läuft.
-  const stats = createStats((pathname, init = {}) => fetch(base() + pathname, { ...init, headers: { ...init.headers, Authorization: authHeader() }, signal: AbortSignal.timeout(20000) }));
+  // Die Längen aller je gehörten Titel ändern sich praktisch nie: Sie liegen im Datenordner und werden nicht nach jedem
+  // Start neu bei Jellyfin geholt (das waren allein 0,7–1 s der ersten Auswertung)
+  const stats = createStats((pathname, init = {}) => fetch(base() + pathname, { ...init, headers: { ...init.headers, Authorization: authHeader() }, signal: AbortSignal.timeout(20000) }), {
+    lengthsFile: options.dataDir ? path.join(options.dataDir, 'lengths.json') : null,
+  });
   const social = createSocial(store, base);
   const rangeOf = (req) => (Object.hasOwn(RANGES, req.query.range) ? req.query.range : '30');
   const statsFail = (res, err) => res.status(502).json({ error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
 
+  // Gleiche Anfragen (gleicher Zeitraum, gleiches Konto), die gleichzeitig kommen, teilen sich eine Auswertung: Die
+  // Oberfläche fragt beim Start 7 Tage zweimal und 365 Tage daneben. Ergebnis wie bisher: Admin-Konto direkt, sonst der
+  // Vergleichsdienst.
+  const statsRunning = new Map();
+  function statsFor(range) {
+    const userId = store.data.jellyfin.userId;
+    const key = `${base()}|${userId}|${range}`;
+    if (!statsRunning.has(key)) {
+      const job = (async () => {
+        let data;
+        try {
+          data = await stats.own(userId, range);
+        } catch (err) {
+          data = err.status === 403 ? await social.call(`/stats?range=${range}`) : null;
+          if (!data) throw err;
+        }
+        return { ...data, topTracks: data.topTracks.map((track) => ({ ...track, item: credits.enrich(track.item) })) };
+      })().finally(() => statsRunning.delete(key));
+      statsRunning.set(key, job);
+    }
+    return statsRunning.get(key);
+  }
   router.get('/stats', requireJellyfin, async (req, res) => {
-    const range = rangeOf(req);
     try {
-      let data;
-      try {
-        data = await stats.own(store.data.jellyfin.userId, range);
-      } catch (err) {
-        data = err.status === 403 ? await social.call(`/stats?range=${range}`) : null;
-        if (!data) throw err;
-      }
-      res.json({ ...data, topTracks: data.topTracks.map((track) => ({ ...track, item: credits.enrich(track.item) })) });
+      res.json(await statsFor(rangeOf(req)));
     } catch (err) {
       statsFail(res, err);
     }
   });
+  // Die Woche (7 Tage) ist die erste Seite der Statistik: Sie wird einmal vorgerechnet, sobald der Start-Schwung der
+  // Oberfläche (~25 Anfragen in den ersten Sekunden) vorbei ist, nicht schon mittendrin
+  setTimeout(() => store.data.jellyfin && statsFor('7').catch(() => {}), 7000).unref?.();
 
   // Wiedergaben je Titel für die Spalte auf Album- und Playlistseiten: alle Konten des Servers zusammen, gezählt wie die
   // Statistik (social/stats.js, plays). Immer über den Vergleichsdienst, denn nur er weiß, wer sich aus dem Vergleich
   // herausgenommen hat (die zählen nicht mit). Ohne Dienst 502, die App zeigt dann keine Zahlen (Jellyfins eigener
   // Zähler ist rund doppelt so hoch und darum nicht der Ersatz).
   // Derselbe Song auf Single und Album zählt zusammen (sameSong.js, versionGroups): Jede Version zeigt die Summe.
-  // Dafür braucht es alle Titel mit Name, Künstlern und Länge. Jellyfin braucht dafür bei 16.000 Titeln rund 15 s;
-  // deshalb wird die Liste beim Start geholt, danach alle 10 Minuten still im Hintergrund erneuert, während die alte
-  // weiter gilt. Ist noch keine da, wartet eine Seite höchstens 2 s und zählt sonst jeden Eintrag für sich wie vorher.
-  let versionList = null; // { at, items } die zuletzt geladene Liste
-  let versionLoading = null; // Promise, solange Jellyfin lädt
-  function loadVersions() {
-    versionLoading ??= library('Items', { includeItemTypes: 'Audio', recursive: 'true', enableUserData: 'false', enableImages: 'false', limit: '200000' })
-      .then((data) => {
-        if (!data) return versionList?.items || [];
-        const items = credits.enrichAll(data).Items.map((item) => ({ Id: item.Id, Name: item.Name, Artists: item.Artists, AlbumArtist: item.AlbumArtist, RunTimeTicks: item.RunTimeTicks }));
-        versionList = { at: Date.now(), items };
-        return items;
-      })
-      .finally(() => {
-        versionLoading = null;
-      });
-    return versionLoading;
-  }
-  async function versionItems() {
-    if (versionList) {
-      if (Date.now() - versionList.at > 10 * 60 * 1000) loadVersions().catch(() => {});
-      return versionList.items;
-    }
-    return Promise.race([loadVersions(), new Promise((resolve) => setTimeout(resolve, 2000, []))]);
-  }
-  setTimeout(() => store.data.jellyfin && loadVersions().catch(() => {}), 5000).unref?.();
+  // Dafür braucht es alle Titel mit Name, Künstlern und Länge (versions, oben). Ist noch keine Liste da (erster Start
+  // überhaupt), wartet eine Seite höchstens 2 s und zählt sonst jeden Eintrag für sich wie vorher.
+  const versionItems = () => versions.items();
+  versions.start();
 
   router.get('/plays', requireJellyfin, async (req, res) => {
     const ids = String(req.query.ids || '').split(',').filter((id) => ID.test(id));
@@ -866,6 +865,214 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
         asking = null;
       }));
 
+  // Ein einzelnes 401 kann auch von einem Server kommen, der gerade startet, oder von einer Sperre davor. Erst wenn
+  // Jellyfin den Zugang auf Nachfrage ausdrücklich ablehnt (etwa nach einer Wiederherstellung), gilt er als verloren.
+  async function rejected(res) {
+    const token = store.data.jellyfin?.token;
+    if (!(await accessLost())) return res.status(503).json({ error: 'Jellyfin hat die Anfrage abgelehnt. Versuch es gleich noch einmal.' });
+    if (store.data.jellyfin?.token !== token) return res.status(503).json({ error: 'Die Anmeldung hat gerade gewechselt. Versuch es noch einmal.' });
+    // verwerfen, damit die App wieder das Anmeldeformular zeigt
+    store.data.jellyfin = null;
+    store.save();
+    return res.status(401).json({ error: 'Jellyfin hat die Anmeldung abgelehnt. Bitte neu verbinden.' });
+  }
+
+  // Ein zweiter Versuch fängt Verbindungen ab, die Jellyfin inzwischen still geschlossen hat
+  async function fetchRetry(url, headers, signal) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await fetch(url, { headers, signal });
+      } catch {
+        if (signal.aborted) return null;
+      }
+    }
+    return null;
+  }
+
+  // Alles außer Bildern und Musik ist JSON (Listen, Texte, Einzelheiten): Die Oberfläche fragt dieselbe Liste beim Start
+  // oft mehrfach gleichzeitig; solche Anfragen teilen sich eine an Jellyfin (coalesce.js). Gemerkt wird nichts darüber hinaus.
+  const sharedGets = createCoalescer();
+  const SHAREABLE = /^\/(?!Items\/[0-9a-f]{32}\/Images\/|Audio\/[0-9a-f]{32}\/stream)/;
+  async function sharedJson(res, key, url, headers) {
+    const call = sharedGets.join(key, async (signal) => {
+      const upstream = await fetchRetry(url, headers, signal);
+      if (!upstream) return { kind: 'down' };
+      if (upstream.status === 401) {
+        upstream.body?.cancel().catch(() => {});
+        return { kind: 'unauthorized' };
+      }
+      if (upstream.ok && upstream.headers.get('content-type')?.includes('application/json')) {
+        try {
+          return { kind: 'json', status: upstream.status, data: credits.enrichAll(await upstream.json()) };
+        } catch {
+          return { kind: 'garbled' };
+        }
+      }
+      // Kleine Antworten, die kein JSON sind (Fehlertexte): im Ganzen weitergeben
+      const headersOut = {};
+      for (const name of PASS_HEADERS) if (upstream.headers.get(name)) headersOut[name] = upstream.headers.get(name);
+      return { kind: 'raw', status: upstream.status, headers: headersOut, body: Buffer.from(await upstream.arrayBuffer()) };
+    });
+    // Die Verbindung ist weg: nicht mehr warten (die Anfrage an Jellyfin bricht erst ab, wenn alle weg sind)
+    res.on('close', call.leave);
+    let got;
+    try {
+      got = await call.result;
+    } catch {
+      got = { kind: 'down' };
+    }
+    if (res.destroyed || res.writableEnded) return;
+    if (got.kind === 'unauthorized') return rejected(res);
+    if (got.kind === 'down') return res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
+    if (got.kind === 'garbled') return res.status(502).json({ error: 'Jellyfin antwortet unverständlich.' });
+    res.status(got.status);
+    if (got.kind === 'json') {
+      // Frisch von Jellyfin und nirgends gemerkt: Am Handy (native/node/express.js) muss nichts kopiert werden.
+      // Teilen sich mehrere die Antwort, bekommt jede ihre eigene Kopie.
+      res.locals.fresh = !call.shared();
+      return res.json(got.data);
+    }
+    res.set(got.headers);
+    return res.end(got.body);
+  }
+
+  // Kopf-Zwischenspeicher (headCache.js): die ersten 512 KiB jedes Liedes auf der Platte, damit der Ton nicht auf
+  // Jellyfins erstes Byte wartet. Am Handy (kein dataDir) gibt es ihn nicht.
+  const heads = options.dataDir ? createHeadCache(path.join(options.dataDir, 'heads')) : null;
+  const AUDIO = /^\/Audio\/([0-9a-f]{32})\/stream/;
+  const filling = new Set();
+  const sizeOf = (upstream) => {
+    const range = /^bytes \d+-\d+\/(\d+)$/.exec(upstream.headers.get('content-range') || '');
+    return Number(range ? range[1] : upstream.status === 200 ? upstream.headers.get('content-length') : NaN);
+  };
+  const headInfo = (upstream, size) => ({ size, type: upstream.headers.get('content-type'), etag: upstream.headers.get('etag'), lastModified: upstream.headers.get('last-modified') });
+
+  // Schickt Bytes durch die Cover-Entschärfung (ab Offset 0 der Datei) und gibt das Ergebnis zurück
+  function defuseBytes(bytes, key) {
+    return new Promise((resolve, reject) => {
+      const t = defuseCover({ start: 0, key });
+      const out = [];
+      t.on('data', (chunk) => out.push(Buffer.from(chunk))).on('end', () => resolve(Buffer.concat(out))).on('error', reject);
+      t.end(bytes);
+    });
+  }
+
+  // Holt den Kopf eines Liedes für den Zwischenspeicher (Vorladen)
+  async function loadHead(id) {
+    if (!store.data.jellyfin || heads.has(id)) return;
+    const signal = AbortSignal.timeout(30000);
+    const upstream = await fetch(`${base()}/Audio/${id}/stream?static=true`, { headers: { Authorization: authHeader(), Range: `bytes=0-${heads.head - 1}` }, signal });
+    const size = sizeOf(upstream);
+    if (!(upstream.status === 206 || upstream.status === 200) || !Number.isSafeInteger(size) || size < 1 || !upstream.body) return void upstream.body?.cancel().catch(() => {});
+    const need = Math.min(heads.head, size);
+    const chunks = [];
+    let got = 0;
+    const reader = upstream.body.getReader();
+    while (got < need) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(Buffer.from(value));
+      got += value.length;
+    }
+    reader.cancel().catch(() => {});
+    if (got < need) return;
+    await heads.put(id, await defuseBytes(Buffer.concat(chunks).subarray(0, need), id), headInfo(upstream, size));
+  }
+
+  const prefetchQueue = heads && createPrefetchQueue({ load: loadHead, hasEntry: heads.has });
+
+  // Vorladen der Köpfe für die nächsten Titel (web/src/prefetchHeads.js): antwortet sofort, holt im Hintergrund
+  router.post('/prefetch', requireJellyfin, (req, res) => {
+    if (!heads) return res.status(204).end();
+    const ids = req.body?.ids;
+    if (!Array.isArray(ids) || ids.length > 60 || !ids.every((id) => typeof id === 'string' && /^[0-9a-f]{32}$/.test(id))) return res.status(400).json({ error: 'Ungültige Liste.' });
+    prefetchQueue.add(new Set(ids));
+    res.status(202).json({ queued: true });
+  });
+
+  // Anfrage, die im gespeicherten Kopf beginnt ("bytes=S-" oder "bytes=S-N" mit S < HEAD), sonst null. Chromium springt
+  // bei MP3 mit großem ID3-Tag ein zweites Mal mitten in den Anfang (gemessen: bytes=262144-); auch das kommt aus dem Speicher.
+  function rangeInHead(header) {
+    if (!header) return { start: 0, end: null };
+    const m = /^bytes=(\d+)-(\d*)$/.exec(header.trim());
+    if (!m) return null;
+    const start = Number(m[1]);
+    const end = m[2] === '' ? null : Number(m[2]);
+    return start < heads.head && (end == null || end >= start) ? { start, end } : null;
+  }
+
+  // Liefert den Anfang aus dem Zwischenspeicher sofort aus und hängt den Rest von Jellyfin an (der schon beim
+  // Eingang angefragt wird). Gibt false zurück, wenn nichts ausgeliefert wurde (dann läuft der normale Weg).
+  async function serveFromHead(req, res, id, query, range) {
+    const tailAbort = new AbortController();
+    res.on('close', () => tailAbort.abort());
+    const wantTail = range.end == null || range.end >= heads.head;
+    const tail = wantTail ? fetchRetry(`${base()}/Audio/${id}/stream?${query}`, { Authorization: authHeader(), Range: `bytes=${heads.head}-${range.end ?? ''}` }, tailAbort.signal) : null;
+    const entry = await heads.get(id);
+    const drop = () => {
+      tailAbort.abort();
+      tail?.then((up) => up?.body?.cancel().catch(() => {}));
+    };
+    if (!entry) {
+      if (!res.destroyed) drop();
+      return false;
+    }
+    const { meta, bytes } = entry;
+    const start = range.start;
+    // Beginnt die Anfrage hinter dem gespeicherten Teil (kleine Datei), läuft der normale Weg
+    if (start >= meta.len) {
+      if (!res.destroyed) drop();
+      return false;
+    }
+    const end = Math.min(range.end ?? meta.size - 1, meta.size - 1);
+    const needTail = end >= meta.len;
+    if (!needTail && tail) drop();
+    if (res.destroyed) return true;
+    const headers = { 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes' };
+    if (meta.type) headers['Content-Type'] = meta.type;
+    if (meta.etag) headers.ETag = meta.etag;
+    if (meta.lastModified) headers['Last-Modified'] = meta.lastModified;
+    if (req.headers.range) headers['Content-Range'] = `bytes ${start}-${end}/${meta.size}`;
+    res.writeHead(req.headers.range ? 206 : 200, headers);
+    if (!needTail) {
+      // Die MP4-Atome der Datei merken (nach einem Neustart ist die Merkliste leer), die Bytes selbst sind schon entschärft
+      defuseCover({ start: 0, key: id }).on('error', () => {}).end(bytes);
+      res.end(bytes.subarray(start, end + 1));
+      return true;
+    }
+    res.write(bytes.subarray(start));
+    const upstream = await tail;
+    if (res.destroyed) return true;
+    // Anderer Stand bei Jellyfin (Datei geändert): Antwort abbrechen, Chromium fragt neu an
+    const got = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(upstream?.headers.get('content-range') || '');
+    const sameFile = got && upstream.status === 206 && Number(got[1]) === meta.len && Number(got[2]) === end && Number(got[3]) === meta.size && (!meta.etag || !upstream.headers.get('etag') || meta.etag === upstream.headers.get('etag'));
+    if (!sameFile || !upstream.body) {
+      if (upstream && upstream.status !== 401) heads.remove(id);
+      upstream?.body?.cancel().catch(() => {});
+      res.destroy();
+      return true;
+    }
+    const source = Readable.fromWeb(upstream.body).on('error', () => res.destroy());
+    // Eine durchgehende Entschärfung ab Byte 0: der gespeicherte Kopf läuft zuerst hinein (seine Ausgabe fällt weg, der
+    // Client hat ihn schon), damit die Atome weit hinten (moov hinter mdat) wie auf dem normalen Weg gemerkt werden
+    const defused = defuseCover({ start: 0, key: id });
+    defused.write(bytes);
+    let skip = meta.len;
+    const dropHead = new Transform({
+      transform(chunk, enc, cb) {
+        if (skip >= chunk.length) {
+          skip -= chunk.length;
+          return cb();
+        }
+        const rest = skip ? chunk.subarray(skip) : chunk;
+        skip = 0;
+        cb(null, rest);
+      },
+    });
+    pipeline(source, defused, dropHead, res, () => {});
+    return true;
+  }
+
   router.get('/jf/*rest', requireJellyfin, async (req, res) => {
     const pathname = req.path.slice('/jf'.length);
     if (!ALLOWED.test(pathname)) return res.status(404).json({ error: 'Unbekannte Anfrage.' });
@@ -876,30 +1083,24 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const headers = { Authorization: authHeader() };
     if (req.headers.range) headers.Range = req.headers.range;
 
+    // Lied-Anfang aus dem Zwischenspeicher (nur die Originaldatei, ab Byte 0)
+    const wanted = AUDIO.exec(pathname);
+    if (wanted && heads) {
+      // Ein echter Stream läuft an: das Vorladen macht kurz Pause
+      prefetchQueue.pause(3000);
+      const range = query.get('static') === 'true' && heads.has(wanted[1]) ? rangeInHead(req.headers.range) : null;
+      if (range && (await serveFromHead(req, res, wanted[1], query, range))) return;
+      if (res.destroyed) return;
+    }
+
+    if (!req.headers.range && SHAREABLE.test(pathname)) return sharedJson(res, `${base()}|${store.data.jellyfin.token}|${pathname}?${query}`, `${base()}${pathname}?${query}`, headers);
+
     const abort = new AbortController();
     res.on('close', () => abort.abort());
 
-    // Ein zweiter Versuch fängt Verbindungen ab, die Jellyfin inzwischen still geschlossen hat
-    let upstream;
-    for (let attempt = 0; attempt < 2 && !upstream; attempt++) {
-      try {
-        upstream = await fetch(`${base()}${pathname}?${query}`, { headers, signal: abort.signal });
-      } catch {
-        if (abort.signal.aborted) return;
-      }
-    }
-    if (!upstream) return res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
-    if (upstream.status === 401) {
-      // Ein einzelnes 401 kann auch von einem Server kommen, der gerade startet, oder von einer Sperre davor. Erst wenn
-      // Jellyfin den Zugang auf Nachfrage ausdrücklich ablehnt (etwa nach einer Wiederherstellung), gilt er als verloren.
-      const token = store.data.jellyfin?.token;
-      if (!(await accessLost())) return res.status(503).json({ error: 'Jellyfin hat die Anfrage abgelehnt. Versuch es gleich noch einmal.' });
-      if (store.data.jellyfin?.token !== token) return res.status(503).json({ error: 'Die Anmeldung hat gerade gewechselt. Versuch es noch einmal.' });
-      // verwerfen, damit die App wieder das Anmeldeformular zeigt
-      store.data.jellyfin = null;
-      store.save();
-      return res.status(401).json({ error: 'Jellyfin hat die Anmeldung abgelehnt. Bitte neu verbinden.' });
-    }
+    const upstream = await fetchRetry(`${base()}${pathname}?${query}`, headers, abort.signal);
+    if (!upstream) return abort.signal.aborted ? undefined : res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
+    if (upstream.status === 401) return rejected(res);
 
     res.status(upstream.status);
     // Titellisten bekommen ihre Gastkünstler, bevor sie weitergehen
@@ -919,9 +1120,31 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     }
     if (pathname.includes('/Images/')) res.set('Cache-Control', 'private, max-age=604800');
     if (!upstream.body) return res.end();
-    Readable.fromWeb(upstream.body)
-      .on('error', () => res.destroy())
-      .pipe(res);
+    const source = Readable.fromWeb(upstream.body).on('error', () => res.destroy());
+    // Cover-Kennung im Kopf umbenennen (gleiche Länge), damit Chromium den Song sofort startet (mediaHead.js)
+    const audio = /^\/Audio\/([0-9a-f]{32})\/stream/.exec(pathname);
+    const start = upstream.status === 206 ? Number(/^bytes (\d+)-/.exec(upstream.headers.get('content-range') || '')?.[1] ?? NaN) : upstream.status === 200 ? 0 : NaN;
+    if (!audio || !Number.isSafeInteger(start)) return source.pipe(res);
+    const defused = defuseCover({ start, key: audio[1] });
+    pipeline(source, defused, res, () => {});
+    // Läuft die Datei ab Byte 0 durch, die ersten Bytes nebenbei mitschreiben (kein zusätzlicher Netzverkehr)
+    const size = sizeOf(upstream);
+    if (heads && start === 0 && query.get('static') === 'true' && Number.isSafeInteger(size) && size > 0 && !heads.has(audio[1]) && !filling.has(audio[1])) {
+      const need = Math.min(heads.head, size);
+      const id = audio[1];
+      const chunks = [];
+      let got = 0;
+      filling.add(id);
+      defused.on('data', (chunk) => {
+        if (got >= need) return;
+        chunks.push(Buffer.from(chunk));
+        got += chunk.length;
+        if (got < need) return;
+        filling.delete(id);
+        heads.put(id, Buffer.concat(chunks).subarray(0, need), headInfo(upstream, size));
+      });
+      res.on('close', () => filling.delete(id));
+    }
   });
 
   let artistCache = null;

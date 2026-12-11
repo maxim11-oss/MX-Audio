@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fold, bare } from './fold.js';
 import { matchTracks, trackSeconds } from './match.js';
+import { sinceStart } from './heavy.js';
 
 // SongDNA: Graph aus Songs und Personen der eigenen Bibliothek. Der Index kommt aus Jellyfin (Interpreten, People)
 // und wächst mit den Angaben von MusicBrainz (Produzenten, Autoren, Samples) und Genius, die beim Öffnen einer
@@ -652,7 +653,10 @@ export function holdSignals() {
 // So lange nach der letzten Änderung wird gespeichert (am PC)
 const SAVE_DELAY = 3000;
 
-export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra = WAIT_EXTRA, indexAge = INDEX_AGE, genius = null } = {}) {
+// heavy: Schlange für schwere Abfragen (heavy.js), damit nie zwei Vollabfragen zugleich laufen
+// calm: So viele Millisekunden nach dem Prozessstart wird eine gemerkte, aber veraltete Liste nicht neu geladen
+// (die Oberfläche feuert beim Start ~25 Anfragen; mit der alten Liste antwortet SongDNA solange weiter)
+export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra = WAIT_EXTRA, indexAge = INDEX_AGE, genius = null, heavy = (job) => job(), calm = 0 } = {}) {
   const file = path.join(dataDir, 'dna.json');
   let albums = {}; // Album-Id → { at, found, tracks: { Titel-Id: { people, uses, usedIn } } }
   let songs = {}; // Titel-Id → { at, albumId, people, uses, usedIn } aus Genius
@@ -715,7 +719,7 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
   let fetching = null;
   function refresh(library) {
     if (!fetching) {
-      fetching = loadTracks(library)
+      fetching = heavy(() => loadTracks(library))
         .then((items) => {
           if (inBrowser) return (list = { at: Date.now(), items });
           const itemsText = JSON.stringify(items);
@@ -788,7 +792,7 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
   }
   function getIndex(library) {
     const stale = !list || Date.now() - list.at > indexAge;
-    if (stale) {
+    if (stale && !(list && sinceStart() < calm)) {
       const job = refresh(library);
       // Ohne alte Liste muss gewartet werden; mit alter Liste läuft das Neuladen nur im Hintergrund
       if (!list) return job.then(indexOf);

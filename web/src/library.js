@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { api, jf } from './api.js';
 import { isPinned, readPins, togglePin } from './pins.js';
+import { afterFirstScreenIn } from './startGate.js';
 
 // Die Bibliothek (wie bei Spotify): Sie enthält nur, was man selbst hinzugefügt hat, also Alben, Künstler und
 // Playlists. Die Liste liegt im Gerät und wird, genau wie die Pins (pins.js), mit dem Jellyfin-Konto abgeglichen
@@ -313,7 +314,7 @@ export function startLibrarySync() {
   };
   const stopPins = followPins();
   const stopDeletes = followDeletes();
-  const first = setTimeout(syncLibrary, 1700);
+  const stopFirst = afterFirstScreenIn(900, syncLibrary);
   const every = setInterval(visible, 2 * 60 * 1000);
   window.addEventListener(LOCAL_CHANGE, soon);
   window.addEventListener('app:playlists-changed', created);
@@ -322,7 +323,7 @@ export function startLibrarySync() {
   return () => {
     stopPins();
     stopDeletes();
-    clearTimeout(first);
+    stopFirst();
     clearTimeout(timer);
     clearTimeout(drainTimer);
     clearInterval(every);

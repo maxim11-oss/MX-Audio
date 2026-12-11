@@ -6,7 +6,8 @@ import express from 'express';
 // (social/wishlists.js): Nur so sehen sie andere Geräte und alle, mit denen die Playlist geteilt ist.
 
 const ID = /^[0-9a-f]{32}$/;
-const START_DELAY = 20_000;
+// Erst nach den ersten 60 s: Beim Start geht schon genug an Jellyfin und den Vergleichsdienst
+const START_DELAY = 70_000;
 const INTERVAL = 6 * 60 * 60 * 1000;
 
 export function createWishlists(store, social) {

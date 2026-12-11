@@ -1,11 +1,13 @@
 // Hooks zum Laden und Stückeln von Listen, gemeinsam für die Ansichten der Musikseite
 import { useEffect, useRef, useState } from 'react';
 import { jf, jfRemembered } from '../../api.js';
+import { afterFirstScreenDelay, firstScreenReached } from '../../startGate.js';
 
 // peek (wahlweise): liefert sofort den zuletzt gespeicherten Stand (api.js). Dann steht die Seite gleich, und der
 // frische Stand ersetzt ihn, sobald er da ist; scheitert das Laden, bleibt der gespeicherte stehen.
 // soft: zählt stilles Neuladen hoch (etwa nach app:playlists-changed). Die bisherigen Daten bleiben dabei stehen,
 // bis die neuen da sind (kein Skelett, kein Leerzustand); ändern sich dagegen deps, beginnt die Ansicht von vorn.
+// fresh im Ergebnis: Die Abfrage selbst ist durch (geklappt oder gescheitert), nicht nur der gespeicherte Stand da.
 // peekSync (wahlweise): wie peek, aber ohne zu warten. Liefert er etwas, steht es schon im ersten Zeichnen (kein Skelett).
 export function useLoad(loader, deps, peek, soft = 0, peekSync) {
   const seed = useRef(undefined);
@@ -37,11 +39,11 @@ export function useLoad(loader, deps, peek, soft = 0, peekSync) {
     loader()
       .then((data) => {
         fresh = true;
-        if (alive) setState({ data, error: null });
+        if (alive) setState({ data, error: null, fresh: true });
       })
       .catch((err) => {
         fresh = true;
-        if (alive) setState((now) => (now.data ? now : { data: null, error: err.message }));
+        if (alive) setState((now) => (now.data ? { ...now, fresh: true } : { data: null, error: err.message, fresh: true }));
       });
     return () => {
       alive = false;
@@ -101,8 +103,16 @@ export function useReturns(active) {
   return count;
 }
 // Eine Jellyfin-Abfrage für eine Ansicht: zuerst der gespeicherte Stand, dann der frische
-export function useJf(path, params, deps = []) {
-  return useLoad(() => jf(path, params), deps, () => jfRemembered(path, params));
+// late: Steht schon ein gespeicherter Stand da, kommt der frische erst nach dem ersten Bildschirm (startGate.js). Beim
+// Start belegen große Listen sonst die wenigen Verbindungen zum Server, und sogar Cover aus dem Zwischenspeicher warten.
+export function useJf(path, params, deps = [], late = false) {
+  const loader = late
+    ? async () => {
+        if (!firstScreenReached() && (await jfRemembered(path, params)) !== undefined) await afterFirstScreenDelay(150);
+        return jf(path, params);
+      }
+    : () => jf(path, params);
+  return useLoad(loader, deps, () => jfRemembered(path, params));
 }
 // Gespeicherter Stand mehrerer Jellyfin-Abfragen, nur wenn alle da sind
 export const peekAll = (queries) => Promise.all(queries.map(([path, params]) => jfRemembered(path, params))).then((parts) => (parts.every((part) => part !== undefined) ? parts : undefined));

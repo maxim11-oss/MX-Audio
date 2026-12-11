@@ -1,10 +1,11 @@
 // Warteschlange und Zufall: der Stand (Reihe, Stelle, Herkunft) und alles, was die Reihe ändert
-import { useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { jf } from '../api.js';
 import { afterLook, lookFirst, playOnTarget, queueOnTarget } from '../devices.js';
 import { castWindow } from '../devicesClaim.js';
 import { noticeAction } from '../toast.js';
 import { CAST_LIMIT, castTrack, toTrack } from './track.js';
+import { prefetchHeads } from '../prefetchHeads.js';
 
 export function useQueueState(R) {
   const { trackRef, saved, restoring } = R;
@@ -16,6 +17,10 @@ export function useQueueState(R) {
   const orderRef = useRef(queue); // Reihenfolge ohne Zufall, um sie wiederherstellen zu können
   const track = queue[index] || null;
   trackRef.current = track;
+  // Die Köpfe der nächsten drei Titel liegen beim Weiterspielen schon auf der Platte des Servers (server/headCache.js)
+  useEffect(() => {
+    if (index >= 0) prefetchHeads(queue.slice(index + 1, index + 4).map((t) => (t?.spotify || t?.local ? null : t?.id)));
+  }, [queue, index]);
   return { queue, setQueue, index, setIndex, origin, setOrigin, orderRef, track };
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { jf } from './api.js';
+import { afterFirstScreenDelay } from './startGate.js';
 import { plainText } from './util.js';
 
 // Kurzinfo zum Künstler aus Jellyfin: Name, Biografie als reiner Text, ob ein Bild da ist
@@ -9,8 +10,9 @@ export function useArtist(id) {
     let alive = true;
     setArtist(null);
     if (!id) return undefined;
-    jf(`Items/${id}`)
-      .then((item) => alive && setArtist({ id, name: item.Name, about: plainText(item.Overview), hasImage: Boolean(item.ImageTags?.Primary) }))
+    afterFirstScreenDelay(150)
+      .then(() => alive && jf(`Items/${id}`))
+      .then((item) => item && alive && setArtist({ id, name: item.Name, about: plainText(item.Overview), hasImage: Boolean(item.ImageTags?.Primary) }))
       .catch(() => {});
     return () => {
       alive = false;

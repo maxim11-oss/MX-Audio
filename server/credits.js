@@ -195,11 +195,12 @@ export function createCredits(dataDir, { fetchImpl = null, now = Date.now, wait 
 
   // Geht die Bibliothek durch und holt, was noch fehlt (über die Warteschlange, also höchstens 1 Anfrage/s)
   let running = false;
-  async function fill(jellyfin) {
+  async function fill(jellyfin, heavy = (job) => job()) {
     if (running) return;
     running = true;
     try {
-      const library = await jellyfin('Items', { includeItemTypes: 'MusicAlbum', recursive: 'true', limit: '20000', enableUserData: 'false', fields: 'ProviderIds' });
+      // Die Liste aller Alben ist eine Vollabfrage: nie zugleich mit einer anderen (heavy.js)
+      const library = await heavy(() => jellyfin('Items', { includeItemTypes: 'MusicAlbum', recursive: 'true', limit: '20000', enableUserData: 'false', fields: 'ProviderIds' }));
       if (!library) return;
       let scanned = 0;
       let done = 0;
@@ -225,10 +226,11 @@ export function createCredits(dataDir, { fetchImpl = null, now = Date.now, wait 
   }
 
   // unref gibt es nur unter Node; auf dem Handy laufen die Zeitgeber in der Oberfläche
-  function start(jellyfin) {
-    // In der App erst 2 Minuten nach dem Start: Beim Öffnen läuft schon genug im UI-Thread
-    setTimeout(() => fill(jellyfin), (inBrowser ? 120 : 30) * 1000).unref?.();
-    setInterval(() => fill(jellyfin), DAY / 4).unref?.();
+  function start(jellyfin, heavy) {
+    // In der App erst 2 Minuten nach dem Start: Beim Öffnen läuft schon genug im UI-Thread. Am PC nach 80 s (vorher
+    // 30 s): Die ersten 60 s gehören der Oberfläche, die beim Start ~25 Anfragen an Jellyfin schickt.
+    setTimeout(() => fill(jellyfin, heavy), (inBrowser ? 120 : 80) * 1000).unref?.();
+    setInterval(() => fill(jellyfin, heavy), DAY / 4).unref?.();
   }
 
   return { enrich, enrichAll, start, musicbrainz, findRelease, fill, isDue };

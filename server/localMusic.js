@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import { pipeline } from 'node:stream';
+import { defuseCover } from './mediaHead.js';
 
 // ── Lokale Musik (nur am PC) ─────────────────────────────────
 // Ordner auf dem Rechner, deren Musik MX Audio neben Jellyfin abspielt. Die Ordner stehen in musikapp.json
@@ -231,9 +233,27 @@ export function createLocalMusic(store, dataDir, { read = readTags } = {}) {
     const track = tracks.get(req.params.id);
     if (!track) return res.status(404).json({ error: 'Diese Datei gibt es nicht mehr.' });
     const ext = path.extname(track.file).toLowerCase();
-    // Mit Range-Anfragen (Spulen); dotfiles: Ordner mit Punkt im Pfad wären sonst gesperrt
-    res.sendFile(track.file, { dotfiles: 'allow', headers: { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' } }, (err) => {
-      if (err && !res.headersSent) res.status(404).json({ error: 'Die Datei lässt sich nicht lesen.' });
+    // Mit Range-Anfragen (Spulen). Der Strom läuft durch defuseCover (mediaHead.js): Cover-Kennung im Kopf umbenannt,
+    // gleiche Länge, damit Chromium den Song sofort startet.
+    fs.stat(track.file, (err, stat) => {
+      if (err || !stat.isFile()) return res.status(404).json({ error: 'Die Datei lässt sich nicht lesen.' });
+      const size = stat.size;
+      res.set({ 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes', 'Last-Modified': stat.mtime.toUTCString() });
+      let start = 0;
+      let end = size - 1;
+      const asked = req.headers.range ? req.range(size) : undefined;
+      if (asked === -1 || asked === -2 || (Array.isArray(asked) && asked.type !== 'bytes')) {
+        res.set('Content-Range', `bytes */${size}`);
+        return res.status(416).end();
+      }
+      if (Array.isArray(asked) && asked.length >= 1) {
+        // nur der erste Bereich, wie bei Mehrfach-Bereichen üblich
+        ({ start, end } = asked[0]);
+        res.status(206).set('Content-Range', `bytes ${start}-${end}/${size}`);
+      }
+      res.set('Content-Length', String(size === 0 ? 0 : end - start + 1));
+      if (req.method === 'HEAD' || size === 0) return res.end();
+      pipeline(fs.createReadStream(track.file, { start, end }), defuseCover({ start, key: `${track.file}|${size}|${stat.mtimeMs}` }), res, () => {});
     });
   });
   router.get('/cover/:id', async (req, res) => {

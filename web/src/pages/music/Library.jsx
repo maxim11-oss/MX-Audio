@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DOWNLOADS_FROM, FAVORITES_FROM, fromEntry, fromPlaylist } from '../../playsFrom.js';
 import { isNative, jf } from '../../api.js';
+import { afterFirstScreenDelay, firstScreenReached } from '../../startGate.js';
 import { Icon } from '../../icons.jsx';
 import { useNarrow } from '../../narrow.js';
 import { toTrack, usePlayerActions } from '../../player.jsx';
@@ -135,7 +136,11 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
     ['Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, sortBy: 'SortName', limit: 2000 }],
   ];
   const { data, error } = useLoad(
-    () => Promise.all(queries.map(([path, params]) => jf(path, params))),
+    async () => {
+      // Steht schon ein gespeicherter Stand da, wartet das große Auffrischen (500 gespielte Titel, 2000 Favoriten) auf den ersten Bildschirm
+      if (!firstScreenReached() && (await peekAll(queries)) !== undefined) await afterFirstScreenDelay(300);
+      return Promise.all(queries.map(([path, params]) => jf(path, params)));
+    },
     [],
     () => peekAll(queries),
     version

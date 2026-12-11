@@ -24,7 +24,8 @@ import { StatPage } from './stats/StatPage.jsx';
 import { StatSheet } from './stats/StatSheet.jsx';
 import { combine, splitGroups, listenSeconds, timeOf, sources, heroImage } from './stats/statsMath.js';
 import { RecapEntry } from './stats/Recap.jsx';
-import { rememberedStats, rememberStats } from './stats/remembered.js';
+import { afterStats, markStatsSettled, rememberedStats, rememberStats } from './stats/remembered.js';
+import { firstScreenDone, firstScreenWhenCoversSettled } from '../startGate.js';
 import { GroupStats } from './stats/GroupStats.jsx';
 import { fold } from './stats/coverKey.js';
 
@@ -46,6 +47,9 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
   }, []);
+  // Hat die Statistik schon einen gemerkten Stand (localStorage), steht ihr erster Bildschirm sofort: Er gilt als fertig,
+  // sobald die sichtbaren Cover da sind. Sonst meldet ihn die erste Antwort (unten).
+  useEffect(() => (shown && rememberedStats('7') ? firstScreenWhenCoversSettled(200) : undefined), []); // eslint-disable-line react-hooks/exhaustive-deps
   const lastRange = useRef(range);
   // Die Seite bleibt im Hintergrund geladen: Bei jedem Öffnen beginnt sie wieder mit der Woche (Maxims Wunsch).
   // Zurück von einem Album aus der Statistik zählt nicht als Öffnen, der gewählte Zeitraum bleibt dann.
@@ -77,7 +81,12 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
         rememberStats(range, data);
         if (alive) setState({ data, error: null });
       })
-      .catch((err) => alive && setState((old) => (old.data ? old : { data: null, error: err.message })));
+      .catch((err) => alive && setState((old) => (old.data ? old : { data: null, error: err.message })))
+      .finally(() => {
+        // Startet die App in der Statistik, ist das ihr erster Bildschirm (startGate.js)
+        markStatsSettled();
+        firstScreenDone();
+      });
     return () => {
       alive = false;
     };
@@ -108,8 +117,10 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
     let alive = true;
     if (friendsFor.current !== range) setFriends(null);
     friendsFor.current = range;
-    api(`/music/friends?range=${range}`)
-      .then((answer) => alive && setFriends(answer))
+    // Erst, wenn die Zahlen selbst da sind
+    afterStats(200)
+      .then(() => alive && api(`/music/friends?range=${range}`))
+      .then((answer) => answer && alive && setFriends(answer))
       .catch((err) => recordError('Statistik: Freunde', err));
     return () => {
       alive = false;

@@ -6,9 +6,40 @@
     <meta name="theme-color" content="#000000" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'28%2028%20144%20144'%3E%3Crect%20x%3D'28'%20y%3D'28'%20width%3D'144'%20height%3D'144'%20rx%3D'40'%20fill%3D'%23D97757'%2F%3E%3Crect%20x%3D'51'%20y%3D'62'%20width%3D'22'%20height%3D'76'%20rx%3D'11'%20fill%3D'%23FAF9F5'%2F%3E%3Crect%20x%3D'89'%20y%3D'103.8'%20width%3D'22'%20height%3D'34.2'%20rx%3D'11'%20fill%3D'%23FAF9F5'%2F%3E%3Crect%20x%3D'127'%20y%3D'62'%20width%3D'22'%20height%3D'76'%20rx%3D'11'%20fill%3D'%23FAF9F5'%2F%3E%3C%2Fsvg%3E" />
     <title>MX Audio</title>
+    <style>
+      #mx-snap, #mx-snap * { animation: none !important; transition: none !important; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Abbild der Startseite vom letzten Mal (web/src/snapshot.js): sofort zeichnen, bis React den ersten Bildschirm hat.
+         Läuft vor dem Modul; jeder Fehler hier heißt nur: kein Abbild. -->
+    <script>
+      (function () {
+        try {
+          var L = localStorage, m = JSON.parse(L.getItem('musikapp.snap')), t = L.getItem('musikapp.tab'), d = document, h = d.documentElement;
+          var id = [].map.call(d.querySelectorAll('script[type=module],link[rel=stylesheet]'), function (e) { return e.getAttribute('src') || e.getAttribute('href'); }).join();
+          var k = ['theme', 'accent', 'coverColors', 'sidebar'].map(function (n) { return L.getItem('musikapp.' + n); }).join('|');
+          if (!m || m.b !== id || m.k !== k || m.w !== innerWidth || m.r !== devicePixelRatio || innerHeight > m.h || (t && t !== 'discover')) return;
+          var html = L.getItem('musikapp.snap.html');
+          if (!html) return;
+          if (m.c) h.className = m.c;
+          if (m.t) h.dataset.theme = m.t;
+          if (m.a) { var st = d.createElement('style'); st.id = 'mx-accent'; st.textContent = m.a; d.head.appendChild(st); }
+          var c = d.createElement('div');
+          c.id = 'mx-snap';
+          c.setAttribute('aria-hidden', 'true');
+          c.inert = true;
+          c.style.cssText = 'position:fixed;inset:0;z-index:99;overflow:hidden;pointer-events:none;user-select:none';
+          c.innerHTML = html;
+          d.body.appendChild(c);
+          // Sicherung: spätestens nach 3 s weg, auch wenn das Modul nicht lädt oder fehlschlägt
+          var rm = function () { c.remove(); };
+          setTimeout(rm, 3000);
+          addEventListener('error', function (e) { if (!e.target || e.target === window || e.target.tagName === 'SCRIPT') rm(); }, true);
+        } catch (e) { /* kein Abbild */ }
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

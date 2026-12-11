@@ -27,10 +27,19 @@ export const Readable = {
     throw new Error('Auf dem Handy nicht vorgesehen.');
   },
 };
+// Cover-Entschärfung im Musikstrom (server/mediaHead.js): Auch die läuft nur am PC
+export class Transform {
+  constructor() {
+    throw new Error('Auf dem Handy nicht vorgesehen.');
+  }
+}
+export function pipeline() {
+  throw new Error('Auf dem Handy nicht vorgesehen.');
+}
 
 // http
 export function createServer() {
   throw new Error('Das geht nur am PC.');
 }
 
-export default { createSocket, networkInterfaces, Readable, createServer };
+export default { createSocket, networkInterfaces, Readable, Transform, pipeline, createServer };

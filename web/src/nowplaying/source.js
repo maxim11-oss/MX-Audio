@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { jf } from '../api.js';
+import { afterFirstScreenDelay } from '../startGate.js';
 
 // Woraus der Titel besteht: Format, Abtastrate, Datenrate
 export function sourceLine(item, withBitrate = true) {
@@ -23,8 +24,9 @@ export function useSource(trackId) {
     let alive = true;
     setSource(null);
     if (!trackId) return undefined;
-    jf(`Items/${trackId}`)
-      .then((item) => alive && setSource(sourceLine(item)))
+    afterFirstScreenDelay(150)
+      .then(() => alive && jf(`Items/${trackId}`))
+      .then((item) => item && alive && setSource(sourceLine(item)))
       .catch(() => {});
     return () => {
       alive = false;

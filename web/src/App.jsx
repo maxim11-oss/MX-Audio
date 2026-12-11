@@ -7,6 +7,7 @@ import Devices from './Devices.jsx';
 import { checkServer, startOffline, useOffline } from './offline.js';
 import { isNative } from './api.js';
 import { startPinSync } from './pins.js';
+import { afterFirstScreen } from './startGate.js';
 import Music from './pages/Music.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { touchWide } from './tablet.js';
@@ -111,7 +112,8 @@ export default function App() {
   useEffect(() => {
     const timers = [];
     [loadPalette, loadPlaylistEditor, loadAddSongs].forEach((load, i) => {
-      const run = () => load().catch(() => {});
+      // Nie vor dem ersten Bildschirm (startGate.js)
+      const run = () => afterFirstScreen().then(() => load().catch(() => {}));
       timers.push(setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 3000 }) : run()), 2000 + i * 500));
     });
     return () => timers.forEach(clearTimeout);

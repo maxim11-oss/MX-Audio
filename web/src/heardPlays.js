@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { afterFirstScreenDelay } from './startGate.js';
 import { keepPlays, mergePlays } from './playsMerge.js';
 
 export { keepPlays, mergePlays };
@@ -63,7 +64,8 @@ export function useHeardPlays(ids) {
         load();
       }
     };
-    load();
+    // Die Zahlen kommen nach dem ersten Bildschirm (startGate.js): Sie stehen als Spalte neben der Liste
+    afterFirstScreenDelay(300).then(() => alive && load());
     window.addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
     return () => {

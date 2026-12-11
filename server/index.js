@@ -19,6 +19,7 @@ import { createVideos } from './videos.js';
 import { createLocalMusic } from './localMusic.js';
 import { createCrashLog, installCrashHandlers } from './crashGuard.js';
 import { holdSignals } from './dna.js';
+import { heavy } from './heavy.js';
 import { apiHostAllowed, fetchSiteAllowed, hostOriginAllowed, tokenAllowed } from './guard.js';
 
 // Der eingebaute Server von MX Audio, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
@@ -31,9 +32,9 @@ export function startServer({ dataDir, port, openExternal, desktop, token }) {
   const config = loadConfig(dataDir);
   const store = new Store(config.dataDir);
   const credits = createCredits(config.dataDir);
-  const dna = createDna(config.dataDir, credits, { genius: createGenius(config.geniusToken) });
-  const music = createMusic(store, config.jellyfin, credits, 'PC', dna);
-  credits.start(music.library);
+  const dna = createDna(config.dataDir, credits, { genius: createGenius(config.geniusToken), heavy, calm: 60_000 });
+  const music = createMusic(store, config.jellyfin, credits, 'PC', dna, { dataDir: config.dataDir });
+  credits.start(music.library, heavy);
   const requests = createRequests(store, config.lidarr, music.social);
   requests.start();
   const spotify = createSpotify(store, openExternal);
@@ -75,10 +76,11 @@ export function startServer({ dataDir, port, openExternal, desktop, token }) {
   // Großzügig genug für die Wunschliste einer langen importierten Playlist
   app.use(express.json({ limit: '2mb' }));
 
-  // Cover der Playlists von Spotify (siehe syncPlaylistCovers): kurz nach dem Start, dann alle sechs Stunden und
-  // gleich nach einem Import
+  // Cover der Playlists von Spotify (siehe syncPlaylistCovers): 100 s nach dem Start (nicht in den ersten 60 s, die
+  // der Oberfläche gehören, und nicht zugleich mit der Bibliotheksabfrage der Besetzungen), dann alle sechs Stunden
+  // und gleich nach einem Import
   const syncCovers = () => music.syncPlaylistCovers(spotify.token).catch(() => ({ updated: 0 }));
-  setTimeout(syncCovers, 20000).unref();
+  setTimeout(syncCovers, 100000).unref();
   setInterval(syncCovers, 6 * 60 * 60 * 1000).unref();
   app.post('/api/music/playlist-covers', async (req, res) => res.json(await syncCovers()));
   app.use('/api/music', music.router);

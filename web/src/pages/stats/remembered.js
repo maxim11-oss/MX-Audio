@@ -5,6 +5,23 @@
 const STATS_KEY = 'musikapp.statsLast';
 
 let lastStats = null;
+// Wann welche Antwort vom Server kam (nur in dieser Sitzung): Wer dieselbe Zahl kurz danach braucht (die Wochenkarte),
+// fragt nicht noch einmal
+const stamps = new Map();
+export function recentStats(range, maxAgeMs) {
+  const at = stamps.get(range);
+  return at && Date.now() - at < maxAgeMs ? lastStats?.[range] || null : null;
+}
+// Erfüllt, sobald die erste Abfrage der Statistik durch ist (geklappt oder gescheitert): Was nur dazukommt (Jahresrückblick,
+// Freunde), wartet darauf, damit es der ersten Anzeige keine Verbindung wegnimmt
+let settle = () => {};
+export const statsSettled = new Promise((resolve) => {
+  settle = resolve;
+});
+export const markStatsSettled = () => settle();
+// Was zusätzlich zur Statistik geladen wird, kommt ms nach den Zahlen der Woche (fehlen sie, nach spätestens 4 s)
+export const afterStats = (ms) =>
+  Promise.race([statsSettled, new Promise((resolve) => setTimeout(resolve, 4000))]).then(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 export function rememberedStats(range) {
   if (!lastStats) {
@@ -20,6 +37,7 @@ export function rememberedStats(range) {
 export function rememberStats(range, data) {
   rememberedStats(range);
   lastStats[range] = data;
+  stamps.set(range, Date.now());
   try {
     localStorage.setItem(STATS_KEY, JSON.stringify(lastStats));
   } catch {

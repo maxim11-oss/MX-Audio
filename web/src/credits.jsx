@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { jf } from './api.js';
+import { afterFirstScreenDelay } from './startGate.js';
 import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
 import './credits.css';
@@ -34,8 +35,9 @@ export function useTrackItem(track) {
     let alive = true;
     setItem(null);
     if (!id) return undefined;
-    jf(`Items/${id}`, { fields: 'People' })
-      .then((data) => alive && setItem(data))
+    afterFirstScreenDelay(150)
+      .then(() => alive && jf(`Items/${id}`, { fields: 'People' }))
+      .then((data) => data && alive && setItem(data))
       .catch(() => {});
     return () => {
       alive = false;
