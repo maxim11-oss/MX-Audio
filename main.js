@@ -4,6 +4,7 @@ import electron, { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeI
 import updater from 'electron-updater';
 import { startServer } from './server/index.js';
 import { createCrashLog, createRestartLimiter, injectionScript, installCrashHandlers } from './server/crashGuard.js';
+import { createPlayLog } from './server/playLog.js';
 import { linuxAutostart } from './server/autostart.js';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
@@ -30,6 +31,8 @@ const NAME = 'MX Audio';
 let win = null;
 // Abstürze: Fehler des Hauptprozesses und des Servers ins Protokoll (server/crashGuard.js); der Prozess läuft weiter
 const crashLog = createCrashLog(app.getPath('userData'));
+// Störungen der Wiedergabe (Fenster und eigener Server) in wiedergabe.log im Datenordner, unter Linux auch ins Journal
+const playLog = createPlayLog(app.getPath('userData'));
 installCrashHandlers(crashLog);
 const reloads = createRestartLimiter({ max: 3, windowMs: 5 * 60 * 1000 });
 // Discord-Status: an und aus und die Application-ID stehen in window.json (state.discord)
@@ -472,7 +475,7 @@ async function createWindow() {
     new Promise((resolve) => setTimeout(resolve, 3000)),
   ]);
   process.env.MX_VERSION = app.getVersion(); // User-Agent für MusicBrainz (server/credits.js)
-  const started = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop, token: sessionToken });
+  const started = await startServer({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url), desktop, token: sessionToken, playLog: playLog.write });
   const { port } = started;
   flushServer = started.flush;
   serverPort = port;
@@ -526,11 +529,12 @@ async function createWindow() {
   });
   session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
     permissionAllowed(permission, details?.requestingUrl || requestingOrigin, home));
-  // Meldungen des Players zu Aussetzern (web/src/player/useTrouble.js) ins Systemprotokoll, damit man sie später
-  // nachlesen kann (Linux: journalctl --user). Neuere Electron-Versionen geben ein Objekt, ältere einzelne Werte.
+  // Meldungen des Players zu Aussetzern (web/src/player/useTrouble.js) in wiedergabe.log (server/playLog.js), damit
+  // man sie später nachlesen kann, auch unter Windows ohne Konsole. Neuere Electron-Versionen geben ein Objekt,
+  // ältere einzelne Werte.
   win.webContents.on('console-message', (event, _level, oldMessage) => {
     const message = typeof event?.message === 'string' ? event.message : oldMessage;
-    if (typeof message === 'string' && message.startsWith('[Wiedergabe]')) console.log(message);
+    if (typeof message === 'string' && message.startsWith('[Wiedergabe]')) playLog.write(message);
   });
   // Links nach außen (Last.fm, MusicBrainz) öffnet der normale Browser; das Fenster bleibt bei der App
   win.webContents.setWindowOpenHandler(({ url }) => {

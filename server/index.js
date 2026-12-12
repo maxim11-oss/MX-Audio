@@ -28,12 +28,13 @@ import { apiHostAllowed, fetchSiteAllowed, hostOriginAllowed, tokenAllowed } fro
 // desktop: liest und setzt die Einstellungen des Programmfensters (im Hintergrund weiterspielen, Autostart)
 // token: Sitzungs-Token (main.js); /api verlangt es in der Kopfzeile X-MX-Token. Ohne desktop (Entwicklung mit
 // Vite auf anderem Port, Tests) gilt jeder lokale Port und ohne token keine Anmeldung.
-export function startServer({ dataDir, port, openExternal, desktop, token }) {
+// playLog: schreibt eine Zeile ins Wiedergabe-Protokoll (server/playLog.js), sonst landet sie in der Konsole
+export function startServer({ dataDir, port, openExternal, desktop, token, playLog }) {
   const config = loadConfig(dataDir);
   const store = new Store(config.dataDir);
   const credits = createCredits(config.dataDir);
   const dna = createDna(config.dataDir, credits, { genius: createGenius(config.geniusToken), heavy, calm: 60_000 });
-  const music = createMusic(store, config.jellyfin, credits, 'PC', dna, { dataDir: config.dataDir });
+  const music = createMusic(store, config.jellyfin, credits, 'PC', dna, { dataDir: config.dataDir, log: playLog });
   credits.start(music.library, heavy);
   const requests = createRequests(store, config.lidarr, music.social);
   requests.start();

@@ -1,6 +1,6 @@
 // Abspielen, Pause, Weiter, Zurück, Spulen, Neuladen – für Datei, Video und Spotify
 import { useCallback } from 'react';
-import { streamUrl } from '../api.js';
+import { freshStreamUrl, streamUrl } from '../api.js';
 import { claimStand } from '../devices.js';
 import * as spotify from '../spotify.js';
 import { notice } from '../toast.js';
@@ -105,12 +105,13 @@ export function useTransport(R, p) {
     spotify.pause();
   }, []);
 
-  // Den Titel noch einmal von Jellyfin holen und an der letzten Stelle weiterspielen
-  const reload = useCallback((id, loud = false) => {
+  // Den Titel noch einmal von Jellyfin holen und an der letzten Stelle weiterspielen. fresh: mit neuer Adresse
+  // (freshStreamUrl), damit Chromium nicht wieder seinen Zwischenspeicher nimmt, an dem es gerade hing
+  const reload = useCallback((id, loud = false, fresh = false) => {
     const audio = audioRef.current;
     if (trackRef.current?.id !== id || vid.current.owns) return;
     const at = positionRef.current;
-    audio.src = streamUrl(id);
+    audio.src = fresh ? freshStreamUrl(id) : streamUrl(id);
     if (at > 0) audio.currentTime = at;
     audio.play().catch(loud ? playFailed : () => {});
   }, []);

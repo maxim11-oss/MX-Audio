@@ -452,6 +452,14 @@ test('Störung: nach kurzem Ausfall läuft die Musik an derselben Stelle weiter'
   stack.fake.fault.slow = 4;
   try {
     await playFromHome(page, 'Hells Bells');
+    await page.run(() => {
+      window.__mxLog = [];
+      const warn = console.warn;
+      console.warn = (...args) => {
+        window.__mxLog.push(`${(performance.now() / 1000).toFixed(1)} ${args.join(' ')}`);
+        warn(...args);
+      };
+    });
     await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 3)`, '3 Sekunden gespielt', 20000);
     const before = (await audio(page)).time;
     await dropConnection(page, 4);
@@ -461,10 +469,44 @@ test('Störung: nach kurzem Ausfall läuft die Musik an derselben Stelle weiter'
     await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > ${stalled + 1})`, 'läuft weiter', 15000);
     const after = await audio(page);
     assert.ok(after.time >= before && after.time < stalled + 20, `Stelle vorher ${before.toFixed(1)} s, Abriss ${stalled.toFixed(1)} s, danach ${after.time.toFixed(1)} s`);
-    assert.match(decodeURIComponent(after.src), new RegExp(IDS.hellsBells));
+    assert.match(decodeURIComponent(after.src), new RegExp(IDS.hellsBells), await page.run(() => window.__mxLog.join('\n')));
   } finally {
     stack.fake.fault.slow = false;
     stack.fake.fault.audio = null;
+    await closePage(page);
+  }
+});
+
+// 12.12. (Abuzz' PC): Der Stream verstummt mitten im Titel, die Verbindung bleibt offen, und auch neue Anfragen bekommen
+// erst einmal keine Antwort. Vorher stand der Ton minutenlang; jetzt lädt der Player nach LOAD_STUCK_MS an derselben
+// Stelle neu, unter frischer Adresse (am Zwischenspeicher von Chromium vorbei), und schreibt es ins Protokoll.
+test('Störung: verstummter Stream ohne Abriss läuft von selbst an derselben Stelle weiter', { skip }, async () => {
+  const page = await browser.newPage();
+  stack.fake.fault.slow = 4;
+  try {
+    await playFromHome(page, 'Hells Bells');
+    await page.run(() => {
+      window.__mxLog = [];
+      const warn = console.warn;
+      console.warn = (...args) => {
+        window.__mxLog.push(args.join(' '));
+        warn(...args);
+      };
+    });
+    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 3)`, '3 Sekunden gespielt', 20000);
+    stack.fake.fault.freeze = true;
+    await page.waitFor(`window.__mxLog.some((line) => line.includes('Wartet seit 15 s auf Daten'))`, 'Wächter meldet den Hänger', 40000);
+    const stalled = (await audio(page)).time;
+    stack.fake.fault.freeze = false;
+    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > ${stalled + 1})`, 'läuft weiter', 60000);
+    const after = await audio(page);
+    const lines = await page.run(() => window.__mxLog.join('\n'));
+    assert.ok(after.time < stalled + 20, `Abriss ${stalled.toFixed(1)} s, danach ${after.time.toFixed(1)} s`);
+    assert.match(decodeURIComponent(after.src), new RegExp(`${IDS.hellsBells}.*fresh=`));
+    assert.match(lines, /readyState [0-2], networkState \d, gepuffert bis [\d.]+ s, Quelle Server → neu laden/);
+  } finally {
+    stack.fake.fault.freeze = false;
+    stack.fake.fault.slow = false;
     await closePage(page);
   }
 });

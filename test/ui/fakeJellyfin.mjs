@@ -7,6 +7,8 @@
 // Störungen für die Tests: fault.audio = 'down' (Verbindung reißt ab) oder 502, fault.all = 'down' (alles weg),
 // fault.slow = Sekunden Vorlauf (Musik tröpfelt danach, cutStreams() reißt sie ab), fault.download = 'empty' (200 ohne Inhalt beim Herunterladen),
 // fault.favorite = Status, mit dem Herz setzen und nehmen scheitert; favorites = Ids mit Herz.
+// fault.freeze = laufende Streams verstummen für immer (Verbindung bleibt offen), neue Musik-Anfragen bekommen keine Antwort
+// (wie Abuzz' PC am 12.12.), solange es gesetzt ist.
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { USERS } from '../social/helpers.js';
@@ -280,6 +282,7 @@ function sendAudio(req, res, fault, streams) {
   if (range) res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${AUDIO.length}` });
   else res.writeHead(200, head);
   if (!fault.slow) return res.end(AUDIO.subarray(start, end + 1));
+  let dead = false;
   // Ein paar Sekunden vorweg (mit weniger fängt Chromium nicht an), dann kaum schneller als Echtzeit: So liegt nie viel
   // im Puffer, und ein Abriss trifft die Wiedergabe nach wenigen Sekunden
   let at = Math.min(end + 1, start + fault.slow * BPS);
@@ -287,6 +290,9 @@ function sendAudio(req, res, fault, streams) {
   streams.add(res);
   const timer = setInterval(() => {
     if (res.destroyed) return clearInterval(timer);
+    // Verstummt: Diese Verbindung schickt nie wieder etwas, bleibt aber offen
+    if (fault.freeze) dead = true;
+    if (dead) return undefined;
     const next = Math.min(end + 1, at + Math.round(BPS * 0.27));
     res.write(AUDIO.subarray(at, next));
     at = next;
@@ -304,7 +310,7 @@ function sendAudio(req, res, fault, streams) {
 
 // Startet den Vorschalt-Server. mock: startMock() aus test/social/helpers.js
 export async function startFakeJellyfin(mock) {
-  const fault = { audio: null, all: null, json: null, slow: false, download: null, favorite: null };
+  const fault = { audio: null, all: null, json: null, slow: false, download: null, favorite: null, freeze: false };
   const favorites = new Set();
   const streams = new Set();
   const log = [];
@@ -335,6 +341,8 @@ export async function startFakeJellyfin(mock) {
     const hit = library(req, url, fault, favorites);
     if (hit?.audio) {
       if (fault.audio === 'down') return req.socket.destroy();
+      // Keine Antwort, Verbindung bleibt offen
+      if (fault.freeze) return streams.add(res);
       if (fault.audio) return send(res, fault.audio, {});
       if (url.pathname.endsWith('/stream.mp3')) {
         // Wie Jellyfin am 24.11.2026, als es nicht umrechnen konnte: 200 ohne Inhalt

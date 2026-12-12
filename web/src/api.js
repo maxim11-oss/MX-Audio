@@ -333,3 +333,12 @@ export const streamUrl = (id) => {
   const session = jellyfinSession();
   return session ? `${session.server}/Audio/${id}/stream?static=true&api_key=${encodeURIComponent(session.token)}` : '';
 };
+// Dieselbe Quelle unter neuer Adresse: Chromium nimmt dann nicht seinen Zwischenspeicher (Neuladen nach einem Hänger,
+// useTransport.js). Der eigene Server wirft fresh weg, Jellyfin kennt es nicht und übergeht es.
+let freshTurn = 0;
+export const freshStreamUrl = (id) => {
+  const url = streamUrl(id);
+  if (!url || id?.startsWith('local:')) return url;
+  freshTurn += 1;
+  return `${url}${url.includes('?') ? '&' : '?'}fresh=${Date.now().toString(36)}${freshTurn}`;
+};

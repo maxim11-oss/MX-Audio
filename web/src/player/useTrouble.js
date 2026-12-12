@@ -1,8 +1,8 @@
 // Störungen bei der Wiedergabe (playTrouble.js): hängt ein Titel oder meldet das Element einen Fehler
 import { useEffect, useRef } from 'react';
-import { reachability, streamUrl } from '../api.js';
+import { freshStreamUrl, reachability } from '../api.js';
 import { dropBroken, isDownloaded } from '../offline.js';
-import { FROZEN_MS, STALL_MS, frozenStep, frozenWatch, nextPlayable, nextStep, troubleKind } from '../playTrouble.js';
+import { FROZEN_MS, LOAD_STUCK_MS, STALL_MS, frozenStep, frozenWatch, loadStuckWatch, nextPlayable, nextStep, troubleKind } from '../playTrouble.js';
 import { notice } from '../toast.js';
 
 // Zeilen mit diesem Anfang schreibt das Programmfenster ins Systemprotokoll (main.js), damit man später sieht,
@@ -68,7 +68,8 @@ export function useTrouble(R, p) {
     let kind = 'network';
     if (code !== 2 && !localCopy) {
       const turn = srcTurn.current;
-      const status = await fetch(streamUrl(item.id), { headers: { Range: 'bytes=0-0' }, signal: AbortSignal.timeout(8000) })
+      // Frische Adresse: an Chromiums Zwischenspeicher und am Anfangs-Speicher des eigenen Servers vorbei bis zu Jellyfin
+      const status = await fetch(freshStreamUrl(item.id), { headers: { Range: 'bytes=0-0' }, signal: AbortSignal.timeout(8000) })
         .then((res) => {
           res.body?.cancel().catch(() => {});
           return res.status;
@@ -81,15 +82,19 @@ export function useTrouble(R, p) {
     const step = nextStep({ kind, wants: t.wants, tries: t.tries, skips: t.skips, hasNext });
     if (step.action === 'retry') {
       t.tries += 1;
+      console.warn(`${LOG} „${item.name}“: ${kind === 'network' ? 'Aussetzer' : 'unklarer Fehler'} (Code ${code}), Versuch ${t.tries} in ${step.delay / 1000} s`);
       setPlaying(true);
       setError('Verbindung unterbrochen. Neuer Versuch …');
-      return after(step.delay, () => reload(item.id));
+      // Frisch am Zwischenspeicher von Chromium vorbei: Hing es dort, hinge es sonst gleich wieder
+      return after(step.delay, () => reload(item.id, false, true));
     }
     if (step.action === 'skip') {
       t.skips += 1;
+      console.warn(`${LOG} „${item.name}“ lässt sich nicht abspielen (${kind}, Code ${code}, Versuche ${t.tries}): weiter mit dem nächsten Titel`);
       notice(`„${item.name}“ lässt sich nicht abspielen. Weiter mit dem nächsten Titel.`, 4000);
       return after(step.delay, () => next());
     }
+    console.warn(`${LOG} „${item.name}“: aufgegeben nach ${t.tries} Versuchen (${kind}, Code ${code})`);
     return halt(kind === 'network' ? `„${item.name}“ lädt gerade nicht. Prüf die Verbindung und drück auf Abspielen.` : `„${item.name}“ lässt sich nicht abspielen.`);
   };
   // Ist Jellyfin wieder da, den anstehenden Versuch sofort machen
@@ -99,19 +104,21 @@ export function useTrouble(R, p) {
     return () => window.removeEventListener('app:reachability', back);
   }, []);
 
-  // Stillstand-Wächter (frozenWatch/frozenStep in playTrouble.js): Steht die Zeit, obwohl gespielt werden soll und
-  // Daten da sind, erst die Audiokette wecken, sonst den Titel an derselben Stelle neu laden
+  // Stillstand-Wächter (playTrouble.js), einmal je Sekunde. Zwei Fälle:
+  //  frozen:  Daten sind da, die Zeit steht trotzdem (FROZEN_MS) → erst die Audiokette wecken, sonst neu laden
+  //  loading: das Deck wartet auf Daten, und es kommt nichts (LOAD_STUCK_MS) → an derselben Stelle neu laden
   troubledRef.current = troubled;
   useEffect(() => {
     if (!playing) return undefined;
     let audio = null;
     let at = -1;
+    let mode = null;
     let since = 0;
     const timer = setInterval(() => {
       const now = performance.now();
       const deck = audioRef.current;
       const t = trouble.current;
-      const watch = frozenWatch({
+      const state = {
         wants: t.wants,
         retrying: Boolean(t.run),
         video: vid.current.owns,
@@ -122,20 +129,31 @@ export function useTrouble(R, p) {
         readyState: deck.readyState,
         currentTime: deck.currentTime,
         duration: deck.duration,
-      });
-      // Neues Deck, Zeit läuft weiter oder nichts zu bewachen: von vorn zählen
-      if (!watch || deck !== audioRef.current || deck !== audio || deck.currentTime !== at) {
+      };
+      const watch = frozenWatch(state) ? 'frozen' : loadStuckWatch(state) ? 'loading' : null;
+      // Neues Deck, Zeit läuft weiter, anderer Fall oder nichts zu bewachen: von vorn zählen
+      if (!watch || deck !== audio || deck.currentTime !== at || watch !== mode) {
         audio = deck;
         at = deck.currentTime;
+        mode = watch;
         since = now;
+        return;
+      }
+      const name = trackRef.current?.name || '?';
+      const where = `bei ${at.toFixed(1)} von ${Number.isFinite(deck.duration) ? deck.duration.toFixed(1) : '?'} s („${name}“)`;
+      const context = contextRef.current;
+      const facts = `Kontext ${context?.state ?? 'keiner'}, readyState ${deck.readyState}, networkState ${deck.networkState}, gepuffert bis ${bufferedEnd(deck).toFixed(1)} s, Quelle ${(deck.getAttribute('src') || '').startsWith('blob:') ? 'heruntergeladen' : 'Server'}`;
+      if (mode === 'loading') {
+        if (now - since < LOAD_STUCK_MS) return;
+        since = now;
+        console.warn(`${LOG} Wartet seit ${LOAD_STUCK_MS / 1000} s auf Daten ${where}: ${facts} → neu laden`);
+        troubledRef.current?.(2);
         return;
       }
       if (now - since < FROZEN_MS) return;
       since = now;
-      const context = contextRef.current;
       const step = frozenStep(context?.state ?? null);
-      const name = trackRef.current?.name || '?';
-      console.warn(`${LOG} Zeit steht seit ${FROZEN_MS / 1000} s bei ${at.toFixed(1)} s („${name}“): Kontext ${context?.state ?? 'keiner'}, readyState ${deck.readyState}, networkState ${deck.networkState} → ${step === 'resume' ? 'wecken' : 'neu laden'}`);
+      console.warn(`${LOG} Zeit steht seit ${FROZEN_MS / 1000} s ${where}: ${facts} → ${step === 'resume' ? 'wecken' : 'neu laden'}`);
       if (step === 'resume') context.resume().catch((err) => console.warn(`${LOG} Wecken gescheitert: ${err?.name || err}`));
       else troubledRef.current?.(2);
     }, 1000);

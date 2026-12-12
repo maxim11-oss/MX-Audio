@@ -15,6 +15,7 @@ import { mountFriends } from './friends.js';
 import { dropTranslations } from './lyricsClean.js';
 import { pickTimed } from './lyricsPick.js';
 import { sumVersions, versionGroups } from '../web/src/sameSong.js';
+import { HEADERS_MS, IDLE_MS, fetchWithDeadline, guardIdle } from './streamGuard.js';
 
 // Nur was der Player braucht, wird an Jellyfin durchgereicht
 const ALLOWED = new RegExp(
@@ -89,6 +90,7 @@ function discover(timeout = 1500) {
 
 // device: Name, unter dem Jellyfin dieses Gerät führt (Dashboard, Aktivität). Am PC "PC", in der Handy-App
 // "Handy" oder "Tablet" (web/src/native/server.js).
+// options.log: Zeile ins Wiedergabe-Protokoll (server/playLog.js), sonst die Konsole
 // options.dataDir: Datenordner für die Versionsliste, die Längen der Statistik und den Kopf-Zwischenspeicher der Lieder
 // (ohne: nur im Speicher und ohne Zwischenspeicher, am Handy)
 export function createMusic(store, defaultUrl, credits, device = 'PC', dna = null, options = {}) {
@@ -943,6 +945,12 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   const heads = options.dataDir ? createHeadCache(path.join(options.dataDir, 'heads')) : null;
   const AUDIO = /^\/Audio\/([0-9a-f]{32})\/stream/;
   const filling = new Set();
+  // Musik von Jellyfin mit Fristen (streamGuard.js); was dabei hängt, steht im Wiedergabe-Protokoll
+  const log = options.log || ((line) => console.log(line));
+  const fetchAudio = (url, headers, signal, id) =>
+    fetchWithDeadline(url, { headers }, { signal, onTimeout: (attempt) => log(`[Wiedergabe] Server: Jellyfin schickt ${HEADERS_MS / 1000} s lang keine Antwort auf den Stream ${id.slice(0, 8)} (${headers.Range || 'ganz'}), Versuch ${attempt} abgebrochen`) });
+  const watchAudio = (source, res, id) =>
+    guardIdle(source, res, { onIdle: (bytes) => log(`[Wiedergabe] Server: Stream ${id.slice(0, 8)} bekommt seit ${IDLE_MS / 1000} s keine Daten von Jellyfin (nach ${bytes} Bytes), abgebrochen, der Player fragt neu an`) });
   const sizeOf = (upstream) => {
     const range = /^bytes \d+-\d+\/(\d+)$/.exec(upstream.headers.get('content-range') || '');
     return Number(range ? range[1] : upstream.status === 200 ? upstream.headers.get('content-length') : NaN);
@@ -1009,7 +1017,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const tailAbort = new AbortController();
     res.on('close', () => tailAbort.abort());
     const wantTail = range.end == null || range.end >= heads.head;
-    const tail = wantTail ? fetchRetry(`${base()}/Audio/${id}/stream?${query}`, { Authorization: authHeader(), Range: `bytes=${heads.head}-${range.end ?? ''}` }, tailAbort.signal) : null;
+    const tail = wantTail ? fetchAudio(`${base()}/Audio/${id}/stream?${query}`, { Authorization: authHeader(), Range: `bytes=${heads.head}-${range.end ?? ''}` }, tailAbort.signal, id) : null;
     const entry = await heads.get(id);
     const drop = () => {
       tailAbort.abort();
@@ -1072,6 +1080,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       },
     });
     pipeline(source, defused, dropHead, res, () => {});
+    watchAudio(source, res, id);
     return true;
   }
 
@@ -1080,6 +1089,12 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     if (!ALLOWED.test(pathname)) return res.status(404).json({ error: 'Unbekannte Anfrage.' });
 
     const query = new URLSearchParams(req.query);
+    // Neu laden nach einem Hänger (useTransport.js) hängt fresh an, damit Chromium nicht seinen Zwischenspeicher
+    // nimmt; Jellyfin braucht das nicht
+    // Auch der Anfangs-Speicher bleibt dann außen vor: Die Probe nach einem Fehler (useTrouble.js) soll Jellyfin
+    // selbst fragen, sonst meldete der Speicher „da“, obwohl Jellyfin weg ist, und der Titel galt als kaputt
+    const fresh = AUDIO.test(pathname) && query.has('fresh');
+    if (fresh) query.delete('fresh');
     if (query.get('userId') === 'me') query.set('userId', store.data.jellyfin.userId);
 
     const headers = { Authorization: authHeader() };
@@ -1090,7 +1105,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     if (wanted && heads) {
       // Ein echter Stream läuft an: das Vorladen macht kurz Pause
       prefetchQueue.pause(3000);
-      const range = query.get('static') === 'true' && heads.has(wanted[1]) ? rangeInHead(req.headers.range) : null;
+      const range = !fresh && query.get('static') === 'true' && heads.has(wanted[1]) ? rangeInHead(req.headers.range) : null;
       if (range && (await serveFromHead(req, res, wanted[1], query, range))) return;
       if (res.destroyed) return;
     }
@@ -1100,8 +1115,12 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const abort = new AbortController();
     res.on('close', () => abort.abort());
 
-    const upstream = await fetchRetry(`${base()}${pathname}?${query}`, headers, abort.signal);
-    if (!upstream) return abort.signal.aborted ? undefined : res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
+    const upstream = wanted ? await fetchAudio(`${base()}${pathname}?${query}`, headers, abort.signal, wanted[1]) : await fetchRetry(`${base()}${pathname}?${query}`, headers, abort.signal);
+    if (!upstream) {
+      if (abort.signal.aborted) return undefined;
+      if (wanted) log(`[Wiedergabe] Server: Stream ${wanted[1].slice(0, 8)} (${headers.Range || 'ganz'}): Jellyfin nicht erreichbar`);
+      return res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
+    }
     if (upstream.status === 401) return rejected(res);
 
     res.status(upstream.status);
@@ -1129,6 +1148,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     if (!audio || !Number.isSafeInteger(start)) return source.pipe(res);
     const defused = defuseCover({ start, key: audio[1] });
     pipeline(source, defused, res, () => {});
+    watchAudio(source, res, audio[1]);
     // Läuft die Datei ab Byte 0 durch, die ersten Bytes nebenbei mitschreiben (kein zusätzlicher Netzverkehr)
     const size = sizeOf(upstream);
     if (heads && start === 0 && query.get('static') === 'true' && Number.isSafeInteger(size) && size > 0 && !heads.has(audio[1]) && !filling.has(audio[1])) {

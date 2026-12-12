@@ -1,7 +1,7 @@
 // Aufruf: node --test test/playTrouble.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_SKIPS, RETRY_MS, frozenStep, frozenWatch, nextPlayable, nextStep, troubleKind } from '../web/src/playTrouble.js';
+import { LOAD_STUCK_MS, MAX_SKIPS, RETRY_MS, frozenStep, frozenWatch, loadStuckWatch, nextPlayable, nextStep, troubleKind } from '../web/src/playTrouble.js';
 
 test('troubleKind trennt Netz von kaputter Datei', () => {
   assert.equal(troubleKind(2, 200), 'network');
@@ -64,4 +64,22 @@ test('frozenStep: ruhende Kette wecken, sonst neu laden', () => {
   assert.equal(frozenStep('running'), 'reload');
   assert.equal(frozenStep('closed'), 'reload');
   assert.equal(frozenStep(null), 'reload');
+});
+
+// Hänger beim Nachladen (12.12., Abuzz' PC): Element soll spielen, wartet auf Daten, und es kommt nichts
+test('loadStuckWatch: schaut nur hin, wenn gespielt werden soll und Daten fehlen', () => {
+  const waiting = { ...playingDeck, readyState: 2, currentTime: 149.9, duration: 160 };
+  assert.equal(loadStuckWatch(waiting), true);
+  assert.equal(loadStuckWatch({ ...waiting, readyState: 1 }), true);
+  for (const change of [{ wants: false }, { retrying: true }, { video: true }, { paused: true }, { ended: true }, { seeking: true }, { hasSrc: false }]) {
+    assert.equal(loadStuckWatch({ ...waiting, ...change }), false, JSON.stringify(change));
+  }
+  // Volle Daten: das ist Sache von frozenWatch; beide schauen nie gleichzeitig
+  for (const readyState of [3, 4]) {
+    assert.equal(loadStuckWatch({ ...waiting, readyState }), false);
+    assert.equal(frozenWatch({ ...waiting, readyState }), true);
+  }
+  assert.equal(frozenWatch(waiting), false);
+  // Länger als der Wächter über „waiting“ wartet er nicht, kürzer als ein normaler Songstart auch nicht
+  assert.ok(LOAD_STUCK_MS <= 20000 && LOAD_STUCK_MS >= 10000);
 });

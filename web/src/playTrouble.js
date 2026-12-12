@@ -41,6 +41,18 @@ export function frozenWatch({ wants, retrying, video, paused, ended, seeking, ha
   return !(Number.isFinite(duration) && duration - currentTime < 0.5);
 }
 
+// ── Hänger beim Nachladen: „spielt“, wartet auf Daten, und es kommt nichts ──
+// 12.12. (Abuzz' PC, Windows): Der Anfang kam aus Chromiums Zwischenspeicher, kurz vor dem Ende brauchte das Deck den
+// Rest, und der kam minutenlang nicht. Der Wächter über „waiting“ (watchStall) greift nur, wenn das Element das
+// Ereignis meldet, und nur einmal. Dieser schaut auf die Uhr: steht die Zeit so lange, obwohl das Deck auf Daten
+// wartet, wird an derselben Stelle neu geladen.
+export const LOAD_STUCK_MS = 15000;
+
+// Wartet das Deck auf Daten, obwohl gespielt werden soll? (Gegenstück zu frozenWatch, das nur bei vollen Daten schaut)
+export function loadStuckWatch({ wants, retrying, video, paused, ended, seeking, hasSrc, readyState }) {
+  return Boolean(wants && !retrying && !video && !paused && !ended && !seeking && hasSrc && readyState < 3);
+}
+
 // Was tun, wenn die Zeit seit FROZEN_MS steht? contextState: Zustand des AudioContext (null ohne Web Audio).
 // Ruht die Kette (suspended, interrupted), hilft nur Wecken, Neuladen nicht. Läuft sie, hängt das Deck: an derselben
 // Stelle neu laden wie nach einem Netz-Aussetzer.
