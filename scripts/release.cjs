@@ -1,10 +1,16 @@
-// Baut den Installer und veröffentlicht ihn als Release im öffentlichen Download-Repo
-// (maxim11-oss/musikapp-releases). Von dort holen sich die installierten Apps ihre Updates. Danach kommt
-// die Android-App derselben Version dazu (scripts/release-android.cjs) und die Linux-App (release-linux.cjs).
-// Aufruf: npm run release   – vorher die Versionsnummer in package.json erhöhen und auf GitHub bringen.
+// Baut die Desktop-Apps und veröffentlicht sie als Release im öffentlichen Download-Repo auf Maxims Gitea
+// (maxim/musikapp-releases auf git.mschphotos.com). Von dort holen sich die installierten Apps ihre Updates.
+// Danach kommt die Android-App derselben Version dazu (scripts/release-android.cjs).
+// Aufruf: npm run release   – vorher die Versionsnummer in package.json erhöhen und zu Gitea pushen.
+//
+// Unter Windows: Installer hier bauen, die Linux-App kommt aus Gitea Actions (release-linux.cjs).
+// Unter Linux: beide hier bauen. Der Windows-Installer braucht dafür die Windows-Electron in
+// ~/.local/opt/electron-win und das castLabs-Werkzeug (evs) in ~/.local/opt/evs-venv. Linux und Windows
+// getrennt bauen: in einem Lauf scheitert Windows an der Linux-Electron.
 const { spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const githubToken = require('./github-token.cjs');
 
 const root = path.join(__dirname, '..');
 
@@ -13,14 +19,25 @@ const run = (command, args, env = {}) => {
   if (result.status !== 0) process.exit(result.status || 1);
 };
 
-// Den Windows-Installer samt castLabs-Unterschrift gibt es nur unter Windows. Ein Release ohne ihn fänden die
-// Windows-Apps als neueste Version ohne Datei.
-if (process.platform !== 'win32') {
-  console.error('npm run release läuft nur unter Windows. Linux-Dateien zu einem vorhandenen Release: npm run release:linux');
+run('npm', ['run', 'build']);
+
+if (process.platform === 'win32') {
+  run('npx', ['electron-builder', '--win', '--publish', 'never']);
+  run('node', [path.join('scripts', 'release-desktop.cjs')]);
+  run('node', [path.join('scripts', 'release-linux.cjs')]);
+} else if (process.platform === 'linux') {
+  const electronWin = path.join(os.homedir(), '.local', 'opt', 'electron-win');
+  const evs = path.join(os.homedir(), '.local', 'opt', 'evs-venv', 'bin');
+  if (!fs.existsSync(electronWin) || !fs.existsSync(evs)) {
+    console.error(`Für den Windows-Installer unter Linux fehlen ${electronWin} oder ${evs}.`);
+    process.exit(1);
+  }
+  run('npx', ['electron-builder', '--win', '--publish', 'never', `-c.electronDist=${electronWin}`], { PATH: `${evs}${path.delimiter}${process.env.PATH}` });
+  run('npx', ['electron-builder', '--linux', '--publish', 'never']);
+  run('node', [path.join('scripts', 'release-desktop.cjs')]);
+} else {
+  console.error('npm run release läuft unter Windows oder Linux.');
   process.exit(1);
 }
 
-run('npm', ['run', 'build']);
-run('npx', ['electron-builder', '--win', '--publish', 'always'], { GH_TOKEN: githubToken() });
 run('node', [path.join('scripts', 'release-android.cjs')]);
-run('node', [path.join('scripts', 'release-linux.cjs')]);
