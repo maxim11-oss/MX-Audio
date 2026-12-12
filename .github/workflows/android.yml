@@ -35,7 +35,11 @@ jobs:
           java-version: 21
 
       # Das Runner-Image von Gitea hat anders als das von GitHub kein Android-SDK an Bord
+      # Ohne "packages" will es das Paket "tools", das es in den Android-Quellen nicht mehr gibt.
+      # Plattform und Build-Tools lädt Gradle beim Bauen selbst nach (Lizenzen nimmt dieser Schritt an).
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - run: npm ci
       - run: npm test
