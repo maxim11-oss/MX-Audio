@@ -21,11 +21,11 @@ android {
         }
     }
     // Alle Ausgaben tragen dieselbe Unterschrift, damit sich eine neue Version über die alte installiert:
-    // Schlüsseldatei aus MUSIKAPP_KEYSTORE (oder musikapp.keystore neben dieser Datei, wird von Git ignoriert),
-    // Passwort aus MUSIKAPP_KEYSTORE_PASSWORD. Fehlt eines von beiden, unterschreibt der Schlüssel zum Testen,
-    // und die App taugt nicht für Updates.
-    def keystorePath = System.getenv('MUSIKAPP_KEYSTORE') ?: (file('musikapp.keystore').exists() ? file('musikapp.keystore').path : null)
-    def keystorePassword = System.getenv('MUSIKAPP_KEYSTORE_PASSWORD')
+    // Schlüsseldatei aus MXAUDIO_KEYSTORE (oder musikapp.keystore neben dieser Datei, wird von Git ignoriert),
+    // Passwort aus MXAUDIO_KEYSTORE_PASSWORD. Fehlt eines von beiden, unterschreibt der Schlüssel zum Testen,
+    // und die App taugt nicht für Updates. Die alten Namen MUSIKAPP_KEYSTORE* (bis 12.12.2026) gehen weiter.
+    def keystorePath = System.getenv('MXAUDIO_KEYSTORE') ?: System.getenv('MUSIKAPP_KEYSTORE') ?: (file('musikapp.keystore').exists() ? file('musikapp.keystore').path : null)
+    def keystorePassword = System.getenv('MXAUDIO_KEYSTORE_PASSWORD') ?: System.getenv('MUSIKAPP_KEYSTORE_PASSWORD')
     def keystore = (keystorePath && keystorePassword) ? keystorePath : null
     signingConfigs {
         musikapp {

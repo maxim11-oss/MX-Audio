@@ -4,7 +4,7 @@
   "description": "MX Audio",
   "author": "Maxim",
   "license": "MIT",
-  "repository": "github:maxim11-oss/MX-Audio",
+  "repository": "git+https://git.mschphotos.com/maxim/MX-Audio.git",
   "private": true,
   "type": "module",
   "main": "main.js",
@@ -22,6 +22,7 @@
     "release:android": "node scripts/release-android.cjs",
     "dist:linux": "npm run build && electron-builder --linux --publish never",
     "release:linux": "node scripts/release-linux.cjs",
+    "release:github-abschied": "node scripts/release-github-abschied.cjs",
     "android:sync": "npm run build && cap sync android",
     "lint": "eslint ."
   },
@@ -83,10 +84,8 @@
       "category": "AudioVideo"
     },
     "publish": {
-      "provider": "github",
-      "owner": "maxim11-oss",
-      "repo": "musikapp-releases",
-      "releaseType": "release"
+      "provider": "generic",
+      "url": "https://git.mschphotos.com/maxim/musikapp-releases/releases/download/latest"
     }
   }
 }

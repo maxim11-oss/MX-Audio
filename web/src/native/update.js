@@ -1,10 +1,11 @@
-// Updates der Android-App: GitHub legt jede neue Version im Download-Repo unter der Vorabversion „android"
-// ab, zusammen mit android.json ({ version, code }). Die App vergleicht code mit ihrer eigenen
+// Updates der Android-App: Jede neue Version liegt im Download-Repo auf Maxims Gitea unter der Vorabversion
+// „android", zusammen mit android.json ({ version, code }). Die App vergleicht code mit ihrer eigenen
 // Versionsnummer (versionCode) und lädt bei Bedarf die neue APK (android/.../AppUpdatePlugin.java).
+// Bis 0.10.6 kam beides von GitHub (maxim11-oss/musikapp-releases).
 import { App } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 
-const BASE = 'https://github.com/maxim11-oss/musikapp-releases/releases/download/android';
+const BASE = 'https://git.mschphotos.com/maxim/musikapp-releases/releases/download/android';
 const AppUpdate = registerPlugin('AppUpdate');
 
 // { current: { version, code }, latest: { version, code } | null, available }

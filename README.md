@@ -149,9 +149,9 @@ Download-Repo (Vorabversion „android"; die Windows-Updates bemerken sie nicht)
 - Jellyfin muss Anfragen von anderen Adressen erlauben (CORS). Das ist die Voreinstellung von Jellyfin.
 
 **Schlüssel:** Android installiert ein Update nur mit derselben Unterschrift wie die installierte App. Der
-Schlüssel gehört nicht ins Repository: Er liegt als GitHub-Secret (`MUSIKAPP_KEYSTORE_BASE64` und
-`MUSIKAPP_KEYSTORE_PASSWORD`), lokal über die Umgebungsvariablen `MUSIKAPP_KEYSTORE` (Pfad) und
-`MUSIKAPP_KEYSTORE_PASSWORD`. Fehlt er (zum Beispiel in einem Fork), baut GitHub nur Test-Apps (Artifact
+Schlüssel gehört nicht ins Repository: Er liegt als Actions-Secret im Repo auf Gitea (`MXAUDIO_KEYSTORE_BASE64`
+und `MXAUDIO_KEYSTORE_PASSWORD`), lokal über die Umgebungsvariablen `MXAUDIO_KEYSTORE` (Pfad) und
+`MXAUDIO_KEYSTORE_PASSWORD` (die alten Namen `MUSIKAPP_KEYSTORE*` gehen weiter). Fehlt er (zum Beispiel in einem Fork), baut Actions nur Test-Apps (Artifact
 `…-android-test`), und `npm run release` nimmt sie nicht. Wer einen Fork baut, erzeugt sich einen eigenen
 Schlüssel mit `keytool -genkeypair -keystore musikapp.keystore -alias musikapp -keyalg RSA -keysize 4096 -validity 36500`.
 Wer noch eine App mit der alten Unterschrift hat, löscht sie einmal und installiert die aus dem Download-Repo.

@@ -2,10 +2,13 @@
 # Vorabversion "android-build" dieses Repos (Musikapp-<Version>-<Stand>.apk); npm run release legt sie von dort
 # ins Download-Repo. Release-Dateien zählen nicht zum knappen Speicher für Artifacts, der am 29.11.2026 voll war
 # und den Android-Release blockiert hat. Das Artifact gibt es zusätzlich, nur kurz und ohne den Bau scheitern zu lassen.
+# Seit dem 12.12.2026 läuft der Bau auf Maxims Gitea (git.mschphotos.com, Runner in Proxmox CT 105).
 name: Android-App
 
 on:
+  # Nur Branches: Tags (auch die, die ein Release anlegt) sollen keinen eigenen Bau auslösen
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -31,22 +34,25 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # Das Runner-Image von Gitea hat anders als das von GitHub kein Android-SDK an Bord
+      - uses: android-actions/setup-android@v3
+
       - run: npm ci
       - run: npm test
       - run: npm run android:sync
 
-      # Der Schlüssel liegt als Secret in GitHub (MUSIKAPP_KEYSTORE_BASE64 und MUSIKAPP_KEYSTORE_PASSWORD),
+      # Der Schlüssel liegt als Secret im Repo (MXAUDIO_KEYSTORE_BASE64 und MXAUDIO_KEYSTORE_PASSWORD),
       # nicht im Repository. Ohne ihn (zum Beispiel in einem Fork) entsteht nur eine Test-APK.
       - name: Schlüssel bereitstellen
         env:
-          KEYSTORE_BASE64: ${{ secrets.MUSIKAPP_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.MXAUDIO_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then echo "$KEYSTORE_BASE64" | base64 -d > android/app/musikapp.keystore; fi
 
       - name: APK bauen
         working-directory: android
         env:
-          MUSIKAPP_KEYSTORE_PASSWORD: ${{ secrets.MUSIKAPP_KEYSTORE_PASSWORD }}
+          MXAUDIO_KEYSTORE_PASSWORD: ${{ secrets.MXAUDIO_KEYSTORE_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
 
       - name: APK benennen
@@ -55,19 +61,32 @@ jobs:
           mv android/app/build/outputs/apk/release/app-release.apk "Musikapp-${version}.apk"
           echo "VERSION=${version}" >> "$GITHUB_ENV"
           # Ohne den Schlüssel der App taugt die APK nur zum Testen; npm run release nimmt sie dann nicht
-          if [ -f android/app/musikapp.keystore ] && [ -n "${{ secrets.MUSIKAPP_KEYSTORE_PASSWORD }}" ]; then echo "KIND=android" >> "$GITHUB_ENV"; else echo "KIND=android-test" >> "$GITHUB_ENV"; fi
+          if [ -f android/app/musikapp.keystore ] && [ -n "${{ secrets.MXAUDIO_KEYSTORE_PASSWORD }}" ]; then echo "KIND=android" >> "$GITHUB_ENV"; else echo "KIND=android-test" >> "$GITHUB_ENV"; fi
 
       # Nur signierte Bauten aus Pushes (keine Pull Requests). Es bleiben die letzten 6 APKs, ältere fallen weg.
       - name: APK intern ablegen
         if: env.KIND == 'android' && github.event_name != 'pull_request'
         env:
-          GH_TOKEN: ${{ github.token }}
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
         run: |
+          # Im Gitea-Image läuft der Bau als root, auf GitHub mit sudo
+          SUDO=$(command -v sudo || true)
+          command -v jq >/dev/null || ($SUDO apt-get update -qq && $SUDO apt-get install -y -qq jq)
           name="Musikapp-${VERSION}-${GITHUB_SHA::7}.apk"
           mv "Musikapp-${VERSION}.apk" "$name"
-          gh release view android-build >/dev/null 2>&1 || gh release create android-build --prerelease --title "Android-Bauten (intern)" --notes "Zwischenablage der signierten APKs aus GitHub Actions. Veröffentlicht wird nur über npm run release."
-          gh release upload android-build "$name" --clobber
-          gh release view android-build --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[6:] | .[].name' | while read -r old; do gh release delete-asset android-build "$old" --yes; done
+          auth="Authorization: token ${TOKEN}"
+          release=$(curl -sf -H "$auth" "$API/releases/tags/android-build" || true)
+          if [ -z "$release" ]; then
+            release=$(curl -sf -X POST -H "$auth" -H 'Content-Type: application/json' "$API/releases" \
+              -d '{"tag_name":"android-build","target_commitish":"main","name":"Android-Bauten (intern)","prerelease":true,"body":"Zwischenablage der signierten APKs aus Gitea Actions. Veröffentlicht wird nur über npm run release."}')
+          fi
+          id=$(echo "$release" | jq -r .id)
+          # Gleichnamige Datei ersetzen, dann hochladen
+          echo "$release" | jq -r --arg n "$name" '.assets[] | select(.name == $n) | .id' | while read -r old; do curl -sf -X DELETE -H "$auth" "$API/releases/$id/assets/$old"; done
+          curl -sf -X POST -H "$auth" -F "attachment=@${name}" "$API/releases/$id/assets?name=${name}" > /dev/null
+          # Es bleiben die 6 neuesten APKs
+          curl -sf -H "$auth" "$API/releases/$id/assets" | jq -r 'sort_by(.created_at) | reverse | .[6:] | .[].id' | while read -r old; do curl -sf -X DELETE -H "$auth" "$API/releases/$id/assets/$old"; done
           mv "$name" "Musikapp-${VERSION}.apk"
 
       - uses: actions/upload-artifact@v4
