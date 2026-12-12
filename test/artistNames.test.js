@@ -265,3 +265,20 @@ test('artistsFromItem: Namen aus Artists, die in ArtistItems fehlen, gehen nicht
   // Gemerkte Titel ohne Namen in ArtistItems: der alte Weg
   assert.deepEqual(artistsFromItem({ Artists: ['A', 'B'], ArtistItems: [{ Id: 'x' }] }), []);
 });
+
+test('tidyArtists: eindeutige Trenner zerlegen auch ohne Beweis (Jellyfins Sammeleintrag)', () => {
+  assert.deepEqual(tidy(['Kanye West, Ty Dolla $ign']), ['Kanye West?', 'Ty Dolla $ign?']);
+  assert.deepEqual(tidy(['beabadoobee; Hayley Williams']), ['beabadoobee?', 'Hayley Williams?']);
+  assert.deepEqual(tidy(['50 Cent  Feat. Eminem']), ['50 Cent?', 'Eminem?']);
+  // " & " allein bleibt ganz, auch innerhalb eines Sammelnamens
+  assert.deepEqual(tidy(['MattYeux, Videoclub & Adèle Castillon']), ['MattYeux?', 'Videoclub & Adèle Castillon?']);
+  assert.deepEqual(tidy(['Tyler, The Creator']), ['Tyler, The Creator']);
+  assert.deepEqual(tidy(['Tyler, The Creator, Kali Uchis']), ['Tyler, The Creator?', 'Kali Uchis?']);
+  // Bekannte Teile bekommen ihre Id
+  assert.deepEqual(tidy(['Kanye West, Ty Dolla $ign'], ['Kanye West']), ['Kanye West', 'Ty Dolla $ign?']);
+});
+
+test('artistsFromItem: VULTURES 1 zeigt zwei Künstler statt eines Sammeleintrags', () => {
+  const item = { Artists: ['Kanye West, Ty Dolla $ign'], ArtistItems: [{ Id: 'kt', Name: 'Kanye West, Ty Dolla $ign' }], AlbumArtists: [{ Id: 'kt', Name: 'Kanye West, Ty Dolla $ign' }] };
+  assert.deepEqual(artistsFromItem(item), [{ id: null, name: 'Kanye West' }, { id: null, name: 'Ty Dolla $ign' }]);
+});

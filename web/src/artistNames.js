@@ -202,8 +202,21 @@ const TAG_SEPARATOR = /\s+w\/\s+|\s*[/;]\s*/;
 const WHOLE_FOLDED = new Set(WHOLE_NAMES.map((name) => fold(name)));
 const isWhole = (name) => WHOLE_FOLDED.has(fold(name));
 
-// list: [{ id, name }]. Zerlegt wird nur mit Beweis: Ein Teil des Sammelnamens steht noch einmal als eigener Eintrag
-// in der Liste oder ist (nur bei "/" und ";") der Albumkünstler. "AC/DC" oder "Mumford & Sons" bleiben so ganz.
+// Eindeutige Trenner (", " "; " " feat. ") zerlegen auch ohne Beweis: Jellyfin legt aus "Kanye West, Ty Dolla $ign"
+// einen einzigen Künstler an, obwohl es zwei sind. In Maxims Bibliothek (12.12.: 732 solche Namen) ist jeder ein
+// Sammeleintrag, bis auf "Tyler, The Creator" (WHOLE_NAMES). " & " bleibt dabei ganz: "Lucry & Suena".
+function clearParts(name) {
+  const out = [];
+  for (const part of artistParts(name)) {
+    if (out.length && part.sep.trim() === '&') out[out.length - 1] += part.sep + part.name;
+    else out.push(part.name);
+  }
+  return out.length > 1 ? out : null;
+}
+
+// list: [{ id, name }]. An eindeutigen Trennern wird immer zerlegt (clearParts), sonst nur mit Beweis: Ein Teil des
+// Sammelnamens steht noch einmal als eigener Eintrag in der Liste oder ist (nur bei "/" und ";") der Albumkünstler.
+// "AC/DC" oder "Mumford & Sons" bleiben so ganz. Ein herausgelöster Teil ohne Id wird beim Klick über den Namen gesucht.
 // known: Einträge mit Id (Albumkünstler), aus denen ein herausgelöster Teil seine Id bekommt.
 export function tidyArtists(list, known = []) {
   const entries = list.map((a) => ({ ...a, name: clean(a.name).replace(/^&\s+/, '') })).filter((a) => a.name);
@@ -221,7 +234,7 @@ export function tidyArtists(list, known = []) {
       const names = entry.name.split(separator).map(clean).filter(Boolean);
       return names.length > 1 && names.some((name) => proof.some((o) => sameName(o.name, name))) ? names : null;
     };
-    const names = isWhole(entry.name) ? null : parts(LIST_SEPARATOR, others) || parts(TAG_SEPARATOR, known);
+    const names = isWhole(entry.name) ? null : parts(LIST_SEPARATOR, others) || parts(TAG_SEPARATOR, known) || clearParts(entry.name);
     if (!names) return add(entry);
     const ids = [...others, ...known];
     names.forEach((name) => add({ ...entry, id: ids.find((o) => o.id && sameName(o.name, name))?.id || null, name }));

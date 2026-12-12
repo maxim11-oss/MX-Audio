@@ -92,7 +92,7 @@ function LyricsCard({ track, onMore }) {
 }
 
 function ArtistCard({ track, go }) {
-  const artist = useArtist(track.spotify ? null : track.artistId);
+  const artist = useArtist(track.spotify ? null : track.artistId, track.spotify ? null : track.mainArtist);
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
   // Das Bild erscheint erst, wenn es wirklich geladen ist; bis dahin (und wenn es fehlt) steht die Karte ohne Bild

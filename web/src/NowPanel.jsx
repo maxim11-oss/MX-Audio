@@ -27,7 +27,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
   const favorite = usePlayerValue((p) => (p.track ? p.isFavorite(p.track) : false));
   const { toggleFavorite, jumpTo } = usePlayerActions();
   const source = useSource(track?.spotify || track?.local ? null : track?.id);
-  const artist = useArtist(track?.spotify ? null : track?.artistId);
+  const artist = useArtist(track?.spotify ? null : track?.artistId, track?.spotify ? null : track?.mainArtist);
   if (!track) return null;
 
   const hasArtists = artistsOf(track).length > 0;

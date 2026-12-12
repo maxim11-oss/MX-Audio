@@ -14,6 +14,23 @@ import { tintStyle, ddStyle, titleStep, lengthText, useHeadPast, DetailBar } fro
 import { PlayButtons } from './PlayButtons.jsx';
 import { TrackList } from './TrackList.jsx';
 import { AlbumGrid } from './Grids.jsx';
+import { openArtist, openSearch } from '../../ArtistLinks.jsx';
+import { tidyArtists } from '../../artistNames.js';
+
+// Künstler im Albumkopf, jeder ein eigener Link. Jellyfin führt "Kanye West, Ty Dolla $ign" als einen Albumkünstler;
+// zerlegt wird wie in den Titelzeilen (tidyArtists), ein Teil ohne Id wird beim Klick über den Namen gesucht.
+function AlbumArtists({ artist, open, italic = false }) {
+  const list = tidyArtists([{ id: artist.Id, name: artist.Name }]);
+  const go = (target) => (target?.type === 'search' ? openSearch(target.term) : target && open(target));
+  return list.map((entry, i) => (
+    <span key={`${i}:${entry.name}`}>
+      {i > 0 && ', '}
+      <button className="link" onClick={() => openArtist(entry, go)}>
+        {italic ? <em>{entry.name}</em> : entry.name}
+      </button>
+    </span>
+  ));
+}
 
 // Ein öffentliches Cover (Spotify, Apple Music) für ein Album, das in Jellyfin keins hat
 function usePublicCover(artist, album, wanted) {
@@ -78,7 +95,7 @@ export function AlbumDetail({ id, open, preview }) {
           {/* PC: Meta-Zeile wie bei Spotify (Künstler • Jahr • Titel, Dauer); .album-by und .album-facts gelten am Handy */}
           <p className="dd-meta">
             {artist ? (
-              <button className="link" onClick={() => open({ type: 'artist', id: artist.Id, name: artist.Name })}>{artist.Name}</button>
+              <AlbumArtists artist={artist} open={open} />
             ) : (
               album.AlbumArtist && <span>{album.AlbumArtist}</span>
             )}
@@ -89,9 +106,7 @@ export function AlbumDetail({ id, open, preview }) {
             <p className="album-by">
               von{' '}
               {artist ? (
-                <button className="link" onClick={() => open({ type: 'artist', id: artist.Id, name: artist.Name })}>
-                  <em>{artist.Name}</em>
-                </button>
+                <AlbumArtists artist={artist} open={open} italic />
               ) : (
                 <em>{album.AlbumArtist}</em>
               )}
