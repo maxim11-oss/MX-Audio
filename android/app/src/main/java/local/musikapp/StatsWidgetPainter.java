@@ -21,12 +21,13 @@ import java.util.Locale;
 
 /**
  * Zeichnet die beiden Widgets als Bild. Ein Widget darf nur wenige fertige Bausteine benutzen; als Bild sitzen
- * Schrift der App, beschnittenes Cover und Balken genau wie im Entwurf. Maße in Punkten einer 170 Punkte breiten
- * Fläche, alles andere wird passend vergrößert.
+ * Schrift der App, beschnittenes Cover und Balken genau wie im Entwurf. Maße in dp, wie bei den anderen Widgets des
+ * Geräts: Auf größeren Feldern bleiben Schrift und Ränder gleich groß, Cover und Balken bekommen den Platz.
  */
 final class StatsWidgetPainter {
 
-    private static final float BASE = 170f;
+    /** Kleiner als das (dp) wird alles zusammen verkleinert */
+    private static final float SMALLEST = 170f;
     private static final int PANEL = 0xFF121212;
     private static final int RAISED = 0xFF282828;
     private static final int BAR = 0xFF4A4A4A;
@@ -52,7 +53,8 @@ final class StatsWidgetPainter {
         cover = StatsWidgetData.cover(context);
         bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
         canvas = new Canvas(bitmap);
-        scale = Math.min(widthPx, heightPx) / BASE;
+        float density = Math.min(context.getResources().getDisplayMetrics().density, StatsWidget.MAX_DENSITY);
+        scale = Math.min(density, Math.min(widthPx, heightPx) / SMALLEST);
         width = widthPx / scale;
         height = heightPx / scale;
         regular = font(R.font.instrument_sans_regular, Typeface.DEFAULT);

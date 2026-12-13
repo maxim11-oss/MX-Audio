@@ -24,6 +24,9 @@ public abstract class StatsWidget extends AppWidgetProvider {
 
     private static final Class<?>[] KINDS = { StatsWidgetCover.class, StatsWidgetDays.class };
 
+    /** Schärfer lohnt nicht und kostet nur Speicher */
+    static final float MAX_DENSITY = 3;
+
     abstract Bitmap paint(StatsWidgetPainter painter);
 
     @Override
@@ -66,7 +69,7 @@ public abstract class StatsWidget extends AppWidgetProvider {
 
     /** Manche Startbildschirme nennen keine Größe (0). Nach oben begrenzt, weil ein Widget nur wenige MB Bild haben darf */
     private static int pixels(int dp, float density) {
-        return Math.round(Math.min(dp > 0 ? Math.max(dp, 80) : 170, 320) * Math.min(density, 3));
+        return Math.round(Math.min(dp > 0 ? Math.max(dp, 80) : 170, 420) * Math.min(density, MAX_DENSITY));
     }
 
     /** Um Mitternacht neu zeichnen (neuer Tag, montags neue Woche). Weckt das Gerät nicht, es reicht beim nächsten Aufwachen */
