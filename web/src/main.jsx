@@ -76,6 +76,8 @@ installErrorLog();
 // nicht erst dann beginnt, startet das Laden schon jetzt, parallel zum ersten Zeichnen der Oberfläche.
 // Dieselbe Bedingung und derselbe Import wie in api.js; der Browser lädt die Datei nur einmal.
 if (window.Capacitor?.isNativePlatform?.()) import('./native/server.js').catch(() => {});
+// Widgets auf dem Startbildschirm: Zahlen hinreichen und Antippen annehmen
+if (window.Capacitor?.isNativePlatform?.()) import('./native/statsWidget.js').catch(() => {});
 
 // Abbild der Startseite vom letzten Mal (index.html) abgeben, sobald der erste Bildschirm steht; neues Abbild speichern
 startSnapshot();

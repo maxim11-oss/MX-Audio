@@ -24,6 +24,7 @@ import { useNarrow } from '../narrow.js';
 import ShareSheet from '../ShareSheet.jsx';
 import { warmTint } from '../tint.js';
 import { touchWide } from '../tablet.js';
+import { STATS_OPEN, takeStatsWish } from '../statsLink.js';
 import { CreditsHost } from '../credits.jsx';
 import { Connect } from './music/Connect.jsx';
 import { MusicHead } from './music/MusicHead.jsx';
@@ -109,6 +110,17 @@ export default function Music() {
     window.addEventListener('app:friend-profile', show);
     return () => window.removeEventListener('app:friend-profile', show);
   }, []);
+
+  // Antippen des Widgets auf dem Startbildschirm (statsLink.js): in die Statistik, auch wenn die App dafür erst startet
+  // und die Verbindung zu Jellyfin noch nicht steht. Erst ab dann gibt es goRef.
+  const connected = Boolean(status?.connected) && !status.error;
+  useEffect(() => {
+    if (!connected) return undefined;
+    const show = () => takeStatsWish() && goRef.current?.('stats');
+    show();
+    window.addEventListener(STATS_OPEN, show);
+    return () => window.removeEventListener(STATS_OPEN, show);
+  }, [connected]);
 
   useEffect(() => {
     const timer = setTimeout(() => setTerm(query.trim()), 300);

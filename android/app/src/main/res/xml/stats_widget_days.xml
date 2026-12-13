@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2 mal 2 Felder. updatePeriodMillis 0: Neues bringt die App selbst, den Tageswechsel der Wecker in StatsWidget -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:resizeMode="none"
+    android:widgetCategory="home_screen"
+    android:initialLayout="@layout/stats_widget"
+    android:description="@string/widget_days_text"
+    android:previewImage="@drawable/stats_widget_days" />

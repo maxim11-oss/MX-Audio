@@ -91,6 +91,13 @@ ListenBrainz-Plugins wie gewohnt mitschreiben.
 MX Audio gibt es auch fürs Handy. Es ist dieselbe Oberfläche, verpackt mit [Capacitor](https://capacitorjs.com).
 Der Server-Teil läuft dort in der App selbst mit (`web/src/native/`), Bilder und Musik kommen direkt von Jellyfin.
 
+### Widgets (Startbildschirm, `StatsWidget*.java`, `web/src/native/statsWidget.js`)
+
+Zwei Widgets mit 2 × 2 Feldern zeigen die Minuten der laufenden Woche und den Top-Song: „Woche mit Cover“ und „Woche mit
+Tagen“ (ein Balken je Tag). Antippen öffnet die Statistik. Die Widgets fragen nie selbst bei Jellyfin nach, sie zeigen
+den Stand, den die App zuletzt hingelegt hat (beim Start, nach jedem gehörten Titel, beim Verlassen). Stammt er aus einer
+früheren Woche, steht das dabei.
+
 ### Offline (Handy, am PC nach Einschalten, `web/src/offline.js`)
 
 Am PC ist Herunterladen erst da, wenn man in den Einstellungen unter „Offline und Speicher“ den Schalter
