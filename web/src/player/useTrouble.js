@@ -79,7 +79,8 @@ export function useTrouble(R, p) {
       kind = troubleKind(code, status);
     }
     const hasNext = index + 1 < queue.length || (repeat === 'all' && queue.length > 1);
-    const step = nextStep({ kind, wants: t.wants, tries: t.tries, skips: t.skips, hasNext });
+    const step = nextStep({ kind, wants: t.wants, tries: t.tries, skips: t.skips, hasNext, last: t.last });
+    t.last = kind;
     if (step.action === 'retry') {
       t.tries += 1;
       console.warn(`${LOG} „${item.name}“: ${kind === 'network' ? 'Aussetzer' : 'unklarer Fehler'} (Code ${code}), Versuch ${t.tries} in ${step.delay / 1000} s`);

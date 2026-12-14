@@ -38,6 +38,8 @@ export function useLastfmChoice() {
 }
 
 // Wie im Spotify-Profil: eine Reihe Künstler und Alben, eine kurze Songliste
+// ROW: so viele Karten passen am Fernseher in die Reihe; wie viele man sieht, regelt stats-clean.css nach der Breite
+export const ROW = 10;
 export const SHORT = { artists: 6, albums: 6, tracks: 5, recent: 5 };
 
 export const minutesOf = (seconds) => number.format(Math.round(seconds / 60));

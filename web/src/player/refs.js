@@ -40,7 +40,7 @@ export function usePlayerRefs({ volume, eq }) {
   const startWanted = useRef(false);
   const srcTurn = useRef(0);
   // Störung bei der Wiedergabe (playTrouble.js): Versuche für diesen Titel, übersprungene in Folge, was als Nächstes ansteht
-  const trouble = useRef({ wants: false, tries: 0, skips: 0, timer: 0, stall: 0, run: null });
+  const trouble = useRef({ wants: false, tries: 0, last: null, skips: 0, timer: 0, stall: 0, run: null });
   const positionRef = useRef(0);
   const shownAt = useRef(0);
   const trackRef = useRef(null);

@@ -4,7 +4,7 @@
 // Alles, was nicht zur Bibliothek gehört (Anmeldung des Dienstes, Konten, Verlauf), geht an das Mock aus
 // test/social/helpers.js. Nie das echte Jellyfin.
 //
-// Störungen für die Tests: fault.audio = 'down' (Verbindung reißt ab) oder 502, fault.all = 'down' (alles weg),
+// Störungen für die Tests: fault.audio = 'down' (Verbindung reißt ab), 'late' (kommt erst zur Nachfrage zurück) oder 502, fault.all = 'down' (alles weg),
 // fault.slow = Sekunden Vorlauf (Musik tröpfelt danach, cutStreams() reißt sie ab), fault.download = 'empty' (200 ohne Inhalt beim Herunterladen),
 // fault.favorite = Status, mit dem Herz setzen und nehmen scheitert; favorites = Ids mit Herz.
 // fault.freeze = laufende Streams verstummen für immer (Verbindung bleibt offen), neue Musik-Anfragen bekommen keine Antwort
@@ -340,7 +340,9 @@ export async function startFakeJellyfin(mock) {
     }
     const hit = library(req, url, fault, favorites);
     if (hit?.audio) {
-      if (fault.audio === 'down') return req.socket.destroy();
+      // 'late': Musik reißt weiter ab, bis die App nachfragt, ob der Server antwortet (bytes=0-0); ab da geht alles wieder
+      if (fault.audio === 'late' && req.headers.range === 'bytes=0-0') fault.audio = null;
+      if (fault.audio === 'down' || fault.audio === 'late') return req.socket.destroy();
       // Keine Antwort, Verbindung bleibt offen
       if (fault.freeze) return streams.add(res);
       if (fault.audio) return send(res, fault.audio, {});

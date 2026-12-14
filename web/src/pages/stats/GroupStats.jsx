@@ -3,7 +3,7 @@ import { jf } from '../../api.js';
 import { Cover } from '../../Cover.jsx';
 import { playsText } from '../../format.js';
 import { listenersOf, useWho, whoProps } from '../music/PlaysWho.jsx';
-import { number, SHORT, minutesOf } from './common.js';
+import { number, ROW, SHORT, minutesOf } from './common.js';
 import { Face } from './People.jsx';
 import { StatPage } from './StatPage.jsx';
 import { groupLists, namesLine } from './statsMath.js';
@@ -106,7 +106,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
             )}
           </header>
           <div className="grid stat-albums stat-artists">
-            {lists.artists.slice(0, SHORT.artists).map((artist) => (
+            {lists.artists.slice(0, ROW).map((artist) => (
               <button key={artist.id} className="card" onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title={artist.listeners?.map((l) => `${l.name} ${l.plays}`).join(' · ')}>
                 <Cover id={artist.hasImage ? artist.id : null} size={360} className="round" />
                 <strong>{artist.name}</strong>
@@ -144,7 +144,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
             )}
           </header>
           <div className="grid stat-albums">
-            {lists.albums.slice(0, SHORT.albums).map((album) => (
+            {lists.albums.slice(0, ROW).map((album) => (
               <button key={album.id} className="card" onClick={() => open({ type: 'album', id: album.id })} title={album.listeners?.map((l) => `${l.name} ${l.plays}`).join(' · ')}>
                 <Cover id={album.hasImage ? album.id : null} size={360} />
                 <strong>{album.name}</strong>

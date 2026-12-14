@@ -20,11 +20,14 @@ export function troubleKind(code, status) {
   return status < 300 ? 'unclear' : 'file';
 }
 
-// wants: soll gerade gespielt werden? hasNext: gibt es einen Titel danach?
-export function nextStep({ kind, wants, tries = 0, skips = 0, hasNext = false }) {
+// wants: soll gerade gespielt werden? hasNext: gibt es einen Titel danach? last: kind der vorigen Störung dieses Titels.
+// „unclear“ heißt erst beim zweiten Mal hintereinander „Datei kaputt“: Kommt der Server genau zwischen dem gescheiterten
+// Versuch und der Nachfrage zurück, sah ein heiler Titel kaputt aus und wurde übersprungen (14.12., Oberflächentest
+// „nach kurzem Ausfall“ unter Last)
+export function nextStep({ kind, wants, tries = 0, skips = 0, hasNext = false, last = null }) {
   if (!wants) return { action: 'stop' };
   if (kind === 'network') return tries < RETRY_MS.length ? { action: 'retry', delay: RETRY_MS[tries] } : { action: 'stop' };
-  if (kind === 'unclear' && tries === 0) return { action: 'retry', delay: RETRY_MS[0] };
+  if (kind === 'unclear' && last !== 'unclear') return { action: 'retry', delay: RETRY_MS[0] };
   return hasNext && skips < MAX_SKIPS ? { action: 'skip', delay: 1500 } : { action: 'stop' };
 }
 

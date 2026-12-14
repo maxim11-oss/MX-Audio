@@ -146,6 +146,26 @@ html:not(.touch) .stats .stat-chips button:hover {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
+/* Sehr breit (Fernseher, 4K): acht bzw. zehn statt sechs riesiger Karten. Was in der Reihe keinen Platz hat, ist
+   ausgeblendet und steht hinter „Alle anzeigen“ */
+@container stats (width < 1500px) {
+  .stats .stat-albums:not(.stat-people) > .card:nth-child(n + 7) {
+    display: none;
+  }
+}
+@container stats (1500px <= width < 2000px) {
+  html .stats .grid.stat-albums.stat-albums:not(.rows) {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .stats .stat-albums:not(.stat-people) > .card:nth-child(n + 9) {
+    display: none;
+  }
+}
+@container stats (width >= 2000px) {
+  html .stats .grid.stat-albums.stat-albums:not(.rows) {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
 /* Wiedergaben bei Titeln, die nur Last.fm kennt: gleiche Schrift wie in der Titelliste darüber */
 .stats .stat-plays {
   font-size: 0.85rem;
@@ -208,6 +228,9 @@ html:not(.touch) .stats .bars button:hover i {
     margin-inline: calc(-1 * var(--dd-pad, 1.25rem));
     padding-inline: var(--dd-pad, 1.25rem);
     scroll-padding-inline: var(--dd-pad, 1.25rem);
+    /* Platz für den grünen Ring um ein Profilbild, sonst schneidet die wischbare Reihe ihn oben ab */
+    padding-top: 4px;
+    margin-top: -4px;
   }
   .stats .grid.stat-albums .card {
     scroll-snap-align: start;
@@ -238,6 +261,11 @@ html:not(.touch) .stats .bars button:hover i {
 }
 .stats .stat-people .stat-avatar.live {
   box-shadow: 0 0 0 3px var(--accent);
+}
+/* Am Tablet zeichnet tablet.css Karten erst beim Hereinscrollen (content-visibility) und schneidet dabei alles außerhalb
+   der Karte ab, also auch den Ring. Die paar Freunde brauchen das nicht */
+html.touch .stats .grid.stat-people:not(.rows):not(.swipe) > .card {
+  content-visibility: visible;
 }
 .stats .stat-people .card:disabled {
   cursor: default;

@@ -56,7 +56,7 @@ export function useAudioEvents(R, p) {
       const t = trouble.current;
       if ((t.tries || t.skips) && !e.currentTarget.paused && e.currentTarget.readyState > 2 && e.currentTarget.currentTime > positionRef.current) {
         if (t.tries) setError(null);
-        Object.assign(t, { tries: 0, skips: 0 });
+        Object.assign(t, { tries: 0, last: null, skips: 0 });
       }
       positionRef.current = e.currentTarget.currentTime;
       if (listen.current && listen.current.id === reported.current?.id && !e.currentTarget.paused) {

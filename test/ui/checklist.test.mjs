@@ -477,6 +477,38 @@ test('Störung: nach kurzem Ausfall läuft die Musik an derselben Stelle weiter'
   }
 });
 
+// 14.12.: Der neue Versuch scheitert, und genau zur Nachfrage danach ist der Server wieder da. Vorher galt der heile Titel
+// als kaputt und wurde übersprungen (der Test darüber traf das nur unter Last)
+test('Störung: Server kommt genau zur Nachfrage zurück, der Titel läuft weiter statt übersprungen zu werden', { skip }, async () => {
+  const page = await browser.newPage();
+  stack.fake.fault.slow = 4;
+  try {
+    await playFromHome(page, 'Hells Bells');
+    await page.run(() => {
+      window.__mxLog = [];
+      const warn = console.warn;
+      console.warn = (...args) => {
+        window.__mxLog.push(args.join(' '));
+        warn(...args);
+      };
+    });
+    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 3)`, '3 Sekunden gespielt', 20000);
+    stack.fake.fault.audio = 'late';
+    stack.fake.cutStreams();
+    await page.waitFor(`document.body.innerText.includes('Neuer Versuch')`, '„Neuer Versuch …“ erscheint', 60000);
+    const stalled = (await audio(page)).time;
+    await page.waitFor(`window.__mxLog.some((line) => line.includes('unklarer Fehler') || line.includes('lässt sich nicht abspielen'))`, 'Nachfrage beantwortet', 30000);
+    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > ${stalled + 1})`, 'läuft weiter', 30000);
+    const log = await page.run(() => window.__mxLog.join('\n'));
+    assert.match(decodeURIComponent((await audio(page)).src), new RegExp(IDS.hellsBells), log);
+    assert.doesNotMatch(log, /lässt sich nicht abspielen/);
+  } finally {
+    stack.fake.fault.slow = false;
+    stack.fake.fault.audio = null;
+    await closePage(page);
+  }
+});
+
 // 12.12. (Abuzz' PC): Der Stream verstummt mitten im Titel, die Verbindung bleibt offen, und auch neue Anfragen bekommen
 // erst einmal keine Antwort. Vorher stand der Ton minutenlang; jetzt lädt der Player nach LOAD_STUCK_MS an derselben
 // Stelle neu, unter frischer Adresse (am Zwischenspeicher von Chromium vorbei), und schreibt es ins Protokoll.
@@ -967,6 +999,125 @@ test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', { sk
       const boxes = [...document.querySelectorAll('.sx-faces .stat-avatar')].map(e => e.getBoundingClientRect());
       return boxes.every((r, i) => r.width > 0 && r.left >= 0 && r.right <= innerWidth && (!i || r.left > boxes[i - 1].right));
     }));
+  } finally {
+    await closePage(page);
+  }
+});
+
+test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde nirgends angeschnitten', { skip }, async () => {
+  // Maxims Bilder vom 14.12.: Fernseher als zweiter Bildschirm (3840 × 2160 bei 120 %), „Eure Top-Künstler“ im Fenster
+  const page = await browser.newPage({ width: 3200, height: 1800 });
+  await fakeLastfm(page);
+  const names = ['Anna', 'Ben', 'Cara'];
+  const ids = names.map((_, i) => String(i + 1).repeat(32));
+  const list = (kind) => Array.from({ length: 12 }, (_, i) => ({
+    id: `${kind}${i.toString(16)}`.padEnd(32, '0'), name: `${kind === 'a' ? 'Künstler' : 'Album'} ${i + 1}`, artist: 'Jemand', plays: 200 - i, seconds: 9000, hasImage: false,
+    listeners: names.slice(0, 1 + (i % 3)).map((name, n) => ({ id: ids[n], name, plays: 50 })),
+  }));
+  await page.fake('*/api/music/stats*', (url) => ({ range: new URL(url).searchParams.get('range'), days: 30, plays: 300, seconds: 90000, tracks: 60, activeDays: 9, since: null, perDay: [], heat: [], topTracks: [], topArtists: list('a'), topAlbums: list('b') }));
+  await page.fake('*/api/music/friends*', (url) => ({
+    range: new URL(url).searchParams.get('range'),
+    users: names.map((name, i) => ({ name, id: ids[i], me: i === 0, seconds: 45000, plays: 100, tracks: 50, topArtists: [], match: null, shared: { artists: [], tracks: [] }, now: i === 0 ? { playing: true, paused: false, secondsAgo: 0, item: { name: 'BOGUS', artist: 'Don Toliver' } } : null })),
+    group: { top: [{ id: IDS.stronger, name: 'Song', artist: 'Artist', plays: 10 }], artists: list('a'), albums: list('b') },
+  }));
+  const shot = (name) => process.env.SHOTS && page.screenshot(`${process.env.SHOTS}/${name}.png`);
+  const wide = () => page.run(() => {
+    const stats = document.querySelector('.stats');
+    const column = stats.closest('.page-wrap');
+    // Rand rechts so breit wie links (ohne die Bildlaufleiste)
+    const c = column.getBoundingClientRect();
+    const r = stats.getBoundingClientRect();
+    const left = r.left - c.left - column.clientLeft;
+    const rows = [...stats.querySelectorAll('.stat-albums:not(.stat-people)')].filter((row) => row.offsetParent);
+    return { width: r.width, gap: Math.round(column.clientWidth - left * 2 - r.width), overflow: column.scrollWidth - column.clientWidth,
+      rows: rows.map((row) => new Set([...row.children].filter((c) => c.offsetParent).map((c) => c.offsetTop)).size), cards: rows.map((row) => [...row.children].filter((c) => c.offsetParent).length) };
+  });
+  // Bild samt Ring liegt in jedem Vorfahren, der abschneidet, und deckt sich mit keinem Nachbarn
+  const faces = (selector) => page.run((s) => {
+    const all = [...document.querySelectorAll(s)].filter((e) => e.offsetParent);
+    const bad = [];
+    for (const el of all) {
+      const r = el.getBoundingClientRect();
+      const ring = el.classList.contains('live') ? parseFloat(getComputedStyle(el).boxShadow.split('px').at(-2).trim().split(' ').at(-1)) || 2 : 0;
+      const scrolls = { x: false, y: false };
+      // Ein offenes <dialog> liegt über allem, was darunter abschneidet
+      for (let p = el.parentElement; p && p !== document.body; p = p.matches('dialog') ? null : p.parentElement) {
+        const style = getComputedStyle(p);
+        // content-visibility: auto schneidet wie overflow ab, steht dort aber nicht
+        if (style.overflowY === 'visible' && style.contentVisibility !== 'auto') continue;
+        const c = p.getBoundingClientRect();
+        // Was man hereinscrollen kann, ist nicht abgeschnitten, auch nicht von den Vorfahren der wischbaren Reihe
+        scrolls.x ||= p.scrollWidth > p.clientWidth + 1;
+        scrolls.y ||= p.scrollHeight > p.clientHeight + 1;
+        if (p.scrollTop === 0 && r.top - ring < c.top - 0.5) bad.push(`oben ${p.className}`);
+        if (p.scrollLeft === 0 && r.left - ring < c.left - 0.5) bad.push(`links ${p.className}`);
+        if (!scrolls.x && r.right + ring > c.right + 0.5) bad.push(`rechts ${p.className}`);
+        if (!scrolls.y && r.bottom + ring > c.bottom + 0.5) bad.push(`unten ${p.className}`);
+      }
+      const next = el.nextElementSibling;
+      if (next && next.matches(s)) {
+        const n = next.getBoundingClientRect();
+        if (n.left < r.right) bad.push('überlappt');
+        if (Math.abs(n.top + n.height / 2 - r.top - r.height / 2) > 1) bad.push('steht schief');
+      }
+    }
+    // Die Hörer verdecken weder Namen noch Zahl (die Zahl bricht nicht um und kann aus ihrer Spalte ragen)
+    for (const row of document.querySelectorAll('.stat-rank li')) {
+      const people = row.querySelector('.stat-listeners')?.getBoundingClientRect();
+      if (!people) continue;
+      for (const text of row.querySelectorAll('.stat-rank-text > *')) {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const box = range.getBoundingClientRect();
+        const right = text.matches('strong, small') ? Math.min(box.right, text.getBoundingClientRect().right) : box.right;
+        if (right > people.left && box.left < people.right && box.bottom > people.top && box.top < people.bottom) bad.push(`verdeckt „${text.textContent}“`);
+      }
+    }
+    return { count: all.length, bad };
+  }, selector);
+  try {
+    await openStats(page);
+    for (const who of ['Ich', 'Freunde']) {
+      await page.click(`js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "${who}")`);
+      await page.waitFor('[...document.querySelectorAll(".stat-albums")].filter(e => e.offsetParent).length > 1', who);
+      for (const [width, height] of [[3200, 1800], [1920, 1080], [1280, 720]]) {
+        await page.resize(width, height);
+        await sleep(300);
+        await shot(`tv-${who}-${width}`);
+        const got = await wide();
+        assert.ok(Math.abs(got.gap) <= 1, `${who} bei ${width}: ${got.gap} px leer neben der Statistik`);
+        assert.ok(got.overflow <= 0, `${who} bei ${width}: ragt ${got.overflow} px hinaus`);
+        // Ab 1000 px Spalte stehen die Karten in einer Reihe, darunter (auch bei offener rechter Spalte) 3 × 2
+        assert.ok(got.width < 1000 || got.rows.every((n) => n === 1), `${who} bei ${width}: Karten in ${got.rows} Reihen`);
+        assert.ok(got.cards.every((n) => n >= 6), `${who} bei ${width}: nur ${got.cards} Karten`);
+      }
+      await page.resize(3200, 1800);
+    }
+    for (const [width, height, mobile] of [[836, 1121, false], [420, 933, true], [360, 640, true], [3200, 1800, false]]) {
+      await page.resize(width, height, mobile);
+      await page.click('js:[...document.querySelectorAll(".stat-tile")].find(e => e.offsetParent && e.innerText.includes("Top-Künstler"))');
+      await page.waitFor('document.querySelectorAll(".stat-page .stat-rank li").length === 10', 'Eure Top-Künstler');
+      await sleep(400);
+      await shot(`eure-${width}`);
+      const top = await faces('.stat-friends .stat-avatar');
+      const listeners = await faces('.stat-listeners .stat-avatar');
+      assert.equal(top.count, 3);
+      assert.ok(listeners.count >= 15);
+      assert.deepEqual([...top.bad, ...listeners.bad], [], `Profilbilder bei ${width} × ${height}`);
+      await page.click('.stat-page-head [aria-label="Zurück"]');
+      await page.waitFor('!document.querySelector(".stat-page")', 'geschlossen');
+    }
+    // „Minuten mit Freunden“ bei „Ich“: am Handy eine wischbare Reihe, am Tablet mit content-visibility; der Ring bleibt ganz
+    await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Ich")');
+    await page.waitFor('[...document.querySelectorAll(".stat-people .stat-avatar.live")].some(e => e.offsetParent)', 'Minuten mit Freunden');
+    for (const [width, height] of [[420, 933], [1280, 800]]) {
+      await page.resize(width, height, true);
+      await page.run(() => document.documentElement.classList.add('touch'));
+      await page.run(() => document.querySelector('.stat-people').scrollIntoView({ block: 'center' }));
+      await sleep(300);
+      await shot(`minuten-${width}`);
+      assert.deepEqual((await faces('.stat-people .stat-avatar')).bad, [], `Minuten mit Freunden bei ${width}`);
+    }
   } finally {
     await closePage(page);
   }

@@ -155,7 +155,7 @@ export function useTransport(R, p) {
       if (context && context.state !== 'running') context.resume().catch(() => {});
       // Nach einem Fehler spielt das Element nie wieder von selbst: neu laden und an der Stelle weitermachen
       if (audio.error) {
-        Object.assign(t, { wants: true, tries: 0, skips: 0 });
+        Object.assign(t, { wants: true, tries: 0, last: null, skips: 0 });
         setError(null);
         reload(track.id, true);
       } else audio.play().catch(playFailed);

@@ -198,8 +198,13 @@
 .music-head .search {
   max-width: 40rem;
 }
-.music :is(.tracks, .detail, .stats, .request-list, .request-lead, .widget-note, .playlist-new) {
+.music :is(.tracks, .detail, .request-list, .request-lead, .widget-note, .playlist-new) {
   max-width: var(--measure);
+}
+/* Statistik über die ganze Spalte (Maxim 14.12., Fernseher): Mit Lesebreite endete der Verlauf mitten im Bild an
+   einer harten Kante, rechts daneben blieb alles schwarz */
+.music .stats .tracks {
+  max-width: none;
 }
 /* Albumseite: der Kopf als Plattenhülle, ohne Kasten. Großes Cover mit echter Tiefe, der Titel in voller
    Display-Größe, der Künstler in der Textschrift, die Fakten mono */

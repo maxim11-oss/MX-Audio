@@ -16,7 +16,7 @@ import '../stats-spotify.css';
 import { loadStats } from './stats/retry.js';
 import { mergeVersions } from '../sameSong.js';
 import { songWho, useWho, whoProps } from './music/PlaysWho.jsx';
-import { RANGES, number, useLastfmChoice, SHORT, minutesOf, dayLabel } from './stats/common.js';
+import { RANGES, number, useLastfmChoice, ROW, SHORT, minutesOf, dayLabel } from './stats/common.js';
 import { TimeChart, Heatmap } from './stats/Charts.jsx';
 import { useLibraryImages } from './stats/useLibraryImages.js';
 import { Face, MyWho } from './stats/People.jsx';
@@ -337,7 +337,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                 )}
               </header>
               <div className="grid stat-albums stat-artists">
-                {artists.slice(0, SHORT.artists).map(artistPic).map((artist) => (
+                {artists.slice(0, ROW).map(artistPic).map((artist) => (
                   <button key={artist.id || artist.name} className="card" onClick={() => (artist.id ? open({ type: 'artist', id: artist.id, name: artist.name }) : onSearch(artist.name))} title={`${sources(artist)} · ${span(timeOf(artist, data))}`}>
                     {artist.id ? <Cover id={artist.hasImage ? artist.id : null} size={360} className="round" /> : <Art src={artist.image} round />}
                     <strong>{artist.name}</strong>
@@ -393,7 +393,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                 )}
               </header>
               <div className="grid stat-albums">
-                {albums.slice(0, SHORT.albums).map((album) => (
+                {albums.slice(0, ROW).map((album) => (
                   <button key={album.id || `${album.artist}-${album.name}`} className="card" onClick={() => (album.id ? open({ type: 'album', id: album.id }) : onSearch(album.name))} title={sources(album)}>
                     {album.id ? <Cover id={album.hasImage ? album.id : null} size={360} /> : <Art src={album.image} />}
                     <strong>{album.name}</strong>

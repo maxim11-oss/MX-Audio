@@ -560,6 +560,29 @@
 .stat-listeners {
   display: flex;
   align-items: center;
+  /* Nebeneinander statt übereinander: gestapelt war immer ein Gesicht angeschnitten (Maxim 14.12.) */
+  gap: 4px;
+}
+/* Handy: die Hörer unter den Wiedergaben statt daneben, dort blieb für die Zahl kein Platz */
+@media (max-width: 559px) {
+  .stat-page .stat-rank li button:has(.stat-listeners) {
+    grid-template-columns: 1.6rem 6.5rem minmax(0, 1fr);
+    row-gap: 0.35rem;
+  }
+  .stat-rank li button:has(.stat-listeners) > :is(.stat-rank-no, .stat-rank-pic) {
+    grid-row: 1 / 3;
+  }
+  .stat-rank li button:has(.stat-listeners) > .stat-rank-text {
+    align-self: end;
+  }
+  .stat-rank .stat-listeners {
+    grid-column: 3;
+    grid-row: 2;
+    align-self: start;
+    justify-self: start;
+    /* Der Rand der Bilder ist schwarz auf schwarz: so stehen sie bündig unter dem Namen */
+    margin-left: -2px;
+  }
 }
 .stat-avatar {
   position: relative;
@@ -567,7 +590,6 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  margin-left: -8px;
   border: 2px solid var(--bg);
   border-radius: 50%;
   background: hsl(calc(150deg + var(--hue-shift, 0deg)) 45% 40%);
@@ -587,6 +609,8 @@
 }
 .stat-avatar.more {
   width: auto;
+  /* Die allgemeine Klasse .more (styles.css) rückt sonst auch dieses „+1“ nach unten */
+  margin: 0;
   padding: 0 0.45rem;
   border-radius: 11px;
   background: var(--panel-2);
@@ -594,8 +618,9 @@
 .stat-friends {
   display: flex;
   gap: 1rem;
-  margin: 0.75rem -1.25rem 0;
-  padding: 0 1.25rem 0.5rem;
+  /* Oben 4 px Innenabstand für den grünen Ring um ein Profilbild: Eine seitlich wischbare Reihe schneidet auch oben ab */
+  margin: calc(0.75rem - 4px) -1.25rem 0;
+  padding: 4px 1.25rem 0.5rem;
   overflow-x: auto;
   list-style: none;
   scrollbar-width: none;

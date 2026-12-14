@@ -24,8 +24,12 @@ test('nextStep: kaputte Titel werden übersprungen, aber nicht endlos', () => {
 
 test('nextStep: ein Aussetzer bekommt einen zweiten Versuch, danach gilt die Datei als kaputt', () => {
   assert.equal(nextStep({ kind: 'unclear', wants: true, hasNext: true }).action, 'retry');
-  assert.equal(nextStep({ kind: 'unclear', wants: true, tries: 1, hasNext: true }).action, 'skip');
-  assert.equal(nextStep({ kind: 'unclear', wants: true, tries: 1, hasNext: false }).action, 'stop');
+  assert.equal(nextStep({ kind: 'unclear', wants: true, tries: 1, last: 'unclear', hasNext: true }).action, 'skip');
+  assert.equal(nextStep({ kind: 'unclear', wants: true, tries: 1, last: 'unclear', hasNext: false }).action, 'stop');
+});
+
+test('nextStep: Server kommt erst zur Nachfrage zurück, der Titel wird noch einmal geladen statt übersprungen', () => {
+  for (const tries of [1, 2, 5]) assert.equal(nextStep({ kind: 'unclear', wants: true, tries, last: 'network', hasNext: true }).action, 'retry', String(tries));
 });
 
 test('nextStep: wer pausiert hat, wird nicht wieder angespielt', () => {

@@ -20,7 +20,7 @@ export function useTrackLoad(R, p) {
     const audio = audioRef.current;
     clearTimeout(trouble.current.timer);
     clearTimeout(trouble.current.stall);
-    Object.assign(trouble.current, { tries: 0, run: null });
+    Object.assign(trouble.current, { tries: 0, last: null, run: null });
     clearTimeout(pauseTimer.current);
     if (reported.current && reported.current.id !== track?.id) {
       report('stop', reported.current);
