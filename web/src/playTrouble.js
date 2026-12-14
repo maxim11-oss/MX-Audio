@@ -53,6 +53,12 @@ export function loadStuckWatch({ wants, retrying, video, paused, ended, seeking,
   return Boolean(wants && !retrying && !video && !paused && !ended && !seeking && hasSrc && readyState < 3);
 }
 
+// Nach einem erneuten Laden setzt der Player die alte Position. Bleibt genau dieser
+// Sprung hängen, endet „seeking“ nie. Erst nach LOAD_STUCK_MS ohne Bewegung eingreifen.
+export function seekStuckWatch(state) {
+  return state.seeking && loadStuckWatch({ ...state, seeking: false });
+}
+
 // Was tun, wenn die Zeit seit FROZEN_MS steht? contextState: Zustand des AudioContext (null ohne Web Audio).
 // Ruht die Kette (suspended, interrupted), hilft nur Wecken, Neuladen nicht. Läuft sie, hängt das Deck: an derselben
 // Stelle neu laden wie nach einem Netz-Aussetzer.

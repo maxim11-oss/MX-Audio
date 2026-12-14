@@ -86,3 +86,48 @@ test('Fenster zu: Web sendet mit keepalive, Handy merkt sich die Meldung', () =>
   reportOnClose(body, { native: false, send: () => { throw new Error('x'); }, later: (b) => later.push(b) });
   assert.equal(later.length, 2);
 });
+
+test('Offline-Warteschlange behält Wiederholungen und setzt nach 502 beim Ende fort', async (t) => {
+  const { flushReports } = await import('../web/src/player/offlineReports.js');
+  const { laterReport, LATER_KEY } = await import('../web/src/player/storage.js');
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const db = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key) => db.get(key) ?? null, setItem: (key, value) => db.set(key, value),
+  } });
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, 'localStorage', old);
+    else delete globalThis.localStorage;
+  });
+  const song = { itemId: 'a'.repeat(32), positionMs: 180000, paused: false };
+  laterReport({ ...song, positionMs: 0 });
+  laterReport(song);
+  laterReport(song);
+  const calls = [];
+  const heard = [];
+  const send = async (event, body) => {
+    calls.push(event);
+    assert.equal(body.positionMs, event === 'start' ? 0 : song.positionMs);
+    if (calls.length === 2) throw Object.assign(new Error('Aussetzer'), { status: 502 });
+  };
+  const drain = (online) => flushReports(send, (id) => heard.push(id), () => online);
+  await drain(false);
+  assert.deepEqual(calls, []);
+  await Promise.all([drain(true), drain(true)]);
+  assert.equal(JSON.parse(db.get(LATER_KEY)).length, 2);
+  assert.deepEqual(heard, []);
+  await drain(true);
+  assert.deepEqual(calls, ['start', 'stop', 'stop', 'start', 'stop']);
+  assert.deepEqual(heard, [song.itemId, song.itemId]);
+  assert.equal(db.get(LATER_KEY), '[]');
+});
+
+test('Beim Schließen fehlgeschlagene Übertragung nachholen', async () => {
+  const body = { itemId: 'b'.repeat(32), positionMs: 45000 };
+  const saved = [];
+  for (const send of [async () => ({ status: 503 }), async () => { throw new Error('offline'); }, async () => ({ status: 404 })]) {
+    reportOnClose(body, { native: false, send, later: (entry) => saved.push(entry) });
+    await Promise.resolve();
+  }
+  assert.deepEqual(saved, [body, body]);
+});

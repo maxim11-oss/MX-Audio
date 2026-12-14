@@ -44,9 +44,4 @@ export const minutesOf = (seconds) => number.format(Math.round(seconds / 60));
 
 export const dayLabel = (date, options) => new Date(`${date}T12:00:00`).toLocaleDateString('de', options);
 
-// ── „Dein Jahr“: Rückblick wie Spotify Wrapped, aber aus dem, was die Statistik schon kennt ──
-// Der Server liefert nur feste Zeiträume, das Jahr sind darum die letzten 365 Tage (nicht das Kalenderjahr).
-// Quellen: /music/stats?range=365 (Jellyfin) und, wenn verbunden, /lastfm/overview?days=365; je Eintrag die höhere Zahl.
-export const RECAP_RANGE = '365';
-
 export const NONE = [];

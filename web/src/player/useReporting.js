@@ -4,7 +4,8 @@ import { api, isNative, reachability } from '../api.js';
 import { heardEnough } from '../heard.js';
 import { announceHeard } from '../heardPlays.js';
 import { createListened, playedSeconds, reportOnClose } from '../listen.js';
-import { stored, store, laterReport, LATER_KEY } from './storage.js';
+import { laterReport } from './storage.js';
+import { flushReports, temporary } from './offlineReports.js';
 
 // Wer länger als so viel pausiert, hat die Wiedergabe für Jellyfin beendet; beim Weiterhören beginnt eine neue
 export const PAUSE_STOP_MS = 60000;
@@ -64,7 +65,7 @@ export function useReporting(R) {
       .then(() => event === 'stop' && counts && announceHeard(item.id))
       .catch((err) => {
         // Keine Antwort oder Jellyfin gerade weg: später nachmelden, sonst fehlt der Titel in Verlauf und Last.fm
-        if (event === 'stop' && (err?.status === 0 || err?.status >= 500)) laterReport(body);
+        if (event === 'stop' && temporary(err?.status)) laterReport(body);
       });
     if (event === 'stop') pendingStop.current = job;
     return job;
@@ -99,32 +100,25 @@ export function useReporting(R) {
   }, [reportBody]);
   // Nachgemeldet wird je Titel Start und Ende, damit Jellyfin eine ganze Wiedergabe sieht
   useEffect(() => {
-    let running = false;
-    const flush = async () => {
-      if (running) return;
-      running = true;
-      try {
-        // Eine Meldung nach der anderen; erst wenn sie angekommen ist, verschwindet sie aus der Ablage. Schließt jemand
-        // die App mittendrin, geht so nichts verloren.
-        for (let body = stored(LATER_KEY, [])[0]; body && reachability() !== false; body = stored(LATER_KEY, [])[0]) {
-          try {
-            await api('/music/report/start', { method: 'POST', body: { ...body, positionMs: 0 } });
-            await api('/music/report/stop', { method: 'POST', body });
-            // Nachgemeldet und gezählt (0:00 heißt abgebrochen): auch das zählt die offene Seite gleich mit
-            if (body.positionMs > 0) announceHeard(body.itemId);
-          } catch (err) {
-            // Jellyfin ist wieder weg: beim nächsten Mal weiter. Lehnt es die Meldung selbst ab (Titel gelöscht), fällt sie weg.
-            if (!(err?.status >= 400 && err.status < 500)) break;
-          }
-          store(LATER_KEY, stored(LATER_KEY, []).slice(1));
-        }
-      } finally {
-        running = false;
-      }
-    };
-    flush();
+    let active = true;
+    const flush = () => flushReports(
+      (event, body) => api(`/music/report/${event}`, { method: 'POST', body }),
+      announceHeard,
+      () => active && reachability() !== false
+    );
+    queueMicrotask(flush);
+    // Ein 502 kann auch ohne Netzwechsel verschwinden.
+    const timer = setInterval(flush, 60000);
     window.addEventListener('app:reachability', flush);
-    return () => window.removeEventListener('app:reachability', flush);
+    window.addEventListener('online', flush);
+    window.addEventListener('pageshow', flush);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('app:reachability', flush);
+      window.removeEventListener('online', flush);
+      window.removeEventListener('pageshow', flush);
+    };
   }, []);
   return { reportBody, report, closeSession };
 }

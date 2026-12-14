@@ -1,7 +1,7 @@
 // Aufruf: node --test test/playTrouble.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOAD_STUCK_MS, MAX_SKIPS, RETRY_MS, frozenStep, frozenWatch, loadStuckWatch, nextPlayable, nextStep, troubleKind } from '../web/src/playTrouble.js';
+import { LOAD_STUCK_MS, MAX_SKIPS, RETRY_MS, frozenStep, frozenWatch, loadStuckWatch, seekStuckWatch, nextPlayable, nextStep, troubleKind } from '../web/src/playTrouble.js';
 
 test('troubleKind trennt Netz von kaputter Datei', () => {
   assert.equal(troubleKind(2, 200), 'network');
@@ -82,4 +82,12 @@ test('loadStuckWatch: schaut nur hin, wenn gespielt werden soll und Daten fehlen
   assert.equal(frozenWatch(waiting), false);
   // Länger als der Wächter über „waiting“ wartet er nicht, kürzer als ein normaler Songstart auch nicht
   assert.ok(LOAD_STUCK_MS <= 20000 && LOAD_STUCK_MS >= 10000);
+});
+
+test('Nachladen bleibt beim Sprung an die alte Stelle hängen', () => {
+  const stuck = { ...playingDeck, currentTime: 149.9, readyState: 1, seeking: true };
+  assert.equal(seekStuckWatch(stuck), true);
+  for (const change of [{ paused: true }, { wants: false }, { video: true }, { readyState: 4 }, { retrying: true }]) {
+    assert.equal(seekStuckWatch({ ...stuck, ...change }), false);
+  }
 });

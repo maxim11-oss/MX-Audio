@@ -12,8 +12,8 @@ export function recentStats(range, maxAgeMs) {
   const at = stamps.get(range);
   return at && Date.now() - at < maxAgeMs ? lastStats?.[range] || null : null;
 }
-// Erfüllt, sobald die erste Abfrage der Statistik durch ist (geklappt oder gescheitert): Was nur dazukommt (Jahresrückblick,
-// Freunde), wartet darauf, damit es der ersten Anzeige keine Verbindung wegnimmt
+// Erfüllt, sobald die erste Abfrage der Statistik durch ist (geklappt oder gescheitert): Der Vergleich wartet darauf,
+// damit er der ersten Anzeige keine Verbindung wegnimmt.
 let settle = () => {};
 export const statsSettled = new Promise((resolve) => {
   settle = resolve;

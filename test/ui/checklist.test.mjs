@@ -868,3 +868,201 @@ test('MX Connect: Tablet als drittes Gerät, vom Handy aus geht die Wiedergabe v
   assert.ok(Math.abs(onTablet.time - before) < 8, `PC war bei ${before.toFixed(1)} s, Tablet bei ${onTablet.time.toFixed(1)} s`);
   await closeAll(phone);
 });
+
+test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', { skip }, async () => {
+  const page = await browser.newPage({ width: 1280, height: 720 });
+  await fakeLastfm(page);
+  const perDay = Array.from({ length: 365 }, (_, i) => ({
+    date: new Date(Date.now() - (364 - i) * 86400000).toISOString().slice(0, 10),
+    seconds: i % 13 === 0 ? 0 : 300 + ((i * 3197) % 12000),
+  }));
+  let years = 0;
+  let comparisons = 0;
+  await page.fake('*/api/music/stats*', (url) => {
+    const range = new URL(url).searchParams.get('range');
+    if (range === '365') years++;
+    return { range, days: Number(range), seconds: perDay.reduce((n, d) => n + d.seconds, 0), plays: 9500, tracks: 740, activeDays: 336, perDay, heat: [],
+      topArtists: Array.from({ length: 5 }, (_, i) => ({ name: ['Luna Vale', 'Orbit West', 'Midnight Radio', 'Nora', 'Atlas'][i], plays: 1400 - i * 174, seconds: 3500 })),
+      topAlbums: [{ id: IDS.graduation, name: 'Graduation', artist: 'Kanye West', plays: 90, hasImage: true }],
+      topTracks: Array.from({ length: 5 }, (_, i) => ({ plays: 590 - i * 62, item: { Id: String(i + 1).repeat(32), Name: ['Stronger', 'Good Morning', 'Champion', 'Flashing Lights', 'Homecoming'][i], AlbumArtist: 'Kanye West', Artists: ['Kanye West'], ArtistItems: [], AlbumArtists: [], ImageTags: {}, AlbumId: IDS.graduation, AlbumPrimaryImageTag: 'cover', RunTimeTicks: 2100000000 } })) };
+  });
+  await page.fake('*/api/music/friends*', (url) => {
+    const range = new URL(url).searchParams.get('range');
+    if (range === '365' && ++comparisons === 1) return { raw: true, status: 500, body: { error: 'Server ausgelastet' } };
+    return { range, users: ['Anna', 'Ben', 'Cara', 'Daniel'].map((name, i) => ({
+      name, id: String(i + 1).repeat(32), me: i === 0, seconds: 45000, plays: 100, tracks: 50, topArtists: [], match: null, shared: { artists: [], tracks: [] },
+    })), group: { top: [{ id: IDS.stronger, name: 'Song', artist: 'Artist', plays: 10 }] } };
+  });
+  try {
+    await openStats(page);
+    assert.equal(years, 0);
+    await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Jahr")');
+    await page.waitFor('!!document.querySelector(".recap-entry:not(.story-entry)")', 'Jahresrückblick');
+    await page.click('.recap-entry:not(.story-entry)');
+    await page.waitFor('!!document.querySelector(".recap-content")', 'Vollbild');
+    const cards = await page.eval('document.querySelectorAll(".recap-progress li").length');
+    assert.equal(cards, 8);
+    for (const [width, height] of [[1280, 720], [420, 933], [360, 640]]) {
+      await page.resize(width, height, width < 600);
+      await page.click('.recap-controls [aria-label="Pausieren"]');
+      for (let i = 0; i < cards; i++) {
+        await page.waitFor('!!document.querySelector(".recap-progress li:nth-child(' + (i + 1) + ').now")', 'Karte ' + i);
+        if (process.env.SHOTS) {
+          await sleep(740);
+          await page.screenshot(`${process.env.SHOTS}/jahr-${width}-${i}.png`);
+        }
+        const layout = await page.run(() => {
+          const el = document.querySelector('.recap-content');
+          const stage = document.querySelector('.recap-stage').getBoundingClientRect();
+          const rect = el.getBoundingClientRect();
+          return [rect.left >= stage.left && rect.right <= stage.right && rect.top >= 0 && rect.bottom <= innerHeight,
+            el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight];
+        });
+        assert.deepEqual(layout, [true, 0, 0], `Karte ${i} bei ${width} × ${height}`);
+        if (i !== cards - 1) await page.run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })));
+      }
+      await page.waitFor('!!document.querySelector(".recap-export button:enabled")', 'Jahresposter');
+      const poster = await page.run(async () => {
+        let captured;
+        const original = HTMLAnchorElement.prototype.click;
+        try {
+          HTMLAnchorElement.prototype.click = function () { captured = this.href; };
+          document.querySelector('.recap-export button').click();
+          const blob = await (await fetch(captured)).blob();
+          const image = await createImageBitmap(blob);
+          return [blob.type, image.width, image.height];
+        } finally {
+          HTMLAnchorElement.prototype.click = original;
+        }
+      });
+      assert.deepEqual(poster, ['image/png', 1080, 1920]);
+      await page.click('.recap-preview');
+      await page.waitFor('document.querySelector(".recap-poster img")?.naturalWidth === 1080', 'Vorschau bereit');
+      if (process.env.SHOTS) {
+        await page.screenshot(`${process.env.SHOTS}/poster-${width}.png`);
+        if (width === 420) {
+          const png = await page.run(async () => {
+            const blob = await (await fetch(document.querySelector('.recap-poster img').src)).blob();
+            return new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result.split(',')[1]);
+              reader.readAsDataURL(blob);
+            });
+          });
+          const { writeFile } = await import('node:fs/promises');
+          await writeFile(`${process.env.SHOTS}/jahresposter.png`, Buffer.from(png, 'base64'));
+        }
+      }
+      await page.click('.recap-poster button');
+      await page.click('.recap-replay');
+      await page.waitFor('document.querySelector(".recap-stage").dataset.slide === "intro"', 'Neustart');
+    }
+    await page.click('.recap-controls [aria-label="Schließen"]');
+    assert.equal(years, 1);
+    await page.resize(420, 933, true);
+    await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Freunde")');
+    await page.waitFor('document.querySelectorAll(".sx-faces .stat-avatar").length === 4', 'Vier Profilbilder', 10000);
+    assert.equal(comparisons, 2);
+    assert.ok(await page.run(() => {
+      const boxes = [...document.querySelectorAll('.sx-faces .stat-avatar')].map(e => e.getBoundingClientRect());
+      return boxes.every((r, i) => r.width > 0 && r.left >= 0 && r.right <= innerWidth && (!i || r.left > boxes[i - 1].right));
+    }));
+  } finally {
+    await closePage(page);
+  }
+});
+
+test('Offline gehört, wieder online, Stopp schlägt fehl, nach Neustart genau einmal bestätigt', { skip }, async () => {
+  const page = await browser.newPage();
+  const calls = [];
+  try {
+    await page.fake('*/api/music/report/*', (url) => {
+      calls.push(new URL(url).pathname.split('/').pop());
+      return calls.length === 2 ? { raw: true, status: 502, body: { error: 'Aussetzer' } } : { ok: true };
+    });
+    await page.goto(stack.web);
+    await settledHome(page);
+    await page.waitFor('!!window.musikapp', 'Player bereit');
+    await page.eval("import('/src/api.js').then(m => m.setReachable(false))");
+    await page.run((itemId) => localStorage.setItem('musikapp.laterReports', JSON.stringify([{ itemId, positionMs: 180000, paused: false }])), IDS.stronger);
+    await page.eval("import('/src/api.js').then(m => m.setReachable(true))");
+    await page.waitFor("JSON.parse(localStorage.getItem('musikapp.laterReports'))[0]?.started", 'Start bestätigt');
+    for (let i = 0; i < 50 && calls.length < 2; i++) await sleep(50);
+    assert.deepEqual(calls, ['start', 'stop']);
+    await page.reload();
+    await page.waitFor("localStorage.getItem('musikapp.laterReports') === '[]'", 'Nachmeldung bestätigt');
+    assert.deepEqual(calls, ['start', 'stop', 'stop']);
+  } finally {
+    await closePage(page);
+  }
+});
+
+test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemeinsam', { skip }, async () => {
+  const page = await browser.newPage({ width: 1280, height: 720 });
+  await fakeLastfm(page);
+  const item = { Id: IDS.stronger, Name: 'Ein Song', Artists: ['Eine Band'], AlbumArtist: 'Eine Band', Album: 'Album', AlbumId: IDS.graduation, ArtistItems: [{ Id: IDS.kanye, Name: 'Eine Band' }], AlbumArtists: [{ Id: IDS.kanye, Name: 'Eine Band' }], RunTimeTicks: 2100000000, ImageTags: {} };
+  const topTracks = [{ item, plays: 4 }, { item: { ...item, Id: IDS.hellsBells }, plays: 3 }];
+  await page.fake('*/api/music/stats*', (url) => ({
+    range: new URL(url).searchParams.get('range'), days: 7, seconds: 1470, plays: 7, tracks: 1, activeDays: 1,
+    perDay: [], heat: [], topTracks, topArtists: [], topAlbums: [],
+  }));
+  try {
+    await openStats(page);
+    const result = await page.eval(`import('/src/StatStory.jsx').then(m => m.storyInfo('week', {topTracks: ${JSON.stringify(topTracks)}}).tracks.map(t => t.plays))`);
+    assert.deepEqual(result, [7]);
+    for (const period of ['Woche', 'Monat']) {
+      if (period === 'Monat') await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Monat")');
+      await page.waitFor('!!document.querySelector(".story-entry-pic.ready")', period + ' gezeichnet');
+      await page.click('.story-entry');
+      await page.waitFor('!!document.querySelector(".stat-story-stage img")', period + ' geöffnet');
+      assert.equal(await page.eval('document.querySelectorAll(".stat-story-steps span").length'), 3);
+      assert.ok(await page.run(() => {
+        const image = document.querySelector('.stat-story-stage img').getBoundingClientRect();
+        const actions = document.querySelector('.stat-story-actions').getBoundingClientRect();
+        return image.height > 0 && image.top >= 0 && image.bottom <= actions.top && actions.bottom <= innerHeight;
+      }));
+      await page.click('.stat-story-top button');
+    }
+  } finally {
+    await closePage(page);
+  }
+});
+
+test('Jahr mit einem langen Songtitel, fehlendem Cover und reduzierter Bewegung', { skip }, async () => {
+  const page = await browser.newPage({ width: 360, height: 640, mobile: true });
+  const title = 'One More Night in the City (Extended Edition with a Very Long Unexpected Subtitle)';
+  await page.media([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await page.fake('*/api/lastfm/status*', () => ({ connected: true, username: 'testfm' }));
+  await page.fake('*/api/lastfm/overview*', () => ({ artists: [], tracks: [], albums: [], plays: 0, recent: [], totals: {} }));
+  await page.fake('*/api/music/stats*', (url) => ({
+    range: new URL(url).searchParams.get('range'), plays: 1, seconds: 60, tracks: 1, days: 365, activeDays: 1,
+    perDay: [{ date: new Date().toISOString().slice(0, 10), seconds: 60 }], heat: [], topAlbums: [], topArtists: [],
+    topTracks: [{ plays: 1, item: { Id: IDS.stronger, Name: title, AlbumArtist: 'Eine Band', Album: 'Album',
+      AlbumId: IDS.graduation, Artists: ['Eine Band'], ArtistItems: [], AlbumArtists: [], RunTimeTicks: 600000000, ImageTags: {} } }],
+  }));
+  try {
+    await page.goto(stack.web);
+    await settledHome(page);
+    await page.click('button[aria-label="Menü öffnen"]');
+    await page.click('js:[...document.querySelectorAll(".phone-menu-links button")].find(e => e.innerText.trim() === "Statistik")');
+    await page.waitFor('!!document.querySelector(".stats .stats-head")', 'Statistik');
+    await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Jahr")');
+    await page.click('.recap-year');
+    await page.waitFor('!!document.querySelector(".recap-controls [aria-label=Fortsetzen]")', 'Manuell starten');
+    assert.equal(await page.eval('document.querySelectorAll(".recap-progress li").length'), 4);
+    await page.click('.recap-nav [aria-label=Weiter]');
+    await page.waitFor('document.querySelector(".recap-dial .recap-name")?.innerText === "Minute"', 'Eine Minute');
+    await page.click('.recap-nav [aria-label=Weiter]');
+    await page.waitFor('!!document.querySelector(".recap-ranking .cover-empty")', 'Ersatzbild');
+    assert.equal(await text(page, '.recap-ranking h2'), title);
+    assert.ok(await page.eval('document.querySelector(".recap-content").scrollWidth <= 360'));
+    await page.click('.recap-nav [aria-label=Weiter]');
+    await page.waitFor('!!document.querySelector(".recap-export button:enabled")', 'Poster ohne Künstler');
+    await page.click('.recap-preview');
+    await page.waitFor('!!document.querySelector(".recap-poster[open]")', 'Poster offen');
+    await page.run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })));
+    assert.equal(await page.eval('document.querySelector(".recap-stage").dataset.slide'), 'summary');
+  } finally {
+    await closePage(page);
+  }
+});

@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { freshStreamUrl, reachability } from '../api.js';
 import { dropBroken, isDownloaded } from '../offline.js';
-import { FROZEN_MS, LOAD_STUCK_MS, STALL_MS, frozenStep, frozenWatch, loadStuckWatch, nextPlayable, nextStep, troubleKind } from '../playTrouble.js';
+import { FROZEN_MS, LOAD_STUCK_MS, STALL_MS, frozenStep, frozenWatch, loadStuckWatch, seekStuckWatch, nextPlayable, nextStep, troubleKind } from '../playTrouble.js';
 import { notice } from '../toast.js';
 
 // Zeilen mit diesem Anfang schreibt das Programmfenster ins Systemprotokoll (main.js), damit man später sieht,
@@ -130,7 +130,7 @@ export function useTrouble(R, p) {
         currentTime: deck.currentTime,
         duration: deck.duration,
       };
-      const watch = frozenWatch(state) ? 'frozen' : loadStuckWatch(state) ? 'loading' : null;
+      const watch = frozenWatch(state) ? 'frozen' : loadStuckWatch(state) ? 'loading' : seekStuckWatch(state) ? 'seeking' : null;
       // Neues Deck, Zeit läuft weiter, anderer Fall oder nichts zu bewachen: von vorn zählen
       if (!watch || deck !== audio || deck.currentTime !== at || watch !== mode) {
         audio = deck;
@@ -143,10 +143,10 @@ export function useTrouble(R, p) {
       const where = `bei ${at.toFixed(1)} von ${Number.isFinite(deck.duration) ? deck.duration.toFixed(1) : '?'} s („${name}“)`;
       const context = contextRef.current;
       const facts = `Kontext ${context?.state ?? 'keiner'}, readyState ${deck.readyState}, networkState ${deck.networkState}, gepuffert bis ${bufferedEnd(deck).toFixed(1)} s, Quelle ${(deck.getAttribute('src') || '').startsWith('blob:') ? 'heruntergeladen' : 'Server'}`;
-      if (mode === 'loading') {
+      if (mode === 'loading' || mode === 'seeking') {
         if (now - since < LOAD_STUCK_MS) return;
         since = now;
-        console.warn(`${LOG} Wartet seit ${LOAD_STUCK_MS / 1000} s auf Daten ${where}: ${facts} → neu laden`);
+        console.warn(`${LOG} Wartet seit ${LOAD_STUCK_MS / 1000} s auf Daten (${mode}) ${where}: ${facts} → neu laden`);
         troubledRef.current?.(2);
         return;
       }

@@ -396,25 +396,24 @@ html .stats .stat-tiles > .stat-tile > strong {
   }
 }
 
-/* ── Freunde zusammen (08.12.2026): statt eines Profilbilds bis zu vier, überlappend wie bei einer Gruppe ── */
+/* Alle vier Bilder bleiben vollständig sichtbar, auch bei großer Systemschrift. */
 .stats .sx-group .sx-faces {
   grid-area: face;
   display: flex;
-  align-items: center;
-  padding-left: calc(clamp(2.75rem, 8cqi, 4.75rem) * 0.3);
-}
-.stats .sx-group .sx-faces .stat-avatar {
-  width: clamp(2.75rem, 8cqi, 4.75rem);
-  height: clamp(2.75rem, 8cqi, 4.75rem);
-  margin-left: calc(clamp(2.75rem, 8cqi, 4.75rem) * -0.3);
-  border: 3px solid color-mix(in srgb, var(--sx-tint, var(--tint-none)) 70%, #000);
-  font-size: clamp(1.1rem, 3cqi, 1.8rem);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.4);
+  gap: clamp(4px, 1cqi, 10px);
+  align-self: center;
 }
 .stats .sx-group .sx-faces .stat-avatar {
   position: relative;
   flex: none;
   overflow: hidden;
+  margin: 0;
+  width: clamp(2.5rem, 6cqi, 4.75rem);
+  height: auto;
+  aspect-ratio: 1;
+  border: 2px solid rgb(255 255 255 / 0.22);
+  font-size: clamp(1.05rem, 2cqi, 1.8rem);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.24);
 }
 .stats .sx-group .sx-faces .stat-avatar img {
   position: absolute;
@@ -423,21 +422,21 @@ html .stats .stat-tiles > .stat-tile > strong {
   height: 100%;
   object-fit: cover;
 }
-/* Handy: Bilder neben der Zahl wie das eine Profilbild bei „Ich“, darunter die Zeile mit den Namen (bei der Gruppe
-   sagen die Namen, wer zählt, darum bleiben sie hier stehen) */
 @container stats (max-width: 759px) {
+  .stats .sx-hero.sx-group {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'face' 'lead' 'sub';
+    row-gap: 0.8rem;
+  }
   .stats .sx-group .sx-faces {
-    grid-row: 1;
-    align-self: center;
+    justify-self: start;
   }
   .stats .sx-group .sx-faces .stat-avatar {
-    width: 2.6rem;
-    height: 2.6rem;
-    margin-left: -0.8rem;
-    font-size: 1.05rem;
+    width: min(14cqi, 3.25rem);
   }
-  .stats .sx-group .sx-faces {
-    padding-left: 0.8rem;
+  html .stats .sx-hero.sx-group .stat-sub {
+    grid-row: 3;
+    margin-top: 0;
   }
   .stats .sx-group .stat-sub b {
     display: inline;

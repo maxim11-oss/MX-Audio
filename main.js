@@ -5,6 +5,7 @@ import updater from 'electron-updater';
 import { startServer } from './server/index.js';
 import { createCrashLog, createRestartLimiter, injectionScript, installCrashHandlers } from './server/crashGuard.js';
 import { createPlayLog } from './server/playLog.js';
+import { launchMode, mouseNavigation } from './server/windowActions.js';
 import { linuxAutostart } from './server/autostart.js';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
@@ -466,11 +467,12 @@ function showCrashPage(source) {
   win?.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
 }
 
+let requestedOpen = false;
 async function createWindow() {
   // Spotify spielt nur mit Widevine; der Baustein dafür kommt mit dem Electron von castLabs und lädt sich
   // beim ersten Start selbst nach. Ohne ihn läuft alles außer Spotify.
   // Höchstens drei Sekunden: Ist der Baustein schon da, dauert es 2 ms; ohne Netz soll der Start nicht hängen
-  await Promise.race([
+  const componentsReady = Promise.race([
     electron.components?.whenReady().catch((err) => console.warn('Widevine fehlt, Spotify bleibt stumm:', err?.message || err)),
     new Promise((resolve) => setTimeout(resolve, 3000)),
   ]);
@@ -485,6 +487,7 @@ async function createWindow() {
   applyRemote().catch(() => {});
   // Dunkle Titelleiste passend zur Oberfläche
   nativeTheme.themeSource = 'dark';
+  const mode = launchMode({ hidden: process.argv.includes(HIDDEN), requested: requestedOpen, platform: process.platform, elapsed: process.uptime() });
   win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -499,7 +502,7 @@ async function createWindow() {
     ...(process.platform === 'win32' || process.platform === 'linux' ? { titleBarStyle: 'hidden' } : {}),
     autoHideMenuBar: true,
     icon: iconFile(),
-    show:!process.argv.includes(HIDDEN),
+    show: mode === 'show',
     // backgroundThrottling: Auch mit verborgenem Fenster (Musik im Hintergrund) muss der Player pünktlich
     // zum nächsten Titel überblenden; sonst bremst Chromium seine Zeitgeber auf einmal pro Minute
     webPreferences: {
@@ -513,7 +516,8 @@ async function createWindow() {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
     },
   });
-  if (state.maximized && !process.argv.includes(HIDDEN)) win.maximize();
+  if (mode === 'show' && state.maximized) win.maximize();
+  if (mode === 'inactive') win.showInactive();
   // Das Token geht an jede Anfrage, die das eigene Fenster an den eigenen Server schickt (auch <img> und
   // <audio>); fremde Rahmen darin (YouTube, Spotify) scheitern schon an Origin und Sec-Fetch-Site im Server
   const own = win.webContents;
@@ -632,17 +636,15 @@ async function createWindow() {
   });
   win.once('ready-to-show', () => setThumbar(false));
   // Die Zurück- und Vor-Tasten der Maus blättern wie im Browser
-  win.on('app-command', (event, command) => {
-    if (command === 'browser-backward' && win.webContents.navigationHistory.canGoBack()) win.webContents.navigationHistory.goBack();
-    else if (command === 'browser-forward' && win.webContents.navigationHistory.canGoForward()) win.webContents.navigationHistory.goForward();
-  });
+  win.on('app-command', mouseNavigation(win.webContents.navigationHistory));
   addContextMenu(win.webContents);
   buildMenu();
   buildTray();
   // Nach einem Update legt der Installer die Verknüpfungen neu an: die gewählte Farbe wieder eintragen
   applyIcon();
   setupUpdates();
-  win.loadURL(home);
+  await componentsReady;
+  if (win && !win.isDestroyed()) win.loadURL(home);
 }
 
 // Eine von einem anderen Gerät hergeschickte Wiedergabe (devices.js) startet ohne Klick im Fenster
@@ -654,7 +656,11 @@ app.commandLine.appendSwitch('ignore-connections-limit', '127.0.0.1');
 
 // Ein zweiter Start holt das laufende Fenster nach vorn, statt einen zweiten Server zu öffnen
 function start() {
-  app.on('second-instance', showWindow);
+  app.on('second-instance', (_event, argv) => {
+    if (argv.includes(HIDDEN)) return;
+    requestedOpen = true;
+    showWindow();
+  });
   // Ausstehendes des Servers (SongDNA) vor dem Ende wegschreiben, höchstens 2 s, nur einmal. Das muss in
   // 'before-quit' geschehen: Wird 'will-quit' aufgehalten, beendet ein weiteres app.quit() die App in Electron 44 nicht
   // mehr (nachgestellt 10.12.). So blieb sie nach „Update installieren“ ohne Fenster hängen und hielt die Startsperre.

@@ -9,12 +9,19 @@ export function Marquee({ children, tall = false }) {
     const node = box.current;
     if (!node) return undefined;
     // Breite des Textes ohne Verschiebung: scrollWidth ändert sich, während die Zeile läuft
-    const measure = () => setShift(Math.max(0, Math.round(inner.current.offsetWidth - node.clientWidth)));
+    const text = inner.current;
+    let active = true;
+    const measure = () => {
+      if (active && text) setShift(Math.max(0, Math.round(text.offsetWidth - node.clientWidth)));
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(node);
     document.fonts?.ready.then(measure);
-    return () => watch.disconnect();
+    return () => {
+      active = false;
+      watch.disconnect();
+    };
   }, [children]);
   const run = shift > 1;
   return (

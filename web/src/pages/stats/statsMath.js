@@ -1,3 +1,5 @@
+import { recapDays } from './recapDays.js';
+import { mergeVersions } from '../../sameSong.js';
 import { groupedArtist } from '../../artistNames.js';
 import { mondayOf, weekSpan } from '../../../../server/week.js';
 import { WEEKDAYS_LONG, dayLabel } from './common.js';
@@ -164,7 +166,7 @@ export function recapImage(kind, entry) {
 export function buildRecap(data, fm) {
   const artists = combine(splitGroups((data.topArtists || []).map((a) => ({ ...a }))), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name));
   const albums = combine((data.topAlbums || []).map((a) => ({ ...a })), (fm?.albums || []).map((a) => ({ name: a.name, artist: a.artist, plays: a.plays, image: a.image })), (a) => `${fold(a.name)}|${fold(a.artist)}`);
-  const server = (data.topTracks || []).map((t) => ({ name: t.item.Name, artist: t.item.Artists?.[0] || t.item.AlbumArtist || '', plays: t.plays, item: t.item }));
+  const server = mergeVersions(data.topTracks, (t) => t.item).map((t) => ({ name: t.item.Name, artist: t.item.Artists?.[0] || t.item.AlbumArtist || '', plays: t.plays, item: t.item }));
   const lastfm = (fm?.tracks || []).map((t) => {
     const same = server.find((s) => fold(s.name) === fold(t.name) && fold(s.item.Artists?.join(' ') || s.artist).includes(fold(t.artist)));
     return { name: t.name, artist: same ? same.artist : t.artist, plays: t.plays };
@@ -177,21 +179,19 @@ export function buildRecap(data, fm) {
   const genres = [...genreCount].sort((a, b) => b[1] - a[1]).slice(0, 3);
 
   // Aktivster Monat und Wochentag aus der Hörzeit je Tag
-  const months = new Map();
-  const weekdays = new Array(7).fill(0);
-  for (const day of data.perDay || []) {
-    // Ein Tag ohne Datum (älterer Dienst) zählt nicht, statt die ganze Seite mitzureißen
-    if (!day?.date) continue;
-    months.set(day.date.slice(0, 7), (months.get(day.date.slice(0, 7)) || 0) + day.seconds);
-    weekdays[(new Date(`${day.date}T12:00:00`).getDay() + 6) % 7] += day.seconds;
-  }
+  const { weekdays, months, streak, count, daily, best, period } = recapDays(data.perDay);
+  const listened = listenSeconds(data.seconds || 0, data.plays, fm?.plays);
   const bestMonth = [...months].sort((a, b) => b[1] - a[1])[0];
   const bestDay = weekdays.reduce((best, seconds, i) => (seconds > weekdays[best] ? i : best), 0);
 
   return {
     // Hörzeit samt dem, was nur Last.fm kennt (geschätzt wie in der Statistik)
-    seconds: listenSeconds(data.seconds, data.plays, fm?.plays).seconds,
-    activeDays: data.activeDays,
+    seconds: listened.seconds,
+    estimated: listened.estimated > 0,
+    activeDays: count,
+    daily,
+    best,
+    period,
     songs: Math.max(data.tracks || 0, fm?.totals?.tracks || 0),
     artistCount: fm?.totals?.artists || artists.length,
     // Der Server nennt höchstens 40 Künstler: dann ist die Zahl nur eine Untergrenze
@@ -201,7 +201,9 @@ export function buildRecap(data, fm) {
     tracks: tracks.slice(0, 5),
     genres,
     month: months.size >= 2 && bestMonth ? { label: new Date(`${bestMonth[0]}-15T12:00:00`).toLocaleDateString('de', { month: 'long', year: 'numeric' }), seconds: bestMonth[1] } : null,
-    weekday: data.activeDays >= 2 && weekdays[bestDay] > 0 ? { label: WEEKDAYS_LONG[bestDay], seconds: weekdays[bestDay] } : null,
+    weekdays,
+    streak,
+    weekday: count >= 2 && weekdays[bestDay] > 0 ? { index: bestDay, label: WEEKDAYS_LONG[bestDay], seconds: weekdays[bestDay] } : null,
     since: data.since,
   };
 }

@@ -1,3 +1,5 @@
+import { temporary } from './player/offlineReports.js';
+
 // Gehörte Zeit eines Titels. Zählt die tatsächlich gelaufene Zeit, nicht die Stelle: Wer auf 95 % spult, hat den Titel
 // nicht gehört (heard.js wendet die Regel auf diese Zeit an).
 
@@ -52,7 +54,9 @@ export function reportOnClose(body, { native, send, later }) {
       keepalive: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    })?.catch?.(() => {});
+    })?.then?.((response) => {
+      if (response && !response.ok && temporary(response.status)) later(body);
+    }, () => later(body));
   } catch {
     later(body);
   }

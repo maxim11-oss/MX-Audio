@@ -3,10 +3,11 @@
 // Was offline zu Ende gehört wurde und noch an Jellyfin (und damit Last.fm) muss
 export const LATER_KEY = 'musikapp.laterReports';
 export function laterReport(body) {
+  if (!(body.positionMs > 0)) return;
   try {
     const list = JSON.parse(localStorage.getItem(LATER_KEY) || '[]');
     list.push(body);
-    localStorage.setItem(LATER_KEY, JSON.stringify(list.slice(-300)));
+    localStorage.setItem(LATER_KEY, JSON.stringify(list));
   } catch {
     // Ohne Speicher geht diese Meldung verloren
   }

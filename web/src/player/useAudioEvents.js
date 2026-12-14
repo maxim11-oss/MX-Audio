@@ -25,7 +25,8 @@ export function useAudioEvents(R, p) {
     },
     onPause: (e) => {
       // Ein Fehler hält das Element auch an; darum kümmert sich troubled(), gewollt ist die Pause nicht
-      if (!mine(e) || audioRef.current.error) return;
+      // Beim Wechsel der Quelle kann das alte pause-Ereignis erst nach play() eintreffen.
+      if (!mine(e) || audioRef.current.error || !e.currentTarget.paused) return;
       setPlaying(false);
       clearTimeout(trouble.current.timer);
       clearTimeout(trouble.current.stall);

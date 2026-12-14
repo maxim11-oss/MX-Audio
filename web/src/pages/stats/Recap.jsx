@@ -1,15 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../../api.js';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { yearRing } from './recapDays.js';
+import { YearPoster } from './YearPoster.jsx';
 import { Cover } from '../../Cover.jsx';
 import Dialog from '../../Dialog.jsx';
 import { Icon } from '../../icons.jsx';
 import { playsText, span } from '../../format.js';
 import Art from '../../Art.jsx';
-import { useTint } from '../../tint.js';
-import { recordError } from '../../errorLog.js';
-import { number, RECAP_RANGE, NONE } from './common.js';
+import { number, NONE, WEEKDAYS, dayLabel } from './common.js';
 import { useLibraryImages } from './useLibraryImages.js';
-import { afterStats } from './remembered.js';
 import { recapImage, buildRecap } from './statsMath.js';
 
 function RecapPic({ kind, entry }) {
@@ -19,25 +17,84 @@ function RecapPic({ kind, entry }) {
 }
 
 // ── „Dein Jahr“ als Geschichte wie Spotify Wrapped ──
-// Vollbild, je Karte eine Aussage in großer Schrift auf der Farbe ihres Covers. Die Karten laufen von selbst weiter
+// Die Karten laufen von selbst weiter
 // (Balken oben); Tippen rechts: weiter, links: zurück, Gedrückthalten: anhalten. Pfeiltasten und Leertaste am PC.
 const CARD_MS = 6500;
 
-// Die Fläche einer Karte: die Farbe des Covers, abgedunkelt, damit weiße Schrift immer gut lesbar bleibt
-function RecapCard({ imageId, children }) {
-  const tint = useTint(imageId);
+// In jeder Rangliste bekommt Platz eins das große Cover. Es gibt keine zweite Seite mit denselben Namen.
+function Ranking({ entries, kind }) {
+  const artist = kind === 'artist';
+  const first = entries[0];
   return (
-    <section className="recap-card" style={tint ? { '--recap': tint } : undefined}>
-      {children}
-    </section>
+    <div className="recap-ranking">
+      <p className="recap-kicker">{artist ? 'Dein Top-Künstler' : 'Dein Top-Song'}</p>
+      <div className={`recap-pic${artist ? ' round' : ''}`}>
+        <RecapPic kind={kind} entry={first} />
+        <b aria-label="Platz 1">01</b>
+      </div>
+      <h2 className="recap-name" data-long={first.name.length > 24}>{first.name}</h2>
+      <p className="recap-line">{!artist && first.artist && <>{first.artist} · </>}{playsText(first.plays)}</p>
+      {entries.length > 1 && (
+        <ol className="recap-top" start={2}>
+          {entries.slice(1).map((entry, i) => (
+            <li key={i} style={{ '--rank': i }}>
+              <span className="recap-no">0{i + 2}</span>
+              <span className={`recap-thumb${artist ? ' round' : ''}`}><RecapPic kind={kind} entry={entry} /></span>
+              <span className="recap-top-text" title={[entry.name, entry.artist].filter(Boolean).join(' · ')}>
+                <strong>{entry.name}</strong>
+                {!artist && <small>{entry.artist}</small>}
+              </span>
+              <span className="recap-count">{number.format(entry.plays)}×</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+const ListeningRing = memo(function ListeningRing({ daily }) {
+  const lines = yearRing(daily);
+  return (
+    <svg className="recap-ring" viewBox="-200 -200 400 400" aria-hidden="true">
+      {[false, true].map((active) => (
+        <path key={String(active)} opacity={active ? 1 : .22} d={lines.filter((line) => line.active === active)
+          .map(({ x1, y1, x2, y2 }) => `M${x1} ${y1}L${x2} ${y2}`).join('')} />
+      ))}
+    </svg>
+  );
+});
+
+function Grooves() {
+  return (
+    <svg className="recap-grooves" viewBox="-200 -200 400 400" aria-hidden="true">
+      {Array.from({ length: 28 }, (_, i) => (
+        <ellipse key={i} rx="185" ry="78" transform={`rotate(${i * 6.43})`} />
+      ))}
+    </svg>
   );
 }
 
 function RecapView({ recap, onClose }) {
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [manual] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [paused, setPaused] = useState(manual);
+  const [holding, setHolding] = useState(false);
+  const [hidden, setHidden] = useState(document.hidden);
+  const stopped = paused || holding || hidden;
   const press = useRef(null);
-  // Fehlende Bilder (Last.fm, Einzelkünstler aus Sammeleinträgen) in der Bibliothek suchen
+  const clock = useRef({ index: 0, left: CARD_MS });
+  useEffect(() => {
+    const change = () => {
+      setHidden(document.hidden);
+      if (document.hidden) {
+        press.current = null;
+        setHolding(false);
+      }
+    };
+    document.addEventListener('visibilitychange', change);
+    return () => document.removeEventListener('visibilitychange', change);
+  }, []);
   const withArtist = useLibraryImages('artists', recap.artists);
   const withAlbum = useLibraryImages('albums', recap.albums);
   const withTrack = useLibraryImages('tracks', recap.tracks);
@@ -45,156 +102,88 @@ function RecapView({ recap, onClose }) {
   const album = recap.albums[0] && withAlbum(recap.albums[0]);
   const tracks = recap.tracks.map(withTrack);
   const minutes = Math.round(recap.seconds / 60);
-  const year = new Date().getFullYear();
-
-  const cards = [];
-  cards.push({
+  const { streak, weekday, month } = recap;
+  const { period, best, activeDays } = recap;
+  const date = { day: 'numeric', month: 'short', year: 'numeric' };
+  const cards = [{
     key: 'intro',
-    imageId: recapImage('artist', artists[0]),
     node: (
       <div className="recap-center">
-        <p className="recap-kicker">Dein Jahr</p>
-        <h2 className="recap-giant">{year}</h2>
-        <p className="recap-line">
-          {new Date(Date.now() - 364 * 86400000).toLocaleDateString('de', { day: 'numeric', month: 'short', year: 'numeric' })} – {new Date().toLocaleDateString('de', { day: 'numeric', month: 'short', year: 'numeric' })}
-        </p>
+        <p className="recap-kicker">Deine letzten</p>
+        <h2 className="recap-giant">365</h2>
+        <p className="recap-name">Tage in Musik</p>
+        <p className="recap-small">{period}</p>
+      </div>
+    ),
+  }];
+  if (minutes > 0) cards.push({
+    key: 'minutes',
+    node: (
+      <div className="recap-center">
+        <p className="recap-kicker">{recap.estimated ? 'Geschätzte Hörzeit' : 'Deine Hörzeit'}</p>
+        <div className="recap-dial">
+          {best && <ListeningRing daily={recap.daily} />}
+          <h2 className="recap-giant" style={{ '--digits': number.format(minutes).length }}>{number.format(minutes)}</h2>
+          <p className="recap-name">{minutes === 1 ? 'Minute' : 'Minuten'}</p>
+        </div>
+        {best ? (
+          <div className="recap-peak">
+            <p className="recap-line">{activeDays > 1 ? 'Dein Rekordtag' : 'Dein Hörtag'} · {dayLabel(best.date, date)}</p>
+            <p className="recap-small">{best.seconds < 30 ? 'Unter einer Minute' : span(best.seconds)} gehört</p>
+            <p className="recap-legend">Ein Strich pro Tag auf Jellyfin. Je länger, desto mehr Musik.</p>
+          </div>
+        ) : recap.songs > 1 && <p className="recap-small">{number.format(recap.songs)} verschiedene Songs</p>}
       </div>
     ),
   });
-  if (minutes > 0) {
-    cards.push({
-      key: 'minutes',
-      imageId: recapImage('track', tracks[0]),
-      node: (
-        <div className="recap-center">
-          <p className="recap-line">Du hast</p>
-          <h2 className="recap-giant">{number.format(minutes)}</h2>
-          <p className="recap-line">Minuten Musik gehört.</p>
-          {minutes >= 1440 && <p className="recap-small">Das sind {number.format(Math.floor(minutes / 1440))} Tage am Stück.</p>}
+  if (tracks.length) cards.push({ key: 'track', node: <Ranking entries={tracks} kind="track" /> });
+  if (streak) cards.push({
+    key: 'streak',
+    node: (
+      <div className="recap-center">
+        <p className="recap-kicker">Deine längste Hörserie</p>
+        <h2 className="recap-giant">{streak.length}</h2>
+        <p className="recap-name">Tage in Folge</p>
+        <p className="recap-small">{dayLabel(streak.start, date)} – {dayLabel(streak.end, date)}</p>
+      </div>
+    ),
+  });
+  if (artists.length) cards.push({ key: 'artist', node: <Ranking entries={artists} kind="artist" /> });
+  if (weekday) cards.push({
+    key: 'rhythm',
+    node: (
+      <div className="recap-center">
+        <p className="recap-kicker">Dein stärkster Wochentag</p>
+        <h2 className="recap-name">{weekday.label}</h2>
+        <div className="recap-week" role="img" aria-label={WEEKDAYS.map((day, i) => day + ' ' + span(recap.weekdays[i])).join(', ')}>
+          {WEEKDAYS.map((day, i) => (
+            <span key={day} className={i === weekday.index ? 'peak' : ''}>
+              <i style={{ height: `${85 * recap.weekdays[i] / weekday.seconds}%` }} />{day}
+            </span>
+          ))}
         </div>
-      ),
-    });
-  }
-  if (artists[0]) {
-    cards.push({
-      key: 'artist',
-      imageId: recapImage('artist', artists[0]),
-      node: (
-        <div className="recap-center">
-          <p className="recap-kicker">Dein Top-Künstler</p>
-          <div className="recap-pic round">
-            <RecapPic kind="artist" entry={artists[0]} />
-          </div>
-          <h2 className="recap-name">{artists[0].name}</h2>
-          <p className="recap-line">
-            {playsText(artists[0].plays)} · {span(artists[0].time)}
-          </p>
-        </div>
-      ),
-    });
-  }
-  if (artists.length >= 3) {
-    cards.push({
-      key: 'artists',
-      imageId: recapImage('artist', artists[1]),
-      node: (
-        <>
-          <p className="recap-kicker">Deine Top-Künstler</p>
-          <ol className="recap-top">
-            {artists.map((artist, i) => (
-              <li key={artist.name}>
-                <span className="recap-no">{i + 1}</span>
-                <span className="recap-thumb round">
-                  <RecapPic kind="artist" entry={artist} />
-                </span>
-                <strong>{artist.name}</strong>
-              </li>
-            ))}
-          </ol>
-        </>
-      ),
-    });
-  }
-  if (tracks[0]) {
-    cards.push({
-      key: 'track',
-      imageId: recapImage('track', tracks[0]),
-      node: (
-        <div className="recap-center">
-          <p className="recap-kicker">Dein Top-Song</p>
-          <div className="recap-pic">
-            <RecapPic kind="track" entry={tracks[0]} />
-          </div>
-          <h2 className="recap-name">{tracks[0].name}</h2>
-          <p className="recap-line">{tracks[0].artist}</p>
-          <p className="recap-small">{number.format(tracks[0].plays)} Mal gehört</p>
-        </div>
-      ),
-    });
-  }
-  if (tracks.length >= 3) {
-    cards.push({
-      key: 'tracks',
-      imageId: recapImage('track', tracks[1]),
-      node: (
-        <>
-          <p className="recap-kicker">Deine Top-Songs</p>
-          <ol className="recap-top">
-            {tracks.map((track, i) => (
-              <li key={`${track.artist}-${track.name}`}>
-                <span className="recap-no">{i + 1}</span>
-                <span className="recap-thumb">
-                  <RecapPic kind="track" entry={track} />
-                </span>
-                <span className="recap-top-text">
-                  <strong>{track.name}</strong>
-                  <small>{track.artist}</small>
-                </span>
-              </li>
-            ))}
-          </ol>
-        </>
-      ),
-    });
-  }
-  if (album) {
-    cards.push({
-      key: 'album',
-      imageId: recapImage('album', album),
-      node: (
-        <div className="recap-center">
-          <p className="recap-kicker">Dein Top-Album</p>
-          <div className="recap-pic">
-            <RecapPic kind="album" entry={album} />
-          </div>
-          <h2 className="recap-name">{album.name}</h2>
-          <p className="recap-line">{album.artist}</p>
-        </div>
-      ),
-    });
-  }
-  if (recap.weekday || recap.month) {
-    cards.push({
-      key: 'rhythm',
-      imageId: recapImage('album', album),
-      node: (
-        <div className="recap-center">
-          {recap.weekday && (
-            <>
-              <p className="recap-line">Am meisten Musik lief</p>
-              <h2 className="recap-name">{recap.weekday.label}s</h2>
-            </>
-          )}
-          {recap.month && <p className="recap-small">Dein stärkster Monat: {recap.month.label}</p>}
-        </div>
-      ),
-    });
-  }
+        <p className="recap-line">{weekday.label}s hast du insgesamt {span(weekday.seconds)} Musik gehört.</p>
+        {month && <p className="recap-small">Am meisten lief im {month.label}.</p>}
+      </div>
+    ),
+  });
+  if (album) cards.push({
+    key: 'album',
+    node: (
+      <div className="recap-center">
+        <p className="recap-kicker">Dein Top-Album</p>
+        <div className="recap-pic"><RecapPic kind="album" entry={album} /></div>
+        <h2 className="recap-name">{album.name}</h2>
+        <p className="recap-line">{album.artist}</p>
+        <p className="recap-small">{playsText(album.plays)}</p>
+      </div>
+    ),
+  });
   cards.push({
     key: 'summary',
-    imageId: recapImage('artist', artists[0]),
     node: (
       <div className="recap-summary">
+        <h2 className="recap-name">Dein Jahr in Musik</h2>
         {artists[0] && (
           <div className="recap-summary-pic">
             <RecapPic kind="artist" entry={artists[0]} />
@@ -225,42 +214,51 @@ function RecapView({ recap, onClose }) {
         <div className="recap-summary-cols">
           {minutes > 0 && (
             <div>
-              <h3>Minuten</h3>
+              <h3>{recap.estimated ? 'Minuten (geschätzt)' : 'Minuten'}</h3>
               <p className="recap-summary-big">{number.format(minutes)}</p>
             </div>
           )}
-          {recap.genres[0] && (
+          {recap.genres[0] ? (
             <div>
               <h3>Top-Genre</h3>
               <p className="recap-summary-big">{recap.genres[0][0]}</p>
             </div>
+          ) : recap.songs > 0 && (
+            <div>
+              <h3>Verschiedene Songs</h3>
+              <p className="recap-summary-big">{number.format(recap.songs)}</p>
+            </div>
           )}
         </div>
-        <p className="recap-summary-foot">MX Audio · Dein Jahr {year}</p>
+        <YearPoster recap={recap} />
       </div>
     ),
   });
 
   const last = cards.length - 1;
-  const step = (by) => setIndex((now) => {
-    const next = now + by;
-    if (next > last) {
-      onClose();
-      return now;
-    }
-    return Math.max(0, next);
-  });
+  const step = (by) => {
+    if (index + by > last) return;
+    setIndex(Math.max(0, index + by));
+  };
   // Von selbst weiter, außer auf der letzten Karte oder solange gedrückt gehalten wird
   useEffect(() => {
-    if (paused || index === last) return undefined;
-    const timer = setTimeout(() => setIndex((now) => Math.min(last, now + 1)), CARD_MS);
-    return () => clearTimeout(timer);
-  }, [index, paused, last]);
+    if (clock.current.index !== index) clock.current = { index, left: CARD_MS };
+    if (stopped || index === last) return undefined;
+    const start = performance.now();
+    const timer = setTimeout(() => setIndex((now) => Math.min(last, now + 1)), clock.current.left);
+    return () => {
+      clearTimeout(timer);
+      clock.current.left = Math.max(0, clock.current.left - (performance.now() - start));
+    };
+  }, [index, stopped, last]);
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'ArrowRight') step(1);
+      if (document.querySelector('.recap-poster[open]') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Home') setIndex(0);
+      else if (e.key === 'End') setIndex(last);
+      else if (e.key === 'ArrowRight') step(1);
       else if (e.key === 'ArrowLeft') step(-1);
-      else if (e.key === ' ') {
+      else if (e.key === ' ' && e.target?.tagName !== 'BUTTON') {
         e.preventDefault();
         setPaused((p) => !p);
       }
@@ -272,71 +270,65 @@ function RecapView({ recap, onClose }) {
 
   // Kurz tippen: links zurück, sonst weiter. Länger halten (über 250 ms): nur anhalten
   const down = (e) => {
-    press.current = { at: Date.now(), x: e.clientX };
-    setPaused(true);
+    if (!e.isPrimary || e.button !== 0 || e.target.closest('button')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    press.current = { at: Date.now(), x: e.clientX, y: e.clientY };
+    setHolding(true);
   };
   const up = (e) => {
+    if (!e.isPrimary) return;
     const start = press.current;
     press.current = null;
-    setPaused(false);
-    if (!start || Date.now() - start.at > 250) return;
+    setHolding(false);
+    if (!start) return;
+    const dx = e.clientX - start.x;
+    if (Math.abs(e.clientY - start.y) > Math.max(8, Math.abs(dx))) return;
+    if (Math.abs(dx) > 50) return step(dx < 0 ? 1 : -1);
+    if (Date.now() - start.at > 250) return;
     const box = e.currentTarget.getBoundingClientRect();
     step(e.clientX - box.left < box.width * 0.3 ? -1 : 1);
   };
 
   return (
     <Dialog className="recap" label="Dein Jahr" onClose={onClose} focusSelf>
-      <div className="recap-stage">
+      <div className="recap-stage" data-slide={card.key} data-paused={stopped}>
         <ol className="recap-progress" aria-hidden="true">
           {cards.map((c, i) => (
             <li key={c.key} className={i < index ? 'done' : i === index ? 'now' : ''}>
-              <i style={i === index ? { animationDuration: `${CARD_MS}ms`, animationPlayState: paused ? 'paused' : 'running' } : undefined} />
+              <i style={i === index ? { animationDuration: `${CARD_MS}ms`, animationPlayState: stopped ? 'paused' : 'running' } : undefined} />
             </li>
           ))}
         </ol>
-        <button className="icon-btn recap-close" onClick={onClose} aria-label="Schließen">
-          <Icon name="close" size={24} />
-        </button>
-        <div className="recap-tap" onPointerDown={down} onPointerUp={up} onPointerCancel={() => setPaused(false)} onPointerLeave={() => press.current && setPaused(false)}>
-          <RecapCard key={card.key} imageId={card.imageId}>
-            <div className="recap-content" aria-live="polite">
-              {card.node}
-            </div>
-          </RecapCard>
+        <div className="recap-controls">
+          <span>MX AUDIO <b> / 365</b></span>
+          {index !== last && (
+            <button className="icon-btn" onClick={() => setPaused(!paused)} aria-label={paused ? 'Fortsetzen' : 'Pausieren'}>
+              <Icon name={paused ? 'play' : 'pause'} size={18} />
+            </button>
+          )}
+          <button className="icon-btn" onClick={onClose} aria-label="Schließen"><Icon name="close" size={22} /></button>
+        </div>
+        <div className="recap-tap" onPointerDown={down} onPointerUp={up} onPointerCancel={() => { press.current = null; setHolding(false); }}>
+          <section className="recap-card" key={card.key}>
+            {card.key !== 'minutes' && <Grooves />}
+            <div className="recap-content" aria-live="polite">{card.node}</div>
+          </section>
+        </div>
+        <div className="recap-nav">
+          <button className="icon-btn" disabled={!index} aria-label="Zurück" onClick={() => step(-1)}><Icon name="back" size={22} /></button>
+          <span aria-live="polite">{index + 1} / {cards.length}</span>
+          {index === last
+            ? <button className="recap-replay" onClick={() => { setPaused(manual); setIndex(0); }}>Nochmal</button>
+            : <button className="icon-btn" aria-label="Weiter" onClick={() => step(1)}><Icon name="back" size={22} /></button>}
         </div>
       </div>
     </Dialog>
   );
 }
 
-// Der Einstieg oben in der Statistik: holt die 365 Tage selbst (unabhängig vom gewählten Zeitraum) und erscheint
-// nur, wenn es etwas zu zeigen gibt. Eine ruhige Zeile mit dem Bild des Top-Künstlers.
-export function RecapEntry({ lastfm }) {
-  const [data, setData] = useState(null);
-  const [fm, setFm] = useState(null);
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    // Der Jahresrückblick (365 Tage, die schwerste Abfrage) wartet auf die Zahlen der Woche, die der erste Bildschirm braucht
-    afterStats(400)
-      .then(() => alive && api(`/music/stats?range=${RECAP_RANGE}`))
-      .then((answer) => answer && alive && setData(answer))
-      .catch((err) => recordError('Statistik: Jahresrückblick', err));
-    return () => {
-      alive = false;
-    };
-  }, []);
-  useEffect(() => {
-    setFm(null);
-    if (!lastfm) return undefined;
-    let alive = true;
-    api(`/lastfm/overview?days=${RECAP_RANGE}`)
-      .then((answer) => alive && !answer.error && setFm(answer))
-      .catch((err) => recordError('Statistik: Last.fm Jahresrückblick', err));
-    return () => {
-      alive = false;
-    };
-  }, [lastfm]);
+// Die Jahresansicht hat bereits beide Datenquellen geladen.
+export function RecapEntry({ data, fm }) {
+  const [shown, setShown] = useState(null);
   const recap = useMemo(() => (data && (data.plays > 0 || fm?.artists?.length > 0) ? buildRecap(data, fm) : null), [data, fm]);
   // Stabile Liste: Ein neues Feld je Zeichnen ließ useLibraryImages bei jedem Durchgang neu suchen
   const topArtist = useMemo(() => (recap ? recap.artists.slice(0, 1) : NONE), [recap]);
@@ -345,18 +337,19 @@ export function RecapEntry({ lastfm }) {
   const face = recap.artists[0] && top(recap.artists[0]);
   return (
     <>
-      <button className="recap-entry" onClick={() => setShown(true)}>
+      <button className="recap-entry recap-year" onClick={() => setShown(recap)}>
         {face && (
           <span className="recap-entry-pic">
             <RecapPic kind="artist" entry={face} />
           </span>
         )}
         <span className="recap-entry-text">
-          <strong>Dein Jahr {new Date().getFullYear()}</strong>
-          <small>Deine Musik der letzten 365 Tage</small>
+          <strong>Dein Jahr in Musik</strong>
+          <small>365 Tage · Rückblick starten</small>
         </span>
+        <Icon name="play" size={24} />
       </button>
-      {shown && <RecapView recap={recap} onClose={() => setShown(false)} />}
+      {shown && <RecapView recap={shown} onClose={() => setShown(null)} />}
     </>
   );
 }

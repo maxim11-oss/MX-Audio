@@ -1,7 +1,3 @@
-/* ── „Dein Jahr“: Geschichte wie Spotify Wrapped (Neubau 30.11.2026) ─────────
-   Jede Karte eine Aussage in großer, fetter Schrift auf einer ruhigen Fläche in der Farbe ihres Covers (--recap,
-   aus tint.js). Keine Verläufe, keine Knöpfe zum Blättern: Tippen rechts/links, Balken oben. */
-
 /* Einstieg in der Statistik: eine ruhige Zeile mit dem Bild des Top-Künstlers */
 .recap-entry {
   display: flex;
@@ -44,264 +40,262 @@ html:not(.touch) .recap-entry:hover {
   font-size: 0.875rem;
 }
 
-/* Vollbild */
-.recap {
-  --recap: #2a2a2a;
+/* Jahresrückblick. Der Plattenaufdruck wechselt mit dem Kapitel. */
+.stats .sx-recaps .recap-year.recap-entry {
+  background: repeating-radial-gradient(circle at 89% 145%, transparent 0 7px, #bba8ff40 8px 9px), #311c69;
+  color: #fff;
+  padding: 1rem;
+  border-radius: 14px;
+}
+.recap-year .recap-entry-text small { color: #e2d9ff; }
+.recap-year > svg { margin-left: auto; flex: none; }
+.recap-year .recap-entry-pic { box-shadow: 0 0 0 5px #160e2c, 0 0 0 6px #bda9ff; margin-right: .4rem; }
+
+dialog.recap {
   position: fixed;
   inset: 0;
   width: 100vw;
-  max-width: none;
   height: 100dvh;
+  max-width: none;
   max-height: none;
   margin: 0;
   padding: 0;
   border: 0;
-  background: #000;
-  color: #fff;
-}
-.recap::backdrop {
-  background: #000;
+  background: #08080b;
+  overflow: hidden;
 }
 .recap-stage {
+  --paper: #281451;
+  --type: #fff6eb;
+  --pop: #d3ff53;
+  --edge: clamp(16px, 5cqi, 30px);
+  container-type: size;
   position: relative;
-  width: min(100%, 30rem);
+  width: min(100%, 32rem);
   height: 100%;
-  margin: 0 auto;
+  margin: auto;
+  isolation: isolate;
+  overflow: clip;
+  color: var(--type);
+  background: var(--paper);
 }
-/* Am PC steht die Geschichte als hohe Karte in der Mitte, am Handy füllt sie den Bildschirm */
-@media (min-width: 761px) {
+@media (min-width: 760px) {
   .recap-stage {
-    height: min(100%, 52rem);
+    height: min(92dvh, 58rem);
     top: 50%;
     transform: translateY(-50%);
-  }
-  .recap-card {
-    border-radius: 12px;
+    border-radius: 22px;
   }
 }
-
-/* Balken oben: einer je Karte, der laufende füllt sich */
-.recap-progress {
+.recap-stage[data-slide="minutes"] { --paper: #c9fc50; --type: #152313; --pop: #23281c; }
+.recap-stage[data-slide="track"] { --paper: #191333; --pop: #ffc2de; }
+.recap-stage[data-slide="artist"] { --paper: #501937; --pop: #ffce91; }
+.recap-stage[data-slide="streak"] { --paper: #ffb6db; --type: #34132b; --pop: #451342; }
+.recap-stage[data-slide="rhythm"] { --paper: #052d30; --pop: #84ffe0; }
+.recap-stage[data-slide="album"] { --paper: #ff895c; --type: #231526; --pop: #26123c; }
+.recap-stage[data-slide="summary"] { --paper: #171126; --pop: #d3ff53; }
+.recap-progress, .recap-controls, .recap-nav {
   position: absolute;
-  top: calc(0.75rem + env(safe-area-inset-top, 0px));
-  left: 0.75rem;
-  right: 0.75rem;
   z-index: 2;
+  inset-inline: var(--edge);
   display: flex;
+  align-items: center;
+  font: 800 .8rem/1 var(--body);
+  letter-spacing: .08em;
+}
+.recap-progress {
+  top: calc(12px + env(safe-area-inset-top, 0px));
   gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.recap-progress li { flex: 1; height: 3px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, currentColor 25%, transparent); }
+.recap-progress i { display: block; height: 100%; background: currentColor; transform-origin: left; transform: scaleX(0); }
+.recap-progress .done i, .recap-progress .now:last-child i { transform: scaleX(1); }
+.recap-progress .now:not(:last-child) i { animation: recap-fill linear forwards; }
+@keyframes recap-fill { to { transform: scaleX(1); } }
+.recap-controls { top: calc(20px + env(safe-area-inset-top, 0px)); }
+.recap-controls span { margin-right: auto; }
+.recap-controls b { color: var(--pop); }
+.recap-nav { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); justify-content: space-between; }
+.recap-nav span { position: absolute; left: 50%; transform: translateX(-50%); }
+.recap-stage button.icon-btn, .recap-replay { color: inherit; width: 44px; height: 44px; border-radius: 50%; }
+.recap-stage button:disabled { opacity: .24; }
+.recap-stage button:enabled:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.recap-nav .icon-btn:last-child svg { transform: rotate(180deg); }
+.recap-replay { width: auto; padding: 0 14px; background: transparent; border: 1px solid; border-radius: 24px; font-weight: 700; }
+.recap-card, .recap-tap { height: 100%; }
+.recap-tap { user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+.recap-grooves {
+  position: absolute;
+  width: 124%;
+  top: 0;
+  right: -60%;
+  --lift: -28%; transform: translateY(var(--lift));
+  fill: none;
+  stroke: var(--pop);
+  stroke-width: 1.35;
+  opacity: .21;
   pointer-events: none;
 }
-.recap-progress li {
-  flex: 1;
-  height: 3px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--white-30);
-}
-.recap-progress li i {
-  display: block;
-  height: 100%;
-  background: #fff;
-  transform-origin: left;
-  transform: scaleX(0);
-}
-.recap-progress li.done i {
-  transform: scaleX(1);
-}
-.recap-progress li.now i {
-  animation: recap-fill linear forwards;
-}
-@keyframes recap-fill {
-  to {
-    transform: scaleX(1);
-  }
-}
-.recap-close {
-  position: absolute;
-  top: calc(1.25rem + env(safe-area-inset-top, 0px));
-  right: 0.5rem;
-  z-index: 3;
-  color: #fff;
-}
-
-.recap-tap {
-  height: 100%;
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.recap-card {
-  display: flex;
-  height: 100%;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--recap) 90%, #000);
-  transition: background var(--m-slower) var(--m-ease-out);
+:is([data-slide="intro"], [data-slide="streak"]) .recap-grooves {
+  width: 155%;
+  top: 50%;
+  right: -27.5%;
+  --lift: -50%;
+  transform: translateY(var(--lift));
+  opacity: .42;
+  mask-image: radial-gradient(circle, transparent 26%, black 57%);
 }
 .recap-content {
+  position: absolute;
+  inset: calc(66px + env(safe-area-inset-top, 0px)) 0 calc(58px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  width: 100%;
-  padding: calc(3.75rem + env(safe-area-inset-top, 0px)) 1.5rem calc(2rem + env(safe-area-inset-bottom, 0px));
-  box-sizing: border-box;
-  animation: recap-in var(--m-slow) var(--m-ease-out);
-}
-@keyframes recap-in {
-  from {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .recap-content {
-    animation: none;
-  }
-}
-
-/* Schrift: fett und groß wie bei Wrapped */
-.recap-center {
-  display: grid;
-  justify-items: center;
-  gap: 0.5rem;
+  justify-content: safe center;
+  padding-inline: var(--edge);
+  overflow: auto;
+  overscroll-behavior: contain;
   text-align: center;
-}
-.recap-kicker {
-  margin: 0 0 0.5rem;
-  font: 700 1.05rem/1.2 var(--body);
-}
-.recap-giant {
-  margin: 0;
-  font: 800 clamp(4.5rem, 24vw, 8rem)/0.9 var(--body);
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-}
-.recap-name {
-  margin: 0.75rem 0 0;
-  font: 800 clamp(2.2rem, 10vw, 3.2rem)/1 var(--body);
-  letter-spacing: -0.03em;
-  text-wrap: balance;
   overflow-wrap: anywhere;
 }
-.recap-line {
-  margin: 0;
-  font: 600 1.25rem/1.3 var(--body);
-}
-.recap-small {
-  margin: 0.75rem 0 0;
-  color: rgb(255 255 255 / 0.8);
-  font-size: 1rem;
-}
-
-/* Großes Bild */
-.recap-pic {
-  width: min(68vw, 17rem);
-  aspect-ratio: 1;
-}
-.recap-pic .cover,
-.recap-pic img,
-.recap-thumb .cover,
-.recap-thumb img,
-.recap-summary-pic .cover,
-.recap-summary-pic img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 4px;
-  box-shadow: 0 20px 40px -16px rgb(0 0 0 / 0.8);
-}
-.recap-pic.round .cover,
-.recap-pic.round img,
-.recap-thumb.round .cover,
-.recap-thumb.round img {
-  border-radius: 50%;
-}
-
-/* Top 5 */
-.recap-top {
+.recap-content > * { flex: none; min-width: 0; }
+.recap-content :is(h2,h3,p,ol) { margin: 0; padding: 0; color: inherit; }
+.recap-center, .recap-ranking, .recap-summary {
   display: grid;
-  gap: 1.1rem;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: clamp(6px, 1.35cqh, 14px);
 }
+.recap-content .recap-kicker { font: 800 clamp(12px, 3.5cqi, 16px)/1.2 var(--body); text-transform: uppercase; letter-spacing: .105em; color: var(--pop); }
+.recap-content .recap-giant {
+  color: var(--pop);
+  font: 800 min(36cqh, 43cqi, calc(131cqi / var(--digits, 3)))/.93 var(--body);
+  letter-spacing: -.025em;
+  padding-right: .07em;
+}
+.recap-content .recap-name { font: 800 min(10cqi, 6.5cqh)/1.04 var(--body); letter-spacing: -.045em; text-wrap: balance; }
+.recap-line { font: 650 min(4.6cqi, 2.8cqh)/1.3 var(--body); text-wrap: balance; }
+.recap-small { font: 550 min(3.9cqi, 2.4cqh)/1.4 var(--body); opacity: .88; }
+.recap-pic, .recap-summary-pic { width: min(65cqi, 36cqh); aspect-ratio: 1; position: relative; }
+.recap-pic { margin-block: 1.5cqh; }
+.recap-stage :is(.recap-pic,.recap-thumb,.recap-summary-pic) :is(.cover,img) { display: grid; place-items: center; width: 100%; height: 100%; object-fit: cover; border-radius: 7%; }
+.recap-stage .round :is(.cover,img) { border-radius: 50%; }
+.recap-pic b {
+  position: absolute;
+  right: -13%;
+  bottom: -3%;
+  padding: .12em .25em;
+  transform: rotate(-9deg);
+  border-radius: 50%;
+  color: var(--paper);
+  background: var(--pop);
+  font: 800 min(12cqi, 8cqh)/1 var(--body);
+  letter-spacing: -.06em;
+}
+.recap-ranking:has(.recap-top) .recap-pic { width: min(46cqi, 22cqh); }
+.recap-ranking .recap-name { font-size: min(8.5cqi, 5cqh); }
+.recap-ranking { gap: .9cqh; }
+.recap-top { width: 100%; text-align: left; list-style: none; }
 .recap-top li {
   display: grid;
-  grid-template-columns: 1.6rem 56px minmax(0, 1fr);
+  grid-template-columns: 2ch auto minmax(0,1fr) auto;
   align-items: center;
-  gap: 0.9rem;
-}
-.recap-no {
-  font: 800 1.5rem/1 var(--body);
+  gap: 3cqi;
   font-variant-numeric: tabular-nums;
+  padding-block: .72cqh;
+  border-top: 1px solid #ffffff30;
 }
-.recap-thumb {
-  width: 56px;
-  height: 56px;
+.recap-thumb { width: min(11cqi, 6.4cqh); aspect-ratio: 1; }
+.recap-count, .recap-no { color: var(--pop); font-weight: 700; font-size: min(3.8cqi, 2.3cqh); }
+.recap-top-text { display: grid; min-width: 0; font-size: min(4.3cqi, 2.5cqh); line-height: 1.15; }
+.recap-top-text :is(strong,small), .recap-summary li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recap-top-text small { opacity: .72; }
+.recap-week { display: flex; gap: 2.4cqi; width: 100%; margin-block: 3cqh; }
+.recap-week span { flex: 1; display: flex; flex-direction: column; justify-content: end; gap: 8px; height: 28cqh; padding-top: 2rem; box-sizing: content-box; font-weight: 700; }
+.recap-week i { display: block; flex-shrink: 0; min-height: 3px; background: #ffffff55; border-radius: 30px; transform-origin: bottom; }
+.recap-week .peak { color: var(--pop); }
+.recap-week .peak i { background: currentColor; }
+.recap-summary-pic { width: min(39cqi, 19cqh); }
+.recap-summary .recap-name { font-size: min(9cqi, 5cqh); }
+.recap-summary-cols { width: 100%; display: grid; grid-auto-columns: minmax(0,1fr); grid-auto-flow: column; gap: 4cqi; text-align: left; }
+.recap-summary h3 { font: 700 min(3.5cqi, 2.2cqh)/1.6 var(--body); color: var(--pop); }
+.recap-summary ol { list-style: none; counter-reset: recap; }
+.recap-summary li { counter-increment: recap; font: 700 min(4cqi, 2.6cqh)/1.45 var(--body); }
+.recap-summary li::before { content: counter(recap) '  '; opacity: .6; }
+.recap-summary-big { font: 800 min(6.6cqi, 4cqh)/1.05 var(--body); letter-spacing: -.035em; }
+@media (prefers-reduced-motion: no-preference) {
+  .recap-content > *, .recap-top li { animation: recap-rise .45s ease-out backwards; animation-delay: calc(var(--rank, 0) * 80ms); }
+  .recap-grooves { animation: recap-spin 50s linear infinite; }
+  .recap-week i { animation: recap-bars .65s ease-out backwards; }
+  .recap-stage[data-paused="true"] .recap-grooves { animation-play-state: paused; }
 }
-.recap-top strong {
-  overflow: hidden;
-  font: 700 1.3rem/1.2 var(--body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@keyframes recap-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes recap-spin { to { transform: translateY(var(--lift)) rotate(360deg); } }
+@keyframes recap-bars { from { transform: scaleY(0); } }
+.recap-stage .cover-empty {
+  background: radial-gradient(circle, var(--paper) 0 4%, var(--pop) 4% 19%, transparent 20%),
+    repeating-radial-gradient(circle, #191722 0 3%, #353044 3.5% 4%);
 }
-.recap-top-text {
-  display: grid;
-  min-width: 0;
+.recap-stage .cover-empty svg { display: none; }
+.recap-export { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; }
+.recap-export button {
+  min-height: 42px;
+  padding-inline: 1.1rem;
+  font: 750 .92rem var(--body);
+  background: var(--pop);
+  color: var(--paper);
+  border: none;
+  border-radius: 30px;
 }
-.recap-top-text small {
-  overflow: hidden;
-  color: rgb(255 255 255 / 0.75);
-  font-size: 0.95rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.recap-stage .recap-export button:enabled:hover { background: white; }
+.recap-export small { width: 100%; }
 
-/* Zusammenfassung zum Schluss */
-.recap-summary {
-  display: grid;
-  gap: 1.5rem;
-}
-.recap-summary-pic {
-  width: min(52vw, 13rem);
+/* Die Striche beginnen oben und folgen den letzten 365 Tagen im Uhrzeigersinn. */
+.recap-dial {
+  position: relative;
+  width: min(89cqi, 53cqh);
   aspect-ratio: 1;
-  justify-self: center;
-}
-.recap-summary-cols {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  align-content: center;
+  container-type: inline-size;
 }
-.recap-summary h3 {
-  margin: 0 0 0.35rem;
-  color: rgb(255 255 255 / 0.75);
-  font: 600 0.9rem/1.2 var(--body);
+.recap-ring { position: absolute; inset: 0; width: 100%; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; }
+.recap-dial:not(:has(.recap-ring)) {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #15231344, inset 0 0 0 10px var(--paper), inset 0 0 0 11px #15231333;
 }
-.recap-summary ol {
+.recap-dial .recap-giant { font-size: min(29cqi, calc(102cqi / var(--digits))); }
+.recap-dial .recap-name { font-size: 7.5cqi; margin-top: .5em; }
+.recap-peak { display: grid; gap: .35rem; }
+.recap-legend { font-size: clamp(12px, 3.2cqi, 15px); line-height: 1.25; text-wrap: balance; }
+.recap-content .recap-name[data-long="true"] { font-size: min(6cqi, 3.7cqh); }
+.recap-stage .recap-export .recap-preview { background: transparent; color: var(--type); border: 1px solid #ffffff66; }
+.recap-stage .recap-export .recap-preview:hover { color: var(--paper); }
+dialog.recap-poster[open] {
+  position: fixed;
+  inset: 0;
   margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: recap;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: none;
+  padding: max(1rem,env(safe-area-inset-top)) 12px max(1rem,env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-rows: minmax(0,1fr) auto;
+  gap: 12px;
+  justify-items: center;
+  background: #08080b;
+  box-sizing: border-box;
 }
-.recap-summary li {
-  overflow: hidden;
-  font: 700 1rem/1.5 var(--body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  counter-increment: recap;
+.recap-poster img { width: 100%; height: 100%; object-fit: contain; }
+.recap-export .recap-poster button { background: #d3ff53; color: #211041; }
+@media (prefers-reduced-motion: no-preference) {
+  .recap-ring { animation: recap-ring-in .8s cubic-bezier(.2,.8,.25,1) both; }
 }
-.recap-summary li::before {
-  content: counter(recap) ' ';
-}
-.recap-summary-big {
-  margin: 0;
-  font: 800 1.9rem/1.1 var(--body);
-  overflow-wrap: anywhere;
-}
-.recap-summary-foot {
-  margin: 0;
-  color: rgb(255 255 255 / 0.7);
-  font-size: 0.85rem;
+@keyframes recap-ring-in { from { opacity: 0; transform: scale(.8) rotate(-25deg); } }
+@container (max-width: 400px) {
+  .recap-export button { font-size: .85rem; padding-inline: .75rem; }
 }

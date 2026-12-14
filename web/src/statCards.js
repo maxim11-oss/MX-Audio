@@ -1,3 +1,5 @@
+import { yearRing } from './pages/stats/recapDays.js';
+
 // Statistik als Bilderserie im Stil der großen Jahresrückblicke (Statistik → Woche/Monat → „als Bilder“, StatStory.jsx).
 // Flache, kräftige Farbe aus dem buntesten Cover, schmale fette Schrift, echte Cover und Künstlerbilder groß, pro Bild
 // eine Aussage. Wo etwas verspielt aussieht, zeigt es Zahlen: die Treppe unter dem Künstlerbild sind die Tage, die
@@ -365,7 +367,7 @@ export function drawSummary(canvas, info, art = {}) {
     ctx.textAlign = 'left';
   }
   font(ctx, 800, 96);
-  const name = fit(ctx, top?.name || '', W - 200);
+  const name = fit(ctx, top?.name || info.tracks[0]?.name || '', W - 200);
   ctx.fillStyle = s.block;
   ctx.fillRect(72, 190, ctx.measureText(name).width + 56, 124);
   ctx.fillStyle = s.blockText;
@@ -376,6 +378,7 @@ export function drawSummary(canvas, info, art = {}) {
     ['Top-Künstler', info.artists.slice(0, 5).map((a) => a.name)],
     ['Top-Songs', info.tracks.slice(0, 5).map((t) => t.name)],
   ].forEach(([title, names], c) => {
+    if (!names.length) return;
     const x = 72 + c * (colW + 48);
     font(ctx, 700, 32, false);
     ctx.fillStyle = s.soft;
@@ -393,10 +396,11 @@ export function drawSummary(canvas, info, art = {}) {
   ctx.fillStyle = s.soft;
   font(ctx, 700, 32, false);
   ctx.fillText('Minuten gehört', 72, 1500);
-  ctx.fillText('Top-Album', 72 + colW + 48, 1500);
+  if (info.albumName) ctx.fillText('Top-Album', 72 + colW + 48, 1500);
   ctx.fillStyle = s.fg;
   biggest(ctx, info.minutesText, colW, 170, 90, 800);
   ctx.fillText(info.minutesText, 66, 1650);
+  if (!info.albumName) return canvas;
   const ax = 72 + colW + 48;
   picture(ctx, art.album, ax, 1526, 140, 140, s.soft);
   font(ctx, 800, 42);
@@ -416,3 +420,87 @@ export const CARDS = [
   { id: 'hoerzeiten', name: 'Hörzeiten', draw: drawClock },
   { id: 'uebersicht', name: 'Übersicht', draw: drawSummary },
 ];
+
+// Ohne Bildanfragen zeichnen, damit das Poster auch offline exportiert werden kann.
+export function drawYear(canvas, recap) {
+  canvas.width = W;
+  canvas.height = SIZE.height;
+  const ctx = canvas.getContext('2d');
+  const lime = '#d3ff53';
+  const cream = '#fff6eb';
+  const violet = '#c9afff';
+  ctx.fillStyle = '#211041';
+  ctx.fillRect(0, 0, W, SIZE.height);
+  ctx.strokeStyle = '#b88aff55';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 28; i++) {
+    ctx.beginPath();
+    ctx.ellipse(1080, 84, 442, 188, i * Math.PI / 28, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = lime;
+  mono(ctx, 700, 34);
+  ctx.fillText('MX AUDIO / 365', 72, 131);
+  font(ctx, 800, 109);
+  ctx.fillStyle = cream;
+  ctx.fillText('Mein Jahr in Musik', 67, 262, W - 144);
+  mono(ctx, 600, 32);
+  ctx.fillStyle = violet;
+  ctx.fillText(recap.period, 72, 328);
+
+  ctx.save();
+  ctx.translate(W / 2, 731);
+  ctx.scale(1.86, 1.86);
+  ctx.lineWidth = 1.65;
+  ctx.lineCap = 'round';
+  for (const { active, x1, y1, x2, y2 } of yearRing(recap.daily)) {
+    ctx.strokeStyle = active ? lime : '#8465ad';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = lime;
+  const minutes = Math.round(recap.seconds / 60);
+  const value = minutes ? minutes.toLocaleString('de') : '< 1';
+  biggest(ctx, value, 498, 176, 76);
+  ctx.fillText(value, W / 2, 744, 500);
+  font(ctx, 700, 37, false);
+  ctx.fillStyle = cream;
+  ctx.fillText((minutes === 1 ? 'Minute' : 'Minuten') + (recap.estimated ? ' (geschätzt)' : ''), W / 2, 804);
+  if (recap.activeDays) {
+    mono(ctx, 600, 28);
+    ctx.fillStyle = violet;
+    ctx.fillText(recap.activeDays === 1 ? '1 Hörtag' : `${recap.activeDays} Hörtage`, W / 2, 863);
+  }
+  ctx.textAlign = 'left';
+  const lists = [['Top-Künstler', recap.artists], ['Top-Songs', recap.tracks]].filter(([, entries]) => entries.length);
+  const column = (W - 144 + 40) / Math.max(1, lists.length);
+  lists.forEach(([label, entries], i) => {
+    const x = 72 + i * column;
+    ctx.fillStyle = lime;
+    font(ctx, 800, 53);
+    ctx.fillText(label, x, 1196);
+    entries.forEach((entry, rank) => {
+      const y = 1284 + rank * 78;
+      ctx.fillStyle = violet;
+      mono(ctx, 700, 32);
+      ctx.fillText(String(rank + 1), x, y);
+      ctx.fillStyle = cream;
+      biggest(ctx, entry.name, column - 84, 46, 34, 700);
+      ctx.fillText(fit(ctx, entry.name, column - 84), x + 44, y);
+    });
+  });
+  const fact = recap.streak ? `${recap.streak.length} Tage in Folge Musik gehört`
+    : recap.albums[0] ? `Top-Album · ${recap.albums[0].name}`
+    : recap.songs > 1 ? `${recap.songs.toLocaleString('de')} verschiedene Songs` : '';
+  if (fact) {
+    ctx.fillStyle = lime;
+    ctx.fillRect(72, 1680, W - 144, 3);
+    font(ctx, 800, 50);
+    ctx.fillText(fit(ctx, fact, W - 144), 72, 1770);
+  }
+  return canvas;
+}

@@ -70,3 +70,28 @@ test('Kalendermonat: Erster bis Erster des nächsten Monats', () => {
   assert.deepEqual(month('2026-12-01T00:00:00'), ['2026-12-01', '2027-01-01']);
   assert.deepEqual(month('2027-02-28T23:59:59'), ['2027-02-01', '2027-03-01']);
 });
+
+test('Hörserie über die Zeitumstellung, doppelte Tage, Lücken und ungültige Daten', async () => {
+  const { recapDays } = await import('../web/src/pages/stats/recapDays.js');
+  const days = ['2026-03-30', '2026-03-29', '2026-03-28', '2026-03-30', '2026-04-01', '2026-02-31'];
+  const result = recapDays([...days.map((date) => ({ date, seconds: 60 })), { date: '2026-03-31', seconds: 0 }], new Date(2026, 3, 1));
+  assert.deepEqual(result.streak, { length: 3, start: '2026-03-28', end: '2026-03-30' });
+  assert.equal(result.count, 4);
+  assert.deepEqual(result.weekdays, [120, 0, 60, 0, 0, 60, 60]);
+  assert.equal(result.months.get('2026-03'), 240);
+  assert.equal(recapDays([]).streak, null);
+});
+
+test('365 Striche vom ersten bis zum letzten Tag, keine Werte außerhalb des Rückblicks', async () => {
+  const { recapDays, yearRing } = await import('../web/src/pages/stats/recapDays.js');
+  const result = recapDays([null, { date: '2024-01-01', seconds: 9999 }, { date: '2024-01-02', seconds: 50 },
+    { date: '2024-02-29', seconds: 900 }, { date: '2024-12-31', seconds: 15 }, { date: '2025-01-01', seconds: 9999 }], new Date(2024, 11, 31));
+  assert.equal(result.daily.length, 365);
+  assert.equal(result.daily[0], 50);
+  assert.equal(result.daily.at(-1), 15);
+  assert.deepEqual(result.best, { date: '2024-02-29', seconds: 900 });
+  const lines = yearRing(result.daily);
+  assert.equal(lines.filter((line) => line.active).length, 3);
+  assert.ok(lines.every((line) => Number.isFinite(line.x2)));
+  assert.equal(lines[0].y2 < lines[1].y2, true);
+});

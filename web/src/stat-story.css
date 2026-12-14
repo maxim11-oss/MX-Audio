@@ -22,7 +22,7 @@
 .story-entry .recap-entry-text small {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 /* Vollbild: oben Stelle in der Serie und Schließen, in der Mitte das Bild, unten die Knöpfe */
@@ -36,6 +36,7 @@ dialog.stat-story {
   background: rgb(0 0 0 / 0.94);
   max-width: none;
   max-height: none;
+  box-sizing: border-box;
   width: 100vw;
   height: 100dvh;
   display: flex;
@@ -122,3 +123,9 @@ dialog.stat-story::backdrop {
     transition: none;
   }
 }
+
+@media (orientation: landscape) {
+  dialog.stat-story { padding: 4dvh 4vw 0; }
+  .stat-story-bar { padding-bottom: 4dvh; }
+}
+.stat-story-actions { flex-wrap: wrap; }

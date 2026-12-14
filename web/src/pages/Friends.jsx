@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import { ago, count, playsText } from '../format.js';
@@ -59,38 +59,20 @@ function Listening({ users, open }) {
 // Alle Konten dieses Jellyfin-Servers nebeneinander: was gerade läuft, wer am meisten hört und wie ähnlich
 // der Geschmack ist. Was läuft, wird alle halbe Minute neu geholt, solange die Ansicht zu sehen ist.
 // lead=false: Die gemeinsame Statistik steht schon darüber (Stats.jsx GroupStats), Platz und eigene Zahlen fallen weg
-export default function Friends({ range, period, open, lead = true }) {
-  const [state, setState] = useState({ data: null, error: null });
+export default function Friends({ period, open, lead = true, data, error, retry, onSharing }) {
   const [busy, setBusy] = useState(false);
-  // Erneut versuchen nach einem Fehler oder langer Wartezeit
-  const [attempt, setAttempt] = useState(0);
-  const root = useRef(null);
+  const [sharingError, setSharingError] = useState(null);
   const { friends: mine } = useFriends();
   const known = new Set(mine.map((friend) => friend.id));
 
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      api(`/music/friends?range=${range}`)
-        .then((data) => alive && setState({ data, error: null }))
-        .catch((err) => alive && setState((old) => ({ data: old.data, error: err.message })));
-    setState({ data: null, error: null });
-    load();
-    const timer = setInterval(() => !document.hidden && root.current?.offsetParent && load(), 30000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [range, attempt]);
-
-  const { data, error } = state;
   const setSharing = async (share) => {
     setBusy(true);
+    setSharingError(null);
     try {
       const { sharing } = await api('/music/friends/sharing', { method: 'PUT', body: { share } });
-      setState((old) => ({ data: old.data && { ...old.data, sharing }, error: null }));
+      onSharing(sharing);
     } catch (err) {
-      setState((old) => ({ ...old, error: err.message }));
+      setSharingError(err.message);
     }
     setBusy(false);
   };
@@ -102,10 +84,10 @@ export default function Friends({ range, period, open, lead = true }) {
   const listening = others.filter((user) => user.now);
 
   return (
-    <div ref={root}>
+    <div>
       {/* Mit Daten steht ein Fehler (z. B. beim Umschalten des Teilens) einfach darüber; ohne Daten mit „Erneut versuchen“ */}
-      {data && error && <p className="widget-note failure" role="alert">{error}</p>}
-      {!data && <Waiting error={error} retry={() => setAttempt((n) => n + 1)}>Vergleich wird berechnet …</Waiting>}
+      {data && (sharingError || error) && <p className="widget-note failure" role="alert">{sharingError || error}</p>}
+      {!data && <Waiting error={error} retry={retry}>Vergleich wird berechnet …</Waiting>}
       {data && others.length === 0 && <p className="widget-note">Auf diesem Server hat bisher nur dein Konto Musik gehört. Sobald Freunde mit ihrem eigenen Konto hören, erscheinen sie hier.</p>}
       {data && others.length > 0 && (
         <>

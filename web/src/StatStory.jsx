@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, cover, isNative } from './api.js';
 import Dialog from './Dialog.jsx';
+import { mergeVersions } from './sameSong.js';
 import { span } from './format.js';
 import { saveImage, shareImage } from './native/shareImage.js';
 import { localImage } from './offline.js';
 import { CARD_FONTS, CARDS } from './statCards.js';
 import { measureCover } from './tint.js';
 import { isoWeek } from './WeekReminder.jsx';
+import { loadStats } from './pages/stats/retry.js';
 import { recentStats } from './pages/stats/remembered.js';
 import { afterFirstScreen } from './startGate.js';
 import { monthSpan, weekSpan } from '../../server/week.js';
@@ -72,7 +74,7 @@ export function storyInfo(kind, data, now = new Date()) {
       weekdays[favourite] > 0 ? `Am liebsten ${WEEKDAYS_LONG[favourite].toLowerCase()}s.` : null,
       data.activeDays > 0 ? `Ø ${number.format(Math.round(data.seconds / 60 / data.activeDays))} Min. an ${data.activeDays} ${data.activeDays === 1 ? 'Hörtag' : 'Hörtagen'}.` : null,
     ].filter(Boolean),
-    tracks: (data.topTracks || []).slice(0, 5).map((t) => ({
+    tracks: mergeVersions(data.topTracks, (t) => t.item).slice(0, 5).map((t) => ({
       name: t.item?.Name || t.name || '',
       sub: t.item?.AlbumArtist || t.item?.Artists?.[0] || t.artist || '',
       plays: t.plays,
@@ -118,12 +120,19 @@ function useStory(kind) {
     (async () => {
       // Die Woche hat die Statistik eben selbst geholt: Dieselbe Antwort gilt, ohne noch einmal zu fragen
       const range = kind === 'month' ? 'month' : '7';
-      const data = recentStats(range, 60000) || (await api(`/music/stats?range=${range}`));
+      const data = recentStats(range, 60000) || (await loadStats(() => api(`/music/stats?range=${range}`), () => alive));
       // Ein alter Vergleichsdienst kennt „month“ nicht und antwortet mit 30 Tagen: dann lieber keine Monatsbilder
       if (!alive || (kind === 'month' && data.range !== 'month')) return alive && setState((s) => ({ ...s, failed: true }));
       if (!data.plays) return setState((s) => ({ ...s, empty: true }));
       const info = storyInfo(kind, data);
-      setState((s) => ({ ...s, info }));
+      const cards = CARDS.filter(({ id }) => {
+        if (id === 'songs') return info.tracks.length;
+        if (id === 'kuenstler') return info.artists.length;
+        if (id === 'hoerzeiten') return info.hours.some((seconds) => seconds > 0);
+        if (id === 'uebersicht') return info.tracks.length || info.artists.length;
+        return true;
+      });
+      setState((s) => ({ ...s, info, cards }));
       // Das Zeichnen der Bilder (Canvas, Schriften, Cover) hat Zeit bis nach dem ersten Bildschirm
       await afterFirstScreen();
       if (!alive) return;
@@ -135,11 +144,11 @@ function useStory(kind) {
         Promise.all(CARD_FONTS.map((f) => document.fonts.load(f))).catch(() => null),
       ]);
       const art = { hue: color?.hue, tone: color?.tone, album, tracks, artists };
-      const order = [CARDS.length - 1, ...CARDS.keys()].filter((i, at, list) => list.indexOf(i) === at);
+      const order = [cards.length - 1, ...cards.keys()].filter((i, at, list) => list.indexOf(i) === at);
       for (const i of order) {
         if (!alive) return;
         await pause();
-        const blob = await toBlob(CARDS[i].draw(document.createElement('canvas'), info, art));
+        const blob = await toBlob(cards[i].draw(document.createElement('canvas'), info, art));
         if (!alive || !blob) continue;
         const url = URL.createObjectURL(blob);
         urls.push(url);
@@ -164,8 +173,8 @@ export default function StatStory({ kind }) {
   const story = useStory(kind);
   const [open, setOpen] = useState(false);
   if (story.failed || story.empty || !story.info) return null;
-  const { info } = story;
-  const preview = story.images[CARDS.length - 1];
+  const { info, cards } = story;
+  const preview = story.images[cards.length - 1];
   return (
     <>
       <button className="recap-entry story-entry" onClick={() => setOpen(true)} aria-label={`${info.title} als Bilder ansehen und teilen`}>
@@ -173,32 +182,32 @@ export default function StatStory({ kind }) {
         <span className="recap-entry-text">
           <strong>{kind === 'month' ? `Dein ${info.title}` : 'Deine Woche'}</strong>
           <small>
-            {kind === 'month' ? info.periodShort.charAt(0) + info.periodShort.slice(1).toLowerCase() : info.title} · {info.minutesText} Min. · {CARDS.length} Bilder zum Teilen
+            {kind === 'month' ? 'Seit dem 1. des Monats' : info.periodShort} · {cards.length === 1 ? '1 Bild' : `${cards.length} Bilder`} zum Teilen
           </small>
         </span>
       </button>
-      {open && <StoryView info={info} images={story.images} onClose={() => setOpen(false)} />}
+      {open && <StoryView info={info} cards={cards} images={story.images} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
 // Vollbild: ein Bild nach dem anderen, oben Striche für die Stelle in der Serie, unten Teilen/Speichern fürs aktuelle
-function StoryView({ info, images, onClose }) {
+function StoryView({ info, cards, images, onClose }) {
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
   const touch = useRef(null);
-  const card = CARDS[index];
+  const card = cards[index];
   const image = images[index];
   const name = `MX Audio ${info.fileTitle} ${card.name}.png`;
   const title = `${info.kind === 'month' ? `Mein ${info.title}` : `Meine Woche ${info.title}`}: ${card.name}`;
   const file = useMemo(() => image?.blob && new File([image.blob], name, { type: 'image/png' }), [image, name]);
   const canShare = isNative || Boolean(file && navigator.canShare?.({ files: [file] }));
 
-  const go = (step) => {
+  const go = useCallback((step) => {
     setNote(null);
-    setIndex((i) => Math.min(CARDS.length - 1, Math.max(0, i + step)));
-  };
+    setIndex((i) => Math.min(cards.length - 1, Math.max(0, i + step)));
+  }, [cards.length]);
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'ArrowRight') go(1);
@@ -206,7 +215,7 @@ function StoryView({ info, images, onClose }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [go]);
 
   const run = async (job, failed, done) => {
     setBusy(true);
@@ -257,7 +266,7 @@ function StoryView({ info, images, onClose }) {
     <Dialog className="stat-story" label={`${info.title} als Bilder`} onClose={onClose} closeOnBackdrop focusSelf>
       <div className="stat-story-top">
         <div className="stat-story-steps" aria-hidden="true">
-          {CARDS.map((c, i) => (
+          {cards.map((c, i) => (
             <span key={c.id} className={i <= index ? 'on' : ''} />
           ))}
         </div>
@@ -266,7 +275,7 @@ function StoryView({ info, images, onClose }) {
         </button>
       </div>
       <div className="stat-story-stage" onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
-        {image ? <img src={image.url} alt={`${info.title}: ${card.name}`} draggable="false" /> : <p className="widget-note">Bild wird gezeichnet …</p>}
+        {image ? <img key={card.id} src={image.url} alt={`${info.title}: ${card.name}`} draggable="false" /> : <p className="widget-note">Bild wird gezeichnet …</p>}
       </div>
       <div className="stat-story-bar">
         {note && <p className="widget-note">{note}</p>}
@@ -282,7 +291,7 @@ function StoryView({ info, images, onClose }) {
           <button className={canShare ? 'secondary' : 'primary'} onClick={save} disabled={!image || busy}>
             Speichern
           </button>
-          <button className="ghost" onClick={() => go(1)} disabled={index === CARDS.length - 1} aria-label="Nächstes Bild">
+          <button className="ghost" onClick={() => go(1)} disabled={index === cards.length - 1} aria-label="Nächstes Bild">
             Weiter
           </button>
         </div>

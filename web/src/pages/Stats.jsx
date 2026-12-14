@@ -13,7 +13,7 @@ import StatStory from '../StatStory.jsx';
 import '../stats-recap.css';
 import '../stats-clean.css';
 import '../stats-spotify.css';
-import { recordError } from '../errorLog.js';
+import { loadStats } from './stats/retry.js';
 import { mergeVersions } from '../sameSong.js';
 import { songWho, useWho, whoProps } from './music/PlaysWho.jsx';
 import { RANGES, number, useLastfmChoice, SHORT, minutesOf, dayLabel } from './stats/common.js';
@@ -76,7 +76,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
     const refresh = lastRange.current === range;
     lastRange.current = range;
     if (!refresh) setState({ data: rememberedStats(range), error: null });
-    api(`/music/stats?range=${range}`)
+    loadStats(() => api(`/music/stats?range=${range}`), () => alive)
       .then((data) => {
         rememberStats(range, data);
         if (alive) setState({ data, error: null });
@@ -111,21 +111,25 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
   const fm = useFm && scrobbles && !scrobbles.error ? scrobbles : null;
   const [sheet, setSheet] = useState(null); // 'minutes' | 'tracks' | 'artists' | 'albums'
   // Für „Top-Songs mit Freunden“: alle Konten auf dem Server im selben Zeitraum
-  const [friends, setFriends] = useState(null);
-  const friendsFor = useRef(null);
+  const viewingFriends = useRef(false);
+  useEffect(() => { viewingFriends.current = who === 'friends'; }, [who]);
+  const [comparison, setComparison] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const friends = comparison?.range === range ? comparison.data : null;
   useEffect(() => {
     let alive = true;
-    if (friendsFor.current !== range) setFriends(null);
-    friendsFor.current = range;
-    // Erst, wenn die Zahlen selbst da sind
-    afterStats(200)
-      .then(() => alive && api(`/music/friends?range=${range}`))
-      .then((answer) => answer && alive && setFriends(answer))
-      .catch((err) => recordError('Statistik: Freunde', err));
+    const load = () => loadStats(() => api(`/music/friends?range=${range}`), () => alive)
+      .then((data) => alive && setComparison({ range, data, error: null }))
+      .catch((err) => alive && setComparison((old) => ({ range, data: old?.range === range ? old.data : null, error: err.message })));
+    afterStats(200).then(() => alive && load());
+    const timer = setInterval(() => {
+      if (wasShown.current && !document.hidden && viewingFriends.current) load();
+    }, 30000);
     return () => {
       alive = false;
+      clearInterval(timer);
     };
-  }, [range, fresh]);
+  }, [range, fresh, attempt]);
   const period = { 7: 'diese Woche', 14: 'letzte und diese Woche', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
 
   const artists = useMemo(() => combine(splitGroups((data?.topArtists || []).map((a) => ({ ...a }))), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name)).slice(0, 10), [data, fm]);
@@ -214,7 +218,10 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
 
       {/* Freunde: oben wie „Ich“, nur für alle zusammen; darunter, was gerade läuft, die Rangliste und der Geschmack */}
       {groupReady && <GroupStats answer={friends} range={range} period={period} open={open} onSearch={onSearch} TrackList={TrackList} />}
-      {who === 'friends' && <Friends range={range} period={period} open={open} lead={!groupReady} />}
+      {who === 'friends' && <Friends key={range} period={period} open={open} lead={!groupReady} data={friends}
+        error={comparison?.range === range ? comparison.error : null}
+        retry={() => { setComparison(null); setAttempt((n) => n + 1); }}
+        onSharing={(sharing) => setComparison((old) => old?.range === range && old.data ? { ...old, data: { ...old.data, sharing } } : old)} />}
       <div hidden={who !== 'me'}>
       {/* Immer eine Antwort: Meldung mit „Erneut versuchen“ bei Fehler, bei langer Wartezeit ein Hinweis */}
       {!data && <Waiting error={error} retry={() => { setState((old) => ({ ...old, error: null })); setFresh((n) => n + 1); }}>Statistik wird berechnet …</Waiting>}
@@ -239,9 +246,9 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
           </p>
         </header>
       )}
-      {/* Rückblicke nebeneinander: das Jahr immer, dazu Woche oder Monat als Bilderserie */}
+      {/* Ein Rückblick je Zeitraum, dieselben Jahreszahlen wie im Kopf */}
       <div className="sx-recaps">
-        <RecapEntry lastfm={useFm} />
+        {hasData && range === '365' && <RecapEntry data={data} fm={fm} />}
         {/* Woche bzw. Kalendermonat als Bilderserie zum Teilen (holt die Zahlen selbst) */}
         {hasData && range === '7' && <StatStory kind="week" />}
         {hasData && range === '30' && <StatStory kind="month" />}
