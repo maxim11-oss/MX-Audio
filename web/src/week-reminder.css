@@ -1,4 +1,4 @@
-/* Hinweis „KW … ist fast rum“ auf der Startseite (WeekReminder.jsx): ruhig wie die Karte „Dein Jahr“ */
+/* Direkt zum Weekly Wrapped von der Startseite (WeekReminder.jsx) */
 .week-reminder {
   display: flex;
   align-items: center;
@@ -11,13 +11,22 @@
 .week-reminder-main {
   flex: 1;
   min-width: 0;
-  display: grid;
-  gap: 0.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   padding: 0.6rem 0.4rem 0.6rem 1rem;
   border: 0;
   background: none;
   color: var(--ink);
   text-align: left;
+}
+.week-reminder-main > span {
+  display: grid;
+  gap: 0.1rem;
+}
+.week-reminder-main > svg {
+  flex: none;
+  color: var(--accent);
 }
 .week-reminder-main strong {
   font: 700 1.05rem/1.2 var(--body);

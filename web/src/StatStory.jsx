@@ -1,23 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, cover, isNative } from './api.js';
+import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
+import { Icon } from './icons.jsx';
+import Waiting from './Waiting.jsx';
 import { mergeVersions } from './sameSong.js';
 import { span } from './format.js';
 import { saveImage, shareImage } from './native/shareImage.js';
 import { localImage } from './offline.js';
 import { CARD_FONTS, CARDS } from './statCards.js';
 import { measureCover } from './tint.js';
-import { isoWeek } from './WeekReminder.jsx';
 import { loadStats } from './pages/stats/retry.js';
 import { recentStats } from './pages/stats/remembered.js';
-import { afterFirstScreen } from './startGate.js';
-import { monthSpan, weekSpan } from '../../server/week.js';
+import { isoWeek, monthSpan, weekSpan } from '../../server/week.js';
 import './stat-story.css';
 
 // Woche oder Kalendermonat als Bilderserie zum Durchwischen und Teilen (Zeichnungen: statCards.js).
-// In der Statistik steht eine Karte mit der Übersicht als Vorschau; Antippen öffnet die Serie im Vollbild.
-// Die Zahlen holt die Serie selbst (/music/stats?range=7 bzw. month), damit Woche und Monat gleich gebaut sind.
-// Teilen und Speichern gehen in der Android-App über ShareImagePlugin.java, sonst über den Browser.
 
 const number = new Intl.NumberFormat('de');
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -25,15 +23,30 @@ const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const WEEKDAYS_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const dateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const short = (d) => `${d.getDate()}.${d.getMonth() + 1}.`;
+const storyTitle = (kind) => kind === 'month' ? 'Monatsrückblick' : 'Weekly Wrapped';
+
+function storyPeriod(kind, now, previous) {
+  const month = kind === 'month';
+  const { start, end } = month ? monthSpan(now) : weekSpan('7', now, previous);
+  const { week, year } = isoWeek(start);
+  const last = new Date(end);
+  last.setDate(last.getDate() - 1);
+  const title = month ? MONTHS[start.getMonth()] : `KW ${week}`;
+  return {
+    start, end, title,
+    seed: month ? start.getFullYear() * 12 + start.getMonth() : year * 53 + week,
+    periodShort: month ? `${title.toUpperCase()} ${start.getFullYear()}` : `KW ${week} · ${short(start)}–${short(last)}`,
+    fileTitle: month ? `${title} ${start.getFullYear()}` : `KW ${week} ${year}`,
+  };
+}
 
 // Hörtyp nach der stärksten Stunde (wie die Wochenplatte vorher)
 const listenerOf = (hour) => (hour >= 22 || hour < 4 ? 'Nachteule' : hour < 10 ? 'Frühaufsteher' : hour >= 18 ? 'Abendhörer' : 'Tageshörer');
 
 // Alles, was auf den Bildern steht, aus der Antwort des Servers
-export function storyInfo(kind, data, now = new Date()) {
+export function storyInfo(kind, data, now = new Date(), previous = false) {
   const month = kind === 'month';
-  const { start, end } = month ? monthSpan(now) : weekSpan('7', now);
-  const { week, year } = isoWeek(start);
+  const { start, end, ...period } = storyPeriod(kind, now, previous);
   const byDate = new Map((data.perDay || []).map((d) => [d.date, d.seconds]));
   const days = [];
   for (let at = new Date(start); at < end; at = new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1)) {
@@ -55,15 +68,10 @@ export function storyInfo(kind, data, now = new Date()) {
   }
   const peak = hours.reduce((b, v, h) => (v > hours[b] ? h : b), 0);
   const favourite = weekdays.reduce((b, v, d) => (v > weekdays[b] ? d : b), 0);
-  const last = new Date(end.getTime() - 86400000);
-  const title = month ? MONTHS[start.getMonth()] : `KW ${week}`;
   const album = (data.topAlbums || [])[0];
   return {
     kind,
-    title,
-    seed: month ? year * 12 + start.getMonth() : year * 53 + week,
-    periodShort: month ? `${title.toUpperCase()} ${start.getFullYear()}` : `KW ${week} · ${short(start)}–${short(last)}`,
-    fileTitle: month ? `${title} ${start.getFullYear()}` : `KW ${week} ${year}`,
+    ...period,
     minutesText: number.format(Math.round((data.seconds || 0) / 60)),
     days,
     hours,
@@ -94,9 +102,16 @@ function loadImage(id) {
   if (!src) return Promise.resolve(null);
   return new Promise((resolve) => {
     const image = new Image();
+    const finish = (result) => {
+      clearTimeout(timer);
+      image.onload = null;
+      image.onerror = null;
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish(null), 4500);
     if (isNative || id.startsWith('https://')) image.crossOrigin = 'anonymous';
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
+    image.onload = () => finish(image);
+    image.onerror = () => finish(null);
     image.src = src;
   });
 }
@@ -108,23 +123,26 @@ async function pickColor(ids) {
 }
 
 const toBlob = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
+const yieldToPage = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// Holt die Zahlen und zeichnet alle Bilder nacheinander (die Übersicht zuerst, sie ist die Vorschau).
-// Ergebnis: { info, images: [{ blob, url } | undefined] in der Reihenfolge von CARDS, failed }
-function useStory(kind) {
-  const [state, setState] = useState({ info: null, images: [], failed: false, empty: false });
+const LOADING = { info: null, cards: [], images: [], error: '', empty: false };
+
+function useStory(kind, range, now, attempt) {
+  const [state, setState] = useState(LOADING);
   useEffect(() => {
     let alive = true;
     const urls = [];
+    setState(LOADING);
     (async () => {
-      // Die Woche hat die Statistik eben selbst geholt: Dieselbe Antwort gilt, ohne noch einmal zu fragen
-      const range = kind === 'month' ? 'month' : '7';
       const data = recentStats(range, 60000) || (await loadStats(() => api(`/music/stats?range=${range}`), () => alive));
-      // Ein alter Vergleichsdienst kennt „month“ nicht und antwortet mit 30 Tagen: dann lieber keine Monatsbilder
-      if (!alive || (kind === 'month' && data.range !== 'month')) return alive && setState((s) => ({ ...s, failed: true }));
+      if (!alive) return;
+      // Ältere Vergleichsdienste antworten bei einem unbekannten Zeitraum mit 30 Tagen.
+      if (String(data.range) !== range) {
+        setState((s) => ({ ...s, error: 'Der Vergleichsdienst unterstützt diesen Zeitraum noch nicht.' }));
+        return;
+      }
       if (!data.plays) return setState((s) => ({ ...s, empty: true }));
-      const info = storyInfo(kind, data);
+      const info = storyInfo(kind, data, now, range === 'lastWeek');
       const cards = CARDS.filter(({ id }) => {
         if (id === 'songs') return info.tracks.length;
         if (id === 'kuenstler') return info.artists.length;
@@ -133,23 +151,45 @@ function useStory(kind) {
         return true;
       });
       setState((s) => ({ ...s, info, cards }));
-      // Das Zeichnen der Bilder (Canvas, Schriften, Cover) hat Zeit bis nach dem ersten Bildschirm
-      await afterFirstScreen();
-      if (!alive) return;
-      const [color, album, tracks, artists] = await Promise.all([
-        pickColor([info.albumImage, ...info.tracks.map((t) => t.image)]),
-        loadImage(info.albumImage),
-        Promise.all(info.tracks.map((t) => loadImage(t.image))),
-        Promise.all(info.artists.map((a) => loadImage(a.image))),
+      const covers = new Map();
+      const picture = (id) => {
+        if (!covers.has(id)) covers.set(id, loadImage(id));
+        return covers.get(id);
+      };
+      const album = picture(info.albumImage);
+      const tracks = Promise.all(info.tracks.map((t) => picture(t.image)));
+      const artists = Promise.all(info.artists.map((a) => picture(a.image)));
+      const summaryArtist = picture(info.artists[0]?.image);
+      const [color] = await Promise.all([
+        Promise.race([pickColor([info.albumImage, ...info.tracks.map((t) => t.image)]), new Promise((resolve) => setTimeout(resolve, 600))]),
         Promise.all(CARD_FONTS.map((f) => document.fonts.load(f))).catch(() => null),
       ]);
-      const art = { hue: color?.hue, tone: color?.tone, album, tracks, artists };
-      const order = [cards.length - 1, ...cards.keys()].filter((i, at, list) => list.indexOf(i) === at);
-      for (const i of order) {
+      const palette = { hue: color?.hue, tone: color?.tone };
+      // Minuten und Uhr brauchen keine Cover. Sie können schon erscheinen, während die übrigen Bilder laden.
+      for (const id of ['minuten', 'hoerzeiten', 'uebersicht', 'songs', 'kuenstler']) {
         if (!alive) return;
-        await pause();
-        const blob = await toBlob(cards[i].draw(document.createElement('canvas'), info, art));
-        if (!alive || !blob) continue;
+        const i = cards.findIndex((card) => card.id === id);
+        if (i < 0) continue;
+        const card = cards[i];
+        const art = { ...palette };
+        if (card.id === 'uebersicht') {
+          const [coverImage, artistImage] = await Promise.all([album, summaryArtist]);
+          art.album = coverImage;
+          art.artists = [artistImage];
+        }
+        if (card.id === 'songs') art.tracks = await tracks;
+        if (card.id === 'kuenstler') art.artists = await artists;
+        await yieldToPage();
+        if (!alive) return;
+        let blob;
+        try {
+          blob = await toBlob(card.draw(document.createElement('canvas'), info, art));
+        } catch {
+          // Ein Cover mit verwehrtem Canvas-Zugriff darf den Export nicht blockieren.
+          blob = await toBlob(card.draw(document.createElement('canvas'), info, palette));
+        }
+        if (!alive) return;
+        if (!blob) throw new Error('Das Bild konnte nicht erstellt werden.');
         const url = URL.createObjectURL(blob);
         urls.push(url);
         setState((s) => {
@@ -158,65 +198,110 @@ function useStory(kind) {
           return { ...s, images };
         });
       }
-    })().catch(() => alive && setState((s) => ({ ...s, failed: true })));
+    })().catch(() => alive && setState((s) => ({ ...s, error: 'Der Rückblick konnte gerade nicht geladen werden.' })));
     return () => {
       alive = false;
-      // Erst freigeben, wenn das Vollbild sicher zu ist (es hält eigene Adressen)
+      // Auch nach einem gerade gestarteten Browser-Download noch kurz gültig halten.
       setTimeout(() => urls.forEach((u) => URL.revokeObjectURL(u)), 2000);
     };
-  }, [kind]);
+  }, [kind, range, now, attempt]);
   return state;
 }
 
-// Karte in der Statistik: Vorschau der Übersicht, daneben Titel. Antippen öffnet die Serie
-export default function StatStory({ kind }) {
-  const story = useStory(kind);
+// Der Einstieg ist sofort bedienbar. Die großen PNGs entstehen erst im geöffneten Rückblick.
+export default function StatStory({ kind, data }) {
   const [open, setOpen] = useState(false);
-  if (story.failed || story.empty || !story.info) return null;
-  const { info, cards } = story;
-  const preview = story.images[cards.length - 1];
+  const album = data?.topAlbums?.find((item) => item.hasImage);
   return (
     <>
-      <button className="recap-entry story-entry" onClick={() => setOpen(true)} aria-label={`${info.title} als Bilder ansehen und teilen`}>
-        <span className={`story-entry-pic${preview ? ' ready' : ''}`}>{preview && <img src={preview.url} alt="" />}</span>
-        <span className="recap-entry-text">
-          <strong>{kind === 'month' ? `Dein ${info.title}` : 'Deine Woche'}</strong>
-          <small>
-            {kind === 'month' ? 'Seit dem 1. des Monats' : info.periodShort} · {cards.length === 1 ? '1 Bild' : `${cards.length} Bilder`} zum Teilen
-          </small>
+      <button className="recap-entry story-entry" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        <span className="story-entry-pic ready" aria-hidden="true">
+          {album ? <Cover id={album.id} size={160} /> : <Icon name="stats" size={28} />}
         </span>
+        <span className="recap-entry-text">
+          <strong>{storyTitle(kind)}</strong>
+          <small>{kind === 'month' ? 'Dein Kalendermonat in Bildern' : 'Diese Woche und deine letzte volle Woche'}</small>
+        </span>
+        <Icon name="back" size={20} />
       </button>
-      {open && <StoryView info={info} cards={cards} images={story.images} onClose={() => setOpen(false)} />}
+      {open && <StatStoryDialog kind={kind} previous={data?.plays === 0 || undefined} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-// Vollbild: ein Bild nach dem anderen, oben Striche für die Stelle in der Serie, unten Teilen/Speichern fürs aktuelle
-function StoryView({ info, cards, images, onClose }) {
+export function StatStoryDialog({ kind = 'week', previous, onClose }) {
+  const [now] = useState(() => new Date());
+  const [range, setRange] = useState(kind === 'month' ? 'month' : (previous ?? now.getDay() === 1) ? 'lastWeek' : '7');
+  const { periodShort } = storyPeriod(kind, now, range === 'lastWeek');
+  return (
+    <Dialog className="stat-story" label={storyTitle(kind)} onClose={onClose} closeOnBackdrop focusSelf>
+      <div className="stat-story-top">
+        <div className="stat-story-title">
+          <h2>{storyTitle(kind)}</h2>
+          <button className="stat-story-icon" onClick={onClose} aria-label="Schließen" title="Schließen">
+            <Icon name="close" />
+          </button>
+        </div>
+        {kind === 'week' && (
+          <div className="stat-story-period" role="group" aria-label="Woche auswählen">
+            <button aria-pressed={range === '7'} onClick={() => setRange('7')}>Diese Woche</button>
+            <button aria-pressed={range === 'lastWeek'} onClick={() => setRange('lastWeek')}>Letzte Woche</button>
+          </div>
+        )}
+        <p className="stat-story-date">{periodShort} · Jellyfin</p>
+      </div>
+      <StoryView key={range} kind={kind} range={range} now={now} />
+    </Dialog>
+  );
+}
+
+function cardAlt(card, info) {
+  switch (card.id) {
+    case 'minuten': return `${info.minutesText} Minuten Musik gehört. ${info.days.filter((day) => day.minutes > 0).map((day) => `${day.long} ${day.minutesText}`).join(', ')}`;
+    case 'songs': return info.tracks.map((track) => `${track.name}${track.sub ? ` von ${track.sub}` : ''}, ${track.plays} Mal gehört`).join('. ');
+    case 'kuenstler': return info.artists.map((artist) => `${artist.name}, ${artist.plays} Wiedergaben`).join('. ');
+    case 'hoerzeiten': return info.clockNotes.join(' ');
+    default: return `${info.minutesText} Minuten Musik gehört. ${[info.artists[0]?.name, info.tracks[0]?.name].filter(Boolean).join(' · ')}`;
+  }
+}
+
+function StoryView({ kind, range, now }) {
+  const [attempt, setAttempt] = useState(0);
+  const { info, cards, images, error, empty } = useStory(kind, range, now, attempt);
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
   const touch = useRef(null);
   const card = cards[index];
   const image = images[index];
-  const name = `MX Audio ${info.fileTitle} ${card.name}.png`;
-  const title = `${info.kind === 'month' ? `Mein ${info.title}` : `Meine Woche ${info.title}`}: ${card.name}`;
+  const name = info && card ? `MX Audio ${info.fileTitle} ${card.name}.png` : '';
+  const title = card ? `${storyTitle(kind)} · ${card.name}` : '';
   const file = useMemo(() => image?.blob && new File([image.blob], name, { type: 'image/png' }), [image, name]);
   const canShare = isNative || Boolean(file && navigator.canShare?.({ files: [file] }));
 
+  const select = (i) => {
+    setNote(null);
+    setIndex(i);
+  };
   const go = useCallback((step) => {
     setNote(null);
-    setIndex((i) => Math.min(cards.length - 1, Math.max(0, i + step)));
+    setIndex((i) => Math.max(0, Math.min(cards.length - 1, i + step)));
   }, [cards.length]);
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'ArrowRight') go(1);
-      if (e.key === 'ArrowLeft') go(-1);
+      if (!e.target.closest?.('dialog.stat-story') || !cards.length || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      go(e.key === 'ArrowRight' ? 1 : -1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go]);
+  }, [cards.length, go]);
 
+  const retry = () => {
+    select(0);
+    setAttempt((n) => n + 1);
+  };
   const run = async (job, failed, done) => {
     setBusy(true);
     setNote(null);
@@ -225,77 +310,89 @@ function StoryView({ info, cards, images, onClose }) {
       if (done) setNote(done);
     } catch (err) {
       if (err?.name === 'AbortError') return;
-      // Der technische Grund nur ins Protokoll, angezeigt wird ein fester Satz
       console.warn('Statistik als Bild:', err);
       setNote(failed);
     } finally {
       setBusy(false);
     }
   };
-  const share = () => run(() => (isNative ? shareImage(image.blob, name, title) : navigator.share({ files: [file], title })), 'Teilen hat nicht geklappt. Speichern geht trotzdem.');
-  const save = () =>
-    run(
-      async () => {
-        if (isNative) return saveImage(image.blob, name);
-        const link = Object.assign(document.createElement('a'), { href: image.url, download: name });
-        document.body.append(link);
-        link.click();
-        link.remove();
-      },
-      'Speichern hat nicht geklappt. Teilen geht trotzdem.',
-      isNative ? 'In der Galerie unter „MX Audio“ gespeichert.' : null,
-    );
+  const share = () => run(() => (isNative ? shareImage(image.blob, name, title) : navigator.share({ files: [file], title })), 'Teilen hat nicht geklappt.');
+  const save = () => run(
+    async () => {
+      if (isNative) return saveImage(image.blob, name);
+      const link = Object.assign(document.createElement('a'), { href: image.url, download: name });
+      document.body.append(link);
+      link.click();
+      link.remove();
+    },
+    'Das Bild konnte nicht gespeichert werden.',
+    isNative ? 'In der Galerie unter „MX Audio“ gespeichert.' : 'PNG-Download gestartet.',
+  );
 
-  // Tippen links/rechts blättert, Wischen auch
   const onPointerDown = (e) => {
+    if (!e.isPrimary || e.button !== 0 || !image) return;
     touch.current = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onPointerUp = (e) => {
     const start = touch.current;
     touch.current = null;
     if (!start) return;
     const dx = e.clientX - start.x;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(e.clientY - start.y)) return go(dx < 0 ? 1 : -1);
-    if (Math.abs(dx) < 10) {
+    const dy = e.clientY - start.y;
+    if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy)) return go(dx < 0 ? 1 : -1);
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
       const box = e.currentTarget.getBoundingClientRect();
-      go(e.clientX - box.left < box.width * 0.35 ? -1 : 1);
+      go(e.clientX - box.left < box.width / 2 ? -1 : 1);
     }
   };
 
   return (
-    <Dialog className="stat-story" label={`${info.title} als Bilder`} onClose={onClose} closeOnBackdrop focusSelf>
-      <div className="stat-story-top">
-        <div className="stat-story-steps" aria-hidden="true">
-          {cards.map((c, i) => (
-            <span key={c.id} className={i <= index ? 'on' : ''} />
-          ))}
-        </div>
-        <button className="ghost" onClick={onClose}>
-          Schließen
-        </button>
-      </div>
-      <div className="stat-story-stage" onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
-        {image ? <img key={card.id} src={image.url} alt={`${info.title}: ${card.name}`} draggable="false" /> : <p className="widget-note">Bild wird gezeichnet …</p>}
-      </div>
-      <div className="stat-story-bar">
-        {note && <p className="widget-note">{note}</p>}
-        <div className="stat-story-actions">
-          <button className="ghost" onClick={() => go(-1)} disabled={index === 0} aria-label="Vorheriges Bild">
-            Zurück
-          </button>
-          {canShare && (
-            <button className="primary" onClick={share} disabled={!image || busy}>
-              Teilen
-            </button>
+    <>
+      <div className="stat-story-preview">
+        <div className="stat-story-stage" data-image={image ? '' : undefined} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { touch.current = null; }}>
+          {image ? (
+            <img key={card.id} src={image.url} alt={cardAlt(card, info)} draggable="false" />
+          ) : empty ? (
+            <p className="widget-note" role="status">Für diesen Zeitraum gibt es noch keine Hördaten.</p>
+          ) : (
+            <Waiting error={error} retry={retry}>{card ? 'Bild wird erstellt …' : 'Hörstatistik wird geladen …'}</Waiting>
           )}
-          <button className={canShare ? 'secondary' : 'primary'} onClick={save} disabled={!image || busy}>
-            Speichern
-          </button>
-          <button className="ghost" onClick={() => go(1)} disabled={index === cards.length - 1} aria-label="Nächstes Bild">
-            Weiter
-          </button>
         </div>
       </div>
-    </Dialog>
+      {card && (
+        <>
+          <nav className="stat-story-chapters" aria-label="Karten im Rückblick">
+            <div className="stat-story-steps">
+              {cards.map((entry, i) => (
+                <button key={entry.id} onClick={() => select(i)} aria-current={i === index ? 'step' : undefined} aria-label={entry.name}>
+                  <span>{entry.name}</span>
+                </button>
+              ))}
+            </div>
+            <p className="stat-story-current" aria-live="polite"><strong>{card.name}</strong><span>{index + 1} / {cards.length}</span></p>
+          </nav>
+          <div className="stat-story-bar">
+            <div className="stat-story-actions">
+              <button className="stat-story-icon" onClick={() => go(-1)} disabled={index === 0} aria-label="Vorheriges Bild" title="Vorheriges Bild">
+                <Icon name="back" />
+              </button>
+              <button className="primary stat-story-save" onClick={save} disabled={!image || busy}>
+                <Icon name="rdt" size={18} /> PNG speichern
+              </button>
+              {canShare && (
+                <button className="stat-story-icon" onClick={share} disabled={!image || busy} aria-label="Bild teilen" title="Bild teilen">
+                  <Icon name="send" size={18} />
+                </button>
+              )}
+              <button className="stat-story-icon next" onClick={() => go(1)} disabled={index === cards.length - 1} aria-label="Nächstes Bild" title="Nächstes Bild">
+                <Icon name="back" />
+              </button>
+            </div>
+            {note && <p className="stat-story-note" role="status">{note}</p>}
+          </div>
+        </>
+      )}
+    </>
   );
 }

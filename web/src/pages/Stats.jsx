@@ -249,9 +249,9 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
       {/* Ein Rückblick je Zeitraum, dieselben Jahreszahlen wie im Kopf */}
       <div className="sx-recaps">
         {hasData && range === '365' && <RecapEntry data={data} fm={fm} />}
-        {/* Woche bzw. Kalendermonat als Bilderserie zum Teilen (holt die Zahlen selbst) */}
-        {hasData && range === '7' && <StatStory kind="week" />}
-        {hasData && range === '30' && <StatStory kind="month" />}
+        {/* Die letzte Woche bleibt erreichbar, auch wenn die neue noch leer ist. */}
+        {range === '7' && <StatStory kind="week" data={String(data?.range) === '7' ? data : null} />}
+        {hasData && range === '30' && <StatStory kind="month" data={String(data?.range) === '30' ? data : null} />}
       </div>
       {hasData && (
         <>

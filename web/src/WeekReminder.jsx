@@ -1,66 +1,74 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { isoWeek, weekSpan } from '../../server/week.js';
+import { Icon } from './icons.jsx';
 import './week-reminder.css';
 
-// Hinweis auf der Startseite, wenn die Woche fast rum ist: „Deine Woche in Bildern“ führt in die Statistik, wo die Bilder
-// fertig gezeichnet warten (StatStory.jsx). Einmal geöffnet oder weggetippt, kommt er erst in der nächsten Woche wieder.
-
-// Kalenderwoche nach ISO 8601 (Donnerstag entscheidet über das Jahr)
-export function isoWeek(date) {
-  const day = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
-  const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
-  return { week: Math.ceil(((day - yearStart) / 86400000 + 1) / 7), year: day.getUTCFullYear() };
-}
-
-// Soll der Hinweis zu dieser Zeit erscheinen? now ist ein Date in Ortszeit. getDay(): 0 = Sonntag … 6 = Samstag
-// Sonntag ab 18 Uhr: Die Woche ist fast voll, um Mitternacht beginnt schon die nächste (leere) Woche
-export function sleeveDue(now) {
-  return now.getDay() === 0 && now.getHours() >= 18;
-}
+const WeeklyStory = lazy(() => import('./StatStory.jsx').then((module) => ({ default: module.StatStoryDialog })));
 
 const KEY = 'musikapp.weekReminder';
-const weekKey = (now) => {
-  const { week, year } = isoWeek(now);
-  return `${year}-${week}`;
-};
-function dismissed(now) {
+function dismissed() {
   try {
-    return localStorage.getItem(KEY) === weekKey(now);
+    return localStorage.getItem(KEY);
   } catch {
-    return false;
+    return null;
   }
 }
-function dismiss(now) {
+function dismiss(key) {
   try {
-    localStorage.setItem(KEY, weekKey(now));
+    localStorage.setItem(KEY, key);
   } catch {
     // ohne Speicher kommt der Hinweis beim nächsten Start wieder, mehr nicht
   }
 }
 
-export default function WeekReminder({ onOpen }) {
-  const [now] = useState(() => new Date());
-  const [gone, setGone] = useState(() => dismissed(now));
-  if (gone || !sleeveDue(now)) return null;
-  const close = () => {
-    dismiss(now);
-    setGone(true);
+function reminderWeek() {
+  const now = new Date();
+  // Am Sonntag schon erreichbar. Montag zeigt der Hinweis auf die nun abgeschlossene Woche.
+  const previous = now.getDay() === 1;
+  if (!previous && (now.getDay() !== 0 || now.getHours() < 18)) return null;
+  const { week, year } = isoWeek(weekSpan('7', now, previous).start);
+  return { key: `${year}-${week}`, week, previous };
+}
+
+export default function WeekReminder() {
+  const [hint, setHint] = useState(reminderWeek);
+  const [hiddenKey, setHiddenKey] = useState(dismissed);
+  const [open, setOpen] = useState(null);
+  useEffect(() => {
+    const refresh = () => {
+      const next = reminderWeek();
+      setHint((old) => old?.key === next?.key && old?.previous === next?.previous ? old : next);
+    };
+    const timer = setInterval(refresh, 60000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+  const hide = () => {
+    dismiss(hint.key);
+    setHiddenKey(hint.key);
   };
   return (
-    <div className="week-reminder">
-      <button
-        className="week-reminder-main"
-        onClick={() => {
-          close();
-          onOpen();
-        }}
-      >
-        <strong>KW {isoWeek(now).week} ist fast rum</strong>
-        <small>Deine Woche in Bildern ansehen und teilen</small>
-      </button>
-      <button className="ghost week-reminder-close" onClick={close} aria-label="Hinweis für diese Woche ausblenden">
-        Später
-      </button>
-    </div>
+    <>
+      {hint && hiddenKey !== hint.key && (
+        <div className="week-reminder">
+          <button className="week-reminder-main" onClick={() => setOpen(hint)} aria-haspopup="dialog">
+            <Icon name="stats" size={26} />
+            <span>
+              <strong>Weekly Wrapped</strong>
+              <small>Dein Rückblick auf KW {hint.week}</small>
+            </span>
+          </button>
+          <button className="ghost week-reminder-close" onClick={hide} aria-label="Hinweis für diese Woche ausblenden">Später</button>
+        </div>
+      )}
+      {open && (
+        <Suspense fallback={null}>
+          <WeeklyStory previous={open.previous} onClose={() => setOpen(null)} />
+        </Suspense>
+      )}
+    </>
   );
 }

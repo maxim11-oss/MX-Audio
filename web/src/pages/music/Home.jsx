@@ -210,7 +210,7 @@ function useRandomAlbums() {
   return state;
 }
 
-export function Discover({ open, onRequest, onWeek }) {
+export function Discover({ open, onRequest }) {
   // Handy und Tablet: auf der Startseite nur eigene Musik, keine Vorschläge zum Anfragen
   const narrow = useNarrow();
   const tablet = useTablet();
@@ -232,7 +232,7 @@ export function Discover({ open, onRequest, onWeek }) {
   return (
     <>
       {recent.data && <QuickAccess albums={recentAlbums} open={open} />}
-      <WeekReminder onOpen={onWeek} />
+      <WeekReminder />
       <Mixes />
       <Suspense fallback={null}>
         <FriendActivity Frame={PlaylistSheet} open={open} title="Was deine Freunde hören" />

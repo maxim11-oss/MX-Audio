@@ -128,47 +128,51 @@ function heading(ctx, s, lines, y = 330, size = 150) {
   lines.forEach((line, i) => ctx.fillText(line, 64, y + i * size * 0.93));
 }
 
-// ── 1 · Minuten: die Zahl riesig, darunter die Tage als hohe Säulen ──
+// ── 1 · Minuten und Hörzeit pro Tag ──
 export function drawMinutes(canvas, info, art = {}) {
   const { ctx, s } = begin(canvas, info, art, 0);
-  font(ctx, 700, 48, false);
+  font(ctx, 700, 58, false);
   ctx.fillStyle = s.fg;
-  ctx.fillText(info.kind === 'month' ? `Im ${info.title} hast du` : `In ${info.title} hast du`, 72, 320);
-  const size = biggest(ctx, info.minutesText, W - 144, 400, 160);
+  ctx.fillText('Deine Hörzeit', 72, 352);
+  biggest(ctx, info.minutesText, W - 144, 360, 140);
   ctx.fillStyle = s.dark ? s.pop : s.fg;
-  const numberLine = 320 + size * 0.86;
-  ctx.fillText(info.minutesText, 60, numberLine);
-  font(ctx, 800, 92);
+  ctx.fillText(info.minutesText, 60, 715);
+  font(ctx, 700, 74);
   ctx.fillStyle = s.fg;
-  ctx.fillText('Minuten Musik gehört.', 72, numberLine + 116);
+  ctx.fillText(info.minutesText === '1' ? 'Minute gehört' : 'Minuten gehört', 72, 822);
 
-  // Säulen je Tag, die stärkste in der Gegenfarbe (auf hellem Grund dunkel umrandet) mit ihrer Zahl
   const days = info.days || [];
-  const base = 1640;
-  const height = Math.min(620, base - (numberLine + 116 + 120));
-  const gap = days.length > 10 ? 8 : 20;
+  const weekly = days.length <= 7;
+  const base = 1565;
+  const height = 465;
+  const gap = weekly ? 22 : 8;
   const bar = (W - 144 - gap * (days.length - 1)) / Math.max(1, days.length);
   const most = Math.max(1, ...days.map((d) => d.minutes));
   const best = days.reduce((b, d, i) => (d.minutes > (days[b]?.minutes ?? -1) ? i : b), 0);
+  font(ctx, 700, 38, false);
+  ctx.fillStyle = s.fg;
+  ctx.fillText('Hörzeit pro Tag', 72, 1000);
   days.forEach((day, i) => {
     const x = 72 + i * (bar + gap);
     if (day.later) {
       ctx.strokeStyle = s.soft;
       ctx.setLineDash([8, 8]);
       ctx.lineWidth = 3;
-      ctx.strokeRect(x + 1.5, base - 40, bar - 3, 38);
+      ctx.strokeRect(x + 1.5, base - 22, bar - 3, 20);
       ctx.setLineDash([]);
     } else {
+      ctx.fillStyle = s.dark ? '#ffffff12' : '#00000012';
+      ctx.fillRect(x, base - height, bar, height);
       const tall = Math.max(day.minutes > 0 ? 10 : 4, Math.round(height * (day.minutes / most)));
       const top = i === best && day.minutes > 0;
       ctx.fillStyle = top ? (s.dark ? s.pop : s.fg) : s.dark ? s.hi : 'rgba(0,0,0,0.28)';
       ctx.fillRect(x, base - tall, bar, tall);
-      if (top) {
+      if (top || (weekly && day.minutes > 0)) {
         mono(ctx, 800, days.length > 10 ? 28 : 34);
         ctx.fillStyle = s.fg;
-        const align = days.length <= 10 ? 'center' : i > days.length / 2 ? 'right' : 'left';
+        const align = weekly ? 'center' : i > days.length / 2 ? 'right' : 'left';
         ctx.textAlign = align;
-        ctx.fillText(day.minutesText, align === 'center' ? x + bar / 2 : align === 'left' ? x : x + bar, base - tall - 18);
+        ctx.fillText(weekly ? String(day.minutes) : day.minutesText, align === 'center' ? x + bar / 2 : align === 'left' ? x : x + bar, base - tall - 18);
         ctx.textAlign = 'left';
       }
     }
@@ -180,6 +184,16 @@ export function drawMinutes(canvas, info, art = {}) {
       ctx.textAlign = 'left';
     }
   });
+  if (weekly && days.some((day) => day.later)) {
+    ctx.strokeStyle = s.soft;
+    ctx.setLineDash([8, 8]);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(74, 1684, 33, 22);
+    ctx.setLineDash([]);
+    font(ctx, 600, 32, false);
+    ctx.fillStyle = s.soft;
+    ctx.fillText('Kommende Tage', 125, 1707);
+  }
   return canvas;
 }
 

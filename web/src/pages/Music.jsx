@@ -133,9 +133,6 @@ export default function Music() {
   const homeShown = Boolean(status?.connected) && !status.error && tab === 'discover' && !stack.length && !query && !term && !settingsOpen && !shortcutsOpen && !menuOpen;
   useEffect(() => reportHome(homeShown), [homeShown]);
 
-  // Hinweis „Deine Woche als Platte“ auf der Startseite führt in die Statistik (fest, damit die Startseite nicht neu zeichnet)
-  const chooseNow = useRef(null);
-  const openWeek = useCallback(() => chooseNow.current?.('stats'), []);
   if (!status) return null;
   if (status.error) return <div className="page"><Status error={status.error} /></div>;
   if (!status.connected) return <Connect server={status.server} onConnected={loadStatus} />;
@@ -143,13 +140,12 @@ export default function Music() {
   const view = stack[stack.length - 1];
   const requesting = tab === 'requests' && !view && lidarrReady;
   const searching = Boolean(term) && !requesting;
-  const { back, chooseShelf, go, chooseFromNav, backRoot: onBackRoot, request, disconnect, toggleSidebar, commands: ownCommands, choose } = makeNavActions({
+  const { back, chooseShelf, go, chooseFromNav, backRoot: onBackRoot, request, disconnect, toggleSidebar, commands: ownCommands } = makeNavActions({
     stack, tab, shelf, query, narrow, ownLibrary, locked, view, searching,
     setTab, setShelf, setSeen, setQuery, setTerm, setSidebar, setSettingsOpen, setShortcutsOpen,
     open, revive, loadStatus, search, scroller,
     scrolls, origins, terms, termNow, tabScroll, tabTo, plain, stashed, trail, arriving,
   });
-  chooseNow.current = choose;
   goRef.current = go;
   backRoot.current = onBackRoot;
   handlers.current = { request };
@@ -218,7 +214,7 @@ export default function Music() {
           </ErrorBoundary>
         </div>
       )}
-      {pane('discover', <DiscoverPane open={open} onRequest={onRequest} onWeek={openWeek} />)}
+      {pane('discover', <DiscoverPane open={open} onRequest={onRequest} />)}
       {narrow && pane('search', <SearchHomePane open={open} onTerm={onTerm} />)}
       {pane(
         'library',
