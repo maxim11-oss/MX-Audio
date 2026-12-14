@@ -1,131 +1,325 @@
-/* Statistik als Bilderserie (StatStory.jsx): Karte in der Statistik und Vollbild zum Durchwischen */
-
-.story-entry-pic {
-  flex: none;
-  width: 54px;
-  aspect-ratio: 9 / 16;
-  border-radius: 4px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--ink) 8%, var(--panel-2));
+.stats .sx-recaps .story-entry {
+  gap: 0.9rem;
+  padding: 0.65rem 1rem 0.65rem 0.65rem;
+  border: 1px solid var(--line);
 }
-.story-entry-pic img {
-  display: block;
+.story-entry-pic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  width: 3.25rem;
+  height: 3.75rem;
+  border-radius: 6px;
+  background: #19382c;
+  color: #a7e6bf;
+}
+.story-entry-pic img.cover {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0;
-  transition: opacity 0.25s ease;
+  border-radius: 0;
 }
-.story-entry-pic.ready img {
-  opacity: 1;
+.story-entry > svg {
+  margin-inline-start: auto;
+  flex: none;
+  rotate: 180deg;
 }
 .story-entry .recap-entry-text small {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: normal;
 }
 
-/* Vollbild: oben Stelle in der Serie und Schließen, in der Mitte das Bild, unten die Knöpfe */
 dialog.stat-story {
-  position: fixed;
-  inset: 0;
-  margin: 0;
-  border: 0;
-  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 0;
-  /* Eigener dunkler Grund: Dialog.jsx öffnet je nach Lage auch ohne ::backdrop */
-  background: rgb(0 0 0 / 0.94);
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  width: min(61rem, calc(100vw - 3rem));
+  height: min(56rem, calc(100dvh - 3rem));
   max-width: none;
   max-height: none;
-  box-sizing: border-box;
-  width: 100vw;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 24px 80px #0008;
+  overflow: auto;
+}
+dialog.stat-story[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.27fr) minmax(18rem, 0.9fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'preview header'
+    'preview chapters'
+    'preview controls';
 }
 dialog.stat-story::backdrop {
-  background: rgb(0 0 0 / 0.9);
+  background: rgb(0 0 0 / 0.78);
+}
+dialog.stat-story:focus-visible {
+  outline: none;
 }
 .stat-story-top {
-  flex: none;
+  grid-area: header;
+  min-width: 0;
+  padding: 1.25rem 1.25rem 0.65rem;
+}
+.stat-story-title {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: min(100%, 520px);
-  margin: 0 auto 8px;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
-.stat-story-top .ghost {
-  color: #fff;
+.stat-story-title h2 {
+  margin: 0;
+  font-size: clamp(1.25rem, 3vw, 1.8rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
 }
-.stat-story-steps {
-  flex: 1;
-  display: flex;
-  gap: 4px;
+.stat-story-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
 }
-.stat-story-steps span {
-  flex: 1;
-  height: 3px;
-  border-radius: 2px;
-  background: rgb(255 255 255 / 0.25);
+.stat-story-icon.next svg {
+  rotate: 180deg;
 }
-.stat-story-steps span.on {
-  background: #fff;
+.stat-story-icon:hover:not(:disabled),
+.stat-story-period button:hover:not([aria-pressed='true']),
+.stat-story-steps button:hover:not([aria-current='step']) {
+  background: var(--hover);
+}
+.stat-story-period {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 0.75rem;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--panel-2);
+}
+.stat-story-period button {
+  min-height: 2.125rem;
+  padding: 0.35rem 0.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 0.85rem;
+  line-height: 1.12;
+}
+.stat-story-period button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.stat-story-date {
+  margin: 0.6rem 0 0;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.stat-story-preview {
+  grid-area: preview;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(0.65rem, 2.2vw, 1.5rem);
+  background: #090a0b;
+  border-inline-end: 1px solid var(--line);
 }
 .stat-story-stage {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
+  width: min(100cqw, 56.25cqh);
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.stat-story-stage[data-image] {
+  cursor: pointer;
   touch-action: pan-y;
   user-select: none;
-  cursor: pointer;
 }
 .stat-story-stage img {
-  display: block;
-  max-width: min(100%, 520px);
-  max-height: 100%;
-  border-radius: 6px;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   pointer-events: none;
 }
-.stat-story-stage .widget-note,
-.stat-story-bar .widget-note {
+.stat-story-stage .widget-note {
+  max-width: 17rem;
   margin: 0;
-  color: #fff;
+  padding: 0.85rem;
   text-align: center;
+  font-size: 0.875rem;
+}
+.stat-story-chapters {
+  grid-area: chapters;
+  min-height: 0;
+  padding: 0.5rem 1.25rem;
+  overflow: auto;
+  align-self: center;
+  max-height: 100%;
+  box-sizing: border-box;
+}
+.stat-story-steps {
+  display: grid;
+  gap: 0.3rem;
+}
+.stat-story-steps button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.7rem;
+  padding: 0.4rem 0.75rem;
+  text-align: start;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dim);
+  font-weight: 650;
+}
+.stat-story-steps button::before {
+  flex: none;
+  content: '';
+  width: 0.32rem;
+  height: 0.32rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.stat-story-steps button[aria-current='step'] {
+  border-color: var(--line);
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.stat-story-steps button[aria-current='step']::before {
+  background: var(--accent);
+}
+.stat-story-current {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.65rem 0 0;
+  color: var(--dim);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.stat-story-current strong {
+  color: var(--ink);
 }
 .stat-story-bar {
-  flex: none;
-  padding: 12px 0 calc(14px + env(safe-area-inset-bottom, 0px));
-  display: grid;
-  gap: 8px;
-  justify-items: center;
+  grid-area: controls;
+  padding: 0.95rem 1.25rem 1.25rem;
+  border-top: 1px solid var(--line);
 }
 .stat-story-actions {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 0.35rem;
+}
+.stat-story-actions .stat-story-save {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  width: min(100%, 520px);
+  flex: 1;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  min-width: 0;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.9rem;
+  line-height: 1.12;
 }
-.stat-story-actions .ghost {
-  color: #fff;
+.stat-story-save svg {
+  flex: none;
 }
-/* Am Handy füllen Teilen und Speichern die Breite, gut mit dem Daumen zu treffen */
-@media (max-width: 600px) {
-  .stat-story-actions > .primary,
-  .stat-story-actions > .secondary {
-    flex: 1;
-    min-height: 48px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .story-entry-pic img {
-    transition: none;
-  }
+.stat-story-note {
+  margin: 0.5rem 0 0;
+  color: var(--dim);
+  font-size: 0.8rem;
 }
 
-@media (orientation: landscape) {
-  dialog.stat-story { padding: 4dvh 4vw 0; }
-  .stat-story-bar { padding-bottom: 4dvh; }
+@media (max-width: 740px) {
+  dialog.stat-story {
+    width: 100%;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  }
+  dialog.stat-story[open] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(9rem, 1fr) auto;
+    grid-template-areas: 'header' 'chapters' 'preview' 'controls';
+  }
+  .stat-story-top {
+    padding: calc(0.35rem + env(safe-area-inset-top, 0px)) 1rem 0.45rem;
+  }
+  .stat-story-period {
+    margin-top: 0.3rem;
+  }
+  .stat-story-date {
+    margin-top: 0.35rem;
+    font-size: 0.8rem;
+  }
+  .stat-story-preview {
+    border-inline-end: 0;
+    padding: 0.45rem 0.75rem;
+  }
+  .stat-story-chapters {
+    padding: 0 1rem 0.35rem;
+    overflow: visible;
+  }
+  .stat-story-steps {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .stat-story-steps button {
+    min-height: 1.25rem;
+    padding: 0;
+    border: 0;
+  }
+  .stat-story-steps button::before {
+    width: 100%;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--field-line);
+  }
+  .stat-story-steps button span {
+    display: none;
+  }
+  .stat-story-steps button[aria-current='step'] {
+    background: transparent;
+  }
+  .stat-story-current {
+    margin: 0;
+  }
+  .stat-story-bar {
+    padding: 0.55rem 1rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+  }
 }
-.stat-story-actions { flex-wrap: wrap; }
+@media (min-width: 741px) {
+  .stat-story-current strong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .stat-story-current {
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 350px) {
+  .stat-story-save svg { display: none; }
+}

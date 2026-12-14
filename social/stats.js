@@ -4,8 +4,8 @@
 
 import fs from 'node:fs';
 
-// month: der laufende Kalendermonat ab dem Ersten (für die Monatsbilder, web/src/StatStory.jsx)
-export const RANGES = { 7: 7, 14: 14, 30: 30, 60: 60, 90: 90, 365: 365, all: null, month: 'month' };
+// Die Rückblicke kennen zusätzlich den laufenden Kalendermonat und die letzte volle Woche.
+export const RANGES = { 7: 7, 14: 14, 30: 30, 60: 60, 90: 90, 365: 365, all: null, month: 'month', lastWeek: 'lastWeek' };
 // Wie lange ein Titel, den Jellyfin nicht kennt (gelöscht), nicht erneut nach seiner Länge gefragt wird
 const GONE_TTL = 60 * 60 * 1000;
 // Kurz angespielte Titel zählen nicht; kaputte Längen im Protokoll werden auf 10 Minuten begrenzt
@@ -162,6 +162,10 @@ export function createStats(request, { lengthsFile = null } = {}) {
   const since = (days) => {
     if (!days) return '';
     if (days === 'month') return ` AND DateCreated >= datetime('now', 'localtime', 'start of month')`;
+    if (days === 'lastWeek') {
+      const monday = "'now', 'localtime', 'start of day', '-6 days', 'weekday 1'";
+      return ` AND DateCreated >= datetime(${monday}, '-7 days') AND DateCreated < datetime(${monday})`;
+    }
     const start = days === 7 || days === 14 ? `'-6 days', 'weekday 1', '-${days - 7} days'` : `'-${days - 1} days'`;
     return ` AND DateCreated >= datetime('now', 'localtime', 'start of day', ${start})`;
   };

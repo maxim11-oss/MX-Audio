@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mondayOf, monthSpan, weekSpan } from '../server/week.js';
+import { isoWeek, mondayOf, monthSpan, weekSpan } from '../server/week.js';
 import { createStats } from '../social/stats.js';
 
+// Die Abfragen selbst laufen gegen SQLite wie Jellyfins Playback Reporting.
+const sqlite = await import('node:sqlite').catch(() => null);
 const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const span = (...args) => {
   const { start, end } = weekSpan(...args);
@@ -21,13 +23,37 @@ test('Woche und 2 Wochen, auch davor und über Jahreswechsel und Zeitumstellung'
   assert.deepEqual(span('14', now), ['2026-11-23', '2026-12-07']);
   assert.deepEqual(span('14', now, true), ['2026-11-09', '2026-11-23']);
   assert.deepEqual(span(7, new Date('2027-01-01T12:00:00')), ['2026-12-28', '2027-01-04']);
+  assert.deepEqual(isoWeek(new Date('2027-01-01T12:00:00')), { week: 53, year: 2026 });
   assert.deepEqual(span(7, new Date('2026-10-25T12:00:00')), ['2026-10-19', '2026-10-26']);
   assert.equal(weekSpan('30', now), null);
   assert.equal(weekSpan('all', now), null);
 });
 
-// Die Abfrage selbst gegen echtes SQLite (das Plugin von Jellyfin speichert dort); braucht node:sqlite
-const sqlite = await import('node:sqlite').catch(() => null);
+test('Letzte volle Woche zählt ihren Montag und Sonntag, aber keinen Titel aus der laufenden Woche', { skip: !sqlite && 'kein node:sqlite' }, async () => {
+  const db = new sqlite.DatabaseSync(':memory:');
+  try {
+    db.exec('CREATE TABLE PlaybackActivity (DateCreated TEXT, UserId TEXT, ItemId TEXT, ItemType TEXT, PlayDuration INTEGER)');
+    const user = 'a'.repeat(32);
+    const song = 'b'.repeat(32);
+    const insert = db.prepare('INSERT INTO PlaybackActivity VALUES (?, ?, ?, ?, ?)');
+    for (const [at, seconds] of [
+      ['2026-12-27 23:59:59', 120], ['2026-12-28 00:00:00', 150],
+      ['2027-01-03 23:59:59', 180], ['2027-01-04 00:00:00', 200],
+    ]) insert.run(at, user, song, 'Audio', seconds);
+    const stats = createStats(async (_path, init) => {
+      const results = init?.body ? db.prepare(JSON.parse(init.body).CustomQueryString.replaceAll("'now', 'localtime'", "'2027-01-04 00:10:00'")).all().map(Object.values) : [];
+      return { ok: true, status: 200, json: async () => ({ results, Items: [{ Id: song, Name: 'Song', RunTimeTicks: 2100000000 }] }) };
+    });
+    const previous = await stats.own(user, 'lastWeek');
+    assert.equal(previous.range, 'lastWeek');
+    assert.equal(previous.seconds, 330);
+    assert.deepEqual(previous.perDay.map(({ date }) => date), ['2026-12-28', '2027-01-03']);
+    assert.equal(previous.topTracks[0].plays, 2);
+  } finally {
+    db.close();
+  }
+});
+
 test('SQL der Statistik beginnt am Montag', { skip: !sqlite && 'kein node:sqlite' }, async () => {
   const asked = [];
   const stats = createStats(async (path, init) => {

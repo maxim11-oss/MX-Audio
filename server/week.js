@@ -10,6 +10,14 @@ export function mondayOf(date) {
   return day;
 }
 
+// ISO-Kalenderwoche: Der Donnerstag entscheidet, zu welchem Jahr die Woche gehört.
+export function isoWeek(date) {
+  const day = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
+  const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
+  return { week: Math.ceil(((day - yearStart) / 86400000 + 1) / 7), year: day.getUTCFullYear() };
+}
+
 // { start, end } für „Woche“ und „2 Wochen“: Montag 0 Uhr bis zum Montag nach der laufenden Woche. before: derselbe
 // Zeitraum direkt davor. null: Dieser Zeitraum zählt nicht in Wochen.
 export function weekSpan(range, now = new Date(), before = false) {

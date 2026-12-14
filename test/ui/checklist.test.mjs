@@ -1003,7 +1003,7 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
   const item = { Id: IDS.stronger, Name: 'Ein Song', Artists: ['Eine Band'], AlbumArtist: 'Eine Band', Album: 'Album', AlbumId: IDS.graduation, ArtistItems: [{ Id: IDS.kanye, Name: 'Eine Band' }], AlbumArtists: [{ Id: IDS.kanye, Name: 'Eine Band' }], RunTimeTicks: 2100000000, ImageTags: {} };
   const topTracks = [{ item, plays: 4 }, { item: { ...item, Id: IDS.hellsBells }, plays: 3 }];
   await page.fake('*/api/music/stats*', (url) => ({
-    range: new URL(url).searchParams.get('range'), days: 7, seconds: 1470, plays: 7, tracks: 1, activeDays: 1,
+    range: new URL(url).searchParams.get('range'), days: 7, seconds: url.includes('range=lastWeek') ? 3600 : 1470, plays: 7, tracks: 1, activeDays: 1,
     perDay: [], heat: [], topTracks, topArtists: [], topAlbums: [],
   }));
   try {
@@ -1019,8 +1019,16 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
       assert.ok(await page.run(() => {
         const image = document.querySelector('.stat-story-stage img').getBoundingClientRect();
         const actions = document.querySelector('.stat-story-actions').getBoundingClientRect();
-        return image.height > 0 && image.top >= 0 && image.bottom <= actions.top && actions.bottom <= innerHeight;
+        return image.height > 0 && image.top >= 0 && image.right <= actions.left && actions.bottom <= innerHeight;
       }));
+      if (period === 'Woche') {
+        await page.click('.stat-story-period button:first-child');
+        await page.waitFor('document.querySelector(".stat-story-stage img")?.alt.includes("25 Minuten")', 'Laufende Woche');
+        await page.click('.stat-story-period button:last-child');
+        await page.waitFor('document.querySelector(".stat-story-stage img")?.alt.includes("60 Minuten")', 'Letzte volle Woche');
+        await page.click('.stat-story-steps button:last-child');
+        await page.waitFor('document.querySelector(".stat-story-current strong")?.textContent === "Übersicht"', 'Übersicht angesprungen');
+      }
       await page.click('.stat-story-top button');
     }
   } finally {
