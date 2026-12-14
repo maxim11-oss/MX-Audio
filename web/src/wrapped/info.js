@@ -1,0 +1,92 @@
+import { mergeVersions } from '../sameSong.js';
+import { span } from '../format.js';
+import { isoWeek, monthSpan, weekSpan } from '../../../server/week.js';
+
+// Alles, was in den Szenen steht, aus der Antwort der Statistik. Reine Rechnung ohne Bilder und Schrift.
+const number = new Intl.NumberFormat('de');
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const some = (n, one, many) => `${number.format(n)} ${n === 1 ? one : many}`;
+
+// „7. bis 13. Dezember“, über den Monatswechsel „30. November bis 6. Dezember“
+export function dateRange(start, last) {
+  const from = start.getMonth() === last.getMonth() ? `${start.getDate()}.` : `${start.getDate()}. ${MONTHS[start.getMonth()]}`;
+  return `${from} bis ${last.getDate()}. ${MONTHS[last.getMonth()]}`;
+}
+
+export function storyPeriod(kind, now, previous) {
+  const { start, end } = kind === 'month' ? monthSpan(now) : weekSpan('7', now, previous);
+  if (kind === 'month') {
+    const title = `${MONTHS[start.getMonth()]} ${start.getFullYear()}`;
+    return { start, end, short: title, dates: '', dateText: title, fileTitle: title };
+  }
+  const { week, year } = isoWeek(start);
+  const last = new Date(end);
+  last.setDate(last.getDate() - 1);
+  const dates = dateRange(start, last);
+  return { start, end, short: `KW ${week}`, dates, dateText: `KW ${week}, ${dates}`, fileTitle: `KW ${week} ${year}` };
+}
+
+// Hörtyp nach der stärksten Stunde
+const listenerOf = (hour) => (hour >= 22 || hour < 4 ? ['eine', 'Nachteule'] : hour < 10 ? ['ein', 'Frühaufsteher'] : hour >= 18 ? ['ein', 'Abendhörer'] : ['ein', 'Tageshörer']);
+
+export function storyInfo(kind, data, now = new Date(), previous = false) {
+  const month = kind === 'month';
+  const { start, end: _end, ...period } = storyPeriod(kind, now, previous);
+  // Wochentag (Montag zuerst) mal Stunde
+  const week = Array.from({ length: 7 }, () => new Array(24).fill(0));
+  for (const { weekday, hour, seconds } of data.heat || []) {
+    if (weekday >= 0 && weekday < 7 && hour >= 0 && hour < 24) week[(weekday + 6) % 7][hour] += seconds || 0;
+  }
+  const hours = Array.from({ length: 24 }, (_, h) => week.reduce((sum, day) => sum + day[h], 0));
+  const peak = hours.reduce((b, v, h) => (v > hours[b] ? h : b), 0);
+  const [article, listener] = listenerOf(peak);
+  const minutes = Math.round((data.seconds || 0) / 60);
+  const h = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const of = month ? 'des Monats' : 'der Woche';
+  const album = (data.topAlbums || [])[0];
+  const pictured = (data.topAlbums || []).filter((a) => a.hasImage);
+  const tracks = mergeVersions(data.topTracks, (t) => t.item).slice(0, 5).map((t) => ({
+    name: t.item?.Name || t.name || '',
+    sub: t.item?.AlbumArtist || t.item?.Artists?.[0] || t.artist || '',
+    plays: t.plays,
+    album: t.item?.Album || '',
+    year: t.item?.ProductionYear || null,
+    image: t.item?.AlbumPrimaryImageTag ? t.item.AlbumId : null,
+  }));
+  const artists = (data.topArtists || []).slice(0, 5).map((a) => ({
+    name: a.name,
+    plays: a.plays,
+    time: a.seconds >= 60 ? span(a.seconds) : '',
+    image: a.hasImage === false ? null : a.id || null,
+    // Weitere Bilder desselben Künstlers, falls Jellyfin kein zweites Foto hat
+    covers: pictured.filter((one) => one.artist === a.name).map((one) => one.id).slice(0, 3),
+  }));
+  return {
+    kind,
+    ...period,
+    title: month ? `Dein ${MONTHS[start.getMonth()]}` : 'Deine Woche',
+    minutes,
+    minutesText: number.format(minutes),
+    // Unter einer Stunde steht nur die eine Zahl groß da
+    digits: h ? [String(h), String(rest).padStart(2, '0')] : [String(minutes)],
+    timeText: [h && some(h, 'Stunde', 'Stunden'), (rest || !h) && some(rest, 'Minute', 'Minuten')].filter(Boolean).join(' und '),
+    waveText: month ? 'Jede Zeile ist ein Wochentag, von 0 bis 24 Uhr' : 'Jede Zeile ist ein Tag, von 0 bis 24 Uhr',
+    week,
+    hours,
+    peak,
+    listener,
+    listenerLead: `Du bist ${article}`,
+    peakText: `Am meisten lief zwischen ${peak} und ${peak + 1} Uhr`,
+    songLead: `Dein Song ${of}`,
+    songsLead: 'Deine Top-Songs',
+    artistLead: `Dein Künstler ${of}`,
+    lineupLead: `Dein Line-up, ${period.short}`,
+    facts: [minutes === 1 ? 'Minute' : 'Minuten', data.plays > 0 && some(data.plays, 'Wiedergabe', 'Wiedergaben'), data.tracks > 0 && some(data.tracks, 'Song', 'Songs')].filter(Boolean).join(', '),
+    tracks,
+    artists,
+    albumImage: album?.hasImage ? album.id : null,
+    // Cover für den Stapel im Auftakt: alles, was lief, das Meistgehörte zuerst
+    wall: [...new Set([...pictured.map((a) => a.id), ...(data.topTracks || []).filter((t) => t.item?.AlbumPrimaryImageTag).map((t) => t.item.AlbumId)])].slice(0, 13),
+  };
+}

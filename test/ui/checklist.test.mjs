@@ -1165,22 +1165,38 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
       if (period === 'Monat') await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Monat")');
       await page.waitFor('!!document.querySelector(".story-entry-pic.ready")', period + ' gezeichnet');
       await page.click('.story-entry');
-      await page.waitFor('!!document.querySelector(".stat-story-stage img")', period + ' geöffnet');
-      assert.equal(await page.eval('document.querySelectorAll(".stat-story-steps span").length'), 3);
+      await page.waitFor('!!document.querySelector(".story-stage canvas")', period + ' geöffnet');
+      // Auftakt, Minuten, Song, Übersicht: Uhr, Künstler und Ranglisten haben hier keine Daten
+      assert.equal(await page.eval('document.querySelectorAll(".story-progress li").length'), 4);
       assert.ok(await page.run(() => {
-        const image = document.querySelector('.stat-story-stage img').getBoundingClientRect();
-        const actions = document.querySelector('.stat-story-actions').getBoundingClientRect();
-        return image.height > 0 && image.top >= 0 && image.right <= actions.left && actions.bottom <= innerHeight;
+        const stage = document.querySelector('.story-stage').getBoundingClientRect();
+        return stage.height > 600 && stage.top >= 0 && stage.bottom <= innerHeight;
       }));
+      const label = "document.querySelector('.story-stage canvas')?.getAttribute('aria-label')";
+      const key = (name) => page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name });
       if (period === 'Woche') {
-        await page.click('.stat-story-period button:first-child');
-        await page.waitFor('document.querySelector(".stat-story-stage img")?.alt.includes("25 Minuten")', 'Laufende Woche');
-        await page.click('.stat-story-period button:last-child');
-        await page.waitFor('document.querySelector(".stat-story-stage img")?.alt.includes("60 Minuten")', 'Letzte volle Woche');
-        await page.click('.stat-story-steps button:last-child');
-        await page.waitFor('document.querySelector(".stat-story-current strong")?.textContent === "Übersicht"', 'Übersicht angesprungen');
+        await page.click('.story-period button:first-child');
+        await page.waitFor(`document.querySelector(".story-period button")?.ariaPressed === "true" && !!${label}`, 'Laufende Woche');
+        await key('ArrowRight');
+        await page.waitFor(`${label}?.includes("25 Minuten")`, 'Laufende Woche, Minuten');
+        await key('Home');
+        await page.click('.story-period button:last-child');
+        await page.waitFor(`document.querySelector(".story-period button:last-child")?.ariaPressed === "true" && !!${label}`, 'Letzte volle Woche');
+        await key('ArrowRight');
+        await page.waitFor(`${label}?.includes("1 Stunde")`, 'Letzte volle Woche, Minuten');
       }
-      await page.click('.stat-story-top button');
+      await key('End');
+      await page.waitFor('!!document.querySelector(".story-foot")', 'Übersicht angesprungen');
+      // Gleiche Aufnahmen zählen zusammen
+      assert.match(await page.eval(label), /Ein Song, 7 Mal/);
+      // Das gezeichnete Bild ist nicht leer und lässt sich auslesen, also auch speichern
+      assert.ok(await page.run(() => {
+        const canvas = document.querySelector('.story-stage canvas');
+        const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+        return new Set(data.filter((_, i) => i % 400 === 0)).size > 3;
+      }));
+      await page.click('.stat-story [aria-label="Schließen"]');
+      await page.waitFor('!document.querySelector(".stat-story")', 'geschlossen');
     }
   } finally {
     await closePage(page);

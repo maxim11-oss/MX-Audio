@@ -23,303 +23,239 @@
 .story-entry > svg {
   margin-inline-start: auto;
   flex: none;
-  rotate: 180deg;
 }
 .story-entry .recap-entry-text small {
   white-space: normal;
 }
 
+/* Der Rückblick selbst (StatStory.jsx): kein Fenster, nur die Szene auf Schwarz */
 dialog.stat-story {
   box-sizing: border-box;
-  margin: auto;
-  padding: 0;
-  width: min(61rem, calc(100vw - 3rem));
-  height: min(56rem, calc(100dvh - 3rem));
+  width: 100vw;
+  height: 100dvh;
   max-width: none;
   max-height: none;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: 0 24px 80px #0008;
-  overflow: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  color: #f3f1ee;
+  overflow: hidden;
 }
 dialog.stat-story[open] {
-  display: grid;
-  grid-template-columns: minmax(0, 1.27fr) minmax(18rem, 0.9fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'preview header'
-    'preview chapters'
-    'preview controls';
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.5rem, 2vw, 2rem);
 }
 dialog.stat-story::backdrop {
-  background: rgb(0 0 0 / 0.78);
+  background: #000;
 }
 dialog.stat-story:focus-visible {
   outline: none;
 }
-.stat-story-top {
-  grid-area: header;
-  min-width: 0;
-  padding: 1.25rem 1.25rem 0.65rem;
+.story-stage {
+  --edge: 0.9rem;
+  position: relative;
+  flex: none;
+  height: min(100dvh - 3rem, (100vw - 9rem) * 16 / 9);
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0d0d0e;
 }
-.stat-story-title {
+.story-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+.story-top {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: var(--edge) var(--edge) 0;
+  /* Nur die Knöpfe fangen Tippen ab, dazwischen blättert es */
+  pointer-events: none;
+}
+.story-progress {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.story-progress li {
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(243 241 238 / 0.32);
+}
+.story-progress li.done {
+  background: #f3f1ee;
+}
+.story-progress i {
+  display: block;
+  height: 100%;
+  background: #f3f1ee;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.story-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin-top: 0.3rem;
 }
-.stat-story-title h2 {
-  margin: 0;
-  font-size: clamp(1.25rem, 3vw, 1.8rem);
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+.story-row button,
+.story-foot button {
+  pointer-events: auto;
 }
-.stat-story-icon {
+.story-gap {
+  flex: 1;
+}
+.story-icon {
   display: grid;
   flex: none;
   place-items: center;
   width: 2.75rem;
   height: 2.75rem;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 50%;
-  background: transparent;
-  color: var(--ink);
+  background: none;
+  color: inherit;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.5));
 }
-.stat-story-icon.next svg {
-  rotate: 180deg;
+.story-icon:last-child {
+  margin-inline-end: -0.6rem;
 }
-.stat-story-icon:hover:not(:disabled),
-.stat-story-period button:hover:not([aria-pressed='true']),
-.stat-story-steps button:hover:not([aria-current='step']) {
-  background: var(--hover);
+.story-period {
+  display: flex;
+  gap: 0.9rem;
 }
-.stat-story-period {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
-  margin-top: 0.75rem;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--panel-2);
+.story-period button {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(243 241 238 / 0.7);
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.6);
 }
-.stat-story-period button {
-  min-height: 2.125rem;
-  padding: 0.35rem 0.25rem;
+.story-period button[aria-pressed='true'] {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.4em;
+}
+.story-foot {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem var(--edge) var(--edge);
+}
+.story-solid,
+.story-plain {
+  flex: 1;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.75rem;
   border: 0;
   border-radius: 999px;
-  background: transparent;
-  color: var(--dim);
-  font-size: 0.85rem;
-  line-height: 1.12;
-}
-.stat-story-period button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--on-ink);
-}
-.stat-story-date {
-  margin: 0.6rem 0 0;
-  color: var(--dim);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
-.stat-story-preview {
-  grid-area: preview;
-  display: grid;
-  place-items: center;
-  container-type: size;
-  min-width: 0;
-  min-height: 0;
-  padding: clamp(0.65rem, 2.2vw, 1.5rem);
-  background: #090a0b;
-  border-inline-end: 1px solid var(--line);
-}
-.stat-story-stage {
-  display: grid;
-  place-items: center;
-  width: min(100cqw, 56.25cqh);
-  aspect-ratio: 9 / 16;
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--panel);
-  box-shadow: 0 0 0 1px var(--line);
-}
-.stat-story-stage[data-image] {
-  cursor: pointer;
-  touch-action: pan-y;
-  user-select: none;
-}
-.stat-story-stage img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-}
-.stat-story-stage .widget-note {
-  max-width: 17rem;
-  margin: 0;
-  padding: 0.85rem;
-  text-align: center;
-  font-size: 0.875rem;
-}
-.stat-story-chapters {
-  grid-area: chapters;
-  min-height: 0;
-  padding: 0.5rem 1.25rem;
-  overflow: auto;
-  align-self: center;
-  max-height: 100%;
-  box-sizing: border-box;
-}
-.stat-story-steps {
-  display: grid;
-  gap: 0.3rem;
-}
-.stat-story-steps button {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 2.7rem;
-  padding: 0.4rem 0.75rem;
-  text-align: start;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--dim);
+  background: rgb(243 241 238 / 0.16);
+  color: #f3f1ee;
+  font-size: 0.95rem;
   font-weight: 650;
 }
-.stat-story-steps button::before {
+.story-solid {
+  background: #f3f1ee;
+  color: #0d0d0e;
+}
+.story-note {
+  position: absolute;
+  inset: auto 0 1.1rem;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 0.55rem 1rem;
+  border-radius: 999px;
+  background: #f3f1ee;
+  color: #0d0d0e;
+  font-size: 0.875rem;
+  font-weight: 650;
+  pointer-events: none;
+}
+.story-top .story-note {
+  inset: calc(100% + 0.25rem) 0 auto;
+}
+.story-foot .story-note {
+  bottom: calc(100% + 0.25rem);
+}
+.story-side {
+  display: grid;
   flex: none;
-  content: '';
-  width: 0.32rem;
-  height: 0.32rem;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: currentColor;
+  background: none;
+  color: rgb(243 241 238 / 0.6);
 }
-.stat-story-steps button[aria-current='step'] {
-  border-color: var(--line);
-  background: var(--panel-2);
-  color: var(--ink);
+.story-side.next svg {
+  rotate: 180deg;
 }
-.stat-story-steps button[aria-current='step']::before {
-  background: var(--accent);
+.story-side:disabled {
+  visibility: hidden;
 }
-.stat-story-current {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0.65rem 0 0;
-  color: var(--dim);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
+.story-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  text-align: center;
+  pointer-events: none;
 }
-.stat-story-current strong {
-  color: var(--ink);
+.story-wait button {
+  pointer-events: auto;
 }
-.stat-story-bar {
-  grid-area: controls;
-  padding: 0.95rem 1.25rem 1.25rem;
-  border-top: 1px solid var(--line);
+@media (hover: hover) {
+  .story-side:hover,
+  .story-period button:hover {
+    color: #fff;
+  }
+  .story-icon:hover {
+    background: rgb(243 241 238 / 0.16);
+  }
+  .story-plain:hover {
+    background: rgb(243 241 238 / 0.26);
+  }
+  .story-solid:hover {
+    background: #fff;
+  }
 }
-.stat-story-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-.stat-story-actions .stat-story-save {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
-  gap: 0.35rem;
-  min-height: 2.75rem;
-  min-width: 0;
-  padding: 0.35rem 0.55rem;
-  font-size: 0.9rem;
-  line-height: 1.12;
-}
-.stat-story-save svg {
-  flex: none;
-}
-.stat-story-note {
-  margin: 0.5rem 0 0;
-  color: var(--dim);
-  font-size: 0.8rem;
-}
-
-@media (max-width: 740px) {
-  dialog.stat-story {
-    width: 100%;
+/* Hochkant und schmal (Handy): die Szene füllt den Bildschirm bis unter Statusleiste und Navigationsleiste */
+@media (max-aspect-ratio: 5 / 8) {
+  .story-stage {
+    width: 100vw;
     height: 100dvh;
-    border: 0;
+    aspect-ratio: auto;
     border-radius: 0;
-    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
-  dialog.stat-story[open] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(9rem, 1fr) auto;
-    grid-template-areas: 'header' 'chapters' 'preview' 'controls';
+  .story-top {
+    padding-top: calc(0.6rem + env(safe-area-inset-top, 0px));
   }
-  .stat-story-top {
-    padding: calc(0.35rem + env(safe-area-inset-top, 0px)) 1rem 0.45rem;
+  .story-foot {
+    padding-bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
   }
-  .stat-story-period {
-    margin-top: 0.3rem;
-  }
-  .stat-story-date {
-    margin-top: 0.35rem;
-    font-size: 0.8rem;
-  }
-  .stat-story-preview {
-    border-inline-end: 0;
-    padding: 0.45rem 0.75rem;
-  }
-  .stat-story-chapters {
-    padding: 0 1rem 0.35rem;
-    overflow: visible;
-  }
-  .stat-story-steps {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-  .stat-story-steps button {
-    min-height: 1.25rem;
-    padding: 0;
-    border: 0;
-  }
-  .stat-story-steps button::before {
-    width: 100%;
-    height: 3px;
-    border-radius: 999px;
-    background: var(--field-line);
-  }
-  .stat-story-steps button span {
+  .story-side {
     display: none;
   }
-  .stat-story-steps button[aria-current='step'] {
-    background: transparent;
-  }
-  .stat-story-current {
-    margin: 0;
-  }
-  .stat-story-bar {
-    padding: 0.55rem 1rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
-  }
-}
-@media (min-width: 741px) {
-  .stat-story-current strong {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .stat-story-current {
-    justify-content: flex-end;
-  }
-}
-@media (max-width: 350px) {
-  .stat-story-save svg { display: none; }
 }

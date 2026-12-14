@@ -178,6 +178,11 @@ gibt es noch nicht.
   Doppelklick spielt, Strg und Umschalt erweitern die Auswahl, Pfeiltasten wandern.
 - **Seitenleiste:** Einträge mit Symbol und Text, gedämpft; aktiver Eintrag weiß.
 
+- **Wochen- und Monatsrückblick** (`StatStory.jsx`, `wrapped/`): eigene Bildsprache, gilt nur dort. Kein Fenster, die Szene
+  steht allein auf Schwarz. Schrift Archivo mit Breitenachse, große Zeilen füllen die volle Breite. Farbe kommt nur aus
+  Covern und Fotos (`wrapped/color.js`), feste Farbwelten sind abgelehnt. Fotos laufen weich in den Grund aus. Das geteilte
+  Bild ist dieselbe Zeichnung wie die Szene an ihrem Ende; wer die Bewegung ändert, ändert das Endbild nicht.
+
 ## Do's and Don'ts
 
 - **Do** neue Farben aus den Tokens nehmen, wiederkehrende Werte als Token in `styles.css` anlegen.
