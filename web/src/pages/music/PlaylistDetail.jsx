@@ -19,6 +19,7 @@ import { useTint } from '../../tint.js';
 import { ZoomableCover } from '../../CoverZoom.jsx';
 import { TrackViewMenu, useTrackView } from '../../trackView.jsx';
 import { loadPlaylist, peekPlaylist } from '../../offline.js';
+import { newPlaylistTracks, pickPlaylistTracks, playlistCandidates } from '../../recommendations.js';
 import { useLoad, usePlaylistsVersion } from './loading.jsx';
 import { matchesQuery, tintStyle, ddStyle, titleStep, lengthText, useHeadPast, DetailBar } from './DetailHead.jsx';
 import { PLAYLIST_SORTS, playlistSortKey, readPlaylistSort, sortPlaylistRows } from './playlistSort.js';
@@ -414,32 +415,40 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   );
 }
 
-// "Empfohlene Titel" unter der Playlist: zehn Titel aus Jellyfins Mix zur Playlist, ohne was schon drin ist
 function PlaylistSuggestions({ id, have }) {
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(() => new Set());
-  const seen = useRef(new Set());
-  const inList = useRef(new Set());
-  inList.current = new Set(have.map((item) => item.Id));
+  const recent = useRef([]);
+  const playlist = useRef(have);
+  const added = useRef([]);
+  playlist.current = have;
+  useEffect(() => {
+    const stillMissing = newPlaylistTracks(have);
+    added.current = added.current.filter(stillMissing);
+  }, [have]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isCurrent = () => true) => {
     setBusy(true);
+    setFailed(false);
     try {
-      const mix = await jf(`Items/${id}/InstantMix`, { limit: 60 });
-      const fit = mix.Items.filter((item) => item.Type === 'Audio' && !inList.current.has(item.Id));
-      // Erst Neues; ist der Mix durch, darf sich etwas wiederholen
-      const fresh = fit.filter((item) => !seen.current.has(item.Id));
-      const pick = (fresh.length >= 10 ? fresh : fit).slice(0, 10);
-      for (const item of pick) seen.current.add(item.Id);
-      setRows(pick);
+      const candidates = await playlistCandidates(playlist.current, jf);
+      if (!isCurrent()) return;
+      const picks = pickPlaylistTracks(candidates, [...playlist.current, ...added.current], { recent: recent.current });
+      recent.current = [...recent.current.slice(-2), picks];
+      setRows(picks);
     } catch {
+      if (!isCurrent()) return;
+      setFailed(true);
       setRows((now) => now || []);
     }
     setBusy(false);
-  }, [id]);
+  }, []);
   useEffect(() => {
-    load();
+    let active = true;
+    load(() => active);
+    return () => { active = false; };
   }, [load]);
 
   const add = async (item) => {
@@ -448,6 +457,7 @@ function PlaylistSuggestions({ id, have }) {
     setAdding((now) => new Set(now).add(item.Id));
     try {
       await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: [item.Id] } });
+      added.current.push(item);
       setRows((now) => now.filter((row) => row.Id !== item.Id));
       notice(`„${item.Name}“ hinzugefügt`);
       playlistsChanged({ id });
@@ -461,18 +471,21 @@ function PlaylistSuggestions({ id, have }) {
     });
   };
 
-  const shown = rows?.filter((item) => !inList.current.has(item.Id));
-  if (rows && !shown.length && !busy) return null;
+  const isNew = useMemo(() => newPlaylistTracks(have), [have]);
+  const shown = rows?.filter(isNew);
   return (
     <section className="pm-sug" aria-label="Empfohlene Titel">
       <div className="pm-sug-head">
         <h2>Empfohlene Titel</h2>
-        <button className="ghost pm-round" onClick={load} disabled={busy}>
+        <button className="ghost pm-round" onClick={() => load()} disabled={busy || adding.size > 0}>
           Aktualisieren
         </button>
       </div>
-      {!rows ? (
+      {failed && <p className="widget-note" role="status">Empfehlungen konnten gerade nicht geladen werden.</p>}
+      {(!rows || (busy && !shown.length)) ? (
         <p className="widget-note">Lädt …</p>
+      ) : !shown.length ? (
+        !failed && <p className="widget-note">Keine passenden Titel gefunden.</p>
       ) : (
         <ul className={busy ? 'pm-sug-list busy' : 'pm-sug-list'}>
           {shown.map((item) => {
@@ -484,7 +497,7 @@ function PlaylistSuggestions({ id, have }) {
                   <strong>{item.Name}</strong>
                   <small>{[track.artist, track.album].filter(Boolean).join(' · ')}</small>
                 </span>
-                <button className="pm-add" onClick={() => add(item)} disabled={adding.has(item.Id)} aria-label={`${item.Name} zur Playlist hinzufügen`} title="Hinzufügen">
+                <button className="pm-add" onClick={() => add(item)} disabled={busy || adding.has(item.Id)} aria-label={`${item.Name} zur Playlist hinzufügen`} title="Hinzufügen">
                   <Icon name="plus" size={18} />
                 </button>
               </li>

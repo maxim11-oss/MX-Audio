@@ -1,0 +1,206 @@
+import { isVariousArtists } from './albumKind.js';
+import { artistsFromItem, groupedArtist, tidyArtists } from './artistNames.js';
+import { foldText } from './searchText.js';
+import { oneVersion, versionIndex } from './sameSong.js';
+
+const GENRES = { fields: 'Genres', enableTotalRecordCount: false };
+const AUDIO = { ...GENRES, includeItemTypes: 'Audio', recursive: true };
+const BROAD_GENRES = new Set(['hiphop', 'rap', 'pop', 'rock', 'alternative', 'indie', 'alternativeindie', 'electronic', 'dance', 'rb', 'rbsoul', 'soul', 'jazz', 'classical', 'metal', 'folk', 'country', 'world']);
+const genreKey = (name) => foldText(name).replace(/[^\p{L}\p{N}]+/gu, '').replace(/^hiphoprap$|^raphiphop$/, 'hiphop');
+
+function itemGenres(item) {
+  const genres = new Map((item.GenreItems || []).map(({ Name, Id }) => [genreKey(Name), Id]));
+  for (const name of item.Genres || []) {
+    const key = genreKey(name);
+    if (key && !genres.has(key)) genres.set(key, null);
+  }
+  genres.delete('');
+  return genres;
+}
+
+function genreProfile(items) {
+  const genres = new Map();
+  for (const item of items) {
+    for (const [key, id] of itemGenres(item)) {
+      const genre = genres.get(key) || { key, ids: new Set(), count: 0 };
+      if (id) genre.ids.add(id);
+      genre.count += 1;
+      genres.set(key, genre);
+    }
+  }
+  const peak = Math.max(1, ...Array.from(genres.values(), (genre) => genre.count));
+  for (const genre of genres.values()) {
+    genre.broad = BROAD_GENRES.has(genre.key);
+    genre.weight = Math.sqrt(genre.count / peak) * (genre.broad ? 0.3 : 1);
+  }
+  return genres;
+}
+
+function genreMatch(profile, keys, specificOnly) {
+  const weights = [...keys].map((key) => {
+    const genre = profile.get(key);
+    return genre && (!specificOnly || !genre.broad) ? genre.weight : 0;
+  });
+  // Ein passendes Subgenre zählt mehr als beliebig viele weitere Genre-Tags.
+  return Math.max(0, ...weights);
+}
+
+function mainStyles(genres) {
+  const ranked = [...genres.values()].sort((a, b) => b.weight - a.weight);
+  // Ein einzelnes Subgenre bei vielen anders getaggten Titeln soll den Mix nicht vorgeben.
+  const peak = Math.max(0, ...ranked.map((genre) => genre.count));
+  const specific = ranked.filter((genre) => !genre.broad && genre.count >= peak / 5);
+  return specific.length ? specific : ranked;
+}
+
+function creditedArtists(item) {
+  const artists = artistsFromItem(item);
+  if (artists.length) return artists.filter(({ name }) => !isVariousArtists(name));
+  const album = (item.AlbumArtists || []).map(({ Id, Name }) => ({ id: Id, name: Name }));
+  const names = item.Artists?.length ? item.Artists : [item.AlbumArtist].filter(Boolean);
+  return (names.length ? tidyArtists(names.map((name) => ({ name })), album) : album).filter(({ name }) => !isVariousArtists(name));
+}
+
+async function items(lookup, path, params) {
+  return (await lookup(path, params)).Items || [];
+}
+
+export async function playlistCandidates(have, lookup) {
+  const tracks = oneVersion([...new Map(have.map((item) => [item.Id, item])).values()]);
+  const artists = new Map();
+  for (const track of tracks) {
+    creditedArtists(track).forEach(({ id, name }, index) => {
+      const key = foldText(name);
+      const artist = artists.get(key) || { id, weight: 0 };
+      artist.id ||= id;
+      artist.weight += index === 0 ? 1 : 0.5;
+      artists.set(key, artist);
+    });
+  }
+  const rankedArtists = [...artists.values()].sort((a, b) => b.weight - a.weight);
+  const artistIds = [...new Set(rankedArtists.map(({ id }) => id).filter(Boolean))].slice(0, 10);
+  const sampleSize = Math.min(tracks.length, 48);
+  const sample = Array.from({ length: sampleSize }, (_, i) => tracks[Math.floor((i * tracks.length) / sampleSize)]);
+  const missingGenres = sample.filter((track) => !track.Genres && !track.GenreItems).map(({ Id }) => Id);
+  const direct = artistIds.length
+    ? items(lookup, 'Items', { ...AUDIO, artistIds: artistIds.join(','), sortBy: 'Random', limit: 150 }).then((rows) => ({ rows }), (error) => ({ rows: [], error }))
+    : Promise.resolve({ rows: [] });
+  const tags = missingGenres.length
+    ? await items(lookup, 'Items', { ...AUDIO, ids: missingGenres.join(','), enableImages: false, enableUserData: false }).catch(() => [])
+    : [];
+  const genres = genreProfile([...sample, ...tags]);
+  const styles = mainStyles(genres);
+  const specific = styles.length > 0 && styles.every((genre) => !genre.broad);
+  const genreIds = styles.filter((genre) => genre.ids.size).slice(0, 4).flatMap(({ ids }) => [...ids]);
+  const related = genreIds.length
+    ? items(lookup, 'Items', { ...AUDIO, genreIds: genreIds.join(','), sortBy: 'Random', limit: 150 }).then((rows) => ({ rows }), (error) => ({ rows: [], error }))
+    : Promise.resolve({ rows: [] });
+  const [byArtist, byGenre] = await Promise.all([direct, related]);
+  if (byArtist.error && (!genreIds.length || byGenre.error)) throw byArtist.error;
+  if (byGenre.error && !artistIds.length) throw byGenre.error;
+
+  const candidates = [];
+  const peak = rankedArtists[0]?.weight || 1;
+  for (const item of new Map([...byArtist.rows, ...byGenre.rows].map((item) => [item.Id, item])).values()) {
+    if (item.Type !== 'Audio' || !item.Id) continue;
+    const credits = creditedArtists(item);
+    const affinity = Math.max(0, ...credits.map(({ name }, i) => (artists.get(foldText(name))?.weight || 0) * (i ? 0.5 : 1)));
+    const style = genreMatch(genres, itemGenres(item).keys(), specific);
+    if (!affinity && !style) continue;
+    const score = Math.sqrt(affinity / peak) + style + (item.UserData?.IsFavorite ? 0.08 : 0);
+    candidates.push({ item, score, artist: foldText(credits[0]?.name), album: item.AlbumId });
+  }
+  return candidates;
+}
+
+export function newPlaylistTracks(have) {
+  const present = versionIndex(have);
+  return (item) => !present.has(item.Id) && !present.others(item).length;
+}
+
+export function pickPlaylistTracks(candidates, have, { recent = [], limit = 10 } = {}) {
+  const eligible = newPlaylistTracks(have);
+  const lastShown = new Map(recent.flatMap((rows, batch) => rows.map(({ Id }) => [Id, batch + 1])));
+  const versions = versionIndex(recent.flat());
+  const pool = candidates.filter(({ item }) => eligible(item)).map((candidate) => ({
+    ...candidate,
+    shown: Math.max(lastShown.get(candidate.item.Id) || 0, ...versions.others(candidate.item).map((id) => lastShown.get(id))),
+  }));
+  const picked = [];
+  const artists = new Map();
+  const albums = new Map();
+  const diversity = ({ score, artist, album }) => score - 0.3 * (artists.get(artist) || 0) - 0.4 * (albums.get(album) || 0);
+  while (pool.length && picked.length < limit) {
+    pool.sort((a, b) => a.shown - b.shown || diversity(b) - diversity(a));
+    const { item, artist, album } = pool.shift();
+    picked.push(item);
+    if (artist) artists.set(artist, (artists.get(artist) || 0) + 1);
+    if (album) albums.set(album, (albums.get(album) || 0) + 1);
+    const differentSong = newPlaylistTracks([item]);
+    for (let i = pool.length - 1; i >= 0; i--) {
+      if (!differentSong(pool[i].item)) pool.splice(i, 1);
+    }
+  }
+  return picked;
+}
+
+export async function similarArtists(artist, top, lookup) {
+  const name = foldText(artist.Name);
+  const safeItems = (path, params) => items(lookup, path, params).catch(() => []);
+  const [similar, sample] = await Promise.all([
+    safeItems(`Artists/${artist.Id}/Similar`, { fields: 'Genres', limit: 30 }),
+    safeItems('Items', { ...AUDIO, artistIds: artist.Id, sortBy: 'Random', limit: 60, enableImages: false, enableUserData: false }),
+  ]);
+  const tracks = oneVersion([...new Map([...top, ...sample].map((item) => [item.Id, item])).values()]);
+  const byAlbum = new Map(sample.filter((track) => itemGenres(track).size).map((track) => [track.AlbumId || track.Id, track]));
+  const genres = genreProfile([artist, ...byAlbum.values()]);
+  const styles = mainStyles(genres);
+  const specific = styles.length > 0 && styles.every((genre) => !genre.broad);
+  const styleQueries = styles.filter((genre) => genre.ids.size).slice(0, 3);
+  const partners = new Map();
+  for (const track of tracks) {
+    const credits = creditedArtists(track);
+    if (!credits.some((credit) => credit.id === artist.Id || foldText(credit.name) === name)) continue;
+    for (const credit of credits) {
+      const key = foldText(credit.name);
+      if (credit.id === artist.Id || key === name) continue;
+      const partner = partners.get(key) || { id: credit.id, count: 0 };
+      partner.id ||= credit.id;
+      partner.count += 1;
+      partners.set(key, partner);
+    }
+  }
+  const partnerIds = [...new Set([...partners.values()].sort((a, b) => b.count - a.count).map(({ id }) => id).filter(Boolean))].slice(0, 15);
+  const [collaborators, ...byStyle] = await Promise.all([
+    partnerIds.length ? safeItems('Items', { ...GENRES, ids: partnerIds.join(','), includeItemTypes: 'MusicArtist', recursive: true }) : [],
+    ...styleQueries.map(({ ids }) => safeItems('Artists/AlbumArtists', { ...GENRES, genreIds: [...ids].join(','), limit: 30 })),
+  ]);
+  const known = new Set([...similar, ...collaborators, ...byStyle.flat()].map((item) => foldText(item.Name)));
+  const candidates = new Map();
+  const add = (item, jellyfinRank = 0, style) => {
+    const key = foldText(item.Name);
+    if (!item.Id || item.Id === artist.Id || !key || key === name || isVariousArtists(item.Name) || groupedArtist(item.Name, (part) => known.has(foldText(part)))) return;
+    const existing = candidates.get(item.Id);
+    const keys = new Set([...(existing?.keys || []), ...itemGenres(item).keys()]);
+    if (style) keys.add(style.key);
+    candidates.set(item.Id, { item, key, keys, jellyfinRank: existing?.jellyfinRank || jellyfinRank });
+  };
+  byStyle.forEach((list, i) => list.forEach((item) => add(item, 0, styleQueries[i])));
+  similar.forEach((item, index) => add(item, 1 / (1 + index / 5)));
+  collaborators.forEach((item) => add(item));
+
+  const ranked = [];
+  for (const { item, key, keys, jellyfinRank } of candidates.values()) {
+    const shared = partners.get(key)?.count || 0;
+    const fit = genreMatch(genres, keys, specific);
+    if (!shared && !fit && !(jellyfinRank && (!genres.size || (!specific && !keys.size)))) continue;
+    ranked.push({ item, key, score: (shared ? 1 + Math.log1p(shared) : 0) + fit + 0.2 * jellyfinRank });
+  }
+  ranked.sort((a, b) => b.score - a.score || Number(Boolean(b.item.ImageTags?.Primary)) - Number(Boolean(a.item.ImageTags?.Primary)));
+  const seen = new Set();
+  return ranked.filter(({ key }) => {
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map(({ item }) => item).slice(0, 10);
+}

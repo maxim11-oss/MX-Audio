@@ -7,6 +7,7 @@ import { Cover } from '../../Cover.jsx';
 import { useNarrow } from '../../narrow.js';
 import { toTrack, usePlayerActions } from '../../player.jsx';
 import { isSingleOrEp } from '../../albumKind.js';
+import { similarArtists } from '../../recommendations.js';
 import { useTint } from '../../tint.js';
 import { useLoad } from './loading.jsx';
 import { imageOf, Status } from './shared.jsx';
@@ -35,15 +36,7 @@ export function ArtistDetail({ id, name, open, preview }) {
         jf(`Items/${id}`),
         jf('Items', { artistIds: id, includeItemTypes: 'Audio', recursive: true, sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 10 }),
         jf('Items', { albumArtistIds: id, includeItemTypes: 'MusicAlbum', recursive: true, fields: 'ChildCount,RunTimeTicks', sortBy: 'ProductionYear,SortName', sortOrder: 'Descending' }),
-        jf(`Artists/${id}/Similar`, { limit: 10 }).catch(() => ({ Items: [] })),
-      ]).then(async (all) => {
-        // Kennt Jellyfin keine Ähnlichen, gelten Künstler aus denselben Genres der Bibliothek
-        const genres = (all[0].GenreItems || []).slice(0, 3).map((g) => g.Id);
-        if (!all[3].Items.some((a) => a.Id !== id && a.Name !== all[0].Name) && genres.length) {
-          all[3] = await jf('Artists/AlbumArtists', { genreIds: genres.join(','), limit: 14 }).catch(() => ({ Items: [] }));
-        }
-        return all;
-      }),
+      ]),
     [id]
   );
   // Handy: gewählte Art der Diskografie, aufgeklappte Beliebt-Liste und aufgeklappte Biografie
@@ -67,13 +60,11 @@ export function ArtistDetail({ id, name, open, preview }) {
     }
   };
   if (!data && (error || !preview?.name)) return <Status error={error} />;
-  const [artist, top, albumData, similar] = data || [{ Name: preview.name }, { Items: [] }, { Items: [] }, { Items: [] }];
+  const [artist, top, albumData] = data || [{ Name: preview.name }, { Items: [] }, { Items: [] }];
   // Jellyfin unterscheidet Alben und Singles nicht sicher: Feld falls da, sonst Titelzahl und Laufzeit (albumKind.js)
   const albums = albumData.Items.filter((a) => !isSingleOrEp(a));
   const singles = albumData.Items.filter(isSingleOrEp);
   const played = top.Items.filter((t) => t.UserData?.PlayCount > 0).slice(0, 5);
-  // Jellyfin führt manche Künstler doppelt – auch der Namensvetter gehört nicht in die eigene Liste
-  const others = similar.Items.filter((a) => a.Id !== id && a.Name !== artist.Name).slice(0, narrow ? 10 : 8);
   // Handy: Beliebt (5, aufklappbar auf 10), Diskografie mit Chips, Biografie
   const popular = top.Items.slice(0, moreTop ? 10 : 5);
   const kinds = [
@@ -164,12 +155,7 @@ export function ArtistDetail({ id, name, open, preview }) {
           <MissingAlbums key={id} artist={artist.Name || name} have={albumData.Items.map((a) => a.Name)} />
         </Suspense>
       )}
-      {others.length > 0 && (
-        <>
-          <h2 className="section-title">{narrow ? 'Fans mögen auch' : 'Ähnliche Künstler'}</h2>
-          {narrow ? <ArtistRow artists={others} open={open} /> : <ArtistGrid artists={others} open={open} />}
-        </>
-      )}
+      {data && <RelatedArtists key={id} artist={artist} tracks={top.Items} narrow={narrow} open={open} />}
       {narrow && bio && (
         <>
           <h2 className="section-title">Über</h2>
@@ -184,6 +170,17 @@ export function ArtistDetail({ id, name, open, preview }) {
           </div>
         </>
       )}
+    </>
+  );
+}
+
+function RelatedArtists({ artist, tracks, narrow, open }) {
+  const { data } = useLoad(() => similarArtists(artist, tracks, jf), [artist.Id]);
+  if (!data?.length) return null;
+  return (
+    <>
+      <h2 className="section-title">{narrow ? 'Fans mögen auch' : 'Ähnliche Künstler'}</h2>
+      {narrow ? <ArtistRow artists={data} open={open} /> : <ArtistGrid artists={data.slice(0, 8)} open={open} />}
     </>
   );
 }

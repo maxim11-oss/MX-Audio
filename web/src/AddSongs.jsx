@@ -5,6 +5,7 @@ import { tap } from './haptics.js';
 import { Icon } from './icons.jsx';
 import { loadPlaylist } from './offline.js';
 import { toTrack } from './player.jsx';
+import { pickPlaylistTracks, playlistCandidates } from './recommendations.js';
 import { rovingKeys } from './rovingKeys.js';
 import { notice } from './toast.js';
 
@@ -62,20 +63,24 @@ function Picker({ id, name, onClose }) {
         const entries = (list?.Items || []).filter((entry) => entry.Type === 'Audio');
         const have = new Set(entries.map((entry) => entry.Id));
         if (alive) setInList(have);
-        const recent = await jf('Items', { ...AUDIO, filters: 'IsPlayed', sortBy: 'DatePlayed', sortOrder: 'Descending', limit: 50 }).catch(() => ({ Items: [] }));
-        set('recent', recent.Items || []);
-        let mix = [];
+        const recent = jf('Items', { ...AUDIO, filters: 'IsPlayed', sortBy: 'DatePlayed', sortOrder: 'Descending', limit: 50 })
+          .then((data) => data.Items || [], () => []);
+        recent.then((rows) => set('recent', rows));
         if (entries.length) {
-          const found = await jf(`Items/${id}/InstantMix`, { limit: 80 }).catch(() => null);
-          mix = (found?.Items || []).filter((item) => item.Type === 'Audio' && !have.has(item.Id)).slice(0, 50);
-        }
-        // Leere Playlist (oder kein Mix): zuletzt Gehörtes, sonst Favoriten
-        if (!mix.length) mix = (recent.Items || []).filter((item) => !have.has(item.Id));
-        if (!mix.length) {
+          try {
+            const candidates = await playlistCandidates(entries, jf);
+            set('mix', pickPlaylistTracks(candidates, entries, { limit: 50 }));
+          } catch (err) {
+            if (alive) setError(err.message || 'Die Empfehlungen konnten nicht geladen werden.');
+            set('mix', []);
+          }
+        } else {
+          // Eine leere Playlist hat noch keinen Stil. Zuletzt Gehörtes geht vor Favoriten.
+          const rows = await recent;
+          if (rows.length) return set('mix', rows);
           const favorites = await jf('Items', { ...AUDIO, isFavorite: true, sortBy: 'Random', limit: 50 }).catch(() => ({ Items: [] }));
-          mix = (favorites.Items || []).filter((item) => !have.has(item.Id));
+          set('mix', favorites.Items || []);
         }
-        set('mix', mix);
       })
       .catch((err) => {
         if (!alive) return;
