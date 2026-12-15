@@ -168,7 +168,8 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
 // meldet ein deutliches Hochwischen (> 60 px). scroller: Ist er scrollbar, bleibt Hochwischen beim Scrollen.
 // Native Listener, weil touchmove nicht passiv sein darf, sonst lässt sich das Scrollen nicht verhindern.
 // Liefert die Aufräumfunktion.
-export function dragToClose(host, { target, exclude, enabled = () => true, scroller, onClose, onUp }) {
+// onLeave: Das Schließen ist entschieden, die Fläche gleitet gleich hinaus (z. B. Abdunkelung ausblenden)
+export function dragToClose(host, { target, exclude, enabled = () => true, scroller, onClose, onLeave, onUp }) {
   let g = null;
   let frame = 0;
   let timer = 0;
@@ -243,6 +244,7 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
     const close = !cancelled && s.shown > 24 && (s.shown > height * 0.25 || speed > 0.5);
 
     if (close) {
+      onLeave?.();
       if (calm()) {
         onClose();
         return;

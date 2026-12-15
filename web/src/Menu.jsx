@@ -235,6 +235,7 @@ function SheetDialog({ label, head, onClose, children }) {
         target: () => sheet.current,
         enabled: () => !going.current && list.current.scrollTop <= 0,
         scroller: list.current,
+        onLeave: () => setClosing(true),
         onClose: () => {
           going.current = true;
           leave.current();

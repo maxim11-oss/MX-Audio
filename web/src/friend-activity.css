@@ -110,6 +110,10 @@ html.touch .act-person:active .act-face {
   padding: 0.5rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
 }
+/* Im Bottom-Sheet trägt .sheet den Rand für die Gestenleiste schon */
+.sheet .act-sheet {
+  padding-bottom: 1.1rem;
+}
 .act-sheet h2 {
   margin: 0.25rem 0 0;
   font: 700 1.25rem/1.25 var(--body);

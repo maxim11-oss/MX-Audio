@@ -1,0 +1,61 @@
+// Bottom-Sheet am Handy (Video vom 14.12.2026): Das Blatt muss von unten hereingleiten und beim Schließen mit seiner
+// Abdunkelung zusammen ausblenden. Fehler damals: showModal() fokussierte einen Knopf im noch verschobenen Blatt, der
+// Dialog (overflow: hidden) scrollte dorthin, und das Blatt stand sofort oben (im Android-WebView kurz zu hoch).
+// Teststand wie checklist.test.mjs. Aufruf: node --test test/ui/sheet.test.mjs
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { launchBrowser, findChromium } from './browser.mjs';
+import { startStack } from './checklistStack.mjs';
+
+const skip = findChromium() ? false : 'Kein Chromium gefunden';
+let stack;
+let browser;
+let phone;
+
+before(async () => {
+  if (skip) return;
+  stack = await startStack();
+  browser = await launchBrowser();
+  phone = await browser.newPage({ width: 412, height: 915, mobile: true });
+  await phone.goto(stack.web);
+  await phone.waitFor('!!document.querySelector("[data-sheet]")', 'Startseite mit Menüknopf', 30000);
+});
+after(async () => {
+  await browser?.close();
+  await stack?.stop();
+});
+
+// Im Browser: Blatt öffnen und 400 ms lang in jedem Bild messen
+const OPEN = `(async () => {
+  document.querySelector('[data-sheet]').click();
+  const frames = [];
+  const t0 = performance.now();
+  while (performance.now() - t0 < 400) {
+    const d = document.querySelector('dialog.sheet-host');
+    const s = d?.querySelector('.sheet');
+    if (s) frames.push({ scroll: d.scrollTop, top: Math.round(s.getBoundingClientRect().top) });
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+  return frames;
+})()`;
+
+test('Sheet gleitet von unten herein, der Dialog scrollt nicht', { skip }, async () => {
+  const frames = await phone.eval(OPEN);
+  assert.ok(frames.length > 3, `zu wenige Bilder: ${frames.length}`);
+  assert.equal(Math.max(...frames.map((f) => f.scroll)), 0, 'Dialog gescrollt');
+  const first = frames[0].top;
+  const last = frames.at(-1).top;
+  assert.ok(first - last >= 100, `kein Hereingleiten: erstes Bild ${first} px, letztes ${last} px`);
+});
+
+test('Tippen auf die Abdunkelung: Sheet und Abdunkelung blenden zusammen aus', { skip }, async () => {
+  const mid = await phone.eval(`(async () => {
+    const d = document.querySelector('dialog.sheet-host');
+    d.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 100));
+    return { open: d.isConnected, backdrop: Number(getComputedStyle(d, '::backdrop').opacity) };
+  })()`);
+  assert.ok(mid.open, 'Dialog schon weg');
+  assert.ok(mid.backdrop > 0.05 && mid.backdrop < 0.95, `Abdunkelung nicht mitten im Ausblenden: ${mid.backdrop}`);
+  await phone.waitFor('!document.querySelector("dialog.sheet-host")', 'Sheet geschlossen', 5000);
+});
