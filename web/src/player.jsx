@@ -12,6 +12,8 @@ import { useAudioControls, useDecks, useGapless } from './player/useAudioChain.j
 import { useProgressReports, useReporting } from './player/useReporting.js';
 import { useTrackLoad } from './player/useTrackLoad.js';
 import { useSession } from './player/useSession.js';
+import { moreOrigin } from './weiterspielen.js';
+import { useContinue } from './player/useContinue.js';
 import { useTransport } from './player/useTransport.js';
 import { useSleepTimer } from './player/useSleepTimer.js';
 import { useRemote } from './player/useRemote.js';
@@ -31,7 +33,7 @@ export { EQ_BANDS, EQ_PRESETS, CROSSFADE_CHOICES } from './player/audioConfig.js
 // player/refs.js) und, was er sonst braucht, als Parameter. Die Reihenfolge der Aufrufe ist die Reihenfolge der Effekte
 // (React führt sie in Deklarationsreihenfolge aus): Sie ist hier mit Absicht so wie früher, als alles in einer Funktion stand.
 export function PlayerProvider({ children }) {
-  const { volume, setVolume, repeat, setRepeat, shuffle, setShuffle, normalize, setNormalize, crossfade, setCrossfade, eq, setEqState } = usePlayerSettings();
+  const { volume, setVolume, repeat, setRepeat, shuffle, setShuffle, normalize, setNormalize, crossfade, setCrossfade, similar, setSimilar, eq, setEqState } = usePlayerSettings();
   const R = usePlayerRefs({ volume, eq });
   const { audioRef, deckA, deckB, analyserRef, endedRef, sleepRef } = R;
 
@@ -42,7 +44,9 @@ export function PlayerProvider({ children }) {
   const [jumps, setJumps] = useState(0);
   const [error, setError] = useState(null);
 
-  const { queue, setQueue, index, setIndex, origin, setOrigin, orderRef, track } = useQueueState(R);
+  const { queue, setQueue, index, setIndex, origin: queueOrigin, setOrigin, orderRef, track } = useQueueState(R);
+  // Angehängte ähnliche Titel (useContinue.js) zeigen „Radio zu …“, solange sie laufen; gemerkt wird nur die Herkunft der Reihe
+  const origin = useMemo(() => moreOrigin(track) || queueOrigin, [track, queueOrigin]);
   const { isFavorite, toggleFavorite, markFavorite } = useFavorites({ setError });
   const shown = usePublicCover(track);
   const upcoming = queue[index + 1] || null;
@@ -55,12 +59,13 @@ export function PlayerProvider({ children }) {
   useTrackLoad(R, { track, report, startSpotify, stopFading, setError, setDuration, setPlaying, setPosition });
   useSpotifyEvents(R, { playing, track, setPlaying, setError, setPosition, setDuration });
   useVideoPlayback(R, { track, videoWanted, stopFading, report, closeSession, setVideoSkips, setPosition, setDuration, setPlaying, setError });
-  useSession(R, { queue, index, origin });
+  useSession(R, { queue, index, origin: queueOrigin });
   useCoverColors({ shown, queue, index });
   const { setEq, toggleMute } = useAudioControls(R, { volume, setVolume, normalize, shuffle, queue, index, track, setEqState });
 
+  const { goOn } = useContinue(R, { queue, index, repeat, similar, playing, setQueue, setIndex, orderRef });
   const { restart, next, seek, previous, pauseNow, reload, toggle } = useTransport(R, {
-    track, repeat, index, queue, startSpotify, report, stopFading, setIndex, setPlaying, setError, setJumps, setPosition,
+    track, repeat, index, queue, goOn, startSpotify, report, stopFading, setIndex, setPlaying, setError, setJumps, setPosition,
   });
   const { playTracks, toggleShuffle, addToQueueHere, addToQueue, playNextHere, playNext, jumpTo, removeFromQueue, moveInQueue, clearUpcoming, clearQueue, startRadio } = useQueueActions(R, {
     queue, index, shuffle, setShuffle, setQueue, setIndex, setOrigin, setError, restart, orderRef,
@@ -87,14 +92,14 @@ export function PlayerProvider({ children }) {
 
   const value = useMemo(
     () => ({
-      queue, index, track: shown, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize, crossfade, setCrossfade,
+      queue, index, track: shown, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize, crossfade, setCrossfade, similar, setSimilar,
       setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, clearQueue, toggleShuffle, startRadio, isFavorite, toggleFavorite, markFavorite, sleepIn, toggleMute, origin,
       // Musikvideo: video ist das gefundene Video zum Titel (oder null), videoActive ob es gerade statt der Datei läuft
       video: videoFor, videoActive, videoMode, setVideoMode,
     }),
     [
-      queue, index, shown, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize, crossfade,
+      queue, index, shown, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize, crossfade, similar,
       toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, clearQueue, toggleShuffle, startRadio, isFavorite, toggleFavorite, markFavorite, sleepIn, toggleMute, origin,
       videoFor, videoActive, videoMode, setVideoMode,

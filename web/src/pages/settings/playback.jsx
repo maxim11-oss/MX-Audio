@@ -2,7 +2,7 @@ import { CROSSFADE_CHOICES } from '../../player.jsx';
 import { Row, Switch } from '../../settings/parts.jsx';
 
 // Einträge dieses Bereichs; add() trägt sie in die Liste der Einstellungen ein (siehe Settings.jsx)
-export function playbackEntries(add, { crossfade, setCrossfade, normalize, setNormalize, desktop, narrow, chooseDesktop }) {
+export function playbackEntries(add, { crossfade, setCrossfade, similar, setSimilar, normalize, setNormalize, desktop, narrow, chooseDesktop }) {
   // Wiedergabe
   const crossfadeHint = 'Aus heißt lückenlos, ohne Pause.';
   add(
@@ -22,6 +22,17 @@ export function playbackEntries(add, { crossfade, setCrossfade, normalize, setNo
       </label>
     </Row>,
     { words: 'crossfade lückenlos gapless übergang' }
+  );
+  const similarHint = 'Am Ende der Warteschlange kommen ähnliche Titel dazu. Aus heißt: Dann ist Stille.';
+  add(
+    'playback',
+    'similar',
+    'Danach ähnliche Songs spielen',
+    similarHint,
+    <Row title="Danach ähnliche Songs spielen" hint={similarHint}>
+      <Switch checked={similar} onChange={setSimilar} label="Danach ähnliche Songs spielen" />
+    </Row>,
+    { words: 'weiterspielen radio autoplay ende warteschlange mix' }
   );
   if (desktop?.available && !narrow) {
     const hint = 'Das X schließt nur das Fenster, solange Musik läuft.';

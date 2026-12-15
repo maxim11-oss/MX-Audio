@@ -34,7 +34,7 @@ import { useDesktopSettings } from './settings/useDesktopSettings.js';
 // onRequests / onImport: Musik anfragen und Playlist importieren stehen unter „Konto und Server“; die Knöpfe
 // schließen die Einstellungen und öffnen den jeweiligen Bereich
 export default function Settings({ account, onDisconnect, onShortcuts, onClose, initialSection, onRequests, onImport }) {
-  const { normalize, setNormalize, crossfade, setCrossfade } = usePlayer();
+  const { normalize, setNormalize, crossfade, setCrossfade, similar, setSimilar } = usePlayer();
   const narrow = useNarrow();
   // Am PC der gewählte Bereich: erst der gewünschte, dann der zuletzt offene, sonst Wiedergabe
   const [section, setSection] = useState(() => (SECTIONS.some(([id]) => id === initialSection) ? initialSection : readSection() || 'playback'));
@@ -142,7 +142,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
 
   accountEntries(add, { account, onDisconnect, onRequests, onImport });
   profileEntries(add, { picture });
-  playbackEntries(add, { crossfade, setCrossfade, normalize, setNormalize, desktop, narrow, chooseDesktop });
+  playbackEntries(add, { crossfade, setCrossfade, similar, setSimilar, normalize, setNormalize, desktop, narrow, chooseDesktop });
   lookEntries(add, { theme, setTheme, accent, chooseAccent, appIcon, chooseAppIcon, coverColors, setCoverColorsState, lively, setLively, narrow });
   offlineEntries(add, { offline, folder, count, bytes, free });
   serviceEntries(add, { desktop, lidarr, lastfm, spotify, mirror, mirrorError, mirrorAct, chooseDesktop, disconnectFrom });

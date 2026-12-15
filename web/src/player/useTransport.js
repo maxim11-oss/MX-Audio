@@ -15,7 +15,7 @@ const playFailed = (err) => {
 
 export function useTransport(R, p) {
   const { audioRef, fading, contextRef, sp, vid, trouble, positionRef, trackRef, reported, listen, pauseTimer, remote } = R;
-  const { track, repeat, index, queue, startSpotify, report, stopFading, setIndex, setPlaying, setError, setJumps, setPosition } = p;
+  const { track, repeat, index, queue, goOn, startSpotify, report, stopFading, setIndex, setPlaying, setError, setJumps, setPosition } = p;
   // Den geladenen Titel von vorn abspielen
   // Ein neuer Anlauf desselben Titels (Wiederholen, noch einmal angetippt) ist für Jellyfin eine neue Wiedergabe: Ende der
   // alten, Start der neuen. Sonst zählte der Titel nur einmal. finished: Der Titel lief von selbst zu Ende.
@@ -51,8 +51,10 @@ export function useTransport(R, p) {
       if (index + 1 < queue.length) setIndex(index + 1);
       else if (repeat === 'all' && queue.length > 1) setIndex(0);
       else if (repeat === 'all' && queue.length === 1) restart(trackRef.current, auto);
+      // Ende der Reihe bei Wiederholen aus: ähnliche Titel anhängen und weiterspielen (sonst bleibt es still stehen)
+      else if (repeat === 'off' && queue.length > 0) goOn(auto);
     },
-    [index, queue.length, repeat, restart]
+    [index, queue.length, repeat, restart, goOn]
   );
 
   const seek = useCallback((seconds) => {
