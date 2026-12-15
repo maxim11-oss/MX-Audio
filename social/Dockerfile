@@ -1,6 +1,6 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY stats.js sweep.js devices.js store.js limits.js friends.js chat.js shares.js upload.js wishlists.js wishlistRule.js service.js ./
+COPY stats.js sweep.js devices.js store.js limits.js friends.js gemeinsam.js chat.js shares.js upload.js wishlists.js wishlistRule.js service.js ./
 # Nicht als root laufen: data/ gehört dem Benutzer node (uid 1000). Ein vorhandener, gemounteter Ordner muss ihm
 # ebenfalls gehören (siehe README).
 RUN mkdir -p /app/data && chown node:node /app/data

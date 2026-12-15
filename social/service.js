@@ -413,6 +413,7 @@ const V1 = [
   ['GET', /^\/profiles\/([^/]+)$/, ({ me }, id) => friends.profile(me, id)],
   ['GET', /^\/profiles\/([^/]+)\/recent$/, ({ me }, id) => friends.recent(me, id)],
   ['GET', /^\/profiles\/([^/]+)\/top$/, ({ me }, id) => friends.top(me, id)],
+  ['GET', /^\/profiles\/([^/]+)\/common$/, ({ me }, id) => friends.common(me, id)],
   ['GET', /^\/threads$/, async ({ me }) => ({ threads: await chat.threads(me) })],
   ['GET', /^\/threads\/([^/]+)\/messages$/, ({ me, url }, id) => chat.messages(me, id, url.searchParams.get('after'), url.searchParams.get('before'), url.searchParams.get('reactions') === '1')],
   ['GET', /^\/threads\/([^/]+)\/wait$/, ({ me, url, cancelled }, id) => chat.wait(me, id, url.searchParams.get('after'), cancelled, url.searchParams.get('reactions') === '1')],

@@ -30,7 +30,7 @@ export function songKey(item) {
   const artists = (item.Artists?.length ? item.Artists : String(item.AlbumArtist || '').split(',')).map(cleanName).filter(Boolean).sort();
   return `${name}\u0000${artists.join('\u0001')}`;
 }
-const sameLength = (a, b) => Boolean(a && b) && Math.abs(a - b) <= 2000;
+export const sameLength = (a, b) => Boolean(a && b) && Math.abs(a - b) <= 2000;
 const ticksMs = (item) => (item?.RunTimeTicks ? item.RunTimeTicks / 1e4 : 0);
 
 // Top-Songs: Versionen derselben Aufnahme zusammen, bevor gekürzt wird (sonst fiel die Album-Version unter die
@@ -556,6 +556,27 @@ export function createStats(request, { lengthsFile = null } = {}) {
     return { range, days: RANGES[range], users: list, group };
   }
 
+  // Die Wiedergaben zweier Konten über alles, was der Dienst hat (Zeitraum „Alles“), für „Was wir gemeinsam hören“
+  // (gemeinsam.js, Rechte in friends.js). Dieselbe Auswertung und Hörregel wie Rangliste und Freunde-Statistik (period).
+  // item(Kennung) kennt Titel und Künstler, hasImage(Künstlerkennungen) sagt, welche Künstler ein Bild haben.
+  async function pair(userId, otherId) {
+    if (!ID.test(userId) || !ID.test(otherId)) throw failure('Unerwartete Benutzerkennung.', 500);
+    const people = await period('all', userId);
+    const mine = people.get(userId)?.items || new Map();
+    const theirs = people.get(otherId)?.items || new Map();
+    // known wird bei Überlauf geleert: Was fehlt, wird nachgefragt (sonst ginge ein Titel still verloren)
+    await describe([...new Set([...mine.keys(), ...theirs.keys()])], userId);
+    return {
+      mine,
+      theirs,
+      item: (id) => known.get(id) || null,
+      hasImage: async (ids) => {
+        const items = await itemsById(ids, userId);
+        return new Set(ids.filter((id) => items.get(id)?.ImageTags?.Primary));
+      },
+    };
+  }
+
   // Wer einen Song wie oft gehört hat (Antippen der Zahl „Wiedergaben“, Maxim 8.12.): dieselbe Hör-Regel wie plays,
   // über alle Versionen (ids), ohne Konten, die sich aus dem Vergleich herausgenommen haben (das eigene zählt immer)
   async function playsBy(userId, ids, { skip = new Set() } = {}) {
@@ -597,5 +618,5 @@ export function createStats(request, { lengthsFile = null } = {}) {
     return { total: out.reduce((sum, p) => sum + p.plays, 0), people: out };
   }
 
-  return { own, plays, playsBy, playsIn, compare, nowOf, recent };
+  return { own, plays, playsBy, playsIn, compare, nowOf, recent, pair };
 }

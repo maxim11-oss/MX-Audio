@@ -93,7 +93,7 @@ Ab Version 6 meldet `/health` zusätzlich `"social":true`. Alles Neue liegt unte
 - Freund kann nur sein, wer ein aktives Jellyfin-Konto hat. Anfrage, Annahme (oder Gegenanfrage), Entfernen und
   Blockieren. Höchstens 100 Freunde und 20 offene Anfragen.
 - `/v1/me`, `/v1/users?q=` (ab 2 Zeichen, höchstens 8), `/v1/friends`, `/v1/friends/requests`,
-  `/v1/blocks/:id`, `/v1/profiles/:id` und `/recent`, `/v1/threads`, `/v1/unread`, `/v1/shares`.
+  `/v1/blocks/:id`, `/v1/profiles/:id`, `/recent`, `/top` und `/common`, `/v1/threads`, `/v1/unread`, `/v1/shares`.
 - Chat mit Text, Songs und Playlists. Nachrichten liegen im Klartext in `data/chat/<idA>_<idB>.jsonl` und werden
   nie automatisch gelöscht; ein Thread verschwindet nur, wenn die Freundschaft endet oder jemand blockiert.
   Long-Poll auf `/v1/threads/:id/wait` (25 Sekunden, ein Wartender je Konto).
@@ -101,6 +101,18 @@ Ab Version 6 meldet `/health` zusätzlich `"social":true`. Alles Neue liegt unte
   `showRecent` ist standardmäßig aus.
 - Limits je Konto: 120 Anfragen/min, 20 Nachrichten/min, 10 Freundschaftsanfragen/h, 5 Freigaben/h (429 mit
   `Retry-After`). Falsche Anmeldungen zählen zusätzlich je Adresse (20 in 10 Minuten, danach 429).
+
+### „Was wir gemeinsam hören“ (`/v1/profiles/:id/common`)
+
+Im Profil eines Freundes: bis zu 3 Songs und Künstler (die App zeigt drei, der Dienst liefert 6 Künstler, damit
+Sammelnamen wie „A & B“ dort aussortiert werden können), die beide gehört haben, nach dem kleineren der beiden Werte
+sortiert, je mit beiden Wiedergaben. Dazu `tip`: der meistgehörte Song des Freundes mit mindestens 3 Wiedergaben, den
+man selbst nie hörte (über alle Versionen), sonst `null`. Gerechnet wird über alles, was der Dienst hat (wie „Alles“ in
+der Statistik) nach derselben Hörregel; Single und Album derselben Aufnahme zählen als ein Song (`gemeinsam.js`).
+Zugriff wie `/top`: nur Freunde (sonst 404, auch für das eigene Profil), und nur, wenn der Freund Top-Listen zeigt
+(`showTop`) und seine Hördaten teilt, sonst `{ visible: false, … }`. Es kommen nur Zahlen der beiden Konten heraus.
+Ältere Dienste kennen die Route nicht (404): Die App blendet den Abschnitt dann aus. Neue Datei `gemeinsam.js` im
+Dockerfile, also den Dienst neu bauen.
 
 ### Geteilte Playlists (live über Jellyfin)
 

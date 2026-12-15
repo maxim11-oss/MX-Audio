@@ -1,5 +1,6 @@
 import { ID, fail, notFound, pairKey, otherOf, norm } from './store.js';
 import { LIMITS, MAX_FRIENDS, MAX_OPEN_REQUESTS, cleanText } from './limits.js';
+import { commonListening } from './gemeinsam.js';
 
 // Konten, Profile und Beziehungen. Wer fragt, kommt immer aus whoIs() des Dienstes (me); Felder im Body
 // zählen nie als Identität. Nicht erlaubter Zugriff ist immer ein einheitliches 404.
@@ -268,5 +269,18 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
     };
   }
 
-  return { requireFriend, isFriends, friendIds, ownView, updateMe, search, list, request, accept, decline, remove, block, unblock, profile, recent, top, profileOf };
+  // „Was wir gemeinsam hören“ mit einem Freund: Künstler und Songs, die beide hören, und ein Tipp vom Freund. Nur für
+  // bestätigte Freunde (sonst 404) und nur, wenn der Freund seine Top-Listen zeigt (showTop) und seine Hördaten teilt,
+  // dieselbe Regel wie top(). Es kommen nur Zahlen der beiden Konten heraus, nie die anderer.
+  async function common(me, id) {
+    if (typeof id !== 'string' || !ID.test(id) || id === me.id) throw notFound();
+    await requireFriend(me.id, id);
+    if (!profileOf(id).showTop || isHidden(id)) return { visible: false, artists: [], tracks: [], tip: null };
+    const data = await stats.pair(me.id, id);
+    const out = commonListening(data.mine, data.theirs, data.item);
+    const pictured = out.artists.length ? await data.hasImage(out.artists.map((artist) => artist.id)) : new Set();
+    return { visible: true, ...out, artists: out.artists.map((artist) => ({ ...artist, hasImage: pictured.has(artist.id) })) };
+  }
+
+  return { requireFriend, isFriends, friendIds, ownView, updateMe, search, list, request, accept, decline, remove, block, unblock, profile, recent, top, common, profileOf };
 }

@@ -48,6 +48,7 @@ export async function startMock() {
     playlists: new Map(), // id → { owner, name, shares: Map(userId → canEdit) }
     sessions: [],
     recent: {}, // userId → [[itemId, DateCreated]]
+    perItem: null, // [[userId, itemId, Wiedergaben]] statt der festen Antwort der Wiedergaben je Konto und Titel (alle Zeiträume)
     top: {}, // userId → [[itemId, Wiedergaben, Sekunden]] (Top-Songs der letzten 30 Tage)
     last: [], // [userId, itemId, Sekunden her]
   };
@@ -96,7 +97,7 @@ export async function startMock() {
       if (/ORDER BY DateCreated DESC LIMIT 20/.test(sql)) results = state.recent[who] || [];
       else if (/ORDER BY 2 DESC LIMIT \d+/.test(sql)) results = state.top[who] || [];
       else if (/MAX\(DateCreated\)/.test(sql)) results = state.last;
-      else if (/SELECT UserId, ItemId, COUNT/.test(sql)) results = [[USERS.alice.id, TRACKS.one.id, 5], [USERS.bob.id, TRACKS.one.id, 3]];
+      else if (/SELECT UserId, ItemId, COUNT/.test(sql)) results = state.perItem || [[USERS.alice.id, TRACKS.one.id, 5], [USERS.bob.id, TRACKS.one.id, 3]];
       else if (/SELECT UserId, COUNT/.test(sql)) results = [[USERS.alice.id, 5, 900, 1, 1], [USERS.bob.id, 3, 500, 1, 1]];
       return json(res, 200, { results });
     }
@@ -157,6 +158,11 @@ export async function startMock() {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     state,
+    // Einen weiteren Titel (und seine Künstler, mit Bild) in die Bibliothek legen: { id, name, artist, artistId, ms, albumId }
+    addTrack({ id, name, artist, artistId, ms = 200000, albumId = hex('b', 1) }) {
+      catalog.set(id, { Id: id, Type: 'Audio', Name: name, Artists: [artist], AlbumArtist: artist, ArtistItems: [{ Id: artistId, Name: artist }], AlbumId: albumId, RunTimeTicks: ms * 1e4 });
+      catalog.set(artistId, { Id: artistId, Type: 'MusicArtist', Name: artist, ImageTags: { Primary: 'x' } });
+    },
     // Eine Playlist des Eigentümers anlegen (Standard: Alice)
     addPlaylist(id, owner = USERS.alice, name = 'Meine Playlist') {
       state.playlists.set(id, { owner: owner.id, name, shares: new Map() });
