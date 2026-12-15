@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 // Die Reihenfolge der folgenden Importe bestimmt die Reihenfolge der Stylesheets in der gebauten Datei (Kaskade):
 // Sie ist dieselbe wie früher, als alle diese Module noch in dieser Datei gebraucht wurden. Nicht umsortieren.
 import { scheduleWarmPlaylists } from '../warmPlaylists.js';
+import { scheduleJetztDa } from '../jetztDaStart.js';
 import { firstScreenWhenCoversSettled } from '../startGate.js';
 import { reportHome } from '../snapshot.js';
 import '../profile-settings.css';
@@ -46,6 +47,8 @@ import { useMusicNav, useSidebar } from './music/useMusicNav.js';
 
 // Playlists der Bibliothek im Leerlauf vorladen (einmal pro Start, frühestens nach ein paar Sekunden)
 scheduleWarmPlaylists();
+// Fehlende Titel importierter Playlists im Hintergrund nachtragen, sobald sie hochgeladen sind (jetztDaStart.js)
+scheduleJetztDa();
 
 // Touch-Tablet: Beim Antippen einer Karte (Album, Playlist, Künstler) die Farbe ihres Covers schon holen, bevor die
 // Seite aufgeht (tint.js). Die Kennung steht in der Adresse des Cover-Bildes der Karte.

@@ -58,7 +58,7 @@ const online = () => document.visibilityState === 'visible' && navigator.onLine 
 
 // Welche Playlists zuerst: Angeheftetes (in der Reihenfolge der Pins), dann nach zuletzt gespielt, dann zuletzt
 // hinzugefügt. Nur Playlists der Bibliothek; ist die noch leer (erster Start), alle eigenen.
-async function candidates({ fresh }) {
+export async function rankedLists({ fresh }) {
   const lists = (await jfRemembered(...PLAYLIST_LIST)) || (fresh ? await jf(...PLAYLIST_LIST).catch(() => null) : null);
   const items = lists?.Items;
   if (!items?.length) return [];
@@ -74,8 +74,9 @@ async function candidates({ fresh }) {
       return y > x ? 1 : y < x ? -1 : (added.get(b.Id) || 0) - (added.get(a.Id) || 0);
     })
     .map((list) => list.Id);
-  return [...pinnedFirst, ...rest].slice(0, MAX_PLAYLISTS);
+  return [...pinnedFirst, ...rest].map((id) => ({ id, name: byId.get(id).Name || '' }));
 }
+const candidates = async (options) => (await rankedLists(options)).slice(0, MAX_PLAYLISTS).map((list) => list.id);
 
 // ── Warteschlange: immer nur eine Anfrage gleichzeitig ──
 const queue = [];

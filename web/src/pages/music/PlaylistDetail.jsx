@@ -8,6 +8,7 @@ import { Cover } from '../../Cover.jsx';
 import Menu from '../../Menu.jsx';
 import Dialog from '../../Dialog.jsx';
 import { matcher, placeWishlist } from '../../importLib.js';
+import { addArrived, arrivals } from '../../jetztDa.js';
 import { useNarrow } from '../../narrow.js';
 import { ShareItem } from '../../ShareSheet.jsx';
 import { toTrack } from '../../player.jsx';
@@ -142,7 +143,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
       return false;
     }
     if (d?.name) setName(d.name);
-    if (!d?.id) wantedStale.current += 1;
+    if (!d?.id || d.wanted) wantedStale.current += 1;
     return true;
   });
   // Die Playlist selbst: Beschreibung und eigenes Bild (kann sich im Bearbeiten ändern)
@@ -235,15 +236,9 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
     setSearching(true);
     try {
       const find = matcher(await loadLibrary(true));
-      const present = new Set(tracks.map((item) => item.Id));
-      const wanted = shown.wanted.map((entry) => {
-        const hit = entry.id ? null : find(entry);
-        return hit?.exact && !present.has(hit.track.id) ? { ...entry, id: hit.track.id } : entry;
-      });
-      const ids = [...new Set(wanted.filter((entry, i) => entry.id && !shown.wanted[i].id).map((entry) => entry.id))];
-      if (ids.length) {
-        for (let i = 0; i < ids.length; i += 200) await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: ids.slice(i, i + 200) } });
-        await api(`/import/lists/${id}`, { method: 'PUT', body: { items: wanted } });
+      const found = arrivals(shown.wanted, new Set(tracks.map((item) => item.Id)), find);
+      const ids = found.ids;
+      if (await addArrived(api, id, found)) {
         wantedStale.current += 1;
         playlistsChanged({ id });
       }
