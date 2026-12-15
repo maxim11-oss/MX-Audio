@@ -177,7 +177,7 @@ test('Bibliothek liegt auf der Platte und ist nach einem Neustart sofort da', as
   await first.flush();
   assert.ok(fs.existsSync(path.join(dir, 'dna-library.json')));
   assert.equal(fs.readdirSync(dir).some((name) => name.endsWith('.tmp')), false);
-  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'dna-library.json'), 'utf8'))), ['at', 'items']);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'dna-library.json'), 'utf8'))), ['at', 'fullAt', 'items']);
   // Neustart: Jellyfin antwortet nicht mehr mit der Liste, die Person-Seite kommt trotzdem aus der Kopie
   const hanging = (pathname, params) => (params.ids ? library(pathname, params) : new Promise(() => {}));
   const view = await createDna(dir, credits, { indexAge: -1 }).person('drake', hanging);
@@ -533,13 +533,14 @@ test('Einsetzen: Namensvetter ändern die Zuordnung anderer Titel, dann gibt pat
   assert.equal(patchIndex(index, mergeExtras(albums, {}), credits, ['x0']), false);
 });
 
+// fullAge -1: jedes Neuladen ist ein volles (die teilweise Abfrage prüft dnaIncremental.test.js)
 test('Gleiche Bibliothek: Index bleibt, Datei wird nicht neu geschrieben; geänderte Bibliothek baut neu', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dna-'));
   let enriched = 0;
   const credits = { enrich: (x) => (enriched++, x), findRelease: async () => null, musicbrainz: async () => null };
   let all = items;
   const lib = (pathname, params) => Promise.resolve(params.ids ? { Items: all.filter((x) => x.Id === params.ids) } : { Items: all, TotalRecordCount: all.length });
-  const dna = createDna(dir, credits, { indexAge: -1 });
+  const dna = createDna(dir, credits, { indexAge: -1, fullAge: -1 });
   await dna.person('drake', lib);
   await dna.flush();
   const file = path.join(dir, 'dna-library.json');

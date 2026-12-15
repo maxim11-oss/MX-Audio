@@ -15,6 +15,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const RECHECK_DAYS = [14, 60];
 const HOUR = 60 * 60 * 1000;
 const INDEX_AGE = 10 * 60 * 1000;
+const FULL_AGE = 24 * 60 * 60 * 1000;
 // So lange wartet eine Song-Anfrage auf MusicBrainz/Genius; danach antwortet sie mit dem, was da ist (complete:
 // false), der Abruf läuft im Hintergrund weiter und die Seite fragt von selbst nach. Vorher 15 s: Die Karte im
 // Player blieb bei jedem neuen Album so lange leer.
@@ -522,7 +523,8 @@ export function compact(item) {
 
 // Alle Titel der Bibliothek, Seite für Seite; doppelte (bei Änderungen zwischen zwei Seiten) nur einmal. Die erste
 // Seite verrät die Gesamtzahl, die übrigen laufen dann parallel (am PC 4, am Handy 2 gleichzeitig wegen der Brücke).
-export async function loadTracks(library, page = PAGE, parallel = inBrowser ? 2 : 4) {
+// extra: weitere Abfrageparameter für jede Seite (minDateLastSaved: nur Geänderte)
+export async function loadTracks(library, page = PAGE, parallel = inBrowser ? 2 : 4, extra = {}) {
   const ask = (start) =>
     library('Items', {
       includeItemTypes: 'Audio',
@@ -531,6 +533,7 @@ export async function loadTracks(library, page = PAGE, parallel = inBrowser ? 2 
       enableImageTypes: 'Primary',
       enableUserData: 'false',
       sortBy: 'SortName',
+      ...extra,
       startIndex: String(start),
       limit: String(page),
     }).then((data) => {
@@ -568,6 +571,49 @@ export async function loadTracks(library, page = PAGE, parallel = inBrowser ? 2 
     }
   }
   return items;
+}
+
+// Wegen des Puffers (eine Stunde) liefert Jellyfin einen geänderten Titel bei mehreren Abfragen hintereinander. Es
+// zählen nur Titel, die sich gegenüber der Liste wirklich unterscheiden; sonst würde der Index bis zu einer Stunde
+// lang alle 10 Min. neu gebaut. Die Release-Id gilt je Album (siehe loadTracks).
+export function changedTracks(old, fresh) {
+  const byId = new Map(old.map((item) => [item.Id, item]));
+  const release = new Map();
+  for (const item of old) if (item.ProviderIds) release.set(item.AlbumId, JSON.stringify(item.ProviderIds));
+  const plain = (item) => JSON.stringify({ ...item, ProviderIds: undefined });
+  return fresh.filter((item) => {
+    const before = byId.get(item.Id);
+    if (!before || plain(before) !== plain(item)) return true;
+    return Boolean(item.ProviderIds) && JSON.stringify(item.ProviderIds) !== release.get(item.AlbumId);
+  });
+}
+
+// Geänderte und neue Titel in die alte Liste einsetzen: gleiche Id ersetzt, neue hängen hinten an, die Reihenfolge
+// bleibt. Die Release-Id steht nur beim ersten Titel je Album (siehe loadTracks); bei den betroffenen Alben wird sie
+// daher neu verteilt: Sie bleibt, wo sie schon steht, sonst kommt die des ersetzten Titels an den ersten Titel.
+export function mergeTracks(old, fresh) {
+  const byId = new Map(fresh.map((item) => [item.Id, item]));
+  const lost = new Map(); // Album-Id → Release-Id eines ersetzten Titels
+  const merged = old.map((item) => {
+    const next = byId.get(item.Id);
+    if (!next) return item;
+    byId.delete(item.Id);
+    if (item.ProviderIds) lost.set(item.AlbumId, item.ProviderIds);
+    return next;
+  });
+  for (const item of byId.values()) merged.push(item);
+  const touched = new Set(fresh.map((item) => item.AlbumId));
+  const keep = new Map(); // Album-Id → Titel, der die Release-Id behält
+  for (const item of merged) if (touched.has(item.AlbumId) && item.ProviderIds && !keep.has(item.AlbumId)) keep.set(item.AlbumId, item);
+  const given = new Set();
+  return merged.map((item) => {
+    if (!touched.has(item.AlbumId)) return item;
+    let wanted;
+    if (keep.has(item.AlbumId)) wanted = keep.get(item.AlbumId) === item ? item.ProviderIds : undefined;
+    else if (!given.has(item.AlbumId)) wanted = lost.get(item.AlbumId);
+    given.add(item.AlbumId);
+    return wanted === item.ProviderIds ? item : { ...item, ProviderIds: wanted };
+  });
 }
 
 // Genius-Angaben (pro Titel) dort einsetzen, wo MusicBrainz für den Titel keine Personen hatte
@@ -656,7 +702,7 @@ const SAVE_DELAY = 3000;
 // heavy: Schlange für schwere Abfragen (heavy.js), damit nie zwei Vollabfragen zugleich laufen
 // calm: So viele Millisekunden nach dem Prozessstart wird eine gemerkte, aber veraltete Liste nicht neu geladen
 // (die Oberfläche feuert beim Start ~25 Anfragen; mit der alten Liste antwortet SongDNA solange weiter)
-export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra = WAIT_EXTRA, indexAge = INDEX_AGE, genius = null, heavy = (job) => job(), calm = 0 } = {}) {
+export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra = WAIT_EXTRA, indexAge = INDEX_AGE, fullAge = FULL_AGE, genius = null, heavy = (job) => job(), calm = 0 } = {}) {
   const file = path.join(dataDir, 'dna.json');
   let albums = {}; // Album-Id → { at, found, tracks: { Titel-Id: { people, uses, usedIn } } }
   let songs = {}; // Titel-Id → { at, albumId, people, uses, usedIn } aus Genius
@@ -695,13 +741,15 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     if (!inBrowser) saveTimer.unref?.();
   };
 
-  // Bibliothek: Die Liste der Titel gilt 10 Min. als frisch. Danach wird sie im Hintergrund neu geholt, bis dahin
-  // antwortet weiter die alte (vorher wartete jede Anfrage alle 10 Min. auf das ganze Neuladen, ~20 s). Am PC liegt
-  // die letzte Liste zusätzlich in dna-library.json: Nach einem Neustart ist SongDNA sofort da und wird nur
-  // nachgeladen. Am Handy nicht, dort reicht der Speicher der Oberfläche (localStorage) dafür nicht.
+  // Bibliothek: Die Liste der Titel gilt 10 Min. als frisch. Danach wird sie im Hintergrund nachgeholt, bis dahin
+  // antwortet weiter die alte (vorher wartete jede Anfrage alle 10 Min. auf das ganze Neuladen, ~20 s). Nachgeholt
+  // werden nur die Titel, die sich seit der letzten Abfrage in Jellyfin geändert haben (minDateLastSaved, eine Stunde
+  // Puffer); die ganze Bibliothek (~30 s, +86 MB, bremst Jellyfin) höchstens alle 24 Std., nur sie bemerkt gelöschte
+  // Titel. Am PC liegt die letzte Liste zusätzlich in dna-library.json: Nach einem Neustart ist SongDNA sofort da und
+  // wird nur nachgeladen. Am Handy nicht, dort reicht der Speicher der Oberfläche (localStorage) dafür nicht.
   const libraryFile = path.join(dataDir, 'dna-library.json');
   const libraryWriter = makeWriter(libraryFile, 'SongDNA-Bibliothek');
-  let list = null; // { at, items }
+  let list = null; // { at, fullAt, items }: at = letzte Abfrage, fullAt = letzte ganze Liste
   let libraryHash = null; // Fingerabdruck der Titel auf der Platte bzw. zuletzt geladen; gleich: nichts neu bauen, nichts schreiben
   let libraryDiskAt = 0;
   const hashOf = (itemsText) => crypto.createHash('sha1').update(itemsText).digest('hex');
@@ -709,7 +757,8 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     try {
       const saved = JSON.parse(fs.readFileSync(libraryFile, 'utf8'));
       if (Array.isArray(saved.items)) {
-        list = { at: Number(saved.at) || 0, items: saved.items };
+        // Alte Datei ohne fullAt: beim nächsten Neuladen einmal ganz laden
+        list = { at: Number(saved.at) || 0, fullAt: Number(saved.fullAt) || 0, items: saved.items };
         libraryDiskAt = list.at;
       }
     } catch (err) {
@@ -717,28 +766,53 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     }
   }
   let fetching = null;
+  const writeLibrary = (itemsText) => {
+    libraryDiskAt = list.at;
+    libraryWriter.write(`{"at":${list.at},"fullAt":${list.fullAt},"items":${itemsText}}`);
+  };
+  // Alle Titel laden (mit Fingerabdruck: gleiche Titel lassen die alte Liste und den Index stehen)
+  async function refreshFull(library, at) {
+    const items = await heavy(() => loadTracks(library));
+    if (inBrowser) return (list = { at, fullAt: at, items });
+    const itemsText = JSON.stringify(items);
+    const hash = hashOf(itemsText);
+    libraryHash ??= list ? hashOf(JSON.stringify(list.items)) : null;
+    const same = hash === libraryHash && list;
+    // Gleiche Titel: die alte Liste bleibt (derselbe Index gilt weiter), nur der Zeitpunkt wird neu
+    list = { at, fullAt: at, items: same ? list.items : items };
+    libraryHash = hash;
+    // Gleiche Liste: nur selten neu schreiben, damit der Zeitpunkt auf der Platte nicht uralt wird
+    if (!same || at - libraryDiskAt > HOUR) writeLibrary(itemsText);
+    return list;
+  }
+  // Nur die seit der letzten Abfrage geänderten Titel (eine Stunde Puffer wie versions.js); `at` ist der Beginn der
+  // Abfrage, damit nichts zwischen Anfrage und Antwort verloren geht. Die Abfrage ist leicht und läuft ohne heavy.
+  async function refreshPart(library, at) {
+    const before = list;
+    const fetched = await loadTracks(library, PAGE, undefined, { minDateLastSaved: new Date(before.at - HOUR).toISOString() });
+    const fresh = changedTracks(before.items, fetched);
+    if (!fresh.length) {
+      // Nichts (wirklich) geändert: dieselbe items-Liste (der Index bleibt), nur der Zeitpunkt rückt vor
+      list = { at, fullAt: before.fullAt, items: before.items };
+      if (!inBrowser && at - libraryDiskAt > HOUR) writeLibrary(JSON.stringify(list.items));
+      return list;
+    }
+    const items = mergeTracks(before.items, fresh);
+    list = { at, fullAt: before.fullAt, items };
+    if (!inBrowser) {
+      const itemsText = JSON.stringify(items);
+      libraryHash = hashOf(itemsText);
+      writeLibrary(itemsText);
+    }
+    return list;
+  }
   function refresh(library) {
     if (!fetching) {
-      fetching = heavy(() => loadTracks(library))
-        .then((items) => {
-          if (inBrowser) return (list = { at: Date.now(), items });
-          const itemsText = JSON.stringify(items);
-          const hash = hashOf(itemsText);
-          libraryHash ??= list ? hashOf(JSON.stringify(list.items)) : null;
-          const same = hash === libraryHash && list;
-          // Gleiche Titel: die alte Liste bleibt (derselbe Index gilt weiter), nur der Zeitpunkt wird neu
-          list = { at: Date.now(), items: same ? list.items : items };
-          libraryHash = hash;
-          // Gleiche Liste: nur selten neu schreiben, damit der Zeitpunkt auf der Platte nicht uralt wird
-          if (!same || list.at - libraryDiskAt > HOUR) {
-            libraryDiskAt = list.at;
-            libraryWriter.write(`{"at":${list.at},"items":${itemsText}}`);
-          }
-          return list;
-        })
-        .finally(() => {
-          fetching = null;
-        });
+      const at = Date.now();
+      const full = !list || at - list.fullAt > fullAge;
+      fetching = (full ? refreshFull(library, at) : refreshPart(library, at)).finally(() => {
+        fetching = null;
+      });
     }
     return fetching;
   }
