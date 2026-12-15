@@ -18,9 +18,10 @@ import { useTint } from '../tint.js';
 import { groupedArtist } from '../artistNames.js';
 import { playTrackById } from './Chat.jsx';
 import { songWho, useWho, whoProps } from './music/PlaysWho.jsx';
+import { Face } from './stats/People.jsx';
 
 // Das Profil: Kopf mit Name, Zahlen und Bio, darunter Lieblingssong, „Hört gerade“, „Zuletzt gehört“, „Diesen Monat“ (Top-Künstler
-// und Top-Songs) und Playlists. Angeheftete Playlists öffnet der Dienst für alle Freunde (nur Lesen).
+// und Top-Songs), bei Freunden „Was wir gemeinsam hören“ und Playlists. Angeheftete Playlists öffnet der Dienst für alle Freunde (nur Lesen).
 // Das eigene Profil lässt sich bearbeiten (Dialog) und zeigt, was Freunde sehen, mit je einem Schalter. Bei Freunden
 // gibt es Nachricht; Freund entfernen und Blockieren stehen im Menü (beide mit Bestätigung). Leere Abschnitte
 // verschwinden bei fremden Profilen; beim eigenen steht dort ein kurzer Hinweis mit der passenden Aktion.
@@ -104,6 +105,14 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
   // Sammeleinträge wie „Jay-Z & Kanye West“ sind keine eigenen Künstler (so zählt es auch die Statistik): weg damit
   const topNames = new Set((top?.artists || []).map((a) => a.name.toLowerCase()));
   const topArtists = (top?.artists || []).filter((a) => !groupedArtist(a.name, (part) => topNames.has(part.toLowerCase())));
+  // „Was wir gemeinsam hören“ (nur bei Freunden, nur wenn der Dienst es kennt und es etwas gibt). Je Künstler und Song
+  // stehen beide Zahlen da; Sammelnamen wie oben fallen weg, drei Künstler bleiben.
+  const common = isMe ? null : state.common;
+  const commonNames = new Set((common?.artists || []).map((a) => a.name.toLowerCase()));
+  const commonArtists = (common?.artists || []).filter((a) => !groupedArtist(a.name, (part) => commonNames.has(part.toLowerCase()))).slice(0, 3);
+  const commonTracks = (common?.tracks || []).slice(0, 3);
+  const tip = common?.tip || null;
+  const hasCommon = commonArtists.length > 0 || commonTracks.length > 0 || Boolean(tip);
   const first = profile.name;
   const now = profile.now;
   const share = (patch) => saveMe(patch).then(() => loadProfile(id)).catch((err) => notice(socialErrorText(err), 3000));
@@ -142,7 +151,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
   const showLists = playlists.length > 0 || isMe;
   const loadingTop = topKnown && profile.showTop === true && state.loading && !top;
   const showTop = topKnown && (hasTopData || loadingTop || isMe);
-  const nothing = !isMe && !favorite && !hasNow && !hasRecent && !loadingRecent && !hasTopData && !loadingTop && !playlists.length;
+  const nothing = !isMe && !favorite && !hasNow && !hasRecent && !loadingRecent && !hasTopData && !loadingTop && !playlists.length && !hasCommon;
 
   return (
     <section className={`${single ? 'prof single' : full ? 'prof full' : 'prof'} px`} style={tint ? { '--px-tint': tint } : undefined} aria-label={`Profil von ${first}`}>
@@ -279,6 +288,67 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
           </section>
         )}
 
+        {hasCommon && (
+          <section className="prof-block prof-common" aria-label="Was wir gemeinsam hören">
+            <h3>Was wir gemeinsam hören</h3>
+            {commonArtists.length > 0 && (
+              <>
+                <h4>Künstler</h4>
+                <ul className="px-tracks px-plain">
+                  {commonArtists.map((artist) => (
+                    <li key={artist.id}>
+                      <button onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })}>
+                        <Cover id={artist.hasImage ? artist.id : null} size={96} className="round" />
+                        <span className="track-title">
+                          <strong>{artist.name}</strong>
+                          <small>Künstler</small>
+                        </span>
+                        <Pair entry={artist} meId={me.profile?.id} meName={me.profile?.name} friend={{ id, name: first }} who={whoProps(showWho, { key: `common-${artist.id}`, people: pairPeople(artist, me.profile, { id, name: first }) })} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {commonTracks.length > 0 && (
+              <>
+                <h4>Songs</h4>
+                <ul className="px-tracks px-plain">
+                  {commonTracks.map((track) => (
+                    <li key={track.id}>
+                      <button onClick={() => playTrackById(player, track.id, track, { label: 'Von ' + first, name: first })} title="Abspielen">
+                        <Cover id={track.hasImage ? track.albumId : null} size={96} />
+                        <span className="track-title">
+                          <strong>{track.name}</strong>
+                          <small>{track.artist}</small>
+                        </span>
+                        <Pair entry={track} meId={me.profile?.id} meName={me.profile?.name} friend={{ id, name: first }} who={whoProps(showWho, { key: `common-${track.id}`, people: pairPeople(track, me.profile, { id, name: first }) })} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {tip && (
+              <>
+                <h4>Tipp von {first}</h4>
+                <ul className="px-tracks px-plain">
+                  <li>
+                    <button onClick={() => playTrackById(player, tip.id, tip, { label: 'Von ' + first, name: first })} title="Abspielen">
+                      <Cover id={tip.hasImage ? tip.albumId : null} size={96} />
+                      <span className="track-title">
+                        <strong>{tip.name}</strong>
+                        <small>{tip.artist}</small>
+                      </span>
+                      <Plays n={tip.plays} />
+                    </button>
+                  </li>
+                </ul>
+              </>
+            )}
+          </section>
+        )}
+
         {showFavorite && (
           <section className="prof-block" aria-label="Lieblingssong">
             <h3>Lieblingssong</h3>
@@ -400,6 +470,28 @@ function Plays({ n, who }) {
   return (
     <span className={who ? 'mono dim prof-plays stat-who' : 'mono dim prof-plays'} title={`${n} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`} {...(who || {})}>
       {n.toLocaleString('de-DE')}×
+    </span>
+  );
+}
+
+// Wer wie oft gehört hat, für die Antippen-Anzeige (PlaysWho.jsx): du und der Freund
+const pairPeople = (entry, mine, friend) => [
+  { id: mine?.id || '', name: mine?.name || 'Du', plays: entry.mine, me: true },
+  { id: friend.id, name: friend.name, plays: entry.theirs, me: false },
+]
+  .filter((person) => person.plays > 0)
+  .sort((a, b) => b.plays - a.plays);
+
+// Beide Zahlen in einer Zeile: dein Bild mit deinen Wiedergaben, das Bild des Freundes mit seinen. Antippen zeigt sie
+// groß wie überall (Wer wie oft gehört hat).
+function Pair({ entry, meId, meName, friend, who }) {
+  const fmt = (n) => n.toLocaleString('de-DE');
+  return (
+    <span className="prof-pair stat-who" title={`Du ${fmt(entry.mine)}×, ${friend.name} ${fmt(entry.theirs)}×`} {...who}>
+      <Face person={{ id: meId || '', name: meName || 'Du' }} className="stat-avatar prof-face" />
+      <span className="mono dim">{fmt(entry.mine)}</span>
+      <Face person={friend} className="stat-avatar prof-face" />
+      <span className="mono dim">{fmt(entry.theirs)}</span>
     </span>
   );
 }

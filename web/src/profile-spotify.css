@@ -165,6 +165,33 @@ html:not(.touch) .px .px-tracks button:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* Was wir gemeinsam hören: dieselben Zeilen wie die Top-Titel, aber ohne Nummer; rechts beide Zahlen mit je einem
+   kleinen Profilbild. Der Tipp und die Künstler nutzen dieselbe Zeile. */
+.px .prof-common h4 {
+  margin: 1.1rem 0 0.2rem;
+}
+.px .prof-common h3 + h4 {
+  margin-top: 0;
+}
+.px .px-tracks.px-plain button {
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+}
+/* Feste Spalten, damit die Zahlen aller Zeilen untereinander stehen */
+.prof-pair {
+  display: inline-grid;
+  grid-template-columns: 22px 5ch 22px 5ch;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.prof-pair .prof-face {
+  width: 22px;
+  height: 22px;
+  border-width: 1px;
+  font-size: 0.65rem;
+}
+
 /* Handy und schmale Spalte: Bild links, Name rechts daneben wie in der Spotify-App; Karten kleiner */
 @container prof (max-width: 34rem) {
   .px .prof-hero,

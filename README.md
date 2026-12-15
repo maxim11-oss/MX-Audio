@@ -180,6 +180,7 @@ Oberfläche in `web/src/pages/Social.jsx`, `Chat.jsx`, `Profile.jsx` und `web/sr
 - PC und Tablet: Eintrag „Freunde“ unten in der Seitenleiste mit Zähler; links Freunde, Anfragen und Suche, rechts Chat oder Profil. Handy und Tablet im Hochformat: Liste, darüber Chat und Profil als Ebene (Zurück schließt zuerst die oberste).
 - Chat nur mit bestätigten Freunden, Klartext auf dem Server; beim ersten Öffnen ein Hinweis, einmal je Konto zu bestätigen. Songs und Playlists erscheinen als Karten.
 - „Mit Freund teilen“ im Titel- und im Playlist-Menü. Playlists werden live und nur lesend freigegeben; der Eigentümer beendet die Freigabe in der Karte im Chat.
+- Im Profil eines Freundes: „Was wir gemeinsam hören“ (bis zu drei Künstler und Songs, die ihr beide hört, je mit beiden Wiedergaben, und „Tipp von …“: ein Song, den der Freund oft hört und du nie). Gilt für alles, was der Dienst hat; sichtbar nur, wenn der Freund seine Top-Listen zeigt. Fehlt etwas Gemeinsames oder kennt der Dienst die Route noch nicht, bleibt der Abschnitt weg.
 - Einstellungen, Konten: „Hört gerade zeigen“ (an) und „Zuletzt gehört zeigen“ (aus).
 - Prüfliste als Oberflächentests: `npm run test:ui` (kopfloses Chromium gegen einen eigenen Wegwerf-Teststand mit nachgebautem Jellyfin, Dienst und Geräten; rund fünf Minuten). Was nur am echten Gerät geht, steht dort nicht drin.
 - Oberfläche testen: `node test/ui/stack.mjs <Ordner>` startet Mock-Jellyfin, Dienst, zwei App-Server (Alice 4392, Bob 4393) und zwei Vite-Server (5181, 5182); beenden mit einer Datei `STOP` im Ordner.

@@ -41,6 +41,18 @@ const front = http.createServer(async (req, res) => {
       mock.state.top[USERS.alice.id] = [[TRACKS.one.id, 5, 900], [TRACKS.two.id, 2, 400]];
       mock.state.top[USERS.bob.id] = [[TRACKS.one.id, 3, 500]];
       mock.state.last = [[USERS.alice.id, TRACKS.one.id, 120], [USERS.bob.id, TRACKS.two.id, 300]];
+      // „Was wir gemeinsam hören“ (Profil von Bob aus Sicht von Alice): Versionen, mehrere Künstler und ein Tipp
+      const id = (n) => String(n).repeat(32);
+      mock.addTrack({ id: id(1), name: 'Nachtfahrt', artist: 'Band Eins', artistId: id('d') });
+      mock.addTrack({ id: id(2), name: 'Nachtfahrt', artist: 'Band Eins', artistId: id('d'), ms: 201000 });
+      mock.addTrack({ id: id(3), name: 'Ein sehr langer Songname, der auf dem Handy umbrechen muss', artist: 'Die Zweite Band mit langem Namen', artistId: id('e') });
+      mock.addTrack({ id: id(4), name: 'Nur Bob hört das', artist: 'Band Drei', artistId: id('f') });
+      mock.state.perItem = [
+        [USERS.alice.id, TRACKS.one.id, 5], [USERS.bob.id, TRACKS.one.id, 3],
+        [USERS.alice.id, id(1), 12], [USERS.bob.id, id(2), 48],
+        [USERS.alice.id, id(3), 1234], [USERS.bob.id, id(3), 2],
+        [USERS.bob.id, id(4), 7],
+      ];
     }
     mode = url.searchParams.get('social') || mode;
     return send(res, 200, { mode });

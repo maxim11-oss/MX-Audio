@@ -20,8 +20,9 @@ import { sleep } from './util.js';
 //   useThreads()          { threads, loaded }
 //   useShares()           { outgoing, incoming, loaded }
 //   useUserSearch()       { query, results, loading, error }
-//   useProfile(id)        undefined | { profile, recent, top, loading, error, gone }   (top: { artists, tracks } oder null,
-//                         wenn der Dienst es nicht kennt oder das Konto es nicht zeigt)
+//   useProfile(id)        undefined | { profile, recent, top, common, loading, error, gone }   (top: { artists, tracks } oder null,
+//                         wenn der Dienst es nicht kennt oder das Konto es nicht zeigt; common: { artists, tracks, tip }, „Was wir
+//                         gemeinsam hören“ bei Freunden, sonst null)
 //   useChat(friendId)     undefined | { messages, loading, loadingOlder, hasMore, sending, error, gone }   (nach den Daten sortiert;
 //                         beim Öffnen kommen die neuesten Nachrichten, hasMore sagt, ob es ältere gibt)
 //
@@ -32,7 +33,7 @@ import { sleep } from './util.js';
 //   clearSearch()
 //   sendRequest(userId)  acceptRequest(userId)  declineRequest(userId)  removeFriend(friendId)
 //   blockUser(userId)    unblockUser(userId)
-//   loadProfile(id)      lädt Profil, Verlauf und Top des Monats (je nur, wenn das Profil es freigibt)
+//   loadProfile(id)      lädt Profil, Verlauf, Top des Monats und bei Freunden das Gemeinsame (je nur, wenn das Profil es freigibt)
 //   showProfile(id)      öffnet das Profil eines Freundes im Bereich Freunde, von jeder Seite aus; showChat(id) den Chat
 //   loadOlder(friendId)     lädt die nächste ältere Seite und fügt sie ohne Duplikate oben ein (liefert die Anzahl neuer)
 //   openChat(friendId)   -> close()   lädt die Nachrichten, markiert gelesen, hält den Long-Poll (nur ein Chat zugleich)
@@ -365,9 +366,13 @@ export async function loadProfile(id) {
     const profile = await act(`/profiles/${id}`);
     // Verlauf und Top des Monats sind nur sichtbar, wenn das Profil sie freigibt. Ein älterer Dienst kennt showTop
     // und /top nicht (profile.showTop fehlt): Dann gibt es den Bereich nicht.
-    const [recent, top] = await Promise.all([
+    // Dasselbe gilt für „Was wir gemeinsam hören“ (/common, nur bei Freunden): Fehlt die Route (alter Dienst, 404) oder
+    // scheitert sie, gibt es den Abschnitt nicht.
+    const own = snapshot.me.profile?.id === id;
+    const [recent, top, common] = await Promise.all([
       profile?.showRecent !== false ? act(`/profiles/${id}/recent`).catch(() => null) : null,
       profile?.showTop === true ? act(`/profiles/${id}/top`).catch(() => null) : null,
+      profile?.showTop === true && !own ? act(`/profiles/${id}/common`).catch(() => null) : null,
     ]);
     set({
       profiles: {
@@ -376,6 +381,7 @@ export async function loadProfile(id) {
           profile,
           recent: recent?.items || recent?.tracks || recent?.recent || (Array.isArray(recent) ? recent : []),
           top: top?.visible && Array.isArray(top.artists) && Array.isArray(top.tracks) ? top : null,
+          common: common?.visible && Array.isArray(common.artists) && Array.isArray(common.tracks) ? common : null,
           loading: false,
           error: null,
         },
