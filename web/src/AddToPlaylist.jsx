@@ -123,6 +123,7 @@ export default function AddToPlaylist({ tracks, anchor, onClose }) {
       target: () => panel.current,
       enabled: () => !going.current && (scroller.current?.scrollTop ?? 0) <= 0,
       scroller: () => scroller.current,
+      onLeave: () => setClosing(true),
       onClose: () => {
         going.current = true;
         leave.current();

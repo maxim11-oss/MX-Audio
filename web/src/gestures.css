@@ -12,7 +12,11 @@ dialog.sheet-host {
   border: 0;
   background: none;
   color: #fff;
+  /* clip statt hidden: Ein hidden-Kasten bleibt per Programm scrollbar. showModal() fokussiert den ersten Knopf, solange
+     das Blatt noch unter dem Rand liegt, und scrollte den Dialog dorthin: Das Blatt stand sofort da (ohne
+     Hereingleiten), im Android-WebView kurz zu hoch, und sprang am Ende der Animation zurück. clip kann nicht scrollen. */
   overflow: hidden;
+  overflow: clip;
 }
 dialog.sheet-host[open] {
   display: flex;
@@ -23,9 +27,10 @@ dialog.sheet-host::backdrop {
   background: rgb(0 0 0 / 0.6);
   animation: sheet-fade var(--m-base) linear;
 }
+/* Ausblenden als Animation wie das Einblenden, gleiche Dauer wie slideOut. Im Android-Video (14.12.) war die Abdunkelung
+   mit der früheren Transition schon weg, bevor das Blatt draußen war (vermutlich die Transition auf ::backdrop). */
 dialog.sheet-host.closing::backdrop {
-  opacity: 0;
-  transition: opacity var(--m-base) linear;
+  animation: sheet-fade-out var(--m-base) linear forwards;
 }
 .sheet {
   display: flex;
@@ -44,6 +49,11 @@ dialog.sheet-host.closing::backdrop {
 }
 @keyframes sheet-fade {
   from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-fade-out {
+  to {
     opacity: 0;
   }
 }
@@ -220,7 +230,7 @@ dialog.sheet-host.closing::backdrop {
    Abdunkelung nicht ein, das Blatt hat von Anfang an eine eigene Ebene und beginnt schon im ersten Bild unten,
    und darunter ruht die laufende Titelzeile. */
 @media (max-width: 760px) {
-  body:has(dialog.np[open]) dialog.sheet-host::backdrop {
+  body:has(dialog.np[open]) dialog.sheet-host:not(.closing)::backdrop {
     animation: none;
   }
   body:has(dialog.np[open]) dialog.sheet-host .sheet {

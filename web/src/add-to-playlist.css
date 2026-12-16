@@ -20,7 +20,9 @@ dialog.atp-host {
   border: 0;
   background: none;
   color: var(--atp-ink);
+  /* clip: nicht scrollbar, sonst scrollt der Fokus beim Öffnen das Blatt sofort herauf (siehe gestures.css) */
   overflow: hidden;
+  overflow: clip;
 }
 dialog.atp-host:focus {
   outline: none;
@@ -67,8 +69,7 @@ dialog.atp-host.atp-sheet-mode::backdrop {
   animation: atp-fade var(--m-base, 0.2s) linear;
 }
 dialog.atp-host.atp-sheet-mode.closing::backdrop {
-  opacity: 0;
-  transition: opacity var(--m-base) linear;
+  animation: atp-fade-out var(--m-base) linear forwards;
 }
 .atp-sheet-mode .atp-panel {
   width: min(100%, 560px);
@@ -86,6 +87,11 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
 }
 @keyframes atp-fade {
   from {
+    opacity: 0;
+  }
+}
+@keyframes atp-fade-out {
+  to {
     opacity: 0;
   }
 }
