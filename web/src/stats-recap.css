@@ -200,7 +200,7 @@ dialog.recap {
 .recap-top { width: 100%; text-align: left; list-style: none; }
 .recap-top li {
   display: grid;
-  grid-template-columns: 2ch auto minmax(0,1fr) auto;
+  grid-template-columns: max-content auto minmax(0,1fr) auto;
   align-items: center;
   gap: 3cqi;
   font-variant-numeric: tabular-nums;
@@ -208,7 +208,7 @@ dialog.recap {
   border-top: 1px solid #ffffff30;
 }
 .recap-thumb { width: min(11cqi, 6.4cqh); aspect-ratio: 1; }
-.recap-count, .recap-no { color: var(--pop); font-weight: 700; font-size: min(3.8cqi, 2.3cqh); }
+.recap-count, .recap-no { color: var(--pop); font-weight: 700; font-size: min(3.8cqi, 2.3cqh); white-space: nowrap; }
 .recap-top-text { display: grid; min-width: 0; font-size: min(4.3cqi, 2.5cqh); line-height: 1.15; }
 .recap-top-text :is(strong,small), .recap-summary li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recap-top-text small { opacity: .72; }
