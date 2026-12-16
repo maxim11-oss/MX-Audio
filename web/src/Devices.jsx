@@ -6,7 +6,7 @@ import { sleep } from './util.js';
 import { notice } from './toast.js';
 import { usePlayerValue } from './player.jsx';
 import { cover, isNative } from './api.js';
-import { captureVolumeKeys, onVolumeKey, stepVolume } from './native/volumeKeys.js';
+import { captureVolumeKeys, onVolumeKey, onVolumeSet, remoteLevel, setRemoteVolume, stepVolume } from './native/volumeKeys.js';
 import { castTo, connectDevice, defaultDeviceName, disconnectDevice, deviceIsTablet, deviceKind, handoffTo, NAME_MAX, setDeviceName, steer, useDeviceName, useFollowed, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, useWatchDevices } from './devices.js';
 import { activeDevice, deviceText, tapAction } from './devicesClaim.js';
 import { friendly as friendlyError } from './friendly.js';
@@ -368,7 +368,8 @@ export function ConnectHint({ device }) {
 
 // Lautstärketasten am Handy (wie bei Spotify Connect): Steuert man ein anderes Gerät und spielt hier nichts, regeln
 // sie dessen Lautstärke. Es gilt dasselbe Gerät wie in der Leiste. Android setzt das Abfangen beim Wechsel in den
-// Hintergrund zurück, darum beim Zurückkehren neu einschalten.
+// Hintergrund zurück, darum beim Zurückkehren neu einschalten. Im Hintergrund und bei ausgeschaltetem Bildschirm
+// gelten die Tasten über die Benachrichtigung (setRemoteVolume); dann zeigt Android seinen eigenen Regler.
 function useVolumeKeys() {
   const { others, target } = useDevices();
   const playingHere = usePlayerValue((p) => p.playing);
@@ -384,22 +385,37 @@ function useVolumeKeys() {
     if (!on) return undefined;
     const again = () => !document.hidden && captureVolumeKeys(true);
     document.addEventListener('visibilitychange', again);
+    const apply = (dev, value) => {
+      sent.current = { id: dev.id, value, at: Date.now() };
+      send(dev.id, 'setVolume', value);
+      // Im Hintergrund zeigt Android den Wert an seinem Regler
+      if (!document.hidden) notice(`Lautstärke ${dev.name}: ${Math.round(value * 100)} %`, 1200);
+    };
     const off = onVolumeKey(({ direction }) => {
       const dev = current.current;
       if (!dev) return;
       // Beim Gedrückthalten kommen die Tasten schneller als neue Stände: auf dem zuletzt geschickten Wert aufbauen
       const recent = sent.current?.id === dev.id && Date.now() - sent.current.at < 2000;
-      const value = stepVolume(recent ? sent.current.value : dev.volume, direction);
-      sent.current = { id: dev.id, value, at: Date.now() };
-      send(dev.id, 'setVolume', value);
-      notice(`Lautstärke ${dev.name}: ${Math.round(value * 100)} %`, 1200);
+      apply(dev, stepVolume(recent ? sent.current.value : dev.volume, direction));
+    });
+    const offSet = onVolumeSet(({ volume }) => {
+      const dev = current.current;
+      if (dev && Number.isFinite(volume)) apply(dev, remoteLevel(volume) / 100);
     });
     return () => {
       off();
+      offSet();
       document.removeEventListener('visibilitychange', again);
       captureVolumeKeys(false);
     };
   }, [on]);
+  // Die Benachrichtigung entsteht neu, wenn das andere Gerät wieder spielt: dann auch neu als entfernt melden
+  const playing = Boolean(steer?.playing);
+  const level = steer ? remoteLevel(steer.volume) : null;
+  useEffect(() => {
+    if (isNative) setRemoteVolume(on, level / 100);
+  }, [on, steer?.id, playing, level]);
+  useEffect(() => () => isNative && void setRemoteVolume(false), []);
 }
 
 // Benachrichtigung und Sperrbildschirm am Handy (wie bei Spotify Connect): Läuft es auf einem anderen Gerät, zeigen und

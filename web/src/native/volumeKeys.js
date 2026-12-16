@@ -1,5 +1,6 @@
-// Lautstärketasten des Handys für ein anderes Gerät (android/.../VolumeKeysPlugin.java). Nur in der Android-App
-// und nur im Vordergrund; am Desktop und im Browser tun alle Funktionen nichts.
+// Lautstärketasten des Handys für ein anderes Gerät (android/.../VolumeKeysPlugin.java). Nur in der Android-App;
+// am Desktop und im Browser tun alle Funktionen nichts. Im Vordergrund fängt die App die Tasten ab (captureVolumeKeys),
+// im Hintergrund meldet sie die Benachrichtigung als entfernte Wiedergabe (setRemoteVolume).
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const VolumeKeys = registerPlugin('VolumeKeys');
@@ -21,13 +22,32 @@ export const captureVolumeKeys = async (on) => {
   }
 };
 
+// Im Hintergrund und bei ausgeschaltetem Bildschirm: Android regelt mit den Tasten und seinem Lautstärkeregler das
+// andere Gerät statt des Handys, solange on gilt. volume ist dessen Lautstärke (0–1), damit der Regler stimmt.
+export const setRemoteVolume = async (on, volume) => {
+  if (!inApp()) return;
+  try {
+    await VolumeKeys.setRemote({ on: !!on, volume: remoteLevel(volume) / 100 });
+  } catch {
+    // Ohne die neue Methode (alte App-Version) bleiben die Tasten im Hintergrund beim Handy
+  }
+};
+
+// Lautstärke 0–1 als ganze Stufe 0–100 für Android; ohne Wert die Mitte
+export const remoteLevel = (volume) => (Number.isFinite(volume) ? Math.round(Math.min(1, Math.max(0, volume)) * 100) : 50);
+
 // handler({ direction: 'up' | 'down' }) pro Tastendruck, auch beim Gedrückthalten. Liefert die Abmeldefunktion.
-export const onVolumeKey = (handler) => {
+export const onVolumeKey = (handler) => listen('volumeKey', handler);
+
+// handler({ volume }) mit 0–1, wenn jemand im Hintergrund den Lautstärkeregler von Android zieht
+export const onVolumeSet = (handler) => listen('volumeSet', handler);
+
+const listen = (event, handler) => {
   if (!inApp()) return () => {};
   let handle = null;
   let off = false;
   try {
-    Promise.resolve(VolumeKeys.addListener('volumeKey', handler))
+    Promise.resolve(VolumeKeys.addListener(event, handler))
       .then((h) => {
         if (off) h?.remove?.();
         else handle = h;
