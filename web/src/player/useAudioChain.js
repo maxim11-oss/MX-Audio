@@ -2,13 +2,14 @@
 import { useCallback, useEffect } from 'react';
 import { isNative, streamUrl } from '../api.js';
 import { afterFirstScreenIn } from '../startGate.js';
-import { deckReady } from '../gapless.js';
+import { deckReady, handoverStep } from '../gapless.js';
 import { levelFactor, albumInOrder } from '../level.js';
 import { isDownloaded, localAudio } from '../offline.js';
 import { EQ_BANDS, EQ_Q, eqHeadroom, limiterCurve, fadeCurve, rampTo, PRELOAD_SECONDS } from './audioConfig.js';
 import { store } from './storage.js';
 import * as spotify from '../spotify.js';
 import * as youtube from '../youtube.js';
+import { blockedHint } from './useTrackLoad.js';
 
 export function useDecks(R) {
   const { audioRef, deckA, deckB, deckGains, fading, fadeTimer, analyserRef, contextRef, gainRef, filtersRef, headroomRef, deckLevels, levelValue, eqRef, volumeRef } = R;
@@ -19,6 +20,7 @@ export function useDecks(R) {
     deck.removeAttribute('src');
     deck.load();
     delete deck.dataset.track;
+    delete deck.dataset.turn;
   };
   // Die Lautstärke der beiden Decks: von from nach to überblenden, über seconds Sekunden (0: sofort umschalten)
   const fadeDecks = useCallback((from, to, seconds) => {
@@ -170,8 +172,8 @@ export function useAudioControls(R, p) {
 }
 
 export function useGapless(R, p) {
-  const { audioRef, handoff, fading, fadeTimer, contextRef, deckLevels, playStamp, startLead, reported } = R;
-  const { playing, track, index, queue, repeat, sleep, crossfade, fadeDecks, videoActive, normalize, shuffle, spareDeck, emptyDeck, report, setIndex } = p;
+  const { audioRef, handoff, fading, fadeTimer, contextRef, deckLevels, playStamp, startLead, reported, srcTurn, trouble, vid } = R;
+  const { playing, track, index, queue, repeat, sleep, crossfade, fadeDecks, videoActive, normalize, shuffle, spareDeck, emptyDeck, report, setIndex, setPlaying, setError } = p;
   // Gegen Ende eines Titels aus der eigenen Bibliothek: den nächsten im zweiten Deck vorladen und rechtzeitig
   // starten. Titel desselben Albums laufen immer lückenlos ineinander, sonst gilt die eingestellte Überblendzeit.
   // Spotify-Titel, "diesen Titel wiederholen" und "Schlummern bis Titelende" enden wie gewohnt.
@@ -196,6 +198,8 @@ export function useGapless(R, p) {
       const left = audio.duration - audio.currentTime;
       if (left <= seconds + PRELOAD_SECONDS && spare.dataset.track !== following.id) {
         spare.dataset.track = following.id;
+        // Eine Marke von einem früheren Übergang gilt für dieses Vorladen nicht
+        delete spare.dataset.turn;
         // Das Deck ist noch stumm: Es bekommt jetzt den Pegel seines Titels, hart, ohne dass das auslaufende Deck davon etwas hört
         const spareLevel = deckLevels.current.get(spare);
         if (spareLevel && contextRef.current) {
@@ -204,11 +208,15 @@ export function useGapless(R, p) {
         }
         const fill = (src) => {
           if (spare.dataset.track !== following.id) return;
+          // Hat das Deck schon übernommen und kam danach ein anderer Titel, gehört es nicht mehr diesem Vorladen
+          if (spare.dataset.turn && spare.dataset.turn !== String(srcTurn.current)) return;
           spare.src = src;
           spare.preload = 'auto';
           spare.load();
+          // Die Quelle kam erst nach dem Übergang: jetzt anspielen (load() hat das wartende play() abgebrochen)
+          if (spare.dataset.turn && audioRef.current === spare && trouble.current.wants && !vid.current.owns) spare.play().catch(() => {});
         };
-        if (isDownloaded(following.id)) localAudio(following.id).then((url) => fill(url || streamUrl(following.id)));
+        if (isDownloaded(following.id)) localAudio(following.id).then((url) => url || streamUrl(following.id), () => streamUrl(following.id)).then(fill);
         else fill(streamUrl(following.id));
       }
       if (left > lead) {
@@ -232,9 +240,37 @@ export function useGapless(R, p) {
       handoff.current = following.id;
       audioRef.current = spare;
       fading.current = audio;
+      // Eine neue Absicht: Späte Antworten älterer Ladungen (useTrackLoad) setzen jetzt keine Quelle mehr
+      const turn = (srcTurn.current += 1);
+      spare.dataset.turn = String(turn);
       // Messen, wie lange es bis zum ersten Ton dauert (onPlaying)
       playStamp.current = performance.now();
-      spare.play().catch(() => {});
+      // Klappt das Anspielen nicht, bleibt der neue Titel nicht stumm stehen, als liefe er (gapless.js, handoverStep)
+      let tries = 0;
+      const start = () =>
+        spare.play().catch((error) => {
+          const step = handoverStep({
+            error,
+            current: audioRef.current === spare && turn === srcTurn.current && !vid.current.owns,
+            wants: trouble.current.wants,
+            paused: spare.paused,
+            mediaError: Boolean(spare.error),
+            hasSrc: Boolean(spare.getAttribute('src')),
+            tries,
+          });
+          if (step === 'nothing') return;
+          console.warn(`[Wiedergabe] Übergang zu „${following.name}“: ${error?.name || error} → ${step}`);
+          if (step === 'retry') {
+            tries += 1;
+            start();
+            return;
+          }
+          trouble.current.wants = false;
+          setPlaying(false);
+          if (step === 'blocked') blockedHint(error);
+          else setError(`„${following.name}“ ließ sich nicht starten. Drück auf Abspielen.`);
+        });
+      start();
       clearTimeout(fadeTimer.current);
       fadeTimer.current = setTimeout(() => {
         if (fading.current !== audio) return;

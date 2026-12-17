@@ -7,7 +7,7 @@ import * as spotify from '../spotify.js';
 
 // Der Browser verweigert das Abspielen ohne Berührung der Seite (nach "load" von einem anderen Gerät): Der Titel
 // bleibt geladen und pausiert, ein Tipp auf den Hinweis startet ihn
-function blockedHint(err) {
+export function blockedHint(err) {
   if (err?.name !== 'NotAllowedError') return;
   noticeAction('Zum Abspielen hier tippen', 'Abspielen', () => window.musikapp?.toggle(), 10000);
 }
@@ -40,6 +40,9 @@ export function useTrackLoad(R, p) {
       return;
     }
     handoff.current = null;
+    // Jede neue Absicht zählt (auch Leeren und Spotify): Eine späte Antwort von localAudio() für einen früheren Titel
+    // setzt dann keine alte Quelle mehr
+    const turn = (srcTurn.current += 1);
     stopFading();
     if (!track) {
       audio.removeAttribute('src');
@@ -82,14 +85,14 @@ export function useTrackLoad(R, p) {
       audio.pause();
       setPlaying(false);
     }
-    const turn = (srcTurn.current += 1);
     const begin = (src) => {
       if (turn !== srcTurn.current) return;
       audio.src = src;
       if (resumed) audio.currentTime = at;
-      if (wantPlay && !vid.current.owns) audio.play().catch(sent ? blockedHint : () => {});
+      // Die Absicht von jetzt zählt, nicht die vom Ladebeginn: Eine Pause, während die Kopie noch kam, bleibt eine Pause
+      if (trouble.current.wants && !vid.current.owns) audio.play().catch(sent ? blockedHint : () => {});
     };
-    if (isDownloaded(track.id)) localAudio(track.id).then((url) => begin(url || streamUrl(track.id)));
+    if (isDownloaded(track.id)) localAudio(track.id).then((url) => url || streamUrl(track.id), () => streamUrl(track.id)).then(begin);
     else begin(streamUrl(track.id));
   }, [track?.id, report, startSpotify, stopFading]); // eslint-disable-line react-hooks/exhaustive-deps
 }

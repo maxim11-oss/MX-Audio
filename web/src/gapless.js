@@ -21,3 +21,20 @@ export function nextLead(average, sample) {
 // Das nächste Deck darf übernehmen, wenn es genug Daten für die Wiedergabe hat (HAVE_FUTURE_DATA). Sonst käme nach
 // dem Ende des alten Titels Stille, bis es geladen ist.
 export const deckReady = (deck) => deck.readyState >= 3;
+
+// Beim Übergang hat das neue Deck nicht angefangen (play() abgelehnt). Was jetzt? Vorher schaltete die App trotzdem um:
+// Der neue Titel stand da und galt als laufend, blieb aber stumm.
+//  current:    das Deck ist noch das spielende, und seit dem Übergang kam kein anderer Titel und kein Video
+//  wants:      die Wiedergabe soll laufen (keine Pause dazwischen)
+//  paused:     das Deck steht wirklich (ein späterer Anlauf läuft nicht schon)
+//  mediaError: das Element meldet selbst einen Fehler; darum kümmert sich die Störungsbehandlung (onError)
+//  hasSrc:     die Quelle ist gesetzt (heruntergeladene Titel kommen einen Augenblick später und starten dann selbst)
+//  tries:      wie oft schon neu angestoßen
+// Antwort: 'nothing', 'blocked' (der Browser will eine Berührung), 'retry' (einmal neu anstoßen) oder 'halt'
+// (aufgeben und ehrlich anhalten)
+export function handoverStep({ error, current, wants, paused, mediaError, hasSrc, tries }) {
+  if (!current || !wants || !paused || mediaError) return 'nothing';
+  if (error?.name === 'NotAllowedError') return 'blocked';
+  if (!hasSrc) return 'nothing';
+  return tries < 1 ? 'retry' : 'halt';
+}
