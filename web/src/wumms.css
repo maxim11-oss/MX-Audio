@@ -1,0 +1,78 @@
+/* ── Mehr Wumms (17.12.2026) ─────────────────────────────────────────────────
+   Gleicher Stil (Schwarz, Grün, Spotify-nah), nur kräftiger: mehr Farbe aus dem laufenden Cover, größere
+   Überschriften, mehr Tiefe am Cover. Alles hier in einer Datei, zuletzt geladen (main.jsx), damit sich der Schritt
+   als Ganzes prüfen und zurücknehmen lässt. Vorschläge von GPT Sol, auf DESIGN.md abgestimmt. Die Farbe kommt aus
+   --cover-ambient (useCoverColors.js); diese Farbe ist so dunkel gewählt, dass weiße Schrift darauf lesbar bleibt
+   (dieselbe Farbe trägt am Handy die Player-Leiste zu 86 %). */
+
+/* 1. Oben auf jeder Seite die Farbe des laufenden Covers, nach unten ins Schwarz.
+   Handy neu (vorher ganz schwarz; ohne Cover bleibt es schwarz), PC kräftiger und länger (vorher 60 %, 20rem). */
+@media (max-width: 760px) {
+  .page-wrap {
+    background: linear-gradient(color-mix(in srgb, var(--cover-ambient, transparent) 75%, transparent), transparent 24rem) no-repeat local;
+  }
+}
+@media (min-width: 761px) {
+  .page-wrap {
+    background: linear-gradient(color-mix(in srgb, var(--cover-ambient, var(--tint-none)) 78%, transparent), transparent 26rem) no-repeat local;
+  }
+}
+
+/* 2. Überschriften eine Stufe größer: Seite > Abschnitt > Karte klar getrennt */
+@media (max-width: 760px) {
+  .head-title {
+    font: 700 2rem/1.1 var(--display);
+    letter-spacing: -0.025em;
+  }
+  .section-title {
+    font-size: 1.6rem;
+    letter-spacing: -0.02em;
+  }
+}
+@media (min-width: 761px) {
+  html:not(.touch) .music .section-title {
+    font: 700 1.75rem / 1.2 var(--body);
+    letter-spacing: -0.02em;
+  }
+}
+
+/* 3. Großer Player am Handy: die Coverfarbe trägt weiter nach unten (vorher nach 45 % schon zur Hälfte grau, ab
+   80 % Fläche), das Cover wirft einen tieferen Schatten, der Titel ist größer. Unten bleibt die ruhige Fläche hinter
+   Regler und Knöpfen. */
+@media (max-width: 760px) {
+  .np {
+    /* Satter Ton aus Farbton und Sättigung des Covers (--hue, --sat setzt player.css aus --cover-…), mit fester
+       Helligkeit von 30 %: kräftig, und weiße Schrift bleibt darauf sicher lesbar. Graue Cover bleiben grau. */
+    --np-glow: hsl(var(--hue) calc(62% * var(--sat)) 30%);
+    background: linear-gradient(
+      180deg,
+      var(--np-glow) 0%,
+      color-mix(in srgb, var(--np-glow) 85%, var(--np-top)) 38%,
+      color-mix(in srgb, var(--np-top) 60%, var(--fixed-panel)) 66%,
+      var(--fixed-panel) 94%
+    );
+  }
+  /* Die Schicht über dem bewegten Feld (player-phone.css) dunkelte schon in der Mitte zur Hälfte ab und schluckte die
+     Farbe; jetzt erst unten hinter Regler und Knöpfen */
+  .np-aura::after {
+    background: linear-gradient(180deg, rgb(18 18 18 / 0) 0%, rgb(18 18 18 / 0.22) 50%, var(--fixed-panel) 90%);
+  }
+  .np .np-cover .cover {
+    box-shadow: 0 18px 44px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.35);
+  }
+  .np .np-title-phone h1 {
+    font: 700 1.75rem/1.15 var(--body);
+    letter-spacing: -0.02em;
+  }
+}
+
+/* 4. Kacheln und Mixe mit etwas Tiefe: feine Innenlinie, die Fläche hebt sich vom Schwarz ab */
+.quick-tile,
+.mix-art {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+@media (hover: hover) {
+  html:not(.touch) .quick-tile:hover {
+    background: color-mix(in srgb, var(--ink) 16%, var(--panel-2));
+  }
+}

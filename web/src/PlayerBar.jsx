@@ -622,23 +622,27 @@ export default function PlayerBar() {
               </small>
             </span>
           </div>
-          {/* Am Handy bei einem anderen Gerät nur Abspielen rechts, wie bei Spotify */}
-          {!(remote && narrow) && !track.local && (
-            <button
-              className={favorite ? 'icon-btn lit' : 'icon-btn'}
-              onClick={(e) => {
-                tap();
-                // Wie bei Spotify: Der erste Klick speichert, danach öffnet das Herz die Auswahl der Playlists
-                if (favorite && !narrow && !track.spotify) openAddToPlaylist([{ id: track.id, name: track.name }], e.currentTarget);
-                else p.toggleFavorite(track);
-              }}
-              aria-pressed={favorite}
-              aria-haspopup={favorite && !narrow && !track.spotify ? 'dialog' : undefined}
-              aria-label={favorite ? (!narrow && !track.spotify ? 'Gespeichert, zu Playlist hinzufügen' : 'Aus den Favoriten entfernen') : 'Zu den Favoriten'}
-              title={favorite ? (!narrow && !track.spotify ? 'Zu Playlist hinzufügen' : 'Aus den Favoriten entfernen (F)') : 'Zu den Favoriten (F)'}
-            >
-              <Icon name={favorite ? 'heart-full' : 'heart'} />
-            </button>
+          {/* Am Handy steht links neben Abspielen MX Connect statt des Herzens (das Herz bleibt im großen Player) */}
+          {narrow ? (
+            <DevicesButton size={22} />
+          ) : (
+            !track.local && (
+              <button
+                className={favorite ? 'icon-btn lit' : 'icon-btn'}
+                onClick={(e) => {
+                  tap();
+                  // Wie bei Spotify: Der erste Klick speichert, danach öffnet das Herz die Auswahl der Playlists
+                  if (favorite && !track.spotify) openAddToPlaylist([{ id: track.id, name: track.name }], e.currentTarget);
+                  else p.toggleFavorite(track);
+                }}
+                aria-pressed={favorite}
+                aria-haspopup={favorite && !track.spotify ? 'dialog' : undefined}
+                aria-label={favorite ? (!track.spotify ? 'Gespeichert, zu Playlist hinzufügen' : 'Aus den Favoriten entfernen') : 'Zu den Favoriten'}
+                title={favorite ? (!track.spotify ? 'Zu Playlist hinzufügen' : 'Aus den Favoriten entfernen (F)') : 'Zu den Favoriten (F)'}
+              >
+                <Icon name={favorite ? 'heart-full' : 'heart'} />
+              </button>
+            )
           )}
         </div>
 
