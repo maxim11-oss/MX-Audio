@@ -523,18 +523,23 @@ export function startDevices() {
     // (refreshDevices) bleibt früh, denn MX Connect braucht sie schon beim ersten Abspielen (lookFirst).
     await afterFirstScreen();
     await sleep(800);
+    // Höchste ausgeführte Befehlsnummer: geht als Quittung mit der nächsten Anfrage mit. Der Dienst hebt Befehle bis
+    // dahin auf und schickt sie nach einer still abgerissenen Verbindung noch einmal; doppelte fallen hier heraus.
+    let acked = 0;
     while (!stopped) {
-      // Auch das Warten auf Befehle ruht, solange die App am Handy im Hintergrund pausiert ist (hält sonst das
-      // Funkmodul wach). Am PC wartet die App immer weiter.
-      if (!registered || dozing()) {
+      // Am Handy im Hintergrund pausiert ohne Titel ruht das Warten (es gäbe nichts fortzusetzen). Mit Titel wartet es
+      // weiter, damit der PC die Musik dort fortsetzen kann, auch bei ausgeschaltetem Bildschirm.
+      if (!registered || (dozing() && !state()?.track)) {
         await sleep(document.hidden ? 5000 : 2000);
         continue;
       }
       try {
-        const { commands } = await api(`/music/devices/${deviceId}/wait`);
+        const { commands } = await api(`/music/devices/${deviceId}/wait?ack=${acked}`);
         if (stopped) return;
-        if (commands?.length) {
-          commands.forEach(run);
+        const fresh = (commands || []).filter((command) => !Number.isSafeInteger(command.seq) || command.seq > acked);
+        for (const command of commands || []) if (Number.isSafeInteger(command.seq)) acked = Math.max(acked, command.seq);
+        if (fresh.length) {
+          fresh.forEach(run);
           // Der Befehl braucht einen Augenblick, bis er im Stand ankommt
           await sleep(250);
           await report(true);

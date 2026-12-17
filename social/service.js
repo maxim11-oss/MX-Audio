@@ -630,7 +630,9 @@ const server = http.createServer(async (req, res) => {
         return devices.report(userId, id, await readJson(req)) ? send(200, { ok: true }) : send(409, { error: 'Zu viele Geräte für dieses Konto.' });
       }
       if (method === 'GET' && action === '/wait') {
-        const commands = await devices.wait(userId, id, (stop) => res.on('close', stop));
+        // ack: höchste schon ausgeführte Befehlsnummer (neuere Apps); fehlt sie, gilt das alte Verhalten
+        const ack = /^\d{1,16}$/.test(url.searchParams.get('ack') || '') ? Number(url.searchParams.get('ack')) : null;
+        const commands = await devices.wait(userId, id, (stop) => res.on('close', stop), ack);
         return commands ? send(200, { commands }) : send(404, { error: 'Dieses Gerät ist nicht gemeldet.' });
       }
       if (method === 'POST' && action === '/cmd') {

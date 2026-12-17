@@ -90,7 +90,10 @@ test('/devices: melden, auflisten, steuern wie vorher', async () => {
   assert.deepEqual((await s.get('alice', `/devices?self=${id}`)).body, { devices: [] });
   assert.deepEqual((await s.get('bob', '/devices')).body, { devices: [] }, 'nur das eigene Konto');
   assert.equal((await s.post('alice', `/devices/${id}/cmd`, { name: 'pause' })).status, 200);
-  assert.deepEqual((await s.get('alice', `/devices/${id}/wait`)).body, { commands: [{ name: 'pause', arg: null }] });
+  // Seit der Quittung trägt jeder Befehl eine Nummer (seq); ältere Apps lesen nur name und arg
+  const [command] = (await s.get('alice', `/devices/${id}/wait`)).body.commands;
+  assert.deepEqual({ name: command.name, arg: command.arg }, { name: 'pause', arg: null });
+  assert.ok(Number.isSafeInteger(command.seq));
   assert.equal((await s.post('alice', `/devices/${id}/cmd`, { name: 'quatsch' })).status, 400);
   assert.equal((await s.get('alice', '/devices/x/wait')).status, 400);
   assert.equal((await s.get('alice', '/devices/nichtda-1234/wait')).status, 404);

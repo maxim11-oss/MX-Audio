@@ -14,6 +14,12 @@ const LOST = 8_000;
 const HOLD = 25_000;
 const MAX_DEVICES = 8;
 const MAX_PENDING = 20;
+// Befehle ohne Quittung so lange aufheben, länger nicht: Ein „Pause“ von vor Minuten soll nicht mehr wirken
+const COMMAND_TTL = 60_000;
+// Laufende Nummer der Befehle. Sie beginnt bei der Startzeit des Dienstes und wächst damit auch über einen Neustart
+// hinweg, sodass eine App mit einer alten Quittung neue Befehle nie für schon erledigt hält.
+let lastSeq = Date.now();
+const sent = ({ name, arg, seq }) => ({ name, arg, seq });
 // Höchstens so viele Titel zieht eine Warteschlange mit um
 const MAX_QUEUE = 100;
 const COMMANDS = new Set(['play', 'pause', 'next', 'previous', 'setVolume', 'seek', 'load', 'handoff', 'queueNext', 'queueAdd', 'toggleShuffle', 'setRepeat', 'jumpTo', 'removeFromQueue', 'moveInQueue', 'clearQueue']);
@@ -174,15 +180,26 @@ export function createDevices() {
       });
   }
 
-  // Das Gerät wartet auf Befehle. cancelled meldet, wenn die Verbindung vorher abreißt.
-  function wait(userId, id, cancelled) {
+  // Was ein Gerät jetzt bekommt. Quittiert es (neuere Apps), bleiben die Befehle liegen, bis die nächste Anfrage sie
+  // quittiert: Reißt die Verbindung still ab (Funkwechsel, eingefrorene App), kommen sie mit der nächsten Anfrage noch
+  // einmal. Ältere Apps quittieren nicht; für sie ist ein Befehl wie bisher mit dem Ausliefern erledigt.
+  function deliver(device) {
+    return (device.acks ? device.pending : device.pending.splice(0)).map(sent);
+  }
+
+  // Das Gerät wartet auf Befehle. cancelled meldet, wenn die Verbindung vorher abreißt. ack: die höchste Nummer, die
+  // das Gerät schon ausgeführt hat (null bei älteren Apps)
+  function wait(userId, id, cancelled, ack = null) {
     const device = devicesOf(userId)?.get(id);
     if (!device) return Promise.resolve(null);
     device.seen = Date.now();
     device.lostAt = null;
+    device.acks = Number.isSafeInteger(ack) && ack >= 0;
+    const now = Date.now();
+    device.pending = device.pending.filter((command) => (!device.acks || command.seq > ack) && now - command.at < COMMAND_TTL);
     // Nur eine wartende Anfrage je Gerät: Die ältere kommt leer zurück
     device.waiter?.([]);
-    if (device.pending.length) return Promise.resolve(device.pending.splice(0));
+    if (device.pending.length) return Promise.resolve(deliver(device));
     return new Promise((resolve) => {
       const done = (commands) => {
         clearTimeout(timer);
@@ -247,14 +264,12 @@ export function createDevices() {
       if (typeof body.arg !== 'string' || !ID.test(body.arg) || body.arg === id || !devicesOf(userId)?.has(body.arg)) return null;
       arg = body.arg;
     }
-    const command = { name, arg };
-    if (device.waiter) device.waiter([command]);
-    else {
-      // Regler schicken viele Werte hintereinander und load/handoff ersetzen einander: Nur der letzte zählt
-      if (REPLACING.has(name)) device.pending = device.pending.filter((old) => old.name !== name);
-      device.pending.push(command);
-      device.pending.splice(0, Math.max(0, device.pending.length - MAX_PENDING));
-    }
+    const command = { name, arg, seq: (lastSeq += 1), at: Date.now() };
+    // Regler schicken viele Werte hintereinander und load/handoff ersetzen einander: Nur der letzte zählt
+    if (REPLACING.has(name)) device.pending = device.pending.filter((old) => old.name !== name);
+    device.pending.push(command);
+    device.pending.splice(0, Math.max(0, device.pending.length - MAX_PENDING));
+    if (device.waiter) device.waiter(deliver(device));
     return true;
   }
 

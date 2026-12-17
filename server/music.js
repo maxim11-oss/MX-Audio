@@ -817,7 +817,9 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   const deviceId = (req) => encodeURIComponent(req.params.id);
   router.get('/devices', requireJellyfin, deviceCall((req) => `/devices?self=${encodeURIComponent(String(req.query.self || ''))}`, () => ({ timeout: 10000 })));
   router.put('/devices/:id', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}`, (req) => ({ method: 'PUT', body: req.body || {}, timeout: 10000 })));
-  router.get('/devices/:id/wait', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/wait`, () => ({ timeout: 40000 })));
+  // ack (Quittung der zuletzt ausgeführten Befehle) geht nur als Zahl durch
+  const ackQuery = (req) => (/^\d{1,16}$/.test(String(req.query.ack ?? '')) ? `?ack=${req.query.ack}` : '');
+  router.get('/devices/:id/wait', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/wait${ackQuery(req)}`, () => ({ timeout: 40000 })));
   router.post('/devices/:id/cmd', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/cmd`, (req) => ({ method: 'POST', body: req.body || {}, timeout: 10000 })));
 
   mountFriends(router, { social, requireJellyfin });

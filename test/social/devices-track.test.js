@@ -116,7 +116,8 @@ test('moveInQueue und clearQueue: nur unter den kommenden Titeln; queueEdit wird
   assert.equal(push('moveInQueue', { id: 't2', offset: -1, to: 2 }), null);
   assert.equal(push('clearQueue'), true);
   const commands = await devices.wait('konto', 'geraet-0001', () => {});
-  assert.deepEqual(commands, [
+  // Die Nummer (seq) gehört zur Quittung, hier zählen Name und Argument
+  assert.deepEqual(commands.map(({ name, arg }) => ({ name, arg })), [
     { name: 'moveInQueue', arg: { id: 't2', offset: 2, to: 1 } },
     { name: 'clearQueue', arg: null },
   ]);
