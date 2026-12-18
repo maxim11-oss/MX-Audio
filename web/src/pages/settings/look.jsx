@@ -66,23 +66,6 @@ export function lookEntries(add, { theme, setTheme, accent, chooseAccent, appIco
     </Row>,
     { words: 'farbe grün blau pink' }
   );
-  if (appIcon) {
-    const iconHint = isNative ? 'Auf dem Startbildschirm kann das Symbol kurz verschwinden.' : '';
-    add(
-      'look',
-      'app-icon',
-      'App-Symbol',
-      iconHint,
-      <Row title="App-Symbol" stack hint={iconHint}>
-        <span className="set-accents" role="radiogroup" aria-label="App-Symbol" onKeyDown={rovingKeys}>
-          {APP_ICONS.map(({ id, name, background }, at) => (
-            <button key={id} role="radio" aria-checked={appIcon === id} tabIndex={appIcon === id || (at === 0 && !APP_ICONS.some((icon) => icon.id === appIcon)) ? 0 : -1} className="set-accent" style={{ '--swatch': background }} onClick={() => chooseAppIcon(id)} title={name} aria-label={name} />
-          ))}
-        </span>
-      </Row>,
-      { words: 'icon farbe blau orange logo' }
-    );
-  }
   const coverHint = 'Der große Player trägt die Farbe des Covers.';
   add(
     'look',
@@ -120,6 +103,25 @@ export function lookEntries(add, { theme, setTheme, accent, chooseAccent, appIco
         />
       </Row>,
       { words: 'animation bewegung' }
+    );
+  }
+
+  // Das Symbol ändert man selten
+  if (appIcon) {
+    const iconHint = isNative ? 'Auf dem Startbildschirm kann das Symbol kurz verschwinden.' : '';
+    add(
+      'look',
+      'app-icon',
+      'App-Symbol',
+      iconHint,
+      <Row title="App-Symbol" stack hint={iconHint}>
+        <span className="set-accents" role="radiogroup" aria-label="App-Symbol" onKeyDown={rovingKeys}>
+          {APP_ICONS.map(({ id, name, background }, at) => (
+            <button key={id} role="radio" aria-checked={appIcon === id} tabIndex={appIcon === id || (at === 0 && !APP_ICONS.some((icon) => icon.id === appIcon)) ? 0 : -1} className="set-accent" style={{ '--swatch': background }} onClick={() => chooseAppIcon(id)} title={name} aria-label={name} />
+          ))}
+        </span>
+      </Row>,
+      { words: 'icon farbe blau orange logo' }
     );
   }
 }

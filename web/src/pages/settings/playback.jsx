@@ -23,6 +23,18 @@ export function playbackEntries(add, { crossfade, setCrossfade, similar, setSimi
     </Row>,
     { words: 'crossfade lückenlos gapless übergang' }
   );
+  // Klang
+  const normalizeHint = 'Alle Titel ähnlich laut.';
+  add(
+    'playback',
+    'normalize',
+    'Lautstärke angleichen',
+    normalizeHint,
+    <Row title="Lautstärke angleichen" hint={normalizeHint}>
+      <Switch checked={normalize} onChange={setNormalize} label="Lautstärke angleichen" />
+    </Row>,
+    { words: 'normalisieren replaygain' }
+  );
   const similarHint = 'Am Ende der Warteschlange kommen ähnliche Titel dazu. Aus heißt: Dann ist Stille.';
   add(
     'playback',
@@ -47,17 +59,4 @@ export function playbackEntries(add, { crossfade, setCrossfade, similar, setSimi
       { words: 'hintergrund fenster tray' }
     );
   }
-
-  // Klang
-  const normalizeHint = 'Alle Titel ähnlich laut.';
-  add(
-    'playback',
-    'normalize',
-    'Lautstärke angleichen',
-    normalizeHint,
-    <Row title="Lautstärke angleichen" hint={normalizeHint}>
-      <Switch checked={normalize} onChange={setNormalize} label="Lautstärke angleichen" />
-    </Row>,
-    { words: 'normalisieren replaygain' }
-  );
 }

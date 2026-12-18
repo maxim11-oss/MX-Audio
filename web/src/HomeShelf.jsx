@@ -1,6 +1,7 @@
 import { fromAlbum, fromPlaylist } from './playsFrom.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cover, jf } from './api.js';
+import { coverOf as genreCoverOf, fetchOne as fetchOneCover, refresh as refreshCovers, subscribe as subscribeCovers } from './genreCovers.js';
 import { Cover } from './Cover.jsx';
 import { Icon } from './icons.jsx';
 import { useNarrow } from './narrow.js';
@@ -173,46 +174,48 @@ const colorOf = (key) => {
   return PALETTE[hash % PALETTE.length];
 };
 
-// Das Cover je Genre merkt sich die Sitzung, damit es beim Zurückkommen nicht neu geholt wird
-const coverOfGenre = new Map();
+// Die ersten Kacheln stehen beim Öffnen im Bild: Ihr Cover lädt sofort statt erst beim Scrollen
+const EAGER_TILES = 6;
 
-function GenreTile({ group, onOpen }) {
+function GenreTile({ group, index, ready, onOpen }) {
   const ref = useRef(null);
-  const [art, setArt] = useState(() => coverOfGenre.get(group.key) ?? null);
+  const [art, setArt] = useState(() => genreCoverOf(group.key));
+  const [broken, setBroken] = useState(false);
   useEffect(() => {
-    if (coverOfGenre.has(group.key)) {
-      setArt(coverOfGenre.get(group.key));
-      return undefined;
-    }
+    setArt(genreCoverOf(group.key));
+    return subscribeCovers(() => setArt(genreCoverOf(group.key)));
+  }, [group.key]);
+  // Kein Treffer in der Sammelabfrage: erst wenn die Kachel sichtbar ist, einzeln nachfragen
+  const missing = art === undefined;
+  useEffect(() => {
     const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!missing || !el || typeof IntersectionObserver === 'undefined') return undefined;
     let alive = true;
-    const watch = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        watch.disconnect();
-        jf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, genreIds: group.ids.join(','), imageTypes: 'Primary', sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 1 })
-          .then((data) => {
-            const id = data.Items[0]?.Id || null;
-            coverOfGenre.set(group.key, id);
-            if (alive) setArt(id);
-          })
-          .catch(() => {});
-      },
-      { rootMargin: '200px' }
-    );
-    watch.observe(el);
+    let watch = null;
+    ready.then(() => {
+      if (!alive || genreCoverOf(group.key) !== undefined) return;
+      watch = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          watch.disconnect();
+          fetchOneCover(group);
+        },
+        { rootMargin: '200px' }
+      );
+      watch.observe(el);
+    });
     return () => {
       alive = false;
-      watch.disconnect();
+      watch?.disconnect();
     };
-  }, [group.key]);
+  }, [group, missing, ready]);
   return (
     <button ref={ref} className="gt-tile" style={{ background: colorOf(group.key) }} onClick={onOpen}>
       <strong>{group.name}</strong>
-      {art && (
+      {art && !broken && (
         <span className="gt-art">
-          <img src={cover(art, 200)} alt="" loading="lazy" decoding="async" />
+          {/* Das Cover ist nur rund 50 Punkte groß: die kleine Stufe reicht auch bei dreifacher Pixeldichte */}
+          <img src={cover(art, 100)} alt="" loading={index < EAGER_TILES ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} />
         </span>
       )}
     </button>
@@ -221,10 +224,12 @@ function GenreTile({ group, onOpen }) {
 
 export function GenreTiles({ genres, open }) {
   const groups = useMemo(() => groupGenres(genres), [genres]);
+  // Eine Sammelabfrage (oder der gemerkte Stand) statt einer Abfrage je Kachel
+  const ready = useMemo(() => refreshCovers(groups), [groups]);
   return (
     <div className="gt-grid">
-      {groups.map((group) => (
-        <GenreTile key={group.key} group={group} onOpen={() => open({ type: 'genre', id: group.ids.join(','), name: group.name })} />
+      {groups.map((group, index) => (
+        <GenreTile key={group.key} group={group} index={index} ready={ready} onOpen={() => open({ type: 'genre', id: group.ids.join(','), name: group.name })} />
       ))}
     </div>
   );

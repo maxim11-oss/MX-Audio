@@ -1,14 +1,15 @@
 // Bereiche der Einstellungen, der zuletzt offene Bereich und die Suche
 // Gespeichert wird wie vorher: dieselben Handler, dieselben Schlüssel (musikapp.crossfade, …).
 
+// Nach Wichtigkeit: Konto und Profil, dann was man täglich braucht, ganz unten Programm und Technik
 export const SECTIONS = [
-  ['profile', 'Profil'],
   ['accounts', 'Konto und Server'],
+  ['profile', 'Profil'],
   ['playback', 'Wiedergabe und Klang'],
   ['look', 'Darstellung'],
   ['offline', 'Offline und Speicher'],
-  ['services', 'Verbundene Dienste'],
   ['privacy', 'Freunde'],
+  ['services', 'Verbundene Dienste'],
   ['app', 'App'],
 ];
 export const SECTION_KEY = 'musikapp.settingsSection';

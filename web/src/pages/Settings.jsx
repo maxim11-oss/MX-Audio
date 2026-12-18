@@ -36,8 +36,8 @@ import { useDesktopSettings } from './settings/useDesktopSettings.js';
 export default function Settings({ account, onDisconnect, onShortcuts, onClose, initialSection, onRequests, onImport }) {
   const { normalize, setNormalize, crossfade, setCrossfade, similar, setSimilar } = usePlayer();
   const narrow = useNarrow();
-  // Am PC der gewählte Bereich: erst der gewünschte, dann der zuletzt offene, sonst Wiedergabe
-  const [section, setSection] = useState(() => (SECTIONS.some(([id]) => id === initialSection) ? initialSection : readSection() || 'playback'));
+  // Am PC der gewählte Bereich: erst der gewünschte, dann der zuletzt offene, sonst der erste Bereich
+  const [section, setSection] = useState(() => (SECTIONS.some(([id]) => id === initialSection) ? initialSection : readSection() || SECTIONS[0][0]));
   const [query, setQuery] = useState('');
   const [theme, setTheme] = useState(currentTheme);
   const [coverColors, setCoverColorsState] = useState(coverColorsOn);
@@ -158,7 +158,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     try {
       localStorage.setItem(SECTION_KEY, id);
     } catch {
-      // Ohne Speicher beginnt es beim nächsten Mal wieder bei Wiedergabe
+      // Ohne Speicher beginnt es beim nächsten Mal wieder beim ersten Bereich
     }
     body.current?.scrollTo({ top: 0 });
   };

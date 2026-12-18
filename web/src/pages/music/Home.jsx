@@ -10,9 +10,11 @@ import { FriendActivity } from '../../FriendActivity.jsx';
 import WeekReminder from '../../WeekReminder.jsx';
 import { useNarrow } from '../../narrow.js';
 import { QuickTiles, Shelf } from '../../HomeShelf.jsx';
-import { toTrack, usePlayerActions } from '../../player.jsx';
+import { toTrack, usePlayerActions, usePlayerValue } from '../../player.jsx';
+import { useHeardVersion } from '../../heardPlays.js';
+import { albumOfPlaying, mergeRecent, putFirst } from '../../recentAlbums.js';
 import { useTablet } from '../../tablet.js';
-import { useJf, useLoad } from './loading.jsx';
+import { useJf, useReturns } from './loading.jsx';
 import { imageOf, Status, PLAYED } from './shared.jsx';
 import { PlaylistSheet } from './PlaylistDialogs.jsx';
 import { AlbumGrid } from './Grids.jsx';
@@ -210,13 +212,34 @@ function useRandomAlbums() {
   return state;
 }
 
+// Die Alben, die seit dem Öffnen der Startseite angespielt wurden, neuestes zuerst
+function useNowPlayingAlbum() {
+  const albumId = usePlayerValue((p) => p.track?.albumId);
+  const album = usePlayerValue((p) => p.track?.album);
+  const artist = usePlayerValue((p) => p.track?.mainArtist);
+  const imageId = usePlayerValue((p) => p.track?.imageId);
+  const local = usePlayerValue((p) => p.track?.local);
+  const spotify = usePlayerValue((p) => p.track?.spotify);
+  const [list, setList] = useState([]);
+  useEffect(() => {
+    const next = albumOfPlaying({ albumId, album, mainArtist: artist, imageId, local, spotify });
+    if (next) setList((old) => putFirst(old, next));
+  }, [albumId, album, artist, imageId, local, spotify]);
+  return list;
+}
+
 export function Discover({ open, onRequest }) {
   // Handy und Tablet: auf der Startseite nur eigene Musik, keine Vorschläge zum Anfragen
   const narrow = useNarrow();
   const tablet = useTablet();
   const latest = useJf('Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'DateCreated', sortOrder: 'Descending', limit: 12 }, [], true);
   const random = useRandomAlbums();
-  const recent = useJf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 80 }, [], true);
+  // Die Startseite bleibt beim Wechseln der Reiter offen (Music.jsx): Ohne Neuladen stünde „Zuletzt gehört“ bis zum
+  // nächsten Start auf dem alten Stand. Neu geholt wird nach jedem gehörten Titel und wenn das Fenster wieder vorn ist.
+  const refresh = useHeardVersion() + useReturns(true);
+  const recent = useJf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 80 }, [], true, refresh);
+  // Das laufende Album steht sofort vorn, ohne auf Jellyfin zu warten (recentAlbums.js)
+  const playing = useNowPlayingAlbum();
   const top = useJf('Items', { ...PLAYED, sortBy: 'PlayCount', limit: 8 }, [], true);
   // Der erste Bildschirm steht, wenn die vier Hauptabfragen durch sind und die sichtbaren Cover geladen oder gescheitert
   // sind (startGate.js): Danach startet, was dafür nicht nötig war
@@ -228,10 +251,10 @@ export function Discover({ open, onRequest }) {
   if (latest.error) return <Status error={latest.error} />;
   if (!latest.data) return <Status shape="grid" />;
   if (!latest.data.Items.length) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
-  const recentAlbums = recent.data ? albumsOf(recent.data.Items).slice(0, 12) : [];
+  const recentAlbums = recent.data || playing.length ? mergeRecent(playing, recent.data ? albumsOf(recent.data.Items) : []).slice(0, 12) : [];
   return (
     <>
-      {recent.data && <QuickAccess albums={recentAlbums} open={open} />}
+      {recentAlbums.length > 0 && <QuickAccess albums={recentAlbums} open={open} />}
       <WeekReminder />
       <Mixes />
       <Suspense fallback={null}>
@@ -267,7 +290,9 @@ export function Discover({ open, onRequest }) {
 
 // Zuletzt gehört (aus dem Seitenmenü am Handy): die letzten Titel, der neueste zuerst
 export function History() {
-  const { data, error } = useLoad(() => jf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 150 }), []);
+  // Gemerkter Stand sofort, frischer folgt still; nach jedem gehörten Titel und beim Zurückkehren neu
+  const refresh = useHeardVersion() + useReturns(true);
+  const { data, error } = useJf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 150 }, [], false, refresh);
   return (
     <>
       <header className="detail plain dd-head">

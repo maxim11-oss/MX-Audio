@@ -19,6 +19,25 @@ export function announceHeard(id) {
   window.dispatchEvent(new CustomEvent(HEARD, { detail: { id } }));
 }
 
+// Zählt hoch, wenn ein Titel als gehört gemeldet wurde (Jellyfin hat dann seinen Verlauf geschrieben): Listen wie
+// „Zuletzt gehört“ holen sich still den neuen Stand. Mehrere Titel kurz hintereinander ergeben einen Lauf.
+export function useHeardVersion(delay = 800) {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let timer = 0;
+    const onHeard = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setVersion((v) => v + 1), delay);
+    };
+    window.addEventListener(HEARD, onHeard);
+    return () => {
+      window.removeEventListener(HEARD, onHeard);
+      clearTimeout(timer);
+    };
+  }, [delay]);
+  return version;
+}
+
 
 
 // Wartezeiten für weitere Versuche, wenn beim Öffnen keine Zahlen kommen (Dienst kurz nicht erreichbar oder zu langsam)

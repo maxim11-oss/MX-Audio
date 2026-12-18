@@ -105,14 +105,15 @@ export function useReturns(active) {
 // Eine Jellyfin-Abfrage für eine Ansicht: zuerst der gespeicherte Stand, dann der frische
 // late: Steht schon ein gespeicherter Stand da, kommt der frische erst nach dem ersten Bildschirm (startGate.js). Beim
 // Start belegen große Listen sonst die wenigen Verbindungen zum Server, und sogar Cover aus dem Zwischenspeicher warten.
-export function useJf(path, params, deps = [], late = false) {
+// soft: zählt stilles Neuladen hoch (wie bei useLoad); dann steht der erste Bildschirm schon, es gibt nichts abzuwarten
+export function useJf(path, params, deps = [], late = false, soft = 0) {
   const loader = late
     ? async () => {
         if (!firstScreenReached() && (await jfRemembered(path, params)) !== undefined) await afterFirstScreenDelay(150);
         return jf(path, params);
       }
     : () => jf(path, params);
-  return useLoad(loader, deps, () => jfRemembered(path, params));
+  return useLoad(loader, deps, () => jfRemembered(path, params), soft);
 }
 // Gespeicherter Stand mehrerer Jellyfin-Abfragen, nur wenn alle da sind
 export const peekAll = (queries) => Promise.all(queries.map(([path, params]) => jfRemembered(path, params))).then((parts) => (parts.every((part) => part !== undefined) ? parts : undefined));

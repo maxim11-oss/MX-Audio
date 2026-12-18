@@ -52,10 +52,6 @@ export function appEntries(add, { desktop, chooseDesktop, refreshDesktop, update
       );
     }
   }
-  add('app', 'errors', 'Anzeige-Fehler', 'Für die Fehlersuche', <ErrorLog />, {
-    words: 'fehler schwarz absturz problem log hängt',
-  });
-
   // Fernbedienung
   if (!isNative && desktop?.remote) {
     add(
@@ -67,4 +63,9 @@ export function appEntries(add, { desktop, chooseDesktop, refreshDesktop, update
       { words: 'qr link wlan' }
     );
   }
+
+  // Fehlersuche ganz unten
+  add('app', 'errors', 'Anzeige-Fehler', 'Für die Fehlersuche', <ErrorLog />, {
+    words: 'fehler schwarz absturz problem log hängt',
+  });
 }
