@@ -17,7 +17,8 @@ const LyricLine = memo(function LyricLine({ line, past, current, seek }) {
 // Songtext, der mit der Musik mitläuft. Ein Klick auf eine Zeile springt dorthin.
 // fill: Der Songtext hat eine große Fläche für sich (PC und Tablet im großen Player). Gibt es keinen, steht dort
 // statt einer leeren Seite ein Hinweis mit der Warteschlange darunter.
-export function Lyrics({ track, fill = false, go }) {
+// anchor: wie weit unten im Feld die laufende Zeile steht (Anteil der Höhe)
+export function Lyrics({ track, fill = false, go, anchor = 0.4 }) {
   const { seek, queue, index } = usePlayer();
   // Erneut suchen: fragt an der Ablage des Servers vorbei noch einmal bei Jellyfin und LrcLib nach
   const [attempt, setAttempt] = useState(0);
@@ -33,8 +34,8 @@ export function Lyrics({ track, fill = false, go }) {
       return;
     }
     // Immer gleitend, auch bei „weniger Bewegung“: Springt der Text, verliert man die Zeile (lyrics-grow.css)
-    box.scrollTo({ top: line.offsetTop - box.clientHeight * 0.4 + line.clientHeight / 2, behavior: 'smooth' });
-  }, [active, state.status]);
+    box.scrollTo({ top: line.offsetTop - box.clientHeight * anchor + line.clientHeight / 2, behavior: 'smooth' });
+  }, [active, state.status, anchor]);
 
   if (state.status === 'loading') return <p className="np-empty">Songtext wird geladen …</p>;
   if (state.status === 'none' && fill) {

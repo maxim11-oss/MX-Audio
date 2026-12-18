@@ -1423,3 +1423,166 @@
     grid-column: 1 / -1;
   }
 }
+
+/* ── Laufende Zeile über dem Titel (Handy, nowplaying/LiveLine.jsx) ──────── */
+@media (max-width: 760px) {
+  /* Feste Höhe von zwei Zeilen, auch ohne Songtext: So springt das Cover nicht, wenn die Zeilen erst später kommen
+     oder ein Titel keine hat. Die Zeile steht unten, dicht über dem Titel. */
+  .np-live {
+    position: relative;
+    flex: none;
+    height: 3.6rem;
+    overflow: hidden;
+    contain: layout paint;
+  }
+  .np-live[data-empty] {
+    pointer-events: none;
+  }
+  .np-live-hit {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .np-live-line {
+    position: absolute;
+    inset: auto 0 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    /* Umbruch nur an Wortgrenzen; ein einzelnes überlanges Wort darf ausnahmsweise brechen */
+    overflow-wrap: break-word;
+    hyphens: none;
+    text-wrap: balance;
+    font: 700 1.5rem/1.2 var(--body);
+    letter-spacing: -0.01em;
+    color: #fff;
+    text-align: left;
+  }
+  .np-live-line.pause {
+    color: rgb(255 255 255 / 0.5);
+  }
+  .np-live-line.out {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .np-live-line.in {
+    animation: np-live-in 360ms var(--m-ease-out) backwards;
+  }
+  .np-live-line.out {
+    animation: np-live-out 360ms var(--m-ease-out) forwards;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .np-live-line.in {
+    animation: np-live-fade-in 300ms linear backwards;
+  }
+  .np-live-line.out {
+    animation: np-live-fade-out 300ms linear forwards;
+  }
+}
+@keyframes np-live-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 60%, 0);
+  }
+}
+@keyframes np-live-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -70%, 0);
+  }
+}
+@keyframes np-live-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes np-live-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ── Warteschlange als Sheet: schmale Leiste statt Reitern (Handy) ───────── */
+@media (max-width: 760px) {
+  .queue-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    min-height: 44px;
+    padding: 0 16px;
+    touch-action: none;
+  }
+  .queue-bar h2 {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font: 700 1rem/1.2 var(--body);
+    white-space: nowrap;
+  }
+  /* Der Umschlag der Knöpfe ist hier nur Reihe: nichts Eigenes, die Knöpfe stehen direkt in der Leiste */
+  .queue-bar .queue-actions {
+    display: contents;
+  }
+  .queue-bar .link,
+  .np.np .queue-bar .queue-actions .link {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 6px;
+    font: 600 0.875rem/1 var(--body);
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
+    text-decoration: none;
+    opacity: 1;
+  }
+  .queue-bar .queue-actions .link:last-child {
+    margin-left: 0;
+  }
+  .np-side.open.queue-sheet > .queue-bar {
+    touch-action: none;
+  }
+}
+
+/* ── Songtext im Vollbild: Griff zum Wegziehen (Handy) ───────────────────── */
+@media (max-width: 760px) {
+  .lyrics-grip {
+    position: absolute;
+    inset: var(--edge-top, 0px) 0 auto;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    height: 20px;
+    touch-action: none;
+  }
+  .lyrics-grip span {
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgb(255 255 255 / 0.32);
+  }
+  .np-side.open.lyrics-full .np-sheet-head {
+    touch-action: none;
+  }
+  /* Etwas mehr Luft über der Kopfzeile, damit der Griff nicht an ihr klebt */
+  .np-side.open.lyrics-full {
+    padding-top: calc(22px + var(--edge-top));
+  }
+  .np-side.open.lyrics-full .np-lyrics {
+    padding-bottom: 40vh;
+  }
+}

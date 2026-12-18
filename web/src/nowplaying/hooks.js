@@ -151,7 +151,8 @@ export function useSheetDrag({ narrow, sheet, side, live }) {
       target: () => side.current,
       exclude: 'input, .queue-grip, [role="menu"]',
       // Die Warteschlange hat ihr eigenes Sheet (queueSheet) mit Rastpunkten
-      enabled: () => !live.current.queueMode && (inner()?.scrollTop || 0) <= 0,
+      // Am Kopf und am Griff schließt Ziehen immer, auch wenn der Songtext schon mitgelaufen ist; im Text nur ganz oben
+      enabled: (e) => !live.current.queueMode && ((inner()?.scrollTop || 0) <= 0 || Boolean(e.target.closest('.np-sheet-head, .lyrics-grip'))),
       scroller: inner,
       onClose: () => live.current.dropSheet(),
     });

@@ -191,7 +191,7 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
   };
 
   const start = (e) => {
-    if (e.touches.length !== 1 || !enabled() || (exclude && e.target.closest(exclude))) {
+    if (e.touches.length !== 1 || !enabled(e) || (exclude && e.target.closest(exclude))) {
       g = null;
       return;
     }

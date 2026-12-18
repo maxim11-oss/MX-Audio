@@ -11,7 +11,8 @@ import { usePlayerActions, usePlayerValue } from '../player.jsx';
 
 // Zwei dezente Textknöpfe im Kopf der Warteschlange: leeren (mit Rückgängig) und als Playlist speichern.
 // Nur da, wenn Titel folgen. Spotify-Titel und lokale Dateien gehören nicht in Jellyfin-Playlists und fallen heraus.
-export function QueueActions() {
+// short: kurze Beschriftung für die schmale Leiste im Sheet am Handy (volle Namen als Hilfetext)
+export function QueueActions({ short = false }) {
   const upcoming = usePlayerValue((p) => p.queue.length > p.index + 1);
   const queue = usePlayerValue((p) => p.queue);
   const index = usePlayerValue((p) => p.index);
@@ -22,12 +23,12 @@ export function QueueActions() {
   return (
     <div className="queue-actions">
       {savable && (
-        <button type="button" className="link" onClick={save}>
-          Als Playlist speichern
+        <button type="button" className="link" onClick={save} aria-label="Als Playlist speichern" title="Als Playlist speichern">
+          {short ? 'Speichern' : 'Als Playlist speichern'}
         </button>
       )}
-      <button type="button" className="link" onClick={clearQueue} data-queue-edit>
-        Warteschlange leeren
+      <button type="button" className="link" onClick={clearQueue} data-queue-edit aria-label="Warteschlange leeren" title="Warteschlange leeren">
+        {short ? 'Leeren' : 'Warteschlange leeren'}
       </button>
     </div>
   );
@@ -79,7 +80,8 @@ const UpcomingRow = memo(function UpcomingRow({ t, i, last, mark, host, go }) {
   );
 });
 
-export function Upcoming({ go }) {
+// bare: Die Knöpfe stehen schon woanders (Leiste im Sheet am Handy)
+export function Upcoming({ go, bare = false }) {
   const queue = usePlayerValue((p) => p.queue);
   const index = usePlayerValue((p) => p.index);
   const p = usePlayerActions();
@@ -100,7 +102,7 @@ export function Upcoming({ go }) {
   if (!upcoming.length) return <p className="np-empty">Danach ist die Warteschlange zu Ende.</p>;
   return (
     <div className="np-queue-wrap">
-      <QueueActions />
+      {!bare && <QueueActions />}
       <ol className="np-queue">
         {upcoming.map((t, i) => (
           <UpcomingRow

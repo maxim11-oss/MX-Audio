@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
+import { activeLineAt } from './lyricsLine.js';
 import { useProgress } from './player.jsx';
 
 // Songtext eines Titels aus der App-Schnittstelle (Jellyfin, sonst LrcLib). Zwei Stellen im großen Player
@@ -44,9 +45,6 @@ export function useActiveLine(state) {
   const { position } = useProgress();
   return useMemo(() => {
     if (!state.synced) return -1;
-    let current = -1;
-    // Eine Spur voraus, damit die Zeile mit dem Gesang aufleuchtet und nicht danach
-    for (let i = 0; i < state.lines.length && state.lines[i].at <= position + 0.25; i++) current = i;
-    return current;
+    return activeLineAt(state.lines, position);
   }, [state, position]);
 }

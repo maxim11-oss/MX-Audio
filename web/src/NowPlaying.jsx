@@ -6,7 +6,8 @@ import Dialog from './Dialog.jsx';
 import { Seek } from './nowplaying/Seek.jsx';
 import { Visualizer } from './nowplaying/Visualizer.jsx';
 import { Lyrics } from './nowplaying/Lyrics.jsx';
-import { Upcoming } from './nowplaying/Upcoming.jsx';
+import { LiveLine } from './nowplaying/LiveLine.jsx';
+import { QueueActions, Upcoming } from './nowplaying/Upcoming.jsx';
 import { useSource } from './nowplaying/source.js';
 import { Sound } from './nowplaying/Sound.jsx';
 import { PhoneTop } from './nowplaying/PhoneTop.jsx';
@@ -106,7 +107,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
     sheetRef: side,
     scrimRef: scrim,
     scroller: '.np-queue',
-    head: '.queue-handle, .np-sheet-head, .tabs',
+    head: '.queue-handle, .np-sheet-head, .tabs, .queue-bar',
     snap: sheetBefore.current ? 'full' : 'half',
     animateIn: !sheetBefore.current,
     onClose: () => dropSheet(),
@@ -279,6 +280,9 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             </div>
           )}
 
+          {/* Handy: die gerade gesungene Zeile über dem Titel; mit dem Songtext unter dem Cover wäre sie doppelt */}
+          {narrow && !inlineLyrics && <LiveLine track={track} key={track.id} onOpen={() => show('lyrics')} />}
+
           <TrackTitle track={track} p={p} artists={artists} go={go} favorite={favorite} narrow={narrow} tablet={tablet} source={source} fresh={track.id === opened.current} />
 
           {/* Auf dem Handy ist die Anzeige ausgeblendet; sie liefe sonst unsichtbar mit 60 Bildern pro Sekunde */}
@@ -299,6 +303,12 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               <span aria-hidden="true" />
             </button>
           )}
+          {/* Songtext im Vollbild: Griff wie beim Warteschlangen-Sheet; Ziehen am Griff oder Kopf schließt (useSheetDrag) */}
+          {sheet && narrow && view === 'lyrics' && (
+            <div className="lyrics-grip" aria-hidden="true">
+              <span />
+            </div>
+          )}
           {sheet && narrow && (
             <header className="np-sheet-head" ref={head}>
               <Cover id={track.imageId} size={96} />
@@ -311,18 +321,29 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               </button>
             </header>
           )}
-          <div className="tabs" role="group" aria-label="Ansicht">
-            <button aria-pressed={(!narrow || sheet) && view === 'lyrics'} onClick={() => show('lyrics')}>
-              Songtext
-            </button>
-            <button aria-pressed={(!narrow || sheet) && view === 'queue'} onClick={() => show('queue')}>
-              Als Nächstes
-            </button>
-            <button aria-pressed={(!narrow || sheet) && view === 'sound'} onClick={() => show('sound')} data-local-only>
-              Klang
-            </button>
-          </div>
-          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} fill={!narrow} go={go} /> : view === 'queue' ? <Upcoming go={go} /> : <Sound track={track} source={source} />)}
+          {queueMode ? (
+            // Warteschlange am Handy: eine schmale Zeile, links die Überschrift, rechts die Knöpfe (Songtext hat sein eigenes Vollbild)
+            <div className="queue-bar">
+              <h2>Als Nächstes</h2>
+              <QueueActions short />
+              <button type="button" className="link" onClick={() => show('sound')} data-local-only>
+                Klang
+              </button>
+            </div>
+          ) : (
+            <div className="tabs" role="group" aria-label="Ansicht">
+              <button aria-pressed={(!narrow || sheet) && view === 'lyrics'} onClick={() => show('lyrics')}>
+                Songtext
+              </button>
+              <button aria-pressed={(!narrow || sheet) && view === 'queue'} onClick={() => show('queue')}>
+                Als Nächstes
+              </button>
+              <button aria-pressed={(!narrow || sheet) && view === 'sound'} onClick={() => show('sound')} data-local-only>
+                Klang
+              </button>
+            </div>
+          )}
+          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} fill={!narrow} go={go} anchor={narrow ? 0.52 : 0.4} /> : view === 'queue' ? <Upcoming go={go} bare={queueMode} /> : <Sound track={track} source={source} />)}
           {sheet && narrow && (
             // Im Songtext steht über den Knöpfen auch der Regler, damit man beim Mitlesen spulen kann
             <footer className="np-sheet-foot">
