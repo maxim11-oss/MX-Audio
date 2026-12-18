@@ -370,3 +370,40 @@ test('revokePending: Eigentümer-Entzug schlägt fehl, Freigabe ist für den Fre
   assert.deepEqual([again.status, again.body.share.id, again.body.share.revokePending], [201, share.id, undefined]);
   assert.equal(s.readJson('shares.json').shares[share.id].revokePending, undefined);
 });
+
+test('Gemeinsame Playlist: Mitwirkende dürfen bearbeiten, Rollen, Beteiligte und beigetragene Titel', async () => {
+  const s = await fresh();
+  await befriend(s, 'alice', 'carol');
+  const res = await s.post('alice', '/v1/shares', { playlistId: P1, friendId: bob.id, canEdit: true });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.share.canEdit, true);
+  assert.equal(access(P1, bob), true, 'Bob darf bearbeiten');
+  assert.equal((await s.post('alice', '/v1/shares', { playlistId: P1, friendId: bob.id, canEdit: 'ja' })).status, 400);
+
+  // Beteiligte: Alice sieht die Freigabe-Kennung, Bob nicht, Carol (nicht geteilt) gar nichts
+  const mine = (await s.get('alice', `/v1/playlists/${P1}/members`)).body;
+  assert.deepEqual([mine.owner.id, mine.owner.me, mine.members.length], [alice.id, true, 1]);
+  assert.deepEqual([mine.members[0].id, mine.members[0].canEdit, mine.members[0].shareId], [bob.id, true, res.body.share.id]);
+  const theirs = (await s.get('bob', `/v1/playlists/${P1}/members`)).body;
+  assert.equal(theirs.owner.me, false);
+  assert.equal('shareId' in theirs.members[0], false);
+  assert.equal((await s.get('carol', `/v1/playlists/${P1}/members`)).status, 404);
+
+  // Bob meldet drei hinzugefügte Titel; ungültige Zahlen und Nicht-Mitwirkende zählen nicht
+  assert.equal((await s.post('bob', `/v1/playlists/${P1}/added`, { count: 3 })).body.counted, true);
+  assert.equal((await s.post('bob', `/v1/playlists/${P1}/added`, { count: 0 })).status, 400);
+  assert.equal((await s.post('carol', `/v1/playlists/${P1}/added`, { count: 2 })).body.counted, false);
+  assert.equal((await s.get('alice', `/v1/playlists/${P1}/members`)).body.members[0].added, 3);
+
+  // Nur noch mithören: Jellyfin-Recht zurück auf Lesen; nur der Eigentümer darf das
+  assert.equal((await s.put('bob', `/v1/shares/${res.body.share.id}`, { canEdit: true })).status, 404);
+  const down = await s.put('alice', `/v1/shares/${res.body.share.id}`, { canEdit: false });
+  assert.deepEqual([down.status, down.body.share.canEdit], [200, false]);
+  assert.equal(access(P1, bob), false);
+  assert.equal((await s.post('bob', `/v1/playlists/${P1}/added`, { count: 1 })).body.counted, false);
+
+  // Erneutes Teilen mit canEdit stuft wieder hoch, ohne neue Freigabe
+  const up = await s.post('alice', '/v1/shares', { playlistId: P1, friendId: bob.id, canEdit: true });
+  assert.deepEqual([up.status, up.body.share.id, up.body.share.canEdit], [200, res.body.share.id, true]);
+  assert.equal(access(P1, bob), true);
+});

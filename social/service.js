@@ -431,6 +431,9 @@ const V1 = [
   ],
   ['GET', /^\/shares$/, ({ me }) => shares.list(me)],
   ['DELETE', /^\/shares\/([^/]+)$/, ({ me }, id) => shares.remove(me, id)],
+  ['PUT', /^\/shares\/([^/]+)$/, ({ me, body }, id) => shares.role(me, id, body)],
+  ['GET', /^\/playlists\/([^/]+)\/members$/, ({ me }, id) => shares.members(me, id)],
+  ['POST', /^\/playlists\/([^/]+)\/added$/, ({ me, body }, id) => shares.added(me, id, body)],
   ['GET', /^\/unread$/, ({ me }) => chat.unread(me)],
 ];
 

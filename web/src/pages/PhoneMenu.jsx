@@ -1,7 +1,8 @@
+import { useEffect } from 'react';
 import Dialog from '../Dialog.jsx';
 import { FriendActivity } from '../FriendActivity.jsx';
 import { Icon } from '../icons.jsx';
-import { useSocialAvailable, useUnread } from '../social.js';
+import { refreshUnread, useSocialAvailable, useUnread } from '../social.js';
 import { MyAvatar } from '../MyAvatar.jsx';
 
 
@@ -25,6 +26,10 @@ export function ProfileButton({ name, onClick }) {
 export default function PhoneMenu({ account, onClose, go, settings, open, Frame }) {
   const available = useSocialAvailable();
   const { total } = useUnread();
+  // Der Stand des Dienstes kann beim Öffnen noch offen sein oder von einem früheren Fehler stammen: neu prüfen
+  useEffect(() => {
+    if (available !== true) refreshUnread();
+  }, []);
   // Erst schließen, dann handeln: sonst läge das Menü über dem, was es öffnet (und der Übergang zur neuen
   // Ansicht begänne, während das Menü noch im obersten Layer liegt)
   const then = (action) => () => {
@@ -32,7 +37,8 @@ export default function PhoneMenu({ account, onClose, go, settings, open, Frame 
     setTimeout(action, 60);
   };
   const links = [
-    ...(available === true ? [['friends', 'Freunde', 'friends', then(() => go('friends'))]] : []),
+    // Erst ausblenden, wenn der Dienst ausdrücklich fehlt (false); null heißt: noch offen
+    ...(available !== false ? [['friends', 'Freunde', 'friends', then(() => go('friends'))]] : []),
     ['stats', 'Statistik', 'stats', then(() => go('stats'))],
     ['history', 'Zuletzt gehört', 'clock', then(() => go('history'))],
     ['settings', 'Einstellungen', 'settings', then(() => settings())],

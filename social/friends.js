@@ -234,7 +234,10 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
     const out = { id, name: user.name, bio: p.bio, favoriteTrackId: p.favoriteTrackId, pinnedPlaylistIds: p.pinnedPlaylistIds, showNow: p.showNow, showRecent: p.showRecent, showTop: p.showTop };
     if (id !== me.id) out.since = rel(me.id, id).since;
     // Was gerade läuft, steht nur da, wenn das Konto es zeigt und seine Hördaten teilt (das eigene Profil sieht man ganz)
-    if (p.showNow && (id === me.id || !isHidden(id))) out.now = await stats.nowOf(id).catch(() => null);
+    // Höchstens 2 s: Die Abfragen an Playback Reporting laufen nacheinander (stats.js), und rechnet gerade eine große
+    // Auswertung, soll der Kopf des Profils nicht darauf warten. Dann fehlt nur die Zeile „hört gerade“.
+    if (p.showNow && (id === me.id || !isHidden(id)))
+      out.now = await Promise.race([stats.nowOf(id).catch(() => null), new Promise((resolve) => setTimeout(resolve, 2000, null).unref?.())]);
     return out;
   }
 

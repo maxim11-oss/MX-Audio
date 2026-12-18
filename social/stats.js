@@ -342,12 +342,31 @@ export function createStats(request, { lengthsFile = null } = {}) {
   }
 
   // Die Zahlen eines Zeitraums ändern sich langsam, was gerade läuft dagegen ständig
-  const cached = (store, key, ttl, load) => {
+  // stale: Solange ein älterer Stand jünger ist, kommt er sofort zurück und der neue wird im Hintergrund gerechnet.
+  // Für „Alles“ wichtig: Die Auswertung braucht kalt gut 4 s (18.12. gemessen), und das Profil eines Freundes wartete
+  // nach jeder Minute erneut darauf. Ein Fehler beim Auffrischen lässt den alten Stand stehen.
+  const cached = (store, key, ttl, load, stale = 0) => {
     const hit = store.get(key);
-    if (hit && Date.now() - hit.at < ttl) return hit.value;
+    const age = hit ? Date.now() - hit.at : Infinity;
+    if (age < ttl) return hit.value;
+    if (hit?.settled && age < stale) {
+      if (!hit.refreshing) {
+        hit.refreshing = true;
+        const next = load();
+        next.then(
+          () => store.get(key) === hit && store.set(key, { at: Date.now(), value: next, settled: true }),
+          () => (hit.refreshing = false)
+        );
+      }
+      return hit.value;
+    }
     const value = load();
-    store.set(key, { at: Date.now(), value });
-    value.catch(() => store.get(key)?.value === value && store.delete(key));
+    const entry = { at: Date.now(), value, settled: false };
+    store.set(key, entry);
+    value.then(
+      () => (entry.settled = true),
+      () => store.get(key) === entry && store.delete(key)
+    );
     return value;
   };
   const periods = new Map();
@@ -374,7 +393,7 @@ export function createStats(request, { lengthsFile = null } = {}) {
         if (item.artistId) person.artists.set(item.artistId, (person.artists.get(item.artistId) || 0) + Number(plays));
       }
       return people;
-    });
+    }, range === 'all' ? 30 * 60 * 1000 : 0);
 
   const now = (userId) =>
     cached(live, 'now', 10 * 1000, async () => {

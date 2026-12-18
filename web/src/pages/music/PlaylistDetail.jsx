@@ -29,6 +29,7 @@ import { loadLibrary } from './lazy.js';
 import { PlayButtons, useNow } from './PlayButtons.jsx';
 import { editPlaylist, addSongs } from './PlaylistDialogs.jsx';
 import { TrackList } from './TrackList.jsx';
+import { PlaylistPeople, SharedWith, usePlaylistMembers } from './PlaylistPeople.jsx';
 
 // Umbenennen und Löschen einer Playlist, jeweils mit eigener Rückfrage
 function PlaylistEdit({ id, name, mode, onRenamed, onDeleted, onClose }) {
@@ -128,6 +129,9 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   const [problem, setProblem] = useState(null);
   const [note, setNote] = useState(null);
   const [searching, setSearching] = useState(false);
+  // Gemeinsame Playlist: wer beteiligt ist (null, solange sie nicht geteilt ist) und ob „Geteilt mit“ offen ist
+  const people = usePlaylistMembers(id);
+  const [showPeople, setShowPeople] = useState(false);
   // Anfragen bei Lidarr: wie weit (done von total), null wenn nichts läuft
   const [asking, setAsking] = useState(null);
   // Änderungen von außen (Bearbeiten, Titel hinzufügen, Auswahl): Name übernehmen, bei Löschen zurück, sonst gebündelt
@@ -311,10 +315,24 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
           <h1 className={titleStep(name)}>{name}</h1>
           {description && <p className="pm-desc">{description}</p>}
           <p className="dd-meta">
+            {people && (
+              <>
+                <PlaylistPeople data={people} onOpen={() => setShowPeople(true)} />
+                {' • '}
+              </>
+            )}
             {tracks.length} Titel{tracks.length > 0 && `, ${lengthText(tracks)}`}{missing > 0 && ` • ${missing} nicht vorhanden`}
           </p>
           <p className="detail-meta">
-            Playlist · {tracks.length} Titel{tracks.length > 0 && ` · ${lengthText(tracks)}`}{missing > 0 && ` · ${missing} nicht vorhanden`}
+            {people ? (
+              <>
+                <PlaylistPeople data={people} onOpen={() => setShowPeople(true)} />
+                {' · '}
+              </>
+            ) : (
+              'Playlist · '
+            )}
+            {tracks.length} Titel{tracks.length > 0 && ` · ${lengthText(tracks)}`}{missing > 0 && ` · ${missing} nicht vorhanden`}
           </p>
           <PlayButtons
             items={tracks}
@@ -340,6 +358,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
               </>
             }
           />
+          {showPeople && people && <SharedWith data={people} total={tracks.length} name={name} playlistId={id} onClose={() => setShowPeople(false)} />}
           {editing && (
             <PlaylistEdit
               id={id}

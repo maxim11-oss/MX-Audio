@@ -391,3 +391,118 @@ form.pm-create input.pm-create-name:focus {
 .pm-add:disabled {
   opacity: 0.4;
 }
+
+/* Gemeinsame Playlist (PlaylistPeople.jsx): Profilbilder und Namen im Kopf, „Geteilt mit“ */
+.pl-people {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.pl-people:hover .pl-names {
+  text-decoration: underline;
+}
+.pl-faces {
+  display: inline-flex;
+  flex: none;
+}
+.pl-faces .avatar {
+  width: 1.5rem;
+  font-size: 0.7rem;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.35);
+}
+.pl-faces .avatar + .avatar {
+  margin-left: -0.4rem;
+}
+.pl-names {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-shared-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+}
+.pl-shared .pm-pick-head {
+  text-align: left;
+}
+.pl-shared .pm-pick-head h2 {
+  font-size: 1.6rem;
+}
+.pl-shared-list {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 1.25rem;
+  border-top: 1px solid var(--line, rgb(255 255 255 / 0.1));
+  list-style: none;
+}
+.pl-shared-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 56px;
+}
+.pl-shared-list .avatar {
+  width: 2.5rem;
+  flex: none;
+}
+.pl-shared-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.pl-shared-text strong,
+.pl-shared-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-shared-text small {
+  color: var(--dim);
+}
+.pl-role {
+  flex: none;
+  font-size: 0.875rem;
+  color: var(--dim);
+}
+.pl-role-pick {
+  min-height: 36px;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text, inherit);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.pl-invite {
+  margin: 0.5rem 1.25rem 1rem;
+}
+.soc-collab {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.5rem 1.25rem 0;
+  cursor: pointer;
+}
+.soc-collab input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--accent);
+}
+.soc-collab span {
+  display: grid;
+}
+.soc-collab small {
+  color: var(--dim);
+}

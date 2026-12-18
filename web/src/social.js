@@ -369,24 +369,27 @@ export async function loadProfile(id) {
     // Dasselbe gilt für „Was wir gemeinsam hören“ (/common, nur bei Freunden): Fehlt die Route (alter Dienst, 404) oder
     // scheitert sie, gibt es den Abschnitt nicht.
     const own = snapshot.me.profile?.id === id;
-    const [recent, top, common] = await Promise.all([
-      profile?.showRecent !== false ? act(`/profiles/${id}/recent`).catch(() => null) : null,
-      profile?.showTop === true ? act(`/profiles/${id}/top`).catch(() => null) : null,
-      profile?.showTop === true && !own ? act(`/profiles/${id}/common`).catch(() => null) : null,
+    // Der Kopf steht sofort; Verlauf, Top und „Gemeinsam“ füllen sich einzeln, sobald sie da sind. Vorher wartete das
+    // Profil auf alle drei, und „Gemeinsam“ braucht kalt gut 4 s (alle Wiedergaben aller Konten, gemessen 18.12.).
+    // Bis dahin bleibt stehen, was vom letzten Öffnen bekannt ist.
+    const patch = (change) => set({ profiles: { ...snapshot.profiles, [id]: { ...snapshot.profiles[id], ...change } } });
+    patch({ profile, loading: true, error: null });
+    const part = (wanted, path, take) =>
+      wanted
+        ? act(path)
+            .catch(() => null)
+            .then((data) => patch(take(data)))
+        : (patch(take(null)), null);
+    await Promise.all([
+      part(profile?.showRecent !== false, `/profiles/${id}/recent`, (recent) => ({
+        recent: recent?.items || recent?.tracks || recent?.recent || (Array.isArray(recent) ? recent : []),
+      })),
+      part(profile?.showTop === true, `/profiles/${id}/top`, (top) => ({ top: top?.visible && Array.isArray(top.artists) && Array.isArray(top.tracks) ? top : null })),
+      part(profile?.showTop === true && !own, `/profiles/${id}/common`, (common) => ({
+        common: common?.visible && Array.isArray(common.artists) && Array.isArray(common.tracks) ? common : null,
+      })),
     ]);
-    set({
-      profiles: {
-        ...snapshot.profiles,
-        [id]: {
-          profile,
-          recent: recent?.items || recent?.tracks || recent?.recent || (Array.isArray(recent) ? recent : []),
-          top: top?.visible && Array.isArray(top.artists) && Array.isArray(top.tracks) ? top : null,
-          common: common?.visible && Array.isArray(common.artists) && Array.isArray(common.tracks) ? common : null,
-          loading: false,
-          error: null,
-        },
-      },
-    });
+    patch({ loading: false, error: null });
     return profile;
   } catch (err) {
     set({ profiles: { ...snapshot.profiles, [id]: { ...old, loading: false, gone: err?.status === 404, error: socialErrorText(err) } } });
@@ -586,10 +589,29 @@ export function openChat(friendId) {
 }
 
 // ── Freigaben ────────────────────────────────────────────────
-export async function createShare(playlistId, friendId) {
-  const data = await act('/shares', { method: 'POST', body: { playlistId, friendId: ok(friendId) } });
+// canEdit: true = der Freund darf mitbearbeiten (gemeinsame Playlist), false = nur mithören, undefined = wie bisher
+export async function createShare(playlistId, friendId, canEdit) {
+  const data = await act('/shares', { method: 'POST', body: { playlistId, friendId: ok(friendId), ...(canEdit === undefined ? {} : { canEdit }) } });
   await refreshLists();
   return data?.share || data;
+}
+// Rolle einer eigenen Freigabe ändern: mitwirkend oder nur mithören
+export async function setShareRole(shareId, canEdit) {
+  const data = await act(`/shares/${ok(shareId)}`, { method: 'PUT', body: { canEdit: Boolean(canEdit) } });
+  await refreshLists();
+  return data?.share || data;
+}
+// Wer an einer Playlist beteiligt ist („Geteilt mit“): { owner: { id, name, me }, members: [{ id, name, canEdit, added, me, shareId? }] }.
+// 404 heißt: nicht geteilt und nicht die eigene (oder ein älterer Dienst ohne die Route).
+export const playlistMembers = (playlistId) => act(`/playlists/${ok(playlistId)}/members`);
+export const PLAYLIST_MEMBERS_CHANGED = 'app:playlist-members';
+// Nach dem Hinzufügen zu einer Playlist, die ein Freund mit mir teilt: dem Dienst melden, damit „Geteilt mit“ zählt,
+// wer wie viele Titel beigetragen hat. Bei eigenen und ungeteilten Playlists passiert nichts; Fehler bleiben still.
+export function noteAdded(playlistId, count) {
+  if (!count || !snapshot.shares.incoming.some((share) => share.playlistId === playlistId && share.canEdit)) return;
+  act(`/playlists/${ok(playlistId)}/added`, { method: 'POST', body: { count: Math.min(500, count) } })
+    .then(() => window.dispatchEvent(new CustomEvent(PLAYLIST_MEMBERS_CHANGED, { detail: playlistId })))
+    .catch(() => {});
 }
 export async function revokeShare(shareId) {
   const data = await act(`/shares/${ok(shareId)}`, { method: 'DELETE' });

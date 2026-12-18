@@ -56,11 +56,11 @@ const Label = ({ children }) => (
   </span>
 );
 
-// Das Konto ganz rechts in der Leiste, bewusst kurz: Profil, Statistik, Einstellungen und die große Bibliothek.
-// Freunde und Chats stehen neben dem eigenen Profil, deshalb zählt dort auch Ungelesenes. Konto und Server,
+// Das Konto ganz rechts in der Leiste, bewusst kurz: Profil, Freunde, Statistik, Einstellungen und die große Bibliothek.
+// Freunde führt zur Freundesliste mit den Chats, deshalb zählt dort das Ungelesene. Konto und Server,
 // Anfragen und Playlist-Import stehen in den Einstellungen.
-// go(id) wechselt den Bereich, profile() zeigt das eigene Profil, settings() öffnet die Einstellungen
-export function AccountMenu({ name, social, unread = 0, go, profile, settings }) {
+// go(id) wechselt den Bereich, profile() zeigt das eigene Profil, friends() die Freundesliste, settings() öffnet die Einstellungen
+export function AccountMenu({ name, social, unread = 0, go, profile, friends, settings }) {
   const item = (label, action, extra) => (
     <button key={label} role="menuitem" onClick={action}>
       {label}
@@ -74,15 +74,17 @@ export function AccountMenu({ name, social, unread = 0, go, profile, settings })
           <strong>{name || 'Jellyfin'}</strong>
           <small>Angemeldet</small>
         </span>
-        {item(
-          'Profil',
-          profile,
-          social && unread > 0 && (
-            <b className="soc-count" aria-label={`${unread} ungelesen`}>
-              {unread > 99 ? '99+' : unread}
-            </b>
-          )
-        )}
+        {item('Profil', profile)}
+        {social &&
+          item(
+            'Freunde',
+            friends,
+            unread > 0 && (
+              <b className="soc-count" aria-label={`${unread} ungelesen`}>
+                {unread > 99 ? '99+' : unread}
+              </b>
+            )
+          )}
         {item('Statistik', () => go('stats'))}
         {item('Einstellungen', settings)}
         {/* Am Tablet steht die Bibliothek als Eintrag links in der Seitenleiste */}

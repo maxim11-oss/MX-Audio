@@ -7,6 +7,7 @@ import { loadPlaylist } from './offline.js';
 import { toTrack } from './player.jsx';
 import { pickPlaylistTracks, playlistCandidates } from './recommendations.js';
 import { rovingKeys } from './rovingKeys.js';
+import { noteAdded } from './social.js';
 import { notice } from './toast.js';
 
 // "Zu dieser Playlist hinzufügen": geöffnet über app:playlist-add-songs mit detail { id, name }.
@@ -139,6 +140,7 @@ function Picker({ id, name, onClose }) {
     try {
       if (adding) {
         await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: [item.Id] } });
+        noteAdded(id, 1);
         changed.current = true;
         flag(setAdded, item.Id, true);
         notice(`Zu „${name}“ hinzugefügt`);

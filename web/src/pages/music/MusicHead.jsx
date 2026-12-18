@@ -94,6 +94,7 @@ export function MusicHead({
               setSettingsOpen(true);
             }
           }}
+          friends={() => go('friends')}
           settings={() => {
             setSettingsSection(null);
             setSettingsOpen(true);

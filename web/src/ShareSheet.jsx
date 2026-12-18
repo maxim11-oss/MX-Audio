@@ -8,8 +8,8 @@ import { notice } from './toast.js';
 import { initial } from './util.js';
 import { useUserImage } from './MyAvatar.jsx';
 
-// „Mit Freund teilen“: ein Titel geht als Karte in den Chat, eine Playlist wird live freigegeben (nur Lesezugriff
-// über die Jellyfin-Freigabe) und als Karte in den Chat gelegt. Die Menüs rufen shareWithFriend(target) auf; Music.jsx
+// „Mit Freund teilen“: ein Titel geht als Karte in den Chat, eine Playlist wird live freigegeben (Lesezugriff über
+// die Jellyfin-Freigabe, mit „Darf mitbearbeiten“ auch Schreibzugriff) und als Karte in den Chat gelegt. Die Menüs rufen shareWithFriend(target) auf; Music.jsx
 // trägt <ShareSheet Frame={…} /> ein (Frame: das Sheet am Handy, der Dialog am PC wie bei „Zur Playlist hinzufügen“).
 // target: { type: 'track' | 'playlist', id, name, sub? }
 
@@ -38,7 +38,8 @@ export function ShareItem({ target }) {
 
 export async function shareTo(friend, target) {
   if (target.type === 'track') return sendTrack(friend.id, target.id);
-  const share = await createShare(target.id, friend.id);
+  // Nur ausdrücklich „mitbearbeiten“ wird gesendet: Erneutes Teilen ohne Haken stuft niemanden herunter
+  const share = await createShare(target.id, friend.id, target.canEdit ? true : undefined);
   if (!share?.id) throw new Error('keine Freigabe');
   return sendPlaylist(friend.id, share.id);
 }
@@ -72,13 +73,15 @@ function Body({ target, Frame, onClose }) {
   const [error, setError] = useState(null);
   useEffect(() => watchLists(), []);
   const playlist = target.type === 'playlist';
+  // Gemeinsame Playlist: Der Freund darf Titel hinzufügen und entfernen (wie „Mitwirkende“ bei Spotify)
+  const [canEdit, setCanEdit] = useState(Boolean(target.canEdit));
 
   const share = async (friend, close) => {
     setBusy(friend.id);
     setError(null);
     try {
-      await shareTo(friend, target);
-      notice(playlist ? `Playlist mit ${friend.name} geteilt` : `An ${friend.name} gesendet`, 2200);
+      await shareTo(friend, playlist ? { ...target, canEdit } : target);
+      notice(playlist ? (canEdit ? `${friend.name} kann jetzt mitbearbeiten` : `Playlist mit ${friend.name} geteilt`) : `An ${friend.name} gesendet`, 2200);
       close();
     } catch (err) {
       setError(shareErrorText(err, target, friend));
@@ -94,7 +97,22 @@ function Body({ target, Frame, onClose }) {
             <h2>Mit Freund teilen</h2>
             <p className="dim">{target.name}</p>
           </header>
-          {playlist && <p className="soc-note">Die Playlist wird live geteilt: Dein Freund sieht Änderungen und kann sie abspielen, aber nicht ändern. Du kannst die Freigabe im Chat jederzeit beenden.</p>}
+          {playlist && (
+            <label className="soc-collab">
+              <input type="checkbox" checked={canEdit} onChange={(e) => setCanEdit(e.target.checked)} />
+              <span>
+                <strong>Darf mitbearbeiten</strong>
+                <small>Gemeinsame Playlist: Titel hinzufügen und entfernen</small>
+              </span>
+            </label>
+          )}
+          {playlist && (
+            <p className="soc-note">
+              {canEdit
+                ? 'Die Playlist wird live geteilt: Dein Freund kann sie abspielen und Titel hinzufügen oder entfernen. Rollen änderst du im Playlistkopf unter „Geteilt mit“.'
+                : 'Die Playlist wird live geteilt: Dein Freund sieht Änderungen und kann sie abspielen, aber nicht ändern. Du kannst die Freigabe im Chat jederzeit beenden.'}
+            </p>
+          )}
           <div className="pm-pick-list">
             {error && (
               <p className="error soc-error" role="alert">

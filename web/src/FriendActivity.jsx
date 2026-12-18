@@ -8,7 +8,7 @@ import { tap } from './haptics.js';
 import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
 import { MyAvatar } from './MyAvatar.jsx';
-import { toTrack, usePlayerActions } from './player.jsx';
+import { toTrack, usePlayerActions, usePlayerValue } from './player.jsx';
 import { Switch } from './settings/parts.jsx';
 import { Avatar } from './ShareSheet.jsx';
 import { chatNoticeSeen, loadMe, refreshLists, saveMe, sendText, showChat, showProfile, socialErrorText, useFriends, useMyProfile, useSocialAvailable } from './social.js';
@@ -124,6 +124,7 @@ export function FriendActivity({ Frame, open, title, leave = (action) => action(
     if (wanted && !loaded) loadMe().catch(() => {});
   }, [wanted, loaded]);
   const own = available === true && Boolean(me);
+  const playingHere = usePlayerValue((p) => Boolean(p.playing));
   const visible = profile ? profile.showNow : Boolean(me && 'now' in me);
   const user = picked && picked !== 'me' ? others.find((entry) => entry.id === picked) : null;
   const go = (action) => {
@@ -145,6 +146,9 @@ export function FriendActivity({ Frame, open, title, leave = (action) => action(
               now={visible ? me.now : null}
               text={visible ? 'Ein' : 'Aus'}
               ring={visible}
+              // Grüner Ring wie bei den Freunden, sobald man selbst hört (Maxim 18.12.); der eigene Player weiß das
+              // sofort, der Dienst erst mit dem nächsten Abgleich
+              live={visible && (playingHere || isLive(me.now))}
               label={`Deine Höraktivität: ${visible ? 'ein' : 'aus'}`}
               onClick={() => {
                 tap();

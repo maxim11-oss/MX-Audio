@@ -145,8 +145,9 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     await syncPins(me);
   }
 
-  // Lesezugriff, nie Bearbeiten; vorhandene Rechte anderer Konten bleiben, wie sie sind
-  const grantRead = (me, playlistId, friendId) =>
+  // Zugriff für einen Freund setzen: Lesen, mit canEdit auch Mitbearbeiten (gemeinsame Playlist wie bei Spotify).
+  // Vorhandene Rechte anderer Konten bleiben, wie sie sind.
+  const grant = (me, playlistId, friendId, canEdit = false) =>
     inTurn(playlistId, async () => {
       const { owner, list } = await inspect(me, playlistId);
       if (!owner || !list) return false;
@@ -154,7 +155,7 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
       const res = await jf.user(me.token, `/Playlists/${playlistId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ Users: [...others, { UserId: friendId, CanEdit: false }] }),
+        body: JSON.stringify({ Users: [...others, { UserId: friendId, CanEdit: Boolean(canEdit) }] }),
       });
       return res.ok;
     });
@@ -171,8 +172,9 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
 
   // true, wenn der Zugriff danach weg ist (auch wenn es ihn schon nicht mehr gab)
   async function revoke(share, send = jf.admin) {
-    // Steht die Playlist im Profil und ist der Freund noch Freund, bleibt der Zugriff; nur die Freigabe endet
-    if (share.owner && pinCovers(share)) return true;
+    // Steht die Playlist im Profil und ist der Freund noch Freund, bleibt der Zugriff; nur die Freigabe endet. Durfte er
+    // mitbearbeiten, fällt er auf Lesen zurück (das Profil gibt nur Lesezugriff).
+    if (share.owner && pinCovers(share)) return !share.canEdit || (await readOnly(share, send));
     // Das DELETE ist wiederholbar: Bei einem Netzwerkfehler (etwa eine abgelaufene Verbindung) einmal neu versuchen
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -183,6 +185,23 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
       }
     }
     return false;
+  }
+
+  // Bearbeitungsrecht eines Freundes zurücknehmen, Lesezugriff bleibt. true, wenn es danach weg ist.
+  async function readOnly(share, send) {
+    try {
+      const res = await send(`/Playlists/${share.playlistId}/Users`);
+      if (res.status === 404) return true;
+      if (!res.ok) return false;
+      const list = await res.json();
+      if (!Array.isArray(list)) return false;
+      const users = list.map((user) => (norm(user.UserId) === share.friend ? { UserId: user.UserId, CanEdit: false } : user));
+      const put = await send(`/Playlists/${share.playlistId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Users: users }) });
+      return put.ok;
+    } catch (err) {
+      log.error(`Bearbeitungsrecht konnte nicht zurückgenommen werden: ${err.cause?.code || err.message}`);
+      return false;
+    }
   }
 
   const userSend = (me) => (path, init) => jf.user(me.token, path, init);
@@ -210,7 +229,7 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
       friendId: share.friend,
       friendName: all.get(share.friend)?.name || 'Unbekannt',
       at: share.at,
-      canEdit: false,
+      canEdit: Boolean(share.canEdit),
       ...(share.revokePending ? { revokePending: true } : {}),
     };
   }
@@ -218,9 +237,15 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
   async function create(me, body) {
     const { playlistId, friendId } = body;
     if (typeof playlistId !== 'string' || !ID.test(playlistId) || typeof friendId !== 'string' || !ID.test(friendId)) throw bad();
+    if (body.canEdit !== undefined && typeof body.canEdit !== 'boolean') throw bad();
+    const canEdit = body.canEdit === true;
     await friends.requireFriend(me.id, friendId);
     let share = Object.values(data()).find((s) => s.owner === me.id && s.friend === friendId && s.playlistId === playlistId);
-    if (share && !share.revokePending) return { share: await view(share), created: false };
+    // Schon geteilt: nur die Rolle anpassen, wenn sie ausdrücklich anders gewünscht ist
+    if (share && !share.revokePending) {
+      if (body.canEdit !== undefined && Boolean(share.canEdit) !== canEdit) return { share: (await role(me, share.id, { canEdit })).share, created: false };
+      return { share: await view(share), created: false };
+    }
     const { owner, users } = await inspect(me, playlistId);
     if (!owner) throw notFound();
     // Hat der Freund schon Rechte (von Hand in Jellyfin gesetzt), würde der Dienst sie herabstufen und beim Entzug entfernen
@@ -231,9 +256,10 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     }
     enforce(me.id, LIMITS.shares);
     const name = await playlistName(me, playlistId);
-    if (!viaPin && !(await grantRead(me, playlistId, friendId))) throw fail(502, 'Jellyfin hat die Freigabe abgelehnt.');
+    if ((!viaPin || canEdit) && !(await grant(me, playlistId, friendId, canEdit))) throw fail(502, 'Jellyfin hat die Freigabe abgelehnt.');
     share ||= { id: crypto.randomBytes(16).toString('hex'), playlistId, name, owner: me.id, friend: friendId, at: Date.now() };
     delete share.revokePending;
+    share.canEdit = canEdit;
     // Endete die Freundschaft währenddessen, wird die Freigabe sofort wieder zurückgenommen
     if (!friends.isFriends(me.id, friendId)) {
       // Erst vermerken, dann entziehen: Scheitert der Entzug, wird er später wiederholt
@@ -246,8 +272,72 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     data()[share.id] = share;
     store.saveShares();
     // Wurde die Playlist währenddessen abgeheftet, ist der Zugriff mit weg: dann trägt ihn jetzt die Freigabe
-    if (viaPin && !grantedTo(playlistId, friendId)) await grantRead(me, playlistId, friendId);
+    if (viaPin && !grantedTo(playlistId, friendId)) await grant(me, playlistId, friendId, canEdit);
     return { share: await view(share), created: true };
+  }
+
+  // Rolle einer Freigabe ändern (nur der Eigentümer): canEdit true = mitwirkend, false = hört nur mit
+  async function role(me, id, body) {
+    const share = typeof id === 'string' && ID.test(id) ? data()[id] : null;
+    if (!share || share.owner !== me.id || share.revokePending) throw notFound();
+    if (typeof body?.canEdit !== 'boolean') throw bad();
+    if (Boolean(share.canEdit) === body.canEdit) return { share: await view(share) };
+    if (!(await grant(me, share.playlistId, share.friend, body.canEdit))) throw fail(502, 'Jellyfin hat die Änderung abgelehnt.');
+    share.canEdit = body.canEdit;
+    store.saveShares();
+    return { share: await view(share) };
+  }
+
+  // ── Gemeinsame Playlists ──
+  // Wer an einer Playlist beteiligt ist, wie bei Spotify „Geteilt mit“: Ersteller, Mitwirkende, Mithörende. Sehen darf
+  // das der Eigentümer und jeder, dem sie über MX Audio geteilt ist. added: wie viele Titel jedes Konto über MX Audio
+  // hinzugefügt hat (gemeldet von der App, siehe added()); was der Ersteller selbst hinzugefügt hat, rechnet die App
+  // aus der Gesamtzahl.
+  const addedOf = (playlistId) => (store.shares.added ||= {})[playlistId] || {};
+  const sharesOf = (playlistId) => Object.values(data()).filter((share) => share.playlistId === playlistId && !share.revokePending);
+  async function members(me, playlistId) {
+    if (typeof playlistId !== 'string' || !ID.test(playlistId)) throw notFound();
+    const list = sharesOf(playlistId);
+    let ownerId = list[0]?.owner || null;
+    if (!list.length) {
+      // Noch nie geteilt: Nur der Eigentümer bekommt eine (leere) Liste
+      const { owner } = await inspect(me, playlistId).catch(() => ({ owner: false }));
+      if (!owner) throw notFound();
+      ownerId = me.id;
+    }
+    const mine = ownerId === me.id;
+    if (!mine && !list.some((share) => share.friend === me.id)) throw notFound();
+    const all = await directory.all();
+    const added = addedOf(playlistId);
+    return {
+      playlistId,
+      owner: { id: ownerId, name: all.get(ownerId)?.name || 'Unbekannt', me: mine },
+      members: list
+        .filter((share) => all.has(share.friend))
+        .sort((a, b) => Number(Boolean(b.canEdit)) - Number(Boolean(a.canEdit)) || a.at - b.at)
+        .map((share) => ({
+          id: share.friend,
+          name: all.get(share.friend).name,
+          canEdit: Boolean(share.canEdit),
+          added: Number(added[share.friend]) || 0,
+          me: share.friend === me.id,
+          ...(mine ? { shareId: share.id } : {}),
+        })),
+    };
+  }
+
+  // Die App meldet, dass das Konto Titel zu einer geteilten Playlist hinzugefügt hat (nur Mitwirkende zählen; der
+  // Ersteller ergibt sich aus dem Rest). count: 1 bis 500 je Meldung.
+  function added(me, playlistId, body) {
+    if (typeof playlistId !== 'string' || !ID.test(playlistId)) throw notFound();
+    const count = body?.count;
+    if (!Number.isInteger(count) || count < 1 || count > 500) throw bad();
+    const share = sharesOf(playlistId).find((s) => s.friend === me.id && s.canEdit);
+    if (!share) return { ok: true, counted: false };
+    const map = ((store.shares.added ||= {})[playlistId] ||= {});
+    map[me.id] = Math.min(100_000, (Number(map[me.id]) || 0) + count);
+    store.saveShares();
+    return { ok: true, counted: true };
   }
 
   async function list(me) {
@@ -319,5 +409,5 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     }
   }
 
-  return { create, list, remove, revokeBetween, retryPending, sweepOwner, syncPins, pinsBefriended, pinsEnded };
+  return { create, role, members, added, list, remove, revokeBetween, retryPending, sweepOwner, syncPins, pinsBefriended, pinsEnded };
 }

@@ -25,7 +25,7 @@ import {
 } from './playlistMembership.js';
 import { usePlayer } from './player.jsx';
 import { loadFavorites } from './offline.js';
-import { refreshLists, useShares } from './social.js';
+import { noteAdded, refreshLists, useShares } from './social.js';
 import { dragToClose, slideOut } from './swipe.js';
 import { useTablet } from './tablet.js';
 import { notice } from './toast.js';
@@ -194,7 +194,7 @@ export default function AddToPlaylist({ tracks, anchor, onClose }) {
     };
   }, [ids, generation, offline]);
 
-  // Freigaben von Freunden sind nur lesbar: Wer sie kennt, blendet sie aus. Das Laden der Freigaben darf nicht
+  // Freigaben von Freunden sind nur lesbar, außer man wirkt mit: Wer sie kennt, blendet die übrigen aus. Das Laden der Freigaben darf nicht
   // ewig dauern; ohne Antwort bleibt es bei dem, was Jellyfin liefert (ein Schreibversuch scheitert dann sauber).
   useEffect(() => {
     if (shares.loaded) {
@@ -209,7 +209,12 @@ export default function AddToPlaylist({ tracks, anchor, onClose }) {
     };
   }, [shares.loaded]);
 
-  const readOnlyKey = shares.incoming.map((share) => share.playlistId).sort().join(',');
+  // Gemeinsame Playlists (der Freund hat mich als Mitwirkenden eingetragen) bleiben wählbar
+  const readOnlyKey = shares.incoming
+    .filter((share) => !share.canEdit)
+    .map((share) => share.playlistId)
+    .sort()
+    .join(',');
   const playlists = useMemo(() => {
     if (!lists || !sharesChecked) return null;
     return orderPlaylists(editable(lists, readOnlyKey.split(',').filter(Boolean)), recentPlaylists());
@@ -369,6 +374,7 @@ export default function AddToPlaylist({ tracks, anchor, onClose }) {
       add: async (id, part) => {
         const done = await api(`/music/playlists/${id}/items`, { method: 'POST', body: { ids: part } });
         patchMembers(id, { add: part });
+        noteAdded(id, part.length);
         return done;
       },
       remove: async (id, part) => {
