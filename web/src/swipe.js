@@ -44,7 +44,7 @@ const reset = (element) => {
   element.style.transition = `transform ${MS.base}ms ${EASE_OUT}, opacity ${MS.base}ms ${EASE_OUT}`;
   element.style.transform = '';
   element.style.opacity = '';
-  later(element, 270, () => settle(element));
+  later(element, MS.base + 40, () => settle(element));
 };
 
 // Hinaus in Wischrichtung, Aktion, dann von der Gegenseite wieder herein
@@ -61,15 +61,15 @@ const leave = (element, dir, action) => {
   element.style.transition = `transform ${MS.fast}ms ${EASE_IN}, opacity ${MS.fast}ms ${EASE_IN}`;
   element.style.transform = `translate3d(${dir * width * 0.4}px, 0, 0)`;
   element.style.opacity = '0';
-  later(element, 160, () => {
+  later(element, MS.fast + 20, () => {
     action();
     element.style.transition = 'none';
-    element.style.transform = `translate3d(${-dir * 28}px, 0, 0)`;
+    element.style.transform = `translate3d(${-dir * 14}px, 0, 0)`;
     void element.offsetWidth;
     element.style.transition = `transform ${MS.base}ms ${EASE_OUT}, opacity ${MS.base}ms ${EASE_OUT}`;
     element.style.transform = '';
     element.style.opacity = '';
-    later(element, 240, () => settle(element));
+    later(element, MS.base + 40, () => settle(element));
   });
 };
 
@@ -82,7 +82,6 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
       const element = e.currentTarget;
       // Läuft noch ein Hinausgleiten, bleibt es dabei; ein Zurückfedern dagegen lässt sich neu greifen
       if (leaving.has(element)) return;
-      clearTimeout(timers.get(element));
       states.set(element, { x: e.clientX, y: e.clientY, moved: 0, active: false, samples: [] });
     },
     onPointerMove(e) {
@@ -100,6 +99,8 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
           return;
         }
         if (Math.abs(along) < 10) return;
+        // Beim bloßen Antippen muss das Aufräumen der letzten Geste weiterlaufen.
+        clearTimeout(timers.get(element));
         state.active = true;
         element.setPointerCapture?.(e.pointerId);
       }
@@ -161,6 +162,17 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
   };
 }
 
+// Ein Menü kann schon während der Einfahrt gegriffen oder geschlossen werden.
+// Die CSS-Animation würde sonst bis zu ihrem Ende die neue Position überstimmen.
+function takeSheet(node) {
+  const opening = node.getAnimations().find((a) => a.animationName === 'sheet-in' || a.animationName === 'atp-in');
+  if (!opening) return;
+  node.style.transform = getComputedStyle(node).transform;
+  opening.cancel();
+  // Die übernommene Position ist der Start für die folgende Transition.
+  void node.offsetHeight;
+}
+
 // Zum Schließen ziehen: Das Ziel (Player, Seite) folgt dem Finger nach unten, ohne dass React etwas rendert.
 // Die Richtung wird nach den ersten ~10 px festgelegt; waagerechte Gesten bleiben unberührt.
 // Beim Loslassen: weiter als 25 % der Höhe oder schneller als 0,5 px/ms schließt (Animation läuft ab der
@@ -215,6 +227,7 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
       g.node = node;
       g.lock = dy;
       // Greift der Finger ein noch zurückfedernd Ziel, beginnt es dort, wo es gerade ist
+      takeSheet(node);
       g.origin = new DOMMatrixReadOnly(getComputedStyle(node).transform).m42 || 0;
       node.style.transition = 'none';
       node.style.willChange = 'transform';
@@ -326,6 +339,7 @@ export function slideOut(node, done) {
     done();
     return;
   }
+  takeSheet(node);
   node.style.willChange = 'transform';
   node.style.transition = `transform ${MS.base}ms ${EASE_IN}`;
   node.style.transform = `translate3d(0, ${node.offsetHeight || window.innerHeight}px, 0)`;

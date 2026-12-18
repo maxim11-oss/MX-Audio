@@ -226,12 +226,12 @@ dialog.recap {
 .recap-summary li::before { content: counter(recap) '  '; opacity: .6; }
 .recap-summary-big { font: 800 min(6.6cqi, 4cqh)/1.05 var(--body); letter-spacing: -.035em; }
 @media (prefers-reduced-motion: no-preference) {
-  .recap-content > *, .recap-top li { animation: recap-rise .45s ease-out backwards; animation-delay: calc(var(--rank, 0) * 80ms); }
+  .recap-content > :not(.recap-ranking), .recap-ranking > :not(.recap-top), .recap-top li { animation: recap-rise var(--m-slow) var(--m-ease-out) backwards; animation-delay: calc(var(--rank, 0) * 45ms); }
   .recap-grooves { animation: recap-spin 50s linear infinite; }
-  .recap-week i { animation: recap-bars .65s ease-out backwards; }
+  .recap-week i { animation: recap-bars var(--m-slower) var(--m-ease-out) backwards; }
   .recap-stage[data-paused="true"] .recap-grooves { animation-play-state: paused; }
 }
-@keyframes recap-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes recap-rise { from { opacity: 0; transform: translateY(7px); } }
 @keyframes recap-spin { to { transform: translateY(var(--lift)) rotate(360deg); } }
 @keyframes recap-bars { from { transform: scaleY(0); } }
 .recap-stage .cover-empty {
@@ -293,9 +293,9 @@ dialog.recap-poster[open] {
 .recap-poster img { width: 100%; height: 100%; object-fit: contain; }
 .recap-export .recap-poster button { background: #d3ff53; color: #211041; }
 @media (prefers-reduced-motion: no-preference) {
-  .recap-ring { animation: recap-ring-in .8s cubic-bezier(.2,.8,.25,1) both; }
+  .recap-ring { animation: recap-ring-in var(--m-slower) var(--m-ease-out) both; }
 }
-@keyframes recap-ring-in { from { opacity: 0; transform: scale(.8) rotate(-25deg); } }
+@keyframes recap-ring-in { from { opacity: 0; transform: scale(.94) rotate(-8deg); } }
 @container (max-width: 400px) {
   .recap-export button { font-size: .85rem; padding-inline: .75rem; }
 }

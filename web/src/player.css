@@ -70,12 +70,12 @@
 @keyframes np-lyrics-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 20px, 0);
+    transform: translate3d(0, 8px, 0);
   }
 }
 @keyframes np-heart-pop {
   40% {
-    transform: scale(1.3);
+    transform: scale(1.14);
   }
 }
 
@@ -197,7 +197,7 @@ body.mx-remote-old .np [aria-label='Warteschlange'] {
 .np-cover {
   width: min(100%, 40vh);
   margin: 0 auto 0.4rem;
-  animation: rise var(--m-slower) var(--m-ease-emph) both;
+  animation: np-cover-in var(--m-slow) var(--m-ease-out) backwards;
 }
 .np-cover .cover {
   border-radius: 6px;

@@ -116,14 +116,14 @@
     transition: width var(--m-slow) var(--m-ease-out), border-right-width 0s var(--m-slow) var(--m-ease-out), visibility 0s var(--m-slow) var(--m-ease-out);
   }
 }
-/* Ansichten blenden beim Erscheinen kurz ein */
+/* Beim Wechsel bleiben Text, Listen und fixierte Leisten an ihrem Platz.
+   Am Desktop übernimmt bei Detailseiten der gemeinsame Cover-Übergang. */
 .pane:not([hidden]) {
-  animation: pane-in var(--m-base) var(--m-ease-emph) backwards;
+  animation: appear var(--m-base) var(--m-ease-out) backwards;
 }
-@keyframes pane-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .music > [class^='view-'] {
+    animation: appear var(--m-base) var(--m-ease-out) backwards;
   }
 }
 .tracks li {
@@ -137,8 +137,8 @@
 }
 ::view-transition-group(cover),
 ::view-transition-group(np) {
-  animation-duration: var(--m-slower);
-  animation-timing-function: var(--m-ease-emph);
+  animation-duration: var(--m-slow);
+  animation-timing-function: var(--m-ease-out);
 }
 ::view-transition-old(cover),
 ::view-transition-new(cover),
@@ -147,7 +147,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  animation-duration: var(--m-slow);
+  animation-duration: var(--m-base);
 }
 /* Während des Wechsels bleibt die Seite bedienbar: Klicks gehen durch das Bild des Übergangs hindurch */
 ::view-transition {
@@ -157,21 +157,17 @@
   animation-duration: var(--m-fast);
 }
 ::view-transition-new(root) {
-  animation-duration: var(--m-slow);
-}
-/* Der Titel in der Player-Leiste wechselt weich */
-.player-now > .cover {
-  animation: appear var(--m-slow) both;
+  animation-duration: var(--m-base);
 }
 /* Knöpfe geben beim Drücken nach */
 .icon-btn,
 .play-btn {
-  transition: transform var(--m-fast) var(--m-ease-out), color var(--m-fast) var(--m-ease-out), background var(--m-fast) var(--m-ease-out);
+  transition: scale var(--m-fast) var(--m-ease-out), color var(--m-fast) var(--m-ease-out), background var(--m-fast) var(--m-ease-out);
 }
 .icon-btn:active,
 .play-btn:active,
 .card-play:active {
-  transform: scale(0.92);
+  scale: 0.95;
 }
 @media (prefers-reduced-motion: reduce) {
   /* Weniger Bewegung: nichts wandert oder gleitet, Ansichten blenden nur noch ein */
@@ -182,6 +178,7 @@
   .play-btn:active,
   .card-play:active,
   .side-link:active {
+    scale: none;
     transform: none;
   }
   .side,
@@ -485,7 +482,7 @@ dialog.settings {
   border-radius: 8px;
   box-shadow: 0 40px 100px -20px #000;
   overflow: hidden;
-  animation: rise var(--m-base) var(--m-ease-emph) both;
+  animation: rise var(--m-base) var(--m-ease-out) backwards;
 }
 .set-shell {
   display: grid;
@@ -964,7 +961,7 @@ dialog.settings {
   border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: 0 18px 40px -14px #000;
-  animation: rise var(--m-slower) var(--m-ease-emph) both;
+  animation: rise var(--m-base) var(--m-ease-out) backwards;
 }
 .update-notice p {
   display: grid;
@@ -1969,7 +1966,7 @@ html {
   transition: transform var(--m-fast) var(--m-ease-out);
 }
 .bottom-nav button:active svg {
-  transform: scale(0.86);
+  transform: scale(0.95);
 }
 @media (prefers-reduced-motion: reduce) {
   .bottom-nav button:active svg {

@@ -59,3 +59,36 @@ test('Tippen auf die Abdunkelung: Sheet und Abdunkelung blenden zusammen aus', {
   assert.ok(mid.backdrop > 0.05 && mid.backdrop < 0.95, `Abdunkelung nicht mitten im Ausblenden: ${mid.backdrop}`);
   await phone.waitFor('!document.querySelector("dialog.sheet-host")', 'Sheet geschlossen', 5000);
 });
+
+test('Warteschlange lässt sich während des Einrastens ohne Sprung greifen', { skip }, async () => {
+  const { start, before, after } = await phone.eval(`(async () => {
+    const { queueSheet } = await import('/src/queueGestures.js');
+    const sheet = document.createElement('div');
+    sheet.className = 'queue queue-sheet';
+    sheet.style.height = '600px';
+    document.body.append(sheet);
+    const ctl = queueSheet(sheet, { animateIn: false, head: '.queue-sheet' });
+    const top = () => sheet.getBoundingClientRect().top;
+    const touch = (type, y) => {
+      const point = new Touch({ identifier: 1, target: sheet, clientX: 100, clientY: y });
+      sheet.dispatchEvent(new TouchEvent(type, { touches: [point], cancelable: true }));
+    };
+    try {
+      const start = top();
+      ctl.toggle();
+      touch('touchstart', 240);
+      // Zeit gezielt vorsetzen, damit die Messung unabhängig von der Bildrate ist.
+      const move = sheet.getAnimations().find((a) => a.transitionProperty === 'transform');
+      move.pause();
+      move.currentTime = move.effect.getTiming().duration / 3;
+      const before = top();
+      touch('touchmove', 220);
+      return { start, before, after: top() };
+    } finally {
+      ctl.destroy();
+      sheet.remove();
+    }
+  })()`);
+  assert.ok(start - before > 20, 'Blatt hat sich noch nicht bewegt');
+  assert.ok(Math.abs(after - before) < 2, `Sprung beim Greifen von ${before} auf ${after} px`);
+});

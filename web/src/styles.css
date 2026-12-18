@@ -632,7 +632,7 @@ input[type='range']::-moz-range-thumb {
   gap: 1rem;
   padding: 0.6rem 1rem;
   border-top: 1px solid var(--line);
-  animation: rise var(--m-slower) var(--m-ease-emph) both;
+  animation: rise var(--m-base) var(--m-ease-out) backwards;
   position: relative;
   background: color-mix(in srgb, var(--ambient) 7%, var(--deep));
   transition: background var(--m-ambient);
@@ -727,7 +727,7 @@ input[type='range']::-moz-range-thumb {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: 0 24px 60px -12px #000;
-  animation: rise var(--m-base) var(--m-ease-emph) both;
+  animation: rise var(--m-base) var(--m-ease-out) backwards;
 }
 .queue header {
   display: flex;
@@ -789,13 +789,12 @@ input[type='range']::-moz-range-thumb {
   color: var(--dim);
 }
 @keyframes rise {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(5px); }
 }
 
 /* ── Stimmung: Farbe des laufenden Covers ────────────────── */
-.frame,
-.page-wrap {
-  animation: appear var(--m-slow) both;
+.frame {
+  animation: appear var(--m-base) var(--m-ease-out) backwards;
 }
 @keyframes appear {
   from { opacity: 0; }
@@ -884,7 +883,7 @@ input[type='range']::-moz-range-thumb {
   border-radius: 8px;
   box-shadow: 0 40px 100px -20px #000, 0 0 0 1px color-mix(in srgb, var(--ink) 3%, transparent) inset;
   overflow: hidden;
-  animation: rise var(--m-base) var(--m-ease-emph) both;
+  animation: rise var(--m-base) var(--m-ease-out) backwards;
   margin: 12vh auto auto;
 }
 .palette-input {
@@ -1803,7 +1802,7 @@ dialog::backdrop {
   border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: 0 40px 100px -20px #000;
-  animation: rise var(--m-base) var(--m-ease-emph) both;
+  animation: rise var(--m-base) var(--m-ease-out) backwards;
 }
 .picker-body {
   display: grid;

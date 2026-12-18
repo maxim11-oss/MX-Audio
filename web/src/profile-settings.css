@@ -372,7 +372,7 @@ dialog.prof-dialog {
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 12px;
-  animation: rise var(--m-base) var(--m-ease-emph) both;
+  animation: rise var(--m-base) var(--m-ease-out) backwards;
 }
 dialog.prof-dialog[open] {
   display: flex;

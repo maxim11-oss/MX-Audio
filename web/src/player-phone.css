@@ -52,7 +52,7 @@
     gap: 0.9rem;
     padding: 0.75rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
     background: color-mix(in srgb, var(--ambient) 38%, #0c0c0c);
-    animation: rise var(--m-base) var(--m-ease-emph) both;
+    animation: rise var(--m-base) var(--m-ease-out) backwards;
     animation-duration: var(--m-base);
   }
 }

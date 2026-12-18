@@ -58,21 +58,15 @@ html.touch :is(img, .card, .track, .tracks li, .quick-tile, .mix) {
   user-select: text;
 }
 
-/* 3. Nachgeben beim Klicken und Tippen. `scale` statt `transform`, damit vorhandene Verschiebungen erhalten
-   bleiben. Am Handy geben .primary, .ghost und Chips schon über transform nach (motion-phone.css), deshalb dort
-   nur die übrigen, sonst würden sie doppelt kleiner. */
-:is(.secondary, .dd-bar-play):active:not(:disabled) {
-  scale: 0.97;
-}
-@media (min-width: 761px) {
-  :is(.primary, .ghost, .chips button):active:not(:disabled) {
-    scale: 0.97;
+/* Die Touch-Regeln in press.css übernehmen das Antippen. Mit der Maus nur
+   leicht nachgeben, ohne die Position der Schaltfläche zu verändern. */
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  html:not(.touch) :is(.primary, .secondary, .dd-bar-play, .ghost, .chips button) {
+    transition: scale var(--m-fast) var(--m-ease-out), background-color var(--m-fast) var(--m-ease-out),
+      color var(--m-fast) var(--m-ease-out), border-color var(--m-fast) var(--m-ease-out);
   }
-  html.touch :is(.card, .mix, .quick-tile, .stat-tile):active {
-    scale: 0.97;
-  }
-  html.touch :is(.tracks li, .track, .lib-row):active {
-    background-color: color-mix(in srgb, var(--ink) 9%, transparent);
+  html:not(.touch) :is(.primary, .secondary, .dd-bar-play, .ghost, .chips button):active:not(:disabled) {
+    scale: 0.985;
   }
 }
 

@@ -3,17 +3,17 @@
    „Als Nächstes“, Namen im Player), der Rest gab mal auf 0,98, 0,97, 0,92, 0,9 oder 0,86 nach, „Zurück“ und
    „Zufällig“ sprangen ohne Übergang (finish.css setzt `scale`, übergeblendet wurde nur `transform`), Titelzeilen
    wurden doppelt dunkel (Zeile und Knopf darin), Zeilen der Bibliothek schrumpften als Liste mit.
-   Jetzt gibt es genau drei Arten, und alle drücken schnell ein (70 ms) und kommen ruhig zurück (220 ms), damit
+   Jetzt gibt es genau drei Arten, und alle drücken schnell ein (70 ms) und kommen ruhig zurück (120 ms), damit
    auch ein kurzes Tippen sichtbar ist:
-   1. Flächen mit Text (Kacheln, Chips, Knöpfe): 0,97.
-   2. Symbole (Herz, Play, Weiter, ⋯, Profil): 0,9.
+   1. Flächen mit Text (Kacheln, Chips, Knöpfe): 0,985.
+   2. Symbole (Herz, Play, Weiter, ⋯, Profil): 0,95.
    3. Zeilen (Titel, Bibliothek als Liste, Menüs, „Als Nächstes“) und Namen: nur heller Hintergrund oder blasser,
       nichts wird kleiner.
    Gilt nur mit Touch (`html.touch`), der PC bleibt wie er ist. Weniger Bewegung: nichts schrumpft, nur Deckkraft. */
 
 html.touch {
   --press-in: 70ms;
-  --press-out: 220ms;
+  --press-out: var(--m-fast);
   --press-ease: var(--m-ease-out);
   --press-row: color-mix(in srgb, var(--ink) 9%, transparent);
 }
@@ -60,7 +60,7 @@ html.touch
     .np-card-more,
     .dd-bar-play
   ):active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.985);
   scale: none;
   opacity: 1;
   transition-duration: var(--press-in);
@@ -76,7 +76,7 @@ html.touch :is(.icon-btn, .play-btn, .card-play, .profile-btn) {
     color var(--press-out) var(--press-ease);
 }
 html.touch :is(.icon-btn, .play-btn, .card-play, .profile-btn):active:not(:disabled) {
-  transform: scale(0.9);
+  transform: scale(0.95);
   scale: none;
   transition-duration: var(--press-in);
 }
@@ -84,7 +84,7 @@ html.touch .bottom-nav button svg {
   transition: transform var(--press-out) var(--press-ease);
 }
 html.touch .bottom-nav button:active svg {
-  transform: scale(0.9);
+  transform: scale(0.95);
   transition-duration: var(--press-in);
 }
 
@@ -145,7 +145,7 @@ html.touch .player-left .player-now {
     opacity var(--press-out) var(--press-ease);
 }
 html.touch .player-left .player-now:active {
-  transform: scale(0.98);
+  transform: scale(0.99);
   opacity: 0.85;
   transition-duration: var(--press-in);
 }

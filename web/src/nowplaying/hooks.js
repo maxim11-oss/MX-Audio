@@ -35,13 +35,15 @@ export function useInlineLyrics(coverBox) {
     if (!from || !node || calm()) return;
     const to = node.getBoundingClientRect();
     if (!to.width) return;
-    node.animate(
+    const move = node.animate(
       [
         { transformOrigin: '0 0', transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(${from.width / to.width})` },
         { transformOrigin: '0 0', transform: 'translate3d(0, 0, 0) scale(1)' },
       ],
       { duration: MS.slow, easing: EASE_OUT }
     );
+    // Bei schnellem Umschalten erst die alte Bewegung lösen, dann das neue Ziel messen.
+    return () => move.cancel();
   }, [inlineLyrics]);
   return [inlineLyrics, toggleLyrics];
 }
@@ -59,6 +61,23 @@ export function useCoverCarousel({ track, index, inlineLyrics, stage }) {
   const shown = useRef(null);
   // Sprung zu einem Titel, der nicht daneben stand: Das alte Cover steht dann als Ersatz im Nachbarplatz
   const [ghost, setGhost] = useState(null);
+  const motion = useRef(null);
+  // Nur der aktuelle Lauf darf die Nachbar-Cover wieder ausblenden.
+  const glide = (node, x, duration) => {
+    motion.current?.cancel();
+    node.classList.add('moving');
+    const run = node.animate(
+      [{ transform: `translate3d(${x}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
+      { duration, easing: EASE_OUT }
+    );
+    motion.current = run;
+    run.onfinish = run.oncancel = () => {
+      if (motion.current !== run) return;
+      motion.current = null;
+      node.classList.remove('moving');
+      setGhost(null);
+    };
+  };
   const trackId = track?.id;
   useLayoutEffect(() => {
     const before = shown.current;
@@ -66,26 +85,22 @@ export function useCoverCarousel({ track, index, inlineLyrics, stage }) {
     const from = carry.current;
     carry.current = null;
     const node = strip.current;
+    motion.current?.cancel();
+    motion.current = null;
+    node?.classList.remove('moving');
+    setGhost(null);
     if (!before || !track || before.id === track.id || !node || calm()) return;
     const dir = from != null ? (from < 0 ? 1 : -1) : index >= before.index ? 1 : -1;
     // Titel und Künstler kommen aus derselben Richtung
-    stage.current?.style.setProperty('--swap', `${dir * 18}px`);
+    stage.current?.style.setProperty('--swap', `${dir * 10}px`);
     // Kleines Cover mit Songtext darunter: ohne Nachbarn, das Bild blendet nur über
     if (inlineLyrics) {
-      node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MS.base, easing: EASE_OUT });
+      motion.current = node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MS.base, easing: EASE_OUT });
       return;
     }
     if (before.index !== index - dir) setGhost({ dir, imageId: before.imageId });
     const start = dir * (node.offsetWidth + 24) + (from || 0);
-    // Die Nachbar-Cover sind nur zu sehen, solange sich der Streifen bewegt (moving bzw. swiping, polish-phone.css)
-    node.classList.add('moving');
-    const run = node.animate([{ transform: `translate3d(${start}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: MS.slow, easing: EASE_OUT });
-    const done = () => {
-      node.classList.remove('moving');
-      setGhost(null);
-    };
-    run.onfinish = done;
-    run.oncancel = done;
+    glide(node, start, MS.slow);
   }, [trackId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Wischen über das Cover: Die Geste gibt beim Loslassen ab (swipe.js, handoff). Wechselt der Titel nicht
   // (Ende der Warteschlange, oder Zurück springt nur an den Anfang), federt der Streifen von dort zurück.
@@ -99,10 +114,7 @@ export function useCoverCarousel({ track, index, inlineLyrics, stage }) {
       if (left == null || calm()) return;
       const node = strip.current;
       if (!node) return;
-      node.classList.add('moving');
-      const run = node.animate([{ transform: `translate3d(${left}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: MS.base, easing: EASE_OUT });
-      run.onfinish = () => node.classList.remove('moving');
-      run.oncancel = () => node.classList.remove('moving');
+      glide(node, left, MS.base);
     });
   };
   return { strip, ghost, swipeTo };

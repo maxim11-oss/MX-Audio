@@ -13,11 +13,11 @@
   }
   .player-left .icon-btn,
   .player .play-btn {
-    transition: transform var(--m-fast) var(--m-ease-out), color var(--m-fast) var(--m-ease-out);
+    transition: scale var(--m-fast) var(--m-ease-out), color var(--m-fast) var(--m-ease-out);
   }
   .player-left .icon-btn:active,
   .player .play-btn:active {
-    transform: scale(0.9);
+    scale: 0.95;
   }
   /* Die Linie wird nur gestreckt statt in der Breite verändert; die Zeit zwischen zwei Werten füllt sie weich */
   .player-progress {
@@ -34,9 +34,6 @@
   .player-text {
     animation: np-fade var(--m-base) var(--m-ease-out) backwards;
   }
-  .player-now > .cover {
-    animation-duration: var(--m-base);
-  }
 }
 
 /* Weniger Bewegung: nur ein- und ausblenden. Ziehen folgt weiter dem Finger (direkte Manipulation). */
@@ -50,6 +47,7 @@
   .player-left .player-now:active,
   .player-left .icon-btn:active,
   .player .play-btn:active {
+    scale: none;
     transform: none;
   }
 }

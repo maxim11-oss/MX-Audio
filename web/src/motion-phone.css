@@ -1,7 +1,7 @@
 /* Bewegung am Handy (max-width: 760px), ruhig und einheitlich wie Spotify. Tokens gelten seit 6.12.2026 auch für PC und Tablet (styles.css).
    Regeln:
    1. Zeiten und Kurven nur aus den Tokens unten (--m-fast / --m-base / --m-slow, --m-ease-out / --m-ease-in).
-   2. Pro Seitenwechsel genau EINE Animation: die Seite selbst blendet ein (opacity, 6px Versatz). Alles darin
+   2. Pro Seitenwechsel genau EINE Animation: die Seite selbst blendet ein (opacity, siehe app.css). Alles darin
       (Raster, Zeilen, Abschnitte, Filter) erscheint ohne eigene Einblendung.
    3. Überlagerungen (Menüs, Dialoge, Toasts) öffnen kurz mit opacity + leichtem scale/translateY.
    4. Tipp-Feedback einheitlich über :active (Kacheln scale, Zeilen Hintergrund), nur transform/opacity/background-color.
@@ -25,7 +25,7 @@
   .icon-btn,
   .play-btn,
   .bottom-nav button {
-    transition: transform var(--m-fast) var(--m-ease-out), opacity var(--m-fast) var(--m-ease-out),
+    transition: scale var(--m-fast) var(--m-ease-out), transform var(--m-fast) var(--m-ease-out), opacity var(--m-fast) var(--m-ease-out),
       background-color var(--m-fast) var(--m-ease-out);
   }
   .tracks li:active,
@@ -43,7 +43,7 @@
   .chips button:active,
   .primary:active:not(:disabled),
   .ghost:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(0.985);
     opacity: 1;
   }
 
@@ -68,18 +68,6 @@
 }
 
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
-  /* Seite: die einzige Animation beim Wechsel (Ansichten und Suche) */
-  .music [class^='view-'],
-  .pane:not([hidden]) {
-    animation: m-page-in var(--m-base) var(--m-ease-out) backwards;
-  }
-  @keyframes m-page-in {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
-  }
-
   /* Kopf-Farbverlauf: kurzes, ruhiges Einblenden */
   .detail[style*='--head-tint']::before,
   .album-main[style*='--head-tint']::before {
@@ -92,13 +80,7 @@
   .palette,
   .update-notice,
   .queue {
-    animation: m-pop var(--m-base) var(--m-ease-out) both;
-  }
-  @keyframes m-pop {
-    from {
-      opacity: 0;
-      transform: translateY(8px) scale(0.97);
-    }
+    animation: rise var(--m-base) var(--m-ease-out) backwards;
   }
   /* Seitenmenü: Schublade ohne Nachfedern */
   dialog.phone-menu {
@@ -108,8 +90,6 @@
 
 /* Weniger Bewegung: nichts wandert, Wechsel nur noch als Opacity */
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
-  .music [class^='view-'],
-  .pane:not([hidden]),
   .menu:popover-open,
   .picker,
   .palette,

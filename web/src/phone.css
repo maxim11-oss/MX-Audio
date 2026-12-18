@@ -12,27 +12,6 @@
   }
 }
 
-/* ── Handy: Bewegung ohne View Transitions (siehe morph.js) ──
-   Statt die ganze Seite abzufotografieren, bewegt sich nur, was neu kommt: Geöffnete Seiten blenden mit einem
-   kleinen Ruck ein, der große Player gleitet wie bei Spotify von unten herein und beim Schließen wieder hinaus.
-   Nur transform und opacity, damit das Handy es auf der Grafikkarte erledigt. */
-@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
-  .music [class^='view-'] {
-    animation: phone-view-in var(--m-base) var(--m-ease-emph) backwards;
-  }
-  @keyframes phone-view-in {
-    from {
-      opacity: 0;
-      transform: translateX(18px);
-    }
-  }
-  @keyframes phone-sheet-in {
-    from {
-      transform: translateY(100%);
-    }
-  }
-}
-
 /* ── Handy: Mini-Player wie bei Spotify ──────────────────────
    Karte in der Farbe des Covers mit kleinem Cover, Titel und Künstler; rechts nur Favorit und Abspielen (ohne
    Kreis), Vor und Zurück gehen über Wischen auf dem Titel. Unten eine dünne Linie mit dem Fortschritt. */

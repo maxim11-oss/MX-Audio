@@ -42,6 +42,14 @@ try {
       await page.waitFor('!!document.querySelector(".track")', 'Start', 30000);
       await sleep(2000);
     });
+    // Bibliothek am Handy mit Coverfarbe oben: die Filterleiste darf darauf keinen schwarzen Balken zeigen
+    if (view.mobile) {
+      await step(page, `${name}-6-bibliothek`, async () => {
+        await page.tap('js:[...document.querySelectorAll(".bottom-nav button")].find((b) => b.innerText.includes("Bibliothek"))');
+        await page.waitFor(`!!document.querySelector('main .tabs.shelf')`, 'Bibliothek', 30000);
+      });
+      await step(page, `${name}-7-bibliothek-unten`, () => page.eval(`(() => { const el = document.querySelector(${JSON.stringify(SCROLLER)}) || document.scrollingElement; el.scrollTop = 400; })()`));
+    }
     await closePage(page);
   }
 } catch (e) {

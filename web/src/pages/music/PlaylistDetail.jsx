@@ -11,7 +11,7 @@ import { matcher, placeWishlist } from '../../importLib.js';
 import { addArrived, arrivals } from '../../jetztDa.js';
 import { useNarrow } from '../../narrow.js';
 import { ShareItem } from '../../ShareSheet.jsx';
-import { toTrack } from '../../player.jsx';
+import { toTrack, usePlayerActions } from '../../player.jsx';
 import { useHeardPlays } from '../../heardPlays.js';
 import { tap } from '../../haptics.js';
 import { notice, noticeAction } from '../../toast.js';
@@ -26,7 +26,7 @@ import { matchesQuery, tintStyle, ddStyle, titleStep, lengthText, useHeadPast, D
 import { PLAYLIST_SORTS, playlistSortKey, readPlaylistSort, sortPlaylistRows } from './playlistSort.js';
 import { Status } from './shared.jsx';
 import { loadLibrary } from './lazy.js';
-import { PlayButtons } from './PlayButtons.jsx';
+import { PlayButtons, useNow } from './PlayButtons.jsx';
 import { editPlaylist, addSongs } from './PlaylistDialogs.jsx';
 import { TrackList } from './TrackList.jsx';
 
@@ -405,12 +405,12 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
           <TrackList items={listItems} showAlbum table view="playlist" plays={heard} onRemove={remove} from={fromPlaylist(id, name)} />
         </>
       )}
-      {tracks.length > 0 && !query && <PlaylistSuggestions key={id} id={id} have={tracks} />}
+      {tracks.length > 0 && !query && <PlaylistSuggestions key={id} id={id} name={name} have={tracks} />}
     </>
   );
 }
 
-function PlaylistSuggestions({ id, have }) {
+function PlaylistSuggestions({ id, name, have }) {
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -468,6 +468,14 @@ function PlaylistSuggestions({ id, have }) {
 
   const isNew = useMemo(() => newPlaylistTracks(have), [have]);
   const shown = rows?.filter(isNew);
+  // Antippen spielt den Titel wie bei Spotify; danach laufen die übrigen Empfehlungen weiter
+  const player = usePlayerActions();
+  const { trackId } = useNow();
+  const play = (item) => {
+    tap();
+    const queue = shown.map(toTrack);
+    player.playTracks(queue, shown.indexOf(item), { from: fromPlaylist(id, name) });
+  };
   return (
     <section className="pm-sug" aria-label="Empfohlene Titel">
       <div className="pm-sug-head">
@@ -486,12 +494,14 @@ function PlaylistSuggestions({ id, have }) {
           {shown.map((item) => {
             const track = toTrack(item);
             return (
-              <li key={item.Id}>
-                <Cover id={track.imageId} size={96} />
-                <span className="pm-sug-text">
-                  <strong>{item.Name}</strong>
-                  <small>{[track.artist, track.album].filter(Boolean).join(' · ')}</small>
-                </span>
+              <li key={item.Id} className={trackId === item.Id ? 'now' : undefined}>
+                <button className="pm-sug-play" onClick={() => play(item)} aria-label={`${item.Name} abspielen`} aria-current={trackId === item.Id || undefined}>
+                  <Cover id={track.imageId} size={96} />
+                  <span className="pm-sug-text">
+                    <strong>{item.Name}</strong>
+                    <small>{[track.artist, track.album].filter(Boolean).join(' · ')}</small>
+                  </span>
+                </button>
                 <button className="pm-add" onClick={() => add(item)} disabled={busy || adding.has(item.Id)} aria-label={`${item.Name} zur Playlist hinzufügen`} title="Hinzufügen">
                   <Icon name="plus" size={18} />
                 </button>
