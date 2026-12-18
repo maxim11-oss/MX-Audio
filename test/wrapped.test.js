@@ -47,3 +47,21 @@ test('Namen für die große Schrift', () => {
   assert.equal(plain('🐘'), '🐘');
   assert.equal(plain('One More Night in the City (Extended Edition with a Long Subtitle)'), 'One More Night in the City');
 });
+
+test('Hörtage folgen dem Kalender und das Top-Album bleibt auch ohne Bild', () => {
+  const data = {
+    perDay: [{ date: '2026-12-12', seconds: 3600 }, { date: '2026-12-01', seconds: 1800 }],
+    topAlbums: [{ name: 'Album', artist: 'Band', plays: 4, hasImage: false }],
+  };
+  const week = storyInfo('week', data, monday, true);
+  const month = storyInfo('month', data, monday);
+  assert.deepEqual(week.days.values, [0, 0, 0, 0, 0, 3600, 0]);
+  assert.equal(week.days.peak, 5);
+  assert.equal(month.days.offset, 1);
+  assert.equal(month.days.values.length, 31);
+  assert.equal(month.days.peak, 11);
+  for (const info of [week, month]) {
+    assert.equal(info.album.image, null);
+    assert.deepEqual(scenesFor(info).map((scene) => scene.id), ['auftakt', 'tage', 'album', 'uebersicht']);
+  }
+});

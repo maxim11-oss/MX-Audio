@@ -471,11 +471,11 @@ const markReadLater = (friendId) => {
   readTimer = setTimeout(() => markRead(friendId).catch(() => {}), 600);
 };
 
-async function post(friendId, body) {
+async function post(friendId, body, endpoint = 'messages') {
   ok(friendId);
   setChat(friendId, { sending: true, error: null });
   try {
-    const data = await act(`/threads/${friendId}/messages`, { method: 'POST', body });
+    const data = await act(`/threads/${friendId}/${endpoint}`, { method: 'POST', body });
     const message = data?.message || data;
     // Dieselbe Nachricht kann gleich noch einmal über den Long-Poll kommen: merge() erkennt sie an der id
     take(friendId, message && idOf(message) !== undefined ? [message] : []);
@@ -486,6 +486,8 @@ async function post(friendId, body) {
     throw err;
   }
 }
+export const sendWrapped = (friendId, image, text) => post(friendId, { image, text }, 'wrapped');
+export const loadWrapped = (friendId, id) => act(`/threads/${ok(friendId)}/wrapped/${Number(id)}`);
 export const sendText = (friendId, text) => post(friendId, { type: 'text', text: String(text).replace(/\s+$/, '').slice(0, 1000) });
 export const sendTrack = (friendId, trackId) => post(friendId, { type: 'track', trackId });
 export const sendPlaylist = (friendId, shareId) => post(friendId, { type: 'playlist', shareId });

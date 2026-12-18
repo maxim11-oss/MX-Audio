@@ -11,8 +11,8 @@
   width: 3.25rem;
   height: 3.75rem;
   border-radius: 6px;
-  background: #19382c;
-  color: #a7e6bf;
+  background: #412419;
+  color: #ffbb8e;
 }
 .story-entry-pic img.cover {
   width: 100%;
@@ -59,7 +59,7 @@ dialog.stat-story:focus-visible {
   --edge: 0.9rem;
   position: relative;
   flex: none;
-  height: min(100dvh - 3rem, (100vw - 9rem) * 16 / 9);
+  height: min(100dvh - 3rem, (100vw - 2rem) * 16 / 9);
   aspect-ratio: 9 / 16;
   overflow: hidden;
   border-radius: 10px;
@@ -196,24 +196,6 @@ dialog.stat-story:focus-visible {
 .story-foot .story-note {
   bottom: calc(100% + 0.25rem);
 }
-.story-side {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 3.25rem;
-  height: 3.25rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: rgb(243 241 238 / 0.6);
-}
-.story-side.next svg {
-  rotate: 180deg;
-}
-.story-side:disabled {
-  visibility: hidden;
-}
 .story-wait {
   position: absolute;
   inset: 0;
@@ -227,7 +209,6 @@ dialog.stat-story:focus-visible {
   pointer-events: auto;
 }
 @media (hover: hover) {
-  .story-side:hover,
   .story-period button:hover {
     color: #fff;
   }
@@ -254,8 +235,5 @@ dialog.stat-story:focus-visible {
   }
   .story-foot {
     padding-bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
-  }
-  .story-side {
-    display: none;
   }
 }

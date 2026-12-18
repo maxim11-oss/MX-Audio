@@ -1,4 +1,8 @@
+import CardShare from '../../wrapped/CardShare.jsx';
+import { drawYearSlide } from '../../statCards.js';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { useStorySwipe } from '../../wrapped/useStorySwipe.js';
+import { landscape, paintLandscape } from '../../wrapped/landscape.js';
 import { yearRing } from './recapDays.js';
 import { YearPoster } from './YearPoster.jsx';
 import { Cover } from '../../Cover.jsx';
@@ -65,13 +69,60 @@ const ListeningRing = memo(function ListeningRing({ daily }) {
   );
 });
 
-function Grooves() {
+function YearLandscape({ intro, stopped, reduced }) {
+  const ref = useRef(null);
+  const layers = useRef(null);
+  const elapsed = useRef(0);
+  useEffect(() => {
+    elapsed.current = 0;
+  }, [intro]);
+  useEffect(() => {
+    layers.current ??= landscape('year');
+    const ctx = ref.current.getContext('2d');
+    let frame;
+    let previous = performance.now();
+    const paint = (now) => {
+      if (!stopped) elapsed.current += Math.min(100, now - previous);
+      previous = now;
+      const t = reduced || !intro ? 60 : elapsed.current / 1000;
+      paintLandscape(ctx, layers.current, t, intro ? '365' : '');
+      if (!stopped && t < 6) frame = requestAnimationFrame(paint);
+    };
+    paint(previous);
+    return () => cancelAnimationFrame(frame);
+  }, [intro, stopped, reduced]);
+  return <div className="recap-landscape" aria-hidden="true"><canvas ref={ref} width="900" height="1600" /></div>;
+}
+
+function Minutes({ value, stopped, reduced }) {
+  const ref = useRef(null);
+  const elapsed = useRef(stopped ? 1450 : 0);
+  useEffect(() => {
+    if (reduced || stopped) return undefined;
+    let frame;
+    let previous = performance.now();
+    const count = (now) => {
+      elapsed.current += Math.min(100, now - previous);
+      previous = now;
+      const progress = Math.min(1, elapsed.current / 1450);
+      ref.current.textContent = number.format(Math.round(value * (1 - (1 - progress) ** 3)));
+      if (progress < 1) frame = requestAnimationFrame(count);
+    };
+    count(previous);
+    return () => cancelAnimationFrame(frame);
+  }, [value, reduced, stopped]);
+  return <h2 className="recap-giant" aria-label={number.format(value)} style={{ '--digits': number.format(value).length }}>
+    <span ref={ref} aria-hidden="true">{number.format(value)}</span>
+  </h2>;
+}
+
+function YearCard({ stopped, children }) {
+  // Beim manuellen Blättern in Pause die neue Karte sofort vollständig zeigen.
+  const [still] = useState(stopped);
   return (
-    <svg className="recap-grooves" viewBox="-200 -200 400 400" aria-hidden="true">
-      {Array.from({ length: 28 }, (_, i) => (
-        <ellipse key={i} rx="185" ry="78" transform={`rotate(${i * 6.43})`} />
-      ))}
-    </svg>
+    <section className="recap-card" data-still={still}>
+      <div className="recap-content" aria-live="polite">{children}</div>
+    </section>
   );
 }
 
@@ -81,14 +132,14 @@ function RecapView({ recap, onClose }) {
   const [paused, setPaused] = useState(manual);
   const [holding, setHolding] = useState(false);
   const [hidden, setHidden] = useState(document.hidden);
-  const stopped = paused || holding || hidden;
-  const press = useRef(null);
+  const [sharing, setSharing] = useState(null);
+  const stage = useRef(null);
+  const stopped = paused || holding || hidden || !!sharing;
   const clock = useRef({ index: 0, left: CARD_MS });
   useEffect(() => {
     const change = () => {
       setHidden(document.hidden);
       if (document.hidden) {
-        press.current = null;
         setHolding(false);
       }
     };
@@ -108,11 +159,9 @@ function RecapView({ recap, onClose }) {
   const cards = [{
     key: 'intro',
     node: (
-      <div className="recap-center">
-        <p className="recap-kicker">Deine letzten</p>
-        <h2 className="recap-giant">365</h2>
-        <p className="recap-name">Tage in Musik</p>
+      <div className="recap-intro">
         <p className="recap-small">{period}</p>
+        <h2>Dein Jahr<br />in Musik.</h2>
       </div>
     ),
   }];
@@ -123,7 +172,7 @@ function RecapView({ recap, onClose }) {
         <p className="recap-kicker">{recap.estimated ? 'Geschätzte Hörzeit' : 'Deine Hörzeit'}</p>
         <div className="recap-dial">
           {best && <ListeningRing daily={recap.daily} />}
-          <h2 className="recap-giant" style={{ '--digits': number.format(minutes).length }}>{number.format(minutes)}</h2>
+          <Minutes value={minutes} stopped={stopped} reduced={manual} />
           <p className="recap-name">{minutes === 1 ? 'Minute' : 'Minuten'}</p>
         </div>
         {best ? (
@@ -143,6 +192,9 @@ function RecapView({ recap, onClose }) {
       <div className="recap-center">
         <p className="recap-kicker">Deine längste Hörserie</p>
         <h2 className="recap-giant">{streak.length}</h2>
+        <div className="recap-chain" aria-hidden="true">
+          {Array.from({ length: Math.min(streak.length, 31) }, (_, i) => <i key={i} />)}
+        </div>
         <p className="recap-name">Tage in Folge</p>
         <p className="recap-small">{dayLabel(streak.start, date)} – {dayLabel(streak.end, date)}</p>
       </div>
@@ -253,7 +305,7 @@ function RecapView({ recap, onClose }) {
   }, [index, stopped, last]);
   useEffect(() => {
     const onKey = (e) => {
-      if (document.querySelector('.recap-poster[open]') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (sharing || document.querySelector('.recap-poster[open]') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === 'Home') setIndex(0);
       else if (e.key === 'End') setIndex(last);
       else if (e.key === 'ArrowRight') step(1);
@@ -268,30 +320,19 @@ function RecapView({ recap, onClose }) {
   });
   const card = cards[Math.min(index, last)];
 
-  // Kurz tippen: links zurück, sonst weiter. Länger halten (über 250 ms): nur anhalten
-  const down = (e) => {
-    if (!e.isPrimary || e.button !== 0 || e.target.closest('button')) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    press.current = { at: Date.now(), x: e.clientX, y: e.clientY };
-    setHolding(true);
-  };
-  const up = (e) => {
-    if (!e.isPrimary) return;
-    const start = press.current;
-    press.current = null;
-    setHolding(false);
-    if (!start) return;
-    const dx = e.clientX - start.x;
-    if (Math.abs(e.clientY - start.y) > Math.max(8, Math.abs(dx))) return;
-    if (Math.abs(dx) > 50) return step(dx < 0 ? 1 : -1);
-    if (Date.now() - start.at > 250) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    step(e.clientX - box.left < box.width * 0.3 ? -1 : 1);
-  };
+  const share = () => setSharing({
+    canvas: drawYearSlide(card.key, recap, stage.current.querySelector('.recap-pic img')),
+    name: `MX Audio Jahr ${period} ${card.key}.png`,
+  });
+  const gestures = useStorySwipe({
+    share,
+    index, last, reduced: manual, hold: setHolding, step, back: () => step(-1), close: onClose,
+  });
 
   return (
     <Dialog className="recap" label="Dein Jahr" onClose={onClose} focusSelf>
-      <div className="recap-stage" data-slide={card.key} data-paused={stopped}>
+      {sharing && <CardShare card={sharing} onClose={() => setSharing(null)} />}
+      <div ref={stage} className="recap-stage" data-slide={card.key} data-paused={stopped}>
         <ol className="recap-progress" aria-hidden="true">
           {cards.map((c, i) => (
             <li key={c.key} className={i < index ? 'done' : i === index ? 'now' : ''}>
@@ -306,20 +347,16 @@ function RecapView({ recap, onClose }) {
               <Icon name={paused ? 'play' : 'pause'} size={18} />
             </button>
           )}
+          <button className="icon-btn" onClick={share} aria-label="Karte teilen"><Icon name="send" size={19} /></button>
           <button className="icon-btn" onClick={onClose} aria-label="Schließen"><Icon name="close" size={22} /></button>
         </div>
-        <div className="recap-tap" onPointerDown={down} onPointerUp={up} onPointerCancel={() => { press.current = null; setHolding(false); }}>
-          <section className="recap-card" key={card.key}>
-            {card.key !== 'minutes' && <Grooves />}
-            <div className="recap-content" aria-live="polite">{card.node}</div>
-          </section>
+        <div className="recap-tap" {...gestures}>
+          <YearLandscape intro={card.key === 'intro'} stopped={stopped} reduced={manual} />
+          <YearCard key={card.key} stopped={stopped}>{card.node}</YearCard>
         </div>
         <div className="recap-nav">
-          <button className="icon-btn" disabled={!index} aria-label="Zurück" onClick={() => step(-1)}><Icon name="back" size={22} /></button>
           <span aria-live="polite">{index + 1} / {cards.length}</span>
-          {index === last
-            ? <button className="recap-replay" onClick={() => { setPaused(manual); setIndex(0); }}>Nochmal</button>
-            : <button className="icon-btn" aria-label="Weiter" onClick={() => step(1)}><Icon name="back" size={22} /></button>}
+          {index === last && <button className="recap-replay" onClick={() => { setPaused(manual); setIndex(0); }}>Nochmal</button>}
         </div>
       </div>
     </Dialog>

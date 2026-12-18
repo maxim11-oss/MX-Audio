@@ -1148,6 +1148,32 @@ test('Offline gehört, wieder online, Stopp schlägt fehl, nach Neustart genau e
   }
 });
 
+async function swipeAndTestShare(page, selector) {
+  const { x, y } = await page.center(selector);
+  // Ziehen mit gedrückter Taste: ohne button: 'left' gilt die Bewegung als losgelassen und die Erfassung endet
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y: y + 145, button: 'left', buttons: 1, clickCount: 1 });
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y + 70, button: 'left', buttons: 1 });
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 });
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  await page.waitFor('document.querySelector(".wrapped-share[open] .ws-preview img")?.naturalWidth === 1080', 'Karte teilen');
+  await page.click('.ws-actions .ws-send');
+  await page.click('.ws-compose textarea');
+  await page.cdp('Input.insertText', { text: 'Unser Song 🔥' });
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End' });
+  await page.click('.ws-head button[aria-label="Zurück"]');
+  await page.click('.ws-actions .ws-send');
+  assert.equal(await page.eval('document.querySelector(".ws-compose textarea").value'), 'Unser Song 🔥');
+  await page.click('.ws-head button[aria-label="Zurück"]');
+  await page.run(() => document.addEventListener('click', function intercept(e) {
+    if (!e.target.matches('a[download]')) return;
+    e.preventDefault();
+    document.removeEventListener('click', intercept, true);
+  }, true));
+  await page.click('.ws-actions button:first-child');
+  await page.waitFor('!document.querySelector(".wrapped-share")', 'Nach Speichern wieder im Rückblick');
+  assert.ok(await page.eval(`document.querySelector("${selector}")?.getBoundingClientRect().height > 0`));
+}
+
 test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemeinsam', { skip }, async () => {
   const page = await browser.newPage({ width: 1280, height: 720 });
   await fakeLastfm(page);
@@ -1155,7 +1181,7 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
   const topTracks = [{ item, plays: 4 }, { item: { ...item, Id: IDS.hellsBells }, plays: 3 }];
   await page.fake('*/api/music/stats*', (url) => ({
     range: new URL(url).searchParams.get('range'), days: 7, seconds: url.includes('range=lastWeek') ? 3600 : 1470, plays: 7, tracks: 1, activeDays: 1,
-    perDay: [], heat: [], topTracks, topArtists: [], topAlbums: [],
+    perDay: [], heat: [], topTracks, topArtists: [], topAlbums: [{ name: 'Album', artist: 'Eine Band', plays: 7, hasImage: false }],
   }));
   try {
     await openStats(page);
@@ -1163,11 +1189,12 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
     assert.deepEqual(result, [7]);
     for (const period of ['Woche', 'Monat']) {
       if (period === 'Monat') await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Monat")');
-      await page.waitFor('!!document.querySelector(".story-entry-pic.ready")', period + ' gezeichnet');
+      const title = period === 'Monat' ? 'Monatsrückblick' : 'Weekly Wrapped';
+      await page.waitFor(`document.querySelector(".story-entry strong")?.textContent === "${title}"`, period + ' gezeichnet');
       await page.click('.story-entry');
       await page.waitFor('!!document.querySelector(".story-stage canvas")', period + ' geöffnet');
-      // Auftakt, Minuten, Song, Übersicht: Uhr, Künstler und Ranglisten haben hier keine Daten
-      assert.equal(await page.eval('document.querySelectorAll(".story-progress li").length'), 4);
+      // Auftakt, Minuten, Song, Album, Übersicht: Uhr, Künstler und Ranglisten haben hier keine Daten
+      assert.equal(await page.eval('document.querySelectorAll(".story-progress li").length'), 5);
       assert.ok(await page.run(() => {
         const stage = document.querySelector('.story-stage').getBoundingClientRect();
         return stage.height > 600 && stage.top >= 0 && stage.bottom <= innerHeight;
@@ -1177,7 +1204,11 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
       if (period === 'Woche') {
         await page.click('.story-period button:first-child');
         await page.waitFor(`document.querySelector(".story-period button")?.ariaPressed === "true" && !!${label}`, 'Laufende Woche');
-        await key('ArrowRight');
+        const { x, y } = await page.center('.story-stage canvas');
+        await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1 });
+        await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x - 85, y, buttons: 1 });
+        await page.waitFor('document.querySelector(".story-stage canvas").style.transform.includes("translateX(-")', 'Karte folgt dem Finger');
+        await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x - 85, y, button: 'left' });
         await page.waitFor(`${label}?.includes("25 Minuten")`, 'Laufende Woche, Minuten');
         await key('Home');
         await page.click('.story-period button:last-child');
@@ -1185,8 +1216,15 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
         await key('ArrowRight');
         await page.waitFor(`${label}?.includes("1 Stunde")`, 'Letzte volle Woche, Minuten');
       }
+      const beforeShare = await page.eval(label);
+      await swipeAndTestShare(page, '.story-stage canvas');
+      assert.equal(await page.eval(label), beforeShare);
       await key('End');
       await page.waitFor('!!document.querySelector(".story-foot")', 'Übersicht angesprungen');
+      await key('ArrowLeft');
+      await page.waitFor(`${label}?.includes("Dein Top-Album, Album, Eine Band, 7 Mal")`, 'Album ohne Cover');
+      await key('End');
+      await page.waitFor('!!document.querySelector(".story-foot")', 'Zurück zur Übersicht');
       // Gleiche Aufnahmen zählen zusammen
       assert.match(await page.eval(label), /Ein Song, 7 Mal/);
       // Das gezeichnete Bild ist nicht leer und lässt sich auslesen, also auch speichern
@@ -1225,13 +1263,14 @@ test('Jahr mit einem langen Songtitel, fehlendem Cover und reduzierter Bewegung'
     await page.click('.recap-year');
     await page.waitFor('!!document.querySelector(".recap-controls [aria-label=Fortsetzen]")', 'Manuell starten');
     assert.equal(await page.eval('document.querySelectorAll(".recap-progress li").length'), 4);
-    await page.click('.recap-nav [aria-label=Weiter]');
+    await page.click('.recap-tap');
     await page.waitFor('document.querySelector(".recap-dial .recap-name")?.innerText === "Minute"', 'Eine Minute');
-    await page.click('.recap-nav [aria-label=Weiter]');
+    await page.click('.recap-tap');
     await page.waitFor('!!document.querySelector(".recap-ranking .cover-empty")', 'Ersatzbild');
+    await swipeAndTestShare(page, '.recap-tap');
     assert.equal(await text(page, '.recap-ranking h2'), title);
     assert.ok(await page.eval('document.querySelector(".recap-content").scrollWidth <= 360'));
-    await page.click('.recap-nav [aria-label=Weiter]');
+    await page.click('.recap-tap');
     await page.waitFor('!!document.querySelector(".recap-export button:enabled")', 'Poster ohne Künstler');
     await page.click('.recap-preview');
     await page.waitFor('!!document.querySelector(".recap-poster[open]")', 'Poster offen');

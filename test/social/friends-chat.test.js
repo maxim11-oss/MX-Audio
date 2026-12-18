@@ -292,3 +292,25 @@ test('showNow und showRecent steuern, was ein Freund im Profil sieht', async () 
   assert.equal((await s.get('bob', `/v1/profiles/${bob.id}/recent`)).body.visible, true);
   assert.equal(mock.calls(/user_usage_stats/).length > 0, true);
 });
+
+test('Chat: Rückblick und Text bleiben zusammen, das Bild ist nur im eigenen Thread abrufbar', async () => {
+  const s = await fresh();
+  await befriend(s, 'alice', 'bob');
+  await befriend(s, 'alice', 'carol');
+  const image = fs.readFileSync(new URL('./wrapped.jpg', import.meta.url), 'base64');
+  const base = `/v1/threads/${bob.id}/wrapped`;
+  assert.equal((await s.post('alice', base, { image: 'kaputt' })).status, 400);
+  const sent = await s.post('alice', base, { image, text: 'Unser Song 🔥' });
+  assert.equal(sent.status, 200);
+  const { message } = sent.body;
+  assert.equal(message.type, 'text');
+  assert.equal(message.wrapped, true);
+  assert.equal(message.text, 'Unser Song 🔥');
+  assert.equal(message.image, undefined);
+  const thread = `/v1/threads/${alice.id}`;
+  assert.deepEqual((await s.get('bob', thread + '/messages')).body.messages, [message]);
+  const url = `${thread}/wrapped/${message.id}`;
+  assert.equal((await s.get('bob', url)).body.image, image);
+  assert.equal((await s.get('carol', url)).status, 404);
+  assert.equal((await s.post('alice', base, { image })).body.message.wrapped, true);
+});

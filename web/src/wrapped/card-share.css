@@ -1,0 +1,49 @@
+dialog.wrapped-share {
+  width: min(100vw, 440px); max-width: 100vw; max-height: 100dvh; padding: 0; border: 0;
+  background: radial-gradient(ellipse at 63% 39%, #fa8f46, #91391f 30%, #3b1516 50%, #150e0f 74%);
+  color: #fff4df; border-radius: 20px; margin: auto;
+}
+.wrapped-share::backdrop { background: #090506eb; }
+.ws-body {
+  box-sizing: border-box; height: min(100dvh, 860px); overflow: auto; display: flex; flex-direction: column;
+  gap: 16px; padding: max(18px, env(safe-area-inset-top)) 5% max(24px, env(safe-area-inset-bottom));
+}
+.ws-body button {
+  display: flex; align-items: center; justify-content: center; gap: 8px; border: none; padding: 0;
+  color: inherit; background: #fff2db19; border-radius: 40px; font-size: 14px; font-weight: 650;
+}
+.ws-body button:disabled { opacity: .53; }
+.ws-head, .ws-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; }
+.ws-head button { width: 36px; height: 36px; }
+.ws-preview { flex: 1; min-height: 58px; display: grid; place-items: center; container-type: size; }
+.ws-preview img {
+  display: block; pointer-events: none; width: min(87cqw, 56.25cqh); aspect-ratio: 9/16; border-radius: 13px;
+  box-shadow: 0 16px 38px #16060066; transition: width .4s cubic-bezier(.22,.85,.23,1);
+}
+[data-picking=true] .ws-preview img { width: min(56cqw, 56.25cqh); }
+.ws-actions button { flex: 1; height: 48px; }
+/* Beim Wechsel zu „An Freunde“ schrumpft das Bild 0,4 s lang und ragt kurz über die Knöpfe: die bleiben oben */
+.ws-actions, .ws-compose { position: relative; z-index: 1; }
+.ws-body .ws-send { flex: 1.19; background: #fff2d6; color: #24110b; min-height: 48px; width: 100%; }
+.ws-compose strong { font-size: 18px; }
+.ws-people { display: flex; gap: 6px; overflow-x: auto; padding: 14px 0; }
+.ws-people button { position: relative; flex-direction: column; flex: 0 0 64px; background: none; font-size: 13px; }
+.ws-people .avatar { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #733227; overflow: hidden; }
+.ws-people img { width: 100%; height: 100%; object-fit: cover; }
+.ws-people button span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 64px; }
+.ws-people [aria-pressed=true] .avatar { outline: 2px solid #fff2d6; outline-offset: 3px; }
+.ws-people [aria-pressed=true]::after {
+  content: '✓'; position: absolute; right: 3px; top: 31px; border-radius: 50%; width: 19px;
+  line-height: 19px; background: #fff2d6; color: #24110b; font-weight: 900;
+}
+.ws-compose textarea {
+  box-sizing: border-box; font: inherit; font-size: 16px; resize: none; display: block; width: 100%; margin-bottom: 12px;
+  padding: 12px 14px; border: 1px solid #fff3; border-radius: 17px; background: #1a0e0e73; color: inherit; user-select: text;
+}
+.ws-compose textarea::placeholder { color: #fff4dfb0; }
+@media (max-width: 440px) { dialog.wrapped-share { border-radius: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .ws-preview img { animation: ws-in .36s cubic-bezier(.22,.85,.23,1); }
+  @keyframes ws-in { from { transform: scale(1.16) translateY(3%); opacity: .5; } }
+}
+@media (prefers-reduced-motion: reduce) { .ws-preview img { transition: none; } }

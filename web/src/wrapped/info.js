@@ -29,6 +29,23 @@ export function storyPeriod(kind, now, previous) {
 // Hörtyp nach der stärksten Stunde
 const listenerOf = (hour) => (hour >= 22 || hour < 4 ? ['eine', 'Nachteule'] : hour < 10 ? ['ein', 'Frühaufsteher'] : hour >= 18 ? ['ein', 'Abendhörer'] : ['ein', 'Tageshörer']);
 
+// Jellyfin liefert lokale Kalendertage. UTC nur für die Rechnung verwenden, damit die Zeitumstellung keinen Tag verschiebt.
+function listeningDays(rows, start, month) {
+  const offset = (start.getDay() + 6) % 7;
+  const first = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+  const length = month ? new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate() : 7;
+  const values = Array(length).fill(0);
+  for (const { date, seconds } of rows || []) {
+    const index = (Date.parse(date) - first) / 86400000;
+    if (Number.isInteger(index) && index >= 0 && index < length && Number.isFinite(seconds) && seconds > 0) values[index] += seconds;
+  }
+  const max = Math.max(...values);
+  if (!max) return null;
+  const peak = values.indexOf(max);
+  const label = new Date(first + peak * 86400000).toLocaleDateString('de', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return { values, peak, offset, label, duration: max < 30 ? 'Unter einer Minute' : span(max) };
+}
+
 export function storyInfo(kind, data, now = new Date(), previous = false) {
   const month = kind === 'month';
   const { start, end: _end, ...period } = storyPeriod(kind, now, previous);
@@ -67,6 +84,7 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
     ...period,
     title: month ? `Dein ${MONTHS[start.getMonth()]}` : 'Deine Woche',
     minutes,
+    days: listeningDays(data.perDay, start, month),
     minutesText: number.format(minutes),
     // Unter einer Stunde steht nur die eine Zahl groß da
     digits: h ? [String(h), String(rest).padStart(2, '0')] : [String(minutes)],
@@ -85,8 +103,6 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
     facts: [minutes === 1 ? 'Minute' : 'Minuten', data.plays > 0 && some(data.plays, 'Wiedergabe', 'Wiedergaben'), data.tracks > 0 && some(data.tracks, 'Song', 'Songs')].filter(Boolean).join(', '),
     tracks,
     artists,
-    albumImage: album?.hasImage ? album.id : null,
-    // Cover für den Stapel im Auftakt: alles, was lief, das Meistgehörte zuerst
-    wall: [...new Set([...pictured.map((a) => a.id), ...(data.topTracks || []).filter((t) => t.item?.AlbumPrimaryImageTag).map((t) => t.item.AlbumId)])].slice(0, 13),
+    album: album?.name?.trim() ? { name: album.name, artist: album.artist, plays: album.plays, image: album.hasImage ? album.id : null } : null,
   };
 }

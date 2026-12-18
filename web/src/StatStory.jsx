@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import CardShare from './wrapped/CardShare.jsx';
+import { useStorySwipe } from './wrapped/useStorySwipe.js';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, isNative } from './api.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
@@ -112,6 +114,7 @@ function Player({ kind, story, periods, close, onClose }) {
   const { info, art, scenes } = story;
   const [still1] = useState(calm);
   const [index, setIndex] = useState(0);
+  const [sharing, setSharing] = useState(null);
   const [paused, setPaused] = useState(still1);
   const last = scenes.length - 1;
   const scene = scenes[index];
@@ -128,24 +131,26 @@ function Player({ kind, story, periods, close, onClose }) {
   const next = useCallback(() => go((i) => i + 1), [go]);
   const back = useCallback(() => {
     // Wie bei Storys: mitten in der Szene erst an ihren Anfang, sonst eine zurück
-    if (clock.current.t > 1.2 && !still1) {
+    if (clock.current.t > 1.2 && !still1 && !clock.current.paused) {
       clock.current.t = 0;
       clock.current.before = null;
     } else go((i) => i - 1);
   }, [go, still1]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = canvas.current;
     const ctx = el.getContext('2d');
     const c = clock.current;
-    if (c.scene && c.scene !== scene && !still1) {
+    if (c.scene && c.scene !== scene && !still1 && !c.swiped) {
       c.before = document.createElement('canvas');
       c.before.width = el.width;
       c.before.height = el.height;
       c.before.getContext('2d').drawImage(el, 0, 0);
     }
+    if (c.swiped) c.before = null;
+    c.swiped = false;
     c.scene = scene;
-    c.t = still1 ? DONE : 0;
+    c.t = still1 ? DONE : c.paused ? scene.settle : 0;
     c.dirty = true;
     const size = () => {
       const box = stage.current.getBoundingClientRect();
@@ -172,7 +177,7 @@ function Player({ kind, story, periods, close, onClose }) {
       frame = requestAnimationFrame(tick);
       const step = Math.min(0.1, (now - before) / 1000);
       before = now;
-      const run = !still1 && !holding.current && !c.paused;
+      const run = !document.hidden && !still1 && !holding.current && !c.paused;
       if (run) c.t += step;
       const end = index === last;
       if (bar.current) bar.current.style.transform = `scaleX(${end || still1 ? 1 : Math.min(1, c.t / total)})`;
@@ -195,20 +200,20 @@ function Player({ kind, story, periods, close, onClose }) {
       }
       return undefined;
     };
-    frame = requestAnimationFrame(tick);
+    tick(before);
     return () => {
       cancelAnimationFrame(frame);
       watch.disconnect();
     };
   }, [scene, index, last, info, art, next, still1]);
   useEffect(() => {
-    clock.current.paused = paused;
-  }, [paused]);
+    clock.current.paused = paused || !!sharing;
+  }, [paused, sharing]);
 
   useEffect(() => {
     const onKey = (e) => {
       // Verschwindet ein angeklickter Knopf mit seiner Szene, liegt der Fokus auf der Seite selbst: auch das zählt
-      if (e.altKey || e.ctrlKey || e.metaKey || !(e.target === document.body || e.target.closest?.('dialog.stat-story'))) return;
+      if (sharing || e.altKey || e.ctrlKey || e.metaKey || !(e.target === document.body || e.target.closest?.('dialog.stat-story'))) return;
       if (e.key === 'ArrowRight') next();
       else if (e.key === 'ArrowLeft') back();
       else if (e.key === 'Home') go(0);
@@ -219,33 +224,21 @@ function Player({ kind, story, periods, close, onClose }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [next, back, go, last]);
+  }, [next, back, go, last, sharing]);
 
-  // Kurz tippen: linkes Drittel zurück, sonst weiter. Länger halten: nur anhalten. Wischen: blättern, nach unten schließen
-  const press = useRef(null);
-  const onPointerDown = (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    press.current = { at: performance.now(), x: e.clientX, y: e.clientY };
-    holding.current = true;
-  };
-  const release = () => {
-    const start = press.current;
-    press.current = null;
-    holding.current = false;
-    return start;
-  };
-  const onPointerUp = (e) => {
-    const start = release();
-    if (!start) return undefined;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    if (dy > 90 && dy > Math.abs(dx) * 1.4) return onClose();
-    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) return dx < 0 ? next() : back();
-    if (performance.now() - start.at > 300 || Math.abs(dx) > 12 || Math.abs(dy) > 12) return undefined;
-    const box = e.currentTarget.getBoundingClientRect();
-    return e.clientX - box.left < box.width / 3 ? back() : next();
-  };
+  const share = () => setSharing({
+    canvas: still(document.createElement('canvas'), scene, story.info, story.art),
+    name: `MX Audio ${info.fileTitle} ${scene.name}.png`,
+  });
+  const gestures = useStorySwipe({
+    share,
+    index, last, reduced: still1, close: onClose, back,
+    hold: (value) => { holding.current = value; },
+    step: (by, swiped) => {
+      clock.current.swiped = swiped;
+      go((i) => i + by);
+    },
+  });
 
   const replay = () => {
     setPaused(still1);
@@ -253,9 +246,9 @@ function Player({ kind, story, periods, close, onClose }) {
   };
   return (
     <>
-      <button className="story-side" onClick={back} disabled={index === 0} aria-label="Zurück"><Icon name="back" size={30} /></button>
+      {sharing && <CardShare card={sharing} onClose={() => setSharing(null)} />}
       <div className="story-stage" ref={stage}>
-        <canvas ref={canvas} role="img" aria-label={scene.text(info)} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={release} />
+        <canvas ref={canvas} role="img" aria-label={scene.text(info)} {...gestures} />
         <div className="story-top" ref={top}>
           <ol className="story-progress" aria-hidden="true">
             {scenes.map((entry, i) => <li key={entry.id} className={i < index ? 'done' : undefined}>{i === index && <i key={entry.id} ref={bar} />}</li>)}
@@ -268,7 +261,7 @@ function Player({ kind, story, periods, close, onClose }) {
                 <Icon name={paused ? 'play' : 'pause'} size={20} />
               </button>
             )}
-            {index !== last && <Export kind={kind} scene={scene} story={story} compact onBusy={(busy) => { holding.current = busy; }} />}
+            <button className="story-icon" onClick={share} aria-label="Karte teilen"><Icon name="send" size={21} /></button>
             {close}
           </div>
         </div>
@@ -279,7 +272,6 @@ function Player({ kind, story, periods, close, onClose }) {
           </div>
         )}
       </div>
-      <button className="story-side next" onClick={next} disabled={index === last} aria-label="Weiter"><Icon name="back" size={30} /></button>
     </>
   );
 }
@@ -288,8 +280,8 @@ function Player({ kind, story, periods, close, onClose }) {
 let shares;
 const canShare = () => (shares ??= isNative || Boolean(navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] })));
 
-// Bild der Szene teilen oder speichern. compact: nur ein Symbol in der Kopfzeile. Das Bild entsteht erst beim Antippen
-function Export({ kind, scene, story, compact = false, onBusy }) {
+// Bild der Szene teilen oder speichern. Das Bild entsteht erst beim Antippen
+function Export({ kind, scene, story }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   useEffect(() => {
@@ -299,7 +291,6 @@ function Export({ kind, scene, story, compact = false, onBusy }) {
   }, [note]);
   const run = async (share) => {
     setBusy(true);
-    onBusy?.(true);
     setNote('');
     const name = `MX Audio ${story.info.fileTitle} ${scene.name}.png`;
     const title = `${storyTitle(kind)} · ${scene.name}`;
@@ -329,21 +320,9 @@ function Export({ kind, scene, story, compact = false, onBusy }) {
       }
     } finally {
       setBusy(false);
-      onBusy?.(false);
     }
   };
   const hint = note && <p className="story-note" role="status">{note}</p>;
-  if (compact) {
-    const label = canShare() ? 'Bild teilen' : 'Bild speichern';
-    return (
-      <>
-        <button className="story-icon" onClick={() => run(canShare())} disabled={busy} aria-label={label} title={label}>
-          <Icon name={canShare() ? 'send' : 'rdt'} size={22} />
-        </button>
-        {hint}
-      </>
-    );
-  }
   return (
     <>
       {canShare() && <button className="story-solid" onClick={() => run(true)} disabled={busy}>Teilen</button>}

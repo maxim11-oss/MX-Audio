@@ -9,7 +9,7 @@ import { loadPlaylist } from '../offline.js';
 import { PlaylistArt } from '../playlistArt.jsx';
 import { toTrack, usePlayerActions } from '../player.jsx';
 import { Avatar, ItemPicker, shareErrorText } from '../ShareSheet.jsx';
-import { chatNoticeSeen, createShare, loadMe, loadOlder, markChatNoticeSeen, openChat, refreshLists, revokeShare, sendPlaylist, sendReaction, sendText, sendTrack, socialErrorText, useChat, useMyProfile, useShares, useUnread } from '../social.js';
+import { chatNoticeSeen, createShare, loadMe, loadOlder, loadWrapped, markChatNoticeSeen, openChat, refreshLists, revokeShare, sendPlaylist, sendReaction, sendText, sendTrack, socialErrorText, useChat, useMyProfile, useShares, useUnread } from '../social.js';
 import { notice } from '../toast.js';
 
 // Der Chat mit einem Freund. Text steht nur als React-Text (white-space: pre-wrap in social.css), nie als HTML und
@@ -340,7 +340,7 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
 }
 
 function Message({ m, opens, closes, mine, friendId, name, player, shares, open, reacts, picking, onPick, onReact }) {
-  const card = m.type !== 'text';
+  const card = m.wrapped || m.type !== 'text';
   const line = ['msg-line', mine && 'mine', opens && 'opens', closes && 'closes', reacts && 'reacted'].filter(Boolean).join(' ');
   // Langes Drücken (Finger) oder Rechtsklick öffnet die Leiste, Doppeltipp setzt gleich ein Herz wie bei Spotify
   const hold = useRef(null);
@@ -369,7 +369,8 @@ function Message({ m, opens, closes, mine, friendId, name, player, shares, open,
     <div className={line}>
       {picking && <ReactionBar current={ownEmoji} onReact={onReact} onClose={() => onPick(false)} mine={mine} />}
       <div className={['msg', mine && 'mine', card && 'card'].filter(Boolean).join(' ')} title={closes ? undefined : time(m.at)} {...press}>
-        {m.type === 'text' && <p className="msg-text">{m.text}</p>}
+        {m.wrapped && <WrappedMessage key={friendId + ':' + m.id} friendId={friendId} id={m.id} />}
+        {m.type === 'text' && (!m.wrapped || m.text !== 'MX Audio · Rückblick') && <p className="msg-text">{m.text}</p>}
         {m.type === 'track' && <TrackCard m={m} name={name} player={player} />}
         {m.type === 'playlist' && <PlaylistCard m={m} mine={mine} friendId={friendId} name={name} player={player} shares={shares} open={open} />}
       </div>
@@ -567,5 +568,33 @@ function Attach({ friendId, name, onClose, onFail, stick }) {
         </button>
       </div>
     </Dialog>
+  );
+}
+
+function WrappedMessage({ friendId, id }) {
+  const ref = useRef(null);
+  const [src, setSrc] = useState(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      loadWrapped(friendId, id).then(({ image }) => {
+        if (active) setSrc(`data:image/jpeg;base64,${image}`);
+      }).catch(() => { if (active) setSrc(false); });
+    }, { rootMargin: '320px' });
+    observer.observe(ref.current);
+    return () => { active = false; observer.disconnect(); };
+  }, [friendId, id]);
+  return (
+    <>
+      <button ref={ref} className="msg-wrapped" disabled={!src} onClick={() => setOpen(true)}>
+        {src ? <img src={src} alt="Rückblick vergrößern" /> : src === false ? 'Karte nicht verfügbar' : 'Rückblick …'}
+      </button>
+      {open && <Dialog className="wrapped-zoom" label="Rückblick" onClose={() => setOpen(false)} closeOnBackdrop>
+        <button onClick={() => setOpen(false)} aria-label="Schließen"><img src={src} alt="Rückblick" /></button>
+      </Dialog>}
+    </>
   );
 }

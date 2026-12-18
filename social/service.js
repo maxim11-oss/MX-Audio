@@ -316,10 +316,10 @@ function readJson(req, limit = 10000) {
   });
 }
 
-// Body für /v1: höchstens 10 kB. Ergebnis { body } (leer = {}), { invalid } oder { tooLarge }.
-function readBody(req) {
+// Body für /v1: standardmäßig höchstens 10 kB. Ergebnis { body } (leer = {}), { invalid } oder { tooLarge }.
+function readBody(req, max = MAX_BODY) {
   return new Promise((resolve) => {
-    if (Number(req.headers['content-length']) > MAX_BODY) {
+    if (Number(req.headers['content-length']) > max) {
       req.resume();
       return resolve({ tooLarge: true });
     }
@@ -329,7 +329,7 @@ function readBody(req) {
     req.on('data', (chunk) => {
       if (done) return;
       size += chunk.length;
-      if (size > MAX_BODY) {
+      if (size > max) {
         done = true;
         resolve({ tooLarge: true });
         return;
@@ -417,6 +417,8 @@ const V1 = [
   ['GET', /^\/threads$/, async ({ me }) => ({ threads: await chat.threads(me) })],
   ['GET', /^\/threads\/([^/]+)\/messages$/, ({ me, url }, id) => chat.messages(me, id, url.searchParams.get('after'), url.searchParams.get('before'), url.searchParams.get('reactions') === '1')],
   ['GET', /^\/threads\/([^/]+)\/wait$/, ({ me, url, cancelled }, id) => chat.wait(me, id, url.searchParams.get('after'), cancelled, url.searchParams.get('reactions') === '1')],
+  ['POST', /^\/threads\/([^/]+)\/wrapped$/, async ({ me, body }, id) => ({ message: await chat.post(me, id, body, true) })],
+  ['GET', /^\/threads\/([^/]+)\/wrapped\/(\d+)$/, ({ me }, id, message) => chat.wrapped(me, id, message)],
   ['POST', /^\/threads\/([^/]+)\/messages$/, async ({ me, body }, id) => ({ message: await chat.post(me, id, body) })],
   ['POST', /^\/threads\/([^/]+)\/read$/, ({ me }, id) => chat.read(me, id)],
   [
@@ -523,7 +525,7 @@ const server = http.createServer(async (req, res) => {
       if (!hit) throw notFound();
       let body = {};
       if (req.method === 'POST' || req.method === 'PUT') {
-        const read = await readBody(req);
+        const read = await readBody(req, sub.endsWith('/wrapped') ? 200_000 : MAX_BODY);
         if (read.tooLarge) return send(413, { error: 'Die Anfrage ist zu groß.' }, { Connection: 'close' });
         if (read.invalid) return send(400, { error: 'Ungültige Anfrage.' });
         body = read.body;

@@ -11,13 +11,33 @@ export const PAGE = 50;
 // kennen sie nicht und bekommen sie nur mit ?reactions=1 zu sehen.
 export const REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👍'];
 
+// Nur die kompakten JPEG-Karten der App zulassen. Bilddaten bleiben außerhalb des Chatverlaufs.
+function cardImage(value) {
+  if (typeof value !== 'string' || value.length > 180_000 || !/^[a-zA-Z0-9+/]+={0,2}$/.test(value)) throw bad();
+  const data = Buffer.from(value, 'base64');
+  if (data.length < 20 || data.readUInt16BE(0) !== 0xffd8 || data.readUInt16BE(data.length - 2) !== 0xffd9) throw bad();
+  let frame = false;
+  for (let i = 2; i + 9 < data.length && data[i] === 255;) {
+    const marker = data[i + 1];
+    const size = data.readUInt16BE(i + 2);
+    if (size < 2 || i + 2 + size >= data.length) throw bad();
+    if (marker === 0xc0 || marker === 0xc2) {
+      if (frame || size < 11 || data.readUInt16BE(i + 5) !== 960 || data.readUInt16BE(i + 7) !== 540) throw bad();
+      frame = true;
+    }
+    if (marker === 0xda && frame) return data;
+    i += 2 + size;
+  }
+  throw bad();
+}
+
 export function createChat({ store, directory, friends, enforce, lookupTrack, holdMs = 25_000 }) {
   const { social } = store;
   const waiters = new Map(); // Konto → { key, finish } (höchstens einer je Konto)
 
   function view(m) {
     const base = { id: m.id, from: m.from, at: m.at, type: m.type };
-    if (m.type === 'text') return { ...base, text: m.text };
+    if (m.type === 'text') return { ...base, text: m.text, ...(m.wrapped && { wrapped: true }) };
     if (m.type === 'track') return { ...base, trackId: m.trackId, track: m.track };
     if (m.type === 'reaction') return { ...base, target: m.target, emoji: m.emoji };
     // Eine Playlist-Freigabe kann inzwischen zurückgezogen sein
@@ -48,10 +68,22 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
     return page(pairKey(me.id, fid), { after: a, before: b }, reactions);
   }
 
-  async function post(me, fid, body) {
+  async function wrapped(me, fid, rawId) {
+    await friends.requireFriend(me.id, fid);
+    return { image: store.readWrapped(pairKey(me.id, fid), cursor(rawId)) };
+  }
+
+  async function post(me, fid, body, withImage = false) {
     await friends.requireFriend(me.id, fid);
     let payload;
-    if (body.type === 'text') {
+    let image;
+    if (withImage) {
+      image = cardImage(body.image);
+      if (typeof (body.text ?? '') !== 'string') throw bad();
+      const text = cleanText(body.text ?? '', { multiline: true });
+      if ([...text].length > MAX_TEXT) throw bad();
+      payload = { type: 'text', text: text || 'MX Audio · Rückblick', wrapped: true };
+    } else if (body.type === 'text') {
       if (typeof body.text !== 'string') throw bad();
       const text = cleanText(body.text, { multiline: true });
       if (!text) throw bad();
@@ -74,13 +106,13 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
       if (!share || share.owner !== me.id || share.friend !== fid || share.revokePending) throw notFound();
       payload = { type: 'playlist', shareId: share.id, name: share.name };
     } else throw bad();
-    if (body.type !== 'track') enforce(me.id, LIMITS.messages);
+    if (withImage || body.type !== 'track') enforce(me.id, LIMITS.messages);
     // Beim Nachschlagen kann die Freundschaft geendet haben
     if (!friends.isFriends(me.id, fid)) throw notFound();
 
     const key = pairKey(me.id, fid);
     const message = { from: me.id, at: Date.now(), ...payload };
-    message.id = store.appendMessage(key, message);
+    message.id = store.appendMessage(key, message, image);
     const t = store.thread(key);
     // Eine Reaktion ändert weder die Vorschau in der Liste noch die Zahl ungelesener Nachrichten
     if (payload.type !== 'reaction') {
@@ -170,5 +202,5 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
     for (const id of [a, b]) if (waiters.get(id)?.key === key) waiters.get(id).finish();
   }
 
-  return { messages, post, read: readFor, threads, unread, wait, deleteThread };
+  return { messages, wrapped, post, read: readFor, threads, unread, wait, deleteThread };
 }
