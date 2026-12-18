@@ -214,7 +214,10 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
         headers: { Authorization: authHeader() },
         signal: AbortSignal.timeout(8000),
       });
-      if (!upstream.ok) return res.status(502).json({ error: `Jellyfin meldet Fehler ${upstream.status}.` });
+      if (!upstream.ok) return res.status(502).json({ error: upstream.status === 404 ? 'Den Titel gibt es in Jellyfin nicht mehr.' : `Jellyfin meldet Fehler ${upstream.status}.` });
+      // Jellyfin antwortet mit dem neuen Stand (UserItemDataDto): Steht dort etwas anderes, ist das Herz nicht angekommen
+      const data = await upstream.json().catch(() => null);
+      if (typeof data?.IsFavorite === 'boolean' && data.IsFavorite !== wanted) return res.status(502).json({ error: 'Jellyfin hat das Herz nicht übernommen.' });
       res.json({ favorite: wanted });
     } catch {
       res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
