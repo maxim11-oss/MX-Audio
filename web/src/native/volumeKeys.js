@@ -24,10 +24,12 @@ export const captureVolumeKeys = async (on) => {
 
 // Im Hintergrund und bei ausgeschaltetem Bildschirm: Android regelt mit den Tasten und seinem Lautstärkeregler das
 // andere Gerät statt des Handys, solange on gilt. volume ist dessen Lautstärke (0–1), damit der Regler stimmt.
-export const setRemoteVolume = async (on, volume) => {
+// direct: { url, token } für den Befehl setVolume; dann schickt das Plugin selbst, auch wenn das Web im Hintergrund
+// schläft (sonst kam die Lautstärke erst beim nächsten Öffnen der App am anderen Gerät an)
+export const setRemoteVolume = async (on, volume, direct = null) => {
   if (!inApp()) return;
   try {
-    await VolumeKeys.setRemote({ on: !!on, volume: remoteLevel(volume) / 100 });
+    await VolumeKeys.setRemote({ on: !!on, volume: remoteLevel(volume) / 100, ...(on && direct?.url && direct?.token ? { url: direct.url, token: direct.token } : {}) });
   } catch {
     // Ohne die neue Methode (alte App-Version) bleiben die Tasten im Hintergrund beim Handy
   }

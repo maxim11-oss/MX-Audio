@@ -823,6 +823,15 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   // ack (Quittung der zuletzt ausgeführten Befehle) geht nur als Zahl durch
   const ackQuery = (req) => (/^\d{1,16}$/.test(String(req.query.ack ?? '')) ? `?ack=${req.query.ack}` : '');
   router.get('/devices/:id/wait', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/wait${ackQuery(req)}`, () => ({ timeout: 40000 })));
+  // Nur in der Handy-App (der Server läuft dort in der App selbst): Adresse und Zugang für Lautstärke-Befehle, die
+  // das Android-Plugin im Hintergrund direkt schickt. Am PC gibt es die Route nicht, der Zugang bleibt im Server.
+  if (device !== 'PC') {
+    router.get('/devices/:id/direct', requireJellyfin, async (req, res) => {
+      const target = await social.direct(`/devices/${deviceId(req)}/cmd`).catch(() => null);
+      if (!target) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst von MX Audio laufen.' });
+      res.json(target);
+    });
+  }
   router.post('/devices/:id/cmd', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/cmd`, (req) => ({ method: 'POST', body: req.body || {}, timeout: 10000 })));
 
   mountFriends(router, { social, requireJellyfin });

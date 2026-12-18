@@ -127,5 +127,13 @@ export function createSocial(store, base, { directPort = 4320 } = {}) {
     return { status: res.status, data: await res.json().catch(() => null) };
   }
 
-  return { call, available, forward, upload };
+  // Adresse und Zugang für einen Befehl, den die Android-App im Hintergrund selbst schickt (Lautstärketasten bei
+  // MX Connect, VolumeKeysPlugin.java). null ohne Dienst oder Anmeldung.
+  async function direct(pathname) {
+    const url = (await locate())?.url;
+    const token = store.data.jellyfin?.token;
+    return url && token ? { url: url + pathname, token } : null;
+  }
+
+  return { call, available, forward, upload, direct };
 }

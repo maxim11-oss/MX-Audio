@@ -12,7 +12,14 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginHandle;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.OutputStream;
 import java.lang.reflect.Field;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Lässt die Lautstärketasten des Handys ein anderes Gerät regeln (wie bei Spotify Connect).
@@ -24,6 +31,11 @@ import java.lang.reflect.Field;
  * Mediensitzung. Darum meldet setRemote die Sitzung des Media-Session-Plugins (Benachrichtigung mit dem Titel des
  * anderen Geräts) als „entfernte Wiedergabe“ mit eigener Lautstärke 0–100. Android zeigt dann seinen Lautstärkeregler
  * für dieses Gerät und schickt Tasten und Regler hierher statt an den Lautsprecher des Handys.
+ *
+ * Direkt senden (Maxim 18.12.): Im Hintergrund schläft das Web, die Meldungen an die Listener blieben liegen und das
+ * andere Gerät änderte die Lautstärke erst beim nächsten Öffnen der App. Gibt das Web mit setRemote eine Adresse und
+ * einen Zugang mit, schickt das Plugin den Befehl setVolume selbst an den Vergleichsdienst (der letzte Wert gewinnt)
+ * und meldet dem Web nichts, damit beim Öffnen nichts doppelt ankommt.
  */
 @CapacitorPlugin(name = "VolumeKeys")
 public class VolumeKeysPlugin extends Plugin {
@@ -49,6 +61,13 @@ public class VolumeKeysPlugin extends Plugin {
     private VolumeProviderCompat provider;
     private final Runnable retry = this::applyRemote;
 
+    // Direkter Weg zum Vergleichsdienst (POST …/devices/{id}/cmd); null: über das Web wie bisher
+    private volatile String commandUrl;
+    private volatile String commandToken;
+    private final ExecutorService net = Executors.newSingleThreadExecutor();
+    // Beim Gedrückthalten kommen viele Werte: nur der jüngste geht raus, ältere Aufträge verfallen
+    private volatile int pendingLevel = -1;
+
     @Override
     public void load() {
         instance = this;
@@ -66,6 +85,11 @@ public class VolumeKeysPlugin extends Plugin {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
         Double volume = call.getDouble("volume");
         int level = volume == null || volume.isNaN() ? 50 : clamp((int) Math.round(volume * 100));
+        String url = call.getString("url");
+        String token = call.getString("token");
+        boolean direct = on && url != null && token != null && (url.startsWith("https://") || url.startsWith("http://"));
+        commandUrl = direct ? url : null;
+        commandToken = direct ? token : null;
         main.post(() -> {
             remoteOn = on;
             remoteLevel = level;
@@ -94,15 +118,16 @@ public class VolumeKeysPlugin extends Plugin {
                     if (direction != AudioManager.ADJUST_RAISE && direction != AudioManager.ADJUST_LOWER) return;
                     boolean up = direction == AudioManager.ADJUST_RAISE;
                     // Der Regler von Android bewegt sich sofort mit, der echte Stand kommt danach vom Web
-                    setCurrentVolume(clamp(getCurrentVolume() + (up ? STEP : -STEP)));
-                    report(up ? "up" : "down");
+                    int level = clamp(getCurrentVolume() + (up ? STEP : -STEP));
+                    setCurrentVolume(level);
+                    if (!sendDirect(level)) report(up ? "up" : "down");
                 }
 
                 @Override
                 public void onSetVolumeTo(int volume) {
                     int level = clamp(volume);
                     setCurrentVolume(level);
-                    reportLevel(level);
+                    if (!sendDirect(level)) reportLevel(level);
                 }
             };
             session.setPlaybackToRemote(provider);
@@ -137,6 +162,45 @@ public class VolumeKeysPlugin extends Plugin {
         Field field = owner.getClass().getDeclaredField(name);
         field.setAccessible(true);
         return field.get(owner);
+    }
+
+    /** Schickt die Lautstärke selbst an das andere Gerät. false: kein direkter Weg bekannt, das Web soll es tun. */
+    private boolean sendDirect(int level) {
+        String url = commandUrl;
+        String token = commandToken;
+        if (url == null || token == null) return false;
+        pendingLevel = level;
+        net.execute(() -> {
+            int value = pendingLevel;
+            if (value < 0) return;
+            pendingLevel = -1;
+            post(url, token, value);
+        });
+        return true;
+    }
+
+    private static void post(String address, String token, int level) {
+        HttpURLConnection http = null;
+        try {
+            http = (HttpURLConnection) new URL(address).openConnection();
+            http.setRequestMethod("POST");
+            http.setConnectTimeout(5000);
+            http.setReadTimeout(8000);
+            http.setInstanceFollowRedirects(false);
+            http.setDoOutput(true);
+            http.setRequestProperty("Content-Type", "application/json");
+            http.setRequestProperty("Authorization", "Bearer " + token);
+            byte[] body = String.format(Locale.ROOT, "{\"name\":\"setVolume\",\"arg\":%.2f}", level / 100.0).getBytes(StandardCharsets.UTF_8);
+            try (OutputStream out = http.getOutputStream()) {
+                out.write(body);
+            }
+            int status = http.getResponseCode();
+            if (status >= 300) Log.w(TAG, "Lautstärke an das andere Gerät: Antwort " + status);
+        } catch (Exception err) {
+            Log.w(TAG, "Lautstärke an das andere Gerät nicht gesendet", err);
+        } finally {
+            if (http != null) http.disconnect();
+        }
     }
 
     private static int clamp(int level) {
@@ -176,6 +240,9 @@ public class VolumeKeysPlugin extends Plugin {
         instance = null;
         main.removeCallbacks(retry);
         remoteOn = false;
+        commandUrl = null;
+        commandToken = null;
         applyRemote();
+        net.shutdown();
     }
 }

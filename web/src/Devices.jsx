@@ -5,7 +5,7 @@ import { tap } from './haptics.js';
 import { sleep } from './util.js';
 import { notice } from './toast.js';
 import { usePlayerValue } from './player.jsx';
-import { cover, isNative } from './api.js';
+import { api, cover, isNative } from './api.js';
 import { captureVolumeKeys, onVolumeKey, onVolumeSet, remoteLevel, setRemoteVolume, stepVolume } from './native/volumeKeys.js';
 import { castTo, connectDevice, defaultDeviceName, disconnectDevice, deviceIsTablet, deviceKind, handoffTo, NAME_MAX, setDeviceName, steer, useDeviceName, useFollowed, pullFrom, retryDevices, sendToDevice, startDevices, useDevices, useWatchDevices } from './devices.js';
 import { activeDevice, deviceText, tapAction } from './devicesClaim.js';
@@ -412,9 +412,23 @@ function useVolumeKeys() {
   // Die Benachrichtigung entsteht neu, wenn das andere Gerät wieder spielt: dann auch neu als entfernt melden
   const playing = Boolean(steer?.playing);
   const level = steer ? remoteLevel(steer.volume) : null;
+  // Adresse und Zugang, damit das Plugin im Hintergrund selbst senden kann (je Gerät einmal geholt)
+  const [direct, setDirect] = useState(null);
+  const steerId = steer?.id || null;
   useEffect(() => {
-    if (isNative) setRemoteVolume(on, level / 100);
-  }, [on, steer?.id, playing, level]);
+    setDirect(null);
+    if (!isNative || !steerId) return undefined;
+    let alive = true;
+    api(`/music/devices/${encodeURIComponent(steerId)}/direct`, { method: 'GET', timeout: 10000 })
+      .then((target) => alive && setDirect(target?.url && target?.token ? target : null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [steerId]);
+  useEffect(() => {
+    if (isNative) setRemoteVolume(on, level / 100, direct);
+  }, [on, steer?.id, playing, level, direct]);
   useEffect(() => () => isNative && void setRemoteVolume(false), []);
 }
 
