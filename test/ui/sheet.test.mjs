@@ -51,10 +51,15 @@ test('Sheet gleitet von unten herein, der Dialog scrollt nicht', { skip }, async
 test('Tippen auf die Abdunkelung: Sheet und Abdunkelung blenden zusammen aus', { skip }, async () => {
   const mid = await phone.eval(`(async () => {
     const d = document.querySelector('dialog.sheet-host');
-    d.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    // Nur Herunterdrücken schließt nicht (sonst bekäme der Knopf darunter den Rest der Berührung), erst das ganze Tippen
+    d.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 100));
+    if (d.classList.contains('closing')) return { early: true };
+    d.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 100));
     return { open: d.isConnected, backdrop: Number(getComputedStyle(d, '::backdrop').opacity) };
   })()`);
+  assert.ok(!mid.early, 'schloss schon beim Herunterdrücken');
   assert.ok(mid.open, 'Dialog schon weg');
   assert.ok(mid.backdrop > 0.05 && mid.backdrop < 0.95, `Abdunkelung nicht mitten im Ausblenden: ${mid.backdrop}`);
   await phone.waitFor('!document.querySelector("dialog.sheet-host")', 'Sheet geschlossen', 5000);

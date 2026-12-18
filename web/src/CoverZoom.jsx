@@ -83,7 +83,7 @@ function CoverZoom({ id, small, origin, onClose }) {
 
   return (
     <Dialog className="cover-zoom" label="Cover" onClose={close} closeOnBackdrop focusSelf>
-      <div ref={(node) => (dialog.current = node?.closest('dialog') || null)} className="cover-zoom-body" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div ref={(node) => (dialog.current = node?.closest('dialog') || null)} className="cover-zoom-body" onClick={(e) => e.target === e.currentTarget && close()}>
         <div ref={frame} className="cover-zoom-frame">
           <Cover id={id} size={small} eager sync />
           <Cover id={id} size={1280} eager />

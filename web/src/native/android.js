@@ -4,6 +4,7 @@ import { App } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import { MediaSession } from '@capgo/capacitor-media-session';
 import { createMediaFocus } from './mediaFocus.js';
+import { topDialog } from '../topDialog.js';
 
 // Hält Prozessor und WLAN wach, solange Musik läuft (android/app/src/main/java/.../PlaybackLockPlugin.java)
 const PlaybackLock = registerPlugin('PlaybackLock');
@@ -24,9 +25,8 @@ App.addListener('backButton', ({ canGoBack }) => {
   } catch {
     // Ohne :popover-open (alter WebView) gibt es auch keine Aufklappmenüs
   }
-  const dialogs = document.querySelectorAll('dialog[open]');
-  if (dialogs.length) {
-    const top = dialogs[dialogs.length - 1];
+  const top = topDialog(document.querySelectorAll('dialog[open]'), document.activeElement);
+  if (top) {
     if (top.dispatchEvent(new Event('cancel', { cancelable: true }))) top.close();
     return;
   }

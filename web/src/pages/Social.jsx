@@ -7,6 +7,7 @@ import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searc
 import { notice } from '../toast.js';
 import Chat from './Chat.jsx';
 import Profile from './Profile.jsx';
+import { markOpened } from '../topDialog.js';
 
 // Der Bereich „Freunde“. Breit: links Freunde, Anfragen und Suche, rechts der Chat; ein Profil füllt wie bei Spotify
 // die ganze Seite (Maxim 8.12.), der Pfeil oben links führt zurück. Schmal (Handy, Tablet im
@@ -140,7 +141,10 @@ function Sheet({ label, onClose, children }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!element.open) element.showModal();
+    if (!element.open) {
+      element.showModal();
+      markOpened(element);
+    }
     return () => element.close();
   }, []);
   useEffect(() => {

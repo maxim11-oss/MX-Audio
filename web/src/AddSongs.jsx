@@ -163,7 +163,7 @@ function Picker({ id, name, onClose }) {
 
   return (
     <>
-      <div className="pl-scrim" onMouseDown={close} />
+      <div className="pl-scrim" onClick={close} />
       <dialog
         ref={dialog}
         className="pl-sheet pl-add pl-float"

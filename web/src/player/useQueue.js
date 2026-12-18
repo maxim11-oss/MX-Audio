@@ -6,6 +6,7 @@ import { castWindow } from '../devicesClaim.js';
 import { noticeAction } from '../toast.js';
 import { CAST_LIMIT, castTrack, toTrack } from './track.js';
 import { prefetchHeads } from '../prefetchHeads.js';
+import { orderWithNext } from '../queueOrder.js';
 
 export function useQueueState(R) {
   const { trackRef, saved, restoring } = R;
@@ -107,11 +108,11 @@ export function useQueueActions(R, p) {
 
   const playNextHere = useCallback(
     (tracks) => {
-      orderRef.current = [...orderRef.current, ...tracks];
+      orderRef.current = orderWithNext(orderRef.current, queue[index], tracks);
       setQueue((q) => [...q.slice(0, index + 1), ...tracks, ...q.slice(index + 1)]);
       if (index === -1) setIndex(0);
     },
-    [index]
+    [index, queue]
   );
   const playNext = useCallback(
     (tracks) => {
