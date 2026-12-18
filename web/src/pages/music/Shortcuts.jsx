@@ -15,6 +15,7 @@ const SHORTCUTS = [
   ['F', 'Laufenden Titel zu den Favoriten'],
   ['/', 'Suche'],
   ['Alt + ←', 'Eine Ebene zurück (auch die Zurück-Taste der Maus)'],
+  ['Alt + →', 'Wieder vor (auch die Vor-Taste der Maus)'],
   ['Strg + K', 'Schnellsuche'],
   ['Strg + Z', 'Letzte Aktion rückgängig (solange der Hinweis „Rückgängig“ zu sehen ist)'],
   ['Strg + ,', 'Einstellungen'],

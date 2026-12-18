@@ -19,6 +19,11 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
   // damit auch die Zurück-Taste von Browser und Maus eine Ebene zurückführt
   const depth = useRef(0);
   depth.current = stack.length;
+  // Vor (Maustaste, Pfeil oben, Alt+Rechts): Beim Zurückgehen bleiben die verlassenen Ebenen hier liegen und
+  // öffnen sich mit Vor wieder. Wer etwas Neues öffnet oder den Bereich wechselt, verwirft sie (wie im Browser).
+  const stackNow = useRef(stack);
+  stackNow.current = stack;
+  const ahead = useRef([]);
   // Scrollstelle je Bereich, und wohin ein Wechsel aus einer geöffneten Ebene heraus führt
   const tabScroll = useRef(new Map());
   const tabTo = useRef(null);
@@ -43,6 +48,7 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
     focusNew.current = Boolean(active?.matches?.(':focus-visible'));
     terms.current[depth.current] = termNow.current;
     window.history.pushState({ musicDepth: depth.current + 1 }, '');
+    ahead.current = [];
     restore.current = 0;
     depth.current += 1;
     morph(
@@ -65,6 +71,7 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
   const arriving = useRef(null);
   const revive = useCallback((entry) => {
     const levels = entry.stack.length;
+    ahead.current = [];
     for (let level = 1; level <= levels; level += 1) window.history.pushState({ musicDepth: level }, '');
     scrolls.current = entry.scrolls.slice();
     origins.current = entry.origins.slice();
@@ -89,11 +96,21 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
       const target = e.state?.musicDepth || 0;
       // Jemand ist vorwärts gegangen (Vor-Taste, Wischgeste), ohne dass es eine Ebene dort gibt: sofort wieder zurück,
       // sonst stünde der Verlauf eine Ebene weiter als die Ansicht und Zurück wirkte erst beim zweiten Druck
-      if (target > depth.current && (isNative || touchWide())) {
-        window.history.back();
+      if (target > depth.current) {
+        const views = ahead.current.slice(0, target - depth.current);
+        if (isNative || touchWide() || views.length < target - depth.current) {
+          window.history.back();
+          return;
+        }
+        ahead.current = ahead.current.slice(views.length);
+        restore.current = 0;
+        depth.current = target;
+        setStack((current) => [...current, ...views]);
         return;
       }
       if (target === depth.current) return;
+      // Zurück: die verlassenen Ebenen für Vor merken (nicht beim Wechsel des Bereichs, da gehören sie nicht mehr hin)
+      ahead.current = plain.current ? [] : [...stackNow.current.slice(target), ...ahead.current];
       restore.current = scrolls.current[target] || 0;
       // Über die Leiste in einen anderen Bereich: dessen eigene Stelle, nicht die des verlassenen
       if (plain.current && tabTo.current !== null) restore.current = tabScroll.current.get(tabTo.current) || 0;

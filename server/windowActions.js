@@ -5,18 +5,8 @@ export function launchMode({ hidden, requested, platform, elapsed }) {
   return platform === 'win32' && elapsed > 1.5 ? 'inactive' : 'show';
 }
 
-// Manche Maustreiber liefern denselben Befehl zweimal. Ein Richtungswechsel zählt sofort.
-export function mouseNavigation(history, clock = () => performance.now()) {
-  let previousDirection;
-  let previousAt = -Infinity;
-  return (event, command) => {
-    if (command !== 'browser-backward' && command !== 'browser-forward') return;
-    event.preventDefault();
-    const now = clock();
-    if (command === previousDirection && now - previousAt < 100) return;
-    previousAt = now;
-    previousDirection = command;
-    if (command === 'browser-backward' && history.canGoBack()) history.goBack();
-    if (command === 'browser-forward' && history.canGoForward()) history.goForward();
-  };
+// Fensterbefehl der Maus (Zurück, Vor) → Richtung für die Seite (web/src/mouseNav.js), sonst null.
+// Ausgeführt und entdoppelt wird nur in der Seite, damit ein Druck nicht auf zwei Wegen zweimal zählt.
+export function mouseCommand(command) {
+  return command === 'browser-backward' ? 'back' : command === 'browser-forward' ? 'forward' : null;
 }

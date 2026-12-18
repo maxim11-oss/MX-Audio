@@ -1,4 +1,5 @@
 import './migrate.js';
+import { installMouseNav } from './mouseNav.js';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './fonts.css';
@@ -83,6 +84,9 @@ if (window.Capacitor?.isNativePlatform?.()) import('./native/statsWidget.js').ca
 
 // Abbild der Startseite vom letzten Mal (index.html) abgeben, sobald der erste Bildschirm steht; neues Abbild speichern
 startSnapshot();
+
+// Desktop-App: Maus-Zurück und -Vor zählen je Druck einmal (mouseNav.js); im Browser blättert der Browser selbst
+if (window.mxWindow) installMouseNav();
 
 // Die äußerste Absicherung: Geht in der ganzen App etwas schief, steht der Fehlertext da, statt dass alles schwarz wird
 createRoot(document.getElementById('root')).render(

@@ -5,7 +5,7 @@ import updater from 'electron-updater';
 import { startServer } from './server/index.js';
 import { createCrashLog, createRestartLimiter, injectionScript, installCrashHandlers } from './server/crashGuard.js';
 import { createPlayLog } from './server/playLog.js';
-import { launchMode, mouseNavigation } from './server/windowActions.js';
+import { launchMode, mouseCommand } from './server/windowActions.js';
 import { linuxAutostart } from './server/autostart.js';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
@@ -204,6 +204,7 @@ function buildMenu() {
           { label: 'Schnellsuche', click: command('palette'), ...hint('CommandOrControl+K') },
           { type: 'separator' },
           { label: 'Zurück', click: command('back'), ...hint('Alt+Left') },
+          { label: 'Vor', click: command('forward'), ...hint('Alt+Right') },
         ],
       },
       {
@@ -635,8 +636,13 @@ async function createWindow() {
     tray?.setToolTip(playing ? title.slice(0, 120) : NAME);
   });
   win.once('ready-to-show', () => setThumbar(false));
-  // Die Zurück- und Vor-Tasten der Maus blättern wie im Browser
-  win.on('app-command', mouseNavigation(win.webContents.navigationHistory));
+  // Die Zurück- und Vor-Tasten der Maus blättern wie im Browser; ausgeführt wird in der Seite (web/src/mouseNav.js)
+  win.on('app-command', (event, name) => {
+    const direction = mouseCommand(name);
+    if (!direction) return;
+    event.preventDefault();
+    win.webContents.executeJavaScript(`window.mxMouseNav?.(${JSON.stringify(direction)})`).catch(() => undefined);
+  });
   addContextMenu(win.webContents);
   buildMenu();
   buildTray();

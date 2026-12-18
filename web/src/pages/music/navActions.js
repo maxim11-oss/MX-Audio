@@ -155,6 +155,7 @@ export function makeNavActions(ctx) {
   const commands = {
     go,
     back: () => stack.length && back(),
+    forward: () => window.history.forward(),
     search: () => search.current?.focus(),
     sidebar: toggleSidebar,
     settings: () => setSettingsOpen(true),

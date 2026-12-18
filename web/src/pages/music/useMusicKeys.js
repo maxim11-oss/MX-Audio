@@ -51,6 +51,12 @@ export function useMusicKeys({ commands, root, search, depth, setSettingsOpen })
         window.history.back();
         return;
       }
+      // Vor wie im Browser; ob es etwas gibt, weiß useBackStack (sonst bleibt alles stehen)
+      if (e.altKey && e.key === 'ArrowRight' && !document.querySelector('dialog[open]') && !e.target.closest?.('input, textarea, select, [contenteditable]')) {
+        e.preventDefault();
+        window.history.forward();
+        return;
+      }
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (!root.current?.offsetParent || e.target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return;
       e.preventDefault();
