@@ -2,6 +2,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { fromEntry } from '../../playsFrom.js';
 import { jf } from '../../api.js';
+import { fillRecent, missingIds } from '../../recentFill.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
 import { openContextMenu } from '../../Menu.jsx';
@@ -69,6 +70,23 @@ export function SearchHome({ open, onTerm }) {
     window.addEventListener('popstate', refresh);
     return () => window.removeEventListener('popstate', refresh);
   }, []);
+  // Fehlende Namen und Bilder einmal aus Jellyfin nachtragen und gleich mit speichern
+  const missing = missingIds(recent).join(',');
+  useEffect(() => {
+    if (!missing) return undefined;
+    let alive = true;
+    jf('Items', { ids: missing })
+      .then((data) => {
+        if (!alive) return;
+        const next = fillRecent(readRecent(), data?.Items || []);
+        setRecent(next);
+        writeRecent(next);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [missing]);
   const drop = (entry) => {
     const next = recent.filter((e) => e !== entry);
     setRecent(next);

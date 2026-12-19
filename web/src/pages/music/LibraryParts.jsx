@@ -9,6 +9,7 @@ import { tap } from '../../haptics.js';
 import { notice } from '../../toast.js';
 import { PlaylistArt } from '../../playlistArt.jsx';
 import { ViewMenu } from '../../TitleBar.jsx';
+import { useNarrow } from '../../narrow.js';
 import { isPinned, isSpecialPin, movePin, togglePin } from '../../pins.js';
 import { inLibrary, toggleLibrary, useLibrary } from '../../library.js';
 
@@ -218,6 +219,7 @@ export const LIB_EMPTY = {
 
 // Die Zeile über der Bibliothek, wie bei Spotify: links Suchen und Sortieren, rechts Raster oder Liste
 export function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, view, onView, compact = false }) {
+  const narrow = useNarrow();
   const [searching, setSearching] = useState(Boolean(query));
   const field = useRef(null);
   useEffect(() => {
@@ -263,7 +265,28 @@ export function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, vie
           </button>
         )
       )}
-      {!searching && (
+      {!searching && narrow && (
+        // Handy: eigenes Sheet statt des Android-Auswahlfensters (grauer Systemdialog, grüner Fokusrahmen)
+        <Menu
+          label="Sortieren"
+          className="lib-sort lib-sort-btn"
+          face={
+            <>
+              <Icon name="sort" size={16} />
+              <span>{compact && sort === 'recent' ? 'Zuletzt' : LIB_SORT_LABELS[sort]}</span>
+              <Icon name="chevron-down" size={14} />
+            </>
+          }
+        >
+          {LIB_SORTS.map(([id]) => (
+            <button key={id} role="menuitem" className="view-choice" aria-current={sort === id ? 'true' : undefined} onClick={() => onSort(id)}>
+              {LIB_SORT_LABELS[id]}
+              {sort === id && <Icon name="check" size={16} />}
+            </button>
+          ))}
+        </Menu>
+      )}
+      {!searching && !narrow && (
         <span className="lib-sort">
           <Icon name="sort" size={16} />
           <label className="select">

@@ -325,10 +325,13 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
             // Warteschlange am Handy: eine schmale Zeile, links die Überschrift, rechts die Knöpfe (Songtext hat sein eigenes Vollbild)
             <div className="queue-bar">
               <h2>Als Nächstes</h2>
-              <QueueActions short />
-              <button type="button" className="link" onClick={() => show('sound')} data-local-only>
-                Klang
-              </button>
+              {/* Knöpfe rechts als eigene, leisere Gruppe: Sie sind Aktionen, keine Reiter */}
+              <div className="queue-bar-actions">
+                <QueueActions short />
+                <button type="button" className="link" onClick={() => show('sound')} data-local-only>
+                  Klang
+                </button>
+              </div>
             </div>
           ) : (
             <div className="tabs" role="group" aria-label="Ansicht">
