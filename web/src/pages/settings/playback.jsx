@@ -39,10 +39,10 @@ export function playbackEntries(add, { crossfade, setCrossfade, similar, setSimi
   add(
     'playback',
     'similar',
-    'Danach ähnliche Songs spielen',
+    'Danach ähnliche Titel spielen',
     similarHint,
-    <Row title="Danach ähnliche Songs spielen" hint={similarHint}>
-      <Switch checked={similar} onChange={setSimilar} label="Danach ähnliche Songs spielen" />
+    <Row title="Danach ähnliche Titel spielen" hint={similarHint}>
+      <Switch checked={similar} onChange={setSimilar} label="Danach ähnliche Titel spielen" />
     </Row>,
     { words: 'weiterspielen radio autoplay ende warteschlange mix' }
   );

@@ -47,7 +47,7 @@ export function StatPage({ kind, range, period, data, fm, artists, tracks, album
   // Die Freundesliste lädt sonst erst auf der Freunde-Seite
   useEffect(() => watchLists(), []);
   const totals = fm?.totals || {};
-  const title = (group ? 'Eure ' : '') + { tracks: 'Top-Songs', artists: 'Top-Künstler', albums: 'Top-Alben' }[kind];
+  const title = (group ? 'Eure ' : '') + { tracks: 'Top-Titel', artists: 'Top-Künstler', albums: 'Top-Alben' }[kind];
   const count = group
     ? kind === 'tracks'
       ? group.count
@@ -57,7 +57,7 @@ export function StatPage({ kind, range, period, data, fm, artists, tracks, album
         artists: Math.max(totals.artists || 0, artists.length),
         albums: Math.max(totals.albums || 0, albums.length),
       }[kind];
-  const noun = { tracks: 'Songs', artists: 'Künstler', albums: 'Alben' }[kind];
+  const noun = { tracks: 'Titel', artists: 'Künstler', albums: 'Alben' }[kind];
   // Eine Gesamtzahl nur, wo sie wirklich bekannt ist: Titel zählt der Server, Künstler und Alben nur Last.fm.
   // Sonst stünde da die Länge der Liste („10 Künstler“), obwohl es mehr waren.
   const exact = kind === 'tracks' || (kind === 'artists' && totals.artists > 0) || (kind === 'albums' && totals.albums > 0);
@@ -116,7 +116,7 @@ export function StatPage({ kind, range, period, data, fm, artists, tracks, album
         {group ? (
           kind === 'tracks' && count > 0 ? (
             <>
-              Ihr habt {period} <em>{number.format(count)} Songs</em> gehört.
+              Ihr habt {period} <em>{number.format(count)} Titel</em> gehört.
             </>
           ) : (
             <>

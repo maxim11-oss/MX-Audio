@@ -520,7 +520,7 @@ dialog.settings {
 .set-version {
   margin-top: auto;
   padding: 0 0.65rem;
-  font: 0.75rem var(--mono);
+  font: 0.75rem var(--body);
   color: var(--faint);
 }
 .set-body {
@@ -679,8 +679,8 @@ dialog.settings {
 }
 .set-theme[aria-checked='true'] {
   color: var(--ink);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
 }
 .set-swatch {
   background: var(--bg);
@@ -1836,11 +1836,23 @@ dialog.settings {
   }
   /* × vor dem gewählten Chip hebt die Auswahl auf */
   .tabs.shelf .shelf-clear {
+    position: relative;
     flex: none;
     justify-content: center;
     width: 32px;
     padding: 0;
     border-radius: 50%;
+  }
+  .tabs.shelf .shelf-clear svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+  /* Sichtbar 32 px, die Tippfläche reicht wie bei den Chips auf 44 px */
+  .tabs.shelf .shelf-clear::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
   }
   .grid:not(.rows) .liked-art {
     width: 100%;

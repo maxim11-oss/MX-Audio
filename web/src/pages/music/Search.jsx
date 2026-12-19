@@ -133,8 +133,10 @@ export function SearchHome({ open, onTerm }) {
           </ul>
         </>
       )}
-      {/* Ohne Genres in Jellyfin keine Überschrift über leerer Fläche */}
-      {genres.data?.Items.length === 0 ? null : (
+      {/* Ohne Genres in Jellyfin keine Überschrift über leerer Fläche; ohne letzte Suchen steht dann ein Satz da */}
+      {genres.data?.Items.length === 0 ? (
+        !recent.length && <p className="widget-note">Such nach Alben, Künstlern und Titeln.</p>
+      ) : (
         <>
           <h2 className="section-title">Alle durchsuchen</h2>
           {genres.data ? <GenreTiles genres={genres.data.Items} open={open} /> : <Status error={genres.error} shape="grid" />}
@@ -146,7 +148,7 @@ export function SearchHome({ open, onTerm }) {
 
 // Suche (Handy und PC): oben Filter-Chips, in "Alle" das Top-Ergebnis, vier Songs und je eine Reihe zum Wischen
 const SEARCH_CHIPS = [
-  ['songs', 'Songs'],
+  ['songs', 'Titel'],
   ['albums', 'Alben'],
   ['artists', 'Künstler'],
   ['playlists', 'Playlists'],
@@ -163,7 +165,7 @@ function TopResult({ hit, term, songs, open }) {
   const sub = {
     artist: 'Künstler',
     album: ['Album', item.AlbumArtist].filter(Boolean).join(' · '),
-    song: ['Song', track?.artist].filter(Boolean).join(' · '),
+    song: ['Titel', track?.artist].filter(Boolean).join(' · '),
     playlist: 'Playlist',
   }[kind];
   const onOpen = (e) => {
@@ -346,7 +348,7 @@ export function Search({ term, open, onRequest, spotifyFirst }) {
         )}
         {(all || shown === 'songs') && songs.length > 0 && (
           <>
-            <h2 className="section-title">Songs</h2>
+            <h2 className="section-title">Titel</h2>
             <TrackList items={all ? songs.slice(0, 4) : songs} context={all ? songs : undefined} showAlbum from={from} />
           </>
         )}

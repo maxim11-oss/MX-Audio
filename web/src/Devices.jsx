@@ -445,7 +445,7 @@ function useRemoteNotification() {
         native.setRemote(
           device && {
             key: `${device.id}|${device.track.id || device.track.name}`,
-            track: { name: device.track.name, artist: [device.track.artist, device.name].filter(Boolean).join(' • '), album: device.track.album },
+            track: { name: device.track.name, artist: [device.track.artist, device.name].filter(Boolean).join(' · '), album: device.track.album },
             artwork: device.track.imageId ? cover(device.track.imageId, 512) : null,
             playing: device.playing,
             position: device.position,

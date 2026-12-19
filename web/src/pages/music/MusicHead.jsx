@@ -122,7 +122,7 @@ export function MusicHead({
               </button>
               {mayUpload && (
                 <button role="menuitem" onClick={openUpload}>
-                  Songs hochladen
+                  Titel hochladen
                 </button>
               )}
             </Menu>

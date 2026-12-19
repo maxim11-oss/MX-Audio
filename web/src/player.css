@@ -389,7 +389,11 @@ body.mx-remote .np .np-extras [data-local-only] {
 }
 .np-side .queue-actions .link {
   min-height: 40px;
-  padding: 0 4px;
+  padding: 0;
+}
+/* Überschrift, Knöpfe und Zeilen auf einer Kante: der Innenabstand der Zeilen (.np-row) */
+.np-side .queue-actions {
+  padding-inline: 0.6rem;
 }
 
 /* ── Songtext ────────────────────────────────────────────────────────────── */
@@ -441,6 +445,11 @@ body.mx-remote .np .np-extras [data-local-only] {
   padding: 0.4rem 0.6rem;
   border-radius: 8px;
   text-align: left;
+}
+.np-queue .np-row > .mono {
+  /* Dauer wie in allen Titellisten: Textschrift mit gleich breiten Ziffern */
+  font-family: var(--body);
+  font-variant-numeric: tabular-nums;
 }
 .np-queue .np-row:hover {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
@@ -528,7 +537,7 @@ body.mx-remote .np .np-extras [data-local-only] {
   margin-top: 0.5rem;
 }
 .np-nolyrics-title {
-  margin: 0.25rem 0.5rem 0;
+  margin: 0.25rem 0.6rem -0.75rem;
   font-size: 1rem;
   letter-spacing: 0.02em;
   color: color-mix(in srgb, var(--ink) 70%, transparent);

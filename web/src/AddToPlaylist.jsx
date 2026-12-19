@@ -266,7 +266,7 @@ export default function AddToPlaylist({ tracks, anchor, onClose }) {
   }, [playlists, ids]);
 
   // ── Zeilen ──
-  const favTarget = useMemo(() => ({ id: FAVORITES, kind: 'favorites', name: 'Lieblingssongs', have: fav.have instanceof Map ? fav.have : null }), [fav.have]);
+  const favTarget = useMemo(() => ({ id: FAVORITES, kind: 'favorites', name: 'Lieblingstitel', have: fav.have instanceof Map ? fav.have : null }), [fav.have]);
   const targets = useMemo(
     () => [
       favTarget,
@@ -281,7 +281,7 @@ export default function AddToPlaylist({ tracks, anchor, onClose }) {
     if (!playlists) return [];
     const initialOf = (have_) => (have_ === 'error' ? 'error' : have_ instanceof Map ? stateOf(have_, ids) : 'pending');
     const out = [
-      { id: FAVORITES, kind: 'favorites', name: 'Lieblingssongs', search: 'Lieblingssongs Favoriten', count: fav.count, initial: initialOf(fav.have) },
+      { id: FAVORITES, kind: 'favorites', name: 'Lieblingstitel', search: 'Lieblingstitel Favoriten', count: fav.count, initial: initialOf(fav.have) },
     ];
     for (const list of playlists) {
       out.push({ id: list.Id, kind: 'playlist', name: list.Name, count: list.ChildCount ?? null, imageId: list.ImageTags?.Primary ? list.Id : null, initial: initialOf(have.get(list.Id)) });

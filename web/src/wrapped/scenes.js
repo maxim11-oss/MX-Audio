@@ -286,7 +286,7 @@ function drawSongs(f) {
   const first = H * .38;
   const row = (foot - first) / info.tracks.length;
   horizon(f, first - 145);
-  headline(f, 'Top-Songs', f.top + 245, 168);
+  headline(f, 'Top-Titel', f.top + 245, 168);
   info.tracks.forEach((song, i) => {
     const y = first + row * (i + .5);
     const at = .2 + i * .16;
@@ -391,7 +391,7 @@ function drawSummary(f) {
   const minutes = progress === 1 ? info.minutesText : number.format(Math.floor(info.minutes * out(progress)));
   drawLine(ctx, figure, M, figureY, INK, out(part(t, 0.06, 0.54)), minutes);
   say(f, info.facts, M, figureY + 68, INK, { at: 0.48, size: 44 });
-  [['Künstler', info.artists, art.artists], ['Songs', info.tracks, art.tracks]].forEach(([title, entries, pics], c) => {
+  [['Künstler', info.artists, art.artists], ['Titel', info.tracks, art.tracks]].forEach(([title, entries, pics], c) => {
     if (!entries.length) return;
     const x = M + c * 500;
     const end = c ? W - M : M + 448;
@@ -421,13 +421,13 @@ export const SCENES = [
   { id: 'auftakt', name: 'Auftakt', draw: drawIntro, settle: 2.86, hold: 1.8, text: (i) => `${i.title}. ${i.dateText}` },
   { id: 'minuten', name: 'Minuten', draw: drawMinutes, settle: 2.98, hold: 3.4, has: (i) => i.minutes > 0, text: (i) => `Du hast ${i.timeText} Musik gehört.` },
   { id: 'tage', name: 'Hörtage', draw: drawDays, settle: 1.8, hold: 3.8, has: (i) => i.days, text: ({ days }) => `Dein stärkster Hörtag: ${days.label}, ${days.duration} Musik.` },
-  { id: 'song', name: 'Top-Song', draw: drawSong, settle: 3.17, hold: 3.2, has: (i) => i.tracks.length > 0, text: (i) => `${i.songLead}: ${i.tracks[0].name} von ${i.tracks[0].sub}, ${times(i.tracks[0].plays)} gehört` },
-  { id: 'songs', name: 'Top-Songs', draw: drawSongs, settle: 3.07, hold: 4.8, has: (i) => i.tracks.length > 2, text: (i) => `${i.songsLead}: ${names(i.tracks)}` },
+  { id: 'song', name: 'Top-Titel', draw: drawSong, settle: 3.17, hold: 3.2, has: (i) => i.tracks.length > 0, text: (i) => `${i.songLead}: ${i.tracks[0].name} von ${i.tracks[0].sub}, ${times(i.tracks[0].plays)} gehört` },
+  { id: 'songs', name: 'Deine Top-Titel', draw: drawSongs, settle: 3.07, hold: 4.8, has: (i) => i.tracks.length > 2, text: (i) => `${i.songsLead}: ${names(i.tracks)}` },
   { id: 'album', name: 'Top-Album', draw: drawAlbum, settle: 2.2, hold: 3.5, has: (i) => i.album, text: ({ album }) => ['Dein Top-Album', album.name, album.artist, times(album.plays)].filter(Boolean).join(', ') },
   { id: 'hoerzeiten', name: 'Hörzeiten', draw: drawClock, settle: 3, hold: 3.2, has: (i) => i.hours.some((s) => s > 0), text: (i) => `${i.listenerLead} ${i.listener}. ${i.peakText}.` },
   { id: 'kuenstler', name: 'Top-Künstler', draw: drawArtist, settle: 2.92, hold: 3.4, has: (i) => i.artists.length > 0, text: (i) => `${i.artistLead}: ${names(i.artists.slice(0, 1))}` },
   { id: 'lineup', name: 'Line-up', draw: drawLineup, settle: 2.72, hold: 4, has: (i) => i.artists.length > 2, text: (i) => `${i.lineupLead}: ${names(i.artists)}` },
-  { id: 'uebersicht', name: 'Übersicht', draw: drawSummary, settle: 1.6, hold: 0, text: (i) => `${i.dateText}. ${i.minutesText} ${i.facts}. Künstler: ${names(i.artists)}. Songs: ${names(i.tracks)}` },
+  { id: 'uebersicht', name: 'Übersicht', draw: drawSummary, settle: 1.6, hold: 0, text: (i) => `${i.dateText}. ${i.minutesText} ${i.facts}. Künstler: ${names(i.artists)}. Titel: ${names(i.tracks)}` },
 ];
 // Dauer der Überblendung zwischen zwei Szenen
 export const CUT = 0.45;

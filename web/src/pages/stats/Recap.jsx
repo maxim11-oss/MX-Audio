@@ -31,7 +31,7 @@ function Ranking({ entries, kind }) {
   const first = entries[0];
   return (
     <div className="recap-ranking">
-      <p className="recap-kicker">{artist ? 'Dein Top-Künstler' : 'Dein Top-Song'}</p>
+      <p className="recap-kicker">{artist ? 'Dein Top-Künstler' : 'Dein Top-Titel'}</p>
       <div className={`recap-pic${artist ? ' round' : ''}`}>
         <RecapPic kind={kind} entry={first} />
         <b aria-label="Platz 1">01</b>
@@ -181,7 +181,7 @@ function RecapView({ recap, onClose }) {
             <p className="recap-small">{best.seconds < 30 ? 'Unter einer Minute' : span(best.seconds)} gehört</p>
             <p className="recap-legend">Ein Strich pro Tag auf Jellyfin. Je länger, desto mehr Musik.</p>
           </div>
-        ) : recap.songs > 1 && <p className="recap-small">{number.format(recap.songs)} verschiedene Songs</p>}
+        ) : recap.songs > 1 && <p className="recap-small">{number.format(recap.songs)} verschiedene Titel</p>}
       </div>
     ),
   });
@@ -254,7 +254,7 @@ function RecapView({ recap, onClose }) {
           )}
           {tracks.length > 0 && (
             <div>
-              <h3>Top-Songs</h3>
+              <h3>Top-Titel</h3>
               <ol>
                 {tracks.map((t) => (
                   <li key={`${t.artist}-${t.name}`}>{t.name}</li>
@@ -277,7 +277,7 @@ function RecapView({ recap, onClose }) {
             </div>
           ) : recap.songs > 0 && (
             <div>
-              <h3>Verschiedene Songs</h3>
+              <h3>Verschiedene Titel</h3>
               <p className="recap-summary-big">{number.format(recap.songs)}</p>
             </div>
           )}

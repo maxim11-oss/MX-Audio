@@ -8,11 +8,6 @@
   }
 
   /* ── Kopf ─────────────────────────────────────────────── */
-  /* "Album" / "Playlist": 15 px fett */
-  html:not(.touch) .music .dd-head.dd-head.dd-head .dd-kind {
-    font-size: 15px;
-    font-weight: 700;
-  }
   /* Titel: Obergrenze 96 px, eng gesetzt (steht schon so, hier abgesichert) */
   html:not(.touch) .music .dd-head.dd-head.dd-head :is(h1, h2):not(.dd-mid, .dd-long) {
     font-size: clamp(2.25rem, 8cqi, 96px);

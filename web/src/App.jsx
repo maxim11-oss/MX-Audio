@@ -187,7 +187,7 @@ export default function App() {
             <PlaylistEditor />
           </Deferred>
         </Safe>
-        <Safe name="Songs hinzufügen">
+        <Safe name="Titel hinzufügen">
           <Deferred load={loadAddSongs} events={ADD_SONGS_EVENTS}>
             <AddSongs />
           </Deferred>

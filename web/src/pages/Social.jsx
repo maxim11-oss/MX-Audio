@@ -210,7 +210,7 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
     if (!thread?.last) return 'Noch keine Nachrichten';
     const { type, from } = thread.last;
     const text = thread.last.preview || 'Nachricht';
-    const body = type === 'track' ? `Song: ${text}` : type === 'playlist' ? `Playlist: ${text}` : text;
+    const body = type === 'track' ? `Titel: ${text}` : type === 'playlist' ? `Playlist: ${text}` : text;
     return `${from === thread.friendId ? '' : 'Du: '}${body}`;
   };
 

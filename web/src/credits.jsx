@@ -47,7 +47,7 @@ export function useTrackItem(track) {
 }
 
 // Eine Zeile je Person, in der Reihenfolge: erst die Interpreten, dann wie in den Tags. Wer mehreres gemacht hat,
-// steht einmal mit allen Rollen („Interpret • Autor • Produzent“).
+// steht einmal mit allen Rollen („Interpret · Autor · Produzent“).
 export function creditPeople(track, item) {
   const people = new Map();
   const add = (name, role, group) => {
@@ -118,7 +118,7 @@ function CreditsDialog({ track }) {
                 {here.map((person) => (
                   <li key={person.name}>
                     <strong>{person.name}</strong>
-                    <small>{person.roles.filter((role) => roles.has(role)).join(' • ')}</small>
+                    <small>{person.roles.filter((role) => roles.has(role)).join(' · ')}</small>
                   </li>
                 ))}
               </ul>
@@ -151,7 +151,7 @@ export function CreditsPanelCard({ track }) {
         {people.slice(0, 3).map((person) => (
           <li key={person.name}>
             <strong>{person.name}</strong>
-            <small>{person.roles.join(' • ')}</small>
+            <small>{person.roles.join(' · ')}</small>
           </li>
         ))}
       </ul>

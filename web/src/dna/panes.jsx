@@ -25,7 +25,7 @@ export function DnaSongPane({ id, name, imageId, tintId, open }) {
   const play = usePlaySongs(from);
   const cover = track?.imageId || imageId || tintId;
   const tint = useTint(cover);
-  const meta = track ? [track.year, (track.artists || []).join(', ')].filter(Boolean).join(' • ') : '';
+  const meta = track ? [track.year, (track.artists || []).join(', ')].filter(Boolean).join(' · ') : '';
   const main = people.find((p) => p.main) || people[0];
   const nodes = main
     ? [main, ...people.filter((p) => p !== main)].map((person) => ({
@@ -34,7 +34,7 @@ export function DnaSongPane({ id, name, imageId, tintId, open }) {
         imageId: person.imageId,
         size: person === main ? 128 : (person.roles || []).includes('Mitwirkender Künstler') ? 108 : plainSize(person.key),
         group: person === main ? 1 : groupOf((person.roles || [])[0]),
-        lines: [rolesText(person.roles || []), person.songs > 0 ? plural(person.songs, 'Song', 'Songs') : null].filter(Boolean),
+        lines: [rolesText(person.roles || []), person.songs > 0 ? plural(person.songs, 'Titel', 'Titel') : null].filter(Boolean),
         person,
       }))
     : [];
@@ -135,9 +135,9 @@ function popText(person) {
   const partners = Number(person.partners) || 0;
   // Ohne Zahlen keine Zeile; nur ein Song ist dieser hier
   if (!songs) return null;
-  if (songs === 1) return 'Nur auf diesem Song in deiner Bibliothek';
-  if (!partners) return `${plural(songs, 'Song', 'Songs')} in deiner Bibliothek`;
-  return `${plural(songs, 'Song', 'Songs')} in deiner Bibliothek, mit ${plural(partners, 'Mitwirkendem', 'Mitwirkenden')}`;
+  if (songs === 1) return 'Nur auf diesem Titel in deiner Bibliothek';
+  if (!partners) return `${plural(songs, 'Titel', 'Titel')} in deiner Bibliothek`;
+  return `${plural(songs, 'Titel', 'Titel')} in deiner Bibliothek, mit ${plural(partners, 'Mitwirkendem', 'Mitwirkenden')}`;
 }
 
 // Fenster zu einer Person der Song-Seite: ein Kärtchen mit Pfeil direkt am angetippten Kreis (unter ihm, sonst über
@@ -219,7 +219,7 @@ function PersonPop({ person, anchor, main, tintId, open, onClose }) {
               <Face imageId={other.imageId} name={other.name} size={64} />
               <Face imageId={person.imageId} name={person.name} size={64} />
             </span>
-            <span>{plural(shared, 'Song', 'Songs')} gemeinsam ansehen</span>
+            <span>{plural(shared, 'Titel', 'Titel')} gemeinsam ansehen</span>
           </button>
         )}
       </div>
@@ -247,7 +247,7 @@ export function DnaPersonPane({ keyName, name, imageId, tintId, open }) {
       // Je mehr gemeinsame Songs, desto größer: 80 bis 108 px
       size: most > 1 ? Math.round(80 + (28 * (p.count - 1)) / (most - 1)) : 92,
       group: 1,
-      lines: [plural(p.count, 'gemeinsamer Song', 'gemeinsame Songs')],
+      lines: [plural(p.count, 'gemeinsamer Titel', 'gemeinsame Titel')],
       partner: p,
     })),
   ];
@@ -274,13 +274,13 @@ export function DnaPersonPane({ keyName, name, imageId, tintId, open }) {
           <Stats
             items={[
               [partners.length, 'Mitwirkender', 'Mitwirkende'],
-              [songs.length, 'Song', 'Songs'],
+              [songs.length, 'Titel', 'Titel'],
             ]}
           />
         )}
       </header>
       {!data && <Waiting error={error} retry={retry}>Mitwirkende werden geladen …</Waiting>}
-      {data && !songs.length && !partners.length && <p className="widget-note">Zu dieser Person gibt es in deiner Bibliothek noch keine Songs.</p>}
+      {data && !songs.length && !partners.length && <p className="widget-note">Zu dieser Person gibt es in deiner Bibliothek noch keine Titel.</p>}
       {partners.length > 0 && (
         <section>
           <h2 className="section-title">Mitwirkende</h2>
@@ -289,7 +289,7 @@ export function DnaPersonPane({ keyName, name, imageId, tintId, open }) {
       )}
       {songs.length > 0 && (
         <section>
-          <h2 className="section-title">Songs</h2>
+          <h2 className="section-title">Titel</h2>
           <SongRows songs={songs} lines={(song) => (song.roles?.length ? [{ name: shownName, roles: song.roles }] : [])} open={open} from={from} />
         </section>
       )}
@@ -303,7 +303,7 @@ export function DnaPairPane({ a, b, names = [], tintId, open }) {
   const nameA = data?.a?.name || names[0] || a;
   const nameB = data?.b?.name || names[1] || b;
   const songs = data?.songs || [];
-  const from = fromDna(`pair:${a}:${b}`, `${nameA} • ${nameB}`);
+  const from = fromDna(`pair:${a}:${b}`, `${nameA} · ${nameB}`);
   const tint = useTint(tintId || data?.a?.imageId);
   return (
     <div className="dna" style={tintStyle(tint)}>
@@ -332,7 +332,7 @@ export function DnaPairPane({ a, b, names = [], tintId, open }) {
               {nameB}
             </button>
           </h1>
-          {data && <p className="dna-meta">{plural(songs.length, 'Song', 'Songs')} gemeinsam</p>}
+          {data && <p className="dna-meta">{plural(songs.length, 'Titel', 'Titel')} gemeinsam</p>}
           {data && (
             <div className="actions">
               <PlayAll songs={songs} from={from} />
@@ -340,11 +340,11 @@ export function DnaPairPane({ a, b, names = [], tintId, open }) {
           )}
         </div>
       </header>
-      {!data && <Waiting error={error} retry={retry}>Gemeinsame Songs werden geladen …</Waiting>}
-      {data && !songs.length && <p className="widget-note">Die beiden haben keine gemeinsamen Songs in deiner Bibliothek.</p>}
+      {!data && <Waiting error={error} retry={retry}>Gemeinsame Titel werden geladen …</Waiting>}
+      {data && !songs.length && <p className="widget-note">Die beiden haben keine gemeinsamen Titel in deiner Bibliothek.</p>}
       {songs.length > 0 && (
         <section>
-          <h2 className="section-title">Songs</h2>
+          <h2 className="section-title">Titel</h2>
           <SongRows
             songs={songs}
             lines={(song) => [song.rolesA?.length && { name: nameA, roles: song.rolesA }, song.rolesB?.length && { name: nameB, roles: song.rolesB }].filter(Boolean)}
@@ -397,7 +397,7 @@ export function DnaCard({ track, variant = 'depth', onOpen }) {
   const firstLabel = data?.samples?.uses?.[0] ? 'Sample' : 'Gesampelt in';
   const second = !first ? people.find((p) => p !== main) : null;
   const line = data
-    ? [plural(people.length, 'Mitwirkender', 'Mitwirkende'), samples ? plural(samples, 'Sample', 'Samples') : null].filter(Boolean).join(' • ')
+    ? [plural(people.length, 'Mitwirkender', 'Mitwirkende'), samples ? plural(samples, 'Sample', 'Samples') : null].filter(Boolean).join(' · ')
     : 'Mitwirkende werden geladen …';
   const go = () => onOpen(songView(id, track.name, track.imageId));
   // Karte leicht in der Coverfarbe; ohne Farbe bleibt es bei der Farbe der Karte

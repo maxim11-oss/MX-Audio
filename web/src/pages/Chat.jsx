@@ -250,7 +250,7 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
           <div className="chat-first">
             <Avatar id={friendId} name={name} />
             <strong>{name}</strong>
-            <p>Noch keine Nachrichten. Schreib die erste oder schick einen Song.</p>
+            <p>Noch keine Nachrichten. Schreib die erste oder schick einen Titel.</p>
           </div>
         )}
         {messages.map((m, index) => {
@@ -309,7 +309,7 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
             </p>
           )}
           <div className="chat-compose-row">
-            <button type="button" className="icon-btn" onClick={() => setAttaching(true)} aria-label="Song oder Playlist anhängen" title="Song oder Playlist anhängen" disabled={limited}>
+            <button type="button" className="icon-btn" onClick={() => setAttaching(true)} aria-label="Titel oder Playlist anhängen" title="Titel oder Playlist anhängen" disabled={limited}>
               <Icon name="plus" size={22} />
             </button>
             <textarea
@@ -438,7 +438,7 @@ function TrackCard({ m, name, player }) {
       <div className="chat-card-foot">
         <span className="chat-card-text">
           <strong>{title}</strong>
-          <small>{['Song', m.track?.artist].filter(Boolean).join(' · ')}</small>
+          <small>{['Titel', m.track?.artist].filter(Boolean).join(' · ')}</small>
         </span>
         <button className="icon-btn chat-play" onClick={() => playTrackById(player, m.trackId, m.track, { label: 'Aus dem Chat', name })} aria-label={`${title} abspielen`} title="Abspielen">
           <Icon name="play" size={18} />
@@ -550,7 +550,7 @@ function Attach({ friendId, name, onClose, onFail, stick }) {
         <h2>An {name} anhängen</h2>
         <div className="tabs" role="group" aria-label="Was anhängen">
           <button aria-pressed={kind === 'track'} onClick={() => setKind('track')}>
-            Song
+            Titel
           </button>
           <button aria-pressed={kind === 'playlist'} onClick={() => setKind('playlist')}>
             Playlist

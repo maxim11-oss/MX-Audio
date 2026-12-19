@@ -21,7 +21,7 @@ export { storyInfo };
 // Woche oder Kalendermonat als Rückblick, der von selbst läuft (Szenen: wrapped/scenes.js). Ohne Fensterrahmen: Am Handy
 // füllt die Szene den Bildschirm, am PC steht sie allein auf Schwarz. Tippen rechts weiter, links zurück, Halten hält an.
 
-const storyTitle = (kind) => (kind === 'month' ? 'Monatsrückblick' : 'Weekly Wrapped');
+const storyTitle = (kind) => (kind === 'month' ? 'Monatsrückblick' : 'Wochenrückblick');
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // So weit in der Zeit steht jede Szene still
 const DONE = 60;

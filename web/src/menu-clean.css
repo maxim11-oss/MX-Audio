@@ -61,9 +61,7 @@
 .set-sub {
   margin: 1.25rem 0 0.25rem;
   color: var(--dim);
-  font: 600 0.8rem var(--body);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 0.875rem var(--body);
 }
 
 /* ── Bibliothek am PC und Tablet: Umschalter oben ── */

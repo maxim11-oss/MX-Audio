@@ -75,7 +75,7 @@ function Connect({ status }) {
     <form className="connect lastfm-connect" onSubmit={submit}>
       <h2 className="section-title">Mit Spotify verbinden</h2>
       <p className="dim">
-        MX Audio spielt dann auch Musik von Spotify ab, mit deinen Playlists und Lieblingssongs. Das geht nur mit Spotify Premium und braucht eine eigene Client-ID, die Spotify kostenlos ausstellt:
+        MX Audio spielt dann auch Musik von Spotify ab, mit deinen Playlists und Lieblingstiteln. Das geht nur mit Spotify Premium und braucht eine eigene Client-ID, die Spotify kostenlos ausstellt:
       </p>
       <ol className="steps">
         <li>
@@ -177,7 +177,7 @@ export function SpotifyLiked({ ui }) {
     [],
     true
   );
-  return <TrackPage ui={ui} title="Lieblingssongs" kind="Bei Spotify" state={state} />;
+  return <TrackPage ui={ui} title="Lieblingstitel" kind="Bei Spotify" state={state} />;
 }
 
 export function SpotifyPlaylist({ id, name, imageId, ui }) {
@@ -250,7 +250,7 @@ function Library({ open, ui }) {
       <div className="grid">
         <button className="card" onClick={() => open({ type: 'spotify-liked', id: 'liked' })}>
           <Cover id={null} size={360} />
-          <strong>Lieblingssongs</strong>
+          <strong>Lieblingstitel</strong>
           <small>Alles mit Herz bei Spotify</small>
         </button>
         {state.lists.map((list) => {

@@ -95,5 +95,5 @@ export function mirrorHint(mirror) {
       .filter(Boolean)
       .join(' · ');
   }
-  return 'Legt deine Lieblingssongs und alle deine Playlists als Playlists an und hält sie alle drei Stunden aktuell. Fehlende Titel fragt die App bei Lidarr an.';
+  return 'Legt deine Lieblingstitel und alle deine Playlists als Playlists an und hält sie alle drei Stunden aktuell. Fehlende Titel fragt die App bei Lidarr an.';
 }

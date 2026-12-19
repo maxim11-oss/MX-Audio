@@ -238,7 +238,7 @@ function Queue({ onClose, docked = false }) {
         <div className="queue-body" role="tabpanel" aria-label={tab === 'queue' ? 'Warteschlange' : 'Zuletzt gespielt'}>
           {tab === 'queue' ? (
             <>
-              <h3>Aktueller Titel</h3>
+              <h3>Läuft gerade</h3>
               <ol>{queue[index] && row(queue[index], index)}</ol>
               {hasNext && (
                 <>

@@ -171,7 +171,6 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
             <Avatar id={id} name={first} />
           )}
           <div className="prof-hero-text">
-            <p className="prof-kind">Profil</p>
             <h2>{first}</h2>
             {facts.length > 0 && (
               <p className="prof-facts">
@@ -312,7 +311,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
             )}
             {commonTracks.length > 0 && (
               <>
-                <h4>Songs</h4>
+                <h4>Titel</h4>
                 <ul className="px-tracks px-plain">
                   {commonTracks.map((track) => (
                     <li key={track.id}>
@@ -350,14 +349,14 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
         )}
 
         {showFavorite && (
-          <section className="prof-block" aria-label="Lieblingssong">
-            <h3>Lieblingssong</h3>
+          <section className="prof-block" aria-label="Lieblingstitel">
+            <h3>Lieblingstitel</h3>
             {favorite ? (
               <TrackRow item={favorite} player={player} />
             ) : (
-              <Empty text="Wähle einen Song, den deine Freunde zuerst sehen.">
+              <Empty text="Wähle einen Titel, den deine Freunde zuerst sehen.">
                 <button className="secondary" onClick={() => setEditing(true)}>
-                  Song wählen
+                  Titel wählen
                 </button>
               </Empty>
             )}
@@ -533,7 +532,7 @@ function TrackRow({ item, player }) {
 // Profil bearbeiten als Dialog: Bio, Lieblingssong und angeheftete Playlists
 function EditDialog({ profile, favorite, onClose, onSaved }) {
   const [bio, setBio] = useState(profile.bio || '');
-  const [song, setSong] = useState(profile.favoriteTrackId ? { id: profile.favoriteTrackId, name: favorite?.Name || 'Aktueller Lieblingssong' } : null);
+  const [song, setSong] = useState(profile.favoriteTrackId ? { id: profile.favoriteTrackId, name: favorite?.Name || 'Aktueller Lieblingstitel' } : null);
   const [picked, setPicked] = useState(() => new Set(profile.pinnedPlaylistIds || []));
   const [lists, setLists] = useState(null);
   const [listsFailed, setListsFailed] = useState(false);
@@ -595,7 +594,7 @@ function EditDialog({ profile, favorite, onClose, onSaved }) {
           </label>
 
           <div className="prof-field">
-            <strong>Lieblingssong</strong>
+            <strong>Lieblingstitel</strong>
             {song && !searching && (
               <p className="prof-song">
                 <span className="prof-song-name">{song.name}</span>
@@ -606,7 +605,7 @@ function EditDialog({ profile, favorite, onClose, onSaved }) {
             )}
             {!searching ? (
               <button type="button" className="secondary" onClick={() => setSearching(true)}>
-                {song ? 'Anderen wählen' : 'Song wählen'}
+                {song ? 'Anderen wählen' : 'Titel wählen'}
               </button>
             ) : (
               <>

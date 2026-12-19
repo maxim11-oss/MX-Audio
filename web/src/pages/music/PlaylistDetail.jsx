@@ -311,17 +311,17 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
         )}
         {ownImage ? <ZoomableCover id={ownImage} size={520} label={`Cover von ${name} groß anzeigen`} /> : art.length > 0 ? <ListArt ids={art} /> : <span className="mix-art list-art pm-art empty pm-art-head"><Icon name="musik" size={48} /></span>}
         <div>
-          <p className="dd-kind">Playlist</p>
           <h1 className={titleStep(name)}>{name}</h1>
           {description && <p className="pm-desc">{description}</p>}
           <p className="dd-meta">
+            Playlist ·{' '}
             {people && (
               <>
                 <PlaylistPeople data={people} onOpen={() => setShowPeople(true)} />
-                {' • '}
+                {' · '}
               </>
             )}
-            {tracks.length} Titel{tracks.length > 0 && `, ${lengthText(tracks)}`}{missing > 0 && ` • ${missing} nicht vorhanden`}
+            {tracks.length} Titel{tracks.length > 0 && ` · ${lengthText(tracks)}`}{missing > 0 && ` · ${missing} nicht vorhanden`}
           </p>
           <p className="detail-meta">
             {people ? (

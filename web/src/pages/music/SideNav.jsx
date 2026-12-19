@@ -50,7 +50,7 @@ export function SideNav({ tab, view, searching, locked, sidebar, toggleSidebar, 
             </button>
             {mayUpload && (
               <button role="menuitem" onClick={openUpload}>
-                Songs hochladen
+                Titel hochladen
               </button>
             )}
           </Menu>

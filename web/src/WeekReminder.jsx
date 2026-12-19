@@ -57,7 +57,7 @@ export default function WeekReminder() {
           <button className="week-reminder-main" onClick={() => setOpen(hint)} aria-haspopup="dialog">
             <Icon name="stats" size={26} />
             <span>
-              <strong>Weekly Wrapped</strong>
+              <strong>Wochenrückblick</strong>
               <small>Dein Rückblick auf KW {hint.week}</small>
             </span>
           </button>

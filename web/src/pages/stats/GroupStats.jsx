@@ -61,7 +61,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
       <div className="stat-tiles">
         {top.track && (
           <button className="stat-tile" onClick={() => setSheet('tracks')}>
-            <small>Top-Song</small>
+            <small>Top-Titel</small>
             <strong title={top.track.name}>{top.track.name}</strong>
             <Cover id={top.track.hasImage ? top.track.albumId : null} size={360} />
             <span>
@@ -122,7 +122,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
       {items.length > 0 && (
         <section className="stat-block">
           <header>
-            <h2 className="section-title">Top-Songs</h2>
+            <h2 className="section-title">Top-Titel</h2>
             {lists.tracks.length > SHORT.tracks && (
               <button className="ghost" onClick={() => setSheet('tracks')}>
                 Alle anzeigen

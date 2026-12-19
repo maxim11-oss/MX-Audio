@@ -115,6 +115,10 @@
     color: var(--ink);
     font: 500 0.88rem var(--body);
   }
+  .set-jump button[aria-current] {
+    background: var(--ink);
+    color: var(--on-ink);
+  }
   /* Antippbar auf 44 px (34 px sichtbar) */
   .set-jump button {
     position: relative;

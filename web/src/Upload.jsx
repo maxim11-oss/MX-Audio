@@ -128,7 +128,7 @@ export function UploadHost() {
   const running = rows.some((row) => row.state === 'waiting' || row.state === 'busy');
   const finished = rows.some((row) => row.state === 'done');
   return (
-    <Dialog className="picker upload" label="Songs hochladen" onClose={() => setOpen(false)}>
+    <Dialog className="picker upload" label="Titel hochladen" onClose={() => setOpen(false)}>
       <div
         className={over ? 'picker-body upload-over' : 'picker-body'}
         onDragOver={(e) => {
@@ -145,7 +145,7 @@ export function UploadHost() {
           add(e.dataTransfer.files);
         }}
       >
-        <h2>Songs hochladen</h2>
+        <h2>Titel hochladen</h2>
         <p className="dim">Dateien wählen oder hierher ziehen (MP3, FLAC, M4A, OGG, Opus, WAV). Alle Konten auf dem Server können sie dann hören.</p>
         <button className="secondary" onClick={() => input.current.click()}>
           Dateien wählen

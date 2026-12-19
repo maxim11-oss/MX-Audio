@@ -35,10 +35,6 @@
   font-size: clamp(2.8rem, 8cqi, 5rem);
   box-shadow: 0 8px 40px rgb(0 0 0 / 0.5);
 }
-.px .prof-kind {
-  color: var(--ink);
-  font-size: 0.875rem;
-}
 .px .prof-hero h2 {
   font: 800 clamp(2.4rem, 11cqi, 6rem) / 1 var(--body);
   letter-spacing: -0.04em;

@@ -61,6 +61,38 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
     if (narrow && initialSection) jump(initialSection, false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Handy: Der Knopf des Bereichs, in dem man gerade liest, ist hervorgehoben (wie ein gewählter Chip)
+  const jumpBar = useRef(null);
+  const [reading, setReading] = useState(null);
+  useEffect(() => {
+    if (!narrow) return undefined;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const line = (jumpBar.current?.getBoundingClientRect().bottom ?? 0) + 24;
+      const heads = [...(body.current?.querySelectorAll('h3') || [])];
+      let id = null;
+      for (const [key, name] of SECTIONS) {
+        const head = heads.find((h) => h.textContent === name);
+        if (head && head.getBoundingClientRect().top <= line) id = key;
+      }
+      setReading(id || SECTIONS.find(([, name]) => heads.some((h) => h.textContent === name))?.[0] || null);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    document.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('scroll', onScroll, true);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [narrow]);
+  // Der hervorgehobene Knopf bleibt in der Reihe sichtbar
+  useEffect(() => {
+    jumpBar.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [reading]);
+
   const { desktop, save: saveDesktop, refresh: refreshDesktop } = useDesktopSettings();
   const [lidarr, setLidarr] = useState(null);
   const [lastfm, setLastfm] = useState(null);
@@ -231,9 +263,9 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
         </header>
       )}
       {narrow && (
-        <nav className="set-jump" aria-label="Zu einem Bereich springen">
+        <nav className="set-jump" aria-label="Zu einem Bereich springen" ref={jumpBar}>
           {sections.map(([id, name]) => (
-            <button key={id} onClick={() => jump(id)}>
+            <button key={id} aria-current={reading === id ? 'location' : undefined} onClick={() => jump(id)}>
               {name}
             </button>
           ))}

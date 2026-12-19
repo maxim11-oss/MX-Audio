@@ -83,13 +83,8 @@ export function ArtistDetail({ id, name, open, preview }) {
             der Kreis stand kurz leer */}
         {art.id && <Cover id={art.id} size={520} eager />}
         <div>
-          <p className="dd-kind">Künstler</p>
           <h1 className={titleStep(artist.Name || name)}>{artist.Name || name}</h1>
-          {data && artistCounts(albums.length, singles.length).length > 0 && (
-            <p className="dd-meta">
-              {artistCounts(albums.length, singles.length).join(' • ')}
-            </p>
-          )}
+          <p className="dd-meta">{['Künstler', ...(data ? artistCounts(albums.length, singles.length) : [])].join(' · ')}</p>
           <p className="detail-meta">
             {['Künstler', ...(data ? artistCounts(albums.length, singles.length) : [])].join(' · ')}
           </p>

@@ -31,11 +31,13 @@
   flex-wrap: wrap;
 }
 .queue .queue-sub h3 {
-  min-width: auto;
+  min-width: 0;
+  max-width: 100%;
   overflow: visible;
+  overflow-wrap: anywhere;
   text-overflow: clip;
   white-space: normal;
-  flex: none;
+  flex: 0 1 auto;
 }
 .queue-sub-actions {
   display: inline-flex;

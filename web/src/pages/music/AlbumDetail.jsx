@@ -16,6 +16,7 @@ import { TrackList } from './TrackList.jsx';
 import { AlbumGrid } from './Grids.jsx';
 import { openArtist, openSearch } from '../../ArtistLinks.jsx';
 import { tidyArtists } from '../../artistNames.js';
+import { albumKind } from '../../albumKind.js';
 
 // Künstler im Albumkopf, jeder ein eigener Link. Jellyfin führt "Kanye West, Ty Dolla $ign" als einen Albumkünstler;
 // zerlegt wird wie in den Titelzeilen (tidyArtists), ein Teil ohne Id wird beim Klick über den Namen gesucht.
@@ -73,8 +74,9 @@ export function AlbumDetail({ id, open, preview }) {
   // Aus dem Raster geöffnet sind Bild und Name schon bekannt: Der Kopf steht sofort, der Rest lädt nach
   if (!data && (error || !preview?.name)) return <Status error={error} />;
   const [album, tracks] = data ? [data[0], data[1].Items] : [{ Name: preview.name }, []];
-  const minutes = Math.round(tracks.reduce((sum, t) => sum + (t.RunTimeTicks || 0), 0) / 600000000);
   const artist = album.AlbumArtists?.[0];
+  // Album, EP oder Single nach denselben Regeln wie auf der Künstlerseite (albumKind.js)
+  const kind = { album: 'Album', ep: 'EP', single: 'Single' }[albumKind(data ? { ...album, ChildCount: album.ChildCount || tracks.length, RunTimeTicks: album.RunTimeTicks || tracks.reduce((sum, t) => sum + (t.RunTimeTicks || 0), 0) } : album)];
   const discs = [...new Set(tracks.map((t) => t.ParentIndexNumber ?? 1))];
   const others = (more.data?.Items || []).filter((a) => a.Id !== id).slice(0, 12);
   // Abgespielt wird die Datei, wie sie auf dem Server liegt; haben alle Titel dasselbe Format, steht es im Kopf
@@ -90,17 +92,17 @@ export function AlbumDetail({ id, open, preview }) {
         {/* Klick aufs Cover zeigt es groß (CoverZoom.jsx) */}
         <ZoomableCover id={data ? imageOf(album) || publicCover : preview.imageId} size={data ? (touchWide() ? 480 : 640) : 360} label={`Cover von ${album.Name || 'diesem Album'} groß anzeigen`} />
         <div>
-          <p className="dd-kind">Album</p>
           <h1 className={[album.Name?.length > 34 && 'long', titleStep(album.Name)].filter(Boolean).join(' ') || undefined}>{album.Name}</h1>
-          {/* PC: Meta-Zeile wie bei Spotify (Künstler • Jahr • Titel, Dauer); .album-by und .album-facts gelten am Handy */}
+          {/* PC: Meta-Zeile (Art · Künstler · Jahr · Titel · Dauer); .album-by und .album-facts gelten am Handy */}
           <p className="dd-meta">
+            {kind} ·{' '}
             {artist ? (
               <AlbumArtists artist={artist} open={open} />
             ) : (
               album.AlbumArtist && <span>{album.AlbumArtist}</span>
             )}
-            {data && album.ProductionYear && <> • {album.ProductionYear}</>}
-            {data && <> • {tracks.length} Titel, {lengthText(tracks)}</>}
+            {data && album.ProductionYear && <> · {album.ProductionYear}</>}
+            {data && <> · {tracks.length} Titel · {lengthText(tracks)}</>}
           </p>
           {(artist || album.AlbumArtist) && (
             <p className="album-by">
@@ -112,14 +114,14 @@ export function AlbumDetail({ id, open, preview }) {
               )}
             </p>
           )}
-          <p className="album-facts mono">{['Album', data && album.ProductionYear, data && `${tracks.length} Titel`, data && `${minutes} Min.`].filter(Boolean).join(' · ')}</p>
+          <p className="album-facts mono">{[kind, data && album.ProductionYear, data && `${tracks.length} Titel`, data && lengthText(tracks)].filter(Boolean).join(' · ')}</p>
           {formats.length === 1 && <p className="detail-source mono">Originaldatei · {formats[0]}</p>}
           <PlayButtons
             items={tracks}
             radioId={id}
             from={fromAlbum(id, album.Name)}
-            pin={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: ['Album', artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
-            download={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: ['Album', artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
+            pin={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: [kind, artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
+            download={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: [kind, artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
             extra={<TrackViewMenu />}
           />
         </div>

@@ -791,7 +791,7 @@ dialog.soc-sheet > .prof {
 }
 .soc-none {
   margin: 0;
-  padding: 0.25rem 0.5rem;
+  padding: 0.25rem 0;
   color: var(--dim);
   font-size: 0.9rem;
   line-height: 1.45;

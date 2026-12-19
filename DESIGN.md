@@ -174,7 +174,8 @@ gibt es noch nicht.
   Reiterstrich der Warteschlange am PC. Grün steht nur für „spielt gerade“ und den Hauptknopf.
 - **Karten:** Album-, Künstler- und Playlistkarten sind Cover mit Text darunter; Kacheln (Genres, `.quick-tile`,
   Mixe) mit Fläche.
-- **Titelliste:** Zeilen mit Nummer, kleinem Cover, Titel und Künstler, Dauer in Mono, Herz und Menü. Klick wählt,
+- **Titelliste:** Zeilen mit Nummer, kleinem Cover, Titel und Künstler, Dauer in der Textschrift mit gleich breiten
+  Ziffern (auch in der Warteschlange), Herz und Menü. Klick wählt,
   Doppelklick spielt, Strg und Umschalt erweitern die Auswahl, Pfeiltasten wandern.
 - **Seitenleiste:** Einträge mit Symbol und Text, gedämpft; aktiver Eintrag weiß.
 
@@ -191,7 +192,8 @@ gibt es noch nicht.
 - **Do** Aussehen je Gerät in der zuständigen Datei ändern und mit den Schnappschüssen vergleichen.
 - **Don't** Verläufe als Schmuck, Milchglas, Lichthöfe ohne Versatz oder Emojis als Symbole.
 - **Don't** einen hellen Standard einführen; MX Audio bleibt dunkel.
-- **Don't** Überschriften mit einem kleinen Etikett darüber versehen.
+- **Don't** Überschriften mit einem kleinen Etikett darüber versehen. Die Art der Seite (Album, Single, EP, Playlist,
+  Künstler, Genre) steht vorn in der Metazeile darunter, getrennt mit „·“.
 - **Don't** neue Hover-Bewegung per `scale()`; Zustände zeigen sich über Farbe. Offen (Symbolknöpfe, nicht Textknöpfe):
   `top-home` und die Play-Knöpfe der Leiste vergrößern sich noch beim Hover (`spotify-desktop.css`,
   `player-bar-desktop.css`); die laufende Songtextzeile am Handy wächst auf 1,08 (`player-phone.css`), das ist

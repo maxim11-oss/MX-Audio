@@ -6,7 +6,7 @@
     <string name="custom_url_scheme">local.musikapp</string>
     <!-- Widgets für den Startbildschirm (StatsWidget.java) -->
     <string name="widget_cover_name">Woche mit Cover</string>
-    <string name="widget_cover_text">Deine Minuten und das Cover deines Top-Songs</string>
+    <string name="widget_cover_text">Deine Minuten und das Cover deines Top-Titels</string>
     <string name="widget_days_name">Woche mit Tagen</string>
-    <string name="widget_days_text">Deine Minuten je Tag und dein Top-Song</string>
+    <string name="widget_days_text">Deine Minuten je Tag und dein Top-Titel</string>
 </resources>

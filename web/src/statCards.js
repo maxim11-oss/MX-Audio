@@ -104,7 +104,7 @@ export function drawYear(canvas, recap) {
     ctx.fillText(recap.activeDays === 1 ? '1 Hörtag' : `${recap.activeDays} Hörtage`, W / 2, 863);
   }
   ctx.textAlign = 'left';
-  const lists = [['Top-Künstler', recap.artists], ['Top-Songs', recap.tracks]].filter(([, entries]) => entries.length);
+  const lists = [['Top-Künstler', recap.artists], ['Top-Titel', recap.tracks]].filter(([, entries]) => entries.length);
   const column = (W - 144 + 40) / Math.max(1, lists.length);
   lists.forEach(([label, entries], i) => {
     const x = 72 + i * column;
@@ -123,7 +123,7 @@ export function drawYear(canvas, recap) {
   });
   const fact = recap.streak ? `${recap.streak.length} Tage in Folge Musik gehört`
     : recap.albums[0] ? `Top-Album · ${recap.albums[0].name}`
-    : recap.songs > 1 ? `${recap.songs.toLocaleString('de')} verschiedene Songs` : '';
+    : recap.songs > 1 ? `${recap.songs.toLocaleString('de')} verschiedene Titel` : '';
   if (fact) {
     ctx.fillStyle = orange;
     ctx.fillRect(72, 1680, W - 144, 3);
@@ -177,7 +177,7 @@ export function drawYearSlide(key, recap, cover) {
       line(minutes.toLocaleString('de'), 950, 210, cream, 630);
       line(minutes === 1 ? 'Minute' : 'Minuten', 1040, 60, accent);
       if (recap.best) line(`${date(recap.best.date)} · ${span(recap.best.seconds)}`, 1540, 52);
-      else if (recap.songs > 1) line(`${recap.songs} verschiedene Songs`, 1540, 52);
+      else if (recap.songs > 1) line(`${recap.songs} verschiedene Titel`, 1540, 52);
     } else if (key === 'streak') {
       const { length, start, end } = recap.streak;
       line('Deine längste Hörserie', 470, 76);
@@ -203,7 +203,7 @@ export function drawYearSlide(key, recap, cover) {
       const entries = key === 'album' ? recap.albums.slice(0, 1) : key === 'artist' ? recap.artists : recap.tracks;
       const first = entries[0];
       const offset = entries.length === 1 ? 180 : 0;
-      line({ artist: 'Dein Top-Künstler', track: 'Dein Top-Song', album: 'Dein Top-Album' }[key], 270 + offset, 74);
+      line({ artist: 'Dein Top-Künstler', track: 'Dein Top-Titel', album: 'Dein Top-Album' }[key], 270 + offset, 74);
       const y = 602 + offset;
       ctx.save();
       ctx.beginPath();

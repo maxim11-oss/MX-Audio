@@ -10,7 +10,7 @@ export default function VideoSwitch({ className = 'video-switch' }) {
   return (
     <div className={className} role="group" aria-label="Video oder nur Ton">
       <button aria-pressed={!videoMode} onClick={() => setVideoMode(false)}>
-        <Icon name="musik" size={16} /> Song
+        <Icon name="musik" size={16} /> Titel
       </button>
       <button aria-pressed={videoMode} onClick={() => setVideoMode(true)} title={`${video.title} · ${video.channel}`}>
         <Icon name="video" size={16} /> {label}

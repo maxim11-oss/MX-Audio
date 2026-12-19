@@ -39,10 +39,10 @@ export function summary(results) {
   if (!hit.length) return null;
   if (hit.length === 1) {
     const { name, count } = hit[0];
-    return count === 1 ? `1 Song aus ${name} ist jetzt da.` : `${count} Songs aus ${name} sind jetzt da.`;
+    return count === 1 ? `1 Titel aus ${name} ist jetzt da.` : `${count} Titel aus ${name} sind jetzt da.`;
   }
   const total = hit.reduce((sum, entry) => sum + entry.count, 0);
-  return `${total} Songs aus ${hit.length} Playlists sind jetzt da.`;
+  return `${total} Titel aus ${hit.length} Playlists sind jetzt da.`;
 }
 
 // Die Playlist, die der Hinweis beim Antippen öffnet: die mit den meisten neuen Titeln (bei Gleichstand die erste)

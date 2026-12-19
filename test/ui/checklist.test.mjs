@@ -83,13 +83,13 @@ after(async () => {
   await stack?.stop();
 });
 
-test('Suche „kanye“: eigene Titel unter Songs, Chip „Alben“ da', { skip }, async () => {
+test('Suche „kanye“: eigene Titel unter Titel, Chip „Alben“ da', { skip }, async () => {
   await pc.goto(stack.web);
   await pc.click('input[aria-label="Musik durchsuchen"]');
   await pc.type('kanye');
-  await pc.waitFor(`[...document.querySelectorAll('h2')].some((h) => h.innerText === 'Songs')`, 'Abschnitt Songs');
+  await pc.waitFor(`[...document.querySelectorAll('h2')].some((h) => h.innerText === 'Titel')`, 'Abschnitt Titel');
   const result = await pc.run(() => {
-    const songs = [...document.querySelectorAll('h2')].find((h) => h.innerText === 'Songs');
+    const songs = [...document.querySelectorAll('h2')].find((h) => h.innerText === 'Titel');
     const section = songs.closest('section') || songs.parentElement;
     return {
       songs: [...section.querySelectorAll('.track')].map((t) => t.innerText),
@@ -97,9 +97,9 @@ test('Suche „kanye“: eigene Titel unter Songs, Chip „Alben“ da', { skip 
       top: document.querySelector('main')?.innerText.split('Top-Ergebnis')[1]?.slice(0, 40),
     };
   });
-  // Jellyfin findet mit „kanye“ nur den Gasttitel; die eigenen Titel von Kanye West müssen trotzdem unter Songs stehen
-  assert.ok(result.songs.some((s) => s.includes('Stronger')), `Songs: ${result.songs.join(' | ')}`);
-  assert.ok(result.songs.some((s) => s.includes('Good Life')), `Songs: ${result.songs.join(' | ')}`);
+  // Jellyfin findet mit „kanye“ nur den Gasttitel; die eigenen Titel von Kanye West müssen trotzdem unter Titel stehen
+  assert.ok(result.songs.some((s) => s.includes('Stronger')), `Titel: ${result.songs.join(' | ')}`);
+  assert.ok(result.songs.some((s) => s.includes('Good Life')), `Titel: ${result.songs.join(' | ')}`);
   assert.ok(result.chips.includes('Alben'), `Chips: ${result.chips.slice(0, 12).join(', ')}`);
   assert.match(result.top, /Kanye West/);
 });
@@ -156,15 +156,15 @@ async function openAlbum(page, name) {
   await sleep(1000);
 }
 
-test('Warteschlange rechts beginnt mit „Aktueller Titel“, auch mitten in einem langen Album', { skip }, async () => {
+test('Warteschlange rechts beginnt mit „Läuft gerade“, auch mitten in einem langen Album', { skip }, async () => {
   await openAlbum(pc, 'Lange Nacht');
   await pc.dblclick('js:[...document.querySelectorAll(".track")].find((e) => e.innerText.split("\\n").includes("Nachtlied 20"))');
   await pc.waitFor(`${PLAYING} && document.querySelector('footer.player')?.innerText.includes('Nachtlied 20')`, 'Nachtlied 20 spielt');
   await pc.click('footer.player button[aria-label="Warteschlange"]');
-  await pc.waitFor(`[...document.querySelectorAll('h3')].some((h) => h.innerText === 'Aktueller Titel')`, 'Warteschlange offen');
+  await pc.waitFor(`[...document.querySelectorAll('h3')].some((h) => h.innerText === 'Läuft gerade')`, 'Warteschlange offen');
   await sleep(800);
   const state = await pc.run(() => {
-    const head = [...document.querySelectorAll('h3')].find((h) => h.innerText === 'Aktueller Titel');
+    const head = [...document.querySelectorAll('h3')].find((h) => h.innerText === 'Läuft gerade');
     let box = head.parentElement;
     while (box && !(box.scrollHeight > box.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
     const panel = box || head.closest('aside');
@@ -172,7 +172,7 @@ test('Warteschlange rechts beginnt mit „Aktueller Titel“, auch mitten in ein
     return { scrollTop: box ? box.scrollTop : 0, headTop: head.getBoundingClientRect().top - top, first: panel.innerText.split('\n').filter(Boolean)[0], current: head.parentElement.innerText };
   });
   assert.equal(state.scrollTop, 0, 'Die Spalte darf nicht zum laufenden Titel weggescrollt sein');
-  assert.ok(state.headTop >= 0, `„Aktueller Titel“ liegt oberhalb des sichtbaren Bereichs (${state.headTop})`);
+  assert.ok(state.headTop >= 0, `„Läuft gerade“ liegt oberhalb des sichtbaren Bereichs (${state.headTop})`);
   assert.match(state.current, /Nachtlied 20/);
 });
 
@@ -1189,7 +1189,7 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
     assert.deepEqual(result, [7]);
     for (const period of ['Woche', 'Monat']) {
       if (period === 'Monat') await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Monat")');
-      const title = period === 'Monat' ? 'Monatsrückblick' : 'Weekly Wrapped';
+      const title = period === 'Monat' ? 'Monatsrückblick' : 'Wochenrückblick';
       await page.waitFor(`document.querySelector(".story-entry strong")?.textContent === "${title}"`, period + ' gezeichnet');
       await page.click('.story-entry');
       await page.waitFor('!!document.querySelector(".story-stage canvas")', period + ' geöffnet');

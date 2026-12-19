@@ -137,6 +137,20 @@
 }
 .lib-empty {
   max-width: 30rem;
-  margin-inline: auto;
-  text-align: center;
+}
+
+/* Favoriten im Playlist-Raster: quadratisch wie die Cover daneben (am Handy und Tablet regeln das phone.css und
+   menu-clean.css) */
+html:not(.touch) .grid:not(.rows) > .card > .liked-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: 0.45rem;
+  border-radius: 6px;
+}
+
+/* Das × zum Aufheben der Auswahl: das Zeichen wird in der schmalen Pille nicht gestaucht */
+.shelf-clear svg {
+  flex: none;
 }

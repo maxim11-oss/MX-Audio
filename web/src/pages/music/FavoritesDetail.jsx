@@ -63,10 +63,9 @@ export function FavoritesDetail() {
         )}
         {art.length > 0 ? <ListArt ids={art} /> : <span className="mix-art list-art liked-art"><Icon name="heart-full" size={64} /></span>}
         <div>
-          <p className="dd-kind">Playlist</p>
           <h1 className={titleStep('Favoriten')}>Favoriten</h1>
           <p className="dd-meta">
-            {rows.length} Titel{rows.length > 0 && `, ${lengthText(rows)}`}
+            Playlist · {rows.length} Titel{rows.length > 0 && ` · ${lengthText(rows)}`}
           </p>
           <p className="detail-meta">
             Playlist · {rows.length} Titel{rows.length > 0 && ` · ${lengthText(rows)}`}

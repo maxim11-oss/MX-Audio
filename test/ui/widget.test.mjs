@@ -103,7 +103,7 @@ test('Widget bekommt nach dem Start die Woche, das Cover nur einmal', { skip }, 
   assert.equal(first.song, stats.topTracks[0].item.Name);
   assert.equal(first.plays, 9);
   assert.equal(first.accent, '#1ed760');
-  assert.ok(first.coverId, 'Album des Top-Songs');
+  assert.ok(first.coverId, 'Album des Top-Titels');
   assert.ok(first.cover?.length > 50, 'Cover als Base64');
   // Ohne Widget auf dem Startbildschirm passiert beim Verlassen nichts, mit Widget kommt der neue Stand ohne Cover
   const hide = () => {

@@ -142,9 +142,9 @@ export function FriendActivity({ Frame, open, title, leave = (action) => action(
           {own && (
             <Person
               face={<MyAvatar name={me.name} />}
-              name="Aktivität"
+              name="Du"
               now={visible ? me.now : null}
-              text={visible ? 'Ein' : 'Aus'}
+              text={visible ? 'Sichtbar' : 'Versteckt'}
               ring={visible}
               // Grüner Ring wie bei den Freunden, sobald man selbst hört (Maxim 18.12.); der eigene Player weiß das
               // sofort, der Dienst erst mit dem nächsten Abgleich

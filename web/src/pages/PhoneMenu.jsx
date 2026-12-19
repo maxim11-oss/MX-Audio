@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import Dialog from '../Dialog.jsx';
 import { FriendActivity } from '../FriendActivity.jsx';
 import { Icon } from '../icons.jsx';
-import { refreshUnread, useSocialAvailable, useUnread } from '../social.js';
+import { refreshUnread, useSocialAvailable, useUnread, wantOwnProfile } from '../social.js';
 import { MyAvatar } from '../MyAvatar.jsx';
 
 
@@ -20,8 +20,8 @@ export function ProfileButton({ name, onClick }) {
 
 // Das Seitenmenü auf dem Handy, wie bei Spotify: oben das Konto, darunter die Bereiche, die nicht in der Leiste
 // unten stehen, und darunter, was die Freunde hören (FriendActivity.jsx).
-// go(target): 'friends' | 'stats' | 'history'; settings(section) öffnet die Einstellungen. Musik anfragen und Playlist
-// importieren stehen dort unter „Konto und Server“, MX Connect hat seinen Knopf im Player.
+// go(target): 'friends' | 'stats' | 'history'; settings(section) öffnet die Einstellungen. Konto und Server, Musik
+// anfragen und Playlist importieren stehen dort ganz oben, MX Connect hat seinen Knopf im Player.
 // Frame: Rahmen für das Blatt zur Höraktivität (PlaylistSheet aus Music.jsx)
 export default function PhoneMenu({ account, onClose, go, settings, open, Frame }) {
   const available = useSocialAvailable();
@@ -45,11 +45,21 @@ export default function PhoneMenu({ account, onClose, go, settings, open, Frame 
   ];
   return (
     <Dialog className="phone-menu" label="Menü" onClose={onClose} closeOnBackdrop>
-      <button className="phone-menu-profile" onClick={then(() => settings('accounts'))}>
+      {/* Wie das Kontomenü am PC: oben das eigene Profil. Ohne Vergleichsdienst gibt es keine Profilseite, dann der
+          Bereich Profil in den Einstellungen. Konto und Server stehen dort ganz oben. */}
+      <button
+        className="phone-menu-profile"
+        onClick={then(() => {
+          if (available === true) {
+            wantOwnProfile();
+            go('friends');
+          } else settings('profile');
+        })}
+      >
         <MyAvatar name={account?.userName} />
         <span>
           <strong>{account?.userName || 'Jellyfin'}</strong>
-          <small>Konto und Server</small>
+          <small>Profil ansehen</small>
         </span>
       </button>
       <ul className="phone-menu-links">

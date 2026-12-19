@@ -237,10 +237,9 @@ export function GenreDetail({ id, name, open }) {
       {/* dd-head: am PC derselbe Kopf wie Alben (runder Abspielknopf), siehe Heruntergeladen */}
       <header className="detail plain dd-head">
         <div>
-          <p className="dd-kind">Genre</p>
           <h1>{name}</h1>
           <p className="detail-meta">{data ? `Genre · ${albums.TotalRecordCount === 1 ? '1 Album' : `${albums.TotalRecordCount} Alben`} · ${tracks.TotalRecordCount} Titel` : 'Genre'}</p>
-          {data && <p className="dd-meta">{albums.TotalRecordCount === 1 ? '1 Album' : `${albums.TotalRecordCount} Alben`} · {tracks.TotalRecordCount} Titel</p>}
+          <p className="dd-meta">{data ? `Genre · ${albums.TotalRecordCount === 1 ? '1 Album' : `${albums.TotalRecordCount} Alben`} · ${tracks.TotalRecordCount} Titel` : 'Genre'}</p>
           <PlayButtons items={tracks?.Items || []} from={{ label: 'Aus dem Genre', name }} />
         </div>
       </header>

@@ -122,6 +122,8 @@ Gemeinsames Hören geht jetzt weiter: Freundschaft nach Anfrage, Chat mit Text, 
 
 - Name: MX Audio (früher Musikapp).
 - Stimme: deutsch, per Du, schlicht und sachlich; Fehlermeldungen sagen, was los ist und was hilft.
+- Wörter: „Titel“, nie „Song“ (auch Top-Titel, Lieblingstitel). „Songtext“ und „SongDNA“ bleiben. Anweisungen
+  ohne „Tippe“ oder „Klicke“, damit sie am PC und am Handy stimmen.
 - Zeichen (seit 22.11.2026): drei weiße Klangbalken, außen hoch, in der Mitte kurz, auf
   orangem Grund #D97757 (`branding/app-icon.svg`, gebaut aus `build/icon.svg`). Dasselbe Klangbalken-Motiv tragen die Zeichen der Mixe.
 - Aussehen: dunkel, schwarzer Grund, Flächen in Grau, Grün als Akzent, nah an Spotify (siehe `DESIGN.md`). Das

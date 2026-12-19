@@ -211,10 +211,10 @@ export const LIB_FILTERS = [
 
 // Was die Bibliothek sagt, wenn unter dem gewählten Chip noch nichts steht
 export const LIB_EMPTY = {
-  all: 'Deine Bibliothek ist noch leer. Tippe auf einer Album-, Künstler- oder Playlistseite auf das Plus, um etwas hinzuzufügen.',
-  playlists: 'Noch keine Playlists in deiner Bibliothek. Leg eine an oder tippe auf einer Playlistseite auf das Plus.',
-  albums: 'Noch keine Alben in deiner Bibliothek. Tippe auf einer Albumseite auf das Plus, um es hinzuzufügen.',
-  artists: 'Noch keine Künstler in deiner Bibliothek. Tippe auf einer Künstlerseite auf das Plus, um sie hinzuzufügen.',
+  all: 'Deine Bibliothek ist noch leer. Über das Plus auf einer Album-, Künstler- oder Playlistseite kommt etwas hinzu.',
+  playlists: 'Noch keine Playlists in deiner Bibliothek. Leg eine an oder nimm eine über das Plus auf ihrer Seite auf.',
+  albums: 'Noch keine Alben in deiner Bibliothek. Über das Plus auf einer Albumseite kommt eines hinzu.',
+  artists: 'Noch keine Künstler in deiner Bibliothek. Über das Plus auf einer Künstlerseite kommt einer hinzu.',
 };
 
 // Die Zeile über der Bibliothek, wie bei Spotify: links Suchen und Sortieren, rechts Raster oder Liste
@@ -273,7 +273,7 @@ export function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, vie
           face={
             <>
               <Icon name="sort" size={16} />
-              <span>{compact && sort === 'recent' ? 'Zuletzt' : LIB_SORT_LABELS[sort]}</span>
+              <span>{LIB_SORT_LABELS[sort]}</span>
               <Icon name="chevron-down" size={14} />
             </>
           }
@@ -294,7 +294,7 @@ export function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, vie
             <select value={sort} onChange={(e) => onSort(e.target.value)} aria-label="Sortieren">
               {LIB_SORTS.map(([id]) => (
                 <option key={id} value={id}>
-                  {compact && id === 'recent' ? 'Zuletzt' : LIB_SORT_LABELS[id]}
+                  {LIB_SORT_LABELS[id]}
                 </option>
               ))}
             </select>

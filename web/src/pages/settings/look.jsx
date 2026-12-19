@@ -86,7 +86,7 @@ export function lookEntries(add, { theme, setTheme, accent, chooseAccent, appIco
   );
   // Am Tablet (Touch im PC-Layout) hat der Schalter nichts zu tun: Dort bleibt der große Player wie er ist
   if (narrow || !document.documentElement.classList.contains('touch')) {
-    const hint = narrow ? 'Farbfeld und Bass im großen Player.' : 'Treibende Coverfarben und Bass im großen Player.';
+    const hint = narrow ? 'Farbfeld und Bass im großen Player.' : 'Bewegte Coverfarben und Bass im großen Player.';
     add(
       'look',
       'lively',

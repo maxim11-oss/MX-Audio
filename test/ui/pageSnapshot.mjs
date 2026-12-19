@@ -163,7 +163,7 @@ const SCENES = {
       await page.click('input[type="search"], input[aria-label*="durchsuchen"], input[placeholder]');
     }
     await page.type('kanye');
-    await page.waitFor(`[...document.querySelectorAll('h2')].some((h) => h.innerText === 'Songs')`, 'Suchergebnis');
+    await page.waitFor(`[...document.querySelectorAll('h2')].some((h) => h.innerText === 'Titel')`, 'Suchergebnis');
     await capture(page, dir, 'suche');
   },
   bibliothek: async (page, stack, dir) => {

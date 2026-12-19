@@ -52,16 +52,16 @@ test('addArrived: ohne neue Titel kein Aufruf, sonst Portionen zu 200 und danach
   assert.equal(calls[3][2].items, items);
 });
 
-test('summary: ein Song, mehrere Songs, mehrere Playlists, nichts', () => {
-  assert.equal(summary([{ id: 'a', name: 'Sommer', count: 1 }]), '1 Song aus Sommer ist jetzt da.');
-  assert.equal(summary([{ id: 'a', name: 'Sommer', count: 3 }]), '3 Songs aus Sommer sind jetzt da.');
+test('summary: ein Titel, mehrere Titel, mehrere Playlists, nichts', () => {
+  assert.equal(summary([{ id: 'a', name: 'Sommer', count: 1 }]), '1 Titel aus Sommer ist jetzt da.');
+  assert.equal(summary([{ id: 'a', name: 'Sommer', count: 3 }]), '3 Titel aus Sommer sind jetzt da.');
   assert.equal(
     summary([
       { id: 'a', name: 'Sommer', count: 3 },
       { id: 'b', name: 'Winter', count: 2 },
       { id: 'c', name: 'Leer', count: 0 },
     ]),
-    '5 Songs aus 2 Playlists sind jetzt da.'
+    '5 Titel aus 2 Playlists sind jetzt da.'
   );
   assert.equal(summary([{ id: 'a', name: 'Sommer', count: 0 }]), null);
   assert.equal(summary([]), null);

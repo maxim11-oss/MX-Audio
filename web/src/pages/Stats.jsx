@@ -225,7 +225,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
       <div hidden={who !== 'me'}>
       {/* Immer eine Antwort: Meldung mit „Erneut versuchen“ bei Fehler, bei langer Wartezeit ein Hinweis */}
       {!data && <Waiting error={error} retry={() => { setState((old) => ({ ...old, error: null })); setFresh((n) => n + 1); }}>Statistik wird berechnet …</Waiting>}
-      {data && data.plays === 0 && !fm?.artists.length && <p className="widget-note">In diesem Zeitraum wurde keine gehörte Musik aufgezeichnet.</p>}
+      {data && data.plays === 0 && !fm?.artists.length && <p className="widget-note stats-empty">In diesem Zeitraum wurde keine gehörte Musik aufgezeichnet.</p>}
       {/* Kopf wie das Spotify-Profil: Profilbild, darüber was es ist, die Zahl groß, darunter die Fakten */}
       {hasData && (
         <header className="sx-hero">
@@ -280,7 +280,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
           <div className="stat-tiles">
             {tracks[0] && (
               <button className="stat-tile" onClick={() => setSheet('tracks')}>
-                <small>Top-Song</small>
+                <small>Top-Titel</small>
                 <strong title={tracks[0].name}>{tracks[0].name}</strong>
                 <Cover id={tracks[0].item?.AlbumPrimaryImageTag ? tracks[0].item.AlbumId : null} size={360} />
                 <span>
@@ -355,7 +355,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
           {tracks.length > 0 && (
             <section className="stat-block">
               <header>
-                <h2 className="section-title">Top-Songs</h2>
+                <h2 className="section-title">Top-Titel</h2>
                 {tracks.length > SHORT.tracks && (
                   <button className="ghost" onClick={() => setSheet('tracks')}>
                     Alle anzeigen
