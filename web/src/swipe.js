@@ -1,7 +1,7 @@
 import { calm } from './util.js';
 import { EASE, MS } from './motion.js';
 // Wischen mit dem Finger: Das Element folgt dem Finger auf einer Achse; über der Schwelle löst es beim Loslassen
-// aus, sonst federt es zurück. Nur für Touch (mit der Maus wird nicht gewischt). Senkrechtes Scrollen bleibt
+// aus, sonst federt es zurück. Für Finger und Stift (z. B. Focus Pen am Tablet), mit der Maus wird nicht gewischt. Senkrechtes Scrollen bleibt
 // beim Browser, solange das Element touch-action: pan-y (bzw. pan-x für die y-Achse) trägt.
 // Während des Wischens trägt das Element die Klasse swiping (für Hinweise per CSS) und wird nur über transform
 // (und opacity) bewegt, damit der Browser es auf eigener Ebene verschiebt, ohne die Seite neu zu berechnen.
@@ -78,7 +78,8 @@ const leave = (element, dir, action) => {
 export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exit = false, onArm }) {
   return {
     onPointerDown(e) {
-      if (e.pointerType !== 'touch') return;
+      // Der Stift wischt wie der Finger (Android meldet ihn als „pen“); nur die Maus bleibt beim Klicken
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
       const element = e.currentTarget;
       // Läuft noch ein Hinausgleiten, bleibt es dabei; ein Zurückfedern dagegen lässt sich neu greifen
       if (leaving.has(element)) return;
