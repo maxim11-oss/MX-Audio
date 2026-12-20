@@ -9,17 +9,31 @@
    2. Symbole (Herz, Play, Weiter, ⋯, Profil): 0,95.
    3. Zeilen (Titel, Bibliothek als Liste, Menüs, „Als Nächstes“) und Namen: nur heller Hintergrund oder blasser,
       nichts wird kleiner.
-   Gilt nur mit Touch (`html.touch`), der PC bleibt wie er ist. Weniger Bewegung: nichts schrumpft, nur Deckkraft. */
+   Gilt auf Touch-Geräten und bei Handy-Breite. Bei reduzierter Bewegung ändert sich nur die Deckkraft. */
 
-html.touch {
+html:is(.touch, .phone-width) {
   --press-in: 70ms;
   --press-out: var(--m-fast);
   --press-ease: var(--m-ease-out);
   --press-row: color-mix(in srgb, var(--ink) 9%, transparent);
 }
 
+/* Nach Zeigereingaben bleibt der Fokus erhalten. Für Textfelder bleibt er auch sichtbar. */
+html[data-input='pointer'] :focus-visible:is(a, button, summary, dialog, [role='button'], [role='menuitem'], [tabindex], [type='checkbox'], [type='range']):not(:is(textarea, select, [contenteditable], input:not([type='checkbox'], [type='range']))) {
+  outline: none !important;
+}
+
+/* Grundfeedback für Bedienelemente ohne eigene Regel, etwa Menülinks und Textknöpfe. */
+html:is(.touch, .phone-width) :where(button, a[href], summary, [role='button']) {
+  transition: opacity var(--press-out) var(--press-ease);
+}
+html:is(.touch, .phone-width) :where(button, a[href], summary, [role='button']):active:not(:disabled, [aria-disabled='true']) {
+  opacity: 0.7;
+  transition-duration: var(--press-in);
+}
+
 /* 1. Flächen mit Text */
-html.touch
+html:is(.touch, .phone-width)
   :is(
     .card,
     .mix,
@@ -32,6 +46,7 @@ html.touch
     .primary,
     .ghost,
     .secondary,
+    .phone-menu-profile,
     .notice-action,
     .np-card-more,
     .dd-bar-play
@@ -43,7 +58,7 @@ html.touch
     background-color var(--press-out) var(--press-ease),
     color var(--press-out) var(--press-ease);
 }
-html.touch
+html:is(.touch, .phone-width)
   :is(
     .card,
     .mix,
@@ -56,6 +71,7 @@ html.touch
     .primary,
     .ghost,
     .secondary,
+    .phone-menu-profile,
     .notice-action,
     .np-card-more,
     .dd-bar-play
@@ -67,7 +83,7 @@ html.touch
 }
 
 /* 2. Symbole */
-html.touch :is(.icon-btn, .play-btn, .card-play, .profile-btn) {
+html:is(.touch, .phone-width) :is(.icon-btn, .play-btn, .card-play, .profile-btn) {
   transition:
     transform var(--press-out) var(--press-ease),
     scale var(--press-out) var(--press-ease),
@@ -75,21 +91,21 @@ html.touch :is(.icon-btn, .play-btn, .card-play, .profile-btn) {
     background-color var(--press-out) var(--press-ease),
     color var(--press-out) var(--press-ease);
 }
-html.touch :is(.icon-btn, .play-btn, .card-play, .profile-btn):active:not(:disabled) {
+html:is(.touch, .phone-width) :is(.icon-btn, .play-btn, .card-play, .profile-btn):active:not(:disabled) {
   transform: scale(0.95);
   scale: none;
   transition-duration: var(--press-in);
 }
-html.touch .bottom-nav button svg {
+html:is(.touch, .phone-width) .bottom-nav button svg {
   transition: transform var(--press-out) var(--press-ease), translate var(--m-base) var(--m-ease-out);
 }
-html.touch .bottom-nav button:active svg {
+html:is(.touch, .phone-width) .bottom-nav button:active svg {
   transform: scale(0.95);
   transition-duration: var(--press-in);
 }
 
 /* 3. Zeilen: heller Hintergrund, keine Verkleinerung */
-html.touch
+html:is(.touch, .phone-width)
   :is(
     .tracks li,
     .lib-row,
@@ -102,11 +118,12 @@ html.touch
     .pm-pick-row,
     .pm-add,
     .phone-menu-links button,
+    .menu button,
     .soc-friend
   ) {
   transition: background-color var(--press-out) var(--press-ease);
 }
-html.touch
+html:is(.touch, .phone-width)
   :is(
     .tracks li,
     .lib-row,
@@ -119,47 +136,48 @@ html.touch
     .pm-pick-row,
     .pm-add:not(:disabled),
     .phone-menu-links button,
+    .menu button,
     .soc-friend
   ):active {
   background-color: var(--press-row);
   transition-duration: var(--press-in);
 }
 /* Der Knopf in der Titelzeile färbt nicht noch einmal (sonst doppelt so dunkel wie jede andere Zeile) */
-html.touch .tracks li .track:active {
+html:is(.touch, .phone-width) .tracks li .track:active {
   background-color: transparent;
 }
 /* Bibliothek als Liste: die Zeile wird hell, das Cover darin schrumpft nicht */
-html.touch .grid.rows .lib-row .card:active {
+html:is(.touch, .phone-width) .grid.rows .lib-row .card:active {
   transform: none;
 }
 /* Ausgewählte Zeilen behalten ihre Farbe und werden beim Tippen nur etwas heller */
-html.touch .tracks li.selected:active {
+html:is(.touch, .phone-width) .tracks li.selected:active {
   background-color: color-mix(in srgb, var(--ink) 6%, color-mix(in srgb, var(--accent) 12%, var(--panel-2)));
 }
 
 /* Namen und Text-Links: blasser beim Tippen, wie bei Spotify */
-html.touch :is(.link, .np-name, .np-origin, .np-mini-text, .np-artist-name, .player-title, .track-title button, .np-time) {
+html:is(.touch, .phone-width) :is(a[href], .link, .np-name, .np-origin, .np-mini-text, .np-artist-name, .player-title, .track-title button, .np-time) {
   transition: opacity var(--press-out) var(--press-ease);
 }
-html.touch :is(.link, .np-name, .np-origin, .np-mini-text, .np-artist-name, .player-title, .track-title button, .np-time):active {
+html:is(.touch, .phone-width) :is(a[href], .link, .np-name, .np-origin, .np-mini-text, .np-artist-name, .player-title, .track-title button, .np-time):active {
   opacity: 0.6;
   transition-duration: var(--press-in);
 }
 
 /* Mini-Player: als Ganzes leicht nach, gleiche Zeiten wie alles andere */
-html.touch .player-left .player-now {
+html:is(.touch, .phone-width) .player-left .player-now {
   transition:
     transform var(--press-out) var(--press-ease),
     opacity var(--press-out) var(--press-ease);
 }
-html.touch .player-left .player-now:active {
+html:is(.touch, .phone-width) .player-left .player-now:active {
   transform: scale(0.99);
   opacity: 0.85;
   transition-duration: var(--press-in);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.touch
+  html:is(.touch, .phone-width)
     :is(
       .card,
       .mix,
@@ -172,6 +190,7 @@ html.touch .player-left .player-now:active {
       .primary,
       .ghost,
       .secondary,
+    .phone-menu-profile,
       .notice-action,
       .np-card-more,
       .dd-bar-play,
@@ -184,7 +203,7 @@ html.touch .player-left .player-now:active {
     transform: none;
     opacity: 0.7;
   }
-  html.touch .bottom-nav button:active svg {
+  html:is(.touch, .phone-width) .bottom-nav button:active svg {
     transform: none;
   }
 }

@@ -169,3 +169,10 @@
     transition-property: background-color;
   }
 }
+
+dialog[data-dismissing]::backdrop {
+  animation: dialog-backdrop-out var(--m-base) linear forwards;
+}
+@keyframes dialog-backdrop-out {
+  to { opacity: 0; }
+}

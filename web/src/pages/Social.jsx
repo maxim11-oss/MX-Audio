@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { useNarrow } from '../narrow.js';
 import { MyAvatar } from '../MyAvatar.jsx';
@@ -7,7 +7,7 @@ import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searc
 import { notice } from '../toast.js';
 import Chat from './Chat.jsx';
 import Profile from './Profile.jsx';
-import { markOpened } from '../topDialog.js';
+import Dialog from '../Dialog.jsx';
 
 // Der Bereich „Freunde“. Breit: links Freunde, Anfragen und Suche, rechts der Chat; ein Profil füllt wie bei Spotify
 // die ganze Seite (Maxim 8.12.), der Pfeil oben links führt zurück. Schmal (Handy, Tablet im
@@ -101,11 +101,11 @@ export default function Social({ open }) {
       return single ? [...now, { type: 'chat', id }] : [{ type: 'chat', id }];
     });
 
-  const render = (view, inSheet, index) =>
+  const render = (view, inSheet, index, back) =>
     view.type === 'chat' ? (
-      <Chat key={view.id} friendId={view.id} name={nameOf(view.id)} single={inSheet} onBack={inSheet ? pop : clear} onProfile={(id) => push({ type: 'profile', id })} open={open} />
+      <Chat key={view.id} friendId={view.id} name={nameOf(view.id)} single={inSheet} onBack={back || clear} onProfile={(id) => push({ type: 'profile', id })} open={open} />
     ) : (
-      <Profile key={view.id} id={view.id} single={inSheet} full={!inSheet} onBack={inSheet || index > 0 ? pop : clear} onMessage={message} onGone={clear} open={open} />
+      <Profile key={view.id} id={view.id} single={inSheet} full={!inSheet} onBack={back || (index > 0 ? pop : clear)} onMessage={message} onGone={clear} open={open} />
     );
 
   const top = stack.at(-1);
@@ -129,7 +129,7 @@ export default function Social({ open }) {
       {single &&
         stack.map((view, index) => (
           <Sheet key={`${view.type}-${view.id}-${index}`} label={view.type === 'chat' ? `Chat mit ${nameOf(view.id)}` : `Profil von ${nameOf(view.id)}`} onClose={pop}>
-            {render(view, true, index)}
+            {(dismiss) => render(view, true, index, () => dismiss())}
           </Sheet>
         ))}
     </div>
@@ -138,15 +138,6 @@ export default function Social({ open }) {
 
 // Eine Ebene über der Liste. Die Höhe folgt dem sichtbaren Bereich, damit das Eingabefeld über der Tastatur bleibt.
 function Sheet({ label, onClose, children }) {
-  const ref = useRef(null);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element.open) {
-      element.showModal();
-      markOpened(element);
-    }
-    return () => element.close();
-  }, []);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return undefined;
@@ -165,19 +156,7 @@ function Sheet({ label, onClose, children }) {
       root.removeProperty('--soc-top');
     };
   }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="soc-sheet"
-      aria-label={label}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
-      {children}
-    </dialog>
-  );
+  return <Dialog className="soc-sheet" label={label} onClose={onClose} exit="down">{children}</Dialog>;
 }
 
 function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {

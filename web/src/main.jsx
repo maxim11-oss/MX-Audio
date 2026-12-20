@@ -71,6 +71,20 @@ const markTouch = () => document.documentElement.classList.toggle('touch', Boole
 markTouch();
 coarse.addEventListener('change', markTouch);
 
+// Vorschau mit Maus und Handy mit Finger nutzen bei gleicher Breite dasselbe Druckfeedback.
+const phoneWidth = window.matchMedia('(max-width: 760px)');
+const markPhoneWidth = () => document.documentElement.classList.toggle('phone-width', phoneWidth.matches);
+markPhoneWidth();
+phoneWidth.addEventListener('change', markPhoneWidth);
+
+// Modale Dialoge können :focus-visible beim automatischen Fokussieren vom vorigen Element erben.
+window.addEventListener('pointerdown', () => {
+  document.documentElement.dataset.input = 'pointer';
+}, true);
+window.addEventListener('keydown', () => {
+  delete document.documentElement.dataset.input;
+}, true);
+
 applyTheme(currentTheme());
 applyAccent(currentAccent());
 installErrorLog();

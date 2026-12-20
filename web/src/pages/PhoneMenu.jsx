@@ -30,50 +30,48 @@ export default function PhoneMenu({ account, onClose, go, settings, open, Frame 
   useEffect(() => {
     if (available !== true) refreshUnread();
   }, []);
-  // Erst schließen, dann handeln: sonst läge das Menü über dem, was es öffnet (und der Übergang zur neuen
-  // Ansicht begänne, während das Menü noch im obersten Layer liegt)
-  const then = (action) => () => {
-    onClose();
-    setTimeout(action, 60);
-  };
   const links = [
     // Erst ausblenden, wenn der Dienst ausdrücklich fehlt (false); null heißt: noch offen
-    ...(available !== false ? [['friends', 'Freunde', 'friends', then(() => go('friends'))]] : []),
-    ['stats', 'Statistik', 'stats', then(() => go('stats'))],
-    ['history', 'Zuletzt gehört', 'clock', then(() => go('history'))],
-    ['settings', 'Einstellungen', 'settings', then(() => settings())],
+    ...(available !== false ? [['friends', 'Freunde', 'friends', () => go('friends')]] : []),
+    ['stats', 'Statistik', 'stats', () => go('stats')],
+    ['history', 'Zuletzt gehört', 'clock', () => go('history')],
+    ['settings', 'Einstellungen', 'settings', () => settings()],
   ];
   return (
-    <Dialog className="phone-menu" label="Menü" onClose={onClose} closeOnBackdrop>
-      {/* Wie das Kontomenü am PC: oben das eigene Profil. Ohne Vergleichsdienst gibt es keine Profilseite, dann der
-          Bereich Profil in den Einstellungen. Konto und Server stehen dort ganz oben. */}
-      <button
-        className="phone-menu-profile"
-        onClick={then(() => {
-          if (available === true) {
-            wantOwnProfile();
-            go('friends');
-          } else settings('profile');
-        })}
-      >
-        <MyAvatar name={account?.userName} />
-        <span>
-          <strong>{account?.userName || 'Jellyfin'}</strong>
-          <small>Profil ansehen</small>
-        </span>
-      </button>
-      <ul className="phone-menu-links">
-        {links.map(([id, label, icon, action]) => (
-          <li key={id}>
-            <button onClick={action}>
-              <Icon name={icon} size={24} />
-              {label}
-              {id === 'friends' && total > 0 && <b className="soc-count" aria-label={`${total} ungelesen`}>{total > 99 ? '99+' : total}</b>}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <FriendActivity Frame={Frame} open={open} leave={(action) => then(action)()} />
+    <Dialog className="phone-menu" label="Menü" onClose={onClose} closeOnBackdrop exit="left">
+      {(dismiss) => (
+        <>
+          {/* Wie das Kontomenü am PC: oben das eigene Profil. Ohne Vergleichsdienst gibt es keine Profilseite, dann der
+              Bereich Profil in den Einstellungen. Konto und Server stehen dort ganz oben. */}
+          <button
+            className="phone-menu-profile"
+            onClick={() => dismiss(() => {
+              if (available === true) {
+                wantOwnProfile();
+                go('friends');
+              } else settings('profile');
+            })}
+          >
+            <MyAvatar name={account?.userName} />
+            <span>
+              <strong>{account?.userName || 'Jellyfin'}</strong>
+              <small>Profil ansehen</small>
+            </span>
+          </button>
+          <ul className="phone-menu-links">
+            {links.map(([id, label, icon, action]) => (
+              <li key={id}>
+                <button onClick={() => dismiss(action)}>
+                  <Icon name={icon} size={24} />
+                  {label}
+                  {id === 'friends' && total > 0 && <b className="soc-count" aria-label={`${total} ungelesen`}>{total > 99 ? '99+' : total}</b>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <FriendActivity Frame={Frame} open={open} leave={dismiss} />
+        </>
+      )}
     </Dialog>
   );
 }

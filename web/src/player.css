@@ -127,11 +127,6 @@
 .np .ghost.lit {
   color: var(--theme-accent);
 }
-/* Touch-Geräte zeigen den Fokusrahmen nach einem Tipp stehen (Ring um Play); mit Tastatur am Tablet bleibt ein
-   heller Fokus über die Füllung des Knopfs erkennbar */
-html.touch .np .play-btn.big:focus-visible {
-  outline: none;
-}
 /* Zufall, Wiederholen und Warteschlange gehen erst, wenn das andere Gerät eine neuere App hat (es meldet dann
    seine Warteschlange); bei einer älteren bleiben sie verborgen */
 body.mx-remote-old .np [aria-label='Zufällige Reihenfolge'],

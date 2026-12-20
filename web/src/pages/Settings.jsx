@@ -250,91 +250,95 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   };
 
   return (
-    <Dialog className={narrow ? 'settings' : 'settings set-pc'} label="Einstellungen" onClose={onClose} closeOnBackdrop>
-      {/* Handy: alle Bereiche stehen untereinander auf einer Seite. Oben Zurück und der Titel, darunter eine Reihe
-          Knöpfe, die zum jeweiligen Bereich springen. */}
-      {narrow && (
-        <header className="set-phone-head">
-          <button className="icon-btn" onClick={onClose} aria-label="Einstellungen schließen">
-            <Icon name="back" size={24} />
-          </button>
-          <h2>Einstellungen</h2>
-          <span />
-        </header>
-      )}
-      {narrow && (
-        <nav className="set-jump" aria-label="Zu einem Bereich springen" ref={jumpBar}>
-          {sections.map(([id, name]) => (
-            <button key={id} aria-current={reading === id ? 'location' : undefined} onClick={() => jump(id)}>
-              {name}
-            </button>
-          ))}
-        </nav>
-      )}
-      <div className="set-shell">
-        <nav className="set-nav" aria-label="Bereiche der Einstellungen" onKeyDown={navKeys}>
-          <h2>Einstellungen</h2>
-          {sections.map(([id, name]) => (
-            <button key={id} aria-current={!q && current === id ? 'page' : undefined} onClick={() => choose(id)}>
-              {name}
-            </button>
-          ))}
-          <span className="set-version">{desktop?.version ? `MX Audio ${desktop.version}` : 'MX Audio'}</span>
-        </nav>
-
-        <div className="set-body" ref={body}>
-          {!narrow && (
-            <div className="set-bar">
-              <label className="search set-search">
-                <Icon name="search" size={18} />
-                <input
-                  ref={search}
-                  className="bare"
-                  type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape' && query) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setQuery('');
-                    }
-                  }}
-                  placeholder="Einstellungen durchsuchen"
-                  aria-label="Einstellungen durchsuchen"
-                  aria-keyshortcuts="/"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
-              <button className="icon-btn set-close" onClick={onClose} aria-label="Einstellungen schließen">
-                <Icon name="close" size={18} />
+    <Dialog className={narrow ? 'settings' : 'settings set-pc'} label="Einstellungen" onClose={onClose} closeOnBackdrop exit={narrow ? "down" : undefined}>
+      {(dismiss) => (
+        <>
+          {/* Handy: alle Bereiche stehen untereinander auf einer Seite. Oben Zurück und der Titel, darunter eine Reihe
+              Knöpfe, die zum jeweiligen Bereich springen. */}
+          {narrow && (
+            <header className="set-phone-head">
+              <button className="icon-btn" onClick={() => dismiss()} aria-label="Einstellungen schließen">
+                <Icon name="back" size={24} />
               </button>
-            </div>
+              <h2>Einstellungen</h2>
+              <span />
+            </header>
           )}
-
-          {narrow && sections.map(([id]) => renderSection(id, entries.filter((entry) => entry.section === id)))}
-
-          {!narrow && found && (
-            <>
-              <p className="set-found" role="status">
-                {found.length ? `${found.length} ${found.length === 1 ? 'Einstellung' : 'Einstellungen'} gefunden` : `Nichts gefunden für „${q}“.`}
-              </p>
-              {found.length === 0 && (
-                <button className="secondary" onClick={() => setQuery('')}>
-                  Suche leeren
+          {narrow && (
+            <nav className="set-jump" aria-label="Zu einem Bereich springen" ref={jumpBar}>
+              {sections.map(([id, name]) => (
+                <button key={id} aria-current={reading === id ? 'location' : undefined} onClick={() => jump(id)}>
+                  {name}
                 </button>
-              )}
-              {sections.map(([id]) => {
-                const list = found.filter((entry) => entry.section === id);
-                return list.length ? renderSection(id, list) : null;
-              })}
-            </>
+              ))}
+            </nav>
           )}
+          <div className="set-shell">
+            <nav className="set-nav" aria-label="Bereiche der Einstellungen" onKeyDown={navKeys}>
+              <h2>Einstellungen</h2>
+              {sections.map(([id, name]) => (
+                <button key={id} aria-current={!q && current === id ? 'page' : undefined} onClick={() => choose(id)}>
+                  {name}
+                </button>
+              ))}
+              <span className="set-version">{desktop?.version ? `MX Audio ${desktop.version}` : 'MX Audio'}</span>
+            </nav>
 
-          {!narrow && !found && current && renderSection(current, entries.filter((entry) => entry.section === current))}
-        </div>
-      </div>
+            <div className="set-body" ref={body}>
+              {!narrow && (
+                <div className="set-bar">
+                  <label className="search set-search">
+                    <Icon name="search" size={18} />
+                    <input
+                      ref={search}
+                      className="bare"
+                      type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape' && query) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setQuery('');
+                        }
+                      }}
+                      placeholder="Einstellungen durchsuchen"
+                      aria-label="Einstellungen durchsuchen"
+                      aria-keyshortcuts="/"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </label>
+                  <button className="icon-btn set-close" onClick={() => dismiss()} aria-label="Einstellungen schließen">
+                    <Icon name="close" size={18} />
+                  </button>
+                </div>
+              )}
+
+              {narrow && sections.map(([id]) => renderSection(id, entries.filter((entry) => entry.section === id)))}
+
+              {!narrow && found && (
+                <>
+                  <p className="set-found" role="status">
+                    {found.length ? `${found.length} ${found.length === 1 ? 'Einstellung' : 'Einstellungen'} gefunden` : `Nichts gefunden für „${q}“.`}
+                  </p>
+                  {found.length === 0 && (
+                    <button className="secondary" onClick={() => setQuery('')}>
+                      Suche leeren
+                    </button>
+                  )}
+                  {sections.map(([id]) => {
+                    const list = found.filter((entry) => entry.section === id);
+                    return list.length ? renderSection(id, list) : null;
+                  })}
+                </>
+              )}
+
+              {!narrow && !found && current && renderSection(current, entries.filter((entry) => entry.section === current))}
+            </div>
+          </div>
+        </>
+      )}
     </Dialog>
   );
 }

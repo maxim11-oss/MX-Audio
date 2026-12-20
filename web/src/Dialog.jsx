@@ -1,10 +1,12 @@
 import { useLayoutEffect, useRef } from 'react';
 import { markOpened } from './topDialog.js';
+import { EASE, MS } from './motion.js';
+import { calm } from './util.js';
 
 // Natives <dialog>: hält den Fokus im Fenster, schließt mit Esc und gibt den Fokus danach zurück.
 // focusSelf: Beim Öffnen bekommt das Fenster selbst den Fokus statt seines ersten Knopfs (sonst stand ein grüner
 // Fokusring um „Zurück“, obwohl niemand die Tastatur benutzt hat). Tab führt danach normal zum ersten Knopf.
-export default function Dialog({ className, label, onClose, closeOnBackdrop = false, focusSelf = false, children }) {
+export default function Dialog({ className, label, onClose, closeOnBackdrop = false, focusSelf = false, exit, children }) {
   const ref = useRef(null);
   const pressed = useRef(false);
 
@@ -20,6 +22,32 @@ export default function Dialog({ className, label, onClose, closeOnBackdrop = fa
     return () => element.close();
   }, []);
 
+  // Offen lassen, bis Fläche und Abdunkelung ausgeblendet sind. Ein zweiter Tipp zählt währenddessen nicht.
+  const dismiss = (after) => {
+    const element = ref.current;
+    if (element?.hasAttribute('data-dismissing')) return;
+    const finish = () => {
+      onClose();
+      after?.();
+    };
+    if (!exit || !element || calm()) {
+      finish();
+      return;
+    }
+    const { transform, opacity } = getComputedStyle(element);
+    element.dataset.dismissing = '';
+    const out = element.animate(
+      [
+        { transform, opacity },
+        { transform: exit === 'left' ? 'translateX(-100%)' : 'translateY(12px)', opacity: 0 },
+      ],
+      { duration: MS.base, easing: EASE.in, fill: 'forwards' },
+    );
+    out.finished.then(() => {
+      if (element.isConnected) finish();
+    }, () => {});
+  };
+
   return (
     <dialog
       ref={ref}
@@ -30,7 +58,7 @@ export default function Dialog({ className, label, onClose, closeOnBackdrop = fa
         // Zurück am Handy) ein Blatt und das Fenster, aus dem es kam, auf einmal
         if (e.target !== ref.current) return;
         e.preventDefault();
-        onClose();
+        dismiss();
       }}
       // Neben das Fenster tippen schließt erst nach einem ganzen Tippen, das auf der Abdunkelung begann und endete.
       // Vorher schloss schon das Herunterdrücken; den Rest der Berührung bekam der Knopf darunter (Audit 15.12., Bug 3:
@@ -41,10 +69,10 @@ export default function Dialog({ className, label, onClose, closeOnBackdrop = fa
       onClick={(e) => {
         const started = pressed.current;
         pressed.current = false;
-        if (closeOnBackdrop && started && e.target === ref.current) onClose();
+        if (closeOnBackdrop && started && e.target === ref.current) dismiss();
       }}
     >
-      {children}
+      {typeof children === 'function' ? children(dismiss) : children}
     </dialog>
   );
 }
