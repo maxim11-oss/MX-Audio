@@ -31,8 +31,8 @@ export const IDS = {
   hellsBells: hex('c', 5),
   backInBlack: hex('c', 6),
   feature: hex('c', 7),
-  rap: hex('d', 1),
-  rap2: hex('d', 2),
+  rap: hex('e', 1),
+  rap2: hex('e', 2),
   // Zweite Version von „Stronger“ auf einer Single (gleicher Name, Künstler, Länge) für den Favoritentest
   strongerSingle: hex('c', 8),
   singleAlbum: hex('b', 5),
@@ -113,7 +113,7 @@ const playlist = (id) => ({ Id: id, Name: 'RAP', Type: 'Playlist', ChildCount: 2
 export const PLAYLISTS = [playlist(IDS.rap), playlist(IDS.rap2)];
 const inPlaylist = () => [IDS.stronger, IDS.hellsBells].map((id) => ({ ...TRACKS.find((t) => t.Id === id), PlaylistItemId: `e${id}` }));
 const all = [...ARTISTS, ...ALBUMS, ...TRACKS];
-const byId = new Map(all.map((item) => [item.Id, item]));
+const byId = new Map([...all, ...PLAYLISTS].map((item) => [item.Id, item]));
 // Stress-Daten für SongDNA (nur mit MX_DNA_DATA=1, damit andere Tests unverändert bleiben): ein Titel mit sehr langem
 // Namen und 28 Mitwirkenden (lange Namen, alle Rollen), dazu ein Titel nur mit dem Interpreten
 if (process.env.MX_DNA_DATA) {

@@ -1,7 +1,7 @@
 // Aufruf: node --test test/suche.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { foldText, matchScore } from '../web/src/searchText.js';
+import { foldText, fuzzySearchScore, matchScore } from '../web/src/searchText.js';
 import { topResult } from '../web/src/searchRank.js';
 import { singleArtists } from '../web/src/artistNames.js';
 import { compareNames, initialOfName, sortKey } from '../web/src/sortName.js';
@@ -24,6 +24,30 @@ test('matchScore: genau, Anfang, enthält', () => {
   assert.equal(matchScore('Best of Beyoncé', 'beyonce'), 2);
   assert.equal(matchScore('Adele', 'beyonce'), null);
   assert.equal(matchScore('Adele', ''), null);
+});
+
+test('Fehlertoleranz normalisiert Akzente und Zeichen und erlaubt einen Tippfehler', () => {
+  for (const [name, query] of [['Beyoncé', 'beyonce'], ['Mötley Crüe', 'motley crue'], ['AC/DC', 'acdc'], ['Blink-182', 'blink 182']]) {
+    assert.equal(fuzzySearchScore(name, query), 0);
+  }
+  for (const [name, query] of [['Kanye West', 'Kayne West'], ['Stronger', 'Stronnger'], ['Graduation', 'Graduaton'], ['Everlong', 'Ewerlong']]) {
+    assert.equal(fuzzySearchScore(name, query), 3);
+  }
+  assert.equal(fuzzySearchScore('Best of Beyoncé', 'beyonce'), 2);
+  assert.equal(fuzzySearchScore('Beyoncé Tribute Band', 'beyonce'), 1);
+  assert.equal(fuzzySearchScore('The Best of Kanye West', 'Kayne West'), 4);
+  assert.equal(fuzzySearchScore('Adele', 'Kayne West'), null);
+  assert.equal(fuzzySearchScore('ABBA', 'ABA'), null);
+  assert.equal(fuzzySearchScore('1989', '1988'), null);
+  assert.equal(fuzzySearchScore('Beyoncé', '...'), null);
+});
+
+test('Unscharfes Top-Ergebnis verwendet die beste Rangstufe über alle Arten hinweg', () => {
+  const artist = { Id: 'artist', Name: 'Kanye West' };
+  const songs = [{ Id: 'song', Name: 'A Tribute to Kanye West' }];
+  const groups = { artists: [artist], albums: [], songs, playlists: [] };
+  assert.deepEqual(topResult('Kayne West', groups, true), { kind: 'artist', item: artist });
+  assert.equal(topResult('Kayne West', groups).kind, 'song');
 });
 
 test('topResult: Akzente zählen als genauer Treffer', () => {

@@ -270,7 +270,7 @@ const hasImage = (item) => Boolean(item?.ImageTags?.Primary);
 //  suggested  Einzelkünstler, die oft mit dem gesuchten zusammen vorkommen (Songs der Suche, Sammeleinträge),
 //             jeweils mit oftWith = Name des gesuchten Künstlers
 // lookup(pfad, parameter) fragt Jellyfin (in der App: jf). Fehler einzelner Abfragen schaden nicht.
-export async function singleArtists({ term, artists, songs = [], lookup, maxSuggestions = 6 }) {
+export async function singleArtists({ term, artists, songs = [], lookup, maxSuggestions = 6, score = matchScore }) {
   const pool = [];
   const seen = new Set();
   for (const item of artists || []) {
@@ -308,10 +308,9 @@ export async function singleArtists({ term, artists, songs = [], lookup, maxSugg
     else singles.push(item);
   }
   // Rangfolge ohne Akzente: "beyonce" findet "Beyoncé" als genauen Treffer (searchText.js)
-  const score = (name) => matchScore(name, term);
   const rank = (list) =>
     list
-      .map((item, i) => ({ item, i, s: score(item.Name) }))
+      .map((item, i) => ({ item, i, s: score(item.Name, term) }))
       .filter((x) => x.s !== null)
       .sort((a, b) => a.s - b.s || Number(hasImage(b.item)) - Number(hasImage(a.item)) || a.i - b.i)
       .map((x) => x.item);

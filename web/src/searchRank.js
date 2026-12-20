@@ -1,8 +1,18 @@
-import { foldText } from './searchText.js';
+import { foldText, fuzzySearchScore } from './searchText.js';
 
 // Bester Treffer: ein exakter Namenstreffer zuerst (Künstler vor Album vor Song vor Playlist), dann ein Name, der
 // mit dem Suchbegriff beginnt, sonst der erste Song. Verglichen wird ohne Akzente und Groß-/Kleinschreibung.
-export function topResult(term, { artists, albums, songs, playlists }) {
+export function topResult(term, { artists, albums, songs, playlists }, fuzzy = false) {
+  if (fuzzy) {
+    let best = null;
+    for (const [kind, items] of [['artist', artists], ['album', albums], ['song', songs], ['playlist', playlists]]) {
+      for (const item of items) {
+        const score = fuzzySearchScore(item.Name, term);
+        if (score !== null && (!best || score < best.score)) best = { kind, item, score };
+      }
+    }
+    if (best) return { kind: best.kind, item: best.item };
+  }
   const q = foldText(term);
   const same = (item) => foldText(item.Name) === q;
   const exact = [

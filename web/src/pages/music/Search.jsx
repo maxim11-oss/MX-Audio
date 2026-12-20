@@ -1,7 +1,7 @@
 // Suche und Suchstart
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { fromEntry } from '../../playsFrom.js';
-import { jf } from '../../api.js';
+import { api, jf } from '../../api.js';
 import { fillRecent, missingIds } from '../../recentFill.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
@@ -11,6 +11,7 @@ import { toTrack, usePlayerActions } from '../../player.jsx';
 import { TrackContextMenu } from '../../TrackMenu.jsx';
 import { artistParts, singleArtists } from '../../artistNames.js';
 import { topResult } from '../../searchRank.js';
+import { fuzzySearchScore, searchName } from '../../searchText.js';
 import { PlaylistArt } from '../../playlistArt.jsx';
 import { TrackList } from './TrackList.jsx';
 import { PlayButtons } from './PlayButtons.jsx';
@@ -234,7 +235,7 @@ const Block = ({ all, title, children }) => (all ? <Shelf title={title}>{childre
 
 // Alles, was die Suche zu einem Begriff zeigt: Alben, Songs, Künstler, Playlists, Vorschläge
 async function searchAll(term) {
-  const [albums, songs, albumArtists, playlists, guests] = await Promise.all([
+  let [albums, songs, albumArtists, playlists, guests] = await Promise.all([
     jf('Items', { searchTerm: term, includeItemTypes: 'MusicAlbum', recursive: true, limit: 12 }),
     jf('Items', { searchTerm: term, includeItemTypes: 'Audio', recursive: true, limit: 30 }),
     jf('Artists/AlbumArtists', { searchTerm: term, limit: 12 }),
@@ -242,20 +243,30 @@ async function searchAll(term) {
     // Alle Künstler mit dem Namen, auch ohne eigenes Album: damit sind Sammeleinträge ("A, B") sicher erkennbar
     jf('Items', { searchTerm: term, includeItemTypes: 'MusicArtist', recursive: true, limit: 60 }).catch(() => ({ Items: [] })),
   ]);
+  // Treffer von Jellyfin sofort behalten. Nur bei einer leeren Suche den Katalog heranziehen.
+  let fuzzy = false;
+  if (![albums, songs, albumArtists, playlists, guests].some((group) => group.Items.length) && searchName(term).compact.length >= 2) {
+    const near = await api(`/music/search/fallback?${new URLSearchParams({ q: term })}`).catch(() => null);
+    if (near) {
+      ({ albums, songs, artists: albumArtists, playlists } = near);
+      fuzzy = true;
+    }
+  }
   // Nie ein Sammeleintrag ("Kanye West, Ty Dolla $ign"): nur Einzelkünstler, dazu Vorschläge (oft zusammen)
-  const { artists, suggested } = await singleArtists({ term, artists: [...albumArtists.Items, ...guests.Items], songs: songs.Items, lookup: jf }).catch(() => ({ artists: albumArtists.Items.filter((a) => artistParts(a.Name).length < 2), suggested: [] }));
+  const { artists, suggested } = await singleArtists({ term, artists: [...albumArtists.Items, ...guests.Items], songs: songs.Items, lookup: jf, score: fuzzy ? fuzzySearchScore : undefined }).catch(() => ({ artists: albumArtists.Items.filter((a) => artistParts(a.Name).length < 2), suggested: [] }));
   // Jellyfin sucht Titel nur nach ihrem Namen: "kanye" fand nur "… (feat. Kanye West)". Ist das Top-Ergebnis ein
   // Künstler, kommen wie bei Spotify seine meistgehörten Songs zuerst und seine Alben dazu
-  const hit = topResult(term, { artists, albums: albums.Items, songs: songs.Items, playlists: playlists.Items });
+  const hit = topResult(term, { artists, albums: albums.Items, songs: songs.Items, playlists: playlists.Items }, fuzzy);
   if (hit?.kind === 'artist') {
     const [own, ownAlbums] = await Promise.all([
       jf('Items', { artistIds: hit.item.Id, includeItemTypes: 'Audio', recursive: true, sortBy: 'PlayCount,SortName', sortOrder: 'Descending', limit: 10 }).catch(() => ({ Items: [] })),
       jf('Items', { albumArtistIds: hit.item.Id, includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'ProductionYear,SortName', sortOrder: 'Descending', limit: 12 }).catch(() => ({ Items: [] })),
     ]);
     const merge = (first, rest) => [...first, ...rest.filter((item) => !first.some((f) => f.Id === item.Id))];
-    return [{ Items: merge(albums.Items, ownAlbums.Items) }, { Items: merge(own.Items, songs.Items) }, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
+    albums = { Items: merge(albums.Items, ownAlbums.Items) };
+    songs = { Items: merge(own.Items, songs.Items) };
   }
-  return [albums, songs, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }];
+  return { results: [albums, songs, { Items: artists.slice(0, 16) }, playlists, { Items: suggested }], fuzzy };
 }
 
 // Die letzten Suchen mit Ergebnis und gewähltem Chip: Wer einen Treffer öffnet und zurückgeht, sieht sofort
@@ -305,7 +316,7 @@ export function Search({ term, open, onRequest, spotifyFirst }) {
       </>
     );
   }
-  const [albums, songs, found0, playlists, suggested] = data.map((d) => d.Items);
+  const [albums, songs, found0, playlists, suggested] = data.results.map((d) => d.Items);
   // Die Künstler-Reihe: erst die Treffer, dann Vorschläge; das Top-Ergebnis kommt nur aus den Treffern
   const artists = [...found0, ...suggested];
   if (!albums.length && !songs.length && !artists.length && !playlists.length) {
@@ -323,7 +334,7 @@ export function Search({ term, open, onRequest, spotifyFirst }) {
   // Ein Chip, für den es nach einer neuen Suche nichts mehr gibt, zählt als "Alle"
   const shown = chips.some(([id]) => id === chip) ? chip : 'all';
   const all = shown === 'all';
-  const hit = all ? topResult(term, { ...found, artists: found0 }) : null;
+  const hit = all ? topResult(term, { ...found, artists: found0 }, data.fuzzy) : null;
   const from = { label: 'Aus der Suche', name: term };
   return (
     <>

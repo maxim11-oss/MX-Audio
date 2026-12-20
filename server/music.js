@@ -5,6 +5,7 @@ import path from 'node:path';
 import { Readable, Transform, pipeline } from 'node:stream';
 import { defuseCover } from './mediaHead.js';
 import { createCoalescer } from './coalesce.js';
+import { createSearchFallback } from './searchFallback.js';
 import { createVersions } from './versions.js';
 import { createHeadCache, createPrefetchQueue } from './headCache.js';
 import { heavy as sharedHeavy, sinceStart } from './heavy.js';
@@ -168,6 +169,16 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     sinceStart,
   });
   const libraryTracks = (fresh = false) => versions.tracks(fresh);
+  const searchFallback = createSearchFallback({ tracks: libraryTracks, library, session: () => store.data.jellyfin });
+  router.get('/search/fallback', requireJellyfin, async (req, res) => {
+    const term = String(req.query.q || '').trim().slice(0, 120);
+    try {
+      res.json(await searchFallback(term));
+    } catch {
+      res.status(502).json({ error: 'Jellyfin ist nicht erreichbar.' });
+    }
+  });
+
   router.get('/library', requireJellyfin, async (req, res) => {
     try {
       res.json({ tracks: await libraryTracks(req.query.fresh === '1') });
