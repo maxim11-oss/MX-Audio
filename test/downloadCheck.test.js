@@ -1,7 +1,7 @@
 // Aufruf: node --test test/downloadCheck.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { audioType, copyState, entryState } from '../web/src/downloadCheck.js';
+import { audioType, copyState, entryState, reconcileIds } from '../web/src/downloadCheck.js';
 
 const small = (bytes, seconds) => copyState({ bytes, durationMs: seconds * 1000, quality: 'small' });
 
@@ -42,4 +42,34 @@ test('zweimal gleich groß geladen: die Datei ist wirklich so kurz, aber leer bl
 test('audioType', () => {
   for (const type of ['audio/mpeg', 'audio/flac', 'video/mp4', 'application/octet-stream', '', null]) assert.equal(audioType(type), true, String(type));
   for (const type of ['text/html', 'application/json', 'text/plain; charset=utf-8']) assert.equal(audioType(type), false, type);
+});
+
+test('reconcileIds: Datei ohne Listeneintrag ist orphan', () => {
+  const res = reconcileIds(['a'], ['a', 'b']);
+  assert.deepEqual(res.orphans, ['b']);
+  assert.deepEqual(res.missing, []);
+});
+
+test('reconcileIds: Eintrag ohne Datei ist missing', () => {
+  const res = reconcileIds(['a', 'b'], ['a']);
+  assert.deepEqual(res.orphans, []);
+  assert.deepEqual(res.missing, ['b']);
+});
+
+test('reconcileIds: Eintrag mit Kopie im Ordner (mirrored) ist nicht missing', () => {
+  const res = reconcileIds(['a', 'b'], ['a'], ['b']);
+  assert.deepEqual(res.orphans, []);
+  assert.deepEqual(res.missing, []);
+});
+
+test('reconcileIds: Alles passend ergibt zwei leere Listen', () => {
+  const res = reconcileIds(['a', 'b'], ['a', 'b']);
+  assert.deepEqual(res.orphans, []);
+  assert.deepEqual(res.missing, []);
+});
+
+test('reconcileIds: Doppelte Kennungen erscheinen nur einmal', () => {
+  const res = reconcileIds(['a', 'a', 'c', 'c'], ['b', 'b']);
+  assert.deepEqual(res.orphans, ['b']);
+  assert.deepEqual(res.missing, ['a', 'c']);
 });

@@ -33,3 +33,18 @@ export const entryState = (entry) => {
 
 // Nur Audio zählt; manche Server schicken ohne Angabe oder als bloße Daten
 export const audioType = (type) => !type || /^(audio|video)\/|octet-stream/i.test(type);
+
+// Abgleich beim Start (Audit 6): Liste und Ablage passen nicht immer zusammen. Konnte die Liste nicht gespeichert werden,
+// liegt eine Datei im Speicher, die niemand kennt (belegt Platz). Ist eine Datei verschwunden (Speicher geleert), steht
+// der Titel als heruntergeladen da und spielt doch vom Server.
+// listed: Kennungen in der Liste, cached: Kennungen mit Datei im Cache Storage, mirrored: Kennungen mit Kopie im Ordner
+//  orphans: Dateien ohne Eintrag (löschen), missing: Einträge ohne Datei (aus der Liste nehmen, neu laden)
+export function reconcileIds(listed, cached, mirrored = []) {
+  const inList = new Set(listed);
+  const inCache = new Set(cached);
+  const inFolder = new Set(mirrored);
+  return {
+    orphans: [...inCache].filter((id) => !inList.has(id)),
+    missing: [...inList].filter((id) => !inCache.has(id) && !inFolder.has(id)),
+  };
+}

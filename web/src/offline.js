@@ -6,7 +6,7 @@ import { toTrack } from './player.jsx';
 import { readPins } from './pins.js';
 import { afterFirstScreenIn } from './startGate.js';
 import { IMAGE_TAG_CHANGED, imageTag, offlineCoverOutdated } from './imageTags.js';
-import { audioType, copyState, entryState } from './downloadCheck.js';
+import { audioType, copyState, entryState, reconcileIds } from './downloadCheck.js';
 import { backoffDelay, classifyDownloadError, estimateBytes, freeBytes, hasSpace } from './downloadSpace.js';
 import { oneVersion } from './sameSong.js';
 import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutText, storeRemove, storeRequestAccess, storeStatus, storeWipe } from './native/store.js';
@@ -114,10 +114,17 @@ export function dropBroken(id) {
   scheduleSync(5000);
   return true;
 }
+// true, wenn die Liste wirklich gespeichert ist. Ohne Platz für die Liste gälte ein Download nur bis zum nächsten
+// Start; deshalb meldet pump() einen Titel erst nach bestätigtem Speichern als fertig (Audit 6).
 function save() {
-  // Ohne Platz für die Liste bleiben die Dateien, gehen aber beim nächsten Start verloren
-  store(INDEX, index);
+  let ok = true;
+  try {
+    localStorage.setItem(INDEX, JSON.stringify(index));
+  } catch {
+    ok = false;
+  }
   mirrorIndex();
+  return ok;
 }
 // Was die Ansichten neu zeichnen lässt: Fortschritt, fertige Titel, Einstellungen
 let progress = { active: null, done: 0, total: 0 };
@@ -408,7 +415,13 @@ function pump() {
         // Zusätzlich in den Ordner MX Audio, falls erlaubt
         await mirrorTrack(job.track.id, blob, type);
         await fetchImage(job.track.imageId);
-        save();
+        if (!save()) {
+          // Liste voll: Der Titel gälte nur bis zum nächsten Start und die Datei läge verwaist da. Zurücknehmen und
+          // wie bei fehlendem Platz anhalten.
+          forget(job.track.id);
+          save();
+          throw Object.assign(new Error('Kein Platz für die Download-Liste'), { name: 'QuotaExceededError' });
+        }
         progress = { ...progress, done: progress.done + 1 };
         failsInRow = 0;
         retryAttempt = 0;
@@ -710,6 +723,28 @@ export function checkServer() {
   return checking;
 }
 
+// Abgleich von Liste und Cache Storage (downloadCheck.js reconcileIds). Kopien im Ordner MX Audio (entry.file) gelten
+// als vorhanden; localAudio holt sie von dort.
+async function reconcile() {
+  if (!hasCaches) return;
+  const data = load();
+  const cache = await caches.open(AUDIO);
+  const prefix = key('audio', '');
+  const cached = (await cache.keys()).map((request) => request.url).filter((url) => url.startsWith(prefix)).map((url) => url.slice(prefix.length));
+  // Was gerade lädt, steht schon im Cache, aber noch nicht in der Liste
+  const loading = new Set(queue.filter((job) => job.busy).map((job) => job.track.id));
+  const mirrored = Object.entries(data.tracks).filter(([, entry]) => entry?.file).map(([id]) => id);
+  const { orphans, missing } = reconcileIds(Object.keys(data.tracks), cached, mirrored);
+  const drop = orphans.filter((id) => !loading.has(id));
+  await Promise.all(drop.map((id) => cache.delete(key('audio', id))));
+  if (!missing.length) return;
+  for (const id of missing) forget(id);
+  save();
+  changed();
+  // Die Sammlungen kennen die Titel noch: Der nächste Abgleich lädt sie neu
+  scheduleSync(5000);
+}
+
 let started = false;
 export function startOffline() {
   if (started) return;
@@ -730,6 +765,8 @@ export function startOffline() {
   });
   // Der Zugriff auf den Sicherungsordner hat Zeit, bis der erste Bildschirm steht
   afterFirstScreenIn(500, refreshMirror);
+  // Liste und Dateien abgleichen (verwaiste löschen, fehlende neu laden), ebenfalls nach dem ersten Bildschirm
+  afterFirstScreenIn(4000, () => reconcile().catch(() => {}));
   // Solange Jellyfin fehlt, alle 30 Sekunden nachsehen, sonst alle 5 Minuten
   // Im Hintergrund nur nachsehen, wenn Downloads warten: Jeder Ping weckt das Funkmodul (Akku)
   const quiet = () => document.hidden && !queue.length;

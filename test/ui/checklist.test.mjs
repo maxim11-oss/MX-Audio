@@ -254,7 +254,7 @@ async function openStats(page) {
   await settledHome(page);
   await page.click('button[aria-label="Konto und Menü"]');
   await page.click('js:[...document.querySelectorAll("[role=menuitem], [role=menu] button")].find((e) => e.innerText.trim() === "Statistik")');
-  await page.waitFor('!!document.querySelector(".stat-chip-fm")', 'Statistik mit Last.fm-Schalter');
+  await page.waitFor('!!document.querySelector(".stat-chip-fm")', 'Statistik mit Last.fm-Schalter', 30000);
   await sleep(1500);
 }
 
@@ -912,15 +912,16 @@ test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', { sk
   let comparisons = 0;
   await page.fake('*/api/music/stats*', (url) => {
     const range = new URL(url).searchParams.get('range');
-    if (range === '365') years++;
-    return { range, days: Number(range), seconds: perDay.reduce((n, d) => n + d.seconds, 0), plays: 9500, tracks: 740, activeDays: 336, perDay, heat: [],
+    // Seit 0.10.21 fragt „Jahr“ als Kalenderjahr (range=year) statt der letzten 365 Tage
+    if (range === 'year') years++;
+    return { range, days: range === 'year' ? 365 : Number(range), seconds: perDay.reduce((n, d) => n + d.seconds, 0), plays: 9500, tracks: 740, activeDays: 336, perDay, heat: [],
       topArtists: Array.from({ length: 5 }, (_, i) => ({ name: ['Luna Vale', 'Orbit West', 'Midnight Radio', 'Nora', 'Atlas'][i], plays: 1400 - i * 174, seconds: 3500 })),
       topAlbums: [{ id: IDS.graduation, name: 'Graduation', artist: 'Kanye West', plays: 90, hasImage: true }],
       topTracks: Array.from({ length: 5 }, (_, i) => ({ plays: 590 - i * 62, item: { Id: String(i + 1).repeat(32), Name: ['Stronger', 'Good Morning', 'Champion', 'Flashing Lights', 'Homecoming'][i], AlbumArtist: 'Kanye West', Artists: ['Kanye West'], ArtistItems: [], AlbumArtists: [], ImageTags: {}, AlbumId: IDS.graduation, AlbumPrimaryImageTag: 'cover', RunTimeTicks: 2100000000 } })) };
   });
   await page.fake('*/api/music/friends*', (url) => {
     const range = new URL(url).searchParams.get('range');
-    if (range === '365' && ++comparisons === 1) return { raw: true, status: 500, body: { error: 'Server ausgelastet' } };
+    if (range === 'year' && ++comparisons === 1) return { raw: true, status: 500, body: { error: 'Server ausgelastet' } };
     return { range, users: ['Anna', 'Ben', 'Cara', 'Daniel'].map((name, i) => ({
       name, id: String(i + 1).repeat(32), me: i === 0, seconds: 45000, plays: 100, tracks: 50, topArtists: [], match: null, shared: { artists: [], tracks: [] },
     })), group: { top: [{ id: IDS.stronger, name: 'Song', artist: 'Artist', plays: 10 }] } };

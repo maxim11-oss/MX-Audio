@@ -231,12 +231,15 @@ test('/library: Liste auf der Platte, nach dem Neustart ohne Jellyfin; fresh hol
   // Neustart (neue Instanz, gleicher Ordner): keine Abfrage nötig
   const second = await setup({ respond: libraryServer(items), dataDir, port: first.port });
   try {
+    // Nur Abfragen der Titelliste zählen: auf einem langsamen Runner kann sonst eine späte Hintergrundanfrage
+    // der ersten Instanz (gleicher Port) mitgezählt werden (Android-Lauf zu 0.10.18: 1 statt 0)
+    const libraryAsks = () => second.seen.filter((url) => url.includes('includeItemTypes=Audio'));
     assert.equal((await (await fetch(`${second.at}/library`)).json()).tracks.length, 3);
-    assert.equal(second.seen.length, 0);
+    assert.equal(libraryAsks().length, 0);
     // fresh=1: echte Auffrischung, nur mit Änderungen
     assert.equal((await (await fetch(`${second.at}/library?fresh=1`)).json()).tracks.length, 3);
-    assert.equal(second.seen.length, 1);
-    assert.ok(second.seen[0].includes('minDateLastSaved='));
+    assert.equal(libraryAsks().length, 1);
+    assert.ok(libraryAsks()[0].includes('minDateLastSaved='));
     assert.equal((await fetch(`${second.at}/disconnect`, { method: 'POST' })).status, 200);
     assert.equal(fs.existsSync(path.join(dataDir, 'versions.json')), false);
   } finally {

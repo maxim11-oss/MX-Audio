@@ -56,6 +56,10 @@ test('Album mit der Maus öffnen: Fokus wandert nicht auf die Überschrift', { s
 test('Einstellungen: Leertaste legt einen Schalter mit Tastaturfokus um', { skip }, async () => {
   await pc.goto(`${stack.web}#settings`);
   await pc.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', code: 'Comma', ctrlKey: true, bubbles: true }))`);
+  // Seit „Einstellungen neu“ (0.10.18) öffnet zuerst „Konto und Server“ ohne Schalter: Wiedergabe wählen
+  const PLAYBACK = `[...document.querySelectorAll('.set-nav button')].find((b) => b.innerText.trim() === 'Wiedergabe und Klang')`;
+  await pc.waitFor(`!!(${PLAYBACK})`, 'Bereich Wiedergabe', 30000);
+  await pc.eval(`(${PLAYBACK}).click()`);
   const SWITCH = `document.querySelector('input.switch[type=checkbox]')`;
   await pc.waitFor(`!!${SWITCH}`, 'Schalter in den Einstellungen', 30000);
   await pc.press('Shift');
