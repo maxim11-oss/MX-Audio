@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { calm } from '../util.js';
 import { Icon } from '../icons.jsx';
 import { useActiveLine, useLyricsData } from '../lyricsData.js';
 import { usePlayer } from '../player.jsx';
@@ -26,15 +27,20 @@ export function Lyrics({ track, fill = false, go, anchor = 0.4 }) {
   const state = useLyricsData(track, attempt);
   const active = useActiveLine(state);
 
-  useEffect(() => {
+  const last = useRef(null);
+  useLayoutEffect(() => {
     const box = boxRef.current;
     const line = box?.querySelector('[aria-current="true"]');
+    const previous = last.current;
+    last.current = line ? active : null;
     if (!line) {
       if (box && active === -1) box.scrollTop = 0;
       return;
     }
-    // Immer gleitend, auch bei „weniger Bewegung“: Springt der Text, verliert man die Zeile (lyrics-grow.css)
-    box.scrollTo({ top: line.offsetTop - box.clientHeight * anchor + line.clientHeight / 2, behavior: 'smooth' });
+    // Am Handy beim Öffnen und bei weiten Sprüngen direkt aufsetzen. Nur beim Mitlesen gleiten.
+    const phone = window.matchMedia('(max-width: 760px)').matches;
+    const jump = phone && (previous === null || Math.abs(active - previous) > 1 || calm());
+    box.scrollTo({ top: line.offsetTop - box.clientHeight * anchor + line.clientHeight / 2, behavior: jump ? 'instant' : 'smooth' });
   }, [active, state.status, anchor]);
 
   if (state.status === 'loading') return <p className="np-empty">Songtext wird geladen …</p>;

@@ -51,3 +51,17 @@
     transform: none;
   }
 }
+
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  /* Beim Wechsel tauscht React nur Pfad und Balken aus. Der Knopf selbst bleibt unter dem Finger. */
+  :is(.player, .np) :is(.play-btn, .np-mini-play) > svg > :is(path, rect),
+  .np-buttons .icon-btn.lit::after,
+  .np-extras-phone .icon-btn.lit::after,
+  .np-buttons .badge {
+    transform-origin: center;
+    animation: phone-symbol var(--m-base) var(--m-ease-out) backwards;
+  }
+  .np .np-artist-body p.open {
+    animation: appear var(--m-base) var(--m-ease-out) backwards;
+  }
+}

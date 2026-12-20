@@ -81,7 +81,7 @@ html.touch :is(.icon-btn, .play-btn, .card-play, .profile-btn):active:not(:disab
   transition-duration: var(--press-in);
 }
 html.touch .bottom-nav button svg {
-  transition: transform var(--press-out) var(--press-ease);
+  transition: transform var(--press-out) var(--press-ease), translate var(--m-base) var(--m-ease-out);
 }
 html.touch .bottom-nav button:active svg {
   transform: scale(0.95);
@@ -94,6 +94,10 @@ html.touch
     .tracks li,
     .lib-row,
     .np-next-row,
+    .np-queue .np-row,
+    .search-recent-item,
+    .dev-row-pick:not(:disabled),
+    .chat-who,
     .sheet-list button,
     .pm-pick-row,
     .pm-add,
@@ -107,6 +111,10 @@ html.touch
     .tracks li,
     .lib-row,
     .np-next-row,
+    .np-queue .np-row,
+    .search-recent-item,
+    .dev-row-pick:not(:disabled),
+    .chat-who,
     .sheet-list button,
     .pm-pick-row,
     .pm-add:not(:disabled),
@@ -130,10 +138,10 @@ html.touch .tracks li.selected:active {
 }
 
 /* Namen und Text-Links: blasser beim Tippen, wie bei Spotify */
-html.touch :is(.link, .np-name, .np-artist-name, .player-title, .track-title button, .np-time) {
+html.touch :is(.link, .np-name, .np-origin, .np-mini-text, .np-artist-name, .player-title, .track-title button, .np-time) {
   transition: opacity var(--press-out) var(--press-ease);
 }
-html.touch :is(.link, .np-name, .np-artist-name, .player-title, .track-title button, .np-time):active {
+html.touch :is(.link, .np-name, .np-origin, .np-mini-text, .np-artist-name, .player-title, .track-title button, .np-time):active {
   opacity: 0.6;
   transition-duration: var(--press-in);
 }

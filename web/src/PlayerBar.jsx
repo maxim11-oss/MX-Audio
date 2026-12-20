@@ -576,7 +576,8 @@ export default function PlayerBar() {
         <span className="sr-only" aria-live="polite">
           {playing ? `Jetzt läuft ${track.name} von ${track.artist}` : ''}
         </span>
-        <ProgressLine />
+        {/* Beim Titelwechsel die alte Fortschrittslinie nicht rückwärts laufen lassen. */}
+        <ProgressLine key={narrow ? track.id : 'wide'} />
         <div className="player-left">
           {/* Auf dem Handy: nach links wischen springt weiter, nach rechts zurück */}
           {/* Keine verschachtelten Knöpfe: Cover und Titel sind eigene Knöpfe, die Künstlerzeile steht daneben.

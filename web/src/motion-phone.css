@@ -115,3 +115,57 @@
     opacity: 0.7;
   }
 }
+
+/* Die Auswahl bleibt am Symbol erkennbar, auch nachdem der Finger losgelassen hat. */
+@media (max-width: 760px) {
+  .bottom-nav button {
+    transition: color var(--m-base) var(--m-ease-out), opacity var(--m-fast) var(--m-ease-out);
+  }
+  .set-jump button {
+    transition: background-color var(--m-fast) var(--m-ease-out), color var(--m-fast) var(--m-ease-out);
+  }
+  .dev-row-pick > svg,
+  .lib-icon,
+  .chat-send svg {
+    transition: color var(--m-base) var(--m-ease-out);
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .bottom-nav button svg {
+    transition: translate var(--m-base) var(--m-ease-out), transform var(--m-fast) var(--m-ease-out);
+  }
+  .bottom-nav button[aria-current='page'] svg {
+    translate: 0 -2px;
+  }
+  dialog.settings[open],
+  dialog.prof-dialog[open],
+  dialog.soc-sheet[open],
+  .selection-bar,
+  .set-confirm,
+  .dev-rename-form,
+  .chat-problem {
+    animation: phone-reveal var(--m-base) var(--m-ease-out) backwards;
+  }
+  .lib-icon.on path,
+  .dl-btn.done svg,
+  .actions > .shuffle[aria-pressed='true']::after {
+    animation: phone-symbol var(--m-base) var(--m-ease-out) backwards;
+    transform-origin: center;
+  }
+  @keyframes phone-reveal {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+  @keyframes phone-symbol {
+    from { opacity: 0.3; transform: scale(0.82); }
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  dialog.settings[open],
+  dialog.prof-dialog[open],
+  dialog.soc-sheet[open] {
+    animation: appear var(--m-fast) linear backwards;
+  }
+  .switch::after {
+    transition-property: background-color;
+  }
+}

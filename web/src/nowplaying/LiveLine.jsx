@@ -2,29 +2,33 @@ import { useState } from 'react';
 import { liveLineText } from '../lyricsLine.js';
 import { useActiveLine, useLyricsData } from '../lyricsData.js';
 
-// Die gerade gesungene Zeile zwischen Cover und Titel (Handy, wie bei Spotify). Die Daten und die Zeile kommen aus
-// lyricsData.js (derselbe Abruf wie Songtext und Karte). Wechselt die Zeile, gleitet die alte nach oben hinaus
-// und die neue kommt von unten (transform + opacity, player-phone.css, „weniger Bewegung“: nur Überblenden).
-// Ohne zeitgestempelte Zeilen bleibt die Fläche leer, behält aber ihre Höhe, damit das Cover nicht springt.
+// Dieselbe Zeile im Refrain bleibt stehen. Beim Spulen höchstens eine alte Zeile mitnehmen.
 export function LiveLine({ track, onOpen }) {
   const state = useLyricsData(track);
   const active = useActiveLine(state);
-  const now = state.synced ? liveLineText(state.lines, active) : null;
-  // Vorige Zeile merken, solange sie hinausgleitet (Zustand beim Zeichnen anpassen, kein Effekt nötig)
-  const [seen, setSeen] = useState({ at: active, text: now, prev: null });
-  if (seen.at !== active) setSeen({ at: active, text: now, prev: seen.text !== null ? { at: seen.at, text: seen.text } : null });
-  const prev = seen.at === active ? seen.prev : null;
-  const line = (entry, kind) => (
-    <span key={`${kind}-${entry.at}`} className={entry.text === 'pause' ? `np-live-line ${kind} pause` : `np-live-line ${kind}`} aria-hidden={kind === 'out' ? 'true' : undefined}>
-      {entry.text === 'pause' ? '♪' : entry.text}
-    </span>
-  );
+  const text = state.synced ? liveLineText(state.lines, active) : null;
+  const [lines, setLines] = useState({ current: text, previous: null, backwards: false, index: active });
+  if (lines.current !== text) {
+    setLines({ current: text, previous: lines.current, backwards: active < lines.index, index: active });
+  } else if (lines.index !== active) {
+    setLines({ ...lines, index: active });
+  }
+
   return (
-    <div className="np-live" data-empty={now === null ? 'true' : undefined}>
-      {prev && line(prev, 'out')}
-      {now !== null && (
-        <button type="button" className="np-live-hit" onClick={onOpen} aria-label={`Songtext öffnen: ${now === 'pause' ? 'Pause' : now}`}>
-          {line({ at: active, text: now }, 'in')}
+    <div className="np-live" data-backwards={lines.backwards || undefined}>
+      {lines.previous !== null && (
+        <span
+          className="np-live-line out"
+          aria-hidden="true"
+          key={lines.previous}
+          onAnimationEnd={() => setLines((value) => ({ ...value, previous: null }))}
+        >
+          {lines.previous === 'pause' ? '♪' : lines.previous}
+        </span>
+      )}
+      {text !== null && (
+        <button type="button" className="np-live-hit" onClick={onOpen} aria-label={`Songtext öffnen: ${text === 'pause' ? 'Pause' : text}`}>
+          <span key={text} className="np-live-line in">{text === 'pause' ? '♪' : text}</span>
         </button>
       )}
     </div>
