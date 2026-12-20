@@ -66,7 +66,7 @@
   /* pages-polish.css setzt 56 px mit html:not(.touch): darum hier .dd-own dazu, damit diese Regel stärker ist */
   html .music .tracks.dd-table.dd-compact.dd-own li,
   html .music .tracks.dd-table.dd-compact.dd-own li > .track {
-    min-height: 36px;
+    min-height: 40px;
   }
   html .music .tracks.dd-table.dd-compact.dd-own li > .track {
     padding-top: 6px;

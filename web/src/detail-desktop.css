@@ -331,7 +331,11 @@
   /* ── Titeltabelle ─────────────────────────────────────── */
   .music .tracks.dd-table,
   .music .dd-thead {
+    --dd-action-gap: 16px;
     --dd-cols: 16px minmax(0, 1fr) 4.5rem;
+  }
+  html.touch .music :is(.tracks.dd-table, .dd-thead) {
+    --dd-action-gap: 8px;
   }
   .music .tracks.dd-table.dd-album,
   .music .dd-thead.dd-album {
@@ -352,7 +356,7 @@
     height: 36px;
     margin-bottom: 8px;
     /* links wie die Zeilen, rechts Platz für Herz und Menü der Zeile (2 x 32px + Ränder) */
-    padding: 0 80px 0 16px;
+    padding: 0 calc(72px + var(--dd-action-gap)) 0 16px;
     border-bottom: 1px solid var(--white-10);
     color: var(--dd-grey);
     font-size: 0.875rem;
@@ -360,7 +364,7 @@
   }
   /* Am Tablet sind Herz und Menü 44 statt 32 px breit: Spalten des Kopfs stehen sonst neben denen der Zeilen */
   html.touch .music .dd-thead {
-    padding-right: 104px;
+    padding-right: calc(96px + var(--dd-action-gap));
   }
   .music .dd-thead > * {
     min-width: 0;
@@ -399,7 +403,10 @@
   .music .tracks.dd-table li > .track {
     grid-template-columns: var(--dd-cols);
     column-gap: 16px;
-    padding: 8px 8px 8px 16px;
+    padding: 8px var(--dd-action-gap) 8px 16px;
+  }
+  .music .tracks.dd-table li > .track:focus-visible {
+    outline-offset: -2px;
   }
   .music .tracks.dd-table .track-no {
     display: grid;
