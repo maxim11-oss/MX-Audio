@@ -197,9 +197,6 @@
     box-shadow: none;
     background: none;
   }
-  .list-filter:focus-within {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 40%, transparent);
-  }
 }
 
 /* ── Titelzeilen wie bei Spotify ─────────────────────────────

@@ -432,9 +432,12 @@ input[type='range']::-moz-range-thumb {
   border: 1px solid var(--field-line);
   border-radius: 8px;
 }
-.search:focus-within {
-  border-color: var(--accent);
-  outline: 1px solid var(--accent);
+/* Das Symbol und das Suchfeld teilen sich bei Tastaturfokus einen Rahmen. */
+:is(.search, .pl-search, .atp-search, .list-filter, .lib-search) > input[type='search']:focus-visible {
+  outline: none;
+}
+html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-filter, .lib-search):has(> input[type='search']:focus-visible) {
+  outline: 2px solid var(--search-focus, var(--channel));
 }
 .toolbar {
   display: flex;

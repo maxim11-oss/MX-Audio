@@ -145,7 +145,6 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   cursor: text;
 }
 .atp-search:focus-within {
-  box-shadow: inset 0 0 0 2px var(--atp-on);
   color: var(--atp-ink);
 }
 .atp-search svg {

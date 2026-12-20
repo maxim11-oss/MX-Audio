@@ -89,26 +89,7 @@
   color: var(--dim);
 }
 .pl-search input {
-  flex: 1;
-  min-width: 0;
-  background: none;
-  border: 0;
-  outline: none;
-  color: var(--ink);
-  font-size: 1rem;
-}
-/* Nur ein Rahmen: die allgemeinen Eingabefeld-Styles (Rand, Fokus-Schatten) gelten hier nicht */
-.pl-search input,
-.pl-search input:focus,
-.pl-search input:focus-visible {
-  border: 0;
-  box-shadow: none;
-  outline: none;
   padding: 0;
-  background: transparent;
-}
-.pl-search:focus-within {
-  outline: 2px solid var(--channel);
 }
 
 /* ── Inhalt ── */

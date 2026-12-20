@@ -51,3 +51,42 @@ test('Handy-Menü blendet Zeigerfokus aus, zeigt Tastaturfokus und gleitet vor d
     await stack.stop();
   }
 });
+
+test('Playlist-Suche hat nach einem Tipp keinen Rahmen und per Tab genau einen', { skip }, async () => {
+  const stack = await startStack();
+  const browser = await launchBrowser();
+  try {
+    const phone = await browser.newPage({ width: 412, height: 890, mobile: true });
+    await phone.goto(stack.web);
+    await phone.tap(`js:[...document.querySelectorAll('.quick-tile')].find(tile => tile.textContent.trim() === 'RAP')`);
+    await phone.waitFor(`getComputedStyle(document.querySelector('.view-playlist')).opacity === "1"`);
+    // Der Test wartet, bis der im Leerlauf geladene Dialog seinen Listener gesetzt hat.
+    await phone.eval('new Promise(resolve => setTimeout(resolve, 2200))');
+    await phone.tap('.view-playlist button[aria-label="Titel hinzufügen"]');
+    const field = '.pl-search input[type="search"]';
+    await phone.tap(field);
+    const focusStyle = () => phone.run((selector) => {
+      const field = document.querySelector(selector);
+      const inner = getComputedStyle(field);
+      return {
+        focused: document.activeElement === field,
+        inner: inner.outlineStyle,
+        border: inner.borderTopWidth,
+        outer: getComputedStyle(field.parentElement).outlineStyle,
+      };
+    }, field);
+    assert.deepEqual(await focusStyle(), { focused: true, inner: 'none', border: '0px', outer: 'none' });
+    await phone.press('Space');
+    assert.deepEqual(await focusStyle(), { focused: true, inner: 'none', border: '0px', outer: 'none' });
+
+    for (const modifiers of [8, 0]) {
+      const tab = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers };
+      await phone.cdp('Input.dispatchKeyEvent', { ...tab, type: 'rawKeyDown' });
+      await phone.cdp('Input.dispatchKeyEvent', { ...tab, type: 'keyUp' });
+    }
+    assert.deepEqual(await focusStyle(), { focused: true, inner: 'none', border: '0px', outer: 'solid' });
+  } finally {
+    await browser.close();
+    await stack.stop();
+  }
+});

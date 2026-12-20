@@ -81,7 +81,9 @@ phoneWidth.addEventListener('change', markPhoneWidth);
 window.addEventListener('pointerdown', () => {
   document.documentElement.dataset.input = 'pointer';
 }, true);
-window.addEventListener('keydown', () => {
+window.addEventListener('keydown', (event) => {
+  // Tippen im bereits per Zeiger gewählten Suchfeld ändert die Art der Fokussierung erst beim Tabben.
+  if (event.key !== 'Tab' && event.target instanceof HTMLInputElement && event.target.type === 'search') return;
   delete document.documentElement.dataset.input;
 }, true);
 

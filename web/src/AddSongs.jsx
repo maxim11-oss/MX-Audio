@@ -184,7 +184,7 @@ function Picker({ id, name, onClose }) {
           </button>
           <label className="pl-search">
             <Icon name="search" size={18} />
-            <input ref={input} type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Suchen" aria-label="Suchen" enterKeyHint="search" />
+            <input ref={input} className="bare" type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Suchen" aria-label="Suchen" enterKeyHint="search" />
           </label>
         </header>
         <div className="pl-add-head">
