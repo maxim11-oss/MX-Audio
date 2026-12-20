@@ -1,10 +1,13 @@
 // Discord-Status (nur im Programm am PC)
 import { useEffect } from 'react';
 import { api, cover, isNative } from '../api.js';
+import { isPrivate, usePrivateSession } from '../privateSession.js';
 
 export function usePresence(R, p) {
   const { positionRef } = R;
   const { shown, track, playing, jumps, duration } = p;
+  // Private Sitzung: Discord zeigt nichts
+  const privateUntil = usePrivateSession();
   // Discord-Status (nur im Programm am PC): Titel, Künstler und Restzeit. Das Cover geht nur bei Spotify-Titeln
   // mit, denn Bilder aus Jellyfin sind außerhalb des Heimnetzes nicht zu sehen.
   useEffect(() => {
@@ -13,7 +16,7 @@ export function usePresence(R, p) {
       const now = Date.now();
       const length = duration || (track?.durationMs || 0) / 1000;
       const body =
-        track && playing
+        track && playing && !isPrivate()
           ? {
               title: track.name,
               artist: track.artist,
@@ -26,5 +29,5 @@ export function usePresence(R, p) {
       api('/desktop/presence', { method: 'PUT', body: { track: body } }).catch(() => {});
     }, 700);
     return () => clearTimeout(timer);
-  }, [shown, playing, jumps, duration]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, playing, jumps, duration, privateUntil]); // eslint-disable-line react-hooks/exhaustive-deps
 }

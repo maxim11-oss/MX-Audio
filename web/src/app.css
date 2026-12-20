@@ -2113,3 +2113,12 @@ html {
     animation: appear var(--m-fast) backwards;
   }
 }
+
+/* Private Sitzung im Seitenmenü (PrivateSession.jsx): wie die Zeilen darüber eingerückt, mit Luft zur Höraktivität */
+.phone-menu .private-switch {
+  margin: 0.5rem 0 0.75rem;
+  padding: 0 0.35rem;
+}
+.phone-menu .private-switch > span {
+  display: grid;
+}

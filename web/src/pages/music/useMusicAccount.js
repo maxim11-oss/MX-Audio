@@ -5,6 +5,7 @@ import { api } from '../../api.js';
 import { refreshDevices } from '../../devices.js';
 import { afterFirstScreenIn } from '../../startGate.js';
 import { startSocial, useSocialAvailable, useUnread } from '../../social.js';
+import { resumePrivateSession } from '../../privateSession.js';
 
 export function useMusicAccount(tab, setTab) {
   const [status, setStatus] = useState(null);
@@ -21,6 +22,8 @@ export function useMusicAccount(tab, setTab) {
     let stop = null;
     const cancel = afterFirstScreenIn(400, () => {
       stop = startSocial();
+      // Private Sitzung: abgelaufene beenden (stellt die Sichtbarkeit wieder her), laufende weiter planen
+      resumePrivateSession();
     });
     return () => {
       cancel();

@@ -4,6 +4,7 @@ import { FriendActivity } from '../FriendActivity.jsx';
 import { Icon } from '../icons.jsx';
 import { refreshUnread, useSocialAvailable, useUnread, wantOwnProfile } from '../social.js';
 import { MyAvatar } from '../MyAvatar.jsx';
+import { PrivateRow } from '../PrivateSession.jsx';
 
 
 // Das runde Zeichen des eigenen Kontos oben links im Kopf (Handy); öffnet das Seitenmenü
@@ -69,6 +70,7 @@ export default function PhoneMenu({ account, onClose, go, settings, open, Frame 
               </li>
             ))}
           </ul>
+          <PrivateRow />
           <FriendActivity Frame={Frame} open={open} leave={dismiss} />
         </>
       )}

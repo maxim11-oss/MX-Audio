@@ -3,6 +3,7 @@ import Menu from './Menu.jsx';
 import { Icon } from './icons.jsx';
 import { MyAvatar } from './MyAvatar.jsx';
 import { touchWide } from './tablet.js';
+import { PrivateItem } from './PrivateSession.jsx';
 
 // Die Desktop-App (Windows und Linux) hat keine eigene Fensterleiste: Die Leiste oben in der Oberfläche (Pfeile,
 // Start, Suche, Konto) ist die einzige, und ganz rechts liegen die Fensterknöpfe (WindowButtons unten). Die
@@ -85,6 +86,7 @@ export function AccountMenu({ name, social, unread = 0, go, profile, friends, se
               </b>
             )
           )}
+        <PrivateItem />
         {item('Statistik', () => go('stats'))}
         {item('Einstellungen', settings)}
         {/* Am Tablet steht die Bibliothek als Eintrag links in der Seitenleiste */}

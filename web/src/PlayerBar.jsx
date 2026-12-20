@@ -87,7 +87,7 @@ const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, dra
         <Cover id={t.imageId} size={80} />
         <span>
           <strong title={t.name}>{t.name}</strong>
-          <small title={t.artist}>{t.radioFrom ? `${t.artist} · Radio zu ${t.radioFrom}` : t.artist}</small>
+          <small title={t.artist}>{t.radioFrom ? `${t.artist} · Radio zu ${t.radioFrom}` : t.suggested ? `${t.artist} · Empfohlen` : t.artist}</small>
         </span>
       </button>
       <Menu label={`${t.name}: mehr`} head={{ imageId: t.imageId, title: t.name, subtitle: t.artist }}>

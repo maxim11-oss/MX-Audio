@@ -30,6 +30,7 @@ import { PlayButtons, useNow } from './PlayButtons.jsx';
 import { editPlaylist, addSongs } from './PlaylistDialogs.jsx';
 import { TrackList } from './TrackList.jsx';
 import { PlaylistPeople, SharedWith, usePlaylistMembers } from './PlaylistPeople.jsx';
+import { smartMix } from '../../smartShuffle.js';
 
 // Umbenennen und Löschen einer Playlist, jeweils mit eigener Rückfrage
 function PlaylistEdit({ id, name, mode, onRenamed, onDeleted, onClose }) {
@@ -131,6 +132,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   const [searching, setSearching] = useState(false);
   // Gemeinsame Playlist: wer beteiligt ist (null, solange sie nicht geteilt ist) und ob „Geteilt mit“ offen ist
   const people = usePlaylistMembers(id);
+  const { playTracks } = usePlayerActions();
   const [showPeople, setShowPeople] = useState(false);
   // Anfragen bei Lidarr: wie weit (done von total), null wenn nichts läuft
   const [asking, setAsking] = useState(null);
@@ -233,6 +235,19 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   // Eintrag über item.PlaylistItemId und bleibt deshalb bei jeder Sortierung richtig; Umsortieren per Ziehen gibt es
   // in dieser Ansicht nicht.
   const { rows, tracks, missing } = view;
+  // Smart Shuffle (smartShuffle.js): gemischt, nach je drei Titeln eine passende Empfehlung von Jellyfin, die noch
+  // nicht in der Playlist steht. Ohne Empfehlungen ist es schlichtes Mischen.
+  const smartShuffle = async () => {
+    const own = tracks.filter((item) => !item.local && !item.spotify).map(toTrack);
+    if (!own.length) return;
+    let suggestions = [];
+    try {
+      suggestions = (await jf(`Items/${id}/InstantMix`, { limit: 60 })).Items.map(toTrack);
+    } catch {
+      notice('Keine Empfehlungen erreichbar, nur gemischt', 2500);
+    }
+    playTracks(smartMix(own, suggestions), 0, { shuffle: false, from: fromPlaylist(id, name) });
+  };
   // Sucht die fehlenden Titel noch einmal in der Bibliothek und ergänzt, was inzwischen da ist
   const retry = async () => {
     setProblem(null);
@@ -352,6 +367,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
             }
             more={
               <>
+                {tracks.length > 0 && <button role="menuitem" onClick={smartShuffle}>Smart Shuffle</button>}
                 <ShareItem target={{ type: 'playlist', id, name }} />
                 <button role="menuitem" onClick={() => setEditing('rename')}>Playlist umbenennen</button>
                 <button role="menuitem" onClick={() => setEditing('delete')}>Playlist löschen</button>

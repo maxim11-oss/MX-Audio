@@ -668,6 +668,15 @@ html.win-overlay {
     color: var(--dim);
     font-size: 0.8rem;
   }
+  /* Private Sitzung (PrivateSession.jsx): Uhrzeit leise rechts, davor der Haken */
+  .acct .menu .menu-private small {
+    margin-left: auto;
+    color: var(--dim);
+    font-size: 0.8rem;
+  }
+  .acct .menu .menu-private[aria-checked='true'] {
+    color: var(--accent);
+  }
   .menu-label {
     padding: 0.5rem 0.75rem 0.2rem;
     color: var(--faint);

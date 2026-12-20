@@ -21,6 +21,8 @@ import { AlbumGrid } from './Grids.jsx';
 import { TrackList } from './TrackList.jsx';
 import { Recommendations } from './lazy.js';
 import { PlayButtons } from './PlayButtons.jsx';
+import { useLibrary } from '../../library.js';
+import { followedArtists, newFromArtists } from '../../newReleases.js';
 
 // Aus den zuletzt gehörten Titeln die Alben ableiten, jedes nur einmal
 function albumsOf(tracks) {
@@ -228,6 +230,22 @@ function useNowPlayingAlbum() {
   return list;
 }
 
+// Neu von deinen Künstlern (wie Spotifys Release Radar): Alben gefolgter Künstler, die in den letzten Wochen auf den
+// Server kamen (newReleases.js). Ohne gefolgte Künstler oder ohne Neues bleibt das Regal weg.
+function NewFromArtists({ open }) {
+  const artists = followedArtists(useLibrary());
+  const key = artists.join(',');
+  const query = { includeItemTypes: 'MusicAlbum', recursive: true, artistIds: key, sortBy: 'DateCreated', sortOrder: 'Descending', fields: 'DateCreated', limit: 40 };
+  const found = useJf('Items', key ? query : { ...query, limit: 0 }, [key], true);
+  const albums = key ? newFromArtists(found.data?.Items, artists).slice(0, 12) : [];
+  if (!albums.length) return null;
+  return (
+    <Shelf title="Neu von deinen Künstlern">
+      <AlbumGrid albums={albums} open={open} swipe />
+    </Shelf>
+  );
+}
+
 export function Discover({ open, onRequest }) {
   // Handy und Tablet: auf der Startseite nur eigene Musik, keine Vorschläge zum Anfragen
   const narrow = useNarrow();
@@ -271,6 +289,7 @@ export function Discover({ open, onRequest }) {
           <TrackList items={top.data.Items} showAlbum showPlays from={{ label: 'Von der Startseite', name: 'Am häufigsten gehört' }} />
         </>
       )}
+      <NewFromArtists open={open} />
       <Shelf title="Neu hinzugefügt">
         <AlbumGrid albums={latest.data.Items} open={open} swipe />
       </Shelf>

@@ -44,7 +44,14 @@ Spotify spielt, ist ungeprüft (die castLabs-Unterschrift gibt es dort nicht).
 
 ## Was drin ist
 
-- **Entdecken**: fertige Mixe, zuletzt Gehörtes, neue Alben
+- **Entdecken**: fertige Mixe, zuletzt Gehörtes, neue Alben und „Neu von deinen Künstlern“: Alben der Künstler in
+  deiner Bibliothek, die in den letzten 60 Tagen auf den Server kamen (wie Spotifys Release Radar, `web/src/newReleases.js`)
+- **Private Sitzung** (Kontomenü am PC, Seitenmenü am Handy): Sechs Stunden lang sehen Freunde nicht, was du hörst,
+  und Discord zeigt nichts. Dafür schaltet die App „Hört gerade zeigen“ und „Zuletzt gehört zeigen“ aus und danach
+  wieder auf den alten Stand (`web/src/privateSession.js`). Die eigene Statistik zählt weiter.
+- **Smart Shuffle** (Menü einer Playlist): spielt sie gemischt und streut nach je drei Titeln und am Ende eine
+  passende Empfehlung von Jellyfin ein, die noch nicht in der Playlist steht; in der Warteschlange steht „Empfohlen“
+  dabei (`web/src/smartShuffle.js`)
 - **Bibliothek**: Alben, Künstler, Playlists, Favoriten
 - **Statistik**: was und wann du hörst (braucht das Jellyfin-Plugin „Playback Reporting") und wahlweise dein
   Last.fm-Profil mit Empfehlungen
@@ -107,7 +114,8 @@ Am PC ist Herunterladen erst da, wenn man in den Einstellungen unter „Offline 
   Alben und Playlists von selbst (abschaltbar, wahlweise nur im WLAN). Qualität in den Einstellungen unter
   „Offline“: Klein (MP3 256 kbit/s, Jellyfin rechnet beim Laden um) oder Original.
 - Musik und Cover liegen im Cache Storage der Oberfläche, die Liste dazu in localStorage. Abgespielt wird immer die
-  lokale Kopie, wenn es eine gibt. „Heruntergeladen“ steht in der Bibliothek ganz oben.
+  lokale Kopie, wenn es eine gibt. Ein Titel gilt erst als heruntergeladen, wenn auch die Liste gespeichert ist;
+  kurz nach dem Start gleicht die App Liste und Dateien ab (verwaiste Dateien löschen, fehlende neu laden). „Heruntergeladen“ steht in der Bibliothek ganz oben.
 - **Ohne Heimnetz**: Ein kurzer Blick (2,5 Sekunden) prüft, ob Jellyfin erreichbar ist. Wenn nicht, zeigt die App
   oben „Offline“, Listen und Seiten kommen sofort aus dem Zwischenspeicher (jede Jellyfin-Antwort wird gemerkt,
   `api.js`), und nur Heruntergeladenes spielt. Offline zu Ende Gehörtes meldet die App nach, sobald Jellyfin wieder
