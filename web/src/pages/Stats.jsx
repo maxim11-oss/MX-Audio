@@ -130,7 +130,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
       clearInterval(timer);
     };
   }, [range, fresh, attempt]);
-  const period = { 7: 'diese Woche', 14: 'letzte und diese Woche', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
+  const period = { 7: 'diese Woche', 14: 'letzte und diese Woche', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', month: 'diesen Monat', year: 'dieses Jahr', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
 
   const artists = useMemo(() => combine(splitGroups((data?.topArtists || []).map((a) => ({ ...a }))), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name)).slice(0, 10), [data, fm]);
   // Einzelkünstler aus Sammeleinträgen und reine Last.fm-Einträge bekommen ihr Bild aus der Bibliothek
@@ -248,10 +248,10 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
       )}
       {/* Ein Rückblick je Zeitraum, dieselben Jahreszahlen wie im Kopf */}
       <div className="sx-recaps">
-        {hasData && range === '365' && <RecapEntry data={data} fm={fm} />}
+        {hasData && range === 'year' && <RecapEntry data={data} fm={fm} />}
         {/* Die letzte Woche bleibt erreichbar, auch wenn die neue noch leer ist. */}
         {range === '7' && <StatStory kind="week" data={String(data?.range) === '7' ? data : null} />}
-        {hasData && range === '30' && <StatStory kind="month" data={String(data?.range) === '30' ? data : null} />}
+        {hasData && range === 'month' && <StatStory kind="month" data={data?.range === 'month' ? data : null} />}
       </div>
       {hasData && (
         <>

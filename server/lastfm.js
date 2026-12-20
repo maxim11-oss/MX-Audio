@@ -1,4 +1,4 @@
-import { mondayOf, weekSpan } from './week.js';
+import { mondayOf, rangeSpan } from './week.js';
 import express from 'express';
 
 const API = 'https://ws.audioscrobbler.com/2.0/';
@@ -172,7 +172,8 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
   });
 
   // Zeitraum in Tagen (Statistik der App). Last.fm kennt nur 7 Tage, 1, 3, 6 und 12 Monate und „alles“;
-  // für andere Spannen (Woche ab Montag, 2 Wochen, 60 Tage) liefern die Wochenauswertungen mit Anfang und Ende dasselbe.
+  // für andere Spannen (Woche ab Montag, 2 Wochen, Kalendermonat „month“, Kalenderjahr „year“, 60 Tage) liefern die
+  // Wochenauswertungen mit Anfang und Ende dasselbe.
   const DAY_PERIODS = { 30: '1month', 90: '3month', 180: '6month', 365: '12month', all: 'overall' };
   // Liefert [Künstler, Alben, Titel, Gesamtzahlen]. offset: so viele Tage weiter zurück (für den Zeitraum davor)
   async function tops(user, period, days, offset = 0) {
@@ -190,7 +191,7 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
         { artists: total(artists, 'topartists'), albums: total(albums, 'topalbums'), tracks: total(tracks, 'toptracks') },
       ];
     }
-    const { from, to } = weekSpan(days) ? dayWindow(days, offset) : rolling(days, offset);
+    const { from, to } = rangeSpan(days) ? dayWindow(days, offset) : rolling(days, offset);
     const [artists, albums, tracks] = await Promise.all([
       call('user.getweeklyartistchart', { user, from, to }),
       call('user.getweeklyalbumchart', { user, from, to }),
@@ -212,9 +213,9 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
     const to = Math.floor(Date.now() / 1000) - offset * 86400;
     return { from: to - days * 86400, to };
   };
-  // Dasselbe ab Tagesbeginn (Ortszeit). Woche und 2 Wochen beginnen am Montag
+  // Dasselbe ab Tagesbeginn (Ortszeit). Woche und 2 Wochen beginnen am Montag, Monat und Jahr am Ersten
   function dayWindow(days, offset = 0) {
-    const week = weekSpan(days, new Date(), offset > 0);
+    const week = rangeSpan(days, new Date(), offset > 0);
     if (week) return { from: Math.floor(week.start / 1000), to: Math.min(Math.floor(week.end / 1000), Math.floor(Date.now() / 1000)) };
     const start = new Date();
     start.setHours(0, 0, 0, 0);
@@ -255,20 +256,22 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
   });
 
   router.get('/overview', async (req, res) => {
-    const days = Object.hasOwn(DAY_PERIODS, req.query.days) || /^\d{1,4}$/.test(req.query.days || '') ? req.query.days : null;
+    const days = Object.hasOwn(DAY_PERIODS, req.query.days) || /^(\d{1,4}|month|year)$/.test(req.query.days || '') ? req.query.days : null;
+    // Zahl der Tage, bei Kalendermonat und -jahr der Name
+    const span = days === 'all' ? 0 : Number(days) || days;
     const period = days ? DAY_PERIODS[days] || null : PERIODS.includes(req.query.period) ? req.query.period : '1month';
     // before=1: derselbe Zeitraum direkt davor (für die Pfeile auf und ab in der Rangliste)
-    const before = req.query.before === '1' && days && days !== 'all' ? Number(days) : 0;
+    const before = req.query.before === '1' && days && days !== 'all' ? Number(days) || 1 : 0;
     const user = store.data.lastfm.username;
     try {
       const data = await cached(`overview:${user}:${period || `${days}d`}:${before}`, 5 * 60 * 1000, async () => {
         // Wie oft im Zeitraum gescrobbelt wurde (für die Hörzeit). Ab Tagesbeginn wie die Statistik des Servers
-        const span = days && days !== 'all' ? dayWindow(Number(days), before) : null;
+        const inSpan = span ? dayWindow(span, before) : null;
         const [info, [artistList, albumList, trackList, totals], recent, inRange] = await Promise.all([
           call('user.getinfo', { user }),
-          tops(user, period, Number(days === 'all' ? 0 : days), before),
+          tops(user, period, span, before),
           call('user.getrecenttracks', { user, limit: 15 }),
-          span ? scrobbleCount(user, span.from, span.to) : null,
+          inSpan ? scrobbleCount(user, inSpan.from, inSpan.to) : null,
         ]);
         const artists = { topartists: { artist: artistList } };
         const albums = { topalbums: { album: albumList } };

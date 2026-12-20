@@ -30,6 +30,19 @@ export function weekSpan(range, now = new Date(), before = false) {
   return { start, end };
 }
 
+// { start, end } für die Statistik: Woche und 2 Wochen ab Montag, „month“ der Kalendermonat, „year“ das Kalenderjahr.
+// before: derselbe Zeitraum direkt davor (Vormonat, Vorjahr). null: Dieser Zeitraum zählt in Tagen bis heute.
+export function rangeSpan(range, now = new Date(), before = false) {
+  const week = weekSpan(range, now, before);
+  if (week) return week;
+  const back = before ? 1 : 0;
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  if (range === 'month') return { start: new Date(year, month - back, 1), end: new Date(year, month - back + 1, 1) };
+  if (range === 'year') return { start: new Date(year - back, 0, 1), end: new Date(year - back + 1, 0, 1) };
+  return null;
+}
+
 // { start, end } des laufenden Kalendermonats (Ortszeit): der Erste 0 Uhr bis zum Ersten des nächsten Monats.
 // Gleiche Grenze wie der Zeitraum „month“ im Vergleichsdienst (social/stats.js)
 export function monthSpan(now = new Date()) {

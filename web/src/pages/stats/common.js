@@ -1,11 +1,12 @@
 import { useState } from 'react';
 
 // Vier Zeiträume, damit die Leiste am Handy in eine Reihe passt (6.12.: vorher sieben, am Handy drei Reihen vor der
-// ersten Zahl). Der Server kennt weiter auch 14, 60 und 90 Tage (server: social/stats.js, Last.fm: server/lastfm.js)
+// ersten Zahl). Woche, Monat und Jahr sind Kalenderzeiträume (ab Montag, ab dem Ersten, ab 1. Januar; Maxim 20.12.).
+// Der Server kennt weiter auch 14, 30, 60, 90 und 365 Tage (server: social/stats.js, Last.fm: server/lastfm.js)
 export const RANGES = [
   ['7', 'Woche'],
-  ['30', 'Monat'],
-  ['365', 'Jahr'],
+  ['month', 'Monat'],
+  ['year', 'Jahr'],
   ['all', 'Alles'],
 ];
 

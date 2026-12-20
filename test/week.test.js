@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isoWeek, mondayOf, monthSpan, weekSpan } from '../server/week.js';
+import { isoWeek, mondayOf, monthSpan, rangeSpan, weekSpan } from '../server/week.js';
 import { createStats } from '../social/stats.js';
 
 // Die Abfragen selbst laufen gegen SQLite wie Jellyfins Playback Reporting.
@@ -95,6 +95,21 @@ test('Kalendermonat: Erster bis Erster des nächsten Monats', () => {
   assert.deepEqual(month('2026-12-07T21:00:00'), ['2026-12-01', '2027-01-01']);
   assert.deepEqual(month('2026-12-01T00:00:00'), ['2026-12-01', '2027-01-01']);
   assert.deepEqual(month('2027-02-28T23:59:59'), ['2027-02-01', '2027-03-01']);
+});
+
+test('Statistik-Zeiträume: Monat und Jahr sind Kalenderzeiträume, die Woche beginnt am Montag', () => {
+  const span = (...args) => {
+    const { start, end } = rangeSpan(...args);
+    return [day(start), day(end)];
+  };
+  const now = new Date('2026-12-20T21:00:00');
+  assert.deepEqual(span('month', now), ['2026-12-01', '2027-01-01']);
+  assert.deepEqual(span('year', now), ['2026-01-01', '2027-01-01']);
+  assert.deepEqual(span('month', new Date('2027-01-15T12:00:00'), true), ['2026-12-01', '2027-01-01']);
+  assert.deepEqual(span('year', now, true), ['2025-01-01', '2026-01-01']);
+  assert.deepEqual(span('7', now), [day(weekSpan('7', now).start), day(weekSpan('7', now).end)]);
+  assert.equal(rangeSpan('30', now), null);
+  assert.equal(rangeSpan('all', now), null);
 });
 
 test('Hörserie über die Zeitumstellung, doppelte Tage, Lücken und ungültige Daten', async () => {

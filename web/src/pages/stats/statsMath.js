@@ -1,17 +1,18 @@
 import { recapDays } from './recapDays.js';
 import { mergeVersions } from '../../sameSong.js';
 import { groupedArtist } from '../../artistNames.js';
-import { mondayOf, weekSpan } from '../../../../server/week.js';
+import { mondayOf, rangeSpan } from '../../../../server/week.js';
 import { WEEKDAYS_LONG, dayLabel } from './common.js';
 import { fold } from './coverKey.js';
 
-// Lückenlose Reihe von Tagen; lange Zeiträume werden zu Wochen (Montag bis Sonntag) zusammengefasst. Woche und
-// 2 Wochen stehen immer ganz da, auch mit den Tagen, die noch kommen.
+// Lückenlose Reihe von Tagen; lange Zeiträume werden zu Wochen (Montag bis Sonntag) zusammengefasst. Woche,
+// 2 Wochen und Monat stehen immer ganz da, auch mit den Tagen, die noch kommen; das Jahr reicht bis heute.
 export function timeline(stats) {
   const byDate = new Map(stats.perDay.map((d) => [d.date, d]));
-  const week = weekSpan(stats.range);
-  const first = week ? week.start : stats.days ? new Date(Date.now() - (stats.days - 1) * 86400000) : new Date(`${stats.since}T12:00:00`);
+  const span = rangeSpan(stats.range);
+  const week = span && stats.range !== 'year' ? span : null;
   const today = new Date();
+  const first = span ? span.start : Number(stats.days) ? new Date(Date.now() - (stats.days - 1) * 86400000) : new Date(`${stats.since}T12:00:00`);
   const last = week ? week.end : new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
   const days = [];
   for (let day = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12); day <= last; day.setDate(day.getDate() + 1)) {
@@ -79,9 +80,9 @@ export function weeksOf(perDay, count) {
 export function rangeLine(range, since) {
   const short = (date) => date.toLocaleDateString('de', { day: 'numeric', month: 'short' });
   if (range === 'all') return since ? `Seit ${dayLabel(since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'Seit Beginn';
-  const week = weekSpan(range);
-  if (week) return `${short(week.start)} – ${short(new Date(week.end - 43200000))}`;
   const today = new Date();
+  const span = rangeSpan(range);
+  if (span) return `${short(span.start)} – ${short(range === 'year' ? today : new Date(span.end - 43200000))}`;
   const from = new Date(today);
   from.setDate(today.getDate() - (Number(range) - 1));
   return `${short(from)} – ${short(today)}`;

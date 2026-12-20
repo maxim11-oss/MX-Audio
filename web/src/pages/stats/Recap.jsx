@@ -382,7 +382,7 @@ export function RecapEntry({ data, fm }) {
         )}
         <span className="recap-entry-text">
           <strong>Dein Jahr in Musik</strong>
-          <small>365 Tage · Rückblick starten</small>
+          <small>{new Date().getFullYear()} · Rückblick starten</small>
         </span>
         <Icon name="play" size={24} />
       </button>
