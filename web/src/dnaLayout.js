@@ -1,149 +1,117 @@
-// Reine Rechnung für das Netz der Mitwirkenden in dna.jsx (Plätze, Linien, Helix, Reihenfolge des Einblendens). Ohne
+// Reine Rechnung für das Netz der Mitwirkenden (dna/Net.jsx): Plätze, Helix, Größen, Reihenfolge des Einblendens. Ohne
 // React, damit sie sich testen lässt (test/dnaLayout.test.js).
 
-// ── Netz der Mitwirkenden ──
-// Waagerecht wischbare Fläche mit Kreisen wie auf einer Karte und feinen Linien von der Mitte zu jedem Kreis. Die
-// Plätze ergeben sich nur aus Reihenfolge und Schlüssel (nichts springt): Spalten im Wechsel aus zwei Kreisen
-// (oben und unten) und einem in der Mitte, jeder Kreis leicht verschoben. Die Spaltenbreite folgt dem breitesten
-// Kreis und dem Namensfeld, darum überlappt nichts.
-export const NET_LABEL = 124;
-// Die Mitte bekommt ein breiteres Namensfeld: „Hauptkünstler + 1 Rolle“ brach sonst in drei Zeilen um. Die Nachbarspalten
-// haben neben ihren Kreisen genug Rand dafür, und ihre Namen stehen höher oder tiefer.
-export const NET_LABEL_HUB = 164;
-export const NET_GAP = 4;
-export const NET_LANES = { top: 80, mid: 190, bottom: 300 };
-// Höhe: unterster Kreis (bis 108 px, 12 px versetzt) plus Name und drei Zeilen Text darunter. Reicht der Platz nicht,
-// läuft der Text unten in den Innenabstand der Fläche (dna.css), statt abgeschnitten zu werden.
-export const NET_HEIGHT = 470;
-// Rand um das Netz, damit Ring und Schein der Mitte nicht abgeschnitten werden
-export const NET_PAD = 48;
-// Höhe unter einem Kreis für Name und zwei Zeilen
-export const NET_TEXT = 72;
+// ── Netz ──
+// Die Doppelhelix ist das Rückgrat, waagerecht durch die Mitte. Die Hauptperson sitzt genau in der Mitte, alle anderen
+// hängen abwechselnd rechts, links, oben und unten mit einem kurzen Ast am Strang. So führt zu jedem Kreis ein Weg
+// (Mitte, Strang, Ast), ohne dass Linien über Namen oder andere Kreise laufen. Namen stehen immer außen: oben über dem
+// Kreis, unten darunter. Die Plätze ergeben sich nur aus der Reihenfolge: Wichtige zuerst nah an der Mitte, und wer
+// nachkommt, hängt sich außen an, nichts springt.
+export const NET_PITCH = 120; // Abstand der Spalten; die Namensfelder sind etwas schmaler (labelWidth)
+export const NET_PITCH_MAX = 172; // so weit wird gedehnt, wenn die Fläche breiter ist als nötig
+export const NET_MID = 200; // Höhe der Helix; Namen stehen im Innenabstand der Fläche (dna/net.css)
+export const NET_HEIGHT = NET_MID * 2;
+export const NET_LANE = 126; // Abstand der Kreise von der Helix
+export const HUB_SIZE = 132;
+export const labelWidth = (pitch) => pitch - 8;
+// Plätze einer Runde: rechts oben, links unten, links oben, rechts unten (zwei Kreise stehen sich so schräg gegenüber)
+const SLOTS = [
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+  [1, 1],
+];
+
 export const hashOf = (text) => {
   let h = 5381;
   for (const c of String(text)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
   return h;
 };
-// Größe eines Kreises, der keine Besonderheit hat: 80 bis 92 px, aus dem Schlüssel
-export const plainSize = (key) => 80 + (hashOf(key) % 13);
 
-export function layoutNet(nodes) {
+// Größe eines Kreises aus einer Zahl der Bibliothek (Titel einer Person): 68 px bei einem Titel, 96 px ab rund 60.
+// Logarithmisch, weil 2 gegen 10 Titel mehr sagt als 42 gegen 50
+export const sizeOf = (count, from = 68, to = 96) => Math.round(from + (to - from) * Math.min(1, Math.log2(Math.max(1, Number(count) || 1)) / 6));
+
+// nodes: [{ key, size }], der erste ist die Mitte. view: Breite der Fläche in px (0 = unbekannt).
+// Rückgabe: { spots: [{ node, x, y, col, side, lane }], width, height, pitch }; col 0 = Mitte, lane -1 = oben, 1 = unten
+export function layoutNet(nodes, view = 0) {
   const [hub, ...rest] = nodes;
-  // Die Hauptperson steht in der Mitte des ersten Bildschirms: bei genug Mitwirkenden links eine Spalte mit zwei Kreisen,
-  // rechts davon der Rest im Wechsel aus zwei Kreisen und einem
-  const columns = [];
-  let i = 0;
-  if (rest.length >= 4) {
-    columns.push({ lanes: ['top', 'bottom'], group: rest.slice(0, 2) });
-    i = 2;
-  }
-  columns.push({ lanes: ['mid'], group: [hub] });
-  for (let c = 0; i < rest.length; c++) {
-    const lanes = c % 2 === 0 ? ['top', 'bottom'] : ['mid'];
-    columns.push({ lanes, group: rest.slice(i, i + lanes.length) });
-    i += lanes.length;
-  }
-  const spots = [];
-  let x = NET_PAD;
-  for (const { lanes, group } of columns) {
-    const width = Math.max(NET_LABEL, ...group.map((node) => node.size)) + NET_GAP;
-    group.forEach((node, k) => {
-      const h = hashOf(node.key);
-      spots.push({ node, x: x + width / 2 + ((h % 11) - 5), y: NET_LANES[lanes[k]] + (((h >>> 5) % 25) - 12) });
-    });
-    x += width;
-  }
-  // Der erste Eintrag bleibt die Mitte
-  spots.sort((p, q) => (p.node === hub ? -1 : q.node === hub ? 1 : 0));
-  // Nur die Mitte allein: keine leere Fläche darüber und darunter, das Netz schrumpft auf den einen Kreis
-  if (spots.length === 1) {
-    const only = spots[0];
-    only.y = NET_PAD + only.node.size / 2;
-    return { spots, width: x + NET_PAD, height: NET_PAD + only.node.size + NET_TEXT + NET_PAD / 2 };
-  }
-  return { spots, width: x + NET_PAD, height: NET_HEIGHT };
+  if (!rest.length) return { spots: [{ node: hub, x: Math.max(view, NET_PITCH * 2) / 2, y: hub.size / 2 + 12, col: 0, side: 0, lane: 0 }], width: Math.max(view, NET_PITCH * 2), height: hub.size + 24, pitch: NET_PITCH };
+  const cols = Math.ceil(rest.length / SLOTS.length);
+  const span = cols * 2 + 1;
+  const pitch = Math.min(NET_PITCH_MAX, Math.max(NET_PITCH, Math.floor(view / span)));
+  const width = Math.max(view, span * pitch);
+  const x0 = width / 2;
+  const spots = [{ node: hub, x: x0, y: NET_MID, col: 0, side: 0, lane: 0 }];
+  rest.forEach((node, i) => {
+    const [side, lane] = SLOTS[i % SLOTS.length];
+    const col = Math.floor(i / SLOTS.length) + 1;
+    const h = hashOf(node.key);
+    // Oben und unten gegenläufig versetzt, dazu ein kleiner fester Zufall: gewachsen statt Raster
+    const wave = (col % 2 ? -10 : 10) * lane;
+    spots.push({ node, col, side, lane, x: x0 + side * col * pitch + ((h % 9) - 4), y: NET_MID + lane * NET_LANE + wave + (((h >>> 5) % 9) - 4) });
+  });
+  return { spots, width, height: NET_HEIGHT, pitch };
 }
 
-// Linie von der Mitte bis an den Rand der Kreise (nicht durch sie hindurch)
-export function edge(from, to) {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const a = from.node.size / 2 + 3;
-  const b = to.node.size / 2 + 3;
-  return { x1: from.x + (dx / len) * a, y1: from.y + (dy / len) * a, x2: to.x - (dx / len) * b, y2: to.y - (dy / len) * b };
-}
+// ── Helix ──
+// Zwei Stränge, die sich genau zwischen den Spalten kreuzen: An jeder Spalte steht ein Strang ganz oben und einer ganz
+// unten, dort setzen die Äste an. strand 1 ist an der Mitte unten, -1 oben.
+export const HELIX_AMP = 30;
+const helixY = (dx, pitch, strand, amp) => strand * amp * Math.cos((Math.PI * dx) / pitch);
+// Höhe des Strangs, an dem ein Kreis hängt (relativ zur Helixachse)
+export const strandAt = (dx, pitch, lane, amp = HELIX_AMP) => lane * Math.abs(helixY(dx, pitch, 1, amp));
 
+const line = (from, to, step, y) => {
+  let d = '';
+  for (let x = from; x < to; x += step) d += `${d ? 'L' : 'M'}${x.toFixed(1)},${y(x).toFixed(1)}`;
+  return `${d}L${to.toFixed(1)},${y(to).toFixed(1)}`;
+};
 
-// Doppelhelix als Rückgrat des Netzes, räumlich: Zwei Stränge umeinander; wo cos(θ) > 0 liegt Strang A vorne (hell,
-// dick), sonst Strang B. Querstreben (Basenpaare) im Wechsel in den drei Gruppenfarben. Die Helix ist eine Welle
-// länger als die Fläche und gleitet in dna.css um genau eine Welle nach links: nahtlos endlos.
-// Eine Welle = 12 Basenpaare (alle 20 px), durch 3 teilbar: Die Farbfolge passt beim Neustart der Schleife nahtlos
-export const HELIX_WAVE = 240;
-export const HELIX_AMP = 54;
-export const HELIX_STEP = 4;
-export function helix(width) {
-  // Auf Höhe der mittleren Kreisreihe, damit die Stränge zwischen den Kreisen hindurchlaufen
-  const mid = NET_LANES.mid;
-  const total = width + HELIX_WAVE;
-  const at = (x) => (x / HELIX_WAVE) * 2 * Math.PI;
-  const y = (x, sign) => (mid + sign * HELIX_AMP * Math.sin(at(x))).toFixed(1);
+// width: Breite der Zeichnung, x0: Stelle der Mitte, mid: Höhe der Achse. Rückgabe: Pfade für den vorderen und den
+// hinteren Strang (sie tauschen an jeder Spalte) und die Querstreben (Basenpaare)
+export function helix(width, x0, pitch, mid = NET_MID, amp = HELIX_AMP) {
   let front = '';
   let back = '';
-  for (let x = 0; x < total; x += HELIX_STEP) {
-    const aFront = Math.cos(at(x + HELIX_STEP / 2)) > 0;
-    const segA = `M${x},${y(x, 1)}L${x + HELIX_STEP},${y(x + HELIX_STEP, 1)}`;
-    const segB = `M${x},${y(x, -1)}L${x + HELIX_STEP},${y(x + HELIX_STEP, -1)}`;
-    if (aFront) {
-      front += segA;
-      back += segB;
-    } else {
-      front += segB;
-      back += segA;
-    }
+  for (let k = Math.floor(-x0 / pitch); x0 + k * pitch < width; k++) {
+    const from = Math.max(0, x0 + k * pitch);
+    const to = Math.min(width, x0 + (k + 1) * pitch);
+    if (to <= from) continue;
+    const ahead = k % 2 === 0 ? 1 : -1;
+    front += line(from, to, 5, (x) => mid + helixY(x - x0, pitch, ahead, amp));
+    back += line(from, to, 5, (x) => mid + helixY(x - x0, pitch, -ahead, amp));
   }
-  const rungs = ['', '', ''];
-  for (let x = 10, n = 0; x < total; x += 20, n++) {
-    if (Math.abs(Math.sin(at(x))) < 0.25) continue;
-    rungs[n % 3] += `M${x},${y(x, 1)}V${y(x, -1)}`;
+  let rungs = '';
+  const gap = pitch / 7;
+  for (let n = Math.ceil(-x0 / gap); x0 + n * gap < width; n++) {
+    const dx = n * gap;
+    const y = Math.abs(helixY(dx, pitch, 1, amp));
+    // Kurz vor der Kreuzung sind die Stränge zu nah für eine Strebe
+    if (y > amp * 0.35) rungs += `M${(x0 + dx).toFixed(1)},${(mid - y + 3).toFixed(1)}V${(mid + y - 3).toFixed(1)}`;
   }
   return { front, back, rungs };
 }
 
-// Signal von der Mitte zu einem Kreis: jeder Kreis bekommt seinen eigenen Takt aus dem Schlüssel, damit nicht alle
-// Lichtpunkte gleichzeitig loslaufen
-export const pulseOf = (key) => ({ duration: 2.6 + (hashOf(key) % 17) / 10, delay: (hashOf(`${key}*`) % 30) / 10 });
+// Der Weg von der Mitte am Strang entlang bis zum Ast eines Kreises, für die Hervorhebung. Folgt genau einem Strang.
+// Rückgabe: { d, left, width }, d in Koordinaten ab left
+export function strandPath(hub, spot, pitch) {
+  const start = hub.x + spot.side * (hub.node.size / 2 + 6);
+  const strand = spot.lane * (spot.col % 2 ? -1 : 1);
+  const left = Math.min(start, spot.x);
+  const width = Math.abs(spot.x - start);
+  return { left, width, d: line(0, width, 5, (x) => NET_MID + helixY(left + x - hub.x, pitch, strand, HELIX_AMP)) };
+}
 
-// Reihenfolge beim Öffnen: Das Netz wächst wie eine Welle von der Mitte nach außen. spot: { node, x, y } eines Kreises,
-// hub: die Mitte, index: Platz in der Liste (0 = Mitte). Rückgabe: Verzögerung in ms. Ab 900 px Abstand ist Schluss
-// (Kreise weit rechts liegen am Anfang außerhalb des Bildes), darum ist alles nach spätestens 1,1 s da.
-export const REVEAL_START = 150;
-export const REVEAL_SPAN = 950;
-export const REVEAL_REACH = 900;
+// Ast vom Strang bis kurz vor den Kreis. Rückgabe: Länge in px
+export const stemLength = (spot, hub, pitch) => Math.max(8, Math.abs(spot.y - NET_MID) - spot.node.size / 2 - 5 - Math.abs(strandAt(spot.x - hub.x, pitch, spot.lane)));
+
+// Reihenfolge beim Öffnen: Das Netz wächst wie eine Welle von der Mitte nach außen. Rückgabe: Verzögerung in ms. Ab
+// REVEAL_REACH ist Schluss (weiter außen liegt am Anfang nichts im Bild), darum ist alles schnell da.
+export const REVEAL_START = 120;
+export const REVEAL_SPAN = 600;
+export const REVEAL_REACH = 720;
 export function revealDelay(spot, hub, index) {
   if (index === 0) return 0;
   const distance = Math.hypot(spot.x - hub.x, spot.y - hub.y);
-  return REVEAL_START + (Math.min(distance, REVEAL_REACH) / REVEAL_REACH) * REVEAL_SPAN;
+  return Math.round(REVEAL_START + (Math.min(distance, REVEAL_REACH) / REVEAL_REACH) * REVEAL_SPAN);
 }
-
-// Welche Kreise eine eigene Linie von der Mitte bekommen. Ziehen alle eine Linie, laufen die zu weit entfernten
-// Kreisen als dickes Bündel waagerecht durch die Mitte, quer über Namen und Kreise dazwischen (am Handy mit 20
-// Mitwirkenden ein einziger Strich-Wust). Kreise ohne Linie hängen nur an der Helix. spot: { node, x, y }, hub: die
-// Mitte (gleiche Form), index: Platz in der Liste (1 = erster nach der Mitte), count: Zahl der Kreise ohne die Mitte.
-// Rückgabe: true = Linie und Lichtpunkt.
-// Nach Abstand: Kreise rund um die Mitte (bis WIRE_REACH, etwa eine Spalte links und rechts) bekommen eine Linie,
-// weiter entfernte nicht. Bei wenigen Mitwirkenden behält jeder seine Linie, sonst wirkt das Netz leer.
-export const WIRE_REACH = 300;
-export const WIRE_ALL = 5;
-export function isWired(spot, hub, index, count) {
-  if (count <= WIRE_ALL) return true;
-  return Math.hypot(spot.x - hub.x, spot.y - hub.y) <= WIRE_REACH;
-}
-
-
-// Geschwungene Kurve von Rand zu Rand
-export function curve({ x1, y1, x2, y2 }) {
-  const dx = (x2 - x1) / 2;
-  return `M${x1.toFixed(1)},${y1.toFixed(1)}C${(x1 + dx).toFixed(1)},${y1.toFixed(1)} ${(x2 - dx).toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
-}
-
