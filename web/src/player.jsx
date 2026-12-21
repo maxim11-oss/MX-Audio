@@ -44,7 +44,7 @@ export function PlayerProvider({ children }) {
   const [jumps, setJumps] = useState(0);
   const [error, setError] = useState(null);
 
-  const { queue, setQueue, index, setIndex, origin: queueOrigin, setOrigin, orderRef, track } = useQueueState(R);
+  const { queue, setQueue, index, setIndex, setState: setQueueState, origin: queueOrigin, setOrigin, orderRef, track } = useQueueState(R);
   // Angehängte ähnliche Titel (useContinue.js) zeigen „Radio zu …“, solange sie laufen; gemerkt wird nur die Herkunft der Reihe
   const origin = useMemo(() => moreOrigin(track) || queueOrigin, [track, queueOrigin]);
   const { isFavorite, toggleFavorite, markFavorite } = useFavorites({ setError });
@@ -68,7 +68,7 @@ export function PlayerProvider({ children }) {
     track, repeat, index, queue, goOn, startSpotify, report, stopFading, setIndex, setPlaying, setError, setJumps, setPosition,
   });
   const { playTracks, addJamTracks, toggleShuffle, addToQueueHere, addToQueue, playNextHere, playNext, jumpTo, removeFromQueue, moveInQueue, clearUpcoming, clearQueue, startRadio } = useQueueActions(R, {
-    queue, index, shuffle, setShuffle, setQueue, setIndex, setOrigin, setError, restart, orderRef,
+    queue, index, shuffle, setShuffle, setState: setQueueState, setOrigin, setError, restart, orderRef,
   });
   const { sleep, setSleep, sleepIn } = useSleepTimer(R, { pauseNow });
   useRemote(R, {
