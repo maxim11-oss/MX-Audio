@@ -7,16 +7,20 @@
 
 export const NEWS = [
   {
-    version: '1.0.0',
-    date: '',
+    version: '0.10.22',
+    date: '2026-12-21',
     items: [
       'Einstellungen am PC neu: Bereiche mit kurzer Beschreibung, Gruppen statt langer Liste, Suche links und alles zu Updates an einem Ort.',
-      'Playlist-Ordner: Playlists in Ordnern sortieren.',
       'Jam: mit Freunden gemeinsam hören.',
+      'Playlist-Ordner: Playlists in Ordnern sortieren.',
       'Android Auto: Bibliothek und Steuerung im Auto.',
+      'MX Connect reagiert fast sofort, ein pausiertes Gerät bleibt sichtbar. Ein Tipp auf den Gerätenamen öffnet die Geräte.',
+      'Den ganzen Jahresrückblick an Freunde schicken, sie sehen ihn mit allen Animationen.',
+      'Statistik mit ruhigerem Kopf, der Jahresrückblick öffnet zuverlässig.',
       'Neu von deinen Künstlern: neue Alben und Singles auf der Startseite.',
       'Private Sitzung: sechs Stunden hören, ohne dass Freunde es sehen.',
       'Smart Shuffle mischt passende Empfehlungen in eine Playlist.',
+      'Warteschlange: Derselbe Titel darf mehrmals drinstehen, ohne dass etwas durcheinanderkommt.',
       'Start ohne Nachrutschen, der große Player öffnet ohne Zucken.',
     ],
   },
