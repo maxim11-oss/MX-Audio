@@ -1,0 +1,97 @@
+// Was ist neu: die Neuerungen jeder Version in Alltagssprache, die neueste oben. Die Einstellungen zeigen sie unter
+// „Updates und Neues“, nur bis zur installierten Version. Beim Veröffentlichen schreibt scripts/release-notes.mjs den
+// Eintrag der Version aus package.json nach build/release-notes.md; electron-builder legt ihn in latest.yml, und die
+// schon installierten Apps zeigen damit vor dem Neustart, was das Update bringt (server/releaseNotes.js).
+// Vor jedem Release: Eintrag mit genau der Versionsnummer aus package.json anlegen (test/whatsNew.test.js prüft das).
+// Ohne Abhängigkeiten, damit das Release-Skript die Datei unter Node laden kann.
+
+export const NEWS = [
+  {
+    version: '1.0.0',
+    date: '',
+    items: [
+      'Einstellungen am PC neu: Bereiche mit kurzer Beschreibung, Gruppen statt langer Liste, Suche links und alles zu Updates an einem Ort.',
+      'Playlist-Ordner: Playlists in Ordnern sortieren.',
+      'Jam: mit Freunden gemeinsam hören.',
+      'Android Auto: Bibliothek und Steuerung im Auto.',
+      'Neu von deinen Künstlern: neue Alben und Singles auf der Startseite.',
+      'Private Sitzung: sechs Stunden hören, ohne dass Freunde es sehen.',
+      'Smart Shuffle mischt passende Empfehlungen in eine Playlist.',
+      'Start ohne Nachrutschen, der große Player öffnet ohne Zucken.',
+    ],
+  },
+  {
+    version: '0.10.21',
+    date: '2026-12-20',
+    items: [
+      'Die Suche findet Titel und Künstler auch mit Tippfehlern.',
+      'Statistik: Monat und Jahr zählen ab dem Ersten des Monats und ab dem 1. Januar.',
+      'Android: Liedzeile und Übergänge im Player überarbeitet, spürbares Feedback beim Tippen.',
+      'Titeltabelle mit mehr Platz für kompakte Zeilen.',
+    ],
+  },
+  {
+    version: '0.10.20',
+    date: '2026-12-19',
+    items: ['Überall „Titel“ statt gemischter Wörter, Etiketten weg, Abstände und Größen aufgeräumt.', 'Einstellungen: Zeilen mit Schalter so groß wie die übrigen.'],
+  },
+  {
+    version: '0.10.19',
+    date: '2026-12-19',
+    items: ['Handy aufgeräumt: Liedzeile, Warteschlange, Künstlerkopf, Sortierung und Suche.', 'Wischen klappt auch mit dem Stift.'],
+  },
+  {
+    version: '0.10.18',
+    date: '2026-12-18',
+    items: [
+      'Gemeinsame Playlists mit Freunden.',
+      'Freunde im Menü, Freundesprofile laden schneller.',
+      'Laufende Liedzeile im großen Player.',
+      'MX Connect: Die Lautstärketasten wirken auch bei geschlossener App.',
+    ],
+  },
+  {
+    version: '0.10.17',
+    date: '2026-12-18',
+    items: ['Das Herz bleibt grün, bis Jellyfin es bestätigt.', 'Maus zurück und vor blättern durch die Seiten.', 'Android: Zurück schließt erst das offene Fenster.'],
+  },
+  {
+    version: '0.10.16',
+    date: '2026-12-18',
+    items: ['Ruhigere Animationen.', 'Empfehlungen lassen sich direkt abspielen.'],
+  },
+  {
+    version: '0.10.15',
+    date: '2026-12-17',
+    items: ['Kein stummer Titel mehr beim Übergang.', 'MX Connect steuert das Handy auch im Hintergrund, jeder Befehl wird bestätigt.'],
+  },
+];
+
+// Versionsnummern vergleichen: 0.10.9 < 0.10.21 < 1.0.0
+export function compareVersions(a, b) {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff) return diff;
+  }
+  return 0;
+}
+
+// Die Einträge bis zur installierten Version (ohne bekannte Version: alle)
+export function newsUpTo(version, list = NEWS) {
+  return version ? list.filter((entry) => compareVersions(entry.version, version) <= 0) : list;
+}
+
+// Datum als „20. Dezember 2026“ (leer, solange die Version nicht draußen ist)
+export function newsDate(date) {
+  if (!date) return '';
+  const day = new Date(`${date}T12:00:00`);
+  return Number.isNaN(day.getTime()) ? '' : day.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+// Text für build/release-notes.md: eine Zeile je Neuerung
+export function releaseNotesText(version, list = NEWS) {
+  const entry = list.find((item) => item.version === version);
+  return entry ? entry.items.map((item) => `- ${item}`).join('\n') + '\n' : null;
+}

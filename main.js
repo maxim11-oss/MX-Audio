@@ -16,6 +16,7 @@ import { execFile } from 'node:child_process';
 import { setLauncherIcon, setShortcutIcons } from './server/appIcon.js';
 import { appIconId, appIconName } from './web/src/appIcons.js';
 import { cleanRestartEnv, waitForLock } from './server/restart.js';
+import { notesFrom } from './server/releaseNotes.js';
 
 const { autoUpdater } = updater;
 
@@ -294,7 +295,8 @@ function applyIcon() {
 
 // Updates: Die installierte App holt neue Versionen selbst aus dem öffentlichen Download-Repo und spielt sie
 // beim nächsten Beenden ein. state: unavailable | idle | checking | downloading | ready | none | error
-const update = { state: 'idle', version: null, error: null };
+// notes: die Neuerungen der neuen Version (server/releaseNotes.js), percent: wie weit der Download ist
+const update = { state: 'idle', version: null, error: null, notes: [], percent: null };
 const checkForUpdates = () => {
   if (app.isPackaged && update.state !== 'downloading' && update.state !== 'ready') autoUpdater.checkForUpdates().catch(() => {});
 };
@@ -312,6 +314,11 @@ function setupUpdates() {
   autoUpdater.on('update-available', (info) => {
     update.state = 'downloading';
     update.version = info.version;
+    update.notes = notesFrom(info.releaseNotes);
+    update.percent = 0;
+  });
+  autoUpdater.on('download-progress', (progress) => {
+    update.percent = Math.max(0, Math.min(100, Math.round(progress?.percent || 0)));
   });
   autoUpdater.on('update-not-available', () => {
     update.state = 'none';
@@ -323,6 +330,8 @@ function setupUpdates() {
   autoUpdater.on('update-downloaded', (info) => {
     update.state = 'ready';
     update.version = info.version;
+    update.percent = 100;
+    if (info.releaseNotes) update.notes = notesFrom(info.releaseNotes);
     refreshTray();
     announce(`${NAME} ${info.version} ist bereit`, 'Das Update wird beim nächsten Beenden eingespielt.');
   });
@@ -365,7 +374,7 @@ const AUTOSTART_LABEL = process.platform === 'win32' ? 'Mit Windows starten' : '
 // Was sonst nur im Menü des Symbols neben der Uhr steht, zeigt auch das Einstellungsfenster der Oberfläche
 const desktop = {
   get: () => ({
-    update: { ...update },
+    update: { ...update, notes: [...update.notes] },
     version: app.getVersion(),
     background: keepsRunning(),
     autostart: canAutostart() && startsAtLogin(),

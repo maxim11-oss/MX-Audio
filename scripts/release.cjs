@@ -19,6 +19,8 @@ const run = (command, args, env = {}) => {
   if (result.status !== 0) process.exit(result.status || 1);
 };
 
+// Neuerungen dieser Version für latest.yml (bricht ab, wenn sie in web/src/whatsNew.js fehlen)
+run('node', [path.join('scripts', 'release-notes.mjs')]);
 run('npm', ['run', 'build']);
 
 if (process.platform === 'win32') {
