@@ -122,7 +122,12 @@ export async function refreshDevices() {
     // Ist das gewählte Gerät nicht mehr da, endet die Verbindung
     const chosen = others.find((device) => device.id === snapshot.target);
     const gone = snapshot.target && (!chosen || (snapshot.auto && autoExpired(chosen)));
-    set({ others, available: true, failed: false, listedAt: Date.now(), ...(gone && { target: null, auto: false }) });
+    // Spielt ein anderes Gerät und hier nichts, ist es das aktive (wie bei Spotify): Es bleibt in Leiste und großem
+    // Player, auch wenn es dort pausiert wird, und lässt sich von hier fortsetzen (bis autoExpired). Vorher verschwand es
+    // mit der Pause am PC, und am Handy stand wieder der eigene, alte Titel.
+    const playingThere = (!snapshot.target || gone) && !player()?.playing?.() && others.find((device) => device.playing && device.track);
+    const next = playingThere ? { target: playingThere.id, auto: true } : gone ? { target: null, auto: false } : {};
+    set({ others, available: true, failed: false, listedAt: Date.now(), ...next });
   } catch (err) {
     if (turn !== listTurn) return;
     // 409: Dienst fehlt oder kennt die Geräte nicht. Alles andere (offline, Zeitüberschreitung) geht vorbei.
@@ -274,6 +279,10 @@ function settle() {
   sendToDevice.timers = SETTLE_AFTER.map((wait) => setTimeout(refreshDevices, wait));
 }
 
+// So oft wird beim Umziehen nachgesehen, ob das Ziel schon spielt. Das Ziel meldet sich sofort (app:player-state); kurz
+// gehalten, damit beide Geräte nicht hörbar gleichzeitig spielen (vorher 700 ms, ein kurzes Echo).
+const HANDOVER_STEP = 150;
+
 // Die Wiedergabe dieses Geräts auf ein anderes umziehen. Wirft einen Error mit Text für die Oberfläche, wenn
 // es nicht geklappt hat; dann läuft es hier unverändert weiter.
 export async function castTo(id) {
@@ -284,8 +293,8 @@ export async function castTo(id) {
   const wanted = data.queue[data.index].name;
   await sendToDevice(id, 'load', { ...data, playing: true });
   // Erst anhalten, wenn das Ziel den Titel wirklich spielt: Der Befehl wartet dort, bis die App ihn abholt
-  for (let waited = 0; waited < 8000; waited += 700) {
-    await sleep(700);
+  for (let waited = 0; waited < 8000; waited += HANDOVER_STEP) {
+    await sleep(HANDOVER_STEP);
     await refreshDevices();
     const device = snapshot.others.find((other) => other.id === id);
     if (device?.playing && device.track?.name === wanted) {
@@ -305,8 +314,8 @@ export async function handoffTo(sourceId, targetId) {
   const wanted = source?.track?.name;
   const name = snapshot.others.find((device) => device.id === targetId)?.name || 'Das andere Gerät';
   await sendToDevice(sourceId, 'handoff', targetId);
-  for (let waited = 0; waited < 9000; waited += 700) {
-    await sleep(700);
+  for (let waited = 0; waited < 9000; waited += HANDOVER_STEP) {
+    await sleep(HANDOVER_STEP);
     await refreshDevices();
     const device = snapshot.others.find((other) => other.id === targetId);
     if (device?.playing && (!wanted || device.track?.name === wanted)) {
@@ -322,8 +331,8 @@ export async function handoffTo(sourceId, targetId) {
 export async function pullFrom(id) {
   const started = Date.now();
   await sendToDevice(id, 'handoff', deviceId);
-  for (let waited = 0; waited < 9000; waited += 500) {
-    await sleep(500);
+  for (let waited = 0; waited < 9000; waited += HANDOVER_STEP) {
+    await sleep(HANDOVER_STEP);
     if (lastLoadAt >= started) {
       disconnectDevice();
       settle();
@@ -466,7 +475,10 @@ export function startDevices() {
   // Läuft woanders etwas, das dieses Gerät steuert, bleibt es wach genug für die Benachrichtigung (RemoteNotification)
   const following = () => isNative && Boolean(followed());
   const dozing = () => isNative && document.hidden && !state()?.playing && !following();
-  async function report(force = false) {
+  // Meldungen nacheinander: Zwei gleichzeitige PUTs könnten in falscher Reihenfolge ankommen (alter Stand gewinnt)
+  let reporting = Promise.resolve();
+  const report = (force = false) => (reporting = reporting.then(() => reportNow(force)).catch(() => {}));
+  async function reportNow(force) {
     const now = state();
     // Der Player ist noch nicht da
     if (!now) return;
@@ -510,6 +522,17 @@ export function startDevices() {
   };
 
   const reporter = setInterval(() => report(), 2000);
+  // Änderung hier (Pause, Titel, Lautstärke, Spulen): gleich melden, nicht erst beim nächsten Takt. So sehen die anderen
+  // Geräte sie nach Sekundenbruchteilen statt nach bis zu 2 s. Kurz gesammelt, damit ein Titelwechsel nur einmal zählt;
+  // report() vergleicht selbst, ob sich für die anderen etwas geändert hat.
+  let soon = 0;
+  const changed = () => {
+    clearTimeout(soon);
+    soon = setTimeout(() => report(), 60);
+  };
+  window.addEventListener('app:player-state', changed);
+  // Spulen ändert keinen Zustand des Players, nur die Stelle des Audio-Elements (Ereignis an <audio>, darum im Einfangen)
+  document.addEventListener('seeked', changed, true);
   const startedHere = createStartDetector();
   const claimer = setInterval(() => {
     const now = state();
@@ -526,6 +549,8 @@ export function startDevices() {
     // Höchste ausgeführte Befehlsnummer: geht als Quittung mit der nächsten Anfrage mit. Der Dienst hebt Befehle bis
     // dahin auf und schickt sie nach einer still abgerissenen Verbindung noch einmal; doppelte fallen hier heraus.
     let acked = 0;
+    // Was bis hierher woanders begonnen hat, weckt keine Anfrage mehr: einmal nachsehen (sonst erst nach bis zu 15 s)
+    if (!document.hidden) refreshDevices();
     while (!stopped) {
       // Am Handy im Hintergrund pausiert ohne Titel ruht das Warten (es gäbe nichts fortzusetzen). Mit Titel wartet es
       // weiter, damit der PC die Musik dort fortsetzen kann, auch bei ausgeschaltetem Bildschirm.
@@ -602,6 +627,9 @@ export function startDevices() {
     stopped = true;
     nudge = () => {};
     clearInterval(reporter);
+    clearTimeout(soon);
+    window.removeEventListener('app:player-state', changed);
+    document.removeEventListener('seeked', changed, true);
     clearInterval(claimer);
     clearInterval(lister);
     document.removeEventListener('visibilitychange', onVisible);

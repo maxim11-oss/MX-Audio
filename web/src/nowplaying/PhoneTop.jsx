@@ -1,4 +1,5 @@
 import { Icon } from '../icons.jsx';
+import { openDevices } from '../Devices.jsx';
 import Menu from '../Menu.jsx';
 import { openArtist } from '../ArtistLinks.jsx';
 import { SleepEntry } from './Sleep.jsx';
@@ -13,7 +14,13 @@ export function PhoneTop({ track, p, artists, go, onClose }) {
         <Icon name="back" size={24} />
       </button>
       {(p.origin || track.album) ? (
-        // Wird aus dem Album gehört, führt die Kopfzeile dorthin
+        // Spielt es auf einem anderen Gerät („Spielt auf PC“), öffnet die Kopfzeile MX Connect
+        p.remote ? (
+          <button className="np-origin" onClick={openDevices} aria-label={`Spielt auf ${p.remote.name}. MX Connect öffnen`}>
+            <small>{originLabel(p.origin ? p.origin.label : 'Aus dem Album')}</small>
+            <strong>{p.origin ? p.origin.name : track.album}</strong>
+          </button>
+        ) : // Wird aus dem Album gehört, führt die Kopfzeile dorthin
         track.albumId && (!p.origin || /Album/.test(p.origin.label)) ? (
           <button className="np-origin" onClick={() => go({ type: 'album', id: track.albumId })} aria-label={`Zum Album ${track.album}`}>
             <small>{originLabel(p.origin ? p.origin.label : 'Aus dem Album')}</small>

@@ -20,7 +20,7 @@ import { canSaveQueue, saveQueueAsPlaylist } from './nowplaying/queueSave.js';
 import { sliderKey, volumeText } from './nowplaying/sliderKeys.js';
 import { useNarrow } from './narrow.js';
 import { isTablet, touchWide, useTablet } from './tablet.js';
-import { DeviceLine, DevicesButton } from './Devices.jsx';
+import { DeviceLine, DevicesButton, openDevices } from './Devices.jsx';
 import { openInMusic } from './musicNav.js';
 import ArtistLinks from './ArtistLinks.jsx';
 import Menu, { openContextMenu } from './Menu.jsx';
@@ -618,8 +618,25 @@ export default function PlayerBar() {
                 role={error ? 'alert' : undefined}
                 title={error || (remote && narrow ? remote.name : track.artist)}
               >
-                {/* Am Handy öffnet die ganze Zeile den großen Player, dort bleibt es Text */}
-                {error || (remote && narrow ? <DeviceLine name={remote.name} kind={remote.kind} tablet={remote.tablet} /> : narrow ? track.artist : <ArtistLinks track={track} inherit />)}
+                {/* Am Handy öffnet die ganze Zeile den großen Player; Künstler bleibt dort Text */}
+                {/* Der grüne Gerätename öffnet MX Connect (wie das Symbol rechts), nicht den großen Player */}
+                {error ||
+                  (remote && narrow ? (
+                    <button
+                      className="player-device-pick"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openDevices();
+                      }}
+                      aria-label={`Spielt auf ${remote.name}. MX Connect öffnen`}
+                    >
+                      <DeviceLine name={remote.name} kind={remote.kind} tablet={remote.tablet} />
+                    </button>
+                  ) : narrow ? (
+                    track.artist
+                  ) : (
+                    <ArtistLinks track={track} inherit />
+                  ))}
               </small>
             </span>
           </div>

@@ -19,7 +19,7 @@ import { useJam } from './jam.js';
 // Tippen zieht die Wiedergabe immer dorthin um; danach spielt jede Titelwahl dort. Öffnet über
 // app:devices. Die Leiste unten für ein anderes Gerät ist die Player-Leiste selbst (PlayerSlot.jsx).
 
-const openDevices = () => window.dispatchEvent(new Event('app:devices'));
+export const openDevices = () => window.dispatchEvent(new Event('app:devices'));
 const send = (id, name, arg) => sendToDevice(id, name, arg).catch((err) => notice(friendlyError(err, 'Das Gerät antwortet nicht.'), 2500));
 
 // Wiedergabe umziehen: "cast" schickt sie von hier auf das Gerät, "pull" holt sie von dort hierher, "handoff" schickt

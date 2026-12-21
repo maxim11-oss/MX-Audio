@@ -418,6 +418,20 @@ dialog.dev-sheet::backdrop {
   .player .player-now small.player-device svg {
     flex: none;
   }
+  /* Knopf um Symbol und Namen (öffnet MX Connect), sieht aus wie die Zeile */
+  .player .player-now small.player-device .player-device-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
   .player .player-now small.player-device span {
     overflow: hidden;
     text-overflow: ellipsis;

@@ -33,6 +33,12 @@ export function useRemote(R, p) {
     };
   }, []);
 
+  // MX Connect meldet den Stand sofort, wenn sich hier etwas ändert (Titel, Pause, Lautstärke, Modi, Warteschlange), statt
+  // erst beim nächsten Takt (devices.js). Nach dem Zeichnen, damit state() schon den neuen Stand liefert.
+  useEffect(() => {
+    window.dispatchEvent(new Event('app:player-state'));
+  }, [shown, playing, volume, shuffle, repeat, queue, index, origin]);
+
   // Eine von einem anderen Gerät geschickte Wiedergabe übernehmen: Warteschlange ersetzen, an der Stelle
   // weitermachen, spielen oder pausiert bereitstehen. Liefert false, wenn die Daten nicht brauchbar sind.
   const loadSent = useCallback(

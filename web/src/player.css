@@ -355,6 +355,16 @@ body.mx-remote-old .np [aria-label='Warteschlange'] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Der Name ist ein Knopf (öffnet MX Connect), sieht aber aus wie Text; die Fläche reicht für den Daumen */
+button.np-device-name {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 /* Am PC steht die Zeile mit Symbol allein unter den Knöpfen */
 .np-extras > .np-device-name {
   display: inline-flex;

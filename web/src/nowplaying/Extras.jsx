@@ -1,4 +1,4 @@
-import { DevicesButton } from '../Devices.jsx';
+import { DevicesButton, openDevices } from '../Devices.jsx';
 import { Icon } from '../icons.jsx';
 import VideoSwitch from '../VideoSwitch.jsx';
 import { SleepButton } from './Sleep.jsx';
@@ -14,8 +14,13 @@ export function Extras({ p, track, narrow, tablet, inlineLyrics, toggleLyrics, s
         <div className="np-extras np-extras-phone">
           {/* Andere Geräte des Kontos steuern (Devices.jsx) */}
           <DevicesButton size={22} />
-          {/* Läuft die Wiedergabe auf einem anderen Gerät, steht sein Name in Grün daneben (wie bei Spotify) */}
-          {p.remote && <span className="np-device-name">{p.remote.name}</span>}
+          {/* Läuft die Wiedergabe auf einem anderen Gerät, steht sein Name in Grün daneben (wie bei Spotify); er öffnet
+              wie das Symbol MX Connect */}
+          {p.remote && (
+            <button className="np-device-name" onClick={openDevices} aria-label={`Spielt auf ${p.remote.name}. MX Connect öffnen`}>
+              {p.remote.name}
+            </button>
+          )}
           <span className="np-extras-gap" />
           {p.sleep && <SleepButton />}
           <button className={inlineLyrics ? 'icon-btn lit' : 'icon-btn'} onClick={toggleLyrics} aria-pressed={inlineLyrics} aria-label="Songtext">
@@ -29,7 +34,11 @@ export function Extras({ p, track, narrow, tablet, inlineLyrics, toggleLyrics, s
         // Tablet: sonst keine Extras, aber Geräte steuern gehört dazu (Devices.jsx)
         <div className="np-extras np-extras-tablet">
           <DevicesButton size={22} />
-          {p.remote && <span className="np-device-name">{p.remote.name}</span>}
+          {p.remote && (
+            <button className="np-device-name" onClick={openDevices} aria-label={`Spielt auf ${p.remote.name}. MX Connect öffnen`}>
+              {p.remote.name}
+            </button>
+          )}
           {p.sleep && <SleepButton />}
           {p.video && !p.videoActive && <VideoSwitch />}
         </div>
@@ -38,9 +47,9 @@ export function Extras({ p, track, narrow, tablet, inlineLyrics, toggleLyrics, s
           {/* MX Connect: Wie bei Spotify steht in Grün, wo es spielt. Radio und Schlummern gingen nur hier am
               Gerät (Radio hätte hier statt dort angefangen), deshalb fallen sie dann weg */}
           {p.remote ? (
-            <span className="np-device-name">
+            <button className="np-device-name" onClick={openDevices} aria-label={`Wiedergabe auf ${p.remote.name}. MX Connect öffnen`}>
               <Icon name="devices" size={16} /> Wiedergabe auf {p.remote.name}
-            </span>
+            </button>
           ) : !track.spotify && !track.local && (
             <button className="ghost" onClick={() => p.startRadio(track.id)} title="Ähnliche Titel abspielen" aria-label="Radio starten">
               <Icon name="radio" size={18} /> Radio starten
