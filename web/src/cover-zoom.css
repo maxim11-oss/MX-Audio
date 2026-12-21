@@ -22,7 +22,7 @@ dialog.cover-zoom:focus {
   outline: none;
 }
 dialog.cover-zoom::backdrop {
-  background: rgb(0 0 0 / 0.72);
+  background: rgb(0 0 0 / 0.86);
 }
 /* Am Handy lag „Schließen“ sonst noch lesbar über Knöpfen und Titeln der Seite darunter: dort fast schwarz */
 @media (max-width: 760px) {

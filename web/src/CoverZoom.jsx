@@ -57,6 +57,9 @@ function CoverZoom({ id, small, origin, onClose }) {
       label.current?.animate({ opacity: [0, 1] }, { duration: MS.base, delay: OPEN_MS * 0.6, easing: EASE_OUT, fill: 'backwards' });
     }
     return () => {
+      // Läuft der Effekt gleich noch einmal (Entwicklungsfassung, StrictMode), muss er am ruhenden Bild messen: Sonst
+      // fand er es schon über dem Kopf vor, und die Großansicht sprang auf, statt herauszugleiten
+      element.getAnimations().forEach((animation) => animation.cancel());
       origin.style.visibility = '';
     };
   }, [origin]);
@@ -64,11 +67,15 @@ function CoverZoom({ id, small, origin, onClose }) {
   const close = () => {
     if (closing.current) return;
     closing.current = true;
+    // Schließen, während es noch aufgeht: Es kehrt von dort um, wo es gerade steht. Der Platz im Kopf wird ohne die
+    // laufende Bewegung gemessen, sonst käme das Cover daneben an.
+    const { transform, borderRadius } = getComputedStyle(frame.current);
+    frame.current.getAnimations().forEach((animation) => animation.cancel());
     const end = !still() && origin.isConnected && fromHead(frame.current, origin);
     if (!end) return onClose();
     label.current?.animate({ opacity: [1, 0] }, { duration: MS.fast, fill: 'forwards' });
     dialog.current?.animate({ opacity: [1, 0] }, { duration: CLOSE_MS, easing: EASE.in, fill: 'forwards', pseudoElement: '::backdrop' });
-    const move = frame.current.animate([{ transform: 'none', borderRadius: '0px' }, end], { duration: CLOSE_MS, easing: EASE_IN, fill: 'forwards' });
+    const move = frame.current.animate([{ transform, borderRadius }, end], { duration: CLOSE_MS, easing: EASE_IN, fill: 'forwards' });
     // Zu ist es, wenn die Bewegung fertig ist, spätestens aber kurz danach: Zeichnet der Browser gerade nicht (Fenster
     // im Hintergrund), bliebe die Großansicht sonst stehen
     let done = false;
