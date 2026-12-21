@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { jf } from '../api.js';
 import { MORE_ASK, moreSeed, pickMore, wantsMore } from '../weiterspielen.js';
 import { toTrack } from './track.js';
+import { fresh } from '../queueEntries.js';
 
 export function useContinue(R, p) {
   const { queue, index, repeat, similar, playing, setQueue, setIndex, orderRef } = p;
@@ -31,7 +32,7 @@ export function useContinue(R, p) {
         const latest = now.current;
         // Inzwischen weitergeschaltet, umgebaut oder ausgeschaltet: dann nichts mehr anhängen
         if (!wantsMore({ ...latest, enabled: latest.similar }) || latest.queue[latest.queue.length - 1] !== tail) return done(-1);
-        const added = pickMore(mix?.Items, latest.queue).map((item) => ({ ...toTrack(item), radioFrom: seed.name }));
+        const added = fresh(pickMore(mix?.Items, latest.queue).map((item) => ({ ...toTrack(item), radioFrom: seed.name })));
         if (!added.length) {
           failed.current = tail;
           return done(-1);

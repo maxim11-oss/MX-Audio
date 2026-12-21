@@ -6,13 +6,23 @@ import { castWindow } from '../devicesClaim.js';
 import { noticeAction } from '../toast.js';
 import { CAST_LIMIT, castTrack, toTrack } from './track.js';
 import { prefetchHeads } from '../prefetchHeads.js';
-import { orderWithNext } from '../queueOrder.js';
+import { appendEntries, dropUpcoming, fresh, insertEntries, moveEntry, orderWithNext, removeEntry, restoreAfter, shuffleOff, shuffleOn, startState, withIds } from '../queueEntries.js';
 import { jamInsertIndex } from '../jamSync.js';
 
 export function useQueueState(R) {
   const { trackRef, saved, restoring } = R;
-  const [queue, setQueue] = useState(() => (restoring.current ? saved.queue : []));
-  const [index, setIndex] = useState(() => (restoring.current ? Math.min(saved.index ?? 0, saved.queue.length - 1) : -1));
+  // Reihe und Stelle in einem Zustand, damit jede Änderung beide zusammen setzt (queueEntries.js). setQueue und setIndex
+  // bleiben für die übrigen Teile des Players; eine neue Reihe bekommt dabei eigene Kennungen je Eintrag (withIds).
+  const [state, setState] = useState(() => (restoring.current ? startState(saved.queue, saved.index ?? 0) : startState([], -1)));
+  const { queue, index } = state;
+  const setQueue = useCallback((value) => setState((s) => {
+    const list = withIds(typeof value === 'function' ? value(s.queue) : value);
+    return list === s.queue ? s : { queue: list, index: s.index };
+  }), []);
+  const setIndex = useCallback((value) => setState((s) => {
+    const next = typeof value === 'function' ? value(s.index) : value;
+    return next === s.index ? s : { queue: s.queue, index: next };
+  }), []);
   // Woher die laufende Reihe kommt, für den Kopf des großen Players ("Aus der Playlist · Liked Songs"), die Abspielknöpfe
   // und die Bibliothek (playsFrom.js); options.from = { label, name, type, id } beim Abspielen, sonst null
   const [origin, setOrigin] = useState(() => (restoring.current && saved.origin?.label ? saved.origin : null));
@@ -23,7 +33,7 @@ export function useQueueState(R) {
   useEffect(() => {
     if (index >= 0) prefetchHeads(queue.slice(index + 1, index + 4).map((t) => (t?.spotify || t?.local ? null : t?.id)));
   }, [queue, index]);
-  return { queue, setQueue, index, setIndex, origin, setOrigin, orderRef, track };
+  return { queue, setQueue, index, setIndex, setState, origin, setOrigin, orderRef, track };
 }
 
 function shuffled(list) {
@@ -37,26 +47,26 @@ function shuffled(list) {
 
 export function useQueueActions(R, p) {
   const { trackRef } = R;
-  const { queue, index, shuffle, setShuffle, setQueue, setIndex, setOrigin, setError, restart, orderRef } = p;
+  const { queue, index, shuffle, setShuffle, setState, setOrigin, setError, restart, orderRef } = p;
   const playTracks = useCallback(
     (tracks, startAt = 0, options = {}) => {
       if (!tracks.length) return;
-      let list = tracks;
+      const entries = fresh(tracks);
+      let list = entries;
       let at = startAt;
       if (options.shuffle) {
         setShuffle(true);
-        list = shuffled(tracks);
+        list = shuffled(entries);
         at = 0;
       } else if (shuffle && options.shuffle !== false) {
         // Der gewählte Titel zuerst, der Rest gemischt
-        list = [tracks[startAt], ...shuffled(tracks.filter((_, i) => i !== startAt))];
+        list = [entries[startAt], ...shuffled(entries.filter((_, i) => i !== startAt))];
         at = 0;
       }
       const here = () => {
-        orderRef.current = tracks;
+        orderRef.current = entries;
         setOrigin(options.from || null);
-        setQueue(list);
-        setIndex(at);
+        setState({ queue: list, index: at });
         // Ist genau dieser Titel schon geladen (etwa pausiert nach dem Start), wechselt nichts – dann von vorn abspielen
         if (trackRef.current?.id === list[at].id) restart(list[at]);
       };
@@ -73,32 +83,24 @@ export function useQueueActions(R, p) {
   );
 
   const toggleShuffle = useCallback(() => {
-    const current = queue[index];
     if (!shuffle) {
       orderRef.current = queue;
-      if (current) {
-        setQueue([current, ...shuffled(queue.filter((_, i) => i !== index))]);
-        setIndex(0);
-      }
-    } else if (current) {
-      const inQueue = new Set(queue);
-      const order = orderRef.current.filter((t) => inQueue.has(t));
-      const known = new Set(order);
-      const restored = [...order, ...queue.filter((t) => !known.has(t))];
-      setQueue(restored);
-      setIndex(Math.max(0, restored.indexOf(current)));
+      setState((s) => shuffleOn(s, shuffled));
+    } else {
+      const order = orderRef.current;
+      setState((s) => shuffleOff(s, order));
     }
     setShuffle(!shuffle);
-  }, [queue, index, shuffle]);
+  }, [queue, shuffle]);
 
   // Hier einreihen (auch für Befehle von einem anderen Gerät); addToQueue und playNext leiten bei einem verbundenen Gerät dorthin
   const addToQueueHere = useCallback(
     (tracks) => {
-      orderRef.current = [...orderRef.current, ...tracks];
-      setQueue((q) => [...q, ...tracks]);
-      if (index === -1) setIndex(0);
+      const entries = fresh(tracks);
+      orderRef.current = [...orderRef.current, ...entries];
+      setState((s) => appendEntries(s, entries));
     },
-    [index]
+    []
   );
   const addToQueue = useCallback(
     (tracks) => {
@@ -109,9 +111,9 @@ export function useQueueActions(R, p) {
 
   const playNextHere = useCallback(
     (tracks) => {
-      orderRef.current = orderWithNext(orderRef.current, queue[index], tracks);
-      setQueue((q) => [...q.slice(0, index + 1), ...tracks, ...q.slice(index + 1)]);
-      if (index === -1) setIndex(0);
+      const entries = fresh(tracks);
+      orderRef.current = orderWithNext(orderRef.current, queue[index], entries);
+      setState((s) => insertEntries(s, s.index + 1, entries));
     },
     [index, queue]
   );
@@ -126,45 +128,21 @@ export function useQueueActions(R, p) {
   const addJamTracks = useCallback(
     (tracks) => {
       if (!tracks.length) return;
-      orderRef.current = [...orderRef.current, ...tracks];
-      setQueue((q) => {
-        const at = jamInsertIndex(q, index);
-        return [...q.slice(0, at), ...tracks, ...q.slice(at)];
-      });
-      if (index === -1) setIndex(0);
+      const entries = fresh(tracks);
+      orderRef.current = [...orderRef.current, ...entries];
+      setState((s) => insertEntries(s, jamInsertIndex(s.queue, s.index), entries));
     },
-    [index]
+    []
   );
 
-  const jumpTo = useCallback((i) => setIndex(i), []);
+  const jumpTo = useCallback((i) => setState((s) => (i >= 0 && i < s.queue.length && i !== s.index ? { queue: s.queue, index: i } : s)), []);
 
-  const removeFromQueue = useCallback(
-    (i) => {
-      if (i === index) return;
-      setQueue((q) => q.filter((_, n) => n !== i));
-      if (i < index) setIndex(index - 1);
-    },
-    [index]
-  );
+  const removeFromQueue = useCallback((i) => setState((s) => removeEntry(s, i)), []);
 
   // Verschiebt einen Titel der Warteschlange; der laufende bleibt, wo er ist
-  const moveInQueue = useCallback(
-    (from, to) => {
-      if (from === to || from === index || from < 0 || to < 0) return;
-      setQueue((q) => {
-        if (from >= q.length) return q;
-        const next = [...q];
-        const [moved] = next.splice(from, 1);
-        next.splice(Math.min(to, next.length), 0, moved);
-        return next;
-      });
-      if (from < index && to >= index) setIndex(index - 1);
-      else if (from > index && to <= index) setIndex(index + 1);
-    },
-    [index]
-  );
+  const moveInQueue = useCallback((from, to) => setState((s) => moveEntry(s, from, to)), []);
 
-  const clearUpcoming = useCallback(() => setQueue((q) => q.slice(0, index + 1)), [index]);
+  const clearUpcoming = useCallback(() => setState(dropUpcoming), []);
 
   // Warteschlange leeren: alle kommenden Titel weg, der laufende und die Vergangenheit bleiben (die Wiedergabe läuft
   // weiter). Mit Hinweis und "Rückgängig", das die Titel an derselben Stelle (hinter dem laufenden) zurückbringt.
@@ -174,12 +152,7 @@ export function useQueueActions(R, p) {
     const current = queue[index];
     clearUpcoming();
     noticeAction('Warteschlange geleert', 'Rückgängig', () => {
-      setQueue((q) => {
-        const at = current ? q.indexOf(current) : -1;
-        if (at === -1) return q;
-        const have = new Set(q);
-        return [...q.slice(0, at + 1), ...removed.filter((t) => !have.has(t)), ...q.slice(at + 1)];
-      });
+      if (current) setState((s) => restoreAfter(s, current.qid, removed));
     }, 7000);
   }, [queue, index, clearUpcoming]);
 

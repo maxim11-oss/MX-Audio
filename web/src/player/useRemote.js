@@ -3,6 +3,7 @@ import { useCallback, useEffect } from 'react';
 import { castWindow, queueTargetIndex, upcomingShort } from '../devicesClaim.js';
 import { REPEAT_NEXT } from './contexts.jsx';
 import { CAST_LIMIT, castTrack } from './track.js';
+import { fresh } from '../queueEntries.js';
 
 export function useRemote(R, p) {
   const { positionRef, trackRef, pendingLoad, remote, commands } = R;
@@ -43,8 +44,9 @@ export function useRemote(R, p) {
   // weitermachen, spielen oder pausiert bereitstehen. Liefert false, wenn die Daten nicht brauchbar sind.
   const loadSent = useCallback(
     (data) => {
-      const list = Array.isArray(data?.queue) ? data.queue.slice(0, CAST_LIMIT).map(castTrack) : [];
-      if (!list.length || list.some((item) => !item)) return false;
+      const cast = Array.isArray(data?.queue) ? data.queue.slice(0, CAST_LIMIT).map(castTrack) : [];
+      if (!cast.length || cast.some((item) => !item)) return false;
+      const list = fresh(cast);
       const at = Number.isInteger(data.index) ? Math.max(0, Math.min(list.length - 1, data.index)) : 0;
       const from = Number.isFinite(data.position) ? Math.max(0, data.position) : 0;
       const wantPlay = Boolean(data.playing);
