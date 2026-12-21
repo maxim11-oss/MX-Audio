@@ -1,22 +1,27 @@
 import { fromPlaylist } from '../playsFrom.js';
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { jf } from '../api.js';
+import { arrivals, createOutbox } from '../chatOutbox.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
+import { Bars, isLive, useFriendsNow } from '../FriendActivity.jsx';
 import { Icon } from '../icons.jsx';
 import { useNarrow } from '../narrow.js';
 import { loadPlaylist } from '../offline.js';
 import { PlaylistArt } from '../playlistArt.jsx';
-import { toTrack, usePlayerActions } from '../player.jsx';
+import { toTrack, usePlayerActions, usePlayerValue } from '../player.jsx';
 import { Avatar, ItemPicker, shareErrorText } from '../ShareSheet.jsx';
 import { chatNoticeSeen, createShare, loadMe, loadOlder, loadWrapped, markChatNoticeSeen, openChat, refreshLists, revokeShare, sendPlaylist, sendReaction, sendText, sendTrack, socialErrorText, useChat, useMyProfile, useShares, useUnread } from '../social.js';
+import { useTint } from '../tint.js';
 import { notice } from '../toast.js';
+import { dayLabel, sameGroup } from './chatTime.js';
 
 // Der Chat mit einem Freund. Text steht nur als React-Text (white-space: pre-wrap in social.css), nie als HTML und
 // ohne automatische Links. Songs und Playlists erscheinen als kleine Karten mit Abspielen.
 
 // Entwürfe bleiben je Freund stehen, solange die App läuft
 const drafts = new Map();
+const outbox = createOutbox(sendText);
 
 // Reaktionen wie bei Spotify Messages: sechs Zeichen, eins je Person und Nachricht (social/chat.js REACTIONS)
 export const REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👍'];
@@ -37,19 +42,6 @@ export function reactionsOf(messages) {
 }
 
 const time = (at) => new Date(at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-// Nachrichten derselben Person innerhalb von fünf Minuten bilden eine Gruppe mit einem Zeitstempel am Ende
-const GROUP_MS = 5 * 60 * 1000;
-const sameGroup = (a, b) => Boolean(a && b) && a.from === b.from && b.at - a.at < GROUP_MS && new Date(a.at).toDateString() === new Date(b.at).toDateString();
-function dayLabel(at) {
-  const date = new Date(at);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return 'Heute';
-  if (date.toDateString() === yesterday.toDateString()) return 'Gestern';
-  return date.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', ...(date.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
-}
-
 export default function Chat({ friendId, name, single, onBack, onProfile, open }) {
   const me = useMyProfile();
   const [meFailed, setMeFailed] = useState(false);
@@ -60,7 +52,7 @@ export default function Chat({ friendId, name, single, onBack, onProfile, open }
   const [confirmed, setConfirmed] = useState(false);
   const acknowledged = confirmed || (account !== null && chatNoticeSeen(account));
 
-  if (account === null) return <Frame name={name} friendId={friendId} single={single} onBack={onBack} onProfile={onProfile}><p className="widget-note soc-pad" role="status">Chat wird geladen …</p></Frame>;
+  if (account === null) return <Frame name={name} friendId={friendId} single={single} onBack={onBack} onProfile={onProfile}><ChatSkeleton /></Frame>;
   if (!acknowledged) {
     return (
       <Frame name={name} friendId={friendId} single={single} onBack={onBack} onProfile={onProfile}>
@@ -80,12 +72,16 @@ export default function Chat({ friendId, name, single, onBack, onProfile, open }
       </Frame>
     );
   }
-  return <Thread key={friendId} friendId={friendId} name={name} single={single} onBack={onBack} onProfile={onProfile} open={open} />;
+  return <Thread key={friendId} account={account} friendId={friendId} name={name} single={single} onBack={onBack} onProfile={onProfile} open={open} />;
 }
 
+// Der Kopf sagt, was der Freund gerade hört; sonst führt er wie gehabt zum Profil
 function Frame({ name, friendId, single, onBack, onProfile, children }) {
+  const root = useRef(null);
+  const now = useFriendsNow(root).get(friendId);
+  const live = isLive(now);
   return (
-    <section className="chat" aria-label={`Chat mit ${name}`}>
+    <section className="chat" aria-label={`Chat mit ${name}`} ref={root}>
       <header className="chat-head">
         {single && (
           <button className="icon-btn" onClick={onBack} aria-label="Zurück" title="Zurück">
@@ -93,10 +89,21 @@ function Frame({ name, friendId, single, onBack, onProfile, children }) {
           </button>
         )}
         <button className="chat-who" onClick={() => onProfile(friendId)} title={`Profil von ${name}`}>
-          <Avatar id={friendId} name={name} />
+          <span className={live ? 'soc-face live' : 'soc-face'}>
+            <Avatar id={friendId} name={name} />
+          </span>
           <span className="chat-who-text">
             <strong>{name}</strong>
-            <small>Profil ansehen</small>
+            {live ? (
+              <small key={now.item.id} className="soc-live">
+                <Bars />
+                <span>
+                  {now.item.name} · {now.item.artist}
+                </span>
+              </small>
+            ) : (
+              <small>Profil ansehen</small>
+            )}
           </span>
         </button>
       </header>
@@ -108,7 +115,18 @@ function Frame({ name, friendId, single, onBack, onProfile, children }) {
 // Gleiche leere Liste in jedem Zeichnen, damit die Memos darunter stabil bleiben
 const NONE = [];
 
-function Thread({ friendId, name, single, onBack, onProfile, open }) {
+// Platzhalter in der Form eines Gesprächs, solange der Verlauf lädt
+function ChatSkeleton() {
+  return (
+    <div className="chat-skeleton" role="status" aria-label="Nachrichten werden geladen">
+      {[46, 62, 38, 54, 30].map((width, i) => (
+        <span key={i} className={i === 2 || i === 4 ? 'mine' : undefined} style={{ width: `${width}%` }} />
+      ))}
+    </div>
+  );
+}
+
+function Thread({ account, friendId, name, single, onBack, onProfile, open }) {
   const chat = useChat(friendId);
   const unread = useUnread();
   const shares = useShares();
@@ -116,18 +134,33 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
   const phoneLike = useNarrow() || document.documentElement.classList.contains('touch');
   const all = chat?.messages ?? NONE;
   // Angezeigt werden nur echte Nachrichten, Reaktionen hängen an ihnen
-  const messages = useMemo(() => all.filter((m) => m.type !== 'reaction'), [all]);
-  const reactions = useMemo(() => reactionsOf(all), [all]);
+  const stored = useMemo(() => all.filter((m) => m.type !== 'reaction'), [all]);
+  // Dazu, was noch unterwegs ist: Es steht sofort da und behält seinen Platz, wenn der Dienst es bestätigt
+  const box = `${account}:${friendId}`;
+  const waiting = useSyncExternalStore(outbox.subscribe, () => outbox.get(box));
+  const [kept] = useState(() => new Map()); // Nummer der Nachricht → Schlüssel, unter dem sie schon dastand
+  const messages = useMemo(() => {
+    const here = arrivals(waiting, stored, friendId);
+    here.forEach((key, id) => kept.set(id, key));
+    const known = new Set(here.values());
+    const open = waiting.filter((e) => !known.has(e.id));
+    return open.length ? [...stored, ...open.map((e) => ({ id: e.id, from: account, at: e.at, type: 'text', text: e.text, state: e.state }))] : stored;
+  }, [waiting, stored, friendId, account, kept]);
+  const [reacting, setReacting] = useState(null); // eigene Reaktion, die noch unterwegs ist: { target, emoji }
+  const reactions = useMemo(() => reactionsOf(reacting ? [...all, { type: 'reaction', from: account, ...reacting }] : all), [all, reacting, account]);
   const [picking, setPicking] = useState(null); // Nummer der Nachricht, deren Reaktionsleiste offen ist
   const react = async (target, emoji) => {
     setPicking(null);
     const mine = reactions.get(target)?.find((r) => r.from !== friendId)?.emoji || '';
+    const next = mine === emoji ? '' : emoji;
+    setReacting({ target, emoji: next });
     try {
-      await sendReaction(friendId, target, mine === emoji ? '' : emoji);
+      await sendReaction(friendId, target, next);
     } catch (err) {
       fail(err);
       notice(err?.status === 400 ? 'Reaktionen gehen erst, wenn der Dienst am Server aktualisiert ist.' : socialErrorText(err));
     }
+    setReacting(null);
   };
   // Wie viele neue Nachrichten beim Öffnen auf dich warteten: Davor steht die Markierung „Ungelesen“
   const unreadNow = unread.byFriend[friendId] || 0;
@@ -168,6 +201,22 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
     lastId.current = last;
     shownDivider.current = divider;
   });
+  // Wird die Fläche kleiner (Tastatur am Handy, mehrzeiliger Entwurf), bleibt die letzte Nachricht zu sehen
+  useEffect(() => {
+    const element = log.current;
+    if (!element) return undefined;
+    const watch = new ResizeObserver(() => {
+      if (stick.current) element.scrollTop = element.scrollHeight;
+    });
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, []);
+  // Was beim Öffnen schon dastand, steht einfach da; was danach kommt, gleitet herein
+  const [seen, setSeen] = useState(null);
+  const newest = stored.at(-1)?.id ?? 0;
+  useEffect(() => {
+    if (seen === null && chat && !chat.loading) setSeen(newest);
+  }, [seen, chat, newest]);
   const older = useCallback(async () => {
     const element = log.current;
     if (!element || chat?.loadingOlder || chat?.hasMore === false) return;
@@ -216,21 +265,23 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
       setNow(Date.now());
     }
   };
-  const send = async () => {
-    const text = draft.trim();
-    if (!text || chat?.sending || wait > 0 || chat?.gone) return;
-    stick.current = true;
-    try {
-      await sendText(friendId, text);
-      setDraft('');
-    } catch (err) {
-      fail(err);
-    }
+  const deliver = async (job) => {
+    await job;
+    const err = outbox.get(box).find((e) => e.state === 'failed')?.error;
+    if (err) fail(err);
   };
+  const send = () => {
+    const text = draft.trim();
+    if (!text || wait > 0 || chat?.gone) return;
+    stick.current = true;
+    setDraft('');
+    deliver(outbox.add(box, friendId, text, newest));
+  };
+  const failed = waiting.filter((e) => e.state === 'failed');
 
   const gone = chat?.gone;
   const limited = wait > 0;
-  const loadFailed = chat?.error && !messages.length && !chat?.loading;
+  const loadFailed = chat?.error && !stored.length && !chat?.loading;
   let day = null;
   return (
     <Frame name={name} friendId={friendId} single={single} onBack={onBack} onProfile={onProfile}>
@@ -240,7 +291,7 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
             {chat.loadingOlder ? 'Ältere Nachrichten werden geladen …' : 'Ältere Nachrichten laden'}
           </button>
         )}
-        {chat?.loading && !messages.length && <p className="widget-note chat-state" role="status">Nachrichten werden geladen …</p>}
+        {chat?.loading && !messages.length && <ChatSkeleton />}
         {loadFailed && (
           <p className="error soc-error chat-state" role="alert">
             {chat.error} Es wird automatisch erneut versucht.
@@ -261,7 +312,7 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
           const opens = heading || divider === m.id || !sameGroup(messages[index - 1], m);
           const closes = !sameGroup(m, after) || divider === after?.id;
           return (
-            <div key={m.id} className="chat-row">
+            <div key={kept.get(m.id) || m.id} className={m.state || (seen !== null && m.id > seen && !kept.has(m.id)) || kept.has(m.id) ? 'chat-row fresh' : 'chat-row'}>
               {heading && <p className="chat-day">{label}</p>}
               {divider === m.id && <p className="chat-unread">Ungelesen</p>}
               <Message
@@ -298,16 +349,28 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
             send();
           }}
         >
-          {chat?.error && messages.length > 0 && !limited && (
+          {chat?.error && messages.length > 0 && !limited && !failed.length && (
             <p className="error soc-error chat-problem" role="alert">
               {chat.error}
             </p>
+          )}
+          {failed.length > 0 && !limited && (
+            <div className="chat-failed" role="alert">
+              <span>Nicht gesendet. {socialErrorText(failed[0].error)}</span>
+              <button type="button" className="ghost" onClick={() => deliver(outbox.retry(box, friendId))}>
+                Erneut senden
+              </button>
+              <button type="button" className="ghost" onClick={() => outbox.drop(box)}>
+                Verwerfen
+              </button>
+            </div>
           )}
           {limited && (
             <p className="chat-problem chat-limit" role="status">
               Du schreibst zu schnell. In {wait} s geht es weiter.
             </p>
           )}
+          {/* Senden nimmt dem Feld nicht den Fokus: Die Tastatur am Handy bleibt offen */}
           <div className="chat-compose-row">
             <button type="button" className="icon-btn" onClick={() => setAttaching(true)} aria-label="Titel oder Playlist anhängen" title="Titel oder Playlist anhängen" disabled={limited}>
               <Icon name="plus" size={22} />
@@ -327,7 +390,7 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
               placeholder="Nachricht schreiben"
               aria-label={`Nachricht an ${name}`}
             />
-            <button type="submit" className="icon-btn chat-send" disabled={!draft.trim() || chat?.sending || limited} aria-label="Senden" title="Senden">
+            <button type="submit" onMouseDown={(e) => e.preventDefault()} className={draft.trim() ? 'icon-btn chat-send ready' : 'icon-btn chat-send'} disabled={!draft.trim() || limited} aria-label="Senden" title="Senden">
               <Icon name="send" size={22} />
             </button>
           </div>
@@ -341,10 +404,11 @@ function Thread({ friendId, name, single, onBack, onProfile, open }) {
 
 function Message({ m, opens, closes, mine, friendId, name, player, shares, open, reacts, picking, onPick, onReact }) {
   const card = m.wrapped || m.type !== 'text';
-  const line = ['msg-line', mine && 'mine', opens && 'opens', closes && 'closes', reacts && 'reacted'].filter(Boolean).join(' ');
+  const line = ['msg-line', mine && 'mine', opens && 'opens', closes && 'closes', reacts && 'reacted', m.state].filter(Boolean).join(' ');
   // Langes Drücken (Finger) oder Rechtsklick öffnet die Leiste, Doppeltipp setzt gleich ein Herz wie bei Spotify
   const hold = useRef(null);
-  const press = {
+  // Was noch nicht beim Dienst liegt, hat keine Nummer: Reagieren geht erst danach
+  const press = m.state ? {} : {
     onPointerDown: (e) => {
       if (e.pointerType === 'mouse') return;
       clearTimeout(hold.current);
@@ -371,7 +435,7 @@ function Message({ m, opens, closes, mine, friendId, name, player, shares, open,
       <div className={['msg', mine && 'mine', card && 'card'].filter(Boolean).join(' ')} title={closes ? undefined : time(m.at)} {...press}>
         {m.wrapped && <WrappedMessage key={friendId + ':' + m.id} friendId={friendId} id={m.id} owner={mine ? null : name} />}
         {m.type === 'text' && (!m.wrapped || m.text !== 'MX Audio · Rückblick') && <p className="msg-text">{m.text}</p>}
-        {m.type === 'track' && <TrackCard m={m} name={name} player={player} />}
+        {m.type === 'track' && <TrackCard m={m} name={name} player={player} open={open} />}
         {m.type === 'playlist' && <PlaylistCard m={m} mine={mine} friendId={friendId} name={name} player={player} shares={shares} open={open} />}
       </div>
       {reacts && (
@@ -382,7 +446,7 @@ function Message({ m, opens, closes, mine, friendId, name, player, shares, open,
       )}
       {/* Innerhalb einer Gruppe nur für Screenreader; sichtbar steht die Zeit am Ende der Gruppe */}
       <time className={closes ? 'msg-time' : 'msg-time soc-sr'} dateTime={new Date(m.at).toISOString()}>
-        {time(m.at)}
+        {m.state === 'sending' ? 'Wird gesendet …' : time(m.at)}
       </time>
     </div>
   );
@@ -391,19 +455,31 @@ function Message({ m, opens, closes, mine, friendId, name, player, shares, open,
 // Die sechs Reaktionen über der Nachricht; die eigene ist markiert, erneutes Antippen nimmt sie zurück
 function ReactionBar({ current, onReact, onClose, mine }) {
   const bar = useRef(null);
+  // Sie schwebt über der Nachricht, ohne den Verlauf zu verschieben; ganz oben im Verlauf steht sie darunter
+  const [below, setBelow] = useState(false);
+  useLayoutEffect(() => {
+    const top = bar.current.closest('.chat-log')?.getBoundingClientRect().top ?? 0;
+    setBelow(bar.current.getBoundingClientRect().top < top + 4);
+  }, []);
   useEffect(() => {
     bar.current?.querySelector('button')?.focus({ preventScroll: true });
     const away = (e) => !bar.current?.contains(e.target) && onClose();
-    const key = (e) => e.key === 'Escape' && onClose();
+    // Esc schließt nur die Leiste, nicht gleich das Fenster des Chats darunter
+    const key = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    };
     document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', key);
+    document.addEventListener('keydown', key, true);
     return () => {
       document.removeEventListener('pointerdown', away, true);
-      document.removeEventListener('keydown', key);
+      document.removeEventListener('keydown', key, true);
     };
   }, [onClose]);
   return (
-    <div className={mine ? 'msg-react-bar mine' : 'msg-react-bar'} role="group" aria-label="Reagieren" ref={bar}>
+    <div className={['msg-react-bar', mine && 'mine', below && 'below'].filter(Boolean).join(' ')} role="group" aria-label="Reagieren" ref={bar}>
       {REACTIONS.map((emoji) => (
         <button key={emoji} aria-pressed={current === emoji} onClick={() => onReact(emoji)} aria-label={`Mit ${emoji} reagieren`}>
           {emoji}
@@ -429,22 +505,51 @@ export async function playTrackById(player, trackId, info, from) {
   player.playTracks([track], 0, { from });
 }
 
-// Geteilte Songs und Playlists als große Karte wie bei Spotify: Cover oben, darunter Titel, Künstler und Abspielen
-function TrackCard({ m, name, player }) {
-  const title = m.track?.name || 'Titel';
+// Abspielen auf einer Karte; läuft der Titel schon, hält derselbe Knopf ihn an
+function CardPlay({ name, onPlay, disabled, on = false, playing = false, player }) {
   return (
-    <div className="chat-card">
-      <Cover id={m.track?.albumId || null} size={360} />
-      <div className="chat-card-foot">
-        <span className="chat-card-text">
-          <strong>{title}</strong>
-          <small>{['Titel', m.track?.artist].filter(Boolean).join(' · ')}</small>
-        </span>
-        <button className="icon-btn chat-play" onClick={() => playTrackById(player, m.trackId, m.track, { label: 'Aus dem Chat', name })} aria-label={`${title} abspielen`} title="Abspielen">
-          <Icon name="play" size={18} />
+    <button className="icon-btn chat-play" onClick={on ? player.toggle : onPlay} disabled={disabled} aria-label={on && playing ? `${name} anhalten` : `${name} abspielen`} title={on && playing ? 'Anhalten' : 'Abspielen'}>
+      <Icon name={on && playing ? 'pause' : 'play'} size={18} />
+    </button>
+  );
+}
+
+// Geteilte Songs und Playlists als Karte: Cover mit etwas Rand auf einer Fläche in seiner eigenen Farbe, darunter Titel,
+// Künstler und Abspielen. Ein Tipp auf Cover oder Titel öffnet Album oder Playlist.
+function Card({ tint, art, title, sub, onOpen, openLabel, children }) {
+  const inner = (
+    <>
+      {art}
+      <span className="chat-card-text">
+        <strong>{title}</strong>
+        <small>{sub}</small>
+      </span>
+    </>
+  );
+  return (
+    <div className="chat-card" style={tint ? { '--card-tint': tint } : undefined}>
+      {onOpen ? (
+        <button className="chat-card-open" onClick={onOpen} aria-label={openLabel}>
+          {inner}
         </button>
-      </div>
+      ) : (
+        <div className="chat-card-open">{inner}</div>
+      )}
+      {children}
     </div>
+  );
+}
+
+function TrackCard({ m, name, player, open }) {
+  const title = m.track?.name || 'Titel';
+  const albumId = m.track?.albumId || null;
+  const tint = useTint(albumId);
+  const on = usePlayerValue((p) => p.track?.id === m.trackId);
+  const playing = usePlayerValue((p) => Boolean(p.playing));
+  return (
+    <Card tint={tint} art={<Cover id={albumId} size={360} />} title={title} sub={['Titel', m.track?.artist].filter(Boolean).join(' · ')} onOpen={albumId ? () => open({ type: 'album', id: albumId }) : null} openLabel={`Album zu ${title} öffnen`}>
+      <CardPlay name={title} on={on} playing={playing} player={player} onPlay={() => playTrackById(player, m.trackId, m.track, { label: 'Aus dem Chat', name })} />
+    </Card>
   );
 }
 
@@ -463,12 +568,10 @@ function PlaylistCard({ m, mine, name, player, shares, open }) {
   if (!active) {
     return (
       <div className="chat-card off">
-        <div className="chat-card-foot">
-          <span className="chat-card-text">
-            <strong>{playlist.name || 'Playlist'}</strong>
-            <small>Playlist · nicht mehr geteilt</small>
-          </span>
-        </div>
+        <span className="chat-card-text">
+          <strong>{playlist.name || 'Playlist'}</strong>
+          <small>Playlist · nicht mehr geteilt</small>
+        </span>
       </div>
     );
   }
@@ -495,28 +598,14 @@ function PlaylistCard({ m, mine, name, player, shares, open }) {
   };
   return (
     <>
-      <div className="chat-card">
-        <PlaylistArt id={playlist.id} imageId={null} size={360} />
-        <div className="chat-card-foot">
-          <span className="chat-card-text">
-            <strong>{playlist.name}</strong>
-            <small>Playlist · live geteilt</small>
-          </span>
-          <button className="icon-btn chat-play" onClick={play} disabled={busy} aria-label={`${playlist.name} abspielen`} title="Abspielen">
-            <Icon name="play" size={18} />
-          </button>
-        </div>
-      </div>
-      <div className="chat-card-actions">
-        <button className="ghost" onClick={() => open({ type: 'playlist', id: playlist.id, name: playlist.name })}>
-          Öffnen
+      <Card art={<PlaylistArt id={playlist.id} imageId={null} size={360} />} title={playlist.name} sub="Playlist · live geteilt" onOpen={() => open({ type: 'playlist', id: playlist.id, name: playlist.name })} openLabel={`Playlist ${playlist.name} öffnen`}>
+        <CardPlay name={playlist.name} onPlay={play} disabled={busy} player={player} />
+      </Card>
+      {mine && (
+        <button className="ghost chat-card-stop" onClick={stop} disabled={busy}>
+          Freigabe beenden
         </button>
-        {mine && (
-          <button className="ghost" onClick={stop} disabled={busy}>
-            Freigabe beenden
-          </button>
-        )}
-      </div>
+      )}
     </>
   );
 }
@@ -598,7 +687,7 @@ function WrappedMessage({ friendId, id, owner }) {
   return (
     <>
       <button ref={ref} className="msg-wrapped" disabled={!src} onClick={() => setOpen(true)} aria-label={recap ? 'Rückblick ansehen' : undefined}>
-        {src ? <img src={src} alt={recap ? '' : 'Rückblick vergrößern'} /> : src === false ? 'Karte nicht verfügbar' : 'Rückblick …'}
+        {src ? <img src={src} alt={recap ? '' : 'Rückblick vergrößern'} /> : src === false ? 'Karte nicht verfügbar' : 'Rückblick wird geladen …'}
         {recap && (
           <span className="msg-wrapped-play">
             <Icon name="play" size={18} />
