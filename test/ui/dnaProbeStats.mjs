@@ -21,7 +21,10 @@ try {
     r.scroll = await measureScroll(page, '.page-wrap');
     for (const range of ['30', '365', 'all']) {
       await page.eval(`document.querySelector('.page-wrap').scrollTop = 0`);
-      await page.click(`js:[...document.querySelectorAll('.stats .stat-chips button')].find((b) => b.innerText.trim() === ${JSON.stringify({ 30: 'Monat', 365: 'Jahr', all: 'Alles' }[range])})`);
+      // Zeitraum steht seit 21.12.2026 in einem Menü im Kopf
+      await page.click('.stats .stat-range');
+      await sleep(600);
+      await page.click(`js:[...document.querySelectorAll('button.view-choice')].find((b) => b.innerText.trim() === ${JSON.stringify({ 30: 'Monat', 365: 'Jahr', all: 'Alles' }[range])})`);
       await sleep(1200);
       r[`layout-${range}`] = (await layoutCheck(page, '.stats')).overflow;
       await shot(page, `${tag}-stats-${range}`);

@@ -6,6 +6,9 @@ import Friends from './Friends.jsx';
 import Art from '../Art.jsx';
 import { LastfmConnect, useLastfm } from './Lastfm.jsx';
 import { MyAvatar } from '../MyAvatar.jsx';
+import Menu from '../Menu.jsx';
+import { Icon } from '../icons.jsx';
+import { Switch } from '../settings/parts.jsx';
 import { showProfile, useFriends, watchLists } from '../social.js';
 import { useTint } from '../tint.js';
 import Waiting from '../Waiting.jsx';
@@ -64,11 +67,6 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
   const useFm = Boolean(lastfmStatus?.connected) && withLastfm;
   const [scrobbles, setScrobbles] = useState(null);
   const [connecting, setConnecting] = useState(false);
-  // Am Handy läuft die Zeitraum-Leiste seitlich: der gewählte Zeitraum bleibt in Sicht
-  const rangeBar = useRef(null);
-  useEffect(() => {
-    rangeBar.current?.querySelector('button[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [range]);
 
   useEffect(() => {
     let alive = true;
@@ -191,29 +189,35 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
 
   return (
     <div className={`stats${(who === 'me' && hasData) || groupReady ? ' sx-tinted' : ''}`} style={tint ? { '--sx-tint': tint } : undefined}>
-      {/* Ein ruhiger Kopf wie die Chips in Suche und Bibliothek: wer, dann der Zeitraum, am PC in einer Reihe.
-          Last.fm rechts als Schalter */}
+      {/* Ruhiger Kopf (Maxims Wunsch „cleaner“, Vorschlag GPT Sol, 21.12.2026): links „Ich“ und „Freunde“ als Text-Reiter mit
+          grüner Linie, rechts der Zeitraum als Menü („Jahr ⌄“). Last.fm steht als Schalter unter den Zahlen. Vorher
+          sieben Chips in zwei Reihen. */}
       <div className="stats-head">
-        <div className="stat-chips" role="group" aria-label="Statistik von">
+        <div className="stat-tabs" role="group" aria-label="Statistik von">
           <button aria-pressed={who === 'me'} onClick={() => setWho('me')}>
             Ich
           </button>
           <button aria-pressed={who === 'friends'} onClick={() => setWho('friends')}>
             Freunde
           </button>
-          {lastfmStatus?.connected && who === 'me' && (
-            <button className="stat-chip-fm" aria-pressed={withLastfm} onClick={() => setWithLastfm(!withLastfm)} title={withLastfm ? 'Last.fm zählt mit. Antippen: nur dein Server' : 'Nur dein Server. Antippen: Last.fm dazunehmen'}>
-              Last.fm
-            </button>
-          )}
         </div>
-        <div className="stat-chips" role="group" aria-label="Zeitraum" ref={rangeBar}>
+        <Menu
+          label="Zeitraum"
+          className="stat-range"
+          face={
+            <>
+              <span>{RANGES.find(([id]) => id === range)?.[1]}</span>
+              <Icon name="chevron-down" size={14} />
+            </>
+          }
+        >
           {RANGES.map(([id, label]) => (
-            <button key={id} aria-pressed={range === id} onClick={() => setRange(id)}>
+            <button key={id} role="menuitem" className="view-choice" aria-current={range === id ? 'true' : undefined} onClick={() => setRange(id)}>
               {label}
+              {range === id && <Icon name="check" size={16} />}
             </button>
           ))}
-        </div>
+        </Menu>
       </div>
 
       {/* Freunde: oben wie „Ich“, nur für alle zusammen; darunter, was gerade läuft, die Rangliste und der Geschmack */}
@@ -245,6 +249,13 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
             </button>
           </p>
         </header>
+      )}
+      {/* Last.fm mitzählen: nur bei verbundenem Konto, als Zeile mit Schalter (vorher Chip im Kopf) */}
+      {lastfmStatus?.connected && (
+        <label className="stat-fm-row">
+          <span>Last.fm mitzählen</span>
+          <Switch checked={withLastfm} onChange={setWithLastfm} label="Last.fm mitzählen" />
+        </label>
       )}
       {/* Ein Rückblick je Zeitraum, dieselben Jahreszahlen wie im Kopf */}
       <div className="sx-recaps">

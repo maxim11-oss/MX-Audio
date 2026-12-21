@@ -59,7 +59,7 @@ try {
     }
     // Freunde
     await page.eval(`document.querySelector('.page-wrap').scrollTop = 0`);
-    await page.click('js:[...document.querySelectorAll(".stat-chips button")].find((b) => b.innerText.trim() === "Freunde")');
+    await page.click('js:[...document.querySelectorAll(".stat-tabs button")].find((b) => b.innerText.trim() === "Freunde")');
     await sleep(2000);
     res.friends = (await layoutCheck(page, '.stats')).overflow;
     await shot(page, `${tag}-stat-freunde`);

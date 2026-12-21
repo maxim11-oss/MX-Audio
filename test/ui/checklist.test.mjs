@@ -249,12 +249,21 @@ async function fakeLastfm(page) {
   }));
   await page.fake('*/api/lastfm/weeks*', () => ({ weeks: [] }));
 }
+// Zeitraum wählen: Seit 21.12.2026 ein Menü im Kopf („Jahr ⌄“) statt einer Reihe Chips
+async function pickRange(page, label) {
+  await page.click('.stats .stat-range');
+  const item = `js:[...document.querySelectorAll("button.view-choice")].find((b) => b.innerText.trim() === ${JSON.stringify(label)})`;
+  await page.waitFor(`!!${item.slice(3)}`, `Zeitraum ${label} im Menü`);
+  // Am Handy gleitet das Sheet herein; erst tippen, wenn es steht
+  await sleep(500);
+  await page.click(item);
+}
 async function openStats(page) {
   await page.goto(stack.web);
   await settledHome(page);
   await page.click('button[aria-label="Konto und Menü"]');
   await page.click('js:[...document.querySelectorAll("[role=menuitem], [role=menu] button")].find((e) => e.innerText.trim() === "Statistik")');
-  await page.waitFor('!!document.querySelector(".stat-chip-fm")', 'Statistik mit Last.fm-Schalter', 30000);
+  await page.waitFor('!!document.querySelector(".stat-fm-row input")', 'Statistik mit Last.fm-Schalter', 30000);
   await sleep(1500);
 }
 
@@ -317,7 +326,7 @@ test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach 
   const page = await browser.newPage();
   await fakeLastfm(page);
   await openStats(page);
-  const chip = () => page.run(() => document.querySelector('.stat-chip-fm').getAttribute('aria-pressed'));
+  const chip = () => page.run(() => String(document.querySelector('.stat-fm-row input').checked));
   const lastfmShown = () => page.run(() => document.querySelector('main').innerText.includes('Nur Bei Lastfm'));
   assert.equal(await chip(), 'true');
   assert.ok(await lastfmShown(), 'Mit Last.fm fehlt der Künstler, den nur Last.fm kennt');
@@ -333,15 +342,17 @@ test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach 
   // Die Minuten-Kachel fiel am 5.12. weg (Minuten stehen im Kopfsatz, f97f1cc); gibt es sie wieder, gilt die Prüfung
   if (tiles.minutesLines !== null) assert.equal(tiles.minutesLines, 1, 'Minuten brechen um');
 
-  await page.click('.stat-chip-fm');
-  await page.waitFor(`document.querySelector('.stat-chip-fm').getAttribute('aria-pressed') === 'false'`, 'Schalter aus');
+  // Der Schalter steht unter den Zahlen: erst tippen, wenn sie da sind (sonst rutscht er unter dem Tipp weg)
+  await page.waitFor(`!!document.querySelector('.sx-hero')`, 'Zahlen der Statistik');
+  await page.click('.stat-fm-row input');
+  await page.waitFor(`document.querySelector('.stat-fm-row input').checked === false`, 'Schalter aus');
   await page.waitFor(`!document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'Ranglisten ohne Last.fm');
 
   // „Neustart“: Seite neu laden, die Wahl bleibt
   await openStats(page);
   assert.equal(await chip(), 'false');
   assert.equal(await lastfmShown(), false);
-  await page.click('.stat-chip-fm');
+  await page.click('.stat-fm-row input');
   await page.waitFor(`document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'wieder mit Last.fm');
   await openStats(page);
   assert.equal(await chip(), 'true');
@@ -353,7 +364,7 @@ test('Statistik: die Woche geht von Montag bis Sonntag', { skip }, async () => {
   await fakeLastfm(page);
   await page.fake('*/api/music/stats*', () => ({ range: '7', days: 7, plays: 3, seconds: 720, tracks: 2, activeDays: 1, since: null, perDay: [], heat: [], topTracks: [], topArtists: [{ id: IDS.kanye, name: 'Kanye West', plays: 3, seconds: 720, hasImage: false }], topAlbums: [] }));
   await openStats(page);
-  await page.click('js:[...document.querySelectorAll(".stat-chips button")].find((e) => e.innerText.trim() === "Woche")');
+  await pickRange(page, 'Woche');
   await page.waitFor(`document.querySelector('.stat-lead')?.innerText.includes('diese Woche') && document.querySelectorAll('.bars button').length === 7`, 'sieben Tage');
   const days = await page.run(() => [...document.querySelectorAll('.bars button')].map((b) => b.getAttribute('aria-label').slice(0, 2)));
   assert.deepEqual(days, ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']);
@@ -384,9 +395,9 @@ test('Statistik am Tablet hochkant: große Zahl und Karten passen in die schmale
     assert.ok(fit.heroRight <= fit.width, `Zahl läuft über den Rand: ${JSON.stringify(fit)}`);
     assert.equal(fit.hscroll, false, 'waagerechte Scrollleiste');
     assert.ok(fit.tiles.every((w) => w > 350), `Karten zu schmal (nicht untereinander): ${fit.tiles.join(', ')}`);
-    // Alle Zeiträume sichtbar, kein seitlich verstecktes „Jahr“
-    const chips = await page.run(() => [...document.querySelectorAll('.stats-head .stat-chips button')].map((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
-    assert.ok(chips.every(Boolean), 'ein Zeitraum liegt außerhalb des Bildes');
+    // Reiter und Zeitraum-Knopf vollständig im Bild
+    const chips = await page.run(() => [...document.querySelectorAll('.stats-head .stat-tabs button, .stats-head .stat-range')].map((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
+    assert.ok(chips.length === 3 && chips.every(Boolean), 'Reiter oder Zeitraum liegt außerhalb des Bildes');
 
     // Fehler: Meldung mit Knopf, nach dem Neuversuch steht die Statistik da
     mode = 'error';
@@ -929,7 +940,7 @@ test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', { sk
   try {
     await openStats(page);
     assert.equal(years, 0);
-    await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Jahr")');
+    await pickRange(page, 'Jahr');
     await page.waitFor('!!document.querySelector(".recap-entry:not(.story-entry)")', 'Jahresrückblick');
     await page.click('.recap-entry:not(.story-entry)');
     await page.waitFor('!!document.querySelector(".recap-content")', 'Vollbild');
@@ -993,7 +1004,7 @@ test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', { sk
     await page.click('.recap-controls [aria-label="Schließen"]');
     assert.equal(years, 1);
     await page.resize(420, 933, true);
-    await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Freunde")');
+    await page.click('js:[...document.querySelectorAll(".stat-tabs button")].find(e => e.innerText === "Freunde")');
     await page.waitFor('document.querySelectorAll(".sx-faces .stat-avatar").length === 4', 'Vier Profilbilder', 10000);
     assert.equal(comparisons, 2);
     assert.ok(await page.run(() => {
@@ -1079,7 +1090,7 @@ test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde
   try {
     await openStats(page);
     for (const who of ['Ich', 'Freunde']) {
-      await page.click(`js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "${who}")`);
+      await page.click(`js:[...document.querySelectorAll(".stat-tabs button")].find(e => e.innerText === "${who}")`);
       await page.waitFor('[...document.querySelectorAll(".stat-albums")].filter(e => e.offsetParent).length > 1', who);
       for (const [width, height] of [[3200, 1800], [1920, 1080], [1280, 720]]) {
         await page.resize(width, height);
@@ -1109,7 +1120,7 @@ test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde
       await page.waitFor('!document.querySelector(".stat-page")', 'geschlossen');
     }
     // „Minuten mit Freunden“ bei „Ich“: am Handy eine wischbare Reihe, am Tablet mit content-visibility; der Ring bleibt ganz
-    await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Ich")');
+    await page.click('js:[...document.querySelectorAll(".stat-tabs button")].find(e => e.innerText === "Ich")');
     await page.waitFor('[...document.querySelectorAll(".stat-people .stat-avatar.live")].some(e => e.offsetParent)', 'Minuten mit Freunden');
     for (const [width, height] of [[420, 933], [1280, 800]]) {
       await page.resize(width, height, true);
@@ -1189,7 +1200,7 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
     const result = await page.eval(`import('/src/StatStory.jsx').then(m => m.storyInfo('week', {topTracks: ${JSON.stringify(topTracks)}}).tracks.map(t => t.plays))`);
     assert.deepEqual(result, [7]);
     for (const period of ['Woche', 'Monat']) {
-      if (period === 'Monat') await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Monat")');
+      if (period === 'Monat') await pickRange(page, 'Monat');
       const title = period === 'Monat' ? 'Monatsrückblick' : 'Wochenrückblick';
       await page.waitFor(`document.querySelector(".story-entry strong")?.textContent === "${title}"`, period + ' gezeichnet');
       await page.click('.story-entry');
@@ -1260,7 +1271,7 @@ test('Jahr mit einem langen Songtitel, fehlendem Cover und reduzierter Bewegung'
     await page.click('button[aria-label="Menü öffnen"]');
     await page.click('js:[...document.querySelectorAll(".phone-menu-links button")].find(e => e.innerText.trim() === "Statistik")');
     await page.waitFor('!!document.querySelector(".stats .stats-head")', 'Statistik');
-    await page.click('js:[...document.querySelectorAll(".stat-chips button")].find(e => e.innerText === "Jahr")');
+    await pickRange(page, 'Jahr');
     await page.click('.recap-year');
     await page.waitFor('!!document.querySelector(".recap-controls [aria-label=Fortsetzen]")', 'Manuell starten');
     assert.equal(await page.eval('document.querySelectorAll(".recap-progress li").length'), 4);

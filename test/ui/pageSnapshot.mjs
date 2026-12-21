@@ -190,7 +190,7 @@ const SCENES = {
     await menu(page, 'Statistik');
     await page.waitFor(`!!document.querySelector('.stats')`, 'Statistik');
     await capture(page, dir, 'statistik-ich');
-    await page.click(`js:[...document.querySelectorAll('.stats-head .stat-chips button, .stats button')].find((e) => e.innerText.trim() === 'Freunde' && e.getClientRects().length)`);
+    await page.click(`js:[...document.querySelectorAll('.stats-head .stat-tabs button, .stats button')].find((e) => e.innerText.trim() === 'Freunde' && e.getClientRects().length)`);
     await capture(page, dir, 'statistik-freunde');
   },
   verlauf: async (page, stack, dir) => {
