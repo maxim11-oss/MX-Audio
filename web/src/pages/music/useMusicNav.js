@@ -1,6 +1,6 @@
 // Gewählter Reiter und Regal der Musikseite (vom letzten Mal gemerkt) sowie die Plätze der Seitenleiste und der
 // Leiste oben am PC. Die Reihenfolge der Effekte ist dieselbe wie vorher in Music().
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { isNative } from '../../api.js';
 import { touchWide } from '../../tablet.js';
 import { useWindowFrame } from '../../TitleBar.jsx';
@@ -37,7 +37,8 @@ export function useSidebar(narrow) {
   const locked = !narrow && touchWide();
   // Platz für die Leiste über allem am PC (App.jsx)
   const [topbar, setTopbar] = useState(null);
-  useEffect(() => setTopbar(document.getElementById('topbar')), []);
+  // Vor dem ersten Zeichnen: Sonst steht die Leiste ein Bild lang leer da und schiebt danach alles 57 px nach unten
+  useLayoutEffect(() => setTopbar(document.getElementById('topbar')), []);
   // Windows-App: Leiste und Fensterknöpfe in einer Zeile (TitleBar.jsx)
   useWindowFrame();
   return { sidebar, setSidebar, side, locked, topbar };

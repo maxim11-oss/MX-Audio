@@ -8,10 +8,35 @@ import { startSocial, useSocialAvailable, useUnread } from '../../social.js';
 import { resumePrivateSession } from '../../privateSession.js';
 import { resumeJam, resetJam } from '../../jam.js';
 
+// Zuletzt bekannter Stand „verbunden“: Die Seite steht damit gleich beim Start, statt erst nach der Antwort des
+// Servers samt Leiste oben ins Bild zu springen. Die echte Antwort ersetzt ihn kurz darauf.
+const LAST = 'musikapp.lastStatus';
+function remembered() {
+  try {
+    const last = JSON.parse(localStorage.getItem(LAST) || 'null');
+    return last?.connected ? { connected: true, userName: last.userName || null, remembered: true } : null;
+  } catch {
+    return null;
+  }
+}
+function remember(status) {
+  try {
+    if (status?.connected) localStorage.setItem(LAST, JSON.stringify({ connected: true, userName: status.userName || null }));
+    else localStorage.removeItem(LAST);
+  } catch {
+    // ohne Speicher eben wie früher
+  }
+}
+
 export function useMusicAccount(tab, setTab) {
-  const [status, setStatus] = useState(null);
+  const [status, setStatus] = useState(remembered);
   const loadStatus = useCallback(() => {
-    api('/music/status').then(setStatus).catch((err) => setStatus({ error: err.message }));
+    api('/music/status')
+      .then((next) => {
+        remember(next);
+        setStatus(next);
+      })
+      .catch((err) => setStatus({ error: err.message }));
   }, []);
   useEffect(loadStatus, [loadStatus]);
   // Nach der Anmeldung gleich nachsehen, was auf den anderen Geräten des Kontos läuft (devices.js)
