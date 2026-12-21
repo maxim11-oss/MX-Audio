@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { api, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
@@ -6,6 +7,8 @@ import { tap } from './haptics.js';
 import { Icon } from './icons.jsx';
 import { loadPlaylist } from './offline.js';
 import { toTrack } from './player.jsx';
+import { ListArt, artOf, knownArt } from './playlistArt.jsx';
+import { liftItem, moved } from './pages/music/dragSort.js';
 
 // Vollbild "Playlist bearbeiten" (am PC ein zentrierter Dialog). Geöffnet über das Ereignis
 // app:playlist-edit mit detail { id, name, imageId }. Gespeichert wird erst mit "Speichern".
@@ -110,74 +113,40 @@ function Editor({ id, name: startName, imageId, onClose }) {
     }
   };
 
-  const move = (from, to) => {
-    if (to < 0 || to >= items.length || from === to) return;
-    setItems((list) => {
-      const next = list.slice();
-      next.splice(to, 0, next.splice(from, 1)[0]);
-      return next;
-    });
-  };
+  const move = (from, to) => setItems((list) => moved(list, from, to));
 
-  // Ziehen am Griff: die gezogene Zeile folgt dem Finger, die übrigen rücken beiseite
+  // Ziehen am Griff: die gezogene Zeile folgt dem Finger, die übrigen rücken beiseite (dragSort.js)
   const grip = (i) => ({
     onPointerDown(e) {
-      if (e.button > 0) return;
+      if (e.button > 0 || lift.current) return;
       const row = e.currentTarget.closest('li');
-      const list = row.parentElement;
-      const scroller = row.closest('.pl-body');
-      lift.current = { i, to: i, row, list, scroller, y: e.clientY, scroll: scroller.scrollTop, rects: [...list.children].map((n) => n.getBoundingClientRect()), height: row.offsetHeight };
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
         /* ohne Zeiger-Erfassung weiter */
       }
+      lift.current = liftItem({ items: [...row.parentElement.children], from: i, x: e.clientX, y: e.clientY, vertical: true, onSlot: () => tap(6) });
       setDragging(i);
       tap(10);
     },
-    onPointerMove(e) {
-      const g = lift.current;
-      if (!g) return;
-      const box = g.scroller.getBoundingClientRect();
-      if (e.clientY < box.top + 48) g.scroller.scrollTop -= 8;
-      else if (e.clientY > box.bottom - 48) g.scroller.scrollTop += 8;
-      const dy = e.clientY - g.y + (g.scroller.scrollTop - g.scroll);
-      g.row.style.transform = `translate3d(0, ${dy}px, 0)`;
-      const rect = g.rects[g.i];
-      const middle = rect.top + rect.height / 2 + dy;
-      const at = g.rects.findIndex((r) => middle >= r.top && middle < r.bottom);
-      const to = at === -1 ? (middle < g.rects[0].top ? 0 : g.rects.length - 1) : at;
-      if (to !== g.to) {
-        g.to = to;
-        tap(6);
-      }
-      [...g.list.children].forEach((li, k) => {
-        if (k === g.i) return;
-        const shift = g.i < g.to && k > g.i && k <= g.to ? -g.height : g.i > g.to && k >= g.to && k < g.i ? g.height : 0;
-        li.style.transform = shift ? `translate3d(0, ${shift}px, 0)` : '';
-      });
-    },
-    onPointerUp: (e) => release(e, false),
-    onPointerCancel: (e) => release(e, true),
+    onPointerMove: (e) => lift.current?.move(e.clientX, e.clientY),
+    onPointerUp: () => release(false),
+    onPointerCancel: () => release(true),
     onKeyDown(e) {
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       e.preventDefault();
       move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
     },
   });
-  const release = (e, cancelled) => {
-    const g = lift.current;
-    if (!g) return;
-    lift.current = null;
-    [...g.list.children].forEach((li) => {
-      li.style.transform = '';
-    });
-    setDragging(null);
-    if (!cancelled && g.to !== g.i) {
-      move(g.i, g.to);
-      tap(15);
-    }
-  };
+  const release = (cancelled) =>
+    lift.current?.drop((from, to) => {
+      lift.current = null;
+      flushSync(() => {
+        setDragging(null);
+        move(from, to);
+      });
+      if (from !== to) tap(15);
+    }, cancelled);
 
   const save = async () => {
     setBusy('Speichert …');
@@ -254,7 +223,8 @@ function Editor({ id, name: startName, imageId, onClose }) {
 
   const shown = picture ? picture.preview : null;
   const showRemove = picture ? Boolean(picture.data) : hasImage;
-  const fallback = items[0] ? toTrack(items[0]).imageId : null;
+  // Ohne eigenes Bild dasselbe Mosaik wie auf der Seite; es folgt der neuen Reihenfolge sofort
+  const mosaic = loaded ? artOf(items) : knownArt(id) || [];
 
   return (
     <Dialog className="pl-sheet pl-edit" label="Playlist bearbeiten" onClose={onClose}>
@@ -274,7 +244,7 @@ function Editor({ id, name: startName, imageId, onClose }) {
           <>
             <div className="pl-art">
               <div className="pl-art-img">
-                {shown ? <img className="cover" src={shown} alt="" /> : <Cover id={hasImage ? imageId || id : fallback} size={360} eager />}
+                {shown ? <img className="cover" src={shown} alt="" /> : showRemove ? <Cover id={imageId || id} size={360} eager /> : mosaic.length ? <ListArt ids={mosaic} /> : <Cover id={null} />}
               </div>
               <input ref={file} type="file" accept="image/*" hidden onChange={pick} />
               <div className="pl-art-actions">

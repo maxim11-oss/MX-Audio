@@ -77,7 +77,7 @@ export const HEAD_H = 36;
 export const OVERSCAN = 320;
 
 // Das eigentliche Speichern, unabhängig vom Dialog (der ist da meist schon zu)
-export async function finishSave(plan, ids, io, getPlayer) {
+export async function finishSave(plan, ids, io, getPlayer, gone) {
   let results;
   try {
     results = await applyChanges(plan, ids, io, { trusted: true, limit: 4 });
@@ -108,5 +108,8 @@ export async function finishSave(plan, ids, io, getPlayer) {
     if (result.added > 0) touched.push(id);
   }
   if (touched.length) rememberPlaylists(touched);
-  if (!summary.ok) notice(failureText(summary), 6000);
+  if (summary.ok) return;
+  // Erst wenn der Dialog weg ist: Der Hinweis hinge sonst in ihm und verschwände mit ihm
+  await gone;
+  notice(failureText(summary), 6000);
 }

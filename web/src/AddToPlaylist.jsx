@@ -105,16 +105,21 @@ export default function AddToPlaylist({ tracks, anchor, onClose }) {
   const counts = useRef(new Map()); // Playlist -> Anzahl beim Laden (für freshEntries)
 
   // ── Schließen ──
-  const close = useCallback(() => {
+  const shut = useCallback((then) => {
     if (going.current) return;
     going.current = true;
-    if (!sheet || !panel.current) {
+    const gone = () => {
       leave.current();
+      if (then) setTimeout(then);
+    };
+    if (!sheet || !panel.current) {
+      gone();
       return;
     }
     setClosing(true);
-    slideOut(panel.current, () => leave.current());
+    slideOut(panel.current, gone);
   }, [sheet]);
+  const close = useCallback(() => shut(), [shut]);
 
   // Herunterziehen schließt das Sheet (nur wenn die Liste ganz oben steht, sonst scrollt sie)
   useEffect(() => {
@@ -402,11 +407,12 @@ export default function AddToPlaylist({ tracks, anchor, onClose }) {
     const live = playerRef.current;
     const expected = summarize(expectedResults(jobs)).saved;
     tap();
-    if (expected) notice(expected, 2400);
     // Herzen sofort setzen, ohne Anfrage (die macht applyChanges)
     for (const job of jobs) if (job.target.kind === 'favorites') live?.markFavorite?.(job.choice === 'on' ? job.add : job.remove, job.choice === 'on');
-    close();
-    finishSave(jobs, wanted, io, () => playerRef.current);
+    // Bestätigt wird, sobald der Dialog weg ist: Ein Hinweis davor hängt im Dialog und verschwindet mit ihm
+    const gone = new Promise((resolve) => shut(resolve));
+    if (expected) gone.then(() => notice(expected, 2600));
+    finishSave(jobs, wanted, io, () => playerRef.current, gone);
   };
 
   // ── Tastatur: Pfeile, Pos1/Ende, Enter im Suchfeld geht zur ersten Zeile ──

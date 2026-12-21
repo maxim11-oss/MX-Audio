@@ -9,7 +9,8 @@ import { toTrack, usePlayerActions } from '../../player.jsx';
 import { compareNames } from '../../sortName.js';
 import { tap } from '../../haptics.js';
 import { notice } from '../../toast.js';
-import { PlaylistArt } from '../../playlistArt.jsx';
+import { FolderArt, PlaylistArt } from '../../playlistArt.jsx';
+import { ListMotion } from './ListMotion.jsx';
 import { touchWide } from '../../tablet.js';
 import { isPinned, isSpecialPin, pinOrder, setPinOrder, usePins } from '../../pins.js';
 import { useLibrary } from '../../library.js';
@@ -25,6 +26,8 @@ import { useLoad, usePlaylistsVersion, peekAll } from './loading.jsx';
 import { LOCAL_FROM } from './LocalDownloads.jsx';
 import { newPlaylist } from './PlaylistDialogs.jsx';
 import { openImport } from './lazy.js';
+
+const countText = (n) => (n === 1 ? '1 Playlist' : `${n} Playlists`);
 
 // Deine Bibliothek wie bei Spotify, am Handy als Seite und am PC links in der Seitenleiste (side):
 // Favoriten und Heruntergeladen, dann Angeheftetes in eigener Reihenfolge, dann der Rest sortiert. Ohne Chip
@@ -76,7 +79,8 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
   // Reihenfolge aller Angehefteten (auch was der Chip ausblendet), wie gezogen; Favoriten und Heruntergeladen ohne
   // eigenen Platz stehen vorn
   const orderIds = pinOrder(pins);
-  // Gezogen: an die Stelle der Kachel darunter
+  // Gezogen: an die Stelle der Kachel, deren Platz sie eingenommen hat
+  const holdMotion = useRef(false);
   const drag = usePinDrag((from, to) => {
     const ids = [...orderIds];
     const at = ids.indexOf(to);
@@ -84,7 +88,7 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
     ids.splice(ids.indexOf(from), 1);
     ids.splice(at, 0, from);
     setPinOrder(ids);
-  });
+  }, holdMotion);
   const [ownFilter, setOwnFilter] = useState(() => (side ? remembered('musikapp.sideFilter', [['all'], ...LIB_FILTERS], 'all') : 'all'));
   useEffect(() => {
     if (side) remember('musikapp.sideFilter', ownFilter);
@@ -226,11 +230,13 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
       added: addedAt(artist.Id),
       creator: artist.Name,
     });
-    // Ordner zählen ihre Playlists, die es bei Jellyfin noch gibt
+    // Was in den Ordnern liegt (nur Playlists, die es bei Jellyfin noch gibt): für Anzahl, Bild und Sortierung. Ein
+    // Ordner gilt als zuletzt gespielt, wenn eine seiner Playlists es war; sonst stünde er immer ganz unten.
     const inFolders = new Map();
     for (const item of library) {
       const folder = folderOf(library, item);
-      if (folder && playlistById.has(item.id)) inFolders.set(folder, (inFolders.get(folder) || 0) + 1);
+      const list = folder && playlistById.get(item.id);
+      if (list) inFolders.set(folder, [...(inFolders.get(folder) || []), list]);
     }
     // Nur was in der Bibliothek steht; was es bei Jellyfin nicht mehr gibt, fällt weg. In einem geöffneten Ordner nur
     // seine Playlists; sonst stehen Playlists aus Ordnern nicht oben (inFolder), werden aber bei der Suche gefunden.
@@ -240,8 +246,9 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
       if (filter !== 'all' && kind !== filter) continue;
       if (item.type === 'folder') {
         if (openFolder) continue;
-        const count = inFolders.get(item.id) || 0;
-        entries.push({ type: 'folder', id: item.id, name: item.name, sub: `Ordner · ${count === 1 ? '1 Playlist' : `${count} Playlists`}`, played: '', added: addedAt(item.id), creator: '' });
+        const inside = inFolders.get(item.id) || [];
+        const latest = inside.reduce((max, list) => ((list.UserData?.LastPlayedDate || '') > max ? list.UserData.LastPlayedDate : max), '');
+        entries.push({ type: 'folder', id: item.id, name: item.name, sub: `Ordner · ${countText(inside.length)}`, lists: inside.slice(0, 4).map((list) => ({ id: list.Id, imageId: imageOf(list) })), played: latest, added: addedAt(item.id), creator: '' });
       } else if (item.type === 'playlist') {
         const list = playlistById.get(item.id);
         const folder = folderOf(library, item);
@@ -345,10 +352,14 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
           <button className="icon-btn" onClick={() => setFolderOpen(null)} aria-label="Zurück zur Bibliothek" title="Zurück zur Bibliothek">
             <Icon name="back" size={20} />
           </button>
-          <h3>{library.find((e) => e.id === openFolder)?.name}</h3>
+          <FolderArt lists={entries.slice(0, 4)} />
+          <div>
+            <h3>{library.find((e) => e.id === openFolder)?.name}</h3>
+            <p>Ordner · {countText(entries.length)}</p>
+          </div>
         </div>
       )}
-      <div className={drag.dragging ? `${listClass} reordering` : listClass}>
+      <ListMotion k={`${filter}|${sort}|${shape}|${side ? '' : layout}|${openFolder}|${q}|${orderIds.join()}`} hold={holdMotion} className={drag.dragging ? `${listClass} reordering` : listClass}>
         {pinnedShown.map(({ id, special, entry }) => {
           if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
           if (special) return <LibRow key={id} entry={special.entry} open={open} {...rowExtras(special.entry)} pinned current={current === id} art={special.art} drag={drag.props(id)} bare={bare} />;
@@ -369,11 +380,11 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
             {...rowExtras(entry)}
           />
         ))}
-      </div>
+      </ListMotion>
       {railOn && letters.length > 4 && <AlphaRail letters={letters} />}
       {q && !pinnedShown.length && !rest.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
       {/* Leerzustand wie bei Spotify; solange Alben und Künstler noch laden (missing), wäre er falsch */}
-      {openFolder && !q && !rest.length && <p className="widget-note lib-empty">Dieser Ordner ist leer. Leg eine Playlist über ihr Menü hinein („In Ordner verschieben …“).</p>}
+      {openFolder && !q && !rest.length && <p className="widget-note lib-empty">Hier liegt noch keine Playlist. Halte eine Playlist gedrückt oder klick sie mit rechts an und wähle „In Ordner verschieben …“.</p>}
       {!openFolder && !q && !rest.length && !missing.length && !pinnedShown.some((p) => !p.special) && <p className="widget-note lib-empty">{LIB_EMPTY[filter]}</p>}
     </>
   );
