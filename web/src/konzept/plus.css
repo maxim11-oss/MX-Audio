@@ -1,0 +1,225 @@
+/* ── D-plus: Feinschliff im Gefühl (21.12.2026) ──────────────────────────────────────────────────────────────────
+   Nichts neu erfunden: Aufbau, Farben, Schrift und Formen bleiben. Diese Schicht ändert nur, wie sich Dinge bewegen
+   und wie sie aufeinander antworten. Sie lädt als letzte (main.jsx), damit sie sich als Ganzes prüfen und
+   zurücknehmen lässt. Bewegt werden nur transform und opacity; bei „Bewegung reduzieren“ bleibt alles still.
+
+   1. Bewegungstokens (ergänzen --m-… aus styles.css)
+   2. Großer Player am Handy: Cover fliegt aus der Leiste an seinen Platz (konzept/coverFlight.js)
+   3. Großer Player: Farbe wechselt beim Titelwechsel weich statt hart
+   4. Albumseite am Handy: Cover tritt beim Scrollen zurück, oben erscheint die Leiste mit Titel und Play
+   5. Herz: kleiner Moment beim Liken (konzept/Heart.jsx)
+   6. Player-Leiste: Titelwechsel blendet auch am PC über (die Tönung aus der Coverfarbe hat sie am Handy schon;
+      am PC bleibt sie auf dem schwarzen Grund, size-color.css) */
+
+/* ── 1. Tokens ─────────────────────────────────────────────────────────────── */
+:root {
+  /* Weich los und weich an, für Dinge, die an ihren Platz zurückkehren oder ineinander übergehen (= EASE.inOut) */
+  --m-ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Farbwechsel großer Flächen: langsam genug, dass man ihn nicht als Schnitt wahrnimmt */
+  --m-color: 900ms;
+  /* Scrollweg, über den das Cover im Albumkopf zurücktritt (Handy) */
+  --plus-collapse: 300px;
+}
+
+/* ── 2. Coverflug (Handy) ──────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  /* Das Doppel fliegt anfangs oberhalb der Fläche des Players (die noch unter dem Rand liegt): dafür darf er
+     solange nicht abschneiden. Das echte Cover wartet unsichtbar an seinem Platz. */
+  .np[data-flying] {
+    overflow: visible !important;
+  }
+  .np[data-flying] .np-slot.now {
+    opacity: 0;
+  }
+  .np-flight {
+    position: absolute;
+    z-index: calc(var(--np-z-sheet) + 1);
+    display: block;
+    object-fit: cover;
+    transform-origin: 0 0;
+    box-shadow: 0 18px 44px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.35);
+    pointer-events: none;
+    will-change: transform;
+  }
+}
+
+/* ── 3. Farbe des großen Players gleitet ───────────────────────────────────── */
+/* Als Farbe angemeldet, lässt sich der Wert überblenden. Nur der Player selbst liest beide (player-phone.css,
+   player-tablet.css, wumms.css), deshalb inherits: false: Beim Überblenden rechnet nur dieses eine Element neu. */
+@property --np-top {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #121212;
+}
+@property --np-glow {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #121212;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .np {
+    transition: --np-top var(--m-color) var(--m-ease-inout), --np-glow var(--m-color) var(--m-ease-inout);
+  }
+}
+
+/* ── 4. Albumseite am Handy ────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  /* Zurück bleibt beim Scrollen oben stehen (wie die Leiste darunter); sticky zählt ab dem Innenabstand der Seite,
+     also unter der Statusleiste (edge-to-edge.css) */
+  .music:has(> .view-album) > .music-head {
+    position: sticky;
+    top: 10px;
+    z-index: 9;
+  }
+  /* Die mitlaufende Leiste vom PC (DetailBar), am Handy in der Höhe der Kopfzeile: links Platz für Zurück,
+     dann der Titel, rechts Play. Farbe wie der Kopf (--dd-tint), ohne Schatten oder Milchglas. */
+  .view-album .dd-bar-wrap {
+    display: block;
+    position: sticky;
+    top: calc(-1 * var(--edge-top, 0px));
+    z-index: 8;
+    height: 0;
+  }
+  .view-album .dd-bar {
+    position: absolute;
+    top: 0;
+    left: -1.25rem;
+    right: -1.25rem;
+    height: calc(64px + var(--edge-top, 0px));
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: var(--edge-top, 0px) 1rem 0 calc(1rem + 44px + 0.75rem);
+    background: color-mix(in srgb, var(--dd-tint, var(--tint-none)) 86%, #000);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--m-base) var(--m-ease-out), visibility 0s var(--m-base);
+  }
+  .view-album .dd-bar.on {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--m-base) var(--m-ease-out);
+  }
+  .view-album .dd-bar strong {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #fff;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* Der Titel steigt beim Erscheinen ein kleines Stück auf (wie er aus dem Kopf nach oben gewandert wäre) */
+    transform: translateY(6px);
+    transition: transform var(--m-slow) var(--m-ease-out);
+  }
+  .view-album .dd-bar.on strong {
+    transform: none;
+  }
+  /* Play rechts, wie im Kopf; 44 px Tippfläche */
+  .view-album .dd-bar-play {
+    order: 1;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .view-album .dd-bar-play:disabled {
+    opacity: 0.5;
+  }
+}
+/* Cover im Kopf: tritt beim Scrollen zurück. Es wird kleiner, blasser und bleibt etwas hinter dem Scrollen zurück
+   (leichte Parallaxe). An die Bildlauf-Zeitleiste gebunden, läuft das ohne JavaScript im Compositor; wo es die
+   Zeitleiste nicht gibt, scrollt das Cover einfach mit. Einzelne Eigenschaften (translate, scale) statt transform,
+   damit das Antippen (press.css) und die Großansicht (CoverZoom) davon unberührt bleiben. */
+@supports (animation-timeline: scroll()) {
+  @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+    .view-album .album-head > .cover {
+      transform-origin: 50% 100%;
+      animation: plus-head-cover linear both;
+      animation-timeline: scroll(nearest);
+      animation-range: 0 var(--plus-collapse);
+    }
+  }
+}
+/* Der Titel wird blass, während er unter die Leiste läuft, die ihn dann übernimmt (Leiste 64 px hoch) */
+@supports (animation-timeline: view()) {
+  @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+    .view-album .album-head h1 {
+      animation: plus-head-title linear both;
+      animation-timeline: view(block 64px 0px);
+      animation-range: exit 0% exit 100%;
+    }
+  }
+}
+@keyframes plus-head-title {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes plus-head-cover {
+  to {
+    translate: 0 30%;
+    scale: 0.78;
+    opacity: 0;
+  }
+}
+
+/* ── 5. Herz ───────────────────────────────────────────────────────────────── */
+/* Nur beim Liken selbst (Heart.jsx setzt .heart-pop für einen Moment), nie beim Anzeigen schon gelikter Titel:
+   Das Herz springt kurz an und ein feiner Ring in Akzentgrün läuft nach außen aus. */
+.heart-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  line-height: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .heart-icon.heart-pop > svg {
+    animation: plus-heart var(--m-slower) var(--m-ease-emph);
+  }
+  .heart-icon.heart-pop::after {
+    content: '';
+    position: absolute;
+    inset: -30%;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    animation: plus-heart-ring var(--m-slower) var(--m-ease-out);
+  }
+}
+@keyframes plus-heart {
+  0% {
+    scale: 0.6;
+  }
+  45% {
+    scale: 1.22;
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes plus-heart-ring {
+  0% {
+    scale: 0.4;
+    opacity: 0.7;
+  }
+  100% {
+    scale: 1.15;
+    opacity: 0;
+  }
+}
+
+/* ── 6. Player-Leiste ──────────────────────────────────────────────────────── */
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  /* Neuer Titel: Text blendet über wie am Handy (player-motion.css), das Cover tut es schon (CoverSwap) */
+  footer.player .player-text {
+    animation: np-fade var(--m-slow) var(--m-ease-out) backwards;
+  }
+}

@@ -20,6 +20,7 @@ import { useNow } from './PlayButtons.jsx';
 import { useChunked } from './loading.jsx';
 import { useHeardPlays } from '../../heardPlays.js';
 import { prefetchHeads } from '../../prefetchHeads.js';
+import { Heart } from '../../konzept/Heart.jsx';
 const PlaysWho = lazy(() => import('./PlaysWho.jsx'));
 
 // Eine Zeile der Titelliste. Sie ist gemerkt und zeichnet sich nur neu, wenn sich etwas an ihr selbst ändert
@@ -178,7 +179,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
         // Lokale Dateien (localMusic.js) können kein Favorit sein; der Platz bleibt, damit die Spalten stimmen
         {...(track.local && { style: { visibility: 'hidden' }, tabIndex: -1, 'aria-hidden': true })}
       >
-        <Icon name={favorite ? 'heart-full' : 'heart'} size={18} />
+        <Heart on={favorite} size={18} />
       </button>
       <Menu label={`Mehr zu ${item.Name}`} head={{ imageId: track.imageId, title: item.Name, subtitle: track.artist }}>
         {/* Gehört die Zeile zu einer Auswahl aus mehreren Titeln, gilt das Menü für alle */}

@@ -20,6 +20,9 @@ import { openArtistTarget } from './ArtistLinks.jsx';
 import { artistsOf } from './artistNames.js';
 import { localImage } from './offline.js';
 import { MS } from './motion.js';
+import Farbfeld, { Schleier } from './konzept/Farbfeld.jsx';
+import { useCoverColorsOn } from './konzept/useCoverColorsOn.js';
+import { prepareCoverFlight } from './konzept/coverFlight.js';
 import { clearMotion, slideIn, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
 import { isTablet, touchWide, useTablet } from './tablet.js';
@@ -47,6 +50,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const source = useSource(track?.spotify || track?.local || !settled ? null : track?.id);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
+  const coverColors = useCoverColorsOn();
   // Tablet (PC-Layout mit Finger, tablet.js): behält Cover und Seitenspalte nebeneinander bzw. untereinander, bekommt
   // aber die Gesten des Handys (Herunterziehen, Cover wischen); tablet-player.css regelt die Größen
   const tablet = useTablet() && !narrow;
@@ -138,10 +142,13 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
       setSettled(true);
       return undefined;
     }
-    const stop = slideIn(node, MS.slow);
+    // Am Handy fliegt dabei das Cover aus der Leiste an seinen Platz (konzept/coverFlight.js)
+    const flight = narrow ? prepareCoverFlight(node) : null;
+    const stop = slideIn(node, MS.slow, flight?.start);
     const timer = setTimeout(() => setSettled(true), MS.slow + 60);
     return () => {
       stop();
+      flight?.cancel();
       clearTimeout(timer);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -203,8 +210,11 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   return (
     // Läuft am PC ein Musikvideo: Kino-Ansicht, das Video so groß wie möglich (siehe video.css)
     <Dialog className={p.videoActive && !narrow ? 'np np-kino' : lively ? 'np live' : flowing ? 'np flow' : 'np'} label="Aktueller Titel" onClose={close}>
+      {/* Handy: alle Farben des Covers hinter dem Player, nicht nur eine (konzept/licht.css) */}
+      {narrow && coverColors && track.imageId && <Farbfeld className="np-feld" imageId={track.imageId} />}
       {lively && <Aura innerRef={aura} playing={p.playing && !sheet} />}
       {flowing && <CoverFlow innerRef={flowBox} src={flowSrc} playing={p.playing} />}
+      {flowing && <Schleier imageId={track.imageId} />}
       {backdrop && !narrow && !flowing && <img className="np-backdrop" src={backdrop} alt="" key={track.imageId} onError={(e) => (e.currentTarget.hidden = true)} />}
       <button className="icon-btn np-close" onClick={onClose} aria-label="Schließen">
         <Icon name="close" size={22} />
