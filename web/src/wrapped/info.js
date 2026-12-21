@@ -17,13 +17,13 @@ export function storyPeriod(kind, now, previous) {
   const { start, end } = kind === 'month' ? monthSpan(now) : weekSpan('7', now, previous);
   if (kind === 'month') {
     const title = `${MONTHS[start.getMonth()]} ${start.getFullYear()}`;
-    return { start, end, short: title, dates: '', dateText: title, fileTitle: title };
+    return { start, end, short: title, label: MONTHS[start.getMonth()].slice(0, 3).toUpperCase(), lines: ['Dein Monat', 'in Musik.'], dates: title, dateText: title, fileTitle: title };
   }
   const { week, year } = isoWeek(start);
   const last = new Date(end);
   last.setDate(last.getDate() - 1);
   const dates = dateRange(start, last);
-  return { start, end, short: `KW ${week}`, dates, dateText: `KW ${week}, ${dates}`, fileTitle: `KW ${week} ${year}` };
+  return { start, end, short: `KW ${week}`, label: `KW ${week}`, lines: ['Deine Woche', 'in Musik.'], dates, dateText: `KW ${week}, ${dates}`, fileTitle: `KW ${week} ${year}` };
 }
 
 // Hörtyp nach der stärksten Stunde
@@ -42,8 +42,10 @@ function listeningDays(rows, start, month) {
   const max = Math.max(...values);
   if (!max) return null;
   const peak = values.indexOf(max);
-  const label = new Date(first + peak * 86400000).toLocaleDateString('de', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-  return { values, peak, offset, label, duration: max < 30 ? 'Unter einer Minute' : span(max) };
+  const label = (options) => new Date(first + peak * 86400000).toLocaleDateString('de', { timeZone: 'UTC', ...options });
+  const date = label({ day: 'numeric', month: 'long' });
+  const day = label({ weekday: 'long' });
+  return { values, peak, offset, day, date, label: `${day}, ${date}`, duration: max < 30 ? 'Unter einer Minute' : span(max) };
 }
 
 export function storyInfo(kind, data, now = new Date(), previous = false) {
@@ -89,7 +91,10 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
     // Unter einer Stunde steht nur die eine Zahl groß da
     digits: h ? [String(h), String(rest).padStart(2, '0')] : [String(minutes)],
     timeText: [h && some(h, 'Stunde', 'Stunden'), (rest || !h) && some(rest, 'Minute', 'Minuten')].filter(Boolean).join(' und '),
-    waveText: month ? 'Jede Zeile ist ein Wochentag, von 0 bis 24 Uhr' : 'Jede Zeile ist ein Tag, von 0 bis 24 Uhr',
+    playsText: [data.plays > 0 && some(data.plays, 'Wiedergabe', 'Wiedergaben'), data.tracks > 0 && some(data.tracks, 'Titel', 'Titel')].filter(Boolean).join(', '),
+    daysLead: 'Dein stärkster Hörtag',
+    albumLead: 'Dein Top-Album',
+    lineupTitle: 'Dein Line-up',
     week,
     hours,
     peak,

@@ -1,7 +1,7 @@
-// Einmal pro Rückblick zeichnen. Die Leinwand bleibt beim Blättern und beim PNG-Export gleich.
+// Die Landschaften: Meer (Woche), Dünen (Monat), Berge (Jahr). Jede wird einmal gezeichnet und danach nur noch umgefärbt:
+// Ihre Helligkeit bleibt, die Farben kommen aus den Covern (palette.js).
 const width = 900;
 const height = 1600;
-const paper = '#fff2d6';
 const night = '#100e10';
 
 function gradient(ctx, colors, end = 1400) {
@@ -9,19 +9,6 @@ function gradient(ctx, colors, end = 1400) {
   colors.forEach(([at, color]) => sky.addColorStop(at, color));
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, height);
-}
-
-function headline(ctx, text, y, h) {
-  if (!text) return;
-  ctx.save();
-  ctx.font = '1000 300px Arial, sans-serif';
-  ctx.letterSpacing = '-12px';
-  const size = ctx.measureText(text);
-  ctx.translate(42, y);
-  ctx.scale(808 / size.width, h / size.actualBoundingBoxAscent);
-  ctx.fillStyle = paper;
-  ctx.fillText(text, 0, 0);
-  ctx.restore();
 }
 
 function coast(ctx, random, sky) {
@@ -36,17 +23,18 @@ function coast(ctx, random, sky) {
     ctx.fillRect(x - w / 2, 696 + d, w, 1 + d * .015);
   }
   ctx.globalAlpha = 1;
+  // Vögel im Himmel, damit alles, was aus dem Meer steigt, vor ihnen steht
   for (let j = 0; j < 6; j++) {
     const x = 96 + random() * 172;
     const y = 550 + random() * 98;
     const w = 9 + random() * 17;
-    ctx.beginPath();
-    ctx.moveTo(x - w, y - 5);
-    ctx.quadraticCurveTo(x - 3, y - 5, x, y + 5);
-    ctx.quadraticCurveTo(x + 7, y - 7, x + w, y - 11);
-    ctx.strokeStyle = '#431f13';
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    sky.beginPath();
+    sky.moveTo(x - w, y - 5);
+    sky.quadraticCurveTo(x - 3, y - 5, x, y + 5);
+    sky.quadraticCurveTo(x + 7, y - 7, x + w, y - 11);
+    sky.strokeStyle = '#431f13';
+    sky.lineWidth = 3;
+    sky.stroke();
   }
 }
 
@@ -145,7 +133,12 @@ function layer() {
   return canvas.getContext('2d');
 }
 
-export function landscape(kind) {
+// Höhe der Horizontlinie in der gezeichneten Landschaft
+const LINE = { week: 696, month: 700, year: 760 };
+
+const drawn = new Map();
+function base(kind) {
+  if (drawn.has(kind)) return drawn.get(kind);
   const sky = layer();
   const front = layer();
   let seed = 28;
@@ -156,44 +149,45 @@ export function landscape(kind) {
   if (kind === 'week') coast(front, random, sky);
   else if (kind === 'month') dunes(front, random, sky);
   else mountains(front, random, sky);
-  // Körnung einmalig in beide Ebenen einrechnen.
-  for (const ctx of [sky, front]) {
-    const pixels = ctx.getImageData(0, 0, width, height);
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      const grain = (random() - .5) * 32;
-      for (let j = 0; j < 3; j++) pixels.data[i + j] += grain;
+  // Helligkeit samt Körnung und Deckkraft je Bildpunkt, daraus entsteht jede Einfärbung
+  const layers = [sky, front].map((ctx) => {
+    const { data } = ctx.getImageData(0, 0, width, height);
+    const light = new Uint8ClampedArray(data.length / 4);
+    const alpha = new Uint8ClampedArray(light.length);
+    for (let i = 0, j = 0; j < light.length; i += 4, j++) {
+      seed = seed * 16807 % 2147483647;
+      light[j] = 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2] + (seed / 2147483647 - 0.5) * 22;
+      alpha[j] = data[i + 3];
     }
-    ctx.putImageData(pixels, 0, 0);
-  }
-  return { kind, sky: sky.canvas, front: front.canvas };
+    return { light, alpha };
+  });
+  drawn.set(kind, layers);
+  return layers;
 }
 
-// Koordinaten in der Auflösung der Landschaft. Der Vordergrund verdeckt die aufgehende Sonne.
-export function paintLandscape(ctx, scene, seconds, label = '') {
-  const { kind, sky, front } = scene;
-  const week = kind === 'week';
-  const year = kind === 'year';
-  const drift = Math.max(0, 1 - seconds / 6) ** 2;
-  const rise = label ? Math.max(0, 1 - seconds / 3.2) ** 3 : 0;
-  ctx.drawImage(sky, 0, 0);
-  const x = week ? 450 : year ? 756 : 612;
-  const y = (week ? 704 : year ? 750 : 658) + rise * (week ? 180 : 145);
-  const radius = week ? 167 : year ? 68 : 87;
-  const glow = ctx.createRadialGradient(x, y, radius * .6, x, y, radius * 2.8);
-  glow.addColorStop(0, '#ffe589aa');
-  glow.addColorStop(1, '#ffb35700');
-  ctx.fillStyle = glow;
-  ctx.fillRect(x - radius * 3, y - radius * 3, radius * 6, radius * 6);
-  ctx.fillStyle = paper;
-  ctx.beginPath();
-  ctx.arc(x, y, radius, 0, Math.PI * 2);
-  ctx.fill();
-  if (label) {
-    ctx.save();
-    ctx.translate(0, 40 * rise);
-    headline(ctx, label, week ? 490 : year ? 730 : 523, week ? 250 : year ? 452 : 284);
-    ctx.restore();
-  }
-  const margin = drift * 35;
-  ctx.drawImage(front, -margin * (week ? .5 : 1.5), -margin, width + 2 * margin, height + 2 * margin);
+export function landscape(kind, { ramp }) {
+  // Ganze Bildpunkte statt vier Kanäle schreiben: am Handy gut dreimal so schnell (Reihenfolge ABGR, alle Geräte little-endian)
+  const tones = Uint32Array.from({ length: 256 }, (_, v) => (ramp[v * 3 + 2] << 16) | (ramp[v * 3 + 1] << 8) | ramp[v * 3]);
+  const [sky, front] = base(kind).map(({ light, alpha }) => {
+    const ctx = layer();
+    const pixels = ctx.createImageData(width, height);
+    const data = new Uint32Array(pixels.data.buffer);
+    for (let j = 0; j < light.length; j++) data[j] = (alpha[j] << 24) | tones[light[j]];
+    ctx.putImageData(pixels, 0, 0);
+    return ctx.canvas;
+  });
+  return { line: LINE[kind], sky, front };
+}
+
+// Die Landschaft unverzerrt so zeichnen, dass ihr Horizont auf y liegt. between zeichnet, was hinter den Wellen, Dünen
+// oder Bergen steht. push: Kamerafahrt, 1 am Anfang, 0 im Standbild; der Vordergrund bewegt sich stärker als der Himmel.
+export function paintLandscape(ctx, scene, W, y, push = 0, between = null) {
+  const scale = Math.max(W / width, y / scene.line) * 1.02;
+  const put = (image, zoom) => {
+    const s = scale * zoom;
+    ctx.drawImage(image, (W - width * s) / 2, y - scene.line * s, width * s, height * s);
+  };
+  put(scene.sky, 1 + push * 0.03);
+  between?.();
+  put(scene.front, 1 + push * 0.13);
 }

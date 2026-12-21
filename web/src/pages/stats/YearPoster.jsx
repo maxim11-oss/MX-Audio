@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import Dialog from '../../Dialog.jsx';
 import { isNative } from '../../api.js';
 import { saveImage, shareImage } from '../../native/shareImage.js';
-import { CARD_FONTS, drawYear } from '../../statCards.js';
 
-export function YearPoster({ recap }) {
+// make zeichnet das Schlussbild; null, solange die Bilder dafür noch laden
+export function YearPoster({ make }) {
   const [file, setFile] = useState(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -13,10 +13,9 @@ export function YearPoster({ recap }) {
   useEffect(() => {
     let active = true;
     let src;
+    if (!make) return undefined;
     const prepare = async () => {
-      await Promise.allSettled(CARD_FONTS.map((font) => document.fonts.load(font)));
-      if (!active) return;
-      const canvas = drawYear(document.createElement('canvas'), recap);
+      const canvas = make();
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!active) return;
       if (!blob) throw new Error('PNG');
@@ -29,7 +28,7 @@ export function YearPoster({ recap }) {
       active = false;
       if (src) URL.revokeObjectURL(src);
     };
-  }, [recap]);
+  }, [make]);
   const title = 'Mein Jahr in Musik';
   const canShare = isNative || (file && navigator.canShare?.({ files: [file] }));
   const exportImage = async (share) => {
@@ -57,17 +56,17 @@ export function YearPoster({ recap }) {
     }
   };
   return (
-    <div className="recap-export" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-      <button disabled={!file || busy} onClick={() => exportImage(false)}>Bild speichern</button>
-      {canShare && <button disabled={!file || busy} onClick={() => exportImage(true)}>Teilen</button>}
-      <button className="recap-preview" disabled={!file} onClick={() => setPreview(true)}>Vorschau</button>
+    <div className="recap-export">
+      <button className="story-solid" disabled={!file || busy} onClick={() => exportImage(false)}>Speichern</button>
+      {canShare && <button className="story-plain" disabled={!file || busy} onClick={() => exportImage(true)}>Teilen</button>}
+      <button className="story-plain recap-preview" disabled={!file} onClick={() => setPreview(true)}>Vorschau</button>
       {preview && (
         <Dialog className="recap-poster" label="Jahresposter" onClose={() => setPreview(false)} closeOnBackdrop>
           <img src={url} alt="Dein Jahresposter mit Hörzeit und persönlichen Ranglisten" />
-          <button onClick={() => setPreview(false)}>Zurück zum Rückblick</button>
+          <button className="story-solid" onClick={() => setPreview(false)}>Zurück zum Rückblick</button>
         </Dialog>
       )}
-      {note && <small role="status">{note}</small>}
+      {note && <p className="story-note" role="status">{note}</p>}
     </div>
   );
 }

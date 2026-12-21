@@ -1,452 +1,605 @@
-import { paintLandscape } from './landscape.js';
-import { block, body, cut, drawBlock, drawLine, fitLine, plain } from './type.js';
-import { BLACK, FAINT, INK, melt, rgba, SOFT } from './color.js';
+import { block, body, drawBlock, drawLine, drawPoster, fitLine, plain, row } from './type.js';
+import { BLACK, INK, melt, SOFT } from './color.js';
+import { between, clamp, count, driftAt, floorOf, framed, glide, ground, M, mix, out, outline, part, picture, punch, roll, rollEnd, say, scenery, slam, soft, times, tint, vinyl, W } from './draw.js';
 
 // Der Rückblick als Folge von Szenen. Jede Szene ist eine reine Zeichnung zu einem Zeitpunkt: draw(f) mit f.t in Sekunden.
-// Die App spielt sie ab (StatStory.jsx), das Bild zum Speichern ist dieselbe Zeichnung an ihrem Ende. So sieht das
+// Die App spielt sie ab (usePlayer.js), das Bild zum Speichern ist dieselbe Zeichnung an ihrem Ende. So sieht das
 // geteilte Bild immer aus wie das gesehene.
 //
-// Maße: Breite immer 1080, Höhe je nach Gerät 1920 bis 2500. f.top und f.bottom sind von der Bedienung belegt.
-export const W = 1080;
+// Übergänge: Läuft eine Szene direkt nach ihrer Vorgängerin an, steht deren Name in f.from. Dann übernimmt sie einen
+// Gegenstand von deren Platz (Cover, Platte, Foto), und enter(f) sagt, wie das alte Bild verschwindet:
+//   { alpha, hole(ctx) } das alte Bild liegt über dem neuen, ausgeblendet und mit einem Loch, durch das man das neue sieht
+//   null                 gleich weg, die neue Szene führt die alte selbst weiter
+export { W, M };
 export const EXPORT_HEIGHT = 1920;
-const M = 56;
 
-const clamp = (v) => Math.max(0, Math.min(1, v));
-const out = (v) => 1 - (1 - clamp(v)) ** 5;
-// Die Fahrt läuft über die Haltezeit hinaus weich bis zum Standbild aus.
-const driftAt = (t) => (1 - clamp(t / 14)) ** 2;
-// Fortschritt eines Abschnitts ab start über duration Sekunden
-const part = (t, start, duration) => clamp((t - start) / duration);
-const number = new Intl.NumberFormat('de');
-const times = (n) => `${number.format(n)} Mal`;
+const TAU = Math.PI * 2;
+const COLUMN = 118;
 
-const sizeOf = (image) => [image.naturalWidth || image.width, image.naturalHeight || image.height];
-// Bild füllend in ein Rechteck. fy: welcher Teil bei Überhang nach oben kommt, zoom: langsame Fahrt. Ohne Bild eine Platte
-function picture(ctx, image, x, y, w, h, { fy = 0.35, zoom = 1, disc = zoom } = {}) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  if (image) {
-    const [iw, ih] = sizeOf(image);
-    const scale = Math.max(w / iw, h / ih) * zoom;
-    ctx.drawImage(image, x + (w - iw * scale) / 2, y + (h - ih * scale) * fy, iw * scale, ih * scale);
-  } else {
-    ctx.fillStyle = '#1d1d20';
-    ctx.fillRect(x, y, w, h);
-    vinyl(ctx, x + w / 2, y + h / 2, Math.min(w, h) * 0.4 * disc, '#2b2b2f');
-  }
-  ctx.restore();
-}
-function vinyl(ctx, x, y, r, label, turn = 0) {
-  ctx.fillStyle = '#111113';
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.lineWidth = Math.max(1, r * 0.006);
-  ctx.strokeStyle = 'rgba(255,255,255,.07)';
-  for (let q = r * 0.42; q < r * 0.97; q += r * 0.045) {
-    ctx.beginPath();
-    ctx.arc(x, y, q, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.fillStyle = label;
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.32, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(turn);
-  ctx.strokeStyle = 'rgba(255,244,221,.25)';
-  ctx.lineWidth = r * .035;
-  for (let i = 0; i < 2; i++) {
-    ctx.beginPath();
-    ctx.arc(0, 0, r * .87, .1, .84);
-    ctx.stroke();
-    ctx.rotate(Math.PI);
-  }
-  ctx.fillStyle = '#181313';
-  ctx.fillRect(-r * .13, -r * .21, r * .26, r * .045);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * .04, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
+// ── Woche/Monat: eine durchgehende Einstellung. Der Schriftzug geht auf, wird zur Zahl, die Zahl zu den Tagen ──
+const LINE = 0.47;
+const signOf = (f) => ({ week: { y: 330, cap: 0.2 }, month: { y: 230, cap: 0.2 }, year: { y: -40, cap: 0.27 } })[f.info.kind];
+// Auf breiten Bildschirmen ist die Karte niedriger: Die Schrift bleibt unter den Knöpfen
+const signLine = (f, text) => fitLine(f.ctx, text, W - 2 * M, Math.min(f.H * signOf(f).cap, f.H * LINE - signOf(f).y - f.top - 24));
+const sunOf = (f) => ({ week: { x: 540, y: 26, r: 205 }, month: { x: 792, y: 74, r: 112 }, year: { x: 540, y: -400, r: 100 } })[f.info.kind];
 
-function ground(f, color) {
-  f.ctx.fillStyle = rgba(color);
-  f.ctx.fillRect(0, 0, W, f.H);
-}
-// Kleine Zeile, schiebt sich hinter einer Kante hoch. Zu lange Texte laufen erst schmaler, dann kleiner, zuletzt gekürzt
-function say(f, text, x, y, color, { at = 0, size = 46, weight = 700, width = W - 2 * M, align = 'left' } = {}) {
-  const g = out(part(f.t, at, 0.6));
-  if (g <= 0 || !text) return;
-  const { ctx } = f;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, y - size, W, size * 1.32);
-  ctx.clip();
-  body(ctx, size, weight);
-  if (ctx.measureText(text).width > width) {
-    body(ctx, size, weight, 'condensed');
-    const slim = ctx.measureText(text).width;
-    if (slim > width) body(ctx, Math.max(size * 0.74, (size * width) / slim), weight, 'condensed');
-  }
-  ctx.textAlign = align;
-  ctx.fillStyle = color;
-  ctx.fillText(cut(ctx, text, width), x, y + (1 - g) * size * 1.35);
-  ctx.restore();
-}
-const growing = (f, at, gap = 0.09, duration = 0.85) => (i) => out(part(f.t, at + i * gap, duration));
-
-function scenery(f, top, height, intro = false) {
-  const { ctx, art, t } = f;
-  ctx.save();
-  ctx.translate(0, top);
-  ctx.scale(W / 900, height / 1600);
-  paintLandscape(ctx, art.backdrop, t, intro ? art.label : '');
-  ctx.restore();
-}
-
-function drawIntro(f) {
-  const { info, H } = f;
-  scenery(f, 0, H, true);
-  const y = H * .745;
-  say(f, (info.dates || info.short).toUpperCase(), M, y, INK, { size: 40 });
-  say(f, info.kind === 'week' ? 'Deine Woche' : 'Dein Monat', M, y + 145, INK, { at: .18, size: 143, weight: 900 });
-  say(f, 'in Musik.', M, y + 278, INK, { at: .32, size: 143, weight: 900 });
-}
-
-function drawDays(f) {
-  const { ctx, H, info, t } = f;
-  const { values, peak, offset, label, duration } = info.days;
-  const month = info.kind === 'month';
-  const step = (W - 2 * M) / 7;
-  const top = f.top + 260;
-  const foot = H - Math.max(f.bottom, 120);
-  const height = foot - top - 400;
-  horizon(f, H * .56, .54);
-  say(f, month ? 'Dein Hörkalender' : 'Deine sieben Tage', M, f.top + 80, INK, { size: 74 });
-  ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].forEach((day, i) => {
-    say(f, day, M + (i + .5) * step, top - 55, SOFT, { align: 'center', size: 40 });
+export function drawIntro(f) {
+  const { ctx, info, H, t } = f;
+  const y = H * LINE;
+  const line = signLine(f, info.label);
+  const base = y - signOf(f).y;
+  const sun = sunOf(f);
+  const rise = 1 - soft(part(t, 0.7, 1.9));
+  scenery(f, 'main', y, {
+    push: driftAt(t, 5) * 1.6,
+    sun: { ...sun, y: sun.y - rise * (sun.r + sun.y + 60) },
+    between: () => drawLine(ctx, line, M, base + (1 - out(part(t, 0.05, 1.5))) * (line.cap * 1.25 + signOf(f).y + 80), INK),
   });
-  const row = height / Math.ceil((offset + values.length) / 7);
-  values.forEach((value, i) => {
-    const cell = i + offset;
-    const x = M + (cell % 7 + .5) * step;
-    const ratio = value / values[peak];
-    const reveal = out(part(t, i * .8 / values.length, .65));
-    ctx.fillStyle = i === peak ? '#ff824a' : INK;
-    if (month) {
-      const y = top + (Math.floor(cell / 7) + .5) * row;
-      if (value) {
-        ctx.beginPath();
-        ctx.arc(x, y, (30 + 32 * Math.sqrt(ratio)) * reveal, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      say(f, String(i + 1), x, y + 13, value ? '#180f0e' : SOFT, { size: 36, align: 'center', at: i * .8 / values.length + .15 });
-    } else {
-      const h = Math.max(3, height * ratio * reveal);
-      ctx.fillRect(x - 48, top + height - h, 96, h);
-    }
-  });
-  say(f, 'Dein stärkster Hörtag', M, foot - 216, SOFT, { at: .85 });
-  say(f, label, M, foot - 90, INK, { at: 1, size: 92, weight: 900 });
-  say(f, duration + ' Musik', M, foot, INK, { at: 1.15, size: 58 });
-}
-
-function drawAlbum(f) {
-  const { ctx, info: { album }, art, H, t } = f;
-  horizon(f, H * .48);
-  say(f, 'Dein Top-Album', M, f.top + 60, INK, { size: 54 });
-  const foot = H - Math.max(f.bottom, 100);
-  const title = block(ctx, album.name, W - 2 * M, (foot - f.top) * .28, { maxLines: 3 });
-  const y = foot - title.bottom - 145;
-  const size = Math.min(690, y - f.top - 295);
-  const top = (f.top + 120 + y - size) / 2;
-  const reveal = out(part(t, .52, 1.65));
-  const shift = art.album ? size * .17 * reveal : 0;
-  ctx.save();
-  ctx.globalAlpha = out(part(t, art.album ? .35 : 0, .45));
-  vinyl(ctx, W / 2 + shift, top + size / 2, size * .48, '#ff7845', Math.min(7, t) * 2.45);
-  ctx.restore();
-  if (art.album) framed(f, art.album, W / 2 - shift, top + size / 2, size, -.12);
-  drawBlock(ctx, title, M, y, INK, growing(f, .6));
-  say(f, album.artist, M, foot - 67, INK, { at: .9, size: 50 });
-  say(f, times(album.plays) + ' gehört', M, foot, SOFT, { at: 1.1 });
-}
-
-const accent = (f) => f.info.kind === 'week' ? '#ffc274' : '#ff9467';
-const floorOf = (f) => f.H - Math.max(f.bottom, 112);
-
-// Den Horizont je nach Motiv verschieben. Dasselbe Bild wird auch beim Export verwendet.
-function horizon(f, y, shade = 0) {
-  const { ctx, H } = f;
-  ground(f, BLACK);
-  const height = Math.max(1400, y * 2.4);
-  const top = y - height * .42;
-  scenery(f, top, height);
-  if (shade) {
-    ctx.fillStyle = rgba(BLACK, shade);
-    ctx.fillRect(0, 0, W, H);
-  }
-  melt(ctx, BLACK, f.top + 180, 0, W, .65);
-  melt(ctx, BLACK, y, y + height * .27, W, 1, H);
-}
-
-function headline(f, text, y, height, color = INK, at = .1) {
-  const line = fitLine(f.ctx, text, W - 2 * M, height);
-  drawLine(f.ctx, line, (W - line.width) / 2, y, color, out(part(f.t, at, .85)));
-}
-
-function framed(f, image, cx, cy, size, angle, at = 0, round = false) {
-  const { ctx, t } = f;
-  const g = part(t, at, .92);
-  if (!g) return;
-  ctx.save();
-  const travel = (1 - g) ** 3 * Math.cos(g * 5.2);
-  const scale = 1 - travel * (round ? .24 : .13);
-  ctx.globalAlpha = out(g * 2);
-  ctx.translate(cx - size * angle * travel, cy + size * .44 * travel);
-  ctx.scale(scale, scale);
-  ctx.rotate(angle * (1 + travel * 1.7));
-  ctx.beginPath();
-  if (round) ctx.arc(0, 0, size / 2, 0, Math.PI * 2);
-  else ctx.rect(-size / 2, -size / 2, size, size);
-  ctx.fillStyle = INK;
-  ctx.fill();
-  ctx.clip();
-  const edge = size * .48;
-  if (round) {
-    ctx.beginPath();
-    ctx.arc(0, 0, edge, 0, Math.PI * 2);
-    ctx.clip();
-  }
-  picture(ctx, image, -edge, -edge, 2 * edge, 2 * edge, { zoom: 1 + .04 * driftAt(t) });
-  ctx.restore();
+  const foot = floorOf(f);
+  const [one, two] = info.lines;
+  const size = Math.min(172, H * 0.076);
+  say(f, info.dates, M, foot - size * 2.02, INK, { at: 1.35, size: 48 });
+  say(f, one, M, foot - size, INK, { at: 1.05, size, weight: 900 });
+  say(f, two, M, foot, INK, { at: 1.2, size, weight: 900 });
 }
 
 function drawMinutes(f) {
   const { ctx, info, H, t } = f;
+  const y = H * LINE;
+  const base = y - signOf(f).y;
+  const follows = f.from === 'auftakt';
+  const start = follows ? 0.35 : 0.1;
+  const line = signLine(f, info.minutesText);
+  const lock = start + rollEnd(info.minutesText);
+  const sun = sunOf(f);
+  const set = glide(part(t, start, lock - start));
+  scenery(f, 'main', y, {
+    push: follows ? punch(t, lock, 0.5) : driftAt(t) + punch(t, lock, 0.5),
+    // Während die Zahl läuft, geht die Sonne unter. Steht die Zahl, ist sie weg
+    sun: { ...sun, y: sun.y - set * (sun.r + sun.y + 40) },
+    between: () => {
+      if (follows && t < 0.6) {
+        const sign = signLine(f, info.label);
+        drawLine(ctx, sign, M, base + part(t, 0, 0.5) ** 3 * (sign.cap * 1.2 + signOf(f).y + 60), INK);
+      }
+      if (t > start) roll(ctx, line, (W - line.width) / 2, base, t - start, INK);
+    },
+  });
   const foot = floorOf(f);
-  horizon(f, H * .48);
-  say(f, 'Deine Hörzeit', M, f.top + 70, INK, { size: 60 });
-  const progress = 1 - (1 - part(t, .1, 1.55)) ** 3;
-  const minutes = number.format(Math.round(info.minutes * progress));
-  const line = fitLine(ctx, info.minutesText, W - 2 * M, H * .16);
-  drawLine(ctx, line, (W - line.width) / 2, H * .36, INK, out(part(t, 0, .45)), minutes);
-  say(f, info.minutes === 1 ? 'Minute' : 'Minuten', M, H * .36 + 110, INK, { size: 90, at: .45 });
-  const peak = Math.max(...info.hours);
-  if (peak) {
-    const base = foot - 240;
-    info.hours.forEach((value, i) => {
-      const h = Math.max(5, value / peak * H * .155 * out(part(t, .35 + i * .04, .75)));
-      ctx.fillStyle = i === info.peak ? accent(f) : INK;
-      ctx.fillRect(M + i * 40, base - h, 26, h);
-    });
-    say(f, '0 Uhr', M, base + 52, SOFT, { size: 36 });
-    say(f, '23 Uhr', W - M, base + 52, SOFT, { size: 36, align: 'right' });
+  slam(f, info.minutes === 1 ? 'Minute' : 'Minuten', foot - (info.minutes >= 60 ? 176 : 104), H * 0.085, tint(f, 'main').accent, lock);
+  if (info.minutes >= 60) say(f, info.timeText, M, foot - 72, INK, { at: lock + 0.3, size: 58 });
+  say(f, info.playsText, M, foot, SOFT, { at: lock + 0.45, size: 46 });
+}
+
+// Geometrie der Hörtage; auch der Titel danach beginnt an der Stelle des stärksten Tages
+function dayPlaces(f) {
+  const { values, peak, offset } = f.info.days;
+  const top = f.top + 200;
+  const foot = floorOf(f);
+  if (f.info.kind !== 'month') {
+    const y = foot - f.H * 0.245;
+    const height = y - top;
+    const gap = (W - 2 * M - 7 * COLUMN) / 6;
+    return { y, places: values.map((v, i) => ({ x: M + i * (COLUMN + gap), h: Math.max(4, height * (v / values[peak])) })) };
   }
-  say(f, info.timeText, M, foot, INK, { size: 74, weight: 900, at: .9 });
+  const y = f.H * 0.5;
+  const step = (W - 2 * M) / 7;
+  const rows = Math.ceil((offset + values.length) / 7);
+  const line = Math.min(step * 1.18, (foot - f.H * 0.235 - top - 40) / rows);
+  return {
+    y,
+    step,
+    top,
+    places: values.map((v, i) => ({
+      x: M + ((i + offset) % 7 + 0.5) * step,
+      y: top + 40 + (Math.floor((i + offset) / 7) + 0.5) * line,
+      r: v ? Math.min(step, line) * (0.2 + 0.32 * Math.sqrt(v / values[peak])) : 0,
+    })),
+  };
 }
 
-function drawSong(f) {
-  const { ctx, info, art, H } = f;
+function drawDays(f) {
+  const { ctx, info, H, t } = f;
+  const { values, peak, day, date, duration } = info.days;
+  const month = info.kind === 'month';
+  const { y, places, step, top } = dayPlaces(f);
+  const follows = f.from === 'minuten';
+  const start = follows ? 0.3 : 0.05;
+  const foot = floorOf(f);
+  const { accent } = tint(f, 'main');
+  // Alle Tage steigen gemeinsam. Jeder bleibt bei seinem Wert stehen, der stärkste läuft allein weiter
+  const second = Math.max(0, ...values.filter((_, i) => i !== peak)) / values[peak];
+  const level = part(t, start, 1.9) ** 1.25;
+  const alone = clamp((level - second) / Math.max(0.001, 1 - second));
+  const lock = start + 1.9;
+  const line = follows ? mix(H * LINE, y, glide(part(t, 0, 0.9))) : y;
+  scenery(f, 'main', line, {
+    push: follows ? punch(t, lock, 0.4) : driftAt(t) + punch(t, lock, 0.4),
+    shade: month ? 0.5 * part(t, 0, 0.6) : 0,
+    between: () => {
+      if (follows && t < 0.6) {
+        const old = signLine(f, info.minutesText);
+        drawLine(ctx, old, (W - old.width) / 2, line - signOf(f).y + part(t, 0, 0.45) ** 3 * (old.cap * 1.2 + signOf(f).y + 60), INK);
+      }
+      if (month) return;
+      places.forEach(({ x, h }, i) => {
+        const best = i === peak;
+        const now = Math.min(h, places[peak].h * level);
+        ctx.fillStyle = best && level > second ? accent : INK;
+        ctx.globalAlpha = best ? 1 : 1 - 0.45 * alone;
+        ctx.fillRect(x, line - now, COLUMN, now + 30);
+      });
+      ctx.globalAlpha = 1;
+    },
+  });
+  const names = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  if (month) {
+    names.forEach((name, i) => say(f, name, M + (i + 0.5) * step, top, SOFT, { align: 'center', size: 38, at: start }));
+    places.forEach(({ x, y: cy, r }, i) => {
+      const best = i === peak;
+      const now = Math.min(r, places[peak].r * level * 1.02);
+      if (now > 0) {
+        ctx.fillStyle = best && level > second ? accent : INK;
+        ctx.globalAlpha = best ? 1 : 1 - 0.45 * alone;
+        ctx.beginPath();
+        ctx.arc(x, cy, now, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      body(ctx, 36, 700);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = r ? '#141014' : SOFT;
+      ctx.globalAlpha = r ? clamp((now / r) * 2 - 1) : part(t, start, 0.5);
+      ctx.fillText(String(i + 1), x, cy + 13);
+      ctx.globalAlpha = 1;
+    });
+  } else {
+    names.forEach((name, i) => say(f, name, places[i].x + COLUMN / 2, y + 74, i === peak && t >= lock ? accent : INK, { align: 'center', size: 46, at: start + 0.1 + i * 0.04 }));
+  }
+  say(f, info.daysLead, M, f.top + 66, INK, { size: 58, at: start });
+  slam(f, day, foot - 82, H * 0.075, accent, lock - 0.05);
+  say(f, `${date}, ${duration} Musik`, M, foot, INK, { at: lock + 0.25, size: 54 });
+}
+
+// ── Titel: beginnt riesig im Cover, die Kamera fährt zurück ──
+function songPlaces(f) {
+  const song = f.info.tracks[0];
+  const foot = floorOf(f);
+  const title = block(f.ctx, plain(song.name), W - 2 * M, f.H * 0.2, { maxLines: 3 });
+  const start = foot - title.bottom - 104;
+  const room = start - f.top - 130;
+  const size = Math.min(870, room * 0.9);
+  return { title, start, foot, cover: { x: W / 2, y: f.top + 112 + room / 2, size, angle: f.info.kind === 'week' ? -0.055 : 0.05 } };
+}
+export function drawSong(f) {
+  const { ctx, info, art, H, t } = f;
   const song = info.tracks[0];
-  const foot = floorOf(f);
-  const title = block(ctx, plain(song.name), W - 2 * M, H * .2, { maxLines: 3 });
-  const start = foot - title.bottom - 110;
-  const cy = (start + f.top + 126) / 2;
-  const size = Math.min(646, (start - f.top - 180) * .74);
-  horizon(f, cy, .12);
-  say(f, info.songLead, M, f.top + 66, INK, { size: 58 });
-  const angle = info.kind === 'week' ? -.13 : .12;
-  framed(f, art.tracks[0], W / 2, cy, size, angle);
-  ctx.save();
-  ctx.translate(775, cy + size * .41);
-  ctx.rotate(-angle);
-  const stamp = out(part(f.t, .48, .55));
-  ctx.scale(stamp, stamp);
-  ctx.fillStyle = accent(f);
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 201, 105, 0, 0, Math.PI * 2);
-  ctx.fill();
-  body(ctx, 110, 900);
-  ctx.fillStyle = '#21110f';
-  ctx.textAlign = 'center';
-  ctx.fillText(number.format(Math.round(song.plays * out(part(f.t, .2, 1.65)))) + '×', 0, 37, 340);
-  ctx.restore();
-  drawBlock(ctx, title, M, start, INK, growing(f, .6));
-  say(f, song.sub, M, foot, accent(f), { at: .9, size: 61 });
+  const { title, start, foot, cover } = songPlaces(f);
+  const k = glide(part(t, 0.3, 1.35));
+  scenery(f, 'main', cover.y + cover.size * 0.18, { push: driftAt(t), deep: 0.2 });
+  // Von nah: nur ein Ausschnitt, man ahnt das Cover erst
+  const near = { x: W / 2, y: H * 0.5, size: H * 1.9, angle: 0 };
+  framed(f, art.tracks[0], between(near, cover, k), { zoom: 1 + 0.03 * driftAt(t), rim: 0.018 * k, label: tint(f, 'main').sun });
+  if (k < 1) melt(ctx, BLACK, f.top + 260, 0, W, 0.75 * (1 - k));
+  say(f, info.songLead, M, f.top + 66, INK, { size: 58, at: 0.25 });
+  drawBlock(ctx, title, M, start, INK, (i) => out(part(t, 1.35 + i * 0.1, 0.8)));
+  const right = times(song.plays);
+  body(ctx, 56, 800);
+  const w = ctx.measureText(right).width;
+  say(f, song.sub, M, foot, INK, { at: 1.75, size: 56, width: W - 2 * M - w - 50 });
+  say(f, right, W - M, foot, tint(f, 'main').accent, { at: 1.85, size: 56, weight: 800, align: 'right' });
 }
 
-function drawSongs(f) {
-  const { ctx, info, art, H } = f;
-  const foot = floorOf(f);
-  const first = H * .38;
-  const row = (foot - first) / info.tracks.length;
-  horizon(f, first - 145);
-  headline(f, 'Top-Titel', f.top + 245, 168);
-  info.tracks.forEach((song, i) => {
-    const y = first + row * (i + .5);
-    const at = .2 + i * .16;
-    const size = Math.min(202, row * .78);
-    const color = i === 0 ? accent(f) : INK;
-    ctx.fillStyle = FAINT;
-    ctx.fillRect(M, y - row / 2, W - 2 * M, 2);
-    say(f, String(i + 1), M, y + 49, color, { size: 144, width: 110, weight: 900, at });
-    framed(f, art.tracks[i], 287, y, size, (i % 2 ? .05 : -.05), at);
-    const opts = { at, width: W - M - 425 };
-    say(f, song.name, 425, y - 25, color, { ...opts, size: 80, weight: 900 });
-    say(f, [song.sub, times(song.plays)].filter(Boolean).join(' · '), 425, y + 37, INK, { ...opts, size: 43 });
-    say(f, [song.album, song.year].filter(Boolean).join(' · '), 425, y + 90, SOFT, { ...opts, size: 36 });
+// ── Top-Titel: fünf Farbbahnen, jede in der Farbe ihres Covers und so lang wie ihr Anteil ──
+function bands(f) {
+  const { tracks } = f.info;
+  const top = f.top + 128;
+  const height = (f.bottom ? f.H - f.bottom : f.H) - top;
+  const unit = height / (tracks.length + 0.5);
+  return tracks.map((song, i) => {
+    const h = i ? unit : unit * 1.5;
+    return { y: top + (i ? (i + 0.5) * unit : 0), h, w: Math.max(h, W * (song.plays / tracks[0].plays)) };
   });
 }
+export function drawSongs(f) {
+  const { ctx, info, art, t } = f;
+  const list = bands(f);
+  const morph = f.from === 'song';
+  ground(f);
+  say(f, info.songsLead, M, f.top + 66, INK, { size: 58, at: 0.2 });
+  // Von unten nach oben zeichnen: das wandernde Cover der Eins liegt über allen
+  for (let i = list.length - 1; i >= 0; i--) {
+    const { y, h, w } = list[i];
+    const song = info.tracks[i];
+    const at = 0.3 + i * 0.13;
+    const g = out(part(t, at, 0.8));
+    const { band } = art.trackColors[i];
+    ctx.fillStyle = band;
+    ctx.fillRect(0, y, w * g, h - 5);
+    const place = { x: (h - 5) / 2, y: y + (h - 5) / 2, size: h - 5, angle: 0 };
+    if (i === 0 && morph) framed(f, art.tracks[0], between(songPlaces(f).cover, place, glide(part(t, 0.02, 0.75)), -60), { rim: 0.018 * (1 - part(t, 0.1, 0.6)) });
+    else if (g > 0) framed(f, art.tracks[i], { ...place, x: place.x - h * (1 - g) }, { rim: 0 });
+    const x = h + 34;
+    const opts = { at: at + 0.18, width: W - x - 34 };
+    if (i === 0) {
+      const name = block(ctx, plain(song.name), opts.width, h * 0.42, { maxLines: 3 });
+      const room = y + h * 0.5 + (name.bottom - 118) / 2;
+      drawBlock(ctx, name, x, room - name.bottom, INK, (n) => out(part(t, at + 0.35 + n * 0.08, 0.7)));
+      say(f, song.sub, x, room + 62, INK, { ...opts, at: at + 0.5, size: 44 });
+      say(f, times(song.plays), x, room + 118, INK, { ...opts, at: at + 0.6, size: 44, weight: 900 });
+    } else {
+      const size = Math.min(84, h * 0.27);
+      say(f, `${i + 1}  ${plain(song.name)}`, x, y + h * 0.5 + size * 0.02, INK, { ...opts, size, weight: 900 });
+      say(f, [song.sub, times(song.plays)].filter(Boolean).join(' · '), x, y + h * 0.5 + size * 0.78, INK, { ...opts, at: at + 0.26, size: Math.min(44, h * 0.15), weight: 600 });
+    }
+  }
+}
+// Abgang: Die Bahnen fahren nacheinander nach links hinaus. px: Leinwandpunkte je Einheit
+function leaveSongs(f, image, t) {
+  const { ctx } = f;
+  const px = image.width / W;
+  const cuts = [0, ...bands(f).map((b) => b.y), f.H];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const x = part(t, i * 0.05, 0.42) ** 2.2 * W * 1.05;
+    if (x < W) ctx.drawImage(image, 0, cuts[i] * px, image.width, (cuts[i + 1] - cuts[i]) * px, -x, cuts[i], W, cuts[i + 1] - cuts[i]);
+  }
+  return t < 0.42 + cuts.length * 0.05;
+}
 
+// ── Album: Hülle und Platte laufen über den Bildrand hinaus ──
+function albumPlaces(f) {
+  const { album } = f.info;
+  const title = block(f.ctx, plain(album.name), W - 2 * M, f.H * 0.17, { maxLines: 3 });
+  const head = f.top + 118;
+  const top = head + title.bottom + 160;
+  const end = f.H - f.bottom * 0.75;
+  const size = Math.min(940, (end - top) * 0.88);
+  const y = top + (end - top) * 0.5;
+  const alone = !f.art.album;
+  return { title, head, sleeve: { x: size * 0.36, y, size, angle: -0.07 }, record: { x: alone ? W / 2 : W - size * 0.23, y, r: size * (alone ? 0.56 : 0.485) } };
+}
+export function drawAlbum(f) {
+  const { ctx, info: { album, albumLead }, art, H, t } = f;
+  const { title, head, sleeve, record } = albumPlaces(f);
+  const mood = tint(f, 'album');
+  scenery(f, 'album', sleeve.y + sleeve.size * 0.12, { push: driftAt(t), deep: 0.3 });
+  const turn = Math.min(8, t) * 2.1 - 16.8;
+  if (art.album) {
+    // Erst die Hülle, dann gleitet die Platte heraus und bleibt über dem Rand stehen
+    const g = out(part(t, 0.15, 0.95));
+    const slide = glide(part(t, 0.75, 1.2));
+    const x = sleeve.x - (1 - g) * (sleeve.size + 200);
+    const from = x + sleeve.size * 0.06;
+    vinyl(ctx, mix(from, record.x, slide), record.y, record.r, { face: art.album, turn });
+    framed(f, art.album, { ...sleeve, x, angle: sleeve.angle - 0.22 * (1 - g) }, { rim: 0.012 });
+  } else {
+    const g = out(part(t, 0.1, 1.1));
+    vinyl(ctx, record.x + (1 - g) * W * 1.2, record.y, record.r, { label: mood.sun, turn: turn + (1 - g) * 4 });
+  }
+  say(f, albumLead, M, f.top + 66, INK, { size: 58, at: 0.2 });
+  drawBlock(ctx, title, M, head, INK, (i) => out(part(t, 1.1 + i * 0.1, 0.8)));
+  const right = times(album.plays);
+  body(ctx, 52, 800);
+  const w = ctx.measureText(right).width;
+  const y = Math.min(head + title.bottom + 84, H);
+  say(f, album.artist, M, y, INK, { at: 1.45, size: 52, width: W - 2 * M - w - 50 });
+  say(f, right, W - M, y, mood.accent, { at: 1.55, size: 52, weight: 800, align: 'right' });
+}
+
+// ── Uhr: Die Platte wird zum Zifferblatt. Ein Zeiger läuft den Tag ab und sucht die stärkste Stunde ──
+const DIAL = 318;
+const dialPlace = (f) => ({ x: W / 2, y: f.top + 130 + (floorOf(f) - f.H * 0.2 - f.top - 130) / 2, r: DIAL });
 function drawClock(f) {
-  const { ctx, info, H } = f;
+  const { ctx, info, H, t } = f;
   const { peak, hours } = info;
-  const cy = H * .43;
+  const { accent } = tint(f, 'uhr');
   const foot = floorOf(f);
+  const dial = dialPlace(f);
+  const reach = Math.min(525, dial.y - f.top - 110) - DIAL - 20;
   const max = hours[peak];
-  horizon(f, cy, .25);
+  const start = 0.5;
+  const lap = 1.7;
+  const lock = start + lap + 0.75;
+  const hand = t < start + lap ? 24 * glide(part(t, start, lap)) : 24 + peak * soft(part(t, start + lap, 0.75));
+  const done = t >= lock;
+  scenery(f, 'uhr', dial.y + 40, { push: driftAt(t) + punch(t, lock, 0.5), shade: 0.18 });
+  const k = f.from === 'album' ? glide(part(t, 0, 0.6)) : 1;
+  const grow = f.from === 'album' ? 1 : out(part(t, 0, 0.6));
   ctx.save();
-  ctx.translate(W / 2, cy);
-  ctx.fillStyle = '#190f10';
-  ctx.beginPath();
-  ctx.arc(0, 0, 331, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.rotate(-1.6 * (1 - part(f.t, 0, 1.6)) ** 3);
+  ctx.translate(dial.x, dial.y);
   hours.forEach((value, hour) => {
-    ctx.fillStyle = hour === peak ? accent(f) : INK;
-    const len = 17 + 140 * value / max * out(part(f.t, hour * .045, .7));
-    ctx.fillRect(-10, -344 - len, 20, len);
-    ctx.rotate(Math.PI / 12);
+    const passed = out(clamp((hand - hour) / 2.2));
+    const best = done && hour === peak;
+    const len = (10 + (reach - 10) * (value / max)) * passed;
+    ctx.save();
+    ctx.rotate((hour * TAU) / 24);
+    ctx.fillStyle = best ? accent : INK;
+    ctx.globalAlpha = best || !done ? 1 : 1 - 0.4 * part(t, lock, 0.3);
+    const wide = best ? 34 : 24;
+    if (passed > 0.01) ctx.fillRect(-wide / 2, -DIAL - 20 - len, wide, len);
+    ctx.restore();
   });
+  if (!done && t > start) {
+    ctx.save();
+    ctx.rotate((hand * TAU) / 24);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-4, -DIAL - 20 - reach, 8, reach);
+    ctx.restore();
+  }
   ctx.restore();
-  say(f, String(peak).padStart(2, '0') + ':00', W / 2, cy + 56, INK, { size: 188, weight: 900, align: 'center', width: 565 });
-  say(f, info.listenerLead, M, foot - 370, INK, { size: 60, at: .6 });
-  headline(f, info.listener, foot - 132, 186, accent(f), .8);
-  say(f, info.peakText, M, foot, INK, { size: 50, at: 1.2 });
+  const face = f.from === 'album' ? part(t, 0.45, 0.3) : 1;
+  if (face < 1) {
+    const { record } = albumPlaces(f);
+    vinyl(ctx, mix(record.x, dial.x, k), mix(record.y, dial.y, k), mix(record.r, dial.r, k), { face: f.art.album, label: tint(f, 'album').sun, turn: t * 2 });
+  }
+  ctx.globalAlpha = face;
+  ctx.fillStyle = '#0e0c0e';
+  ctx.beginPath();
+  ctx.arc(dial.x, dial.y, DIAL * grow, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  const ink = part(t, 0.4, 0.3);
+  if (ink > 0) {
+    ctx.save();
+    ctx.globalAlpha = ink;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = SOFT;
+    body(ctx, 36, 700);
+    [0, 6, 12, 18].forEach((hour) => {
+      const a = (hour * TAU) / 24;
+      ctx.fillText(String(hour), dial.x + Math.sin(a) * (DIAL - 44), dial.y + 13 - Math.cos(a) * (DIAL - 44));
+    });
+    const big = 1 + punch(t, lock, 0.14);
+    ctx.translate(dial.x, dial.y);
+    ctx.scale(big, big);
+    body(ctx, 162, 900);
+    ctx.fillStyle = INK;
+    ctx.fillText(`${String(Math.floor(hand + 0.001) % 24).padStart(2, '0')}:00`, 0, 58, 440);
+    ctx.restore();
+  }
+  say(f, info.listenerLead, M, foot - 96 - H * 0.085 - 40, INK, { size: 58, at: lock - 0.2 });
+  slam(f, info.listener, foot - 96, H * 0.085, accent, lock);
+  say(f, info.peakText, M, foot, INK, { size: 50, at: lock + 0.3 });
 }
 
-function drawArtist(f) {
-  const { ctx, info, art, H } = f;
+// ── Künstler: Blende auf, das Foto füllt das Bild ──
+const PHOTO = 0.68;
+export function drawArtist(f) {
+  const { ctx, info, art, H, t } = f;
   const artist = info.artists[0];
   const foot = floorOf(f);
-  const name = block(ctx, plain(artist.name), W - 2 * M, H * .24, { maxLines: 3 });
-  const top = foot - name.bottom - 118;
-  const cy = (top + f.top + 115) / 2;
-  const size = Math.min(795, top - f.top - 210);
-  horizon(f, cy + 80);
-  say(f, info.artistLead, M, f.top + 68, INK, { size: 58 });
-  framed(f, art.hero[0], W / 2, cy, size, 0, .1, true);
-  drawBlock(ctx, name, M, top, INK, growing(f, .5));
-  say(f, [times(artist.plays), artist.time].filter(Boolean).join(' · '), M, foot, accent(f), { at: 1.1, size: 67 });
+  const photo = art.hero;
+  const name = block(ctx, plain(artist.name), W - 2 * M, H * (photo ? 0.25 : 0.34), { maxLines: 4 });
+  const top = foot - name.bottom - 112;
+  if (photo) {
+    ground(f);
+    picture(ctx, photo, 0, 0, W, H * PHOTO, { fy: 0.25, zoom: 1 + 0.16 * driftAt(t, 7) });
+    melt(ctx, BLACK, f.top + 260, 0, W, 0.8);
+    melt(ctx, BLACK, H * PHOTO * 0.52, H * PHOTO * 0.985, W, 1, H);
+  } else scenery(f, 'artist', H * 0.44, { sun: { x: 760, y: 90, r: 210 } });
+  say(f, info.artistLead, M, f.top + 66, INK, { size: 58, at: 0.35 });
+  drawBlock(ctx, name, M, top, INK, (i) => out(part(t, 0.95 + i * 0.13, 0.85)));
+  const right = times(artist.plays);
+  body(ctx, 56, 800);
+  const w = ctx.measureText(right).width;
+  say(f, artist.time, M, foot, INK, { at: 1.5, size: 56, width: W - 2 * M - w - 50 });
+  say(f, right, W - M, foot, tint(f, 'artist').accent, { at: 1.6, size: 56, weight: 800, align: 'right' });
 }
 
-function drawLineup(f) {
-  const { info, art, H } = f;
+// ── Line-up: Das Foto schrumpft auf seinen Platz auf der Bühne, die anderen steigen dahinter auf ──
+const STAGE = [[540, -60, 480], [196, -10, 296], [884, -10, 296], [318, -258, 214], [762, -258, 214]];
+export function drawLineup(f) {
+  const { ctx, info, art, H, t } = f;
+  const { artists } = info;
   const foot = floorOf(f);
-  const start = H * .28;
-  horizon(f, start + 80, .35);
-  headline(f, 'Line-up', f.top + 228, 163);
-  say(f, info.short, W / 2, f.top + 320, INK, { align: 'center', size: 53 });
-  const rows = Math.ceil((info.artists.length - 1) / 2);
-  const h = (foot - start) / (rows + 1.15);
-  info.artists.forEach((artist, i) => {
-    const x = i === 0 || (i === info.artists.length - 1 && i % 2) ? W / 2 : i % 2 ? 287 : 793;
-    const y = start + (i ? Math.ceil(i / 2) + .15 : 0) * h;
-    const size = Math.min(i ? 311 : 410, h * (i ? .59 : .68));
-    const at = .16 + .34 * i;
-    framed(f, art.artists[i] || (i === 0 && art.hero[1]), x, y + size / 2, size, 0, at, true);
-    const opts = { align: 'center', width: i ? 448 : 960, at };
-    say(f, artist.name, x, y + size + (i ? 84 : 117), INK, { ...opts, size: i ? 69 : 110, weight: 900 });
-    say(f, [times(artist.plays), artist.time].filter(Boolean).join(' · '), x, y + size + (i ? 139 : 177), accent(f), { ...opts, size: 39 });
+  const { accent } = tint(f, 'artist');
+  const y = f.top + 140 + Math.min(560, H * 0.225);
+  const place = (i) => ({ x: STAGE[i][0], y: y + STAGE[i][1], size: STAGE[i][2], round: true });
+  const morph = f.from === 'kuenstler' && art.hero;
+  // Die Berge des Jahres ragen höher auf als Meer und Dünen
+  scenery(f, 'artist', y + (info.kind === 'year' ? 250 : 130), {
+    push: driftAt(t),
+    between: () => {
+      for (let i = artists.length - 1; i > 0; i--) {
+        const g = out(part(t, 0.45 + i * 0.12, 0.9));
+        const spot = place(i);
+        framed(f, art.artists[i], { ...spot, y: spot.y + (1 - g) * 480 }, { alpha: clamp(g * 5), label: tint(f, 'artist').sun });
+      }
+    },
+  });
+  const face = art.artists[0] || art.hero;
+  if (morph) {
+    // Der Kreis deckt anfangs das ganze Foto der Szene davor, im selben Maßstab
+    const k = glide(part(t, 0.02, 0.85));
+    const big = H * PHOTO * 1.42;
+    framed(f, art.hero, between({ x: W / 2, y: (H * PHOTO) / 2, size: big }, place(0), k), { zoom: mix(1 / 1.42, 1, soft(part(t, 0, 0.55))), rim: 0.021 * Math.max(0, k - 0.15), melted: 1 - soft(part(t, 0.2, 0.5)) });
+  } else framed(f, face, { ...place(0), y: place(0).y + (1 - out(part(t, 0.1, 0.9))) * 120 }, { alpha: clamp(t * 4), label: tint(f, 'artist').sun });
+  say(f, info.lineupTitle, M, f.top + 66, INK, { size: 58, at: 0.2 });
+
+  // Plakat darunter: die Eins über die volle Breite, die anderen in Zeilen, je weiter hinten, desto kleiner
+  const from = y + 250;
+  const main = block(ctx, plain(artists[0].name), W - 2 * M, Math.min(H * 0.13, (foot - from) * 0.36), { maxLines: 2 });
+  drawBlock(ctx, main, M, from + 60, INK, (i) => out(part(t, 0.75 + i * 0.1, 0.8)));
+  const meta = from + 60 + main.bottom + 66;
+  say(f, [times(artists[0].plays), artists[0].time].filter(Boolean).join(' · '), W / 2, meta, accent, { at: 1.05, size: 46, align: 'center' });
+  const rows = [];
+  for (let i = 1; i < artists.length; i += 2) {
+    const pair = artists.slice(i, i + 2);
+    const size = i === 1 ? 168 : 142;
+    const line = row(ctx, pair.map((a) => plain(a.name)), W - 2 * M, size, 56);
+    // Zu lange Namen bekommen jeder eine eigene Zeile, statt zu zweit winzig zu werden
+    if (pair.length === 2 && line[0].size < 50) pair.forEach((a) => rows.push({ entries: [a], size: size * 0.8 }));
+    else rows.push({ entries: pair, size });
+  }
+  const step = (foot - 36 - meta) / Math.max(1, rows.length);
+  let done = 1;
+  rows.forEach(({ entries, size }, r) => {
+    const base = meta + step * (r + 0.5) + size * 0.42;
+    const line = row(ctx, entries.map((a) => plain(a.name)), W - 2 * M, Math.min(size, step * 0.55), 56);
+    line.forEach((one, i) => {
+      const at = 1.15 + 0.14 * done++;
+      const g = out(part(t, at, 0.6));
+      if (g <= 0) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, base - one.size, W, one.size * 1.3);
+      ctx.clip();
+      const x = M + one.x + one.width / 2;
+      if (one.size < 40) say(f, one.text, x, base, INK, { at, size: 44, weight: 900, align: 'center' });
+      else drawPoster(ctx, one.text, x, base + (1 - g) * one.size * 1.3, one.size, INK, 'center');
+      ctx.restore();
+      // Unter einem ganz kurzen Namen am Rand ragte die Zahl sonst aus dem Bild
+      body(ctx, 36, 700);
+      const half = ctx.measureText(times(entries[i].plays)).width / 2;
+      say(f, times(entries[i].plays), Math.max(M + half, Math.min(W - M - half, x)), base + 50, SOFT, { at: at + 0.1, size: 36, align: 'center' });
+    });
   });
 }
 
 // ── Übersicht: das Bild zum Teilen ──
+// Zwei Spalten mit Bildern, Namen und Zahlen; unten bündig
+export function lists(f, at, foot, line) {
+  const { ctx, t, info, art } = f;
+  const { accent } = tint(f, 'main');
+  const height = Math.max(info.artists.length, info.tracks.length, 1) * line;
+  const top = foot - height;
+  [['Künstler', info.artists, art.artists], ['Titel', info.tracks, art.tracks]].filter(([, entries]) => entries.length).forEach(([title, entries, pics], c, all) => {
+    const wide = all.length === 1;
+    const x = M + c * 500;
+    const end = c || wide ? W - M : M + 448;
+    say(f, title, x, top - 28, accent, { at: at + c * 0.04, size: 38, weight: 700 });
+    entries.forEach((entry, i) => {
+      const from = at + 0.07 + i * 0.09 + c * 0.04;
+      const g = out(part(t, from, 0.6));
+      if (g <= 0) return;
+      const y = top + i * line;
+      const pic = line - 14;
+      const round = pics === art.artists;
+      framed(f, pics[i], { x: x + pic / 2, y: y + pic / 2, size: pic, round }, { alpha: g, rim: 0 });
+      body(ctx, 34, 500);
+      const plays = count(entry.plays);
+      const w = ctx.measureText(plays).width;
+      say(f, plays, end, y + pic / 2 + 13, SOFT, { at: from, size: 34, weight: 500, align: 'right' });
+      say(f, plain(entry.name), x + pic + 20, y + pic / 2 + 15, INK, { at: from, size: 42, weight: 800, width: end - w - 20 - (x + pic + 20) });
+    });
+  });
+  return top;
+}
+
 function drawSummary(f) {
   const { ctx, t, H, info, art } = f;
-
   const foot = H - Math.max(f.bottom, 76);
-  const count = Math.max(info.artists.length, info.tracks.length, 1);
+  const rows = Math.max(info.artists.length, info.tracks.length, 1);
   const line = Math.min(108, H * 0.054);
-  const listTop = foot - count * line;
+  const listTop = foot - rows * line;
   const figure = fitLine(ctx, info.minutesText, W - 2 * M, H * 0.145);
   const figureY = listTop - 190;
-  const cy = (f.top + figureY - figure.up) / 2;
-  horizon(f, cy, .18);
-  const covers = art.tracks.slice(0, 3);
-  const size = Math.min(425, (cy - f.top - 55) * 1.48);
+  const cy = (f.top + 60 + figureY - figure.up) / 2;
+  scenery(f, 'main', cy + 90, { push: driftAt(t), deep: 0.2 });
+  // Fächer aus den drei meistgehörten Covern, die Eins zuletzt und obenauf
+  const covers = info.tracks.slice(0, 3);
+  const size = Math.min(470, (cy - f.top - 90) * 1.55);
   for (const i of [1, 2, 0]) {
     if (i >= covers.length) continue;
     const side = [0, -1, 1][i];
-    framed(f, covers[i], W / 2 + side * 251, cy + side * side * 35, size, side * .22, i * .08);
+    const g = out(part(t, 0.05 + (i ? 0.12 : 0), 0.9));
+    framed(f, art.tracks[i], { x: W / 2 + side * 262 * g, y: cy + side * side * 40 + (1 - g) * 300, size: i ? size * 0.86 : size, angle: side * 0.16 * g }, { alpha: clamp(g * 3), label: tint(f, 'main').sun });
   }
   say(f, info.short, M, f.top + 56, INK, { at: 0.1, size: 50, weight: 800, width: 620 });
-  say(f, info.dates, W - M, f.top + 56, INK, { at: 0.1, size: 42, align: 'right', width: 640 });
-  const progress = part(t, 0.06, 0.96);
-  const minutes = progress === 1 ? info.minutesText : number.format(Math.floor(info.minutes * out(progress)));
-  drawLine(ctx, figure, M, figureY, INK, out(part(t, 0.06, 0.54)), minutes);
-  say(f, info.facts, M, figureY + 68, INK, { at: 0.48, size: 44 });
-  [['Künstler', info.artists, art.artists], ['Titel', info.tracks, art.tracks]].forEach(([title, entries, pics], c) => {
-    if (!entries.length) return;
-    const x = M + c * 500;
-    const end = c ? W - M : M + 448;
-    say(f, title, x, listTop - 28, accent(f), { at: 0.55 + c * 0.04, size: 36, weight: 600 });
-    entries.forEach((entry, i) => {
-      const at = [0.62, 0.73, 0.82, 0.9, 0.96][i] + c * 0.04;
-      const g = out(part(t, at, 0.6));
-      if (g <= 0) return;
-      const y = listTop + i * line;
-      const pic = line - 14;
-      ctx.save();
-      ctx.globalAlpha = g;
-      picture(ctx, pics[i], x, y, pic, pic);
-      ctx.restore();
-      body(ctx, 34, 500);
-      const plays = number.format(entry.plays);
-      const w = ctx.measureText(plays).width;
-      say(f, plays, end, y + pic / 2 + 13, SOFT, { at, size: 34, weight: 500, align: 'right' });
-      say(f, plain(entry.name), x + pic + 20, y + pic / 2 + 15, INK, { at, size: 42, weight: 800, width: end - w - 20 - (x + pic + 20) });
-    });
-  });
+  if (info.dates !== info.short) say(f, info.dates, W - M, f.top + 56, INK, { at: 0.1, size: 42, align: 'right', width: 640 });
+  drawLine(ctx, figure, (W - figure.width) / 2, figureY, INK, out(part(t, 0.25, 0.7)));
+  say(f, info.facts, M, figureY + 68, INK, { at: 0.6, size: 44 });
+  lists(f, 0.7, foot, line);
 }
 
 const names = (entries) => entries.map((e) => `${e.name}, ${times(e.plays)}`).join('. ');
-// settle: ab hier läuft nur noch die Haltebewegung · hold: so lange bleibt es danach stehen · text: dasselbe in Worten für Vorleseprogramme
+const fading = (f, duration = 0.32) => ({ alpha: 1 - soft(part(f.t, 0, duration)) });
+// Gleiche Landschaft: Nur der alte Text unter dem Horizont blendet aus
+const below = (f) => ({ ...fading(f, 0.28), hole: (ctx) => ctx.rect(0, 0, W, f.H * LINE + 20) });
+
+// Blende: Der stärkste Tag öffnet sich zum Cover
+function openDay(f) {
+  if (f.from !== 'tage') return fading(f);
+  const { y, places } = dayPlaces(f);
+  const p = places[f.info.days.peak];
+  const k = part(f.t, 0, 0.62) ** 2.4;
+  if (k >= 1) return null;
+  return {
+    alpha: 1,
+    hole: (ctx) => {
+      if (p.r) {
+        ctx.moveTo(p.x + p.r + k * f.H * 1.2, p.y);
+        ctx.arc(p.x, p.y, p.r + k * f.H * 1.2, 0, TAU);
+      } else ctx.rect(p.x * (1 - k), (y - p.h) * (1 - k), mix(COLUMN, W, k), mix(p.h, f.H, k));
+    },
+  };
+}
+function openDial(f) {
+  if (f.from !== 'hoerzeiten') return fading(f);
+  const k = part(f.t, 0, 0.7) ** 2.2;
+  const dial = dialPlace(f);
+  return k >= 1 ? null : { alpha: 1, hole: (ctx) => outline(ctx, { x: dial.x, y: dial.y, size: 2 * (DIAL + k * f.H), round: true }) };
+}
+
+// settle: ab hier läuft nur noch die Kamera aus · hold: so lange bleibt es danach stehen · enter: Übergang, siehe oben ·
+// text: dasselbe in Worten für Vorleseprogramme
 export const SCENES = [
-  { id: 'auftakt', name: 'Auftakt', draw: drawIntro, settle: 2.86, hold: 1.8, text: (i) => `${i.title}. ${i.dateText}` },
-  { id: 'minuten', name: 'Minuten', draw: drawMinutes, settle: 2.98, hold: 3.4, has: (i) => i.minutes > 0, text: (i) => `Du hast ${i.timeText} Musik gehört.` },
-  { id: 'tage', name: 'Hörtage', draw: drawDays, settle: 1.8, hold: 3.8, has: (i) => i.days, text: ({ days }) => `Dein stärkster Hörtag: ${days.label}, ${days.duration} Musik.` },
-  { id: 'song', name: 'Top-Titel', draw: drawSong, settle: 3.17, hold: 3.2, has: (i) => i.tracks.length > 0, text: (i) => `${i.songLead}: ${i.tracks[0].name} von ${i.tracks[0].sub}, ${times(i.tracks[0].plays)} gehört` },
-  { id: 'songs', name: 'Deine Top-Titel', draw: drawSongs, settle: 3.07, hold: 4.8, has: (i) => i.tracks.length > 2, text: (i) => `${i.songsLead}: ${names(i.tracks)}` },
-  { id: 'album', name: 'Top-Album', draw: drawAlbum, settle: 2.2, hold: 3.5, has: (i) => i.album, text: ({ album }) => ['Dein Top-Album', album.name, album.artist, times(album.plays)].filter(Boolean).join(', ') },
-  { id: 'hoerzeiten', name: 'Hörzeiten', draw: drawClock, settle: 3, hold: 3.2, has: (i) => i.hours.some((s) => s > 0), text: (i) => `${i.listenerLead} ${i.listener}. ${i.peakText}.` },
-  { id: 'kuenstler', name: 'Top-Künstler', draw: drawArtist, settle: 2.92, hold: 3.4, has: (i) => i.artists.length > 0, text: (i) => `${i.artistLead}: ${names(i.artists.slice(0, 1))}` },
-  { id: 'lineup', name: 'Line-up', draw: drawLineup, settle: 2.72, hold: 4, has: (i) => i.artists.length > 2, text: (i) => `${i.lineupLead}: ${names(i.artists)}` },
-  { id: 'uebersicht', name: 'Übersicht', draw: drawSummary, settle: 1.6, hold: 0, text: (i) => `${i.dateText}. ${i.minutesText} ${i.facts}. Künstler: ${names(i.artists)}. Titel: ${names(i.tracks)}` },
+  { id: 'auftakt', name: 'Auftakt', draw: drawIntro, settle: 2.2, hold: 1.6, text: (i) => `${i.title}. ${i.dateText}` },
+  { id: 'minuten', name: 'Minuten', draw: drawMinutes, settle: 2.9, hold: 2.8, enter: (f) => (f.from === 'auftakt' ? below(f) : fading(f)), has: (i) => i.minutes > 0, text: (i) => `Du hast ${i.timeText} Musik gehört.` },
+  { id: 'tage', name: 'Hörtage', draw: drawDays, settle: 2.9, hold: 3, enter: (f) => (f.from === 'minuten' ? below(f) : fading(f)), has: (i) => i.days, text: ({ days }) => `Dein stärkster Hörtag: ${days.label}, ${days.duration} Musik.` },
+  { id: 'song', name: 'Top-Titel', draw: drawSong, settle: 2.7, hold: 2.6, enter: openDay, has: (i) => i.tracks.length > 0, text: (i) => `${i.songLead}: ${i.tracks[0].name} von ${i.tracks[0].sub}, ${times(i.tracks[0].plays)} gehört` },
+  { id: 'songs', name: 'Deine Top-Titel', draw: drawSongs, settle: 2.1, hold: 4.6, enter: (f) => fading(f, 0.22), leave: leaveSongs, has: (i) => i.tracks.length > 2, text: (i) => `${i.songsLead}: ${names(i.tracks)}` },
+  { id: 'album', name: 'Top-Album', draw: drawAlbum, settle: 2.5, hold: 2.8, enter: fading, has: (i) => i.album, text: ({ album }) => ['Dein Top-Album', album.name, album.artist, times(album.plays)].filter(Boolean).join(', ') },
+  { id: 'hoerzeiten', name: 'Hörzeiten', draw: drawClock, settle: 3.7, hold: 2.6, enter: (f) => fading(f, 0.25), has: (i) => i.hours.some((s) => s > 0), text: (i) => `${i.listenerLead} ${i.listener}. ${i.peakText}.` },
+  { id: 'kuenstler', name: 'Top-Künstler', draw: drawArtist, settle: 2.5, hold: 2.8, enter: openDial, has: (i) => i.artists.length > 0, text: (i) => `${i.artistLead}: ${names(i.artists.slice(0, 1))}` },
+  { id: 'lineup', name: 'Line-up', draw: drawLineup, settle: 2.6, hold: 4, enter: (f) => fading(f, 0.25), has: (i) => i.artists.length > 2, text: (i) => `${i.lineupLead}: ${names(i.artists)}` },
+  { id: 'uebersicht', name: 'Übersicht', draw: drawSummary, settle: 1.9, hold: 0, enter: (f) => fading(f, 0.45), text: (i) => `${i.dateText}. ${i.minutesText} ${i.facts}. Künstler: ${names(i.artists)}. Titel: ${names(i.tracks)}` },
 ];
-// Dauer der Überblendung zwischen zwei Szenen
-export const CUT = 0.45;
 export const scenesFor = (info) => SCENES.filter((scene) => !scene.has || scene.has(info));
 
-// Fertiges Bild, 1080 × 1920, mit kleinem Absender oben rechts bzw. unten
+// Ein Bild der Szene zeichnen, darüber das vergehende Bild der vorigen (before: { image, scene }). Gibt zurück, ob das
+// vorige noch gebraucht wird
+export function paint(f, scene, before) {
+  f.ctx.globalAlpha = 1;
+  scene.draw(f);
+  if (!before) return false;
+  const { ctx, t, H } = f;
+  if (before.scene.leave) {
+    // Eigener Abgang der vorigen Szene
+    ctx.save();
+    const more = before.scene.leave(f, before.image, t);
+    ctx.restore();
+    return more;
+  }
+  const over = scene.enter ? scene.enter(f) : fading(f);
+  if (!over || over.alpha <= 0.004) return false;
+  ctx.save();
+  if (over.hole) {
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    over.hole(ctx);
+    ctx.clip('evenodd');
+  }
+  ctx.globalAlpha = over.alpha;
+  ctx.drawImage(before.image, 0, 0, W, H);
+  ctx.restore();
+  return true;
+}
+
+// Fertiges Bild, 1080 × 1920, mit kleinem Absender unten
 export function still(canvas, scene, info, art) {
   canvas.width = W;
   canvas.height = EXPORT_HEIGHT;
   const ctx = canvas.getContext('2d');
-  scene.draw({ ctx, H: EXPORT_HEIGHT, t: 60, top: 64, bottom: 138, info, art });
+  scene.draw({ ctx, H: EXPORT_HEIGHT, t: 60, top: 48, bottom: 138, from: '', info, art });
   body(ctx, 32, 800);
   ctx.fillStyle = SOFT;
   ctx.textAlign = 'left';
-  ctx.fillText('MX Audio', M, EXPORT_HEIGHT - 52);
+  ctx.fillText('MX Audio', M, EXPORT_HEIGHT - 48);
   if (scene.id !== 'auftakt' && scene.id !== 'uebersicht') {
     ctx.textAlign = 'right';
     body(ctx, 32, 600);
-    ctx.fillText(info.dateText, W - M, EXPORT_HEIGHT - 52);
+    ctx.fillText(info.dateText, W - M, EXPORT_HEIGHT - 48);
   }
   return canvas;
 }
