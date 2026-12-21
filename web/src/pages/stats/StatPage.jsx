@@ -3,7 +3,8 @@ import { api } from '../../api.js';
 import { Cover } from '../../Cover.jsx';
 import Dialog from '../../Dialog.jsx';
 import { Icon } from '../../icons.jsx';
-import { keep, playsText, span } from '../../format.js';
+import { keep, span } from '../../format.js';
+import { Plays } from './Plays.jsx';
 import Art from '../../Art.jsx';
 import { showProfile, useFriends, watchLists } from '../../social.js';
 import { recordError } from '../../errorLog.js';
@@ -169,10 +170,10 @@ export function StatPage({ kind, range, period, data, fm, artists, tracks, album
                   {kind !== 'artists' && entry.artist && <small>{entry.artist}</small>}
                   <span>
                     <span className={whoOf(entry, i) ? 'stat-who' : undefined} {...(whoOf(entry, i) || {})}>
-                      {playsText(entry.plays)}
+                      <Plays n={entry.plays} />
                     </span>
-                    {kind === 'artists' && !group ? `\u00a0· ${keep(span(timeOf(entry, data)))}` : ''}
                   </span>
+                  {kind === 'artists' && !group && <span>{keep(span(timeOf(entry, data)))}</span>}
                 </span>
                 {group && <Listeners people={entry.listeners || []} who={whoOf(entry, i)} />}
               </button>
