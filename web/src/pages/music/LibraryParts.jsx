@@ -1,5 +1,6 @@
 // Bausteine der Bibliothek: Zeile, Buchstabenleiste, Leiste mit Sortierung, Ziehen zum Sortieren
 import { memo, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
 import Menu, { cancelContextMenu, openContextMenu } from '../../Menu.jsx';
@@ -7,7 +8,8 @@ import { ShareItem } from '../../ShareSheet.jsx';
 import { initialOfName } from '../../sortName.js';
 import { tap } from '../../haptics.js';
 import { notice } from '../../toast.js';
-import { PlaylistArt } from '../../playlistArt.jsx';
+import { FolderArt, PlaylistArt } from '../../playlistArt.jsx';
+import { liftItem } from './dragSort.js';
 import { ViewMenu } from '../../TitleBar.jsx';
 import { useNarrow } from '../../narrow.js';
 import { isPinned, isSpecialPin, movePin, togglePin } from '../../pins.js';
@@ -28,7 +30,7 @@ export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, 
     <div
       {...drag}
       data-initial={initial || undefined}
-      className={['card-wrap lib-row', current && 'on', drag?.className].filter(Boolean).join(' ')}
+      className={['card-wrap lib-row', pinned && 'pinned', current && 'on', drag?.className].filter(Boolean).join(' ')}
       onContextMenu={(e) => {
         drag?.onContextMenu?.(e);
         if (!entry.type || e.defaultPrevented) return;
@@ -36,11 +38,7 @@ export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, 
       }}
     >
       <button className="card" onClick={onClick || ((e) => open(entry, e.currentTarget.querySelector('.cover')))}>
-        {bare ? null : art || (folder ? (
-          <span className="liked-art folder-art">
-            <Icon name="folder" size={26} />
-          </span>
-        ) : entry.type === 'playlist' ? <PlaylistArt id={entry.id} imageId={entry.imageId} size={coverSize} /> : <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />)}
+        {bare ? null : art || (folder ? <FolderArt lists={entry.lists} /> : entry.type === 'playlist' ? <PlaylistArt id={entry.id} imageId={entry.imageId} size={coverSize} /> : <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />)}
         <strong className={live ? 'lib-live' : undefined}>{entry.name}</strong>
         <small>
           {live && (
@@ -340,46 +338,54 @@ export function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, vie
   );
 }
 
-// Angeheftete Kacheln direkt verschieben: am Handy kurz gedrückt halten, bis die Kachel sich hebt, dann ziehen;
-// mit der Maus einfach ziehen. Die Kachel folgt dem Finger, die Kachel darunter wird markiert; losgelassen
-// rückt die gezogene an deren Platz (onMove). Solange gezogen wird, scrollt die Seite nicht.
-export function usePinDrag(onMove) {
-  const [drag, setDrag] = useState(null); // { id, dx, dy, over }
+// Angeheftete Kacheln direkt verschieben: am Handy kurz gedrückt halten, dann ziehen; mit der Maus einfach ziehen. Die
+// Kachel folgt dem Finger, die übrigen rücken beiseite und zeigen den neuen Platz (dragSort.js). Losgelassen gleitet sie
+// dorthin, dann gilt onMove(gezogene, die an deren Platz sie kommt). Solange gezogen wird, scrollt nur der Rand mit.
+// hold: Ref, die ListMotion anhält, während die neue Reihenfolge gezeichnet wird (alles steht dann schon richtig)
+export function usePinDrag(onMove, hold) {
+  const [dragging, setDragging] = useState(null); // Kennung der gehobenen Kachel
   const state = useRef(null);
   const stop = useRef(() => {});
+  const commit = useRef(onMove);
+  commit.current = onMove;
   useEffect(() => () => stop.current(), []);
   const begin = (e, id) => {
-    if (e.button > 0) return;
+    if (e.button > 0 || state.current?.active) return;
     stop.current();
-    const s = { id, x: e.clientX, y: e.clientY, active: false, mouse: e.pointerType === 'mouse', over: id };
+    const element = e.currentTarget;
+    const s = { id, x: e.clientX, y: e.clientY, active: false, mouse: e.pointerType === 'mouse', lift: null };
     state.current = s;
     const blockScroll = (ev) => (s.active || s.held) && ev.cancelable && ev.preventDefault();
     const activate = () => {
+      const items = [...element.parentElement.children].filter((node) => node.dataset.pinId);
+      const from = items.indexOf(element);
+      if (from === -1) return;
       s.active = true;
-      navigator.vibrate?.(12);
-      setDrag({ id, dx: 0, dy: 0, over: id });
+      s.ids = items.map((node) => node.dataset.pinId);
+      // In der Liste (alle untereinander) nur auf und ab, im Raster frei
+      const [first, second] = items.map((node) => node.offsetLeft);
+      s.lift = liftItem({ items, from, x: s.x, y: s.y, vertical: second === undefined || first === second, onSlot: () => tap(6) });
+      tap(12);
+      setDragging(id);
     };
     // Mit dem Finger hebt langes Drücken die Kachel nicht sofort: Es "hält" nur (held), und das Menü der Zeile
     // (contextmenu, Menu.jsx) geht beim Loslassen auf, wie bei Spotify. Bewegt sich der Finger nach dem Halten,
     // wird daraus Verschieben, und das wartende Menü bleibt zu. Mit der Maus wird sofort gezogen.
-    const hold = !s.mouse;
+    const hold_ = !s.mouse;
     const timer = s.mouse ? null : setTimeout(() => (s.held = true), 380);
     const move = (ev) => {
-      const dx = ev.clientX - s.x;
-      const dy = ev.clientY - s.y;
       if (!s.active) {
-        if (s.mouse && Math.hypot(dx, dy) > 6) activate();
-        else if (hold && s.held && Math.hypot(dx, dy) > 10) {
+        const far = Math.hypot(ev.clientX - s.x, ev.clientY - s.y);
+        if (s.mouse && far > 6) activate();
+        else if (hold_ && s.held && far > 10) {
           // Das Menü, falls schon offen oder beim Loslassen fällig, bleibt nicht unter der Kachel stehen
           cancelContextMenu();
           document.querySelector('[popover="auto"]:popover-open')?.hidePopover?.();
           activate();
-        } else if (!s.mouse && !s.held && Math.hypot(dx, dy) > 10) finish(false);
-        return;
+        } else if (!s.mouse && !s.held && far > 10) finish(false);
+        if (!s.active) return;
       }
-      const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-pin-id]');
-      s.over = under?.dataset.pinId || s.over;
-      setDrag({ id, dx, dy, over: s.over });
+      s.lift.move(ev.clientX, ev.clientY);
     };
     const finish = (done = true) => {
       clearTimeout(timer);
@@ -388,10 +394,20 @@ export function usePinDrag(onMove) {
       window.removeEventListener('pointercancel', cancel);
       document.removeEventListener('touchmove', blockScroll);
       stop.current = () => {};
-      if (done && s.active && s.over !== s.id) onMove(s.id, s.over);
+      if (!s.active) return;
       // Der Klick nach dem Loslassen öffnet nicht die Kachel
-      s.dropped = s.active;
-      setDrag(null);
+      s.dropped = true;
+      setTimeout(() => (s.dropped = false), 0);
+      s.lift.drop((from, to) => {
+        s.active = false;
+        if (hold) hold.current = true;
+        flushSync(() => {
+          setDragging(null);
+          if (from !== to) commit.current(s.ids[from], s.ids[to]);
+        });
+        if (hold) hold.current = false;
+        if (from !== to) tap(15);
+      }, !done);
     };
     const up = () => finish(true);
     const cancel = () => finish(false);
@@ -404,8 +420,7 @@ export function usePinDrag(onMove) {
   // Was jede angeheftete Kachel bekommt
   const props = (id) => ({
     'data-pin-id': id,
-    className: drag?.id === id ? 'dragging' : drag && drag.over === id ? 'drop-target' : undefined,
-    style: drag?.id === id ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined,
+    className: dragging === id ? 'dragging' : undefined,
     onPointerDown: (e) => begin(e, id),
     onClickCapture: (e) => {
       if (state.current?.dropped) {
@@ -420,5 +435,5 @@ export function usePinDrag(onMove) {
       if (state.current && !state.current.mouse && state.current.active) e.preventDefault();
     },
   });
-  return { dragging: Boolean(drag), props };
+  return { dragging: Boolean(dragging), props };
 }

@@ -1,0 +1,559 @@
+/* ── Bibliothek, Ordner und Playlists: Feinschliff (21.12.2026) ─────────────────────────────────────────────────────
+   Eine Schicht über library-*.css, playlists.css und add-to-playlist.css, zuletzt geladen (main.jsx). Aufbau, Farben
+   und Schrift bleiben. Bewegt werden nur transform und opacity.
+
+   1. Erzeugte Bilder: Mosaik, Stapel (ein Album), leere Playlist
+   2. Ordner: Mappe mit Reiter und den Covern darin, Kopf des geöffneten Ordners
+   3. Bibliothek: Angeheftetes abgesetzt, Raster zeichnet nur, was im Bild steht
+   4. Ziehen: gehobene Kachel, Zeile in „Bearbeiten“
+   5. Kopf der Playlistseite am Handy wie die Albumseite (Werte aus konzept/plus.css, dort 4.)
+   6. Suche und Sortieren direkt über der Liste
+   7. Laden, leer, Störung
+   8. Zu Playlist hinzufügen */
+
+/* ── 1. Erzeugte Bilder ────────────────────────────────────────────────────── */
+/* Feine dunkle Fugen trennen die vier Cover wie Abzüge auf einem Bogen; ohne sie laufen gleichfarbige ineinander.
+   Darüber eine helle Haarlinie: Der Rand hält auch dunkle Cover vom schwarzen Grund ab. */
+.mix-art.list-art {
+  gap: 1px;
+  background: #0b0b0b;
+  box-shadow: none;
+}
+.mix-art.list-art::after,
+.liked-art:not(.folder-art, .atp-liked)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
+  pointer-events: none;
+}
+.liked-art:not(.folder-art) {
+  position: relative;
+}
+.dd-head > .mix-art.list-art {
+  gap: 2px;
+}
+.mix-art.list-art img {
+  transition: opacity var(--m-base) var(--m-ease-out);
+}
+.mix-art.list-art img[data-wait] {
+  opacity: 0;
+}
+/* Nur ein Album in der Playlist: Das Cover liegt vorn auf einem Stapel, zwei Kanten schauen oben heraus. So sieht man
+   der Kachel an, dass sie eine Playlist ist und nicht das Album. */
+.mix-art.list-art.single {
+  display: block;
+  overflow: visible;
+  background: none;
+}
+.mix-art.list-art.single img {
+  position: absolute;
+  inset: 7% 0 0;
+  z-index: 1;
+  height: 93%;
+  border-radius: inherit;
+}
+.mix-art.list-art.single::before,
+.mix-art.list-art.single::after {
+  content: '';
+  position: absolute;
+  inset: 3.5% 5% auto;
+  height: 20%;
+  border-radius: inherit;
+  background: #585858;
+  box-shadow: none;
+}
+.mix-art.list-art.single::before {
+  inset: 0 11% auto;
+  background: #383838;
+}
+.dd-head > .mix-art.list-art.single {
+  box-shadow: none !important;
+}
+.dd-head > .mix-art.list-art.single img {
+  box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.9);
+}
+/* Leer: ruhige Fläche, das Notensymbol gut erkennbar */
+.pm-art.empty {
+  background: var(--fixed-raised);
+  color: #9a9a9a;
+}
+
+/* ── 2. Ordner ─────────────────────────────────────────────────────────────── */
+/* Mappe: hinten das Blatt mit Reiter links oben, davor die Tasche mit den Covern. Die Maße sind Anteile der Kachel,
+   damit dieselbe Form in Zeile, Raster, Seitenleiste und Kopf stimmt. */
+.liked-art.folder-art {
+  position: relative;
+  display: block;
+  overflow: visible;
+  background: none;
+  color: var(--fixed-dim);
+}
+.folder-art::before,
+.folder-art::after {
+  content: '';
+  position: absolute;
+  background: #5a5a5a;
+}
+.folder-art::before {
+  inset: 3% 54% auto 0;
+  height: 24%;
+  border-radius: 4px 6px 0 0;
+}
+.folder-art::after {
+  inset: 11% 0 auto;
+  height: 40%;
+  border-radius: 0 4px 0 0;
+}
+.folder-in {
+  position: absolute;
+  inset: 18% 0 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 5%;
+  padding: 8%;
+  border-radius: 4px;
+  background: #333;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+.folder-in > :is(img, span) {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.08);
+}
+.folder-in img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity var(--m-base) var(--m-ease-out);
+}
+.folder-in img[data-wait] {
+  opacity: 0;
+}
+.folder-in > svg {
+  /* Leer ist die Mappe selbst das Zeichen, ein zweites Ordnersymbol darauf wäre doppelt */
+  display: none;
+}
+.grid:not(.rows) .folder-in,
+.side-lib.view-grid .folder-in {
+  border-radius: 6px;
+}
+
+.lib-folder-head {
+  gap: 0.75rem;
+  margin: 0.25rem 0 0.75rem;
+}
+.lib-folder-head > .icon-btn {
+  flex: none;
+  margin-right: -0.25rem;
+}
+.lib-folder-head > .folder-art {
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+.lib-folder-head > div {
+  min-width: 0;
+}
+.lib-folder-head h3 {
+  font: 700 1.25rem/1.25 var(--body);
+  letter-spacing: -0.02em;
+}
+.lib-folder-head p {
+  margin: 0.1rem 0 0;
+  color: var(--dim);
+  font-size: 0.86rem;
+}
+.side-library .lib-folder-head {
+  gap: 0.6rem;
+  margin: 0.5rem 0.5rem 0.75rem 0;
+}
+.side-library .lib-folder-head h3 {
+  font-size: 1rem;
+}
+.side-library .lib-folder-head > .folder-art {
+  width: 40px;
+  height: 40px;
+}
+@media (max-width: 760px) {
+  .lib-folder-head {
+    margin: 0.75rem 0 1rem;
+  }
+  .lib-folder-head > .icon-btn {
+    width: 44px;
+    height: 44px;
+    margin-left: -12px;
+  }
+  .lib-folder-head > .folder-art {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+/* ── 3. Bibliothek ─────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  /* Nach dem Angehefteten etwas Luft: zwei Gruppen statt einer langen gleichen Reihe (ohne Überschrift) */
+  .grid.rows > :is(.lib-row.pinned, .lib-pin) + .lib-row:not(.pinned) {
+    margin-top: 0.75rem;
+  }
+  .grid.rows .lib-row .card strong {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .grid.rows .lib-row .card :is(.cover:not(.round), .mix-art, .liked-art):not(.folder-art, .single) {
+    border-radius: 6px;
+  }
+  /* Zeile ist 72 px hoch, geschätzt waren 76: Die lange Liste rutschte beim Scrollen nach */
+  .grid.rows > .lib-row {
+    contain-intrinsic-size: auto 72px;
+  }
+  /* Raster: wie die Zeilen erst zeichnen, wenn die Kachel hereinscrollt (die Liste tut das schon, phone.css) */
+  .grid:not(.rows) > .lib-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 172px;
+  }
+  .grid:not(.rows) > :is(.lib-row, .lib-pin) .card strong,
+  .grid:not(.rows) > .card strong {
+    font-weight: 600;
+  }
+  /* Künstler auch im Raster rund wie in der Liste und in der Seitenleiste */
+  .grid:not(.rows) > .lib-row .card .cover.round {
+    border-radius: 50%;
+  }
+}
+
+/* Tablet: Mosaik so breit wie die Cover der Zeilen daneben, es ragte in den Namen */
+@media (min-width: 761px) {
+  html.touch .side-lib .card > .mix-art {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* ── 4. Ziehen ─────────────────────────────────────────────────────────────── */
+/* dragSort.js setzt transform; hier nur, wie das Gehobene aussieht. scale liegt daneben und stört es nicht. */
+[data-pin-id].dragging {
+  z-index: 5;
+  border-radius: 8px;
+  background: var(--fixed-raised);
+  opacity: 1;
+  scale: 1.03;
+  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.6));
+}
+.reordering > [data-pin-id] {
+  content-visibility: visible;
+}
+.reordering .card:hover {
+  background: none;
+}
+.pl-list li.dragging {
+  z-index: 2;
+  border-radius: 8px;
+  background: var(--fixed-raised);
+  scale: 1.02;
+  box-shadow: 0 14px 28px rgb(0 0 0 / 0.6);
+  transition: scale var(--m-fast) var(--m-ease-out);
+}
+.pl-list li.dragging .pl-grip {
+  color: var(--ink);
+  cursor: grabbing;
+}
+.pl-list li {
+  /* Lange Playlists: nur zeichnen, was im Bild steht */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+/* Am Tablet gibt tablet.css allen Knöpfen „manipulation“; der Browser scrollte dort statt zu ziehen */
+html.touch .pl-list li button.pl-grip {
+  touch-action: none;
+}
+.pl-art-img .mix-art {
+  width: 180px;
+  height: 180px;
+}
+
+/* ── 5. Kopf der Playlistseite (Handy) ─────────────────────────────────────── */
+@media (max-width: 760px) {
+  /* Mosaik so groß und mit demselben Schatten wie das Cover eines Albums */
+  .dd-head > .mix-art.list-art {
+    border-radius: 6px;
+  }
+  /* Zurück bleibt beim Scrollen oben stehen, darunter kommt die Leiste mit Titel und Play. Gleiche Werte wie auf der
+     Albumseite, damit beide Seiten sich gleich verhalten. */
+  .music:has(> :is(.view-playlist, .view-favorites)) > .music-head {
+    position: sticky;
+    top: 10px;
+    z-index: 9;
+  }
+  :is(.view-playlist, .view-favorites) .dd-bar-wrap {
+    display: block;
+    position: sticky;
+    top: calc(-1 * var(--edge-top, 0px));
+    z-index: 8;
+    height: 0;
+  }
+  :is(.view-playlist, .view-favorites) .dd-bar {
+    position: absolute;
+    top: 0;
+    left: -1.25rem;
+    right: -1.25rem;
+    height: calc(64px + var(--edge-top, 0px));
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: var(--edge-top, 0px) 1rem 0 calc(1rem + 44px + 0.75rem);
+    background: color-mix(in srgb, var(--dd-tint, var(--tint-none)) 86%, #000);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--m-base) var(--m-ease-out), visibility 0s var(--m-base);
+  }
+  :is(.view-playlist, .view-favorites) .dd-bar.on {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--m-base) var(--m-ease-out);
+  }
+  :is(.view-playlist, .view-favorites) .dd-bar strong {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #fff;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transform: translateY(6px);
+    transition: transform var(--m-slow) var(--m-ease-out);
+  }
+  :is(.view-playlist, .view-favorites) .dd-bar.on strong {
+    transform: none;
+  }
+  :is(.view-playlist, .view-favorites) .dd-bar-play {
+    order: 1;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  :is(.view-playlist, .view-favorites) .dd-bar-play:disabled {
+    opacity: 0.5;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+    :is(.view-playlist, .view-favorites) .dd-head:not(.bib-pending) > :is(.cover, .mix-art) {
+      transform-origin: 50% 100%;
+      animation: bib-head-cover linear both;
+      animation-timeline: scroll(nearest);
+      animation-range: 0 var(--plus-collapse, 300px);
+    }
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+    :is(.view-playlist, .view-favorites) .dd-head:not(.bib-pending) h1 {
+      animation: bib-head-title linear both;
+      animation-timeline: view(block 64px 0px);
+      animation-range: exit 0% exit 100%;
+    }
+  }
+}
+@keyframes bib-head-title {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes bib-head-cover {
+  to {
+    translate: 0 30%;
+    scale: 0.78;
+    opacity: 0;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  :is(.view-playlist, .view-favorites) :is(.dd-bar, .dd-bar.on, .dd-bar strong) {
+    transition: none;
+  }
+}
+
+/* ── 6. Suche und Sortieren ────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .chip-actions.bib-tools {
+    align-items: center;
+    margin-top: 0.85rem;
+    overflow: visible;
+  }
+  .bib-tools .list-filter {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+  .bib-tools .list-filter input {
+    height: 44px;
+    font-size: 1rem;
+    font-weight: 500;
+  }
+  .bib-tools .pl-sort {
+    order: 1;
+    min-width: 0;
+  }
+  .bib-tools .chip-action {
+    min-height: 44px;
+  }
+  .bib-tools .pl-sort-dir {
+    width: 44px;
+    height: 44px;
+    margin-inline: -0.35rem;
+  }
+  .pl-sort-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* Beim Suchen behält die Seite ihre Höhe: Wenige Treffer lassen sonst die ganze Ansicht nach oben springen */
+  :is(.view-playlist, .view-favorites):has(.list-filter input:not(:placeholder-shown)) {
+    min-height: calc(100dvh + 24rem);
+  }
+}
+/* PC: rechts über der Tabelle wie bisher, auch neben „Fehlende anfragen“ in derselben Reihe */
+@media (min-width: 761px) {
+  .music .dd-head.dd-head.dd-head .chip-actions.bib-tools {
+    justify-self: end;
+  }
+}
+.bib-nohits {
+  padding: 1rem 0;
+}
+
+/* ── 7. Laden, leer, Störung ───────────────────────────────────────────────── */
+/* Platz der Knopfreihe frei halten, damit beim Laden nichts verrutscht */
+.bib-pending .actions {
+  min-height: 56px;
+}
+.bib-pending .mix-art.pm-art.empty svg {
+  width: 30%;
+  height: 30%;
+}
+.bib-pending ~ .skeleton.rows {
+  margin-top: 1.25rem;
+}
+.bib-pending:has(~ .failure) .actions {
+  display: none;
+}
+@media (max-width: 760px) {
+  .bib-pending ~ .skeleton.rows span {
+    padding-inline: 0;
+  }
+}
+.bib-pending ~ .failure {
+  margin-top: 1rem;
+}
+.pm-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1.25rem;
+  text-align: center;
+}
+html:not(.touch) .music .pm-empty {
+  flex-direction: column;
+  align-items: center;
+}
+.pm-empty h2 {
+  margin: 0;
+  font: 700 1.35rem/1.25 var(--body);
+  letter-spacing: -0.02em;
+}
+.pm-empty p {
+  max-width: 24rem;
+  margin: 0;
+  color: var(--dim);
+  text-wrap: balance;
+}
+.pm-empty-btn {
+  min-height: 48px;
+  margin-top: 1rem;
+  padding: 0 1.6rem;
+  font-size: 1rem;
+}
+@media (max-width: 760px) {
+  /* Ohne Titel gibt es kein Bild zu zeigen: kleinere Fläche, damit der nächste Schritt gleich im Blick ist */
+  .detail.dd-head.bib-empty-head > .mix-art {
+    width: 9.5rem;
+  }
+  .pm-empty {
+    padding-top: 2rem;
+  }
+}
+
+/* ── 8. Zu Playlist hinzufügen ─────────────────────────────────────────────── */
+.atp-header .atp-title {
+  font-size: 1.125rem;
+  letter-spacing: -0.01em;
+  color: var(--atp-ink);
+}
+.atp-header .atp-what {
+  font-size: 0.875rem;
+}
+.atp-art {
+  overflow: visible;
+  background: none;
+}
+.atp-art > *,
+.atp-art .mix-art {
+  border-radius: 4px;
+}
+.atp-liked.liked-art:not(.plain) {
+  width: 100%;
+  color: #fff;
+  background: linear-gradient(135deg, #450af5, #8e8ee5 60%, #c4efd9);
+}
+.atp-check {
+  width: 24px;
+  height: 24px;
+}
+/* Gleich beim Antippen steht unter dem Namen, was „Fertig“ tun wird */
+.atp-row.turned small {
+  color: var(--atp-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .atp-row.turned .atp-check.on {
+    animation: atp-check-in var(--m-slow) var(--m-ease-emph);
+  }
+  .atp-row.turned .atp-text small {
+    animation: atp-fade var(--m-base) var(--m-ease-out);
+  }
+  .atp-done {
+    animation: atp-done-in var(--m-base) var(--m-ease-out);
+  }
+}
+@keyframes atp-check-in {
+  from {
+    scale: 0.6;
+  }
+}
+@keyframes atp-done-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* In Ordner verschieben: Überschrift und Zeilen auf einer Kante */
+.folder-move :is(h2, .folder-move-what) {
+  padding-inline: 0.5rem;
+}

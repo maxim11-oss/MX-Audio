@@ -5,7 +5,6 @@ import { api, jf } from '../../api.js';
 import { knownWanted, mayEdit, noteAccess, peekPlaylistInfo, peekPlaylistInfoSync, peekPlaylistSync, playlistInfo, steadyWanted } from '../../warmPlaylists.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
-import Menu from '../../Menu.jsx';
 import Dialog from '../../Dialog.jsx';
 import { matcher, placeWishlist } from '../../importLib.js';
 import { addArrived, arrivals } from '../../jetztDa.js';
@@ -15,7 +14,7 @@ import { toTrack, usePlayerActions } from '../../player.jsx';
 import { useHeardPlays } from '../../heardPlays.js';
 import { tap } from '../../haptics.js';
 import { notice, noticeAction } from '../../toast.js';
-import { ListArt, artOf, playlistsChanged } from '../../playlistArt.jsx';
+import { ListArt, artOf, knownArt, playlistsChanged } from '../../playlistArt.jsx';
 import { useTint } from '../../tint.js';
 import { ZoomableCover } from '../../CoverZoom.jsx';
 import { TrackViewMenu, useTrackView } from '../../trackView.jsx';
@@ -23,7 +22,9 @@ import { loadPlaylist, peekPlaylist } from '../../offline.js';
 import { newPlaylistTracks, pickPlaylistTracks, playlistCandidates } from '../../recommendations.js';
 import { useLoad, usePlaylistsVersion } from './loading.jsx';
 import { matchesQuery, tintStyle, ddStyle, titleStep, lengthText, useHeadPast, DetailBar } from './DetailHead.jsx';
-import { PLAYLIST_SORTS, playlistSortKey, readPlaylistSort, sortPlaylistRows } from './playlistSort.js';
+import { playlistSortKey, readPlaylistSort, sortPlaylistRows } from './playlistSort.js';
+import { ListFilter, NoHits, PendingHead, SortMenu } from './PlaylistParts.jsx';
+import { ListFade } from './ListMotion.jsx';
 import { Status } from './shared.jsx';
 import { loadLibrary } from './lazy.js';
 import { PlayButtons, useNow } from './PlayButtons.jsx';
@@ -200,13 +201,17 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   if (data) last.current = { id, data };
   // Beim Neuladen nach einer Änderung bleibt die bisherige Liste stehen, statt kurz zu verschwinden
   const shown = data || (last.current?.id === id ? last.current.data : null);
-  const art = useMemo(() => artOf(shown?.Items), [shown]);
+  // Solange die Titel laden: das Mosaik, das die Bibliothek schon kennt
+  const art = useMemo(() => (shown ? artOf(shown.Items) : knownArt(id) || []), [shown, id]);
   const tint = useTint(ownImage || art);
-  const [headRef, past] = useHeadPast();
+  // Leiste oben: am Handy, sobald der Titel unter ihr verschwindet (wie auf der Albumseite), am PC erst mit dem Kopf
+  const [headRef, headPast] = useHeadPast();
+  const [titleRef, titlePast] = useHeadPast();
   // Spalte „Wiedergaben“ (nur wenn eingeschaltet, trackView.jsx): gezählt wie die Statistik, wie auf Albumseiten.
   // Der Server nimmt höchstens 300 Titel; bei längeren Playlists bleiben die Zellen danach leer.
   const playlistColumns = useTrackView('playlist');
   const narrowPage = useNarrow();
+  const past = narrowPage ? titlePast : headPast;
   const playsShown = playlistColumns.plays && !narrowPage;
   const playIds = playsShown && shown ? shown.Items.filter((item) => item.Type === 'Audio').slice(0, 300).map((item) => item.Id).join(',') : '';
   const heard = useHeardPlays(playIds);
@@ -233,7 +238,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
     return { rows, tracks, missing: rows.length - tracks.length };
   }, [shown, sort.by, sort.desc]);
   const listItems = useMemo(() => (view ? (query ? view.rows.filter((item) => matchesQuery(item, query)) : view.rows) : null), [view, query]);
-  if (!shown) return <Status error={error} />;
+  if (!shown) return <PendingHead name={name} imageId={ownImage} art={art} tint={tint} error={error} />;
   // Angezeigte Reihenfolge: Abspielen (Knopf oben und ab einer Zeile) und Suche folgen ihr. Entfernen trifft den
   // Eintrag über item.PlaylistItemId und bleibt deshalb bei jeder Sortierung richtig; Umsortieren per Ziehen gibt es
   // in dieser Ansicht nicht.
@@ -319,17 +324,10 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   return (
     <>
       <DetailBar title={name} tint={tint} past={past} items={tracks} from={fromPlaylist(id, name)} />
-      <header ref={headRef} className="detail tinted dd-head" style={{ ...tintStyle(tint), ...ddStyle(tint, ownImage || art) }}>
-        {/* Wie bei Spotify: Suche in der Playlist über dem Cover (nur am Handy, siehe phone.css) */}
-        {rows.length > 8 && (
-          <label className="list-filter">
-            <Icon name="search" size={18} />
-            <input className="bare" type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="In Playlist suchen" aria-label="In Playlist suchen" />
-          </label>
-        )}
+      <header ref={headRef} className={rows.length ? 'detail tinted dd-head' : 'detail tinted dd-head bib-empty-head'} style={{ ...tintStyle(tint), ...ddStyle(tint, ownImage || art) }}>
         {ownImage ? <ZoomableCover id={ownImage} size={520} label={`Cover von ${name} groß anzeigen`} /> : art.length > 0 ? <ListArt ids={art} /> : <span className="mix-art list-art pm-art empty pm-art-head"><Icon name="musik" size={48} /></span>}
         <div>
-          <h1 className={titleStep(name)}>{name}</h1>
+          <h1 ref={titleRef} className={titleStep(name)}>{name}</h1>
           {description && <p className="pm-desc">{description}</p>}
           <p className="dd-meta">
             Playlist ·{' '}
@@ -409,40 +407,36 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
                 )}
               </>
             )}
-            {rows.length > 1 && (
-              <div className="pl-sort">
-                <Menu label="Sortieren" icon="sort" text={`Sortieren: ${PLAYLIST_SORTS[sort.by].label}`} className="chip-action">
-                  {Object.entries(PLAYLIST_SORTS).map(([by, { label }]) => (
-                    <button key={by} role="menuitem" className={sort.by === by ? 'pl-sort-on' : undefined} aria-current={sort.by === by || undefined} onClick={() => chooseSort(by)}>
-                      <span>{label}</span>
-                      {sort.by === by && by !== 'custom' && (
-                        <Icon name={sort.desc ? 'chevron-down' : 'chevron-up'} size={14} />
-                      )}
-                    </button>
-                  ))}
-                </Menu>
+          </div>
+          {rows.length > 1 && (
+            <div className="chip-actions bib-tools">
+              {rows.length > 8 && <ListFilter query={query} onQuery={setQuery} />}
+              <SortMenu sort={sort} onSort={chooseSort}>
                 {sort.by !== 'custom' && (
                   <button className="ghost pl-sort-dir" onClick={() => chooseSort(sort.by)} aria-label={sort.desc ? 'Absteigend, Richtung ändern' : 'Aufsteigend, Richtung ändern'} title="Richtung ändern">
                     <Icon name={sort.desc ? 'chevron-down' : 'chevron-up'} size={16} />
                   </button>
                 )}
-              </div>
-            )}
-          </div>
+              </SortMenu>
+            </div>
+          )}
           {note && <p className="dim playlist-note" role="status">{note}</p>}
           {problem && <p className="error" role="alert">{problem}</p>}
         </div>
       </header>
       {rows.length === 0 ? (
         <div className="pm-empty">
+          <h2>Noch keine Titel</h2>
+          <p>Such dir welche aus oder nimm im Menü eines Titels „Zur Playlist hinzufügen“.</p>
           <button className="primary pm-round pm-empty-btn" onClick={() => addSongs({ id, name })}>
             <Icon name="plus" size={20} /> Titel hinzufügen
           </button>
         </div>
       ) : (
-        <>
+        <ListFade k={`${sort.by}|${sort.desc}`}>
           <TrackList items={listItems} showAlbum table view="playlist" plays={heard} onRemove={remove} from={fromPlaylist(id, name)} />
-        </>
+          {query && !listItems.length && <NoHits query={query} />}
+        </ListFade>
       )}
       {tracks.length > 0 && !query && <PlaylistSuggestions key={id} id={id} name={name} have={tracks} />}
     </>
@@ -525,7 +519,7 @@ function PlaylistSuggestions({ id, name, have }) {
       </div>
       {failed && <p className="widget-note" role="status">Empfehlungen konnten gerade nicht geladen werden.</p>}
       {(!rows || (busy && !shown.length)) ? (
-        <p className="widget-note">Lädt …</p>
+        <Status />
       ) : !shown.length ? (
         !failed && <p className="widget-note">Keine passenden Titel gefunden.</p>
       ) : (

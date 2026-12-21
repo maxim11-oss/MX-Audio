@@ -9,14 +9,32 @@ export const artOf = (items) => {
   return ids.length >= 4 ? ids.slice(0, 4) : ids.slice(0, 1);
 };
 
+// Vier Cover als Mosaik; bei nur einem Album liegt das Cover auf einem kleinen Stapel, damit man die Playlist vom
+// Album selbst unterscheidet (bibliothek-plus.css, .single)
+const artClass = (ids) => (ids.length === 1 ? 'mix-art list-art single' : 'mix-art list-art');
+// Weich einblenden, was erst aus dem Netz kommt; schon Geladenes steht sofort (wie Cover.jsx)
+const settle = (img) => {
+  if (img && !img.complete) img.dataset.wait = '';
+};
+const settled = (e) => delete e.currentTarget.dataset.wait;
+const Tile = ({ id, size = 260, lazy }) => <img ref={settle} src={cover(id, size)} alt="" decoding="async" loading={lazy ? 'lazy' : undefined} onLoad={settled} />;
+
 export function ListArt({ ids }) {
+  // Im Kopf einer Seite: auf Handys mit feinem Bildschirm schärfer
+  const size = window.devicePixelRatio > 2 || ids.length === 1 ? 480 : 260;
   return (
-    <span className="mix-art list-art">
+    <span className={artClass(ids)}>
       {ids.map((id) => (
-        <img key={id} src={cover(id, 260)} alt="" />
+        <Tile key={id} id={id} size={size} />
       ))}
     </span>
   );
+}
+
+// Schon bekanntes Mosaik einer Playlist (für den Kopf der Seite, solange die Titel noch laden)
+export function knownArt(id) {
+  restore();
+  return mosaics.get(id)?.ids ?? null;
 }
 
 // Sagt allen, dass sich eine Playlist geändert hat (Bibliothek, Cover, Seiten laden neu)
@@ -188,7 +206,8 @@ export function PlaylistArt({ id, imageId, size = 240, className }) {
   return <Mosaic id={id} />;
 }
 
-function Mosaic({ id }) {
+// Kennungen der Cover einer Playlist: [Ref für die Kachel, Ids oder null (noch unbekannt)]
+function useMosaic(id) {
   restore();
   const node = useRef(null);
   const [ids, setIds] = useState(() => mosaics.get(id)?.ids ?? null);
@@ -235,12 +254,39 @@ function Mosaic({ id }) {
     };
   }, [id, seen, bump]);
 
-  const empty = ids && !ids.length;
+  return [node, ids];
+}
+
+function Mosaic({ id }) {
+  const [node, ids] = useMosaic(id);
+  if (ids?.length) {
+    return (
+      <span ref={node} className={`${artClass(ids)} pm-art`}>
+        {ids.map((cid) => (
+          <Tile key={cid} id={cid} lazy />
+        ))}
+      </span>
+    );
+  }
+  // Das Notensymbol heißt „leer“; solange noch geladen wird, steht nur die ruhige Fläche da
   return (
-    <span ref={node} className={empty || !ids ? 'mix-art list-art pm-art empty' : 'mix-art list-art pm-art'}>
-      {ids?.length ? ids.map((cid) => <img key={cid} src={cover(cid, 260)} alt="" loading="lazy" decoding="async" />) : <Icon name="musik" size={22} />}
+    <span ref={node} className="mix-art list-art pm-art empty">
+      {ids && <Icon name="musik" size={22} />}
     </span>
   );
+}
+
+// Ordner: eine Mappe mit Reiter, darin die Cover der ersten vier Playlists (lists: [{ id, imageId }])
+export function FolderArt({ lists = [] }) {
+  return (
+    <span className="liked-art folder-art" aria-hidden="true">
+      <span className="folder-in">{lists.length ? lists.slice(0, 4).map((list) => (list.imageId ? <Tile key={list.id} id={list.imageId} lazy /> : <FolderTile key={list.id} id={list.id} />)) : <Icon name="folder" size={22} />}</span>
+    </span>
+  );
+}
+function FolderTile({ id }) {
+  const [node, ids] = useMosaic(id);
+  return <span ref={node}>{ids?.length > 0 && <Tile id={ids[0]} lazy />}</span>;
 }
 
 // ── Zuletzt benutzte Playlists (für die Auswahl "Zur Playlist hinzufügen") ──

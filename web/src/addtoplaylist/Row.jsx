@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Icon } from '../icons.jsx';
 import { PlaylistArt } from '../playlistArt.jsx';
-import { songsText } from '../playlistMembership.js';
+import { defaultChoice, songsText } from '../playlistMembership.js';
 
 // Eine Zeile: Cover, Name, Anzahl und rundes Häkchen. Nur einfache Werte als Eigenschaften, damit eine Auswahl
 // nur die geänderte Zeile neu zeichnet (große Bibliotheken).
@@ -10,11 +10,13 @@ export const Row = memo(function Row({ id, kind, name, count, imageId, initial, 
   const broken = initial === 'error';
   // Ungeprüfte Zeilen sind antippbar; das Häkchen zeigt "Prüft", bis etwas angetippt ist
   const mark = pending && choice === 'off' ? 'pending' : broken ? 'error' : choice;
-  const sub = kind === 'new' ? 'Wird mit „Fertig“ angelegt' : broken ? 'Konnte nicht geprüft werden' : count != null ? songsText(count) : pending ? 'Prüft …' : '';
+  // Sagt gleich beim Antippen, was „Fertig“ tun wird
+  const turned = !broken && choice !== defaultChoice(initial);
+  const sub = kind === 'new' ? 'Wird mit „Fertig“ angelegt' : turned ? (choice === 'on' ? 'Wird hinzugefügt' : 'Wird entfernt') : broken ? 'Konnte nicht geprüft werden' : count != null ? songsText(count) : pending ? 'Prüft …' : '';
   return (
     <button
       type="button"
-      className="atp-row"
+      className={turned ? 'atp-row turned' : 'atp-row'}
       role="checkbox"
       aria-checked={choice === 'partial' ? 'mixed' : choice === 'on'}
       aria-disabled={broken || undefined}
@@ -26,7 +28,7 @@ export const Row = memo(function Row({ id, kind, name, count, imageId, initial, 
     >
       <span className="atp-art" aria-hidden="true">
         {kind === 'favorites' ? (
-          <span className="atp-liked">
+          <span className="atp-liked liked-art">
             <Icon name="heart-full" size={20} />
           </span>
         ) : kind === 'new' ? (
