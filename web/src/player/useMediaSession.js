@@ -7,7 +7,11 @@ const android = isNative ? import('../native/android.js').catch(() => null) : nu
 
 export function useMediaSession(R, p) {
   const { audioRef, vid, positionRef, remote } = R;
-  const { shown, track, toggle, previous, next, seek, playing, duration } = p;
+  const { shown, track, toggle, previous, next, seek, playing, duration, playTracks } = p;
+  // Android Auto spielt Listen und Suchtreffer über den Player ab (native/auto.js)
+  useEffect(() => {
+    android?.then((native) => native?.setAutoPlayer(playTracks));
+  }, [playTracks]);
   // Medientasten und Sperrbildschirm
   useEffect(() => {
     android?.then((native) => {

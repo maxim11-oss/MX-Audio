@@ -103,6 +103,26 @@ ListenBrainz-Plugins wie gewohnt mitschreiben.
 MX Audio gibt es auch fürs Handy. Es ist dieselbe Oberfläche, verpackt mit [Capacitor](https://capacitorjs.com).
 Der Server-Teil läuft dort in der App selbst mit (`web/src/native/`), Bilder und Musik kommen direkt von Jellyfin.
 
+### Android Auto (`AutoBrowserService.java`, `AutoPlugin.java`, `web/src/native/auto.js`, `web/src/autoTree.js`)
+
+Im Auto erscheint MX Audio als Medien-App: „Zuletzt gehört“, „Lieblingssongs“, „Playlists“ und „Alben“ zum Blättern,
+ein Tipp spielt die Liste ab dieser Stelle, „Hey Google, spiel … auf MX Audio“ spielt die besten Suchtreffer. Titel,
+Cover und Stand kommen aus derselben Quelle wie die Benachrichtigung; Weiter, Zurück, Pause und Spulen gehen denselben
+Weg wie deren Knöpfe (auch an ein anderes Gerät über MX Connect). Die Musik spielt in der WebView: Ist die App auf dem
+Handy ganz geschlossen, zeigt das Auto „Öffne MX Audio auf dem Handy“.
+
+Geprüft wird ohne Auto im Emulator, mit einem Gerätetest, der sich wie das Auto mit dem Dienst verbindet
+(`android/app/src/androidTest/java/local/musikapp/AutoBrowserServiceTest.java`):
+
+    cd android
+    ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+    adb install -r app/build/outputs/apk/debug/app-debug.apk
+    adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+    adb shell am instrument -w -e class local.musikapp.AutoBrowserServiceTest local.musikapp.test/androidx.test.runner.AndroidJUnitRunner
+
+Der Test „Playlist blättern und abspielen“ läuft nur, wenn die App im Emulator angemeldet ist (etwa am
+Test-Jellyfin aus `test/ui/fakeJellyfin.mjs` über `http://10.0.2.2:<port>`), sonst überspringt er sich.
+
 ### Widgets (Startbildschirm, `StatsWidget*.java`, `web/src/native/statsWidget.js`)
 
 Zwei Widgets mit 2 × 2 Feldern zeigen die Minuten der laufenden Woche und den Top-Song: „Woche mit Cover“ und „Woche mit

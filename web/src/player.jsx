@@ -77,7 +77,7 @@ export function PlayerProvider({ children }) {
     repeat, origin, setOrigin, setQueue, setIndex, orderRef,
   });
   useProgressReports({ playing, track, report });
-  const reportNative = useMediaSession(R, { shown, track, toggle, previous, next, seek, playing, duration });
+  const reportNative = useMediaSession(R, { shown, track, toggle, previous, next, seek, playing, duration, playTracks });
   useKeyboard(R, { track, toggle, seek, next, previous, toggleMute, toggleFavorite, setVolume });
   useGapless(R, { playing, track, index, queue, repeat, sleep, crossfade, fadeDecks, videoActive, normalize, shuffle, spareDeck, emptyDeck, report, setIndex, setPlaying, setError });
   usePresence(R, { shown, track, playing, jumps, duration });

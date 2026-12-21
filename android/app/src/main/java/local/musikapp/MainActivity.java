@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VolumeKeysPlugin.class);
         registerPlugin(ShareImagePlugin.class);
         registerPlugin(StatsWidgetPlugin.class);
+        registerPlugin(AutoPlugin.class);
         super.onCreate(savedInstanceState);
         // Der nächste Titel startet von selbst, auch wenn die App gerade im Hintergrund läuft
         getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);

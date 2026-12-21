@@ -4,6 +4,7 @@ import { App } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import { MediaSession } from '@capgo/capacitor-media-session';
 import { createMediaFocus } from './mediaFocus.js';
+import { autoNow, autoState, setAutoPlayer, startAuto } from './auto.js';
 import { topDialog } from '../topDialog.js';
 
 // Hält Prozessor und WLAN wach, solange Musik läuft (android/app/src/main/java/.../PlaybackLockPlugin.java)
@@ -78,17 +79,21 @@ let latest = 0;
 async function showTrack(track, artwork) {
   const turn = ++latest;
   const text = { title: track.name || '', artist: track.mainArtist || track.artist || '', album: track.album || '' };
+  const auto = { ...text, durationMs: Number.isFinite(track.durationMs) ? Math.round(track.durationMs) : 0 };
   // Erst der Text, damit er sofort umspringt; das Cover folgt, sobald es geladen ist
   quiet(MediaSession.setMetadata({ ...text, artwork: [] }));
+  autoNow(auto, null);
   const src = await inline(artwork);
   // Ein neuerer Titel hat inzwischen übernommen
   if (turn !== latest || !src) return;
   quiet(MediaSession.setMetadata({ ...text, artwork: [{ src, sizes: '512x512' }] }));
+  autoNow(auto, src);
 }
 
 // position und duration in Sekunden; remote: es läuft auf einem anderen Gerät, hier muss nichts wach bleiben
 function showState({ state, playing, position, duration, remote }) {
   quiet(MediaSession.setPlaybackState({ playbackState: state }));
+  autoState({ playing, hasTrack: state !== 'none', position });
   if (state !== 'none' && duration > 0) quiet(MediaSession.setPositionState({ duration, position: Math.min(Math.max(position, 0), duration), playbackRate: 1 }));
   // Pausiert mit Titel: Prozessor noch eine Weile wach halten, damit Wiedergabe in der Benachrichtigung greift
   quiet(PlaybackLock.set({ playing: Boolean(playing && !remote), hold: state === 'paused' && !remote }));
@@ -97,3 +102,7 @@ function showState({ state, playing, position, duration, remote }) {
 // Eigene Wiedergabe oder die eines anderen Geräts (mediaFocus.js)
 const focus = createMediaFocus({ showTrack, showState, hidden: () => document.hidden });
 export const { setActions, setTrack, setState, setRemote } = focus;
+
+// Android Auto: dieselben Befehle wie die Knöpfe der Benachrichtigung, dazu Bibliothek und Sprachsuche
+startAuto({ run: (action, details) => focus.run(action, details) });
+export { setAutoPlayer };

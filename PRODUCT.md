@@ -78,7 +78,7 @@ Credits und Tiefe in den Daten Roon und Plexamp.
 - **Herkunft:** `server/` und `web/src/` stammen aus dem Ultimate Hub. MX Audio ist inzwischen ein eigenes Produkt
   und darf vom Hub abweichen; Überbleibsel des Hubs dürfen entfernt werden.
 - **Stand heute, nicht festgeschrieben:** Die Oberfläche ist durchgehend deutsch. Gebaut wird für Windows und
-  Android (Capacitor-App, siehe README).
+  Android (Capacitor-App mit Android Auto, siehe README).
 
 ## Direction
 

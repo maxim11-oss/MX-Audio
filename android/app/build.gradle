@@ -63,6 +63,8 @@ dependencies {
     implementation "androidx.media:media:1.7.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    // Nur für die Gerätetests: Espresso bringt ein altes kotlin-stdlib-jdk8 mit, das mit der Standardbibliothek kollidiert
+    androidTestImplementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22")
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
 }
