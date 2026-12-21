@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
+import { withEarly } from './lyricsFlow.js';
 import { activeLineAt } from './lyricsLine.js';
-import { useProgress } from './player.jsx';
+import { usePlayerValue, useProgress } from './player.jsx';
 
 // Songtext eines Titels aus der App-Schnittstelle (Jellyfin, sonst LrcLib). Zwei Stellen im großen Player
 // brauchen ihn (Songtext-Ansicht und Karte unter den Knöpfen); der Abruf wird gemerkt, damit er nur einmal läuft.
@@ -32,7 +33,7 @@ export function useLyricsData(track, attempt = 0) {
     setState({ status: 'loading', lines: [], synced: false });
     fetchLyrics(track, attempt > 0)
       .then((data) => alive && setState(data))
-      .catch(() => alive && setState({ status: 'none', lines: [], synced: false }));
+      .catch(() => alive && setState({ status: 'none', lines: [], synced: false, failed: true }));
     return () => {
       alive = false;
     };
@@ -40,11 +41,25 @@ export function useLyricsData(track, attempt = 0) {
   return state;
 }
 
-// Index der Zeile, die gerade gesungen wird (-1 davor oder ohne Zeitangaben)
+// Vorlauf wie in activeLineAt
+const LEAD = 0.25;
+
+// Index der Zeile, die gerade gesungen wird (-1 davor oder ohne Zeitangaben). Die Stelle im Titel kommt nur etwa
+// viermal pro Sekunde; damit die Zeile nicht bis zu einer Viertelsekunde zu spät wechselt, stellt sich diese Funktion
+// einen Wecker auf den Beginn der nächsten.
 export function useActiveLine(state) {
   const { position } = useProgress();
-  return useMemo(() => {
-    if (!state.synced) return -1;
-    return activeLineAt(state.lines, position);
-  }, [state, position]);
+  const playing = usePlayerValue((p) => p.playing);
+  const [early, setEarly] = useState(null);
+  const base = useMemo(() => (state.synced ? activeLineAt(state.lines, position, LEAD) : -1), [state, position]);
+  const next = state.synced && playing ? state.lines[base + 1] : null;
+  useEffect(() => {
+    if (!next) return undefined;
+    const wait = (next.at - LEAD - position) * 1000;
+    // Weiter weg kommt vorher noch eine neue Stelle
+    if (wait > 600) return undefined;
+    const timer = setTimeout(() => setEarly({ lines: state.lines, index: base + 1, position }), wait);
+    return () => clearTimeout(timer);
+  }, [next, position, base, state]);
+  return early?.lines === state.lines ? withEarly(state.lines, base, position, early, LEAD) : base;
 }

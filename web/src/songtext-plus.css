@@ -1,0 +1,399 @@
+/* Songtext und Warteschlange: großer Player, Songtext-Spalte am PC, Vollbild und kleine Ansicht am Handy.
+   Markup: nowplaying/Lyrics.jsx und nowplaying/Upcoming.jsx. Feld, Auslauf oben und unten und Innenabstände von .np-lyrics
+   kommen weiter aus player*.css. */
+
+/* ── Songtext: Größe je Ort ──────────────────────────────────────────────── */
+/* --ly-size ist die Größe der laufenden Zeile. Die anderen sind verkleinert, nicht die laufende vergrößert: So ist sie
+   gestochen scharf, nutzt die ganze Breite und ragt nirgends über den Rand. */
+.np-lyrics,
+.ly-wait,
+.ly-none {
+  --ly-size: clamp(1.75rem, 2.75vw, 2.75rem);
+  --ly-pad: 0.75rem;
+  /* Auch auf der hellsten Fläche am Handy (weißes Cover, #4d4d4d) mindestens 4,5:1 */
+  --ly-next: 0.82;
+  --ly-far: 0.7;
+  --ly-past: 0.63;
+}
+.lyrics-dock :is(.np-lyrics, .ly-wait, .ly-none) {
+  --ly-size: 1.6875rem;
+}
+html.touch .np-side :is(.np-lyrics, .ly-wait, .ly-none) {
+  --ly-pad: 0px;
+}
+/* Der treibende Hintergrund am PC wird bei hellen Covern heller als alle anderen Flächen */
+.np.flow :is(.np-lyrics, .ly-wait, .ly-none) {
+  --ly-next: 0.92;
+  --ly-far: 0.8;
+  --ly-past: 0.73;
+}
+.np.flow :is(.queue-now-row small, .np-queue small, .np-queue .mono, .queue-end) {
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
+}
+@media (max-width: 760px) {
+  .np-side.open :is(.np-lyrics, .ly-wait, .ly-none) {
+    --ly-size: clamp(1.625rem, 8vw, 2.125rem);
+    --ly-pad: 0px;
+  }
+  .np-inline-lyrics :is(.np-lyrics, .ly-wait, .ly-none) {
+    --ly-size: 1.5rem;
+    --ly-pad: 0px;
+  }
+}
+
+/* ── Songtext: Zeilen mit Zeiten ─────────────────────────────────────────── */
+.np-lyrics.timed {
+  overflow-x: hidden;
+  /* Das Mitlaufen setzt die Stelle selbst (useLyricsFollow.js) */
+  overflow-anchor: none;
+}
+/* Platz, damit auch die letzte Zeile bis auf die Höhe der laufenden kommt */
+.np-lyrics.timed::after {
+  content: '';
+  display: block;
+  height: 30vh;
+}
+.ly-line {
+  display: block;
+  width: 100%;
+  /* Verkleinert (0,84) bleiben davon 44 px Tippfläche */
+  min-height: 53px;
+  padding: 0.26em var(--ly-pad);
+  border-radius: 8px;
+  text-align: left;
+  font: 700 var(--ly-size) / 1.18 var(--body);
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  opacity: var(--ly-far);
+  transform: scale(0.84);
+  transform-origin: var(--ly-pad) center;
+  /* Zurücktreten: ruhig */
+  transition: opacity var(--m-slower) var(--m-ease-out), transform var(--m-slower) var(--m-ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.np-side.open.lyrics-full .ly-line {
+  color: #fff;
+}
+.ly-line.ly-long {
+  font-size: calc(var(--ly-size) * 0.92);
+}
+.ly-line.ly-gap {
+  margin-top: 0.7em;
+  font-size: var(--ly-size);
+}
+.ly-line.ly-gap.ly-long {
+  font-size: calc(var(--ly-size) * 0.92);
+}
+.ly-line[data-tone='past'] {
+  opacity: var(--ly-past);
+}
+.ly-line[data-tone='next'] {
+  opacity: var(--ly-next);
+}
+.ly-line[data-tone='now'] {
+  opacity: 1;
+  transform: none;
+  /* Hervortreten: kommt schnell und läuft weich aus */
+  transition: opacity var(--m-base) var(--m-ease-out), transform var(--m-slower) var(--m-ease-emph);
+}
+/* Wer selbst blättert, liest: alle Zeilen gleich gut lesbar, bis der Text zurückkehrt */
+.np-lyrics.timed[data-free] .ly-line:not([data-tone='now']) {
+  opacity: 0.86;
+}
+@media (hover: hover) {
+  html:not(.touch) .np-lyrics.timed .ly-line:hover {
+    opacity: 1;
+  }
+}
+.np-lyrics.timed .ly-line:is(:active, :focus-visible) {
+  opacity: 1;
+}
+
+/* ── Songtext: Zwischenspiel ─────────────────────────────────────────────── */
+.ly-line.ly-pause {
+  display: flex;
+  align-items: center;
+  gap: 0.34em;
+  height: 1.7em;
+}
+.ly-pause i {
+  width: 0.36em;
+  height: 0.36em;
+  border-radius: 50%;
+  background: currentcolor;
+  transition: opacity 260ms linear;
+}
+.ly-pause:not([data-tone='now']) i {
+  opacity: 0.6;
+}
+
+/* ── Songtext: ohne Zeiten ───────────────────────────────────────────────── */
+.np-lyrics.plain {
+  padding-top: 1.5rem;
+  mask-image: linear-gradient(transparent, #000 4%, #000 82%, transparent);
+}
+.ly-note {
+  display: block;
+  padding: 0 var(--ly-pad) 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--ink);
+  opacity: var(--ly-next);
+}
+.ly-text {
+  max-width: 34em;
+  padding: 0.2em var(--ly-pad);
+  font: 600 calc(var(--ly-size) * 0.72) / 1.36 var(--body);
+  letter-spacing: -0.012em;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.ly-text.ly-gap {
+  margin-top: 1.1em;
+}
+@media (max-width: 760px) {
+  .np-side.open.lyrics-full .np-lyrics.plain {
+    padding-top: 1.5rem;
+    mask-image: linear-gradient(transparent, #000 3%, #000 82%, transparent);
+  }
+  .np-side.open.lyrics-full :is(.ly-text, .ly-note, .ly-none) {
+    color: #fff;
+  }
+  /* Klein neben dem Cover zählt jede Zeile; der Satz steht im Vollbild */
+  .np-inline-lyrics .ly-note {
+    display: none;
+  }
+}
+
+/* ── Songtext: lädt ──────────────────────────────────────────────────────── */
+/* Die Form der Zeilen, die gleich kommen. Erst nach einem Moment, damit bei schnellem Laden nichts aufblitzt */
+.ly-wait {
+  padding: 18vh var(--ly-pad) 0;
+  overflow: hidden;
+  animation: appear var(--m-slow) var(--m-ease-out) 260ms backwards;
+}
+.lyrics-dock .ly-wait {
+  padding: 12vh 1.25rem 0;
+}
+html.touch .np-side .ly-wait {
+  padding-top: 8vh;
+}
+.ly-wait b {
+  height: calc(var(--ly-size) * 0.62);
+  margin-bottom: calc(var(--ly-size) * 0.72);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+@media (max-width: 760px) {
+  .np-side.open.lyrics-full .ly-wait {
+    padding-top: 12vh;
+  }
+  .np-inline-lyrics .ly-wait {
+    padding-top: 0.75rem;
+  }
+}
+
+/* ── Songtext: keiner da ─────────────────────────────────────────────────── */
+.ly-none {
+  align-self: center;
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+  padding: 0 var(--ly-pad);
+  color: var(--ink);
+}
+.lyrics-dock .ly-none {
+  align-self: start;
+  padding: 12vh 1.25rem 0;
+}
+.ly-none strong {
+  font: 700 calc(var(--ly-size) * 0.84) / 1.18 var(--body);
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+.ly-none small {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  opacity: var(--ly-next);
+}
+.ly-none .link {
+  min-height: 44px;
+  margin-top: 0.25rem;
+  padding: 0;
+  font: 600 0.9375rem/1.2 var(--body);
+  color: inherit;
+}
+.np .np-side .np-nolyrics.np-nolyrics {
+  justify-content: flex-start;
+  gap: 2rem;
+  padding: 1.5rem 0 0;
+}
+.np .np-side .np-nolyrics .ly-none {
+  align-self: stretch;
+  flex: none;
+}
+.np .np-side .np-nolyrics .np-queue-wrap {
+  flex: 1 1 auto;
+  margin-top: 0;
+}
+
+/* ── Warteschlange im großen Player ──────────────────────────────────────── */
+.np-queue-wrap h3 {
+  margin: 0;
+  font: 700 1.125rem/1.2 var(--body);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.queue-now {
+  flex: none;
+  padding: 0.25rem 0.6rem 1.25rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.queue-now-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  margin-top: 0.75rem;
+}
+.queue-now-row .cover {
+  width: 56px;
+  border-radius: 6px;
+}
+.queue-now-row span {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.queue-now-row :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queue-now-row strong {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.queue-now-row small {
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+.queue-next-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 44px;
+  padding: 0 0.6rem;
+}
+.np.np.np .queue-next-head .queue-actions {
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  margin-right: -0.5rem;
+  padding: 0;
+}
+.np.np.np .queue-next-head .queue-actions .link {
+  min-height: 44px;
+  margin: 0;
+  padding: 0 0.5rem;
+  font: 600 0.875rem/1 var(--body);
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+  text-decoration: none;
+  opacity: 1;
+}
+.np.np.np .queue-next-head .queue-actions .link:hover {
+  color: var(--ink);
+}
+html.touch .np-side :is(.queue-now, .queue-next-head) {
+  padding-inline: 0;
+}
+.queue-end {
+  flex: none;
+  margin: 0;
+  padding: 0.9rem 0.6rem;
+  font-size: 0.9375rem;
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+html.touch .np-side .queue-end {
+  padding-inline: 0;
+}
+/* Seitlich ragt nur die gewischte Zeile hinaus; ohne dies lag am Tablet ein Rollbalken quer unter der Liste */
+.np-queue-wrap > .np-queue {
+  overflow-x: hidden;
+}
+.np-queue :is(small, .mono) {
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+/* Kopf des Sheets am Handy: Das ist der laufende Titel, darunter abgesetzt die Liste */
+@media (max-width: 760px) {
+  .np-side.open.queue-sheet .np-sheet-head {
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+  .np-side.open.queue-sheet .queue-bar .link,
+  .np.np.np .queue-bar .queue-actions .link {
+    color: color-mix(in srgb, var(--ink) 72%, transparent);
+  }
+}
+
+/* ── Warteschlange: umsortieren ──────────────────────────────────────────── */
+/* Die gezogene Zeile hebt sich ab, die anderen machen ihr Platz: Man sieht, wo sie landet */
+.np-queue.sorting li {
+  transition: translate var(--m-base) var(--m-ease-out);
+}
+.np-queue li.row-up {
+  translate: 0 -100%;
+}
+.np-queue li.row-down {
+  translate: 0 100%;
+}
+.np .np-queue li.dragging {
+  position: relative;
+  z-index: 1;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ambient) 22%, var(--panel-2));
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+}
+/* Der Griff, den es am Handy und Tablet immer gibt, erscheint am PC beim Zeigen auf die Zeile */
+@media (min-width: 761px) {
+  html:not(.touch) .np .np-queue .queue-grip {
+    display: inline-grid;
+    flex: none;
+    opacity: 0;
+    color: color-mix(in srgb, var(--ink) 72%, transparent);
+    cursor: grab;
+    touch-action: none;
+  }
+  /* Das Menü bleibt außen, auf der Kante von „Leeren“ */
+  html:not(.touch) .np .np-queue li > .icon-btn:not(.queue-grip) {
+    order: 1;
+  }
+  html:not(.touch) .np .np-queue li:is(:hover, .dragging) .queue-grip {
+    opacity: 1;
+  }
+  html:not(.touch) .np .np-queue li.dragging .queue-grip {
+    cursor: grabbing;
+  }
+}
+
+/* ── Warteschlange als Spalte (PlayerBar.jsx) und Mini-Sheet ─────────────── */
+.queue li :is(strong, small) {
+  transition: color var(--m-base) var(--m-ease-out);
+}
+
+/* ── Bewegung reduzieren ─────────────────────────────────────────────────── */
+/* Der Songtext ist vom Sicherheitsnetz in styles.css ausgenommen: Welche Zeile läuft, zeigen Größe und Helligkeit weiter,
+   sie wechseln nur ohne Wachsen und Gleiten */
+@media (prefers-reduced-motion: reduce) {
+  .np-lyrics .ly-line,
+  .np-lyrics .ly-line[data-tone='now'] {
+    transition: opacity var(--m-base) var(--m-ease-out);
+  }
+  .np-lyrics .ly-pause i {
+    transition: none;
+  }
+}
