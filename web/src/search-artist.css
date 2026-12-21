@@ -1,6 +1,6 @@
 /* ── Suchergebnisse und Künstlerseite wie bei Spotify ─────────
    Suche: Filter-Chips (.search-chips), Top-Ergebnis (.top-result) und Reihen zum Wischen.
-   Künstlerseite: nur am Handy (max-width: 760px) erweitert; die PC-Darstellung (detail-desktop.css) bleibt unberührt.
+   Künstlerseite: Biografie und Diskografie am Handy; der Kopf mit dem großen Bild steht in kuenstler-plus.css.
    Markup in pages/Music.jsx (Search, TopResult, ArtistDetail). */
 
 /* ── Suche ───────────────────────────────────────────────── */
@@ -116,53 +116,7 @@
 }
 
 @media (max-width: 760px) {
-  /* Kopf: das Bild über die volle Breite (etwa 45 % der Höhe), der Name unten links über einem Verlauf nach Schwarz */
-  /* Das Bild reicht bis ganz nach oben hinter Statusleiste und Zurück-Knopf wie bei Spotify. Vorher begann es erst
-     unter der Kopfzeile, und darüber stand seit der Coverfarbe oben (0.10.15) ein farbiger Streifen. --lift ist der
-     Weg nach oben: Innenabstand der Seite, Statusleiste, Kopfzeile (44 px) und ihr Abstand (8 px). */
-  .view-artist .detail.dd-head:not(.plain) {
-    --lift: calc(1.25rem + var(--edge-top, 0px) + 52px);
-    --hero: calc(min(96vw, 45dvh) + var(--lift));
-    margin-top: calc(-1 * var(--lift));
-  }
-  .music:has(> .view-artist > .detail.dd-head:not(.plain)) > .music-head {
-    position: relative;
-    z-index: 2;
-  }
-  .view-artist .detail.dd-head:not(.plain) > .cover {
-    height: var(--hero);
-    aspect-ratio: auto;
-  }
-  .view-artist .detail.dd-head:not(.plain)::after {
-    height: var(--hero);
-    /* Oben ein leichter Schatten, damit Statusleiste und Zurück-Knopf auf hellen Fotos lesbar bleiben */
-    background:
-      linear-gradient(rgb(0 0 0 / 0.35), transparent 22%),
-      linear-gradient(transparent 30%, rgb(0 0 0 / 0.55) 65%, rgb(0 0 0 / 0.92));
-  }
-  .view-artist .detail.dd-head:not(.plain) h1 {
-    top: var(--hero);
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-    padding-bottom: 0;
-    margin-bottom: 0;
-    translate: 0 calc(-100% - 0.9rem);
-    font-weight: 800;
-  }
-  /* Ohne Künstlerbild füllt die Coverfarbe die Fläche */
-  .view-artist .detail.no-photo:not(.plain)::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    height: var(--hero);
-    background: var(--dd-tint, var(--panel-2));
-  }
-  .view-artist .detail.no-photo:not(.plain) > .cover {
-    opacity: 0;
-  }
+  /* Kopf der Künstlerseite: kuenstler-plus.css */
 
   /* Aktionsreihe: Folgen links, Zufällig und der große Abspielknopf rechts (Reihenfolge aus app.css) */
   .detail .actions > .follow {

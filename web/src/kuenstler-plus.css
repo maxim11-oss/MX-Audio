@@ -1,0 +1,370 @@
+/* ── Künstlerseite: großer Auftritt (21.12.2026) ──────────────────────────────────────────────────────────────────
+   Das Künstlerbild trägt den Kopf: am Handy über die volle Breite, am PC und Tablet rechts neben dem Namen. Es läuft
+   weich in die Seite aus (Maske statt schwarzem Verlauf, damit jeder Grund dahinter durchkommt) und tritt beim Scrollen
+   zurück; dann übernimmt die Leiste mit Name und Play (DetailBar). Werte der Leiste wie auf der Albumseite.
+   Markup: pages/music/ArtistDetail.jsx. Lädt als Letztes (main.jsx). Bewegt werden nur transform und opacity.
+
+   1. Bild  2. Handy: Kopf  3. Handy: Leiste  4. PC und Tablet  5. Rangordnung darunter  6. Zurücktreten beim Scrollen */
+
+/* ── 1. Bild ───────────────────────────────────────────────────────────────── */
+.artist-hero {
+  position: absolute;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.artist-hero-art {
+  position: absolute;
+  inset: 0;
+}
+/* Zwei Fassungen übereinander; Köpfe sitzen auf Künstlerfotos fast immer im oberen Drittel */
+.artist-head .artist-hero .cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  aspect-ratio: auto;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+/* Fehlt nur die scharfe Fassung (offline), bleibt die kleine darunter zu sehen */
+.artist-hero .cover-empty {
+  display: none;
+}
+
+/* ── 2. Handy: Kopf ────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  /* Eigene Ebene: Das Bild liegt hinter dem Text, aber vor der Coverfarbe der Seite (wumms.css) und dem Streifen an der
+     Statusleiste (edge-to-edge.css, z-index 5); Zurück (9) bleibt darüber */
+  .music > .view-artist {
+    position: relative;
+    z-index: 5;
+  }
+  .view-artist .artist-head.artist-head {
+    /* Weg nach oben bis hinter die Statusleiste: Innenabstand der Seite, Statusleiste, Kopfzeile und ihr Abstand */
+    --lift: calc(1.25rem + var(--edge-top, 0px) + 52px);
+    position: relative;
+    display: block;
+    margin: calc(-1 * var(--lift)) -1.25rem 0;
+    padding: 0 1.25rem;
+    border-radius: 0;
+    background: none;
+  }
+  /* Die Farbe des Bildes läuft hinter Name und Knöpfen weiter und verliert sich bei der ersten Liste */
+  .view-artist .artist-head.artist-head::before {
+    content: '';
+    position: absolute;
+    z-index: -2;
+    inset: 0 0 -5rem;
+    background: linear-gradient(var(--dd-tint, var(--tint-none)) 45%, transparent);
+    opacity: 0.85;
+    pointer-events: none;
+  }
+  .view-artist .artist-head.has-hero {
+    --hero: min(118vw, 60dvh);
+  }
+  .view-artist .artist-head .artist-hero {
+    inset: 0 0 auto;
+    height: var(--hero);
+    -webkit-mask-image: linear-gradient(#000 48%, rgb(0 0 0 / 0.72) 68%, rgb(0 0 0 / 0.25) 88%, transparent);
+    mask-image: linear-gradient(#000 48%, rgb(0 0 0 / 0.72) 68%, rgb(0 0 0 / 0.25) 88%, transparent);
+  }
+  /* Schatten im Bild selbst: oben für Statusleiste und Zurück, unten für den Namen auf hellen Fotos */
+  .artist-hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(rgb(0 0 0 / 0.35), transparent 22%),
+      linear-gradient(transparent 38%, rgb(0 0 0 / 0.6) 78%);
+  }
+  /* Name, Angaben und Knöpfe stehen unten; längere Namen wachsen nach oben ins Bild */
+  .view-artist .artist-head > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: calc(var(--lift) + 11.5rem);
+    padding: 0;
+  }
+  .view-artist .artist-head.has-hero > div {
+    min-height: calc(var(--hero) + 6.25rem);
+  }
+  .view-artist .artist-head.artist-head h1 {
+    /* padding: Unterlängen, die overflow (Zeilengrenze) sonst abschneidet */
+    flex: none;
+    margin: 0 0 -0.12em;
+    padding-bottom: 0.12em;
+    color: #fff;
+    font-size: clamp(2.75rem, 14vw, 4.25rem);
+    font-weight: 800;
+    line-height: 0.98;
+    letter-spacing: -0.035em;
+    -webkit-line-clamp: 4;
+    hyphens: auto;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+  }
+  .view-artist .artist-head.artist-head h1.dd-mid {
+    font-size: clamp(2.1rem, 9.2vw, 3rem);
+    line-height: 1.02;
+  }
+  .view-artist .artist-head.artist-head h1.dd-long {
+    font-size: clamp(1.75rem, 7.6vw, 2.4rem);
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+  }
+  .view-artist .artist-head.artist-head .detail-meta {
+    margin: 0.7rem 0 0;
+    color: rgb(255 255 255 / 0.82);
+    font-size: 0.9rem;
+  }
+  .view-artist .artist-head.artist-head .actions {
+    /* Das erste Zeichen (24 px in 44 px Tippfläche) steht auf der Kante des Namens */
+    margin: 0.6rem 0 0 -10px;
+  }
+  .view-artist .artist-head + .section-title {
+    margin-top: 1.5rem;
+  }
+
+  .view-artist .artist-head ~ .skeleton {
+    margin-top: 1.25rem;
+  }
+
+  /* ── 3. Handy: Leiste (gleiche Werte wie die der Albumseite) ─────────────── */
+  .music:has(> .view-artist) > .music-head {
+    position: sticky;
+    top: 10px;
+    z-index: 9;
+  }
+  .view-artist .dd-bar-wrap {
+    display: block;
+    position: sticky;
+    top: calc(-1 * var(--edge-top, 0px));
+    z-index: 8;
+    height: 0;
+  }
+  .view-artist .dd-bar {
+    position: absolute;
+    top: 0;
+    left: -1.25rem;
+    right: -1.25rem;
+    height: calc(64px + var(--edge-top, 0px));
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: var(--edge-top, 0px) 1rem 0 calc(1rem + 44px + 0.75rem);
+    background: color-mix(in srgb, var(--dd-tint, var(--tint-none)) 86%, #000);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--m-base) var(--m-ease-out), visibility 0s var(--m-base);
+  }
+  .view-artist .dd-bar.on {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--m-base) var(--m-ease-out);
+  }
+  .view-artist .dd-bar strong {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: #fff;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transform: translateY(6px);
+    transition: transform var(--m-slow) var(--m-ease-out);
+  }
+  .view-artist .dd-bar.on strong {
+    transform: none;
+  }
+  .view-artist .dd-bar-play {
+    order: 1;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .view-artist .dd-bar-play:disabled {
+    opacity: 0.5;
+  }
+}
+
+/* ── 4. PC und Tablet ──────────────────────────────────────────────────────── */
+@media (min-width: 761px) {
+  .music .dd-head.dd-head.dd-head.has-hero {
+    /* .page: Innenabstand oben, den das Bild überbrückt */
+    --hero-lift: clamp(1.25rem, 3vw, 3rem);
+    --hero: clamp(22rem, 36vw, 32rem);
+    min-height: var(--hero);
+  }
+  /* Verlauf und weichgezeichneter Grund (detail-desktop.css) liegen hinter dem Bild */
+  .music .dd-head.dd-head.dd-head.has-hero:is(.dd-head)::before,
+  .music .dd-head.dd-head.dd-head.has-hero:is(.dd-head)::after {
+    z-index: -2;
+  }
+  /* wie detail-desktop.css, eine Spur dunkler: Bei weißen Fotos trug der Grund allein sonst nur 4,2:1 */
+  .music .dd-head.dd-head.dd-head.has-hero:is(.dd-head)::after {
+    filter: blur(48px) saturate(3.2) brightness(0.45);
+  }
+  .music .dd-head .artist-hero {
+    top: calc(-1 * var(--hero-lift));
+    right: 0;
+    width: min(76%, calc(var(--hero) * 1.75));
+    height: calc(var(--hero) + var(--hero-lift));
+    -webkit-mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.35) 18%, #000 52%), linear-gradient(#000 50%, rgb(0 0 0 / 0.5) 76%, transparent);
+    mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.35) 18%, #000 52%), linear-gradient(#000 50%, rgb(0 0 0 / 0.5) 76%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+  /* Hier ist die Fläche flacher als das Bild: weiter oben ansetzen, damit der Kopf nicht angeschnitten wird */
+  .artist-head .artist-hero.artist-hero .cover {
+    object-position: 50% 8%;
+  }
+  /* Schatten von links unten, damit auch ein langer Name auf einem ganz weißen Foto mindestens 4,5:1
+     hat (gemessen: artistShots.mjs kontrast) */
+  .music .dd-head .artist-hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(74% 104% at 0 100%, rgb(0 0 0 / 0.58) 58%, transparent);
+  }
+  .music .dd-head:has(h1:is(.dd-mid, .dd-long)) .artist-hero::after {
+    background: radial-gradient(100% 116% at 0 100%, rgb(0 0 0 / 0.58) 66%, transparent);
+  }
+  /* Am Tablet nimmt der Name mehr von der Breite ein */
+  html.touch .music .dd-head .artist-hero::after {
+    background: radial-gradient(90% 116% at 0 100%, rgb(0 0 0 / 0.6) 62%, transparent);
+  }
+  html.touch .music .dd-head:has(h1:is(.dd-mid, .dd-long)) .artist-hero::after {
+    background: radial-gradient(112% 125% at 0 100%, rgb(0 0 0 / 0.6) 70%, transparent);
+  }
+  html:root .music .dd-head.dd-head.dd-head.has-hero h1 {
+    max-width: 14ch;
+    font-weight: 800;
+    text-wrap: balance;
+  }
+  html:root .music .dd-head.dd-head.dd-head.has-hero h1:not(.dd-mid, .dd-long) {
+    font-size: clamp(3.25rem, 10.5cqi, 8rem);
+    line-height: 0.98;
+  }
+  html:root.touch .music .dd-head.dd-head.dd-head.has-hero h1:not(.dd-mid, .dd-long) {
+    font-size: clamp(3.25rem, 8vw, 6rem);
+  }
+  html:root .music .dd-head.dd-head.dd-head.has-hero h1.dd-long {
+    max-width: 24ch;
+  }
+}
+
+/* ── 5. Rangordnung ────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  /* Alben groß, ähnliche Künstler kleiner: Die eigene Musik geht vor */
+  .view-artist .grid.swipe {
+    grid-auto-columns: 43%;
+  }
+  .view-artist .grid.round.swipe {
+    grid-auto-columns: 29%;
+  }
+  /* Die Auswahl gehört zu ihrer Reihe; mitlaufend stand sie noch über „Fans mögen auch“ und „Über“ */
+  .view-artist .tabs.shelf.shelf {
+    position: static;
+    animation: none;
+  }
+  .view-artist .artist-more {
+    min-height: 44px;
+    color: var(--ink);
+  }
+  .artist-about .cover {
+    object-position: 50% 20%;
+  }
+}
+@media (min-width: 761px) {
+  html:root .music .artist-albums > .grid.grid {
+    grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  }
+  html:root .music .artist-similar > .grid.grid {
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  }
+}
+
+/* ── 6. Zurücktreten beim Scrollen ─────────────────────────────────────────── */
+/* An die Bildlauf-Zeitleiste gebunden, läuft im Compositor. Die Maske liegt außen und bleibt stehen, bewegt wird nur
+   das Bild darin. Ohne Zeitleiste scrollt es einfach mit. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .artist-hero-art {
+      animation: artist-hero-back linear both;
+      animation-timeline: scroll(nearest);
+      animation-range: 0 24rem;
+    }
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+    /* Weg, bevor sie unter dem Zurück-Knopf stünden */
+    .view-artist .artist-head :is(h1, .detail-meta) {
+      animation: artist-name-out linear both;
+      animation-timeline: view(block calc(4rem + var(--edge-top, 0px)) 0px);
+      animation-range: exit 0% exit 100%;
+    }
+  }
+}
+@keyframes artist-hero-back {
+  to {
+    transform: translateY(30%);
+    opacity: 0;
+  }
+}
+@keyframes artist-name-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ── 7. Album, das noch fehlt (WantedAlbum.jsx) ────────────────────────────── */
+.wanted-head.wanted-head .album-facts {
+  margin-top: 0.6rem;
+  font-family: var(--body);
+  font-size: 0.9rem;
+  letter-spacing: 0;
+}
+/* Der gesuchte Titel ist hervorgehoben, aber nicht grün: Grün heißt „läuft gerade“ */
+html:root .music .wanted-tracks.wanted-tracks li.on.on.on :is(.track-title strong, .track-no) {
+  color: var(--ink);
+}
+html:root .music .wanted-tracks.wanted-tracks li.on strong {
+  font-weight: 700;
+}
+html:root .music .wanted-tracks.wanted-tracks:has(li.on) li:not(.on) strong {
+  color: var(--dim);
+}
+@media (max-width: 760px) {
+  /* Am Handy werden Hauptknöpfe zu runden Zeichen; „Bei Lidarr anfragen“ sah so wie Herunterladen aus und bleibt beschriftet */
+  .view-wanted .wanted-head.wanted-head .actions > .primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: auto;
+    height: auto;
+    min-height: 48px;
+    margin: 0;
+    padding: 0 1.4rem;
+    border-radius: 999px;
+  }
+  .view-wanted .wanted-head.wanted-head .actions > .primary .btn-text {
+    display: inline;
+  }
+  .view-wanted .wanted-head.wanted-head .actions > .primary svg {
+    width: 18px;
+    height: 18px;
+  }
+}
