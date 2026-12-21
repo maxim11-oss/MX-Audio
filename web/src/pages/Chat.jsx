@@ -1,5 +1,5 @@
 import { fromPlaylist } from '../playsFrom.js';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
@@ -369,7 +369,7 @@ function Message({ m, opens, closes, mine, friendId, name, player, shares, open,
     <div className={line}>
       {picking && <ReactionBar current={ownEmoji} onReact={onReact} onClose={() => onPick(false)} mine={mine} />}
       <div className={['msg', mine && 'mine', card && 'card'].filter(Boolean).join(' ')} title={closes ? undefined : time(m.at)} {...press}>
-        {m.wrapped && <WrappedMessage key={friendId + ':' + m.id} friendId={friendId} id={m.id} />}
+        {m.wrapped && <WrappedMessage key={friendId + ':' + m.id} friendId={friendId} id={m.id} owner={mine ? null : name} />}
         {m.type === 'text' && (!m.wrapped || m.text !== 'MX Audio · Rückblick') && <p className="msg-text">{m.text}</p>}
         {m.type === 'track' && <TrackCard m={m} name={name} player={player} />}
         {m.type === 'playlist' && <PlaylistCard m={m} mine={mine} friendId={friendId} name={name} player={player} shares={shares} open={open} />}
@@ -571,17 +571,25 @@ function Attach({ friendId, name, onClose, onFail, stick }) {
   );
 }
 
-function WrappedMessage({ friendId, id }) {
+// Der ganze Jahresrückblick eines Freundes (Recap.jsx), erst beim Öffnen geladen
+const SharedRecap = lazy(() => import('./stats/Recap.jsx'));
+
+// Karte aus einem Rückblick. Kam der ganze Rückblick mit (recap), spielt ein Tipp ihn mit allen Animationen ab, sonst
+// zeigt er die Karte groß. owner: Name des Freundes (null bei eigenen Nachrichten).
+function WrappedMessage({ friendId, id, owner }) {
   const ref = useRef(null);
   const [src, setSrc] = useState(null);
+  const [recap, setRecap] = useState(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let active = true;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      loadWrapped(friendId, id).then(({ image }) => {
-        if (active) setSrc(`data:image/jpeg;base64,${image}`);
+      loadWrapped(friendId, id).then(({ image, recap: whole }) => {
+        if (!active) return;
+        setSrc(`data:image/jpeg;base64,${image}`);
+        if (whole && typeof whole === 'object') setRecap(whole);
       }).catch(() => { if (active) setSrc(false); });
     }, { rootMargin: '320px' });
     observer.observe(ref.current);
@@ -589,10 +597,21 @@ function WrappedMessage({ friendId, id }) {
   }, [friendId, id]);
   return (
     <>
-      <button ref={ref} className="msg-wrapped" disabled={!src} onClick={() => setOpen(true)}>
-        {src ? <img src={src} alt="Rückblick vergrößern" /> : src === false ? 'Karte nicht verfügbar' : 'Rückblick …'}
+      <button ref={ref} className="msg-wrapped" disabled={!src} onClick={() => setOpen(true)} aria-label={recap ? 'Rückblick ansehen' : undefined}>
+        {src ? <img src={src} alt={recap ? '' : 'Rückblick vergrößern'} /> : src === false ? 'Karte nicht verfügbar' : 'Rückblick …'}
+        {recap && (
+          <span className="msg-wrapped-play">
+            <Icon name="play" size={18} />
+            Rückblick ansehen
+          </span>
+        )}
       </button>
-      {open && <Dialog className="wrapped-zoom" label="Rückblick" onClose={() => setOpen(false)} closeOnBackdrop>
+      {open && recap && (
+        <Suspense fallback={null}>
+          <SharedRecap recap={recap} owner={owner} onClose={() => setOpen(false)} />
+        </Suspense>
+      )}
+      {open && !recap && <Dialog className="wrapped-zoom" label="Rückblick" onClose={() => setOpen(false)} closeOnBackdrop>
         <button onClick={() => setOpen(false)} aria-label="Schließen"><img src={src} alt="Rückblick" /></button>
       </Dialog>}
     </>

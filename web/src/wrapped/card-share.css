@@ -47,3 +47,9 @@ dialog.wrapped-share {
   @keyframes ws-in { from { transform: scale(1.16) translateY(3%); opacity: .5; } }
 }
 @media (prefers-reduced-motion: reduce) { .ws-preview img { transition: none; } }
+/* Ganzer Rückblick oder nur diese Karte: zwei gleich breite Knöpfe, der gewählte hell */
+.ws-what { display: flex; gap: 8px; margin-bottom: 14px; }
+.ws-what button {
+  flex: 1; min-height: 44px; border: 1px solid #fff3; border-radius: 22px; background: none; color: inherit; font: inherit; font-size: 15px; font-weight: 600;
+}
+.ws-what button[aria-pressed=true] { border-color: #fff2d6; background: #fff2d6; color: #24110b; }

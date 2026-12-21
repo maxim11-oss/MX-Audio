@@ -24,7 +24,7 @@ after(async () => {
 test('/health meldet Version 6 und social, die alten Felder bleiben', async () => {
   const res = await s.get(null, '/health');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { service: 'musikapp-social', version: 6, lidarr: false, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, folders: true, jam: true, live: true });
+  assert.deepEqual(res.body, { service: 'musikapp-social', version: 6, lidarr: false, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, folders: true, jam: true, recap: true, live: true });
   // Auch mit der Vorsilbe des Reverse Proxys
   assert.equal((await s.get(null, '/musikapp-social/health')).body.version, 6);
 });

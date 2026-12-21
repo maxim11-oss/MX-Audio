@@ -314,3 +314,54 @@ test('Chat: Rückblick und Text bleiben zusammen, das Bild ist nur im eigenen Th
   assert.equal((await s.get('carol', url)).status, 404);
   assert.equal((await s.post('alice', base, { image })).body.message.wrapped, true);
 });
+
+// Ganzer Jahresrückblick (social/recap.js, 21.12.2026): Die Zahlen liegen neben dem Bild, nicht im Verlauf, und kommen
+// bereinigt beim Freund an. Entwurf Qwen3-Coder, von Claude gestrafft (fremde Felder und Bildadresse wirklich mitgeschickt).
+test('Chat: ganzer Rückblick kommt bereinigt neben der Karte an, ohne ihn nur die Karte', async () => {
+  const s = await fresh();
+  await befriend(s, 'alice', 'bob');
+  await befriend(s, 'alice', 'carol');
+  const image = fs.readFileSync(new URL('./wrapped.jpg', import.meta.url), 'base64');
+  const base = `/v1/threads/${bob.id}/wrapped`;
+  const thread = `/v1/threads/${alice.id}`;
+  const recap = {
+    evil: 'x',
+    seconds: 1000,
+    period: '22. Dez. 2025 – 21. Dez. 2026',
+    artists: [
+      { name: `Artist${text(7)}Name`, plays: 5, time: 300, image: 'https://evil.example/a.jpg' },
+      ...Array.from({ length: 9 }, (_, i) => ({ name: `Artist ${i}`, plays: 1 })),
+    ],
+    tracks: [{ name: 'Track 1', artist: 'Artist 1', plays: 3, item: { Id: 'a'.repeat(32), AlbumId: 'b'.repeat(32), Path: '/geheim' } }],
+    genres: [['Pop', 10], ['Rock', 5], ['Jazz', 3], ['Blues', 2]],
+    daily: [100, 200],
+    weekdays: [10, 20, 30, 40, 50, 60, 70],
+  };
+  const sent = await s.post('alice', base, { image, recap });
+  assert.equal(sent.status, 200);
+  const { message } = sent.body;
+  assert.equal(message.wrapped, true);
+  assert.equal(message.recap, true, 'im Verlauf nur das Kennzeichen, nicht die Zahlen');
+
+  const url = `${thread}/wrapped/${message.id}`;
+  const got = (await s.get('bob', url)).body;
+  assert.equal(got.image, image);
+  assert.equal(got.recap.evil, undefined);
+  assert.equal(got.recap.artists.length, 5);
+  assert.equal(got.recap.artists[0].name, 'ArtistName', 'Steuerzeichen entfernt');
+  assert.equal(got.recap.artists[0].image, undefined, 'keine fremde Bildadresse');
+  assert.deepEqual(got.recap.tracks[0].item, { Id: 'a'.repeat(32), AlbumId: 'b'.repeat(32) });
+  assert.equal(got.recap.genres.length, 3);
+  assert.equal((await s.get('carol', url)).status, 404);
+
+  // Ohne Rückblick wie bisher nur die Karte
+  const plain = (await s.post('alice', base, { image })).body.message;
+  assert.equal(plain.recap, undefined);
+  assert.equal('recap' in (await s.get('bob', `${thread}/wrapped/${plain.id}`)).body, false);
+
+  // Unbrauchbar: 400, und es kommt keine Nachricht dazu
+  const before = (await s.get('bob', `${thread}/messages`)).body.messages.length;
+  assert.equal((await s.post('alice', base, { image, recap: 'kaputt' })).status, 400);
+  assert.equal((await s.post('alice', base, { image, recap: { seconds: 0, tracks: [], artists: [] } })).status, 400);
+  assert.equal((await s.get('bob', `${thread}/messages`)).body.messages.length, before);
+});

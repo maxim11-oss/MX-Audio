@@ -243,3 +243,35 @@ export function namesLine(users) {
   const names = users.map((u) => (u.me ? 'Du' : u.name));
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0] || '';
 }
+
+// Was vom Rückblick im Chat an einen Freund geht (social/recap.js prüft dasselbe noch einmal): nur Zahlen, Namen und
+// Bibliotheks-Kennungen, keine Bildadressen (die App des Freundes sucht fehlende Bilder selbst).
+export function recapForFriend(recap) {
+  const keep = (entry, kind) => ({
+    name: entry.name,
+    plays: entry.plays,
+    ...(kind !== 'artist' && { artist: entry.artist || '' }),
+    ...(kind === 'artist' && { time: Math.round(entry.time || 0) }),
+    ...(kind === 'track' && entry.item?.AlbumId && { item: { Id: entry.item.Id, AlbumId: entry.item.AlbumId, AlbumPrimaryImageTag: entry.item.AlbumPrimaryImageTag } }),
+    ...(kind !== 'track' && entry.id && { id: entry.id, hasImage: Boolean(entry.hasImage) }),
+  });
+  return {
+    period: recap.period,
+    seconds: Math.round(recap.seconds || 0),
+    estimated: recap.estimated,
+    activeDays: recap.activeDays,
+    daily: recap.daily.map((s) => Math.round(s)),
+    best: recap.best,
+    streak: recap.streak,
+    songs: recap.songs,
+    artistCount: recap.artistCount,
+    artistCountIsMin: recap.artistCountIsMin,
+    artists: recap.artists.map((a) => keep(a, 'artist')),
+    albums: recap.albums.map((a) => keep(a, 'album')),
+    tracks: recap.tracks.map((t) => keep(t, 'track')),
+    genres: recap.genres,
+    month: recap.month,
+    weekdays: recap.weekdays.map((s) => Math.round(s)),
+    weekday: recap.weekday,
+  };
+}

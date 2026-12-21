@@ -26,12 +26,12 @@ function RecapPic({ kind, entry }) {
 const CARD_MS = 6500;
 
 // In jeder Rangliste bekommt Platz eins das große Cover. Es gibt keine zweite Seite mit denselben Namen.
-function Ranking({ entries, kind }) {
+function Ranking({ entries, kind, guest }) {
   const artist = kind === 'artist';
   const first = entries[0];
   return (
     <div className="recap-ranking">
-      <p className="recap-kicker">{artist ? 'Dein Top-Künstler' : 'Dein Top-Titel'}</p>
+      <p className="recap-kicker">{artist ? (guest ? 'Top-Künstler' : 'Dein Top-Künstler') : guest ? 'Top-Titel' : 'Dein Top-Titel'}</p>
       <div className={`recap-pic${artist ? ' round' : ''}`}>
         <RecapPic kind={kind} entry={first} />
         <b aria-label="Platz 1">01</b>
@@ -126,7 +126,14 @@ function YearCard({ stopped, children }) {
   );
 }
 
-function RecapView({ recap, onClose }) {
+// Genitiv eines Vornamens: „Maxims“, bei s, x, z am Ende „Max'“
+const genitive = (name) => (/[sxzß]$/i.test(name) ? `${name}'` : `${name}s`);
+
+// owner: Name des Freundes, wenn es sein im Chat geschickter Rückblick ist (Gast). Dann stehen die Texte ohne „Dein“, und
+// Teilen und Poster entfallen (es ist nicht der eigene).
+function RecapView({ recap, onClose, owner = null }) {
+  const guest = Boolean(owner);
+  const whose = guest ? `${genitive(owner)} Jahr` : 'Dein Jahr';
   const [index, setIndex] = useState(0);
   const [manual] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [paused, setPaused] = useState(manual);
@@ -161,7 +168,7 @@ function RecapView({ recap, onClose }) {
     node: (
       <div className="recap-intro">
         <p className="recap-small">{period}</p>
-        <h2>Dein Jahr<br />in Musik.</h2>
+        <h2>{whose}<br />in Musik.</h2>
       </div>
     ),
   }];
@@ -169,7 +176,7 @@ function RecapView({ recap, onClose }) {
     key: 'minutes',
     node: (
       <div className="recap-center">
-        <p className="recap-kicker">{recap.estimated ? 'Geschätzte Hörzeit' : 'Deine Hörzeit'}</p>
+        <p className="recap-kicker">{recap.estimated ? 'Geschätzte Hörzeit' : guest ? 'Hörzeit' : 'Deine Hörzeit'}</p>
         <div className="recap-dial">
           {best && <ListeningRing daily={recap.daily} />}
           <Minutes value={minutes} stopped={stopped} reduced={manual} />
@@ -177,7 +184,7 @@ function RecapView({ recap, onClose }) {
         </div>
         {best ? (
           <div className="recap-peak">
-            <p className="recap-line">{activeDays > 1 ? 'Dein Rekordtag' : 'Dein Hörtag'} · {dayLabel(best.date, date)}</p>
+            <p className="recap-line">{activeDays > 1 ? (guest ? 'Rekordtag' : 'Dein Rekordtag') : guest ? 'Hörtag' : 'Dein Hörtag'} · {dayLabel(best.date, date)}</p>
             <p className="recap-small">{best.seconds < 30 ? 'Unter einer Minute' : span(best.seconds)} gehört</p>
             <p className="recap-legend">Ein Strich pro Tag auf Jellyfin. Je länger, desto mehr Musik.</p>
           </div>
@@ -185,12 +192,12 @@ function RecapView({ recap, onClose }) {
       </div>
     ),
   });
-  if (tracks.length) cards.push({ key: 'track', node: <Ranking entries={tracks} kind="track" /> });
+  if (tracks.length) cards.push({ key: 'track', node: <Ranking entries={tracks} kind="track" guest={guest} /> });
   if (streak) cards.push({
     key: 'streak',
     node: (
       <div className="recap-center">
-        <p className="recap-kicker">Deine längste Hörserie</p>
+        <p className="recap-kicker">{guest ? 'Längste Hörserie' : 'Deine längste Hörserie'}</p>
         <h2 className="recap-giant">{streak.length}</h2>
         <div className="recap-chain" aria-hidden="true">
           {Array.from({ length: Math.min(streak.length, 31) }, (_, i) => <i key={i} />)}
@@ -200,12 +207,12 @@ function RecapView({ recap, onClose }) {
       </div>
     ),
   });
-  if (artists.length) cards.push({ key: 'artist', node: <Ranking entries={artists} kind="artist" /> });
+  if (artists.length) cards.push({ key: 'artist', node: <Ranking entries={artists} kind="artist" guest={guest} /> });
   if (weekday) cards.push({
     key: 'rhythm',
     node: (
       <div className="recap-center">
-        <p className="recap-kicker">Dein stärkster Wochentag</p>
+        <p className="recap-kicker">{guest ? 'Stärkster Wochentag' : 'Dein stärkster Wochentag'}</p>
         <h2 className="recap-name">{weekday.label}</h2>
         <div className="recap-week" role="img" aria-label={WEEKDAYS.map((day, i) => day + ' ' + span(recap.weekdays[i])).join(', ')}>
           {WEEKDAYS.map((day, i) => (
@@ -214,7 +221,7 @@ function RecapView({ recap, onClose }) {
             </span>
           ))}
         </div>
-        <p className="recap-line">{weekday.label}s hast du insgesamt {span(weekday.seconds)} Musik gehört.</p>
+        <p className="recap-line">{weekday.label}s {guest ? `hat ${owner}` : 'hast du'} insgesamt {span(weekday.seconds)} Musik gehört.</p>
         {month && <p className="recap-small">Am meisten lief im {month.label}.</p>}
       </div>
     ),
@@ -223,7 +230,7 @@ function RecapView({ recap, onClose }) {
     key: 'album',
     node: (
       <div className="recap-center">
-        <p className="recap-kicker">Dein Top-Album</p>
+        <p className="recap-kicker">{guest ? 'Top-Album' : 'Dein Top-Album'}</p>
         <div className="recap-pic"><RecapPic kind="album" entry={album} /></div>
         <h2 className="recap-name">{album.name}</h2>
         <p className="recap-line">{album.artist}</p>
@@ -235,7 +242,7 @@ function RecapView({ recap, onClose }) {
     key: 'summary',
     node: (
       <div className="recap-summary">
-        <h2 className="recap-name">Dein Jahr in Musik</h2>
+        <h2 className="recap-name">{whose} in Musik</h2>
         {artists[0] && (
           <div className="recap-summary-pic">
             <RecapPic kind="artist" entry={artists[0]} />
@@ -282,7 +289,7 @@ function RecapView({ recap, onClose }) {
             </div>
           )}
         </div>
-        <YearPoster recap={recap} />
+        {!guest && <YearPoster recap={recap} />}
       </div>
     ),
   });
@@ -320,9 +327,11 @@ function RecapView({ recap, onClose }) {
   });
   const card = cards[Math.min(index, last)];
 
+  // Teilen: diese Karte als Bild, oder (im Chat) der ganze Rückblick zum Abspielen beim Freund (recap)
   const share = () => setSharing({
     canvas: drawYearSlide(card.key, recap, stage.current.querySelector('.recap-pic img')),
     name: `MX Audio Jahr ${period} ${card.key}.png`,
+    recap,
   });
   const gestures = useStorySwipe({
     share,
@@ -330,7 +339,7 @@ function RecapView({ recap, onClose }) {
   });
 
   return (
-    <Dialog className="recap" label="Dein Jahr" onClose={onClose} focusSelf>
+    <Dialog className="recap" label={whose} onClose={onClose} focusSelf>
       {sharing && <CardShare card={sharing} onClose={() => setSharing(null)} />}
       <div ref={stage} className="recap-stage" data-slide={card.key} data-paused={stopped}>
         <ol className="recap-progress" aria-hidden="true">
@@ -347,7 +356,7 @@ function RecapView({ recap, onClose }) {
               <Icon name={paused ? 'play' : 'pause'} size={18} />
             </button>
           )}
-          <button className="icon-btn" onClick={share} aria-label="Karte teilen"><Icon name="send" size={19} /></button>
+          {!guest && <button className="icon-btn" onClick={share} aria-label="Teilen"><Icon name="send" size={19} /></button>}
           <button className="icon-btn" onClick={onClose} aria-label="Schließen"><Icon name="close" size={22} /></button>
         </div>
         <div className="recap-tap" {...gestures}>
@@ -389,4 +398,9 @@ export function RecapEntry({ data, fm }) {
       {shown && <RecapView recap={shown} onClose={() => setShown(null)} />}
     </>
   );
+}
+
+// Ein im Chat geschickter Rückblick eines Freundes (Chat.jsx lädt das hier erst beim Öffnen)
+export default function SharedRecap({ recap, owner, onClose }) {
+  return <RecapView recap={recap} owner={owner} onClose={onClose} />;
 }

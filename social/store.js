@@ -227,6 +227,8 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
 
   const imageDir = (key) => path.join(chatDir, `${key}.wrapped`);
   const imagePath = (key, id) => path.join(imageDir(key), `${id}.jpg`);
+  // Ein ganzer Rückblick (recap.js) liegt als JSON neben dem Bild seiner Karte
+  const recapPath = (key, id) => path.join(imageDir(key), `${id}.json`);
 
   function readWrapped(key, id) {
     const [entry] = readPage(key, { before: id + 1, limit: 1 }).messages;
@@ -234,7 +236,17 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     return fs.readFileSync(imagePath(key, id), 'base64');
   }
 
-  function appendMessage(key, message, image) {
+  // Der ganze Rückblick zu einer Karte, null wenn nur die Karte geschickt wurde
+  function readRecap(key, id) {
+    try {
+      return JSON.parse(fs.readFileSync(recapPath(key, id), 'utf8'));
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
+  }
+
+  function appendMessage(key, message, image, recap = null) {
     const id = nextId(key);
     const file = chatFile(key);
     if (!checked.has(key)) {
@@ -255,10 +267,12 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     const entry = { id, ...message };
     const fresh = same(cache.get(key), stamp(key)) ? cache.get(key) : null;
     if (image) writeAtomic(imagePath(key, id), image);
+    if (image && recap) writeAtomic(recapPath(key, id), JSON.stringify(recap));
     try {
       fs.appendFileSync(file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
     } catch (error) {
       if (image) fs.rmSync(imagePath(key, id), { force: true });
+      if (image && recap) fs.rmSync(recapPath(key, id), { force: true });
       throw error;
     }
     // Die eigene Nachricht gleich in den Zwischenspeicher, sonst müsste der nächste Poll alles neu lesen
@@ -283,6 +297,7 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     counts.set(key, keep.length);
     for (const m of list.slice(0, -maxMessages)) {
       if (m.wrapped) fs.rmSync(imagePath(key, m.id), { force: true });
+      if (m.recap) fs.rmSync(recapPath(key, m.id), { force: true });
     }
   }
 
@@ -333,6 +348,7 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     saveShares: () => persist('shares', shares),
     appendMessage,
     readWrapped,
+    readRecap,
     readPage,
     deleteThread,
   };

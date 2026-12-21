@@ -1,5 +1,6 @@
 import { ID, fail, notFound, pairKey } from './store.js';
 import { LIMITS, MAX_TEXT, cleanText } from './limits.js';
+import { cleanRecap } from './recap.js';
 
 // Chat zwischen bestätigten Freunden: Text, geteilte Songs und Playlists. Klartext, keine automatische Löschung;
 // ein Thread verschwindet nur, wenn die Freundschaft endet oder jemand blockiert.
@@ -37,7 +38,7 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
 
   function view(m) {
     const base = { id: m.id, from: m.from, at: m.at, type: m.type };
-    if (m.type === 'text') return { ...base, text: m.text, ...(m.wrapped && { wrapped: true }) };
+    if (m.type === 'text') return { ...base, text: m.text, ...(m.wrapped && { wrapped: true }), ...(m.recap && { recap: true }) };
     if (m.type === 'track') return { ...base, trackId: m.trackId, track: m.track };
     if (m.type === 'reaction') return { ...base, target: m.target, emoji: m.emoji };
     // Eine Playlist-Freigabe kann inzwischen zurückgezogen sein
@@ -70,19 +71,30 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
 
   async function wrapped(me, fid, rawId) {
     await friends.requireFriend(me.id, fid);
-    return { image: store.readWrapped(pairKey(me.id, fid), cursor(rawId)) };
+    const key = pairKey(me.id, fid);
+    const id = cursor(rawId);
+    const image = store.readWrapped(key, id);
+    // Ältere Apps lesen nur image; neuere spielen mit recap den ganzen Rückblick ab
+    const recap = store.readRecap(key, id);
+    return { image, ...(recap && { recap }) };
   }
 
   async function post(me, fid, body, withImage = false) {
     await friends.requireFriend(me.id, fid);
     let payload;
     let image;
+    let recap = null;
     if (withImage) {
       image = cardImage(body.image);
+      // Optional der ganze Rückblick zur Karte; unbrauchbar ist ein 400, nicht still nur die Karte
+      if (body.recap !== undefined) {
+        recap = cleanRecap(body.recap);
+        if (!recap || JSON.stringify(recap).length > 32_000) throw bad();
+      }
       if (typeof (body.text ?? '') !== 'string') throw bad();
       const text = cleanText(body.text ?? '', { multiline: true });
       if ([...text].length > MAX_TEXT) throw bad();
-      payload = { type: 'text', text: text || 'MX Audio · Rückblick', wrapped: true };
+      payload = { type: 'text', text: text || 'MX Audio · Rückblick', wrapped: true, ...(recap && { recap: true }) };
     } else if (body.type === 'text') {
       if (typeof body.text !== 'string') throw bad();
       const text = cleanText(body.text, { multiline: true });
@@ -112,7 +124,7 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
 
     const key = pairKey(me.id, fid);
     const message = { from: me.id, at: Date.now(), ...payload };
-    message.id = store.appendMessage(key, message, image);
+    message.id = store.appendMessage(key, message, image, recap);
     const t = store.thread(key);
     // Eine Reaktion ändert weder die Vorschau in der Liste noch die Zahl ungelesener Nachrichten
     if (payload.type !== 'reaction') {

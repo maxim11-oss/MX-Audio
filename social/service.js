@@ -490,7 +490,7 @@ const server = http.createServer(async (req, res) => {
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
     const pathname = url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname;
     const route = `${req.method} ${pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, folders: true, jam: true, live: true });
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, folders: true, jam: true, recap: true, live: true });
 
     // Falsche Anmeldungen zählen je Adresse und Zugang (nur Zugänge in gültiger Form, die Jellyfin ablehnt). Wer
     // einen Zugang zu oft falsch benutzt, wartet; ein von Jellyfin schon bestätigter Zugang wird nie gesperrt, auch
@@ -548,7 +548,8 @@ const server = http.createServer(async (req, res) => {
       if (!hit) throw notFound();
       let body = {};
       if (req.method === 'POST' || req.method === 'PUT') {
-        const read = await readBody(req, sub.endsWith('/wrapped') ? 200_000 : MAX_BODY);
+        // Karte (höchstens 180 000 Zeichen) plus der ganze Rückblick (höchstens 32 000, recap.js)
+        const read = await readBody(req, sub.endsWith('/wrapped') ? 240_000 : MAX_BODY);
         if (read.tooLarge) return send(413, { error: 'Die Anfrage ist zu groß.' }, { Connection: 'close' });
         if (read.invalid) return send(400, { error: 'Ungültige Anfrage.' });
         body = read.body;

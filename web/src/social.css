@@ -918,6 +918,12 @@ dialog.soc-sheet > .prof {
 .msg-wrapped, .wrapped-zoom button { display: block; padding: 0; background: transparent; border: 0; color: inherit; }
 .msg-wrapped { width: 100%; aspect-ratio: 9/16; border-radius: 12px; overflow: hidden; }
 .msg-wrapped img { display: block; width: 100%; }
+.msg-wrapped { position: relative; }
+/* Ganzer Rückblick: unten auf der Karte ein heller Knopf „Rückblick ansehen“ */
+.msg-wrapped-play {
+  position: absolute; right: 12px; bottom: 12px; left: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; border-radius: 22px; background: #fff2d6; color: #24110b; font-size: 15px; font-weight: 700;
+}
 .msg-wrapped + .msg-text { padding: .5rem .3rem .1rem; }
 dialog.wrapped-zoom { padding: 0; border: none; background: transparent; max-height: 100dvh; max-width: 100vw; }
 .wrapped-zoom img { display: block; max-width: 100vw; max-height: 96dvh; }

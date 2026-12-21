@@ -489,7 +489,9 @@ async function post(friendId, body, endpoint = 'messages') {
     throw err;
   }
 }
-export const sendWrapped = (friendId, image, text) => post(friendId, { image, text }, 'wrapped');
+// recap: der ganze Jahresrückblick (recapForFriend), der Freund spielt ihn mit allen Animationen ab. Ein älterer Dienst
+// übergeht das Feld, dann kommt nur die Karte an.
+export const sendWrapped = (friendId, image, text, recap = null) => post(friendId, { image, text, ...(recap && { recap }) }, 'wrapped');
 export const loadWrapped = (friendId, id) => act(`/threads/${ok(friendId)}/wrapped/${Number(id)}`);
 export const sendText = (friendId, text) => post(friendId, { type: 'text', text: String(text).replace(/\s+$/, '').slice(0, 1000) });
 export const sendTrack = (friendId, trackId) => post(friendId, { type: 'track', trackId });
