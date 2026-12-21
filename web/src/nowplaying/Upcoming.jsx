@@ -1,6 +1,7 @@
 import { memo, useMemo, useRef, useState } from 'react';
 import { Cover } from '../Cover.jsx';
 import { clock } from '../format.js';
+import { useRowGlide } from '../glide.js';
 import { canSaveQueue, saveQueueAsPlaylist } from './queueSave.js';
 import { Icon } from '../icons.jsx';
 import Menu, { openContextMenu } from '../Menu.jsx';
@@ -73,23 +74,67 @@ const UpcomingRow = memo(function UpcomingRow({ t, i, last, mark, host, go }) {
           </button>
         </TrackMenuItems>
       </Menu>
-      <button className="icon-btn queue-grip" data-queue-edit aria-label={`${t.name} verschieben`} {...gestures.grip}>
+      {/* Mit der Tastatur sortiert das Menü daneben um, der Griff ist nur zum Ziehen da */}
+      <button className="icon-btn queue-grip" tabIndex={-1} data-queue-edit aria-label={`${t.name} verschieben`} {...gestures.grip}>
         <Icon name="menu" size={18} />
       </button>
     </li>
   );
 });
 
-// bare: Die Knöpfe stehen schon woanders (Leiste im Sheet am Handy)
-export function Upcoming({ go, bare = false }) {
+// Platz machen, solange eine Zeile über der Liste schwebt: Die Zeilen zwischen ihrem alten und neuen Platz rücken eine
+// Zeilenhöhe auf (songtext-plus.css), die Lücke wandert also mit dem Finger
+function markOf(i, dragging, over) {
+  if (dragging === null) return '';
+  if (i === dragging) return 'dragging';
+  if (over === null) return '';
+  if (i > dragging && i <= over) return 'row-up';
+  if (i < dragging && i >= over) return 'row-down';
+  return '';
+}
+
+const SHOWN = 40;
+
+// Kopf im großen Player am PC und Tablet: oben, was läuft, darunter abgesetzt „Als Nächstes“ mit den Aktionen
+function QueueHead({ now }) {
+  const track = usePlayerValue((p) => p.track);
+  return (
+    <>
+      {now && track && (
+        <section className="queue-now" aria-label="Läuft gerade">
+          <h3>Läuft gerade</h3>
+          <div className="queue-now-row">
+            <Cover id={track.imageId} size={96} />
+            <span>
+              <strong title={track.name}>{track.name}</strong>
+              <small title={track.artist}>{track.artist}</small>
+            </span>
+          </div>
+        </section>
+      )}
+      <div className="queue-next-head">
+        <h3>Als Nächstes</h3>
+        <QueueActions short />
+      </div>
+    </>
+  );
+}
+
+// bare: Kopf und Knöpfe stehen schon woanders (Leiste im Sheet am Handy)
+// now: auch den laufenden Titel zeigen
+export function Upcoming({ go, bare = false, now = true }) {
   const queue = usePlayerValue((p) => p.queue);
   const index = usePlayerValue((p) => p.index);
   const p = usePlayerActions();
-  const upcoming = useMemo(() => queue.slice(index + 1, index + 41), [queue, index]);
+  const upcoming = useMemo(() => queue.slice(index + 1, index + 1 + SHOWN), [queue, index]);
+  const more = queue.length - index - 1 - upcoming.length;
   const keys = useMemo(() => queueKeys(upcoming), [upcoming]);
   // Am Handy: nach links wischen entfernt, am Griff (≡) ziehen sortiert um (Stellen sind Plätze in dieser Liste)
   const [dragging, setDragging] = useState(null);
   const [over, setOver] = useState(null);
+  const list = useRef(null);
+  // Entfernt, umsortiert oder ein Titel weiter: Die Zeilen gleiten an ihren neuen Platz
+  const hold = useRowGlide(list, keys, dragging);
   const host = useRef({});
   const move = (from, to) => p.moveInQueue(index + 1 + from, index + 1 + to);
   const remove = (i) => p.removeFromQueue(index + 1 + i);
@@ -99,23 +144,21 @@ export function Upcoming({ go, bare = false }) {
   const goNow = useRef(go);
   goNow.current = go;
   const goTo = useMemo(() => (go ? (target) => goNow.current(target) : undefined), [Boolean(go)]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!upcoming.length) return <p className="np-empty">Danach ist die Warteschlange zu Ende.</p>;
+  // Vor dem Loslassen merken, wo die Zeilen stehen: Von dort gleiten sie an ihren Platz
+  const drop = () => dragging !== null && hold();
   return (
     <div className="np-queue-wrap">
-      {!bare && <QueueActions />}
-      <ol className="np-queue">
-        {upcoming.map((t, i) => (
-          <UpcomingRow
-            key={keys[i]}
-            t={t}
-            i={i}
-            last={i === upcoming.length - 1}
-            mark={dragging === null ? '' : dragging === i ? 'dragging' : over === i ? (dragging < i ? 'drop-after' : 'drop-before') : ''}
-            host={host}
-            go={goTo}
-          />
-        ))}
-      </ol>
+      {!bare && <QueueHead now={now} />}
+      {!upcoming.length ? (
+        <p className="queue-end">Danach ist die Warteschlange zu Ende.</p>
+      ) : (
+        <ol ref={list} className={dragging === null ? 'np-queue' : 'np-queue sorting'} onPointerUpCapture={drop} onPointerCancelCapture={drop}>
+          {upcoming.map((t, i) => (
+            <UpcomingRow key={keys[i]} t={t} i={i} last={i === upcoming.length - 1} mark={markOf(i, dragging, over)} host={host} go={goTo} />
+          ))}
+        </ol>
+      )}
+      {more > 0 && <p className="queue-end">{more === 1 ? 'und ein weiterer Titel' : `und ${more} weitere Titel`}</p>}
     </div>
   );
 }

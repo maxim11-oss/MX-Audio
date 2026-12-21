@@ -1,92 +1,113 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react';
-import { calm } from '../util.js';
-import { Icon } from '../icons.jsx';
+import { memo, useMemo, useRef, useState } from 'react';
+import { pauseDot, plainLines, timedLines } from '../lyricsFlow.js';
 import { useActiveLine, useLyricsData } from '../lyricsData.js';
-import { usePlayer } from '../player.jsx';
+import { usePlayerActions, usePlayerValue, useProgress } from '../player.jsx';
 import { Upcoming } from './Upcoming.jsx';
+import { useLyricsFollow } from './useLyricsFollow.js';
 
-// Eine Zeile des Songtexts: gemerkt, damit beim Weiterrücken nur die beiden Zeilen neu entstehen, die sich ändern,
-// statt alle vier Mal pro Sekunde
-const LyricLine = memo(function LyricLine({ line, past, current, seek }) {
+// Drei Punkte, die sich über das Zwischenspiel füllen: Man sieht, wann der Gesang wieder einsetzt. Nur die laufende
+// Pause liest die Stelle im Titel mit.
+function Dots({ line }) {
+  const { position } = useProgress();
+  return [0, 1, 2].map((n) => <i key={n} style={{ opacity: 0.3 + 0.7 * pauseDot(line, position, n) }} />);
+}
+
+// Eine Zeile des Songtexts: gemerkt, damit beim Weiterrücken nur die Zeilen neu entstehen, deren Stufe sich ändert,
+// statt alle vier Mal pro Sekunde. tone: now (läuft), next (kommt gleich), far (später), past (vorbei)
+const LyricLine = memo(function LyricLine({ line, i, tone, jump }) {
+  const now = tone === 'now';
   return (
-    <button className={past ? 'past' : ''} aria-current={current ? 'true' : undefined} onClick={() => seek(line.at)}>
-      {line.text || <Icon name="musik" size={22} />}
+    <button
+      type="button"
+      className={['ly-line', line.pause && 'ly-pause', line.gap && 'ly-gap', line.long && 'ly-long'].filter(Boolean).join(' ')}
+      data-tone={tone}
+      aria-current={now ? 'true' : undefined}
+      aria-label={line.pause ? 'Zwischenspiel' : undefined}
+      onClick={() => jump.current(i)}
+    >
+      {!line.pause ? line.text : now ? <Dots line={line} /> : [0, 1, 2].map((n) => <i key={n} />)}
     </button>
   );
 });
+
+function TimedLyrics({ state, track, anchor }) {
+  const { seek } = usePlayerActions();
+  const playing = usePlayerValue((p) => p.playing);
+  const boxRef = useRef(null);
+  const shown = useMemo(() => ({ synced: true, lines: timedLines(state.lines, track.durationMs / 1000) }), [state, track.durationMs]);
+  const active = useActiveLine(shown);
+  const resume = useLyricsFollow(boxRef, { active, anchor, playing, ready: true });
+  const jump = useRef(null);
+  jump.current = (i) => {
+    resume(i);
+    seek(shown.lines[i].at);
+  };
+  return (
+    <div ref={boxRef} className="np-lyrics timed" tabIndex={0} role="group" aria-label="Songtext">
+      {shown.lines.map((line, i) => (
+        <LyricLine key={i} line={line} i={i} tone={i === active ? 'now' : i < active ? 'past' : i === active + 1 ? 'next' : 'far'} jump={jump} />
+      ))}
+    </div>
+  );
+}
+
+function PlainLyrics({ lines }) {
+  return (
+    <div className="np-lyrics plain" tabIndex={0} role="group" aria-label="Songtext">
+      <small className="ly-note">Dieser Songtext hat keine Zeiten und läuft nicht mit.</small>
+      {lines.map((line, i) => (
+        <div key={i} className={line.gap ? 'ly-text ly-gap' : 'ly-text'}>
+          {line.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Kein Songtext oder keine Verbindung: steht dort, wo sonst die Zeilen stehen, auf derselben Kante
+function NoLyrics({ failed, retry }) {
+  return (
+    <div className="ly-none">
+      <strong>{failed ? 'Songtext nicht geladen' : 'Kein Songtext für diesen Titel'}</strong>
+      <small>{failed ? 'Der Server hat nicht geantwortet.' : 'Weder Jellyfin noch LrcLib haben einen.'}</small>
+      <button type="button" className="link" onClick={retry}>
+        {failed ? 'Noch einmal laden' : 'Erneut suchen'}
+      </button>
+    </div>
+  );
+}
 
 // Songtext, der mit der Musik mitläuft. Ein Klick auf eine Zeile springt dorthin.
 // fill: Der Songtext hat eine große Fläche für sich (PC und Tablet im großen Player). Gibt es keinen, steht dort
 // statt einer leeren Seite ein Hinweis mit der Warteschlange darunter.
 // anchor: wie weit unten im Feld die laufende Zeile steht (Anteil der Höhe)
 export function Lyrics({ track, fill = false, go, anchor = 0.4 }) {
-  const { seek, queue, index } = usePlayer();
+  const hasNext = usePlayerValue((p) => p.index + 1 < p.queue.length);
   // Erneut suchen: fragt an der Ablage des Servers vorbei noch einmal bei Jellyfin und LrcLib nach
   const [attempt, setAttempt] = useState(0);
-  const boxRef = useRef(null);
   const state = useLyricsData(track, attempt);
-  const active = useActiveLine(state);
+  const plain = useMemo(() => plainLines(state.lines), [state]);
 
-  const last = useRef(null);
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    const line = box?.querySelector('[aria-current="true"]');
-    const previous = last.current;
-    last.current = line ? active : null;
-    if (!line) {
-      if (box && active === -1) box.scrollTop = 0;
-      return;
-    }
-    // Am Handy beim Öffnen und bei weiten Sprüngen direkt aufsetzen. Nur beim Mitlesen gleiten.
-    const phone = window.matchMedia('(max-width: 760px)').matches;
-    const jump = phone && (previous === null || Math.abs(active - previous) > 1 || calm());
-    box.scrollTo({ top: line.offsetTop - box.clientHeight * anchor + line.clientHeight / 2, behavior: jump ? 'instant' : 'smooth' });
-  }, [active, state.status, anchor]);
-
-  if (state.status === 'loading') return <p className="np-empty">Songtext wird geladen …</p>;
-  if (state.status === 'none' && fill) {
-    const hasNext = index + 1 < queue.length;
+  if (state.status === 'loading') {
     return (
-      <div className="np-nolyrics">
-        <div className="np-nolyrics-card">
-          <span className="np-nolyrics-icon" aria-hidden="true">
-            <Icon name="musik" size={30} />
-          </span>
-          <strong>Kein Songtext für diesen Titel</strong>
-          <small>Weder Jellyfin noch LrcLib haben einen.</small>
-          <button className="link" onClick={() => setAttempt((n) => n + 1)}>
-            Erneut suchen
-          </button>
+      <div className="ly-wait" role="status" aria-label="Songtext wird geladen">
+        <div className="skeleton">
+          {[72, 58, 84, 46, 66].map((width) => (
+            <b key={width} style={{ width: `${width}%` }} />
+          ))}
         </div>
-        {hasNext && (
-          <>
-            <h3 className="np-nolyrics-title">Als Nächstes</h3>
-            <Upcoming go={go} />
-          </>
-        )}
       </div>
     );
   }
-  if (state.status === 'none') {
+  if (!plain.length) {
+    const none = <NoLyrics failed={state.failed} retry={() => setAttempt((n) => n + 1)} />;
+    if (!fill) return none;
     return (
-      <p className="np-empty">
-        Zu diesem Titel gibt es keinen Songtext, weder in Jellyfin noch bei LrcLib.{' '}
-        <button className="link" onClick={() => setAttempt((n) => n + 1)}>
-          Erneut suchen
-        </button>
-      </p>
+      <div className="np-nolyrics">
+        {none}
+        {hasNext && <Upcoming go={go} now={false} />}
+      </div>
     );
   }
-
-  return (
-    <div ref={boxRef} className={state.synced ? 'np-lyrics synced' : 'np-lyrics'} tabIndex={0} aria-label="Songtext">
-      {state.lines.map((line, i) =>
-        state.synced ? (
-          <LyricLine key={i} line={line} past={i < active} current={i === active} seek={seek} />
-        ) : (
-          <p key={i}>{line.text || ' '}</p>
-        )
-      )}
-    </div>
-  );
+  return state.synced ? <TimedLyrics state={state} track={track} anchor={anchor} /> : <PlainLyrics lines={plain} />;
 }
