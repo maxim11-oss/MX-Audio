@@ -1,0 +1,438 @@
+/* ── Freunde, Aktivität, Chat, Teilen: Feinschliff (21.12.2026) ─────────────────────────────────────────────────
+   Kommt nach social.css und friend-activity.css (main.jsx). Das Profil steht in profile-spotify.css, weil es erst mit
+   seiner Seite lädt. Bewegt werden nur transform und opacity, bei „Bewegung reduzieren“ nichts. */
+
+/* ── 1. Wer gerade hört: Ring, Cover und Titel, überall gleich ── */
+.soc-face {
+  position: relative;
+  flex: none;
+  display: grid;
+}
+.soc-face.live .avatar {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.soc-face-cover {
+  position: absolute;
+  right: -0.4rem;
+  bottom: -0.3rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 4px;
+  outline: 2px solid var(--bg);
+}
+.soc-friend .soc-who small.soc-live,
+.chat-who-text small.soc-live {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  color: var(--accent);
+}
+.soc-live .eq {
+  flex: none;
+  height: 10px;
+}
+.soc-live > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 2. Freundesliste ── */
+.soc-me,
+.soc-friend,
+.soc-row {
+  gap: 0.9rem;
+  min-height: 64px;
+}
+.soc-friend .avatar,
+.soc-me .avatar,
+.soc-row .avatar {
+  width: 3rem;
+}
+.soc-friend-pic {
+  width: 3rem;
+}
+.soc-friend .soc-who {
+  gap: 0.1rem;
+}
+.soc-friend .soc-who strong {
+  font-size: 1rem;
+}
+.soc-actions {
+  padding-left: 3.9rem;
+}
+.soc-count {
+  border-radius: 999px;
+  font-family: var(--body);
+}
+.soc-start {
+  padding: 2.5rem 1rem;
+}
+.soc-start .primary {
+  min-height: 44px;
+  margin-top: 0.5rem;
+}
+.soc-search:has(input:focus) {
+  border-color: var(--channel);
+}
+
+/* Finger: Nach dem Antippen bleibt keine helle Zeile zurück */
+@media (hover: none) {
+  :is(.soc-me, .soc-friend):not([aria-current='true']):hover {
+    background: none;
+  }
+}
+
+/* ── 3. Chat ── */
+.chat-head .avatar {
+  width: 2.5rem;
+}
+.chat-who {
+  gap: 0.9rem;
+  padding: 0.2rem 0.6rem 0.2rem 0.2rem;
+}
+.chat-who strong {
+  font-size: 1.05rem;
+  line-height: 1.25;
+}
+.chat-log {
+  padding-block: 1.25rem;
+}
+.chat-day {
+  margin: 1.75rem 0 0.75rem;
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+.msg-line {
+  position: relative;
+}
+.msg-line.opens {
+  margin-top: 0.85rem;
+}
+.msg {
+  padding: 0.55rem 0.9rem;
+  border-radius: 5px 20px 20px 5px;
+}
+.msg.mine {
+  border-radius: 20px 5px 5px 20px;
+  background: color-mix(in srgb, var(--accent) 26%, var(--panel-2));
+}
+.msg-line.opens .msg {
+  border-top-left-radius: 20px;
+}
+.msg-line.closes .msg {
+  border-bottom-left-radius: 20px;
+}
+.msg-line.mine.opens .msg {
+  border-top-right-radius: 20px;
+}
+.msg-line.mine.closes .msg {
+  border-bottom-right-radius: 20px;
+}
+.msg-time {
+  margin: 0.3rem 0.5rem 0;
+}
+.msg-line.sending .msg {
+  opacity: 0.75;
+}
+.msg-line.failed .msg {
+  background: color-mix(in srgb, var(--bad) 24%, var(--panel-2));
+}
+.chat-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 0.25rem;
+  color: var(--bad);
+  font-size: 0.85rem;
+}
+.chat-failed .ghost {
+  min-height: 44px;
+  padding: 0 0.7rem;
+  color: var(--ink);
+}
+
+/* Karten: das Cover mit etwas Rand auf einer Fläche in seiner Farbe, für beide Seiten gleich */
+.msg.card,
+.msg.mine.card {
+  width: min(15.5rem, 74vw);
+  padding: 0;
+  overflow: visible;
+  border-radius: 16px;
+  background: none;
+}
+.chat-card {
+  display: block;
+  position: relative;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card-tint, var(--panel-2)) 62%, var(--panel-2));
+}
+.chat-card-open {
+  display: grid;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.6rem 0.6rem 0.8rem;
+  border-radius: inherit;
+  text-align: left;
+}
+.chat-card-open > .cover,
+.chat-card-open > .mix-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.32);
+}
+.chat-card-text {
+  gap: 0.1rem;
+  padding: 0 3.2rem 0 0.25rem;
+}
+.chat-card-text strong {
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.chat-card-text small {
+  color: rgb(255 255 255 / 0.78);
+}
+.chat-card > .chat-play {
+  position: absolute;
+  right: 0.7rem;
+  bottom: 0.75rem;
+}
+.chat-card.off {
+  padding: 0.8rem;
+  opacity: 1;
+}
+.chat-card.off strong {
+  color: var(--dim);
+}
+.chat-card.off .chat-card-text {
+  padding-right: 0.25rem;
+}
+.chat-card-stop {
+  min-height: 44px;
+  padding: 0 0.6rem;
+  color: var(--dim);
+}
+/* Rückblick: dieselbe Fassung, die Karte selbst bleibt, wie sie geschickt wurde */
+.msg.card:has(.msg-wrapped),
+.msg.mine.card:has(.msg-wrapped) {
+  padding: 0.6rem;
+  background: var(--panel-2);
+}
+.msg-wrapped {
+  border-radius: 10px;
+  color: var(--dim);
+  background: var(--raised);
+}
+.msg-wrapped + .msg-text {
+  padding: 0.7rem 0.25rem 0.2rem;
+  font-weight: 600;
+}
+
+/* Reaktionen: das Schild sitzt frei an der Blase, die Leiste schwebt darüber, ohne den Verlauf zu verschieben */
+.msg-line.reacted .msg {
+  margin-bottom: -0.55rem;
+}
+.msg-reacts {
+  margin: 0 0.75rem 0.15rem;
+  background: var(--raised);
+}
+/* Das Schild ist klein, die Tippfläche nicht */
+.msg-reacts::after {
+  content: '';
+  position: absolute;
+  inset: -9px -6px;
+}
+.msg-react-bar {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 0.35rem);
+  left: 0;
+  margin: 0;
+  padding: 0.3rem;
+  border: 0;
+  background: var(--raised);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.5);
+  transform-origin: 1.5rem 100%;
+}
+.msg-react-bar.mine {
+  right: 0;
+  left: auto;
+  transform-origin: calc(100% - 1.5rem) 100%;
+}
+.msg-react-bar.below {
+  top: 0.35rem;
+  bottom: auto;
+}
+.msg-react-bar button {
+  width: 44px;
+  height: 44px;
+}
+.msg-react-bar button[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.18);
+}
+@media (hover: hover) {
+  .msg-react-bar button:hover {
+    background: var(--white-10);
+  }
+}
+
+/* Eingabe: eine ruhige Fläche; der Knopf wird grün und tritt vor, sobald etwas zu senden ist */
+.chat-compose {
+  border-top: 0;
+  padding-top: 0.5rem;
+}
+.chat-compose textarea {
+  border-color: transparent;
+  background: var(--panel-2);
+}
+.chat-compose textarea::placeholder {
+  color: var(--dim);
+}
+.chat-compose textarea:focus {
+  outline: 0;
+  border-color: var(--channel);
+}
+.chat-send.icon-btn {
+  transform: scale(0.88);
+  transition: transform var(--m-base) var(--m-ease-emph), background var(--m-fast) var(--m-ease-out);
+}
+.chat-send.icon-btn.ready {
+  transform: none;
+}
+/* Ein leerer Chat: das Gegenüber groß in der Mitte */
+.chat-first .avatar {
+  width: 6rem;
+  font-size: 2.4rem;
+  margin-bottom: 0.5rem;
+}
+.chat-first strong {
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+.chat-skeleton {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding: 1rem;
+}
+.chat-log > .chat-skeleton {
+  padding: 0;
+}
+.chat-skeleton span {
+  height: 2.6rem;
+  border-radius: 20px;
+  background: var(--panel-2);
+  animation: soc-wait 1.2s ease-in-out infinite alternate;
+}
+.chat-skeleton .mine {
+  align-self: flex-end;
+}
+
+/* ── 4. Teilen ── */
+.soc-shared {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  padding: 0.25rem 1.25rem 0.5rem;
+}
+.soc-shared :is(.cover, .mix-art) {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 6px;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.35);
+}
+.soc-shared > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.soc-shared strong {
+  font-size: 1.15rem;
+}
+.soc-shared :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.soc-shared small,
+.soc-collab small {
+  color: var(--dim);
+}
+.soc-collab {
+  justify-content: space-between;
+  min-height: 56px;
+}
+.soc-collab input.switch {
+  flex: none;
+  width: 2.7rem;
+  height: 1.5rem;
+}
+.soc-share .soc-note {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.soc-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--white-10);
+}
+
+/* ── 5. Bewegung ── */
+@media (prefers-reduced-motion: no-preference) {
+  .chat-row.fresh > .msg-line {
+    animation: soc-in-left var(--m-slow) var(--m-ease-emph) backwards;
+  }
+  .chat-row.fresh > .msg-line.mine {
+    animation-name: soc-in-right;
+  }
+  .msg-react-bar {
+    animation: soc-pop var(--m-base) var(--m-ease-emph) backwards;
+  }
+  .soc-face-cover,
+  .soc-live,
+  .prof-now .cover {
+    animation: soc-in-left var(--m-slower) var(--m-ease-emph) backwards;
+  }
+  .soc-face-cover {
+    animation-name: soc-pop;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-skeleton span {
+    animation: none;
+    opacity: 0.6;
+  }
+  .chat-send.icon-btn {
+    transition: none;
+  }
+}
+@keyframes soc-in-left {
+  from {
+    opacity: 0;
+    transform: translate(-10px, 8px);
+  }
+}
+@keyframes soc-in-right {
+  from {
+    opacity: 0;
+    transform: translate(10px, 14px);
+  }
+}
+@keyframes soc-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}

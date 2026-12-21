@@ -55,6 +55,7 @@ import './start-plus.css';
 import './bibliothek-plus.css';
 import './kuenstler-plus.css';
 import './songtext-plus.css';
+import './freunde-plus.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';

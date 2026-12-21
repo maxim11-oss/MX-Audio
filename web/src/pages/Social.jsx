@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Cover } from '../Cover.jsx';
+import { Bars, isLive, useFriendsNow } from '../FriendActivity.jsx';
 import { Icon } from '../icons.jsx';
 import { useNarrow } from '../narrow.js';
 import { MyAvatar } from '../MyAvatar.jsx';
@@ -120,8 +122,8 @@ export default function Social({ open }) {
           ) : (
             <div className="soc-empty">
               <Icon name="friends" size={32} />
-              <h2>{friends.length ? 'Wähle einen Chat' : 'Noch niemand hier'}</h2>
-              <p>{friends.length ? 'Links stehen deine Freunde. Wähle jemanden aus, um zu schreiben.' : 'Such links nach einem Konto und schick eine Anfrage.'}</p>
+              {friends.length > 0 && <h2>Wähle einen Chat</h2>}
+              <p>{friends.length ? 'Links stehen deine Freunde. Wähle jemanden aus, um zu schreiben.' : 'Hier stehen deine Chats, sobald du Freunde hast.'}</p>
             </div>
           )}
         </div>
@@ -159,6 +161,18 @@ function Sheet({ label, onClose, children }) {
   return <Dialog className="soc-sheet" label={label} onClose={onClose} exit="down">{children}</Dialog>;
 }
 
+// Was in der Zeile eines Freundes unter der letzten Nachricht steht, solange bei ihm Musik läuft
+function NowLine({ now }) {
+  return (
+    <small key={now.item.id} className="soc-live">
+      <Bars />
+      <span>
+        {now.item.name} · {now.item.artist}
+      </span>
+    </small>
+  );
+}
+
 function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
   const { friends, incoming, outgoing, blocked, loaded } = useFriends();
   const { threads } = useThreads();
@@ -168,6 +182,9 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(null);
   const [showBlocked, setShowBlocked] = useState(false);
+  const root = useRef(null);
+  const playing = useFriendsNow(root);
+  const field = useRef(null);
   useEffect(() => () => clearSearch(), []);
 
   const run = async (key, call, done) => {
@@ -194,7 +211,7 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
   };
 
   return (
-    <div className="soc-list">
+    <div className="soc-list" ref={root}>
       <button className="soc-me" onClick={onOwn} aria-current={ownOpen ? 'true' : undefined}>
         <MyAvatar name={own || '?'} />
         <span className="soc-who">
@@ -207,6 +224,7 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
       <label className="search soc-search">
         <Icon name="search" size={18} />
         <input
+          ref={field}
           className="bare"
           type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
           value={text}
@@ -299,7 +317,11 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
       )}
 
       <section className="soc-block" aria-label="Freunde">
-        <h3>Freunde{friends.length > 0 && <span className="soc-num">{friends.length}</span>}</h3>
+        {friends.length > 0 && (
+          <h3>
+            Freunde<span className="soc-num">{friends.length}</span>
+          </h3>
+        )}
         {!loaded && available === false && (
           <p className="error soc-error" role="alert">
             Freunde sind gerade nicht erreichbar. Die App versucht es von selbst wieder.
@@ -312,17 +334,32 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
             <span />
           </div>
         )}
-        {loaded && !friends.length && <p className="soc-none">Noch keine Freunde. Such oben nach einem Konto und schick eine Anfrage.</p>}
+        {loaded && !friends.length && (
+          <div className="soc-empty soc-start">
+            <Icon name="friends" size={32} />
+            <h2>Noch niemand hier</h2>
+            <p>Mit Freunden siehst du, was sie gerade hören, schickst Titel hin und her und teilst Playlists.</p>
+            <button className="primary" onClick={() => field.current?.focus()}>
+              Freund suchen
+            </button>
+          </div>
+        )}
         <ul>
           {ordered.map((friend) => {
             const thread = last.get(friend.id);
             const count = unread.byFriend[friend.id] || 0;
+            const now = playing.get(friend.id);
+            const live = isLive(now);
             return (
               <li key={friend.id} className="soc-friend-item">
                 <button className={count > 0 ? 'soc-friend unread' : 'soc-friend'} onClick={() => onChat(friend.id)} aria-current={selected?.id === friend.id ? 'true' : undefined}>
-                  <Avatar id={friend.id} name={friend.name} />
+                  <span className={live ? 'soc-face live' : 'soc-face'}>
+                    <Avatar id={friend.id} name={friend.name} />
+                    {live && <Cover key={now.item.id} id={now.item.hasImage ? now.item.albumId : null} size={96} className="soc-face-cover" />}
+                  </span>
                   <span className="soc-who">
                     <strong>{friend.name}</strong>
+                    {live && <NowLine now={now} />}
                     <small className={thread ? undefined : 'dim'}>{preview(thread)}</small>
                   </span>
                   <span className="soc-meta">

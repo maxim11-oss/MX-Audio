@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
+import { Bars, isLive } from '../FriendActivity.jsx';
 import { ago, serverTime } from '../format.js';
 import { Icon } from '../icons.jsx';
 import Menu from '../Menu.jsx';
@@ -18,7 +19,6 @@ import { useTint } from '../tint.js';
 import { groupedArtist } from '../artistNames.js';
 import { playTrackById } from './Chat.jsx';
 import { songWho, useWho, whoProps } from './music/PlaysWho.jsx';
-import { Face } from './stats/People.jsx';
 
 // Das Profil: Kopf mit Name, Zahlen und Bio, darunter Lieblingssong, „Hört gerade“, „Zuletzt gehört“, „Diesen Monat“ (Top-Künstler
 // und Top-Songs), bei Freunden „Was wir gemeinsam hören“ und Playlists. Angeheftete Playlists öffnet der Dienst für alle Freunde (nur Lesen).
@@ -79,9 +79,10 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
 
   if (!profile) {
     return (
-      <section className={full ? 'prof full' : 'prof'} aria-label="Profil">
+      <section className={`${single ? 'prof single' : full ? 'prof full' : 'prof'} px`} aria-label="Profil">
         {head}
-        <div className="prof-state">
+        {!state?.error && !state?.gone && <Loading id={id} isMe={isMe} name={isMe ? me.profile.name : friends.find((friend) => friend.id === id)?.name} />}
+        <div className={state?.error || state?.gone ? 'prof-state' : 'soc-sr'}>
           <p className={state?.error ? 'error soc-error' : 'widget-note'} role={state?.error ? 'alert' : 'status'}>
             {state?.gone ? 'Dieses Profil gibt es nicht oder ist für dich nicht sichtbar.' : state?.error || 'Profil wird geladen …'}
           </p>
@@ -141,7 +142,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
     !isMe && profile.since && `Freunde seit ${since(profile.since)}`,
   ].filter(Boolean);
 
-  const nowLabel = now && (now.playing ? (now.paused ? 'pausiert' : 'hört gerade') : `zuletzt ${ago(Date.now() - now.secondsAgo * 1000)}`);
+  const nowLabel = now && (now.playing ? 'Pausiert' : `Zuletzt ${ago(Date.now() - now.secondsAgo * 1000)}`);
   const hasNow = Boolean(now);
   const hasRecent = profile.showRecent !== false && recent.length > 0;
   const loadingRecent = profile.showRecent !== false && state.loading && !recent.length;
@@ -202,7 +203,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
             </button>
           ) : (
             <>
-              <button className="px-outline" onClick={() => onMessage(id)}>
+              <button className="primary" onClick={() => onMessage(id)}>
                 Nachricht
               </button>
               <Menu label={`Weitere Aktionen für ${first}`} className="icon-btn prof-more">
@@ -219,6 +220,9 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
 
         {nothing && <p className="dim prof-nothing">{first} hat noch nichts im Profil geteilt.</p>}
 
+        {/* Zuerst, was gerade läuft und was die Person selbst zeigen will, danach die Zahlen */}
+        {(showNow || showFavorite) && (
+          <div className="prof-duo">
         {showNow && (
           <section className="prof-block" aria-label="Hört gerade">
             <div className="prof-block-head">
@@ -227,15 +231,59 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
             </div>
             {hasNow ? (
               <button className="prof-now" onClick={() => playTrackById(player, now.item.id, now.item, { label: 'Von ' + first, name: first })} title="Abspielen">
-                <Cover id={now.item.hasImage ? now.item.albumId : null} size={160} />
+                <Cover key={now.item.id} id={now.item.hasImage ? now.item.albumId : null} size={240} />
                 <span className="track-title">
-                  <small className={now.playing && !now.paused ? 'live' : ''}>{nowLabel}</small>
-                  <strong>{now.item.name}</strong>
+                  <strong className={isLive(now) ? 'live' : undefined}>
+                    {isLive(now) && <Bars />}
+                    <span>{now.item.name}</span>
+                  </strong>
                   <small>{now.item.artist}</small>
+                  {!isLive(now) && <small>{nowLabel}</small>}
                 </span>
               </button>
             ) : (
               <Empty text={profile.showNow === false ? 'Deine Freunde sehen nicht, was du hörst. Mit dem Schalter änderst du das.' : 'Gerade läuft nichts. Freunde sehen hier, was du hörst.'} />
+            )}
+          </section>
+        )}
+        {showFavorite && (
+          <section className="prof-block" aria-label="Lieblingstitel">
+            <div className="prof-block-head">
+              <h3>Lieblingstitel</h3>
+            </div>
+            {favorite ? (
+              <TrackRow item={favorite} player={player} />
+            ) : (
+              <Empty text="Wähle einen Titel, den deine Freunde zuerst sehen.">
+                <button className="secondary" onClick={() => setEditing(true)}>
+                  Titel wählen
+                </button>
+              </Empty>
+            )}
+          </section>
+        )}
+          </div>
+        )}
+
+        {showLists && (
+          <section className="prof-block" aria-label="Öffentliche Playlists">
+            <h3>Öffentliche Playlists</h3>
+            {playlists.length > 0 ? (
+              <div className="prof-playlists px-row">
+                {playlists.map((list) => (
+                  <button key={list.Id} className="prof-list px-card" onClick={() => open({ type: 'playlist', id: list.Id, name: list.Name })}>
+                    <PlaylistArt id={list.Id} imageId={list.ImageTags?.Primary ? list.Id : null} size={240} />
+                    <strong>{list.Name}</strong>
+                    <small>Playlist</small>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <Empty text="Heft Playlists an dein Profil. Deine Freunde können sie öffnen und anhören, aber nicht ändern.">
+                <button className="secondary" onClick={() => setEditing(true)}>
+                  Playlists wählen
+                </button>
+              </Empty>
             )}
           </section>
         )}
@@ -289,7 +337,15 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
 
         {hasCommon && (
           <section className="prof-block prof-common" aria-label="Was wir gemeinsam hören">
-            <h3>Was wir gemeinsam hören</h3>
+            <div className="prof-block-head">
+              <h3>Was wir gemeinsam hören</h3>
+              {(commonArtists.length > 0 || commonTracks.length > 0) && (
+                <span className="prof-pair-head" aria-hidden="true">
+                  <MyAvatar name={me.profile?.name || 'Du'} />
+                  <Avatar id={id} name={first} />
+                </span>
+              )}
+            </div>
             {commonArtists.length > 0 && (
               <>
                 <h4>Künstler</h4>
@@ -302,7 +358,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
                           <strong>{artist.name}</strong>
                           <small>Künstler</small>
                         </span>
-                        <Pair entry={artist} meId={me.profile?.id} meName={me.profile?.name} friend={{ id, name: first }} who={whoProps(showWho, { key: `common-${artist.id}`, people: pairPeople(artist, me.profile, { id, name: first }) })} />
+                        <Pair entry={artist} friend={{ id, name: first }} who={whoProps(showWho, { key: `common-${artist.id}`, people: pairPeople(artist, me.profile, { id, name: first }) })} />
                       </button>
                     </li>
                   ))}
@@ -321,7 +377,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
                           <strong>{track.name}</strong>
                           <small>{track.artist}</small>
                         </span>
-                        <Pair entry={track} meId={me.profile?.id} meName={me.profile?.name} friend={{ id, name: first }} who={whoProps(showWho, { key: `common-${track.id}`, people: pairPeople(track, me.profile, { id, name: first }) })} />
+                        <Pair entry={track} friend={{ id, name: first }} who={whoProps(showWho, { key: `common-${track.id}`, people: pairPeople(track, me.profile, { id, name: first }) })} />
                       </button>
                     </li>
                   ))}
@@ -348,43 +404,6 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
           </section>
         )}
 
-        {showFavorite && (
-          <section className="prof-block" aria-label="Lieblingstitel">
-            <h3>Lieblingstitel</h3>
-            {favorite ? (
-              <TrackRow item={favorite} player={player} />
-            ) : (
-              <Empty text="Wähle einen Titel, den deine Freunde zuerst sehen.">
-                <button className="secondary" onClick={() => setEditing(true)}>
-                  Titel wählen
-                </button>
-              </Empty>
-            )}
-          </section>
-        )}
-
-        {showLists && (
-          <section className="prof-block" aria-label="Öffentliche Playlists">
-            <h3>Öffentliche Playlists</h3>
-            {playlists.length > 0 ? (
-              <div className="prof-playlists px-row">
-                {playlists.map((list) => (
-                  <button key={list.Id} className="prof-list px-card" onClick={() => open({ type: 'playlist', id: list.Id, name: list.Name })}>
-                    <PlaylistArt id={list.Id} imageId={list.ImageTags?.Primary ? list.Id : null} size={240} />
-                    <strong>{list.Name}</strong>
-                    <small>Playlist</small>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <Empty text="Heft Playlists an dein Profil. Deine Freunde können sie öffnen und anhören, aber nicht ändern.">
-                <button className="secondary" onClick={() => setEditing(true)}>
-                  Playlists wählen
-                </button>
-              </Empty>
-            )}
-          </section>
-        )}
         {showRecent && (
           <section className="prof-block" aria-label="Zuletzt gehört">
             <div className="prof-block-head">
@@ -407,7 +426,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
                         <strong>{entry.track.name}</strong>
                         <small>{entry.track.artist}</small>
                       </span>
-                      <span className="mono dim">{ago(serverTime(entry.at))}</span>
+                      <span className="prof-when">{ago(serverTime(entry.at))}</span>
                     </button>
                   </li>
                 ))}
@@ -463,11 +482,28 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
   );
 }
 
+// Solange das Profil lädt: Bild und Name stehen schon (aus der Freundesliste), darunter Platzhalter in Form der Abschnitte
+function Loading({ id, isMe, name }) {
+  return (
+    <div className="prof-body prof-loading" aria-hidden="true">
+      <header className="prof-hero">
+        {isMe ? <MyAvatar name={name || ''} /> : <Avatar id={id} name={name || ''} />}
+        <div className="prof-hero-text">{name && <h2>{name}</h2>}</div>
+      </header>
+      <div className="soc-skeleton">
+        <span />
+        <span />
+        <span />
+      </div>
+    </div>
+  );
+}
+
 // Wiedergaben dieses Monats, klein und gedämpft rechts in der Zeile (ältere Antworten ohne Zahl: nichts)
 function Plays({ n, who }) {
   if (!Number.isFinite(n)) return null;
   return (
-    <span className={who ? 'mono dim prof-plays stat-who' : 'mono dim prof-plays'} title={`${n} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`} {...(who || {})}>
+    <span className={who ? 'prof-plays stat-who' : 'prof-plays'} title={`${n} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`} {...(who || {})}>
       {n.toLocaleString('de-DE')}×
     </span>
   );
@@ -481,16 +517,20 @@ const pairPeople = (entry, mine, friend) => [
   .filter((person) => person.plays > 0)
   .sort((a, b) => b.plays - a.plays);
 
-// Beide Zahlen in einer Zeile: dein Bild mit deinen Wiedergaben, das Bild des Freundes mit seinen. Antippen zeigt sie
-// groß wie überall (Wer wie oft gehört hat).
-function Pair({ entry, meId, meName, friend, who }) {
+// Beide Zahlen in zwei festen Spalten: deine, dann die des Freundes (die Bilder dazu stehen einmal über den Spalten).
+// Die größere ist weiß. Antippen zeigt sie groß wie überall (Wer wie oft gehört hat).
+function Pair({ entry, friend, who }) {
   const fmt = (n) => n.toLocaleString('de-DE');
   return (
     <span className="prof-pair stat-who" title={`Du ${fmt(entry.mine)}×, ${friend.name} ${fmt(entry.theirs)}×`} {...who}>
-      <Face person={{ id: meId || '', name: meName || 'Du' }} className="stat-avatar prof-face" />
-      <span className="mono dim">{fmt(entry.mine)}</span>
-      <Face person={friend} className="stat-avatar prof-face" />
-      <span className="mono dim">{fmt(entry.theirs)}</span>
+      <span className={entry.mine >= entry.theirs ? 'most' : undefined}>
+        <span className="soc-sr">Du </span>
+        {fmt(entry.mine)}
+      </span>
+      <span className={entry.theirs >= entry.mine ? 'most' : undefined}>
+        <span className="soc-sr">{friend.name} </span>
+        {fmt(entry.theirs)}
+      </span>
     </span>
   );
 }
@@ -509,8 +549,8 @@ function Empty({ text, children }) {
 // Einstellungen, Datenschutz und Freunde)
 function Visible({ name, checked, onChange }) {
   return (
-    <label className="prof-visible">
-      <span>Für Freunde sichtbar</span>
+    <label className="prof-visible" title="Für Freunde sichtbar">
+      <span>Sichtbar</span>
       <Switch checked={checked} onChange={onChange} label={`${name} für Freunde sichtbar`} />
     </label>
   );
@@ -520,7 +560,7 @@ function TrackRow({ item, player }) {
   const artist = item.Artists?.join(', ') || item.AlbumArtist || '';
   return (
     <button className="prof-now" onClick={() => playTrackById(player, item.Id, { name: item.Name, artist, albumId: item.AlbumId, hasImage: Boolean(item.AlbumPrimaryImageTag) })} title="Abspielen">
-      <Cover id={item.AlbumPrimaryImageTag ? item.AlbumId : null} size={160} />
+      <Cover id={item.AlbumPrimaryImageTag ? item.AlbumId : null} size={240} />
       <span className="track-title">
         <strong>{item.Name}</strong>
         <small>{artist}</small>
