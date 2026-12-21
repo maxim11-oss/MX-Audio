@@ -7,6 +7,11 @@
 
 export const NEWS = [
   {
+    version: '0.10.23',
+    date: '2026-12-22',
+    items: ['Statistik: Der Monatsrückblick öffnet nach dem Wechsel auf „Monat“ zuverlässig.'],
+  },
+  {
     version: '0.10.22',
     date: '2026-12-21',
     items: [
