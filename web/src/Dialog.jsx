@@ -3,6 +3,19 @@ import { markOpened } from './topDialog.js';
 import { EASE, MS } from './motion.js';
 import { calm } from './util.js';
 
+// Offene Sheets (Menü, Playlist-Fenster, Klasse sheet-host) als Klasse an <html>: Der große Player hält darunter seine
+// Bewegung an (player-phone.css). Früher per body:has(dialog.sheet-host); das ließ beim Öffnen jedes Fensters die
+// ganze Seite mehrfach neu berechnen (am Handy ein spürbares Zucken beim großen Player).
+let sheets = 0;
+function sheetOpened() {
+  sheets += 1;
+  document.documentElement.classList.add('sheet-open');
+}
+function sheetClosed() {
+  sheets = Math.max(0, sheets - 1);
+  if (!sheets) document.documentElement.classList.remove('sheet-open');
+}
+
 // Natives <dialog>: hält den Fokus im Fenster, schließt mit Esc und gibt den Fokus danach zurück.
 // focusSelf: Beim Öffnen bekommt das Fenster selbst den Fokus statt seines ersten Knopfs (sonst stand ein grüner
 // Fokusring um „Zurück“, obwohl niemand die Tastatur benutzt hat). Tab führt danach normal zum ersten Knopf.
@@ -19,7 +32,12 @@ export default function Dialog({ className, label, onClose, closeOnBackdrop = fa
     }
     // showModal setzt den Fokus auf den ersten Knopf; danach zurück aufs Fenster selbst
     if (focusSelf) element.focus({ preventScroll: true });
-    return () => element.close();
+    const sheet = element.classList.contains('sheet-host');
+    if (sheet) sheetOpened();
+    return () => {
+      if (sheet) sheetClosed();
+      element.close();
+    };
   }, []);
 
   // Offen lassen, bis Fläche und Abdunkelung ausgeblendet sind. Ein zweiter Tipp zählt währenddessen nicht.

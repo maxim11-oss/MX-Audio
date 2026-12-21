@@ -65,7 +65,8 @@
   }
 }
 @media (max-width: 760px) {
-  body:has(dialog.sheet-host) .np * {
+  /* Ein Sheet liegt darüber (html.sheet-open, Dialog.jsx) */
+  html.sheet-open .np * {
     animation-play-state: paused !important;
   }
 }
