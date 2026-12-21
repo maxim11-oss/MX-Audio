@@ -44,3 +44,17 @@ test('pickCovers: fehlerhafte Eingaben werfen nicht', () => {
   assert.equal(pickCovers([null, { GenreItems: [{ Id: 'g1' }] }, { Id: 'a1' }], groups).size, 0);
   assert.equal(pickCovers([{ Id: 'a1', GenreItems: [{ Id: 'g1' }] }], []).size, 0);
 });
+
+test('pickCovers: ein Album schmückt nur eine Kachel, solange es für die andere ein eigenes gibt', () => {
+  const groups = [
+    { key: 'rock', ids: ['g1'] },
+    { key: 'jazz', ids: ['g2'] },
+  ];
+  const albums = [
+    { Id: 'a1', GenreItems: [{ Id: 'g1' }, { Id: 'g2' }] },
+    { Id: 'a2', GenreItems: [{ Id: 'g2' }] },
+  ];
+  const result = pickCovers(albums, groups);
+  assert.equal(result.get('rock'), 'a1');
+  assert.equal(result.get('jazz'), 'a2');
+});

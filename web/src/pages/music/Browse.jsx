@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { jf } from '../../api.js';
 import { Icon } from '../../icons.jsx';
 import { useNarrow } from '../../narrow.js';
-import { groupGenres } from '../../HomeShelf.jsx';
+import { GenreTiles, groupGenres } from '../../HomeShelf.jsx';
 import { compareNames } from '../../sortName.js';
 import { fetchAllPages } from '../../jfPages.js';
 import { isVariousArtists } from '../../albumKind.js';
@@ -202,21 +202,15 @@ export function Albums({ open }) {
 export function Genres({ open }) {
   const { data, error } = useLoad(() => jf('MusicGenres', { sortBy: 'SortName', fields: 'ItemCounts' }), []);
   // Schreibweisen desselben Genres ("Hip Hop", "Hip-Hop") stehen wie in der Suche als ein Eintrag da, hier nach Namen
-  const groups = useMemo(() => groupGenres(data?.Items || []).sort(compareNames), [data]);
+  const count = useMemo(() => groupGenres(data?.Items || []).length, [data]);
   if (!data) return <Status error={error} shape="grid" />;
   if (!data.Items.length) return <Status empty="Jellyfin kennt in deiner Bibliothek keine Genres." />;
   return (
     <>
       <div className="toolbar">
-        <span className="dim">{groups.length} Genres</span>
+        <span className="dim">{count === 1 ? '1 Genre' : `${count} Genres`}</span>
       </div>
-      <div className="genres">
-        {groups.map((group) => (
-          <button key={group.key} className="genre" onClick={() => open({ type: 'genre', id: group.ids.join(','), name: group.name })}>
-            <strong>{group.name}</strong>
-          </button>
-        ))}
-      </div>
+      <GenreTiles genres={data.Items} open={open} order={compareNames} />
     </>
   );
 }

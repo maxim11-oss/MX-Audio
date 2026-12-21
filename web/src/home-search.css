@@ -2,7 +2,8 @@
    Klassen: hs-* (Startseite), gt-* (Genre-Kacheln). Die Startseite am Handy bleibt unberührt:
    alles mit hs-* steht nur im Fenster ab 761 px. */
 
-/* ── Suche: Genre-Kacheln (Handy und PC) ─────────────────── */
+/* ── Suche: Genre-Kacheln (Handy und PC) ───────────────────
+   Die Fläche trägt die Farbe des Covers (GenreTile in HomeShelf.jsx), bis dahin und ohne Cover ruhiges Grau. */
 .gt-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -17,8 +18,25 @@
   padding: 12px;
   overflow: hidden;
   border-radius: 8px;
+  background: var(--panel-2);
   color: #fff;
   text-align: left;
+}
+.gt-tone {
+  position: absolute;
+  inset: 0;
+}
+.gt-tone.fresh {
+  animation: appear var(--m-slow) var(--m-ease-out) backwards;
+}
+/* Feine Innenlinie über Fläche und Cover, wie an den Mix-Kacheln (wumms.css) */
+.gt-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  pointer-events: none;
 }
 .gt-tile strong {
   position: relative;
@@ -35,21 +53,30 @@
 }
 .gt-art {
   position: absolute;
-  right: -5%;
-  bottom: -4%;
-  height: 48%;
+  right: -7%;
+  bottom: -12%;
+  height: 70%;
   aspect-ratio: 1;
-  transform: rotate(25deg);
-  border-radius: 3px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  transform: rotate(18deg);
+  border-radius: 5px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.38), 0 1px 3px rgb(0 0 0 / 0.3);
   overflow: hidden;
-  background: rgba(0, 0, 0, 0.2);
+  background: rgb(0 0 0 / 0.2);
+}
+/* Lange Namen brauchen zwei oder drei Zeilen: Das Cover macht ihnen Platz, statt darunter zu liegen */
+.gt-tile.long .gt-art {
+  right: -5%;
+  height: 54%;
 }
 .gt-art img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: opacity var(--m-base) var(--m-ease-emph);
+}
+.gt-art img[data-wait] {
+  opacity: 0;
 }
 .gt-tile:hover,
 .gt-tile:focus-visible {
@@ -58,6 +85,14 @@
 .gt-tile:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gt-tone.fresh {
+    animation: none;
+  }
+  .gt-art img {
+    transition: none;
+  }
 }
 @media (min-width: 761px) {
   .gt-grid {
