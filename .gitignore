@@ -5,3 +5,4 @@ data
 .env
 .claude
 .impeccable/
+build/release-notes.md

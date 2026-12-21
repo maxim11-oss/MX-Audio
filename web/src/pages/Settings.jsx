@@ -21,11 +21,13 @@ import { offlineEntries } from './settings/offline.jsx';
 import { playbackEntries } from './settings/playback.jsx';
 import { privacyEntries } from './settings/privacy.jsx';
 import { profileEntries } from './settings/profile.jsx';
-import { SECTIONS, SECTION_KEY, fold, readSection } from './settings/sections.js';
+import { NEWS_SECTION, SECTIONS, SECTION_KEY, fold, groupEntries, readSection } from './settings/sections.js';
+import { installedVersion, newsEntries, updateShort } from './settings/news.jsx';
 import { serviceEntries } from './settings/services.jsx';
 import { useDesktopSettings } from './settings/useDesktopSettings.js';
 
-// Einstellungen. Am PC links die Bereiche und eine Suche, rechts der Inhalt; am Handy stehen alle Bereiche
+// Einstellungen. Am PC links die Suche, die Bereiche und unten eine Versionskarte (führt zu „Updates und Neues“),
+// rechts oben Name und Zweck des Bereichs, darunter die Einträge in Gruppen (Karten). Am Handy stehen alle Bereiche
 // untereinander auf einer Seite mit einer Reihe Sprungknöpfen oben. Jede Einstellung ist ein Eintrag (entries):
 // Er gehört zu einem Bereich, hat Name und Erklärung (dort sucht die Suche) und zeichnet seine Zeile.
 // Gespeichert wird wie vorher: dieselben Handler, dieselben Schlüssel (musikapp.crossfade, …).
@@ -154,10 +156,10 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   }, [updateState]);
   const updateText = {
     unavailable: 'Updates gibt es nur im installierten Programm.',
-    idle: 'Die App sucht beim Start und alle paar Stunden von selbst.',
+    idle: 'Die App sucht beim Start und alle vier Stunden von selbst und lädt neue Versionen im Hintergrund.',
     checking: 'Suche nach Updates …',
-    downloading: `Version ${desktop?.update?.version || ''} wird geladen …`,
-    ready: `Version ${desktop?.update?.version || ''} ist bereit und wird beim nächsten Beenden eingespielt.`,
+    downloading: `Version ${desktop?.update?.version || ''} wird im Hintergrund geladen${desktop?.update?.percent ? ` (${desktop.update.percent} %)` : ' …'}`,
+    ready: `Version ${desktop?.update?.version || ''} ist geladen. Neu starten spielt sie jetzt ein, sonst beim nächsten Beenden.`,
     none: 'Du hast die neueste Version.',
     error: `Die Suche hat nicht geklappt: ${desktop?.update?.error || 'unbekannter Fehler'}`,
   }[updateState];
@@ -179,7 +181,8 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   offlineEntries(add, { offline, folder, count, bytes, free });
   serviceEntries(add, { desktop, lidarr, lastfm, spotify, mirror, mirrorError, mirrorAct, chooseDesktop, disconnectFrom });
   privacyEntries(add, { social, me, changePrivacy });
-  appEntries(add, { desktop, chooseDesktop, refreshDesktop, updateState, updateText });
+  appEntries(add, { desktop, chooseDesktop });
+  newsEntries(add, { desktop, chooseDesktop, refreshDesktop, updateState, updateText });
 
   // ── Anzeige ──────────────────────────────────────────────
   const sections = SECTIONS.filter(([id]) => entries.some((entry) => entry.section === id));
@@ -198,6 +201,10 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const q = narrow ? '' : query.trim();
   const terms = fold(q).split(/\s+/).filter(Boolean);
   const sectionName = (id) => SECTIONS.find(([key]) => key === id)[1];
+  const sectionAbout = (id) => SECTIONS.find(([key]) => key === id)[2];
+  // Am PC steht „Updates und Neues“ nicht in der Liste, sondern als Versionskarte unten in der Leiste
+  const navSections = narrow ? sections : sections.filter(([id]) => id !== NEWS_SECTION);
+  const updateReady = desktop?.update?.state === 'ready';
   const found = terms.length
     ? entries.filter((entry) => {
         const text = fold(`${entry.title} ${entry.hint} ${entry.words || ''} ${sectionName(entry.section)}`);
@@ -205,20 +212,34 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
       })
     : null;
 
-  // Eine Überschrift mit ihren Einträgen
-  const renderSection = (id, list) => {
-    const Wrap = narrow ? Fragment : 'section';
-    return (
-      <Wrap key={id} {...(narrow ? {} : { className: 'set-sec', 'aria-label': sectionName(id) })}>
-        <h3>{sectionName(id)}</h3>
-        <div className="set-list">
-          {list.map((entry) => (
-            <Fragment key={entry.id}>{entry.node}</Fragment>
-          ))}
+  // Handy: eine Überschrift mit ihren Einträgen
+  const renderSection = (id, list) => (
+    <Fragment key={id}>
+      <h3>{sectionName(id)}</h3>
+      <div className="set-list">
+        {list.map((entry) => (
+          <Fragment key={entry.id}>{entry.node}</Fragment>
+        ))}
+      </div>
+    </Fragment>
+  );
+  // PC: die Einträge in Gruppen, jede eine Karte mit kleiner Überschrift. heading: Name des Bereichs über den
+  // Gruppen (nur in den Suchergebnissen, sonst steht er oben im Kopf)
+  const renderGroups = (id, list, heading) => (
+    <section key={id} className="set-sec" aria-label={sectionName(id)}>
+      {heading && <h4 className="set-sec-name">{sectionName(id)}</h4>}
+      {groupEntries(list).map((group, at) => (
+        <div className="set-group" key={`${group.name}-${at}`}>
+          {group.name && <h5 className="set-group-name">{group.name}</h5>}
+          <div className={id === NEWS_SECTION ? 'set-list set-card plain' : 'set-list set-card'}>
+            {group.list.map((entry) => (
+              <Fragment key={entry.id}>{entry.node}</Fragment>
+            ))}
+          </div>
         </div>
-      </Wrap>
-    );
-  };
+      ))}
+    </section>
+  );
 
   // Am PC: „/“ springt in die Suche, solange nichts getippt wird
   useEffect(() => {
@@ -276,52 +297,75 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
           <div className="set-shell">
             <nav className="set-nav" aria-label="Bereiche der Einstellungen" onKeyDown={navKeys}>
               <h2>Einstellungen</h2>
-              {sections.map(([id, name]) => (
+              {!narrow && (
+                <label className="search set-search">
+                  <Icon name="search" size={16} />
+                  <input
+                    ref={search}
+                    className="bare"
+                    type="search"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && query) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setQuery('');
+                      }
+                    }}
+                    placeholder="Suchen"
+                    aria-label="Einstellungen durchsuchen"
+                    aria-keyshortcuts="/"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  {!query && <kbd aria-hidden="true">/</kbd>}
+                </label>
+              )}
+              {navSections.map(([id, name]) => (
                 <button key={id} aria-current={!q && current === id ? 'page' : undefined} onClick={() => choose(id)}>
                   {name}
                 </button>
               ))}
-              <span className="set-version">{desktop?.version ? `MX Audio ${desktop.version}` : 'MX Audio'}</span>
+              {narrow ? (
+                <span className="set-version">{desktop?.version ? `MX Audio ${desktop.version}` : 'MX Audio'}</span>
+              ) : (
+                <button
+                  className={updateReady ? 'set-ver ready' : 'set-ver'}
+                  aria-current={!q && current === NEWS_SECTION ? 'page' : undefined}
+                  onClick={() => choose(NEWS_SECTION)}
+                >
+                  <strong>MX Audio {installedVersion(desktop)}</strong>
+                  <small>{updateShort(desktop)}</small>
+                </button>
+              )}
             </nav>
 
             <div className="set-body" ref={body}>
               {!narrow && (
-                <div className="set-bar">
-                  <label className="search set-search">
-                    <Icon name="search" size={18} />
-                    <input
-                      ref={search}
-                      className="bare"
-                      type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape' && query) {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setQuery('');
-                        }
-                      }}
-                      placeholder="Einstellungen durchsuchen"
-                      aria-label="Einstellungen durchsuchen"
-                      aria-keyshortcuts="/"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </label>
+                <header className="set-head">
+                  <div className="set-head-text">
+                    <h3>{found ? 'Suche' : current && sectionName(current)}</h3>
+                    <p role={found ? 'status' : undefined}>
+                      {found
+                        ? found.length
+                          ? `${found.length} Treffer für „${q}“`
+                          : `Nichts gefunden für „${q}“.`
+                        : current && sectionAbout(current)}
+                    </p>
+                  </div>
                   <button className="icon-btn set-close" onClick={() => dismiss()} aria-label="Einstellungen schließen">
                     <Icon name="close" size={18} />
                   </button>
-                </div>
+                </header>
               )}
 
               {narrow && sections.map(([id]) => renderSection(id, entries.filter((entry) => entry.section === id)))}
 
               {!narrow && found && (
-                <>
-                  <p className="set-found" role="status">
-                    {found.length ? `${found.length} ${found.length === 1 ? 'Einstellung' : 'Einstellungen'} gefunden` : `Nichts gefunden für „${q}“.`}
-                  </p>
+                <div className="set-content">
                   {found.length === 0 && (
                     <button className="secondary" onClick={() => setQuery('')}>
                       Suche leeren
@@ -329,12 +373,16 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
                   )}
                   {sections.map(([id]) => {
                     const list = found.filter((entry) => entry.section === id);
-                    return list.length ? renderSection(id, list) : null;
+                    return list.length ? renderGroups(id, list, true) : null;
                   })}
-                </>
+                </div>
               )}
 
-              {!narrow && !found && current && renderSection(current, entries.filter((entry) => entry.section === current))}
+              {!narrow && !found && current && (
+                <div className="set-content" key={current}>
+                  {renderGroups(current, entries.filter((entry) => entry.section === current))}
+                </div>
+              )}
             </div>
           </div>
         </>

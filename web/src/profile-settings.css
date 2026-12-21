@@ -20,92 +20,209 @@
   font-size: 0.9rem;
 }
 
-/* ── Einstellungen am PC ───────────────────────────────────── */
+/* ── Einstellungen am PC ─────────────────────────────────────
+   Links die Leiste (Suche, Bereiche, unten die Versionskarte), rechts ein fester Kopf mit Name und Zweck des
+   Bereichs, darunter die Einträge in Karten. Karten: eine Stufe heller als der Dialog, Zeilen durch Linien getrennt. */
 dialog.settings.set-pc {
-  width: min(64rem, calc(100vw - 3rem));
-  height: min(46rem, calc(100dvh - 4rem));
+  width: min(70rem, calc(100vw - 4rem));
+  height: min(48rem, calc(100dvh - 4rem));
   margin: auto;
+  border-radius: 12px;
 }
 .set-pc .set-shell {
-  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-columns: 16rem minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }
+
+/* Leiste */
 .set-pc .set-nav {
-  padding: 1.5rem 0.75rem 1rem;
+  gap: 2px;
+  padding: 1.5rem 0.75rem 0.75rem;
   overflow-y: auto;
 }
 .set-pc .set-nav h2 {
   margin: 0 0 1rem;
-  font: 700 1.4rem/1.2 var(--body);
+  padding: 0 0.75rem;
+  font: 700 1.5rem/1.2 var(--body);
+  letter-spacing: -0.01em;
 }
-.set-pc .set-nav button {
+.set-pc .set-search {
+  flex: none;
   display: flex;
   align-items: center;
-  min-height: 44px;
+  gap: 0.5rem;
+  min-height: 40px;
+  margin: 0 0 0.75rem;
+  padding: 0 0.75rem;
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--dim);
+}
+.set-pc .set-search:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  color: var(--ink);
+}
+.set-pc .set-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  font-size: 0.95rem;
+}
+.set-pc .set-search kbd {
+  flex: none;
+  min-width: 1.4rem;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: 0.75rem/1.4 var(--body);
+  text-align: center;
+  color: var(--faint);
+}
+.set-pc .set-nav > button {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
   padding: 0 0.75rem;
   font-size: 0.95rem;
 }
-.set-pc .set-nav button[aria-current='page'] {
+.set-pc .set-nav > button[aria-current='page'] {
   background: var(--panel-2);
   color: var(--ink);
   font-weight: 600;
 }
-.set-pc .set-nav button:focus-visible {
+.set-pc .set-nav > button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* Versionskarte unten in der Leiste: führt zu „Updates und Neues“ */
+.set-pc .set-nav > .set-ver {
+  display: grid;
+  gap: 0.15rem;
+  align-content: center;
+  min-height: 56px;
+  margin-top: auto;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+.set-pc .set-ver strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.set-pc .set-ver small {
+  color: var(--dim);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.set-pc .set-ver.ready {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.set-pc .set-ver.ready small {
+  color: var(--accent);
+  font-weight: 600;
+}
+.set-pc .set-nav > .set-ver[aria-current='page'] {
+  background: var(--panel-2);
+}
+
+/* Inhalt */
 .set-pc .set-body {
   height: 100%;
   max-height: none;
   padding: 0;
   overflow-y: auto;
 }
-.set-pc .set-body > :not(.set-bar) {
-  max-width: 44rem;
-  margin-inline: 1.75rem;
-}
-.set-bar {
+.set-head {
   position: sticky;
   top: 0;
   z-index: 2;
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.9rem 1.75rem;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1.6rem 2rem 1.1rem;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-.set-search {
-  flex: 1;
-  max-width: 26rem;
-  min-height: 44px;
-}
-.set-search input {
+.set-head-text {
   flex: 1;
   min-width: 0;
-  min-height: 42px;
+  max-width: 50rem;
 }
-.set-bar .set-close {
+.set-pc .set-head h3 {
+  margin: 0;
+  font: 700 1.6rem/1.2 var(--body);
+  letter-spacing: -0.01em;
+}
+.set-head p {
+  margin: 0.3rem 0 0;
+  color: var(--dim);
+  font-size: 0.92rem;
+}
+.set-head .set-close {
   position: static;
   flex: none;
-  margin-left: auto;
+  margin: -0.25rem -0.5rem 0 auto;
+}
+.set-content {
+  max-width: 54rem;
+  padding: 0.5rem 2rem 2.5rem;
+  animation: set-in var(--m-base, 0.2s) var(--m-ease-out, ease-out) backwards;
+}
+@keyframes set-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-content {
+    animation: none;
+  }
 }
 .set-pc .set-sec {
-  margin-bottom: 2rem;
+  margin: 0;
 }
-.set-pc .set-body h3 {
-  margin: 1.75rem 0 0.25rem;
-  font: 700 1.5rem/1.2 var(--body);
-  letter-spacing: -0.01em;
+.set-pc .set-sec-name {
+  margin: 1.75rem 0 0;
+  font: 700 1.15rem/1.3 var(--body);
+}
+.set-pc .set-group-name {
+  margin: 1.5rem 0 0.55rem;
+  padding: 0 0.25rem;
+  color: var(--dim);
+  font: 600 0.85rem/1.3 var(--body);
+}
+.set-pc .set-sec > .set-group:first-child .set-card:not(.plain) {
+  margin-top: 1.25rem;
+}
+.set-pc .set-sec > .set-group:first-child .set-group-name + .set-card {
+  margin-top: 0;
+}
+
+/* Karte: Zeilen durch Linien getrennt */
+.set-pc .set-card {
+  padding: 0 1.25rem;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.set-pc .set-card.plain {
+  padding: 0;
+  background: none;
+}
+.set-pc .set-card .set-sub {
+  display: none;
 }
 .set-pc .set-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.5rem 2rem;
-  min-height: 44px;
-  padding: 1rem 0;
+  min-height: 64px;
+  padding: 0.85rem 0;
 }
 .set-pc .set-list > .set-row:last-child,
 .set-pc .set-list > :last-child:not(.set-row) {
@@ -114,13 +231,14 @@ dialog.settings.set-pc {
 .set-pc .set-row.stack {
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+  padding: 1rem 0 1.1rem;
 }
 .set-pc label.set-row {
   cursor: pointer;
 }
 .set-pc .set-text strong {
   color: var(--ink);
-  font-size: 1rem;
+  font-size: 0.98rem;
   font-weight: 600;
 }
 .set-pc .set-control {
@@ -131,6 +249,9 @@ dialog.settings.set-pc {
 }
 .set-pc .set-themes {
   max-width: 34rem;
+}
+.set-pc .set-card .set-theme {
+  background: var(--panel);
 }
 .set-pc .set-row:has(+ .set-discord, + .set-remote) {
   border-bottom: 0;
@@ -164,6 +285,117 @@ html.touch .set-pc .set-theme {
 .set-pc .set-confirm {
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+/* ── Updates und Neues (PC, Browser; Android nutzt die Zeile aus program.jsx) ── */
+.set-update {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding: 1.25rem 1.4rem;
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.set-update[data-state='ready'] .set-update-title small {
+  color: var(--accent);
+  font-weight: 600;
+}
+.set-update-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.set-update-title {
+  display: grid;
+  gap: 0.1rem;
+}
+.set-update-title small {
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+.set-update-title strong {
+  font: 700 1.45rem/1.2 var(--body);
+  letter-spacing: -0.01em;
+}
+.set-update-state {
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+.set-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--white-10);
+  overflow: hidden;
+}
+.set-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s linear;
+}
+.set-update-notes {
+  display: grid;
+  gap: 0.4rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+.set-update-notes strong {
+  font-weight: 600;
+}
+.set-update ul,
+.set-news ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--dim);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.set-update li::marker,
+.set-news li::marker {
+  color: var(--faint);
+}
+.set-news {
+  display: grid;
+}
+.set-news-item {
+  display: grid;
+  gap: 0.55rem;
+  padding: 1.1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.set-news-item:first-child {
+  padding-top: 0.25rem;
+}
+.set-news-item header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+}
+.set-news-item header strong {
+  font-weight: 600;
+}
+.set-news-item header small {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 0.8rem;
+}
+.set-tag {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.set-news-more {
+  justify-self: start;
+  margin-top: 0.75rem;
 }
 
 /* ── Profil ────────────────────────────────────────────────── */
@@ -512,4 +744,9 @@ dialog.prof-dialog[open] {
 }
 .set-confirm .ghost {
   min-height: 40px;
+}
+
+/* Handy: Abstand zwischen Versionskarte und „Was ist neu“ */
+dialog.settings:not(.set-pc) .set-news {
+  margin-top: 1.25rem;
 }
