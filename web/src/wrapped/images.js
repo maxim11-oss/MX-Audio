@@ -1,4 +1,5 @@
 import { landscape } from './landscape.js';
+import { contrasting, paletteOf, warmPalette } from './palette.js';
 import { cover, isNative } from '../api.js';
 import { localImage } from '../offline.js';
 
@@ -43,8 +44,39 @@ export async function loadArt(info) {
     all(first?.covers || [], 1000),
     get(info.album?.image, 1000),
   ]);
-  const others = more.filter(Boolean);
-  const hero = [portrait || backdrop || others[0] || tracks[0], backdrop || portrait || others[0]];
-  const label = info.kind === 'month' ? info.short.slice(0, 3).toUpperCase() : info.short;
-  return { label, backdrop: landscape(info.kind), album, tracks, artists, hero };
+  const hero = portrait || backdrop || more.find(Boolean) || null;
+  return { album, tracks, artists: artists.map((one, i) => one || (i === 0 ? hero : null)), hero, ...(await moodsOf(info.kind, tracks, album, hero, artists)) };
+}
+
+// Jede Szene bekommt die Farbe ihres Bildes. Sie muss gemessen sein, bevor ein Bild auf eine andere Leinwand kommt.
+const breathe = () => new Promise((resolve) => setTimeout(resolve));
+export async function moodsOf(kind, tracks, album, hero, artists = []) {
+  const warm = warmPalette();
+  const found = new Map();
+  const read = (image) => {
+    if (!image) return null;
+    if (!found.has(image)) found.set(image, paletteOf(image));
+    return found.get(image);
+  };
+  const main = read(tracks[0]) || read(album) || read(hero) || warm;
+  const all = [...tracks, album, hero, ...artists].map(read);
+  const palettes = {
+    main,
+    album: read(album) || main,
+    // Die Uhr hat kein eigenes Bild: Sie nimmt die Farbe, die sich am stärksten absetzt
+    uhr: contrasting(all, read(album) || main),
+    artist: read(hero) || main,
+  };
+  const trackColors = tracks.map((image) => read(image) || { band: '#2b282c' });
+  const lands = new Map();
+  const moods = {};
+  for (const [name, palette] of Object.entries(palettes)) {
+    if (!lands.has(palette.key)) {
+      // Dazwischen kommt die Oberfläche zum Zug, sonst steht das Handy beim Öffnen am Stück
+      await breathe();
+      lands.set(palette.key, landscape(kind, palette));
+    }
+    moods[name] = { palette, land: lands.get(palette.key) };
+  }
+  return { moods, trackColors };
 }

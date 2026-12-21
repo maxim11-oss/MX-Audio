@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { saveImage } from '../native/shareImage.js';
 import { Avatar } from '../ShareSheet.jsx';
 import { sendWrapped, useFriends, useSocialAvailable, watchLists } from '../social.js';
-import { CARD_FONTS, drawYear } from '../statCards.js';
 import { recapForFriend } from '../pages/stats/statsMath.js';
+import { paletteOf } from './palette.js';
 import './card-share.css';
 
 function chatImage(canvas) {
@@ -23,6 +23,8 @@ function chatImage(canvas) {
 
 export default function CardShare({ card, onClose }) {
   const [src] = useState(() => card.canvas.toDataURL('image/png'));
+  // Der Hintergrund trägt die Farbe der Karte
+  const [tone] = useState(() => paletteOf(card.canvas)?.deep);
   const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState([]);
   const [text, setText] = useState('');
@@ -30,19 +32,9 @@ export default function CardShare({ card, onClose }) {
   const [error, setError] = useState('');
   // Jahresrückblick: im Chat geht standardmäßig der ganze Rückblick mit (der Freund spielt ihn ab), sonst nur diese Karte
   const [whole, setWhole] = useState(Boolean(card.recap));
-  // Was beim ganzen Rückblick im Chat zu sehen ist: das Poster „Mein Jahr in Musik“ (Vorschau zeigt, was ankommt)
-  const [poster, setPoster] = useState(null);
-  useEffect(() => {
-    if (!card.recap) return undefined;
-    let active = true;
-    Promise.allSettled(CARD_FONTS.map((font) => document.fonts.load(font))).then(() => {
-      if (active) setPoster(drawYear(document.createElement('canvas'), card.recap));
-    });
-    return () => {
-      active = false;
-    };
-  }, [card.recap]);
-  const posterSrc = useMemo(() => poster?.toDataURL('image/jpeg', 0.9) || null, [poster]);
+  // Was beim ganzen Rückblick im Chat zu sehen ist: das Schlussbild „Mein Jahr in Musik“ (Vorschau zeigt, was ankommt)
+  const [poster] = useState(() => card.poster?.() || null);
+  const [posterSrc] = useState(() => poster?.toDataURL('image/jpeg', 0.9) || null);
   const showPoster = picking && whole && posterSrc;
   const { friends, loaded } = useFriends();
   const available = useSocialAvailable();
@@ -90,9 +82,8 @@ export default function CardShare({ card, onClose }) {
       let image;
       let recap = null;
       if (whole && card.recap) {
-        // Vorschau im Chat: das Poster „Mein Jahr in Musik“; dazu die Zahlen zum Abspielen
-        await Promise.allSettled(CARD_FONTS.map((font) => document.fonts.load(font)));
-        image = chatImage(poster || drawYear(document.createElement('canvas'), card.recap));
+        // Vorschau im Chat: das Schlussbild; dazu die Zahlen zum Abspielen
+        image = chatImage(poster || card.canvas);
         recap = recapForFriend(card.recap);
       } else image = chatImage(card.canvas);
       const failed = [];
@@ -114,7 +105,7 @@ export default function CardShare({ card, onClose }) {
 
   return (
     <Dialog className="wrapped-share" label="Karte teilen" onClose={back} closeOnBackdrop focusSelf>
-      <div className="ws-body" data-picking={picking} style={{ maxHeight: height }}>
+      <div className="ws-body" data-picking={picking} style={{ maxHeight: height, background: tone }}>
         <div className="ws-head">
           {picking ? 'In MX Audio senden' : 'Karte teilen'}
           <button onClick={back} aria-label={picking ? 'Zurück' : 'Schließen'} disabled={busy}><Icon name="chevron-down" /></button>

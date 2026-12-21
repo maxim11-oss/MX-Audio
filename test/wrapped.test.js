@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { dateRange, storyInfo } from '../web/src/wrapped/info.js';
 import { plain } from '../web/src/wrapped/type.js';
 import { scenesFor } from '../web/src/wrapped/scenes.js';
+import { genitive, inDays, yearInfo, yearScenes } from '../web/src/wrapped/year.js';
+import { contrasting, huesOf, paletteFrom } from '../web/src/wrapped/palette.js';
+import { recapDays } from '../web/src/pages/stats/recapDays.js';
+import { recapForFriend } from '../web/src/pages/stats/statsMath.js';
 
 const monday = new Date(2026, 11, 14, 9);
 const track = (name, plays, id = 'a') => ({ plays, item: { Id: id, Name: name, AlbumArtist: 'Band', Album: 'Album', AlbumId: 'b', AlbumPrimaryImageTag: 't', ProductionYear: 2020, RunTimeTicks: 2e9 } });
@@ -63,5 +67,64 @@ test('Hörtage folgen dem Kalender und das Top-Album bleibt auch ohne Bild', () 
   for (const info of [week, month]) {
     assert.equal(info.album.image, null);
     assert.deepEqual(scenesFor(info).map((scene) => scene.id), ['auftakt', 'tage', 'album', 'uebersicht']);
+  }
+});
+
+// Jahresrückblick wie aus buildRecap: zwei Hörserien (3 und 4 Tage), eine davon über den Monatswechsel
+function yearOf(extra = {}) {
+  const listened = ['2026-03-01', '2026-03-02', '2026-03-03', '2026-04-29', '2026-04-30', '2026-05-01', '2026-05-02'];
+  const { months: _months, count, ...days } = recapDays(listened.map((date, i) => ({ date, seconds: 600 + i })), new Date(2026, 11, 21));
+  return {
+    ...days, activeDays: count, seconds: 40634 * 60, estimated: false, songs: 12, genres: [], month: null,
+    weekday: { index: 4, label: 'Freitag', seconds: 605 },
+    artists: ['A', 'B'].map((name) => ({ name, plays: 3, time: 600 })), albums: [{ name: 'Album', artist: 'A', plays: 4 }],
+    tracks: [{ name: 'Eins', artist: 'A', plays: 3, item: { Id: 'x', AlbumId: 'y' } }], ...extra,
+  };
+}
+
+test('Jahr: Hörzeit in Tagen und Genitiv', () => {
+  assert.deepEqual([0, 1, 60, 1441, 40634].map(inDays), ['0 Minuten', '1 Minute', '1 Stunde', '1 Tag und 1 Minute', '28 Tage, 5 Stunden und 14 Minuten']);
+  assert.deepEqual(['Bob', 'Max', 'Hans'].map(genitive), ['Bobs', "Max'", "Hans'"]);
+});
+
+test('Jahr: Serie und Rekordtag sitzen in den 365 Tagen an ihrer Stelle', () => {
+  const recap = yearOf();
+  const { streak, best } = yearInfo(recap);
+  assert.equal(streak.length, 4);
+  assert.ok(recap.daily.slice(streak.at, streak.at + 4).every(Boolean));
+  assert.equal(recap.daily[streak.at - 1], 0);
+  assert.equal(recap.daily[streak.at + 4], 0);
+  assert.equal(best.index, streak.at + 3);
+});
+
+test('Jahr eines Freundes: nirgends „Dein“, auch nicht im Vorlesetext', () => {
+  const info = yearInfo(recapForFriend(yearOf()), 'Bob');
+  assert.equal(info.title, 'Bobs Jahr in Musik');
+  const said = JSON.stringify(info) + yearScenes(info).map((scene) => scene.text(info)).join(' ');
+  assert.doesNotMatch(said, /\b([Dd]eine?|[Mm]ein|[Dd]u)\b/);
+  assert.equal(yearInfo(yearOf()).posterTitle, 'Mein Jahr in Musik');
+});
+
+test('Jahr: nur Szenen mit Daten', () => {
+  const ids = (recap) => yearScenes(yearInfo(recap)).map((scene) => scene.id);
+  assert.deepEqual(ids(yearOf()), ['intro', 'minutes', 'track', 'streak', 'artist', 'rhythm', 'album', 'summary']);
+  const empty = recapDays([], new Date(2026, 11, 21));
+  assert.deepEqual(ids(yearOf({ ...empty, seconds: 0, weekday: null, artists: [], albums: [], tracks: [] })), ['intro', 'summary']);
+});
+
+test('Landschaft nimmt die Farbe des Bildes, Grau bleibt grau', () => {
+  const filled = (...rgb) => Uint8ClampedArray.from({ length: 36 * 36 * 4 }, (_, i) => [...rgb, 255][i % 4]);
+  const blue = paletteFrom(huesOf(filled(20, 80, 200)));
+  const red = paletteFrom(huesOf(filled(200, 30, 30)));
+  const grey = paletteFrom(huesOf(filled(120, 120, 120)));
+  assert.ok(blue.h > 220 && blue.h < 300);
+  assert.equal(grey.grey, true);
+  assert.equal(contrasting([grey, blue, red], blue), red);
+  assert.equal(contrasting([grey, null], blue), blue);
+  // Heller Himmel (165 von 255): weiße Schrift davor braucht mindestens 3:1 (große Schrift)
+  const light = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  for (const { ramp } of [blue, red, grey]) {
+    const [r, g, b] = ramp.slice(165 * 3, 165 * 3 + 3);
+    assert.ok(1.05 / (0.2126 * light(r) + 0.7152 * light(g) + 0.0722 * light(b) + 0.05) >= 3);
   }
 });

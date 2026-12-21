@@ -1,15 +1,16 @@
 import CardShare from './wrapped/CardShare.jsx';
-import { useStorySwipe } from './wrapped/useStorySwipe.js';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { prefersCalm, usePlayer } from './wrapped/usePlayer.js';
+import { useEffect, useState } from 'react';
 import { api, isNative } from './api.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
+import { measureCover } from './tint.js';
 import Waiting from './Waiting.jsx';
 import { saveImage, shareImage } from './native/shareImage.js';
 import { loadStats } from './pages/stats/retry.js';
 import { recentStats } from './pages/stats/remembered.js';
-import { CUT, scenesFor, still, W } from './wrapped/scenes.js';
+import { scenesFor, still } from './wrapped/scenes.js';
 import { storyInfo } from './wrapped/info.js';
 import { loadArt } from './wrapped/images.js';
 import { forgetType, WRAPPED_FONTS } from './wrapped/type.js';
@@ -22,9 +23,6 @@ export { storyInfo };
 // füllt die Szene den Bildschirm, am PC steht sie allein auf Schwarz. Tippen rechts weiter, links zurück, Halten hält an.
 
 const storyTitle = (kind) => (kind === 'month' ? 'Monatsrückblick' : 'Wochenrückblick');
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-// So weit in der Zeit steht jede Szene still
-const DONE = 60;
 
 const LOADING = { info: null, art: null, scenes: [], error: '', empty: false };
 function useStory(kind, range, now, attempt) {
@@ -55,13 +53,27 @@ function useStory(kind, range, now, attempt) {
   return state;
 }
 
+// Der Einstieg trägt die Farbe seines Bildes, wie der Rückblick dahinter
+export function useEntryTint(id) {
+  const [color, setColor] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    measureCover(id || null).then((found) => alive && setColor(found?.color || null));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  return color ? { '--entry': color } : undefined;
+}
+
 // Der Einstieg auf der Statistikseite
 export default function StatStory({ kind, data }) {
   const [open, setOpen] = useState(false);
   const album = data?.topAlbums?.find((item) => item.hasImage);
+  const tint = useEntryTint(album?.id);
   return (
     <>
-      <button className="recap-entry story-entry" onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <button className="recap-entry story-entry" style={tint} onClick={() => setOpen(true)} aria-haspopup="dialog">
         <span className="story-entry-pic ready" aria-hidden="true">
           {album ? <Cover id={album.id} size={160} /> : <Icon name="stats" size={28} />}
         </span>
@@ -112,151 +124,40 @@ export function StatStoryDialog({ kind = 'week', previous, onClose }) {
 
 function Player({ kind, story, periods, close, onClose }) {
   const { info, art, scenes } = story;
-  const [still1] = useState(calm);
-  const [index, setIndex] = useState(0);
+  const [calm] = useState(prefersCalm);
   const [sharing, setSharing] = useState(null);
-  const [paused, setPaused] = useState(still1);
-  const last = scenes.length - 1;
-  const scene = scenes[index];
-  const stage = useRef(null);
-  const canvas = useRef(null);
-  const top = useRef(null);
-  const foot = useRef(null);
-  const bar = useRef(null);
-  const holding = useRef(false);
-  // Uhr der laufenden Szene, dazu die vorige als Bild für den Übergang. Kein React-Zustand: 60 Mal je Sekunde
-  const clock = useRef({ t: still1 ? DONE : 0, scene: null, before: null, dirty: true });
-
-  const go = useCallback((to) => setIndex((now) => Math.max(0, Math.min(last, typeof to === 'function' ? to(now) : to))), [last]);
-  const next = useCallback(() => go((i) => i + 1), [go]);
-  const back = useCallback(() => {
-    // Wie bei Storys: mitten in der Szene erst an ihren Anfang, sonst eine zurück
-    if (clock.current.t > 1.2 && !still1 && !clock.current.paused) {
-      clock.current.t = 0;
-      clock.current.before = null;
-    } else go((i) => i - 1);
-  }, [go, still1]);
-
-  useLayoutEffect(() => {
-    const el = canvas.current;
-    const ctx = el.getContext('2d');
-    const c = clock.current;
-    if (c.scene && c.scene !== scene && !still1 && !c.swiped) {
-      c.before = document.createElement('canvas');
-      c.before.width = el.width;
-      c.before.height = el.height;
-      c.before.getContext('2d').drawImage(el, 0, 0);
-    }
-    if (c.swiped) c.before = null;
-    c.swiped = false;
-    c.scene = scene;
-    c.t = still1 ? DONE : c.paused ? scene.settle : 0;
-    c.dirty = true;
-    const size = () => {
-      const box = stage.current.getBoundingClientRect();
-      const width = Math.round(Math.min(1440, box.width * Math.min(window.devicePixelRatio || 1, 2.5)));
-      const height = Math.round((width * box.height) / box.width);
-      if (el.width !== width || el.height !== height) {
-        el.width = width;
-        el.height = height;
-        c.before = null;
-      }
-      c.unit = W / box.width;
-      c.H = (W * box.height) / box.width;
-      c.top = top.current.offsetHeight * c.unit;
-      c.bottom = (foot.current?.offsetHeight || 0) * c.unit;
-      c.dirty = true;
-    };
-    size();
-    const watch = new ResizeObserver(size);
-    watch.observe(stage.current);
-    const total = scene.settle + scene.hold;
-    let frame;
-    let before = performance.now();
-    const tick = (now) => {
-      frame = requestAnimationFrame(tick);
-      const step = Math.min(0.1, (now - before) / 1000);
-      before = now;
-      const run = !document.hidden && !still1 && !holding.current && !c.paused;
-      if (run) c.t += step;
-      const end = index === last;
-      if (bar.current) bar.current.style.transform = `scaleX(${end || still1 ? 1 : Math.min(1, c.t / total)})`;
-      if (run && !end && c.t >= total) return next();
-      // Die letzte Szene bleibt stehen: nach ihrer Haltebewegung nicht weiter zeichnen
-      if (!c.dirty && (!run || c.t > 14)) return undefined;
-      c.dirty = false;
-      const k = el.width / W;
-      ctx.setTransform(k, 0, 0, k, 0, 0);
-      ctx.globalAlpha = 1;
-      scene.draw({ ctx, H: c.H, t: c.t, top: c.top, bottom: c.bottom, info, art });
-      if (c.before) {
-        // Die alte Szene blendet über der neuen aus
-        const fade = 1 - Math.min(1, c.t / CUT);
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.globalAlpha = fade * fade;
-        ctx.drawImage(c.before, 0, 0);
-        ctx.globalAlpha = 1;
-        if (fade <= 0) c.before = null;
-      }
-      return undefined;
-    };
-    tick(before);
-    return () => {
-      cancelAnimationFrame(frame);
-      watch.disconnect();
-    };
-  }, [scene, index, last, info, art, next, still1]);
-  useEffect(() => {
-    clock.current.paused = paused || !!sharing;
-  }, [paused, sharing]);
-
-  useEffect(() => {
-    const onKey = (e) => {
-      // Verschwindet ein angeklickter Knopf mit seiner Szene, liegt der Fokus auf der Seite selbst: auch das zählt
-      if (sharing || e.altKey || e.ctrlKey || e.metaKey || !(e.target === document.body || e.target.closest?.('dialog.stat-story'))) return;
-      if (e.key === 'ArrowRight') next();
-      else if (e.key === 'ArrowLeft') back();
-      else if (e.key === 'Home') go(0);
-      else if (e.key === 'End') go(last);
-      else if (e.key === ' ' && e.target.tagName !== 'BUTTON') setPaused((p) => !p);
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [next, back, go, last, sharing]);
-
-  const share = () => setSharing({
-    canvas: still(document.createElement('canvas'), scene, story.info, story.art),
-    name: `MX Audio ${info.fileTitle} ${scene.name}.png`,
+  const [paused, setPaused] = useState(calm);
+  const { index, last, scene, go, gestures, refs } = usePlayer({
+    scenes, info, art, calm, onClose,
+    stopped: paused || !!sharing,
+    onPause: () => !calm && setPaused((p) => !p),
+    share: () => share(),
+    // Verschwindet ein angeklickter Knopf mit seiner Szene, liegt der Fokus auf der Seite selbst: auch das zählt
+    takesKey: (e) => !sharing && (e.target === document.body || Boolean(e.target.closest?.('dialog.stat-story'))),
   });
-  const gestures = useStorySwipe({
-    share,
-    index, last, reduced: still1, close: onClose, back,
-    hold: (value) => { holding.current = value; },
-    step: (by, swiped) => {
-      clock.current.swiped = swiped;
-      go((i) => i + by);
-    },
+  const share = () => setSharing({
+    canvas: still(document.createElement('canvas'), scene, info, art),
+    name: `MX Audio ${info.fileTitle} ${scene.name}.png`,
   });
 
   const replay = () => {
-    setPaused(still1);
+    setPaused(calm);
     go(0);
   };
   return (
     <>
       {sharing && <CardShare card={sharing} onClose={() => setSharing(null)} />}
-      <div className="story-stage" ref={stage}>
-        <canvas ref={canvas} role="img" aria-label={scene.text(info)} {...gestures} />
-        <div className="story-top" ref={top}>
+      <div className="story-stage" ref={refs.stage}>
+        <canvas ref={refs.canvas} role="img" aria-label={scene.text(info)} {...gestures} />
+        <canvas ref={refs.ghost} className="story-ghost" aria-hidden="true" />
+        <div className="story-top" ref={refs.top}>
           <ol className="story-progress" aria-hidden="true">
-            {scenes.map((entry, i) => <li key={entry.id} className={i < index ? 'done' : undefined}>{i === index && <i key={entry.id} ref={bar} />}</li>)}
+            {scenes.map((entry, i) => <li key={entry.id} className={i < index ? 'done' : undefined}>{i === index && <i key={entry.id} ref={refs.bar} />}</li>)}
           </ol>
           <div className="story-row">
             {index === 0 && periods}
             <span className="story-gap" />
-            {index !== last && !still1 && (
+            {index !== last && !calm && (
               <button className="story-icon" onClick={() => setPaused((p) => !p)} aria-label={paused ? 'Fortsetzen' : 'Anhalten'} title={paused ? 'Fortsetzen' : 'Anhalten'}>
                 <Icon name={paused ? 'play' : 'pause'} size={20} />
               </button>
@@ -266,7 +167,7 @@ function Player({ kind, story, periods, close, onClose }) {
           </div>
         </div>
         {index === last && (
-          <div className="story-foot" ref={foot}>
+          <div className="story-foot" ref={refs.foot}>
             <Export kind={kind} scene={scene} story={story} />
             <button className="story-plain" onClick={replay}>Nochmal</button>
           </div>
