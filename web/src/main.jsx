@@ -47,6 +47,7 @@ import './press.css';
 import './calm-touch.css';
 // Mehr Wumms (17.12.2026): zuletzt, damit es die Werte davor übertrifft
 import './wumms.css';
+import './start-plus.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';

@@ -110,4 +110,34 @@ function pump() {
       });
   }
 }
+// Farbe der Kachel je Cover, damit sie beim nächsten Öffnen gleich steht: { AlbumId: 'hsl(…)' }
+const TINTS = 'musikapp.genreTints';
+let tints = null;
+let savingTints = 0;
+function loadTints() {
+  if (tints) return tints;
+  tints = new Map();
+  try {
+    for (const [id, color] of Object.entries(JSON.parse(localStorage.getItem(TINTS) || '{}'))) if (typeof color === 'string') tints.set(id, color);
+  } catch {
+    /* kaputter Eintrag: neu messen */
+  }
+  return tints;
+}
+export const tintOf = (id) => (id ? loadTints().get(id) || null : null);
+export function keepTint(id, color) {
+  if (!id || loadTints().get(id) === color) return;
+  tints.set(id, color);
+  clearTimeout(savingTints);
+  savingTints = setTimeout(() => {
+    try {
+      // Nur Cover, die gerade eine Kachel schmücken: Sonst wüchse der Merkzettel mit jeder neuen Zuordnung
+      const used = new Set(map.values());
+      localStorage.setItem(TINTS, JSON.stringify(Object.fromEntries([...tints].filter(([key]) => used.has(key)))));
+    } catch {
+      /* Speicher voll oder gesperrt: dann nur für diese Sitzung */
+    }
+  }, 500);
+}
+
 export const fetchOne = (group) => new Promise((done) => (queue.push({ group, done }), pump()));

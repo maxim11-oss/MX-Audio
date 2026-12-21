@@ -22,6 +22,7 @@ import { TrackList } from './TrackList.jsx';
 import { Recommendations } from './lazy.js';
 import { PlayButtons } from './PlayButtons.jsx';
 import { useLibrary } from '../../library.js';
+import { dayKey, pickMixCover } from '../../mixCovers.js';
 import { followedArtists, newFromArtists } from '../../newReleases.js';
 
 // Aus den zuletzt gehörten Titeln die Alben ableiten, jedes nur einmal
@@ -48,28 +49,44 @@ const MIXES = [
 // Welche Mischungen beim letzten Mal etwas enthielten: So steht die Reihe sofort richtig da, die Prüfung
 // (fünf Abfragen) kommt erst nach dem ersten Bildschirm und frischt den Stand nur auf
 const MIXES_KEY = 'musikapp.mixesFilled';
+// Welches Cover jeder Mix heute trägt: { day, ids: { favorites: AlbumId, … } }
+const COVERS_KEY = 'musikapp.mixCovers';
+const keptCovers = () => {
+  const kept = stored(COVERS_KEY, null);
+  return kept && typeof kept.ids === 'object' && kept.ids ? kept : { day: '', ids: {} };
+};
 
 // Fertige Mischungen zum Sofort-Abspielen, jede mit ihrem eigenen Zeichen (MixArt.jsx)
 function Mixes() {
   const player = usePlayerActions();
   // Leere Mischungen (etwa ohne einen einzigen Favoriten) bleiben weg: false heißt leer
   const [filled, setFilled] = useState(() => stored(MIXES_KEY, {}));
+  // Das Cover von zuletzt steht sofort da; am nächsten Tag bekommt jeder Mix ein neues
+  const [covers, setCovers] = useState(() => keptCovers().ids);
   const [busy, setBusy] = useState(null);
   const [problem, setProblem] = useState(null);
 
   useEffect(() => {
     let alive = true;
     const known = { ...filled };
+    const today = dayKey();
+    const kept = keptCovers();
+    const ids = kept.day === today ? { ...kept.ids } : {};
     // Nacheinander statt alle auf einmal: Die Prüfung ist nicht eilig
     const check = async () => {
       for (const mix of MIXES) {
         if (!alive) return;
         try {
-          const data = await jf('Items', { ...mix.query, limit: 1 });
+          const data = await jf('Items', { ...mix.query, limit: ids[mix.id] ? 1 : 12 });
           if (!alive) return;
           known[mix.id] = data.Items.length > 0;
           setFilled((current) => (current[mix.id] === known[mix.id] ? current : { ...current, [mix.id]: known[mix.id] }));
           store(MIXES_KEY, known);
+          const coverId = ids[mix.id] || pickMixCover(data.Items, Object.values(ids));
+          if (!coverId) continue;
+          ids[mix.id] = coverId;
+          store(COVERS_KEY, { day: today, ids });
+          setCovers((current) => (current[mix.id] === coverId ? current : { ...current, [mix.id]: coverId }));
         } catch {
           // Ohne Antwort bleibt der gemerkte Stand
         }
@@ -101,12 +118,12 @@ function Mixes() {
   if (!shown.length) return null;
   return (
     <>
-      <Shelf title="Mixe für dich">
+      <Shelf title="Mixe für dich" size="mixes">
       <div className="mixes">
         {shown.map((mix) => (
           <button key={mix.id} className="mix" onClick={() => play(mix)} disabled={busy === mix.id}>
             <span className="mix-art">
-              <MixArt id={mix.id} />
+              <MixArt id={mix.id} coverId={covers[mix.id]} />
               <span className="mix-play">
                 <Icon name="play" size={20} />
               </span>
@@ -240,7 +257,7 @@ function NewFromArtists({ open }) {
   const albums = key ? newFromArtists(found.data?.Items, artists).slice(0, 12) : [];
   if (!albums.length) return null;
   return (
-    <Shelf title="Neu von deinen Künstlern">
+    <Shelf title="Neu von deinen Künstlern" size="medium">
       <AlbumGrid albums={albums} open={open} swipe />
     </Shelf>
   );
@@ -279,22 +296,22 @@ export function Discover({ open, onRequest }) {
         <FriendActivity Frame={PlaylistSheet} open={open} title="Was deine Freunde hören" />
       </Suspense>
       {recentAlbums.length > 0 && (
-        <Shelf title="Zuletzt gehört">
+        <Shelf title="Zuletzt gehört" size="small">
           <AlbumGrid albums={recentAlbums} open={open} swipe />
         </Shelf>
       )}
       {top.data?.Items.length > 0 && (
-        <>
+        <section className="sp-shelf sp-top">
           <h2 className="section-title">Am häufigsten gehört</h2>
           <TrackList items={top.data.Items} showAlbum showPlays from={{ label: 'Von der Startseite', name: 'Am häufigsten gehört' }} />
-        </>
+        </section>
       )}
       <NewFromArtists open={open} />
-      <Shelf title="Neu hinzugefügt">
+      <Shelf title="Neu hinzugefügt" size="large">
         <AlbumGrid albums={latest.data.Items} open={open} swipe />
       </Shelf>
       {random.data?.Items.length > 0 && (
-        <Shelf title="Mal wieder hören">
+        <Shelf title="Mal wieder hören" size="medium">
           <AlbumGrid albums={random.data.Items} open={open} swipe />
         </Shelf>
       )}
