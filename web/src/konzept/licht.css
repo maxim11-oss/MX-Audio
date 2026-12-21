@@ -1,0 +1,309 @@
+/* ── D-plus, Etappe 2: Licht und Tiefe (21.12.2026) ──────────────────────────────────────────────────────────────
+   Das Cover des laufenden Titels liegt als weiches Licht hinter der ganzen App (Licht.jsx, Farbfeld.jsx). Vorher stand
+   die Coverfarbe nur als Verlauf oben im Inhalt und scrollte weg. Aufbau, Schwarz, Grün, Schrift und Formen bleiben.
+
+   1. Raum: der schwarze Grund trägt einen Hauch der Coverfarbe
+   2. Licht
+   3. Flächen, die vorher schwarz deckten, lassen es durch; klebende Leisten bekommen seine Farbe
+   4. PC: Seitenleiste, Inhalt und rechte Spalte als Tafeln im Raum
+   5. Kopf der Albumseite am Handy: das eigene Cover als Farbfeld
+   6. Mini-Player und Player-Leiste
+   7. Großer Player am Handy */
+
+/* ── 1. Raum ───────────────────────────────────────────────────────────────── */
+:root {
+  /* Grund: Schwarz mit so wenig Coverfarbe, dass man sie erst neben reinem Schwarz bemerkt */
+  --raum: color-mix(in srgb, var(--cover-ambient, #000) 9%, #000);
+  /* Stärke des Lichts; oben auf der Seite ist das zugleich der Anteil der Coverfarbe. Höchstens 0,72: So hält auch die
+     graue Zweitschrift auf der hellsten Coverfarbe noch 4,5:1 (am Handy dafür eine Stufe heller, siehe 3.) */
+  --licht-ohne: 0.3;
+  --licht-pause: 0.52;
+  --licht-an: 0.72;
+  /* Farbe klebender Leisten ganz oben: Licht auf Raum, als deckende Farbe gerechnet */
+  --licht-oben: color-mix(in srgb, var(--cover-ambient, #000) 62%, #000);
+}
+html {
+  background: var(--raum);
+  transition: background-color var(--m-color) var(--m-ease-inout);
+}
+/* Der Grund liegt jetzt am html-Element; das Licht (z-index -1) liegt darüber und unter allem anderen */
+body,
+html:not(.touch) body {
+  background: transparent;
+}
+
+/* ── 2. Licht ──────────────────────────────────────────────────────────────── */
+.farbfeld {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.farbfeld canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: farbfeld-auf var(--m-ambient) var(--m-ease-inout) backwards;
+}
+/* Schon fertig gerechnet (Player öffnet, Zurück auf eine Seite): steht sofort */
+.farbfeld canvas.steht {
+  animation: none;
+}
+.farbfeld canvas.geht {
+  opacity: 0;
+  transition: opacity var(--m-ambient) var(--m-ease-inout);
+}
+@keyframes farbfeld-auf {
+  from {
+    opacity: 0;
+  }
+}
+.licht {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  contain: strict;
+  opacity: var(--licht-ohne);
+  transition: opacity var(--m-color) var(--m-ease-inout);
+}
+.licht.farbig {
+  opacity: var(--licht-pause);
+}
+.licht.farbig.spielt {
+  opacity: var(--licht-an);
+}
+/* PC: --beat (0 bis 1, usePulse) hellt das Feld kaum merklich auf; am Licht selbst bleibt die lange Blende für Pause */
+@media (min-width: 761px) {
+  .licht.farbig.spielt .farbfeld {
+    opacity: calc(0.9 + var(--beat, 0) * 0.1);
+  }
+}
+/* Album, Playlist, Künstler tragen oben ihre eigene Farbe. Dort tritt das Licht zurück: am Handy ganz (die Seite füllt den
+   Bildschirm), am PC bleibt ein Rest hinter Seitenleiste und Player-Leiste */
+body:has(.page-wrap .dd-head:not([hidden] *)) .licht {
+  opacity: 0.36;
+}
+@media (max-width: 760px) {
+  body:has(.page-wrap .dd-head:not([hidden] *)) .licht {
+    opacity: 0;
+  }
+}
+
+/* ── 3. Durchlassen ────────────────────────────────────────────────────────── */
+.shell,
+html:not(.touch) .shell {
+  background: transparent;
+}
+/* Der Verlauf oben auf jeder Seite (wumms.css) ist jetzt das Licht selbst */
+@media (max-width: 760px) {
+  .page-wrap {
+    background: none;
+  }
+  /* Zweitschrift auf dem Licht statt auf Schwarz: eine Stufe heller, wie am PC (size-color.css) */
+  .shell {
+    --dim: #c6c6c6;
+    --faint: #bdbdbd;
+  }
+  /* Leiste unten und der Streifen hinter dem Mini-Player decken weiter (dahinter laufen Karten durch), im Ton des Raums */
+  .bottom-nav,
+  .shell:has(.bottom-nav) .stage::after {
+    background: var(--raum);
+  }
+  body:not(:has(.remote-bar)) .shell:not(:has(footer.player)) .bottom-nav::before {
+    background: linear-gradient(transparent, var(--raum));
+  }
+  /* Was oben kleben bleibt, trägt die Farbe des Lichts an dieser Stelle statt Schwarz: Statusleiste und Filterleiste */
+  .page-wrap::before {
+    background: linear-gradient(var(--licht-oben) var(--edge-top), transparent);
+  }
+  .page-wrap:has(.dd-head:not([hidden] *))::before {
+    background: linear-gradient(var(--bg) var(--edge-top), transparent);
+  }
+  .music .tabs.shelf {
+    --bg: var(--licht-oben);
+  }
+}
+@media (min-width: 761px) {
+  html:not(.touch) .page-wrap,
+  .page-wrap {
+    background: none;
+  }
+}
+
+/* Karten, die nie über anderem Inhalt liegen, werden durchscheinend statt grau: So stehen sie im Licht, nicht davor */
+.shell :is(.quick-tile, .week-reminder, .now-panel-card),
+html:not(.touch) .shell .now-panel-card {
+  background: rgb(255 255 255 / 0.085);
+}
+@media (hover: hover) {
+  html:not(.touch) .shell .quick-tile:hover {
+    background: rgb(255 255 255 / 0.16);
+  }
+}
+
+/* Kopf des Profils: läuft wie der Albumkopf in den Raum aus, statt mit einer schwarzen Kante zu enden */
+.shell .prof.px .prof-body::before {
+  background: linear-gradient(var(--px-tint, var(--tint-none)), color-mix(in srgb, var(--px-tint, var(--tint-none)) 34%, transparent) 60%, transparent);
+}
+
+/* Künstlerbild am Handy: endet im Ton des Raums, sonst steht seine schwarze Unterkante als Linie im Bild (search-artist.css) */
+@media (max-width: 760px) {
+  .view-artist .detail.dd-head:not(.plain)::after {
+    background:
+      linear-gradient(rgb(0 0 0 / 0.35), transparent 22%),
+      linear-gradient(transparent 28%, color-mix(in srgb, var(--raum) 60%, transparent) 64%, color-mix(in srgb, var(--raum) 93%, transparent) 88%, var(--raum));
+  }
+}
+
+/* ── 4. Tafeln im Raum (PC und Tablet) ─────────────────────────────────────── */
+@media (min-width: 761px) {
+  html :is(.side, .stage, .shell .lyrics-dock, .now-panel, .queue.docked),
+  html:not(.touch) :is(.side, .stage, .shell .lyrics-dock, .now-panel, .queue.docked) {
+    background: rgb(255 255 255 / 0.03);
+    /* Oben fängt die Kante etwas mehr Licht als an den Seiten: Die Tafel steht vor dem Grund, ohne Schein und Schatten */
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(255 255 255 / 0.045);
+  }
+  html:not(.touch) body footer.player,
+  html footer.player {
+    background: transparent;
+  }
+  html:not(.touch) .music-head.top-head .search {
+    background: rgb(0 0 0 / 0.32);
+    border-color: rgb(255 255 255 / 0.1);
+  }
+  html:not(.touch) .music-head.top-head .search:is(:hover, :focus-within) {
+    background: rgb(0 0 0 / 0.45);
+  }
+  /* Der farbige Kopf läuft in die Tafel aus statt in deckendes Schwarz */
+  .music .dd-head.dd-head.dd-head::before {
+    background: linear-gradient(var(--dd-top) 30rem, transparent 100%);
+  }
+  /* Weiße Cover hoben den Kopf so weit an, dass der weiße Titel darauf nur 3,95:1 hatte. Etwas dunkler trägt er 4,5:1, und
+     der Kopf steht ruhiger im Licht des laufenden Titels. „Kompakt“ ist klein und braucht dazu helleres Grau */
+  .music .dd-head.dd-head.dd-head::after {
+    filter: blur(48px) saturate(3.2) brightness(0.45);
+  }
+  /* html davor: track-view.css lädt erst mit der Albumseite und stünde sonst dahinter */
+  html .music .dd-head.dd-head.dd-head .actions > .track-view-btn:not(:hover) {
+    color: #e0e0e0;
+  }
+  /* Cover in der rechten Spalte und in der Leiste stehen vor der Fläche */
+  .now-panel-cover .cover {
+    box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.7);
+  }
+  footer.player .player-cover .cover {
+    box-shadow: 0 6px 16px rgb(0 0 0 / 0.45);
+  }
+}
+
+/* ── 5. Kopf der Albumseite am Handy ───────────────────────────────────────── */
+.kopf-feld {
+  display: none;
+}
+@media (max-width: 760px) {
+  .kopf-feld {
+    display: block;
+    inset: -6rem -1.25rem auto;
+    z-index: -1;
+    height: calc(100vw + 14rem);
+    max-height: 38rem;
+  }
+}
+
+/* ── 6. Mini-Player (Handy) ────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .player {
+    border-radius: var(--radius);
+    /* liegt über der Seite: Schatten nach unten, oben eine feine Lichtkante */
+    box-shadow: 0 10px 24px -8px rgb(0 0 0 / 0.75);
+  }
+  /* Das Feld liegt zwischen Grund und Inhalt der Leiste */
+  .player {
+    isolation: isolate;
+    background: color-mix(in srgb, var(--cover-ambient, var(--ambient)) 45%, #000);
+  }
+  .player .player-now small {
+    color: rgb(255 255 255 / 0.78);
+  }
+  .leiste-feld {
+    z-index: -1;
+    opacity: 0.86;
+    border-radius: inherit;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+  }
+
+  .player-now .cover {
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+  }
+}
+
+/* ── 7. Großer Player am Handy ─────────────────────────────────────────────── */
+.np-feld {
+  display: none;
+}
+@media (max-width: 760px) {
+  .np-feld {
+    display: block;
+    z-index: var(--np-z-grund);
+  }
+  /* Grund und Auslauf im Ton des Covers statt in neutralem Grau */
+  .np {
+    --np-boden: color-mix(in srgb, var(--np-glow) 20%, #0a0a0a);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--np-glow) 80%, #000) 0%, color-mix(in srgb, var(--np-glow) 55%, #000) 50%, var(--np-boden) 90%);
+  }
+  /* Das bewegte Feld (live.jsx) liegt nur noch als Hauch darüber: Es kennt eine Farbe, np-feld alle */
+  .np .np-aura canvas {
+    opacity: 0.16;
+  }
+  .np-aura::after {
+    background: linear-gradient(180deg, transparent 45%, var(--np-boden) 92%);
+  }
+  .np .np-cover .cover,
+  .np-flight {
+    box-shadow: 0 24px 50px -10px rgb(0 0 0 / 0.65), 0 4px 12px rgb(0 0 0 / 0.3);
+  }
+}
+
+/* ── 8. Großer Player am PC ────────────────────────────────────────────────── */
+/* Zweitschrift im Player eine Stufe heller: Sie steht dort immer auf Farbe, nie auf Schwarz */
+.np {
+  --dim: hsl(var(--hue) calc(14% * var(--sat)) 82%);
+  --faint: hsl(var(--hue) calc(12% * var(--sat)) 78%);
+}
+.np-schleier {
+  position: fixed;
+  inset: 0;
+  z-index: var(--np-z-grund);
+  background: #000;
+  pointer-events: none;
+  transition: opacity var(--m-ambient) var(--m-ease-inout);
+}
+@media (min-width: 761px) {
+  /* Der Schein hinter dem Cover wurde vom Rand der Spalte abgeschnitten und stand als blasser Rahmen um das Cover. Er
+     entfällt (der Raum trägt die Farben schon); dafür hat der Schatten jetzt seitlich Platz */
+  html:not(.touch) .np.flow .np-cover:not(.np-video)::before {
+    display: none;
+  }
+  html:not(.touch) .np:not(.np-kino) .np-stage {
+    margin-inline: -36px;
+    padding-inline: 36px;
+  }
+  html:not(.touch) .np.flow .np-cover .cover {
+    box-shadow: 0 30px 60px -18px rgb(0 0 0 / 0.75), 0 4px 14px rgb(0 0 0 / 0.3);
+  }
+}
+
+/* ── Bewegung reduzieren ───────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html,
+  .licht,
+  .np-schleier,
+  .farbfeld canvas.geht {
+    transition: none;
+  }
+  .farbfeld canvas {
+    animation: none;
+  }
+}

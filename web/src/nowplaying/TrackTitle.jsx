@@ -4,6 +4,7 @@ import ArtistLinks from '../ArtistLinks.jsx';
 import { tap } from '../haptics.js';
 import { SleepEntry } from './Sleep.jsx';
 import { Marquee } from './Marquee.jsx';
+import { Heart } from '../konzept/Heart.jsx';
 
 export function TrackTitle({ track, p, artists, go, favorite, narrow, tablet, source, fresh }) {
   return (
@@ -58,7 +59,7 @@ export function TrackTitle({ track, p, artists, go, favorite, narrow, tablet, so
                      aria-pressed={favorite}
                      aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
                    >
-                     <Icon name={favorite ? 'heart-full' : 'heart'} size={26} />
+                     <Heart on={favorite} size={26} />
                    </button>}
                  </div>
                ) : (
@@ -109,7 +110,7 @@ export function TrackTitle({ track, p, artists, go, favorite, narrow, tablet, so
                    aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
                    title={favorite ? 'Aus den Favoriten entfernen (F)' : 'Zu den Favoriten (F)'}
                  >
-                   <Icon name={favorite ? 'heart-full' : 'heart'} size={24} />
+                   <Heart on={favorite} size={24} />
                  </button>}
                  {/* Am Tablet stehen Radio und Schlummern nicht mehr als Knöpfe unter dem Player, sondern hier im Menü */}
                  {tablet && (

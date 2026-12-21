@@ -13,6 +13,7 @@ import ErrorBoundary from './ErrorBoundary.jsx';
 import { touchWide } from './tablet.js';
 import Deferred from './Deferred.jsx';
 import { WindowButtons } from './TitleBar.jsx';
+import Licht from './konzept/Licht.jsx';
 
 // Selten gebrauchte Fenster laden erst bei Bedarf und kurz nach dem Start gestaffelt im Leerlauf (Hauptdatei bleibt klein)
 const loadPalette = () => import('./Palette.jsx');
@@ -204,6 +205,10 @@ export default function App() {
           Leiste stehen: Electron wertet Zieh- und Klickflächen (-webkit-app-region) in Dokumentreihenfolge aus, und
           die Ziehfläche der Leiste reicht mit ihrem rechten Innenabstand unter die Knöpfe. Stünden sie davor, schluckte sie jeden Klick. */}
       <WindowButtons />
+      {/* Licht aus dem Cover hinter allen Seiten (konzept/licht.css) */}
+      <Safe name="Licht">
+        <Licht />
+      </Safe>
     </PlayerProvider>
   );
 }

@@ -299,7 +299,8 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
 // Bildschirmrand, bis der Browser sie einmal gezeichnet hat, und gleitet erst dann hoch: Eine CSS-Animation
 // liefe schon während des Aufbaus der Fläche und verlöre auf dem Handy ihre ersten Bilder (das sieht nach
 // Ruckeln aus). Oben angekommen, verschwinden die eigenen Werte wieder. Liefert die Aufräumfunktion.
-export function slideIn(node, ms = MS.slow) {
+// onStart(ms) läuft im selben Moment wie der Start der Bewegung (Coverflug am Handy, konzept/coverFlight.js).
+export function slideIn(node, ms = MS.slow, onStart = null) {
   if (!node || calm()) return () => {};
   node.style.transition = 'none';
   node.style.transform = 'translate3d(0, 100%, 0)';
@@ -311,6 +312,7 @@ export function slideIn(node, ms = MS.slow) {
     started = true;
     node.style.transition = `transform ${ms}ms ${EASE_OUT}`;
     node.style.transform = 'translate3d(0, 0, 0)';
+    onStart?.(ms);
   };
   const first = requestAnimationFrame(() => {
     second = requestAnimationFrame(start);

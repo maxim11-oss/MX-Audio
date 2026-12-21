@@ -47,6 +47,9 @@ import './press.css';
 import './calm-touch.css';
 // Mehr Wumms (17.12.2026): zuletzt, damit es die Werte davor übertrifft
 import './wumms.css';
+// D-plus (21.12.2026): Feinschliff in Bewegung und Reaktion, als eigene Schicht ganz am Ende (siehe Kopf der Datei)
+import './konzept/plus.css';
+import './konzept/licht.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';
