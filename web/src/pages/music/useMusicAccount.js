@@ -6,6 +6,7 @@ import { refreshDevices } from '../../devices.js';
 import { afterFirstScreenIn } from '../../startGate.js';
 import { startSocial, useSocialAvailable, useUnread } from '../../social.js';
 import { resumePrivateSession } from '../../privateSession.js';
+import { resumeJam, resetJam } from '../../jam.js';
 
 export function useMusicAccount(tab, setTab) {
   const [status, setStatus] = useState(null);
@@ -24,10 +25,13 @@ export function useMusicAccount(tab, setTab) {
       stop = startSocial();
       // Private Sitzung: abgelaufene beenden (stellt die Sichtbarkeit wieder her), laufende weiter planen
       resumePrivateSession();
+      // Läuft noch eine Jam (etwa nach einem Neustart der App), geht es darin weiter
+      resumeJam();
     });
     return () => {
       cancel();
       stop?.();
+      resetJam();
     };
   }, [linked]);
   const social = useSocialAvailable();

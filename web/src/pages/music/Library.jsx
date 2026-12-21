@@ -1,5 +1,5 @@
 // Deine Bibliothek (Seitenleiste und Handy) und die Playlist-Ansicht
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DOWNLOADS_FROM, FAVORITES_FROM, fromEntry, fromPlaylist } from '../../playsFrom.js';
 import { isNative, jf } from '../../api.js';
 import { afterFirstScreenDelay, firstScreenReached } from '../../startGate.js';
@@ -13,6 +13,7 @@ import { PlaylistArt } from '../../playlistArt.jsx';
 import { touchWide } from '../../tablet.js';
 import { isPinned, isSpecialPin, pinOrder, setPinOrder, usePins } from '../../pins.js';
 import { useLibrary } from '../../library.js';
+import { folderOf } from '../../libraryFolders.js';
 import { localAvailable, useLocalMusic } from '../../localMusic.js';
 import { oneVersion } from '../../sameSong.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, removeSet, setKey, usage, useOffline } from '../../offline.js';
@@ -105,8 +106,23 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
   // Namen und Cover der Alben und Künstler holt ein eigener Abruf je Kennung, einmal und nur für Neues. So bleibt die
   // Liste beim Hinzufügen und Entfernen stehen, statt neu zu laden.
   const library = useLibrary();
+  // Geöffneter Playlist-Ordner (libraryFolders.js); gibt es ihn nicht mehr, gilt wieder die ganze Bibliothek
+  const [folderOpen, setFolderOpen] = useState(null);
+  const openFolder = folderOpen && library.some((e) => e.type === 'folder' && e.id === folderOpen) ? folderOpen : null;
+  // Zurück-Taste des Handys (native/android.js): schließt den offenen Ordner, aber nur, wenn er gerade zu sehen ist
+  const folderHead = useRef(null);
+  useEffect(() => {
+    if (!openFolder) return undefined;
+    const onBack = (e) => {
+      if (!folderHead.current?.getClientRects().length) return;
+      e.preventDefault();
+      setFolderOpen(null);
+    };
+    window.addEventListener('app:close-panel', onBack);
+    return () => window.removeEventListener('app:close-panel', onBack);
+  }, [openFolder]);
   const [details, setDetails] = useState(() => new Map()); // Kennung -> Jellyfin-Eintrag (null: gibt es nicht mehr)
-  const missing = library.filter((e) => e.type !== 'playlist' && !details.has(e.id)).map((e) => e.id);
+  const missing = library.filter((e) => e.type !== 'playlist' && e.type !== 'folder' && !details.has(e.id)).map((e) => e.id);
   const missingKey = missing.join(',');
   useEffect(() => {
     if (!missing.length) return undefined;
@@ -210,14 +226,29 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
       added: addedAt(artist.Id),
       creator: artist.Name,
     });
-    // Nur was in der Bibliothek steht; was es bei Jellyfin nicht mehr gibt, fällt weg
+    // Ordner zählen ihre Playlists, die es bei Jellyfin noch gibt
+    const inFolders = new Map();
+    for (const item of library) {
+      const folder = folderOf(library, item);
+      if (folder && playlistById.has(item.id)) inFolders.set(folder, (inFolders.get(folder) || 0) + 1);
+    }
+    // Nur was in der Bibliothek steht; was es bei Jellyfin nicht mehr gibt, fällt weg. In einem geöffneten Ordner nur
+    // seine Playlists; sonst stehen Playlists aus Ordnern nicht oben (inFolder), werden aber bei der Suche gefunden.
     const entries = [];
     for (const item of library) {
-      if (filter !== 'all' && `${item.type}s` !== filter) continue;
-      if (item.type === 'playlist') {
+      const kind = item.type === 'folder' ? 'playlists' : `${item.type}s`;
+      if (filter !== 'all' && kind !== filter) continue;
+      if (item.type === 'folder') {
+        if (openFolder) continue;
+        const count = inFolders.get(item.id) || 0;
+        entries.push({ type: 'folder', id: item.id, name: item.name, sub: `Ordner · ${count === 1 ? '1 Playlist' : `${count} Playlists`}`, played: '', added: addedAt(item.id), creator: '' });
+      } else if (item.type === 'playlist') {
         const list = playlistById.get(item.id);
-        if (list) entries.push(playlistEntry(list));
+        const folder = folderOf(library, item);
+        if (openFolder && folder !== openFolder) continue;
+        if (list) entries.push({ ...playlistEntry(list), inFolder: Boolean(folder) && !openFolder });
       } else {
+        if (openFolder) continue;
         const found = details.get(item.id);
         if (found) entries.push(item.type === 'album' ? albumEntry(found) : artistEntry(found));
       }
@@ -231,18 +262,19 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
     const byName = compareNames;
     entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => compareNames(a.creator || a.name, b.creator || b.name) || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
     return entries;
-  }, [ready, data, filter, sort, library, details]);
+  }, [ready, data, filter, sort, library, details, openFolder]);
   const q = query.trim().toLowerCase();
   // Was nicht angeheftet ist und zur Suche passt, dazu die Anfangsbuchstaben für die Leiste am Rand
   const listed = useMemo(() => {
     if (!entries) return null;
-    const rest = entries.filter((e) => !isPinned(pins, e.id) && (!q || `${e.name} ${e.sub}`.toLowerCase().includes(q)));
+    // Im geöffneten Ordner stehen auch seine angehefteten Playlists in der Liste (die Angehefteten oben fehlen dort)
+    const rest = entries.filter((e) => (openFolder || !isPinned(pins, e.id)) && (q ? `${e.name} ${e.sub}`.toLowerCase().includes(q) : !e.inFolder));
     const railOn = !side && sort === 'name' && !q && rest.length > 30;
     const initials = new Map();
     if (railOn) for (const entry of rest) if (!initials.has(initialOf(entry))) initials.set(initialOf(entry), entry.id);
     return { rest, railOn, initials, letters: [...initials.keys()] };
-  }, [entries, pins, q, side, sort]);
-  const shownRest = useGrowing(listed?.rest || NO_ROWS, `${filter}|${sort}|${q}`);
+  }, [entries, pins, q, side, sort, openFolder]);
+  const shownRest = useGrowing(listed?.rest || NO_ROWS, `${filter}|${sort}|${q}|${openFolder}`);
   // "Heruntergeladen" bleibt immer erreichbar, auch wenn die Liste offline nicht lädt
   const downloads = offlineAvailable && (filter === 'all' || filter === 'playlists') && (!query.trim() || 'heruntergeladen'.includes(query.trim().toLowerCase())) && (
     <LibRow
@@ -293,7 +325,7 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
     favorites: showFavorites && { entry: { ...FAVORITES_ENTRY, sub: `Playlist · ${favorites.TotalRecordCount} Titel` }, art: <span className="liked-art"><Icon name="heart-full" size={side ? 18 : 26} /></span> },
     downloads: downloads && { special: downloads },
   };
-  const pinnedShown = orderIds
+  const pinnedShown = openFolder ? [] : orderIds
     .map((id) => (isSpecialPin(id) ? (specials[id] ? { id, special: specials[id] } : null) : (() => {
       const pin = pins.find((p) => p.id === id);
       if (!pin || !typeFits(pin)) return null;
@@ -308,14 +340,24 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
     <>
       {chips}
       <LibraryBar compact={compact} sort={sort} onSort={setSort} layout={layout} onLayout={side ? null : setLayout} query={query} onQuery={setQuery} view={view} onView={switchable ? setView : null} />
+      {openFolder && (
+        <div className="lib-folder-head" ref={folderHead}>
+          <button className="icon-btn" onClick={() => setFolderOpen(null)} aria-label="Zurück zur Bibliothek" title="Zurück zur Bibliothek">
+            <Icon name="back" size={20} />
+          </button>
+          <h3>{library.find((e) => e.id === openFolder)?.name}</h3>
+        </div>
+      )}
       <div className={drag.dragging ? `${listClass} reordering` : listClass}>
         {pinnedShown.map(({ id, special, entry }) => {
           if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
           if (special) return <LibRow key={id} entry={special.entry} open={open} {...rowExtras(special.entry)} pinned current={current === id} art={special.art} drag={drag.props(id)} bare={bare} />;
           return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} {...rowExtras(entry)} />;
         })}
-        {localRow}
-        {shownRest.map((entry) => (
+        {!openFolder && localRow}
+        {shownRest.map((entry) => entry.type === 'folder' ? (
+          <LibRow key={`folder-${entry.id}`} entry={entry} open={open} onClick={() => setFolderOpen(entry.id)} coverSize={rowCover} bare={bare} />
+        ) : (
           <LibRow
             key={`${entry.type}-${entry.id}`}
             entry={entry}
@@ -331,7 +373,8 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
       {railOn && letters.length > 4 && <AlphaRail letters={letters} />}
       {q && !pinnedShown.length && !rest.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
       {/* Leerzustand wie bei Spotify; solange Alben und Künstler noch laden (missing), wäre er falsch */}
-      {!q && !rest.length && !missing.length && !pinnedShown.some((p) => !p.special) && <p className="widget-note lib-empty">{LIB_EMPTY[filter]}</p>}
+      {openFolder && !q && !rest.length && <p className="widget-note lib-empty">Dieser Ordner ist leer. Leg eine Playlist über ihr Menü hinein („In Ordner verschieben …“).</p>}
+      {!openFolder && !q && !rest.length && !missing.length && !pinnedShown.some((p) => !p.special) && <p className="widget-note lib-empty">{LIB_EMPTY[filter]}</p>}
     </>
   );
 }

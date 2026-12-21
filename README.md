@@ -52,7 +52,12 @@ Spotify spielt, ist ungeprüft (die castLabs-Unterschrift gibt es dort nicht).
 - **Smart Shuffle** (Menü einer Playlist): spielt sie gemischt und streut nach je drei Titeln und am Ende eine
   passende Empfehlung von Jellyfin ein, die noch nicht in der Playlist steht; in der Warteschlange steht „Empfohlen“
   dabei (`web/src/smartShuffle.js`)
-- **Bibliothek**: Alben, Künstler, Playlists, Favoriten
+- **Jam** (MX Connect): mit Freunden gemeinsam hören. Wer eine Jam startet, ist Gastgeber; Freunde sehen sie in
+  MX Connect und treten bei. Alle wünschen Titel über „Zur Jam hinzufügen“ im Titelmenü, die Wünsche landen beim
+  Gastgeber hinter dem laufenden Titel („· von Bob“). Die Gäste hören auf ihrem eigenen Gerät dasselbe an derselben
+  Stelle mit. Die Jam steht nur im Arbeitsspeicher des Dienstes (`social/jam.js`, `web/src/jam.js`, `web/src/Jam.jsx`)
+- **Bibliothek**: Alben, Künstler, Playlists, Favoriten, Playlist-Ordner („Neuer Ordner“ im Plus-Menü, Playlists
+  über „In Ordner verschieben …“; die Ordner wandern mit der Bibliothek über den Dienst, `web/src/libraryFolders.js`)
 - **Statistik**: was und wann du hörst (braucht das Jellyfin-Plugin „Playback Reporting") und wahlweise dein
   Last.fm-Profil mit Empfehlungen
 - **Freunde** (in der Statistik): alle Konten deines Jellyfin-Servers im Vergleich – Rangliste nach Hörzeit,

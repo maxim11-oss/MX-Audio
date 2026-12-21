@@ -67,7 +67,7 @@ export function PlayerProvider({ children }) {
   const { restart, next, seek, previous, pauseNow, reload, toggle } = useTransport(R, {
     track, repeat, index, queue, goOn, startSpotify, report, stopFading, setIndex, setPlaying, setError, setJumps, setPosition,
   });
-  const { playTracks, toggleShuffle, addToQueueHere, addToQueue, playNextHere, playNext, jumpTo, removeFromQueue, moveInQueue, clearUpcoming, clearQueue, startRadio } = useQueueActions(R, {
+  const { playTracks, addJamTracks, toggleShuffle, addToQueueHere, addToQueue, playNextHere, playNext, jumpTo, removeFromQueue, moveInQueue, clearUpcoming, clearQueue, startRadio } = useQueueActions(R, {
     queue, index, shuffle, setShuffle, setQueue, setIndex, setOrigin, setError, restart, orderRef,
   });
   const { sleep, setSleep, sleepIn } = useSleepTimer(R, { pauseNow });
@@ -93,14 +93,14 @@ export function PlayerProvider({ children }) {
   const value = useMemo(
     () => ({
       queue, index, track: shown, playing, volume, repeat, shuffle, sleep, error, eq, analyser: analyserRef, normalize, setNormalize, crossfade, setCrossfade, similar, setSimilar,
-      setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
+      setEq, setVolume, setRepeat, toggle, next, previous, seek, playTracks, addJamTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, clearQueue, toggleShuffle, startRadio, isFavorite, toggleFavorite, markFavorite, sleepIn, toggleMute, origin,
       // Musikvideo: video ist das gefundene Video zum Titel (oder null), videoActive ob es gerade statt der Datei läuft
       video: videoFor, videoActive, videoMode, setVideoMode,
     }),
     [
       queue, index, shown, playing, volume, repeat, shuffle, sleep, error, eq, setEq, normalize, crossfade, similar,
-      toggle, next, previous, seek, playTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
+      toggle, next, previous, seek, playTracks, addJamTracks, playNext, addToQueue, jumpTo, removeFromQueue, moveInQueue,
       clearUpcoming, clearQueue, toggleShuffle, startRadio, isFavorite, toggleFavorite, markFavorite, sleepIn, toggleMute, origin,
       videoFor, videoActive, videoMode, setVideoMode,
     ]

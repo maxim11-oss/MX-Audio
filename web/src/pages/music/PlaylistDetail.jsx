@@ -31,6 +31,8 @@ import { editPlaylist, addSongs } from './PlaylistDialogs.jsx';
 import { TrackList } from './TrackList.jsx';
 import { PlaylistPeople, SharedWith, usePlaylistMembers } from './PlaylistPeople.jsx';
 import { smartMix } from '../../smartShuffle.js';
+import { moveToFolderDialog } from './FolderDialogs.jsx';
+import { useFoldersAvailable } from '../../library.js';
 
 // Umbenennen und Löschen einer Playlist, jeweils mit eigener Rückfrage
 function PlaylistEdit({ id, name, mode, onRenamed, onDeleted, onClose }) {
@@ -133,6 +135,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   // Gemeinsame Playlist: wer beteiligt ist (null, solange sie nicht geteilt ist) und ob „Geteilt mit“ offen ist
   const people = usePlaylistMembers(id);
   const { playTracks } = usePlayerActions();
+  const folders = useFoldersAvailable();
   const [showPeople, setShowPeople] = useState(false);
   // Anfragen bei Lidarr: wie weit (done von total), null wenn nichts läuft
   const [asking, setAsking] = useState(null);
@@ -368,6 +371,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
             more={
               <>
                 {tracks.length > 0 && <button role="menuitem" onClick={smartShuffle}>Smart Shuffle</button>}
+                {folders && <button role="menuitem" onClick={() => moveToFolderDialog({ id, name })}>In Ordner verschieben …</button>}
                 <ShareItem target={{ type: 'playlist', id, name }} />
                 <button role="menuitem" onClick={() => setEditing('rename')}>Playlist umbenennen</button>
                 <button role="menuitem" onClick={() => setEditing('delete')}>Playlist löschen</button>

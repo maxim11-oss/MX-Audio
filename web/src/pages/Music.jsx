@@ -32,6 +32,7 @@ import { MusicHead } from './music/MusicHead.jsx';
 import { SideNav } from './music/SideNav.jsx';
 import { Shortcuts } from './music/Shortcuts.jsx';
 import { PlaylistCreate, PlaylistPicker, PlaylistSheet } from './music/PlaylistDialogs.jsx';
+import { FolderDialogs } from './music/FolderDialogs.jsx';
 import { TrackList } from './music/TrackList.jsx';
 import { SPOTIFY_UI } from './music/Search.jsx';
 import { Status } from './music/shared.jsx';
@@ -273,6 +274,7 @@ export default function Music() {
       <PlaylistPicker />
       <ShareSheet Frame={PlaylistSheet} />
       <PlaylistCreate open={open} />
+      <FolderDialogs />
       <UploadHost />
       <CreditsHost />
       <Deferred load={loadImport} events={IMPORT_EVENTS}>

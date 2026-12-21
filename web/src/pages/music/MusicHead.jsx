@@ -10,11 +10,14 @@ import { isNative } from '../../api.js';
 import { openImport } from './lazy.js';
 import { newPlaylist } from './PlaylistDialogs.jsx';
 import { PHONE_TITLES } from './nav.js';
+import { newFolder } from './FolderDialogs.jsx';
+import { useFoldersAvailable } from '../../library.js';
 
 export function MusicHead({
   narrow, view, searching, stack, back, setQuery, setTerm, go, here, status, setMenuOpen, showSearch, searchRef, query,
   requesting, tab, social, unreadTotal, setSettingsSection, setSettingsOpen, inShelf, mayUpload,
 }) {
+  const folders = useFoldersAvailable();
   return (
     <header className={narrow ? 'music-head' : 'music-head top-head'}>
       {/* Am PC wie bei Spotify: links zurück und vor, in der Mitte Start und die Suche */}
@@ -117,6 +120,11 @@ export function MusicHead({
               >
                 Neue Playlist
               </button>
+              {folders && (
+                <button role="menuitem" onClick={() => newFolder()}>
+                  Neuer Ordner
+                </button>
+              )}
               <button role="menuitem" onClick={openImport}>
                 Playlist importieren
               </button>

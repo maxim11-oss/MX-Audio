@@ -5,6 +5,7 @@ import path from 'node:path';
 import { RANGES, createStats } from './stats.js';
 import { createSweep } from './sweep.js';
 import { createDevices } from './devices.js';
+import { createJam } from './jam.js';
 import { createStore, fail, notFound, norm } from './store.js';
 import { LIMITS, MAX_BODY, SERVER_TIMEOUTS, clientIp, createLimits, dropBody, hardenServer, limitConnections, watchRequest } from './limits.js';
 import { createDirectory, createFriends } from './friends.js';
@@ -170,7 +171,9 @@ function cleanPins(list) {
 
 // Die Bibliothek je Jellyfin-Konto (nur, was man selbst hinzugefügt hat): { items: [{ type, id, addedAt }] }.
 // Gleiche Bauart wie die Pins: fertige Liste samt Zeitstempel, wer zuletzt schreibt, gilt, jedes Konto sieht nur seine.
-const LIB_TYPES = new Set(['album', 'playlist', 'artist']);
+const LIB_TYPES = new Set(['album', 'playlist', 'artist', 'folder']);
+// Playlist-Ordner (web/src/libraryFolders.js): Ordner tragen einen Namen, Playlists die Kennung ihres Ordners
+const FOLDER_ID = /^folder-[0-9a-z]{6,24}$/;
 const LIB_LIMIT = 5000;
 const libraryFile = path.join(DATA_DIR, 'library.json');
 let libraryAccounts = {};
@@ -222,8 +225,13 @@ function cleanLibrary(items) {
   const clean = [];
   for (const entry of items) {
     if (!entry || typeof entry !== 'object' || !LIB_TYPES.has(entry.type) || typeof entry.id !== 'string' || !/^[\w-]{1,64}$/.test(entry.id) || seen.has(entry.id)) continue;
+    const name = entry.type === 'folder' && typeof entry.name === 'string' ? entry.name.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+    if (entry.type === 'folder' && (!FOLDER_ID.test(entry.id) || !name)) continue;
     seen.add(entry.id);
-    clean.push({ type: entry.type, id: entry.id, addedAt: Number.isFinite(entry.addedAt) ? Math.max(0, Math.floor(entry.addedAt)) : 0 });
+    const out = { type: entry.type, id: entry.id, addedAt: Number.isFinite(entry.addedAt) ? Math.max(0, Math.floor(entry.addedAt)) : 0 };
+    if (name) out.name = name;
+    if (entry.type === 'playlist' && typeof entry.folder === 'string' && FOLDER_ID.test(entry.folder)) out.folder = entry.folder;
+    clean.push(out);
   }
   return clean;
 }
@@ -373,8 +381,12 @@ async function lookupTrack(me, id) {
 const friends = createFriends({ store, directory, hooks, enforce: limits.enforce, lookupTrack, stats, isHidden: (id) => hidden.has(id) });
 const chat = createChat({ store, directory, friends, enforce: limits.enforce, lookupTrack, holdMs: WAIT_MS });
 const shares = createShares({ store, jf: jellyfin, directory, friends, enforce: limits.enforce, sweepEvery: Number(process.env.SWEEP_MS) || undefined });
+// Gemeinsam hören (jam.js): nur unter Freunden, nur im Arbeitsspeicher
+const jam = createJam({ friends, holdMs: WAIT_MS });
+setInterval(() => jam.sweep(), 60_000).unref();
 hooks.onEnd = async (me, other) => {
   chat.deleteThread(me.id, other);
+  jam.unfriended(me.id, other);
   await shares.revokeBetween(me.id, other, me);
   await shares.pinsEnded(me, other).catch((err) => console.error(`Angeheftete Playlists: ${err.message}`));
 };
@@ -435,6 +447,14 @@ const V1 = [
   ['GET', /^\/playlists\/([^/]+)\/members$/, ({ me }, id) => shares.members(me, id)],
   ['POST', /^\/playlists\/([^/]+)\/added$/, ({ me, body }, id) => shares.added(me, id, body)],
   ['GET', /^\/unread$/, ({ me }) => chat.unread(me)],
+  // Jam: eigene und offene Jams der Freunde, starten, beitreten, verlassen (Gastgeber: beenden), wünschen, melden, warten
+  ['GET', /^\/jam$/, ({ me }) => jam.overview(me)],
+  ['POST', /^\/jam$/, ({ me }) => jam.start(me)],
+  ['DELETE', /^\/jam$/, ({ me }) => jam.leave(me)],
+  ['POST', /^\/jams\/([^/]+)\/join$/, ({ me }, id) => jam.join(me, id)],
+  ['POST', /^\/jams\/([^/]+)\/queue$/, ({ me, body }, id) => jam.add(me, id, body)],
+  ['PUT', /^\/jams\/([^/]+)\/now$/, ({ me, body }, id) => jam.report(me, id, body)],
+  ['GET', /^\/jams\/([^/]+)\/wait$/, ({ me, url, cancelled }, id) => jam.wait(me, id, url.searchParams.get('v'), cancelled)],
 ];
 
 const server = http.createServer(async (req, res) => {
@@ -470,7 +490,7 @@ const server = http.createServer(async (req, res) => {
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
     const pathname = url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname;
     const route = `${req.method} ${pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, live: true });
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, folders: true, jam: true, live: true });
 
     // Falsche Anmeldungen zählen je Adresse und Zugang (nur Zugänge in gültiger Form, die Jellyfin ablehnt). Wer
     // einen Zugang zu oft falsch benutzt, wartet; ein von Jellyfin schon bestätigter Zugang wird nie gesperrt, auch
@@ -607,7 +627,8 @@ const server = http.createServer(async (req, res) => {
     }
     // Bibliothek des eigenen Kontos, gleiche Form wie /pins: GET liefert { user, library, updatedAt } (library null,
     // solange nichts abgelegt ist), PUT ersetzt { items } als Ganzes
-    if (route === 'GET /library') return send(200, { user: userId, library: libraryAccounts[userId]?.items ?? null, updatedAt: libraryAccounts[userId]?.updatedAt ?? 0 });
+    // folders: true sagt der App, dass Ordner hier mitgespeichert werden (ältere Dienste verwarfen sie)
+    if (route === 'GET /library') return send(200, { user: userId, library: libraryAccounts[userId]?.items ?? null, updatedAt: libraryAccounts[userId]?.updatedAt ?? 0, folders: true });
     if (route === 'PUT /library') {
       const body = await readJson(req, 1_000_000);
       const items = cleanLibrary(body?.items);
@@ -616,7 +637,7 @@ const server = http.createServer(async (req, res) => {
       libraryAccounts[userId] = { items, updatedAt };
       saveLibrary();
       notifySync(userId);
-      return send(200, { user: userId, library: items, updatedAt });
+      return send(200, { user: userId, library: items, updatedAt, folders: true });
     }
     // Live-Abgleich: wartet, bis Pins oder Bibliothek einen anderen Stand haben als ?pins= und ?library=
     if (route === 'GET /sync/wait') {

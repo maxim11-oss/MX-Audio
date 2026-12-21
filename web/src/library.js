@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { api, jf } from './api.js';
 import { isPinned, readPins, togglePin } from './pins.js';
 import { afterFirstScreenIn } from './startGate.js';
+import { createFolder, deleteFolder, FOLDER_ID, moveToFolder, newFolderId, renameFolder } from './libraryFolders.js';
 
 // Die Bibliothek (wie bei Spotify): Sie enthält nur, was man selbst hinzugefügt hat, also Alben, Künstler und
 // Playlists. Die Liste liegt im Gerät und wird, genau wie die Pins (pins.js), mit dem Jellyfin-Konto abgeglichen
@@ -22,11 +23,13 @@ const SYNC = 'musikapp.library.sync'; // { user, at, dirty }: Konto, Stand des S
 const SEEDED = 'musikapp.library.seeded'; // '1', sobald die Liste für dieses Konto gefüllt wurde (Migration erledigt)
 const LOCAL_CHANGE = 'app:library-local-change';
 const TYPES = ['album', 'artist', 'playlist'];
+// Ordner (libraryFolders.js) stehen mit in der Liste, kommen aber nur über die Ordner-Aktionen hinein
+const validEntry = (e) => e && e.id && (TYPES.includes(e.type) || (e.type === 'folder' && FOLDER_ID.test(e.id) && typeof e.name === 'string' && e.name));
 
 function read() {
   try {
     const list = JSON.parse(localStorage.getItem(KEY) || '[]');
-    return Array.isArray(list) ? list.filter((e) => e && e.id && TYPES.includes(e.type)) : [];
+    return Array.isArray(list) ? list.filter(validEntry) : [];
   } catch {
     return [];
   }
@@ -59,7 +62,8 @@ export const librarySyncAt = () => Number(readSync().at) || 0;
 
 function writeSync(state) {
   try {
-    localStorage.setItem(SYNC, JSON.stringify(state));
+    // Ob der Dienst Ordner kann, bleibt stehen, bis der nächste Abgleich es neu feststellt
+    localStorage.setItem(SYNC, JSON.stringify({ folders: readSync().folders, ...state }));
   } catch {
     // Dann gleicht der nächste Start eben noch einmal ab
   }
@@ -122,6 +126,41 @@ export function toggleLibrary(entry) {
   }
   addToLibrary(entry);
   return true;
+}
+
+// ── Ordner ───────────────────────────────────────────────────
+// Ordner gibt es, wenn der Vergleichsdienst sie mitspeichert (folders: true in /library) oder wenn es gar keinen Dienst
+// gibt (dann bleibt alles auf diesem Gerät). Ein älterer Dienst würde sie beim Abgleich verwerfen; dort fehlen die Knöpfe.
+export const foldersAvailable = () => readSync().folders !== false;
+const FOLDERS_CHANGED = 'app:library-folders';
+export function useFoldersAvailable() {
+  return useSyncExternalStore(
+    (listener) => {
+      window.addEventListener(FOLDERS_CHANGED, listener);
+      return () => window.removeEventListener(FOLDERS_CHANGED, listener);
+    },
+    foldersAvailable
+  );
+}
+export function addFolder(name) {
+  const id = newFolderId();
+  const next = createFolder(cache, name, { id });
+  if (next === cache) return null;
+  write(next);
+  return id;
+}
+export function renameLibraryFolder(id, name) {
+  const next = renameFolder(cache, id, name);
+  if (next !== cache) write(next);
+}
+export function removeLibraryFolder(id) {
+  write(deleteFolder(cache, id));
+}
+// Playlist in einen Ordner legen (null: herausnehmen). Steht sie noch nicht in der Bibliothek, kommt sie dazu.
+export function putInFolder(playlistId, folderId) {
+  if (!inLibrary(cache, playlistId)) addToLibrary({ type: 'playlist', id: playlistId });
+  const next = moveToFolder(cache, playlistId, folderId);
+  if (next !== cache) write(next);
 }
 
 // ── Kopplung ─────────────────────────────────────────────────
@@ -221,6 +260,13 @@ async function push(list, user) {
 
 async function runSync() {
   const remote = await api('/library');
+
+  // Kann der Dienst Ordner speichern? Ohne Dienst gelten sie nur auf diesem Gerät, also ja.
+  const folders = !remote?.available || remote.folders === true;
+  if (readSync().folders !== folders) {
+    writeSync({ ...readSync(), folders });
+    window.dispatchEvent(new Event(FOLDERS_CHANGED));
+  }
 
   // Ohne Dienst bleibt die Bibliothek auf diesem Gerät; die erste Füllung gibt es trotzdem
   if (!remote?.available) {

@@ -424,3 +424,57 @@ dialog.dev-sheet::backdrop {
     white-space: nowrap;
   }
 }
+
+/* Jam (Jam.jsx): schlicht unter der Geräteliste, ein Knopf je Zeile */
+.jam-box {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.25rem 0;
+  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+.jam-text {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.jam-text strong {
+  font-size: 0.9375rem;
+}
+.jam-text small {
+  color: var(--dim);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.jam-btn {
+  min-height: 36px;
+  padding: 0 1rem;
+  border: 1px solid var(--dim);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.jam-btn:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+.jam-btn:disabled {
+  opacity: 0.5;
+}
+.jam-open {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.jam-open li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 1rem;
+}

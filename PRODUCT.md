@@ -60,9 +60,9 @@ Credits und Tiefe in den Daten Roon und Plexamp.
 
 ## Capabilities and Constraints
 
-- Bereiche: Entdecken, Bibliothek (Alben, Künstler, Playlists, Favoriten, Genres), Statistik mit Freunden und
+- Bereiche: Entdecken, Bibliothek (Alben, Künstler, Playlists mit Ordnern, Favoriten, Genres), Statistik mit Freunden und
   Last.fm, Anfragen (Lidarr), Spotify (nur am PC, mit Premium: eigene Playlists, Lieblingssongs, Alben, Suche).
-- Wiedergabe: Warteschlange mit Umsortieren, Radio, Zufall, Smart Shuffle (Playlists mit Empfehlungen), private Sitzung, Wiederholen, Schlaf-Timer, Klangregler, Lautstärke
+- Wiedergabe: Warteschlange mit Umsortieren, Radio, Zufall, Smart Shuffle (Playlists mit Empfehlungen), Jam mit Freunden, private Sitzung, Wiederholen, Schlaf-Timer, Klangregler, Lautstärke
   angleichen, Überblenden und lückenlose Übergänge, mitlaufender Songtext, großer Player. Spotify-Titel
   laufen in derselben Warteschlange, aber an Klangregler und Überblenden vorbei.
 - Alben filtern nach Genre, Jahrzehnt und Favoriten; mehrere Titel auswählen und gemeinsam einreihen, ablegen oder

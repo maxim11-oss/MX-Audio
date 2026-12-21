@@ -6,8 +6,11 @@ import { openUpload } from '../../Upload.jsx';
 import { openImport } from './lazy.js';
 import { LibraryPane } from './panes.js';
 import { newPlaylist } from './PlaylistDialogs.jsx';
+import { newFolder } from './FolderDialogs.jsx';
+import { useFoldersAvailable } from '../../library.js';
 
 export function SideNav({ tab, view, searching, locked, sidebar, toggleSidebar, chooseFromNav, mayUpload, open }) {
+  const folders = useFoldersAvailable();
   return (
     <nav
       className={sidebar === 'hidden' && !locked ? 'side-nav collapsed' : 'side-nav'}
@@ -45,6 +48,11 @@ export function SideNav({ tab, view, searching, locked, sidebar, toggleSidebar, 
             <button role="menuitem" onClick={() => newPlaylist()}>
               Neue Playlist
             </button>
+            {folders && (
+              <button role="menuitem" onClick={() => newFolder()}>
+                Neuer Ordner
+              </button>
+            )}
             <button role="menuitem" onClick={openImport}>
               Playlist importieren
             </button>

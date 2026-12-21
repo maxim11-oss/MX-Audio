@@ -10,6 +10,7 @@ const paths = {
   heart: <path d="M12 20s-7.500-4.600-7.500-10A4.300 4.300 0 0112 7.300 4.300 4.300 0 0119.500 10c0 5.400-7.500 10-7.500 10z" />,
   radio: <><circle cx="12" cy="12" r="2.200" /><path d="M7.800 16.200a6 6 0 010-8.400M16.200 7.800a6 6 0 010 8.400M5 19a10 10 0 010-14M19 5a10 10 0 010 14" /></>,
   lyrics: <><path d="M5 6h14M5 10.500h9M5 15h14M5 19.500h7" /></>,
+  folder: <path d="M3.500 7.500a2 2 0 012-2h4l2 2h7a2 2 0 012 2v8a2 2 0 01-2 2h-13a2 2 0 01-2-2z" />,
   moon: <path d="M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z" />,
   more: <><circle cx="5.500" cy="12" r="1.300" fill="currentColor" /><circle cx="12" cy="12" r="1.300" fill="currentColor" /><circle cx="18.500" cy="12" r="1.300" fill="currentColor" /></>,
   mute: <><path d="M4 10v4h3.500L12 18V6L7.500 10z" /><path d="M16 9.500l5 5M21 9.500l-5 5" /></>,

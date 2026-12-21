@@ -697,3 +697,6 @@ export function startSocial() {
     listeners.forEach((listener) => listener());
   };
 }
+
+// Für jam.js: derselbe Weg zum Dienst (Aktion mit Fehlertext, stille Abfrage, Long-Poll mit eigenem Abbruch)
+export { act as socialAct, quiet as socialQuiet, request as socialRequest };

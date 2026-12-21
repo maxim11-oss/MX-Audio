@@ -10,7 +10,7 @@
 //  - Fehlt der Dienst oder ist er zu alt (oder antwortet nicht): 503 {error:'social_unavailable'}.
 
 // Erlaubt sind nur bekannte Wurzeln und Pfadteile aus harmlosen Zeichen, nie ".." oder Sonderzeichen
-const ALLOWED = /^\/(me|users|friends|blocks|profiles|threads|shares|unread)(\/[A-Za-z0-9_-]+)*$/;
+const ALLOWED = /^\/(me|users|friends|blocks|profiles|threads|shares|unread|jam|jams)(\/[A-Za-z0-9_-]+)*$/;
 const ROOT_LENGTH = '/social'.length;
 
 function queryString(query = {}) {

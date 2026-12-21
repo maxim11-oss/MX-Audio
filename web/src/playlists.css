@@ -187,6 +187,7 @@ form.pm-create input.pm-create-name:focus {
   align-items: center;
   justify-content: flex-start;
   gap: 0.85rem;
+  align-items: center;
   width: 100%;
   min-height: 64px;
   padding: 0.4rem 0.75rem;
@@ -505,4 +506,44 @@ form.pm-create input.pm-create-name:focus {
 }
 .soc-collab small {
   color: var(--dim);
+}
+
+/* In Ordner verschieben (FolderDialogs.jsx): schlichte Liste wie ein Menü */
+.folder-move {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem 0.25rem 1rem;
+}
+.folder-move h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.folder-move-what {
+  margin: 0 0 0.5rem;
+  color: var(--dim);
+}
+.folder-move-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.folder-move .folder-move-list li button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.85rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  text-align: left;
+}
+.folder-move .folder-move-list li button:hover {
+  background: var(--hover, rgba(255, 255, 255, 0.07));
+}
+.folder-move .folder-move-list li button[aria-current] {
+  color: var(--accent);
+}
+.folder-move .folder-move-list li button > svg:last-child:not(:first-child) {
+  margin-left: auto;
 }

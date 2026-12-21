@@ -24,7 +24,7 @@ after(async () => {
 test('/health meldet Version 6 und social, die alten Felder bleiben', async () => {
   const res = await s.get(null, '/health');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { service: 'musikapp-social', version: 6, lidarr: false, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, live: true });
+  assert.deepEqual(res.body, { service: 'musikapp-social', version: 6, lidarr: false, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, folders: true, jam: true, live: true });
   // Auch mit der Vorsilbe des Reverse Proxys
   assert.equal((await s.get(null, '/musikapp-social/health')).body.version, 6);
 });
@@ -184,6 +184,38 @@ test('/library: ablegen, lesen, ersetzen, nur das eigene Konto, ohne Login 401',
   // Leere Liste ist erlaubt (alles entfernt), etwas anderes als „nie abgelegt“
   assert.deepEqual((await s.put('alice', '/library', { items: [] })).body.library, []);
   assert.equal((await s.get(null, '/library')).status, 401);
+});
+
+test('/library: Ordner mit Namen, Playlists merken ihren Ordner, folders: true', async () => {
+  const folderId = `folder-${'x'.repeat(10)}`;
+  const items = [
+    { type: 'folder', id: folderId, name: '   Zum   Laufen  ', addedAt: 1700000000000 },
+    { type: 'playlist', id: 'b'.repeat(32), folder: folderId, addedAt: 1700000001000 },
+    { type: 'album', id: 'a'.repeat(32), folder: folderId, name: 'Fremdes Feld', addedAt: 1700000002000 },
+  ];
+  const res = await s.put('carol', '/library', { items });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.folders, true);
+  assert.deepEqual(res.body.library, [
+    { type: 'folder', id: folderId, name: 'Zum Laufen', addedAt: 1700000000000 },
+    { type: 'playlist', id: 'b'.repeat(32), folder: folderId, addedAt: 1700000001000 },
+    { type: 'album', id: 'a'.repeat(32), addedAt: 1700000002000 },
+  ]);
+  // Ordner ohne Namen, mit falscher Kennung oder zu kurzer Kennung fallen weg; ein falscher Ordner an der Playlist auch
+  const bad = await s.put('carol', '/library', { items: [
+    { type: 'folder', id: `folder-${'y'.repeat(10)}`, name: '   ' },
+    { type: 'folder', id: 'ordner-abcdefgh', name: 'Falsch' },
+    { type: 'folder', id: 'folder-abc', name: 'Zu kurz' },
+    { type: 'folder', id: `folder-${'z'.repeat(10)}`, name: 'L'.repeat(150) },
+    { type: 'playlist', id: 'c'.repeat(32), folder: 'irgendwo' },
+  ] });
+  assert.deepEqual(bad.body.library.map((e) => [e.type, e.id, e.name?.length, e.folder]), [
+    ['folder', `folder-${'z'.repeat(10)}`, 100, undefined],
+    ['playlist', 'c'.repeat(32), undefined, undefined],
+  ]);
+  const read = await s.get('carol', '/library');
+  assert.equal(read.body.folders, true);
+  assert.deepEqual(read.body.library, bad.body.library);
 });
 
 test('/lidarr ohne Eintrag: 404 wie vorher, keine Anfrage an Lidarr', async () => {

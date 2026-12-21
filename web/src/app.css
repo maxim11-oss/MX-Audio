@@ -2122,3 +2122,18 @@ html {
 .phone-menu .private-switch > span {
   display: grid;
 }
+
+/* Kopf eines geöffneten Playlist-Ordners in der Bibliothek (Library.jsx): Zurück und Name */
+.lib-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+}
+.lib-folder-head h3 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

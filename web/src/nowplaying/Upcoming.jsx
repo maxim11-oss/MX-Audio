@@ -51,7 +51,7 @@ const UpcomingRow = memo(function UpcomingRow({ t, i, last, mark, host, go }) {
         <Cover id={t.imageId} size={80} />
         <span>
           <strong title={t.name}>{t.name}</strong>
-          <small title={t.artist}>{t.suggested ? `${t.artist} · Empfohlen` : t.artist}</small>
+          <small title={t.artist}>{t.jamBy ? `${t.artist} · von ${t.jamBy}` : t.suggested ? `${t.artist} · Empfohlen` : t.artist}</small>
         </span>
         <span className="mono">{clock(t.durationMs / 1000)}</span>
       </button>

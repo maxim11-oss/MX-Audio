@@ -7,6 +7,7 @@ import { usePlayerActions, usePlayerValue } from './player.jsx';
 import { ShareItem } from './ShareSheet.jsx';
 import './track-menu.css';
 import { openCredits } from './credits.jsx';
+import { JamMenuItem } from './Jam.jsx';
 
 // Die Einträge zu einem Titel, überall dieselben: Titelliste, Warteschlange, Player-Leiste, rechte Spalte, Suche.
 // Sie entstehen erst beim Öffnen des Menüs (Menu.jsx) und lesen ihren Stand darum immer frisch.
@@ -40,6 +41,7 @@ export function TrackMenuItems({ track, favorite = 'always', onNext, queue = tru
       </button>}
       {next && <button role="menuitem" onClick={next}>Als Nächstes spielen</button>}
       {queue && <button role="menuitem" onClick={() => addToQueue([track])}>Ans Ende der Warteschlange</button>}
+      <JamMenuItem track={track} />
       {/* Playlists und Radio stellt Jellyfin zusammen; Titel von Spotify und lokale Dateien kennt es nicht */}
       {!track.spotify && !track.local && (
         <button role="menuitem" onClick={() => window.dispatchEvent(new CustomEvent('app:add-to-playlist', { detail: [{ id: track.id, name: track.name }] }))}>

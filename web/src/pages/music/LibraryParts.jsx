@@ -11,7 +11,8 @@ import { PlaylistArt } from '../../playlistArt.jsx';
 import { ViewMenu } from '../../TitleBar.jsx';
 import { useNarrow } from '../../narrow.js';
 import { isPinned, isSpecialPin, movePin, togglePin } from '../../pins.js';
-import { inLibrary, toggleLibrary, useLibrary } from '../../library.js';
+import { inLibrary, removeLibraryFolder, toggleLibrary, useFoldersAvailable, useLibrary } from '../../library.js';
+import { moveToFolderDialog, renameFolderDialog } from './FolderDialogs.jsx';
 
 // Eine Zeile der Bibliothek auf dem Handy. Lange drücken öffnet wie bei Spotify ein kleines Menü zum Anheften;
 // der Knopf dafür liegt unsichtbar am rechten Rand, damit das Menü dort aufgeht.
@@ -21,6 +22,8 @@ import { inLibrary, toggleLibrary, useLibrary } from '../../library.js';
 // Gemerkt wie die Titelzeilen: In einer Liste mit 800 Alben zeichnet nur neu, was sich an der Zeile selbst ändert
 export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload, bare }) {
   const inside = inLibrary(useLibrary(), entry.id);
+  const folders = useFoldersAvailable();
+  const folder = entry.type === 'folder';
   return (
     <div
       {...drag}
@@ -33,7 +36,11 @@ export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, 
       }}
     >
       <button className="card" onClick={onClick || ((e) => open(entry, e.currentTarget.querySelector('.cover')))}>
-        {bare ? null : art || (entry.type === 'playlist' ? <PlaylistArt id={entry.id} imageId={entry.imageId} size={coverSize} /> : <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />)}
+        {bare ? null : art || (folder ? (
+          <span className="liked-art folder-art">
+            <Icon name="folder" size={26} />
+          </span>
+        ) : entry.type === 'playlist' ? <PlaylistArt id={entry.id} imageId={entry.imageId} size={coverSize} /> : <Cover id={entry.imageId} size={coverSize} className={entry.type === 'artist' ? 'round' : undefined} />)}
         <strong className={live ? 'lib-live' : undefined}>{entry.name}</strong>
         <small>
           {live && (
@@ -62,7 +69,23 @@ export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, 
           className="icon-btn lib-row-menu"
           head={{ imageId: entry.imageId, title: entry.name, subtitle: entry.sub, round: entry.type === 'artist' }}
         >
-          {onPlay && entry.type !== 'artist' && (
+          {folder && (
+            <>
+              <button role="menuitem" onClick={() => renameFolderDialog(entry)}>
+                Umbenennen
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  removeLibraryFolder(entry.id);
+                  notice('Ordner gelöscht, die Playlists stehen wieder in der Bibliothek', 3000);
+                }}
+              >
+                Ordner löschen
+              </button>
+            </>
+          )}
+          {onPlay && !folder && entry.type !== 'artist' && (
             <>
               <button role="menuitem" onClick={() => onPlay(entry, 'play')}>
                 Abspielen
@@ -81,7 +104,7 @@ export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, 
             </>
           )}
           {/* Die Favoriten gehören immer dazu und stehen immer bei den Angehefteten */}
-          {!isSpecialPin(entry.id) && (
+          {!isSpecialPin(entry.id) && !folder && (
             <>
               <button
                 role="menuitem"
@@ -107,8 +130,13 @@ export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, 
               </button>
             </>
           )}
+          {entry.type === 'playlist' && folders && (
+            <button role="menuitem" onClick={() => moveToFolderDialog({ id: entry.id, name: entry.name })}>
+              In Ordner verschieben …
+            </button>
+          )}
           {entry.type === 'playlist' && <ShareItem target={{ type: 'playlist', id: entry.id, name: entry.name }} />}
-          <button role="menuitem" onClick={() => open(entry)}>
+          <button role="menuitem" onClick={(e) => (folder ? onClick?.(e) : open(entry))}>
             Öffnen
           </button>
         </Menu>

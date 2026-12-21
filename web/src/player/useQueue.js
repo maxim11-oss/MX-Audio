@@ -7,6 +7,7 @@ import { noticeAction } from '../toast.js';
 import { CAST_LIMIT, castTrack, toTrack } from './track.js';
 import { prefetchHeads } from '../prefetchHeads.js';
 import { orderWithNext } from '../queueOrder.js';
+import { jamInsertIndex } from '../jamSync.js';
 
 export function useQueueState(R) {
   const { trackRef, saved, restoring } = R;
@@ -121,6 +122,20 @@ export function useQueueActions(R, p) {
     [playNextHere]
   );
 
+  // Jam: Wünsche der Gäste hinter den laufenden Titel und hinter frühere Wünsche, immer hier (nicht auf ein anderes Gerät)
+  const addJamTracks = useCallback(
+    (tracks) => {
+      if (!tracks.length) return;
+      orderRef.current = [...orderRef.current, ...tracks];
+      setQueue((q) => {
+        const at = jamInsertIndex(q, index);
+        return [...q.slice(0, at), ...tracks, ...q.slice(at)];
+      });
+      if (index === -1) setIndex(0);
+    },
+    [index]
+  );
+
   const jumpTo = useCallback((i) => setIndex(i), []);
 
   const removeFromQueue = useCallback(
@@ -182,5 +197,5 @@ export function useQueueActions(R, p) {
     },
     [playTracks]
   );
-  return { playTracks, toggleShuffle, addToQueueHere, addToQueue, playNextHere, playNext, jumpTo, removeFromQueue, moveInQueue, clearUpcoming, clearQueue, startRadio };
+  return { playTracks, addJamTracks, toggleShuffle, addToQueueHere, addToQueue, playNextHere, playNext, jumpTo, removeFromQueue, moveInQueue, clearUpcoming, clearQueue, startRadio };
 }

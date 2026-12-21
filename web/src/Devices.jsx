@@ -11,6 +11,8 @@ import { castTo, connectDevice, defaultDeviceName, disconnectDevice, deviceIsTab
 import { activeDevice, deviceText, tapAction } from './devicesClaim.js';
 import { friendly as friendlyError } from './friendly.js';
 import { sliderKey, volumeText } from './nowplaying/sliderKeys.js';
+import { JamBridge, JamSection } from './Jam.jsx';
+import { useJam } from './jam.js';
 
 // Geräte des eigenen Kontos steuern und die Wiedergabe umziehen (devices.js): der Knopf im Player, der Hinweis
 // und das Fenster "MX Connect" mit allen Geräten, eine Liste wie eine Auswahl: genau ein Gerät ist markiert.
@@ -52,9 +54,11 @@ const iconOf = (name, kind, tablet) => (tablet || /^tablet/i.test(name || '') ? 
 // Fehlt der Vergleichsdienst gerade, erklärt das Fenster den Zustand und bietet "Nochmal versuchen" an.
 export function DevicesButton({ size = 20 }) {
   const { others } = useDevices();
-  const active = others.some((device) => device.playing);
+  const { jam } = useJam();
+  const active = others.some((device) => device.playing) || Boolean(jam);
+  const label = jam ? `MX Connect (Jam ${jam.isHost ? 'läuft' : `von ${jam.host.name}`})` : active ? 'MX Connect (auf einem anderen Gerät läuft Musik)' : 'MX Connect';
   return (
-    <button className={active ? 'icon-btn lit dev-btn' : 'icon-btn dev-btn'} onClick={openDevices} aria-label={active ? 'MX Connect (auf einem anderen Gerät läuft Musik)' : 'MX Connect'} title="MX Connect">
+    <button className={active ? 'icon-btn lit dev-btn' : 'icon-btn dev-btn'} onClick={openDevices} aria-label={label} title="MX Connect">
       <Icon name="devices" size={size} />
     </button>
   );
@@ -326,6 +330,7 @@ function DevicesSheet({ onClose }) {
         })}
       </ul>
       {!others.length && <DevicesState available={available} failed={failed} />}
+      <JamSection />
       <footer className="dev-foot">
         <button onClick={() => setRenaming(true)} disabled={renaming}>
           Dieses Gerät umbenennen
@@ -475,5 +480,10 @@ export default function Devices() {
     window.addEventListener('app:devices', show);
     return () => window.removeEventListener('app:devices', show);
   }, []);
-  return open ? <DevicesSheet onClose={() => setOpen(false)} /> : null;
+  return (
+    <>
+      <JamBridge />
+      {open && <DevicesSheet onClose={() => setOpen(false)} />}
+    </>
+  );
 }

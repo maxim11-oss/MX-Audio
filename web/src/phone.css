@@ -786,3 +786,8 @@
 .side-chips button {
   border-radius: 999px;
 }
+/* Playlist-Ordner (Library.jsx, libraryFolders.js): schlicht grau mit Ordnersymbol, wie bei Spotify */
+.liked-art.folder-art {
+  background: var(--panel-2);
+  color: var(--dim);
+}

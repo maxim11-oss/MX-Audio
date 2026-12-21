@@ -20,7 +20,7 @@ export function usePlayerValue(select) {
 const ActionsContext = createContext(null);
 export const usePlayerActions = () => useContext(ActionsContext);
 const ACTIONS = [
-  'setEq', 'setVolume', 'setRepeat', 'toggle', 'next', 'previous', 'seek', 'playTracks', 'playNext', 'addToQueue', 'jumpTo', 'removeFromQueue',
+  'setEq', 'setVolume', 'setRepeat', 'toggle', 'next', 'previous', 'seek', 'playTracks', 'addJamTracks', 'playNext', 'addToQueue', 'jumpTo', 'removeFromQueue',
   'moveInQueue', 'clearUpcoming', 'clearQueue', 'toggleShuffle', 'startRadio', 'toggleFavorite', 'markFavorite', 'sleepIn', 'toggleMute', 'setVideoMode', 'setNormalize', 'setCrossfade',
 ];
 // Position und Dauer ändern sich mehrmals pro Sekunde – nur wer sie anzeigt, liest sie hier
