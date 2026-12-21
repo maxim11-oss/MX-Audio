@@ -1,0 +1,360 @@
+/* ── SongDNA, das Netz (Net.jsx, MiniNet.jsx) ───────────────
+   Helix als Rückgrat, Kreise hängen mit kurzen Ästen daran. Namen stehen außen (oben über, unten unter dem Kreis), im
+   Innenabstand der Fläche. Bewegt wird nur transform und opacity; nach dem Aufbau steht alles still. */
+.dna-net {
+  /* Platz für Name (zwei Zeilen) und Rolle (zwei Zeilen); wächst mit der Schriftgröße */
+  --label: 4.7rem;
+  margin-inline: calc(-1 * var(--dna-pad));
+  padding-block: var(--label);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  cursor: grab;
+  user-select: none;
+}
+.dna-net.dragging {
+  cursor: grabbing;
+}
+.dna-net::-webkit-scrollbar {
+  display: none;
+}
+.dna-net.alone {
+  padding-block: 0.5rem 4.4rem;
+  cursor: default;
+}
+.dna-net-in {
+  position: relative;
+  /* Eigene Ebene: Beim Wischen wird das fertige Netz nur verschoben, nicht neu gezeichnet */
+  will-change: transform;
+}
+.dna-net svg,
+.dna-mini-net svg {
+  display: block;
+  pointer-events: none;
+}
+
+/* Helix: der vordere Strang hell und kräftig, der hintere dünn und blass; sie tauschen an jeder Spalte */
+.dna-helix path,
+.dna-mini-net svg path,
+.dna-duo-link path,
+.dna-way path {
+  fill: none;
+  stroke-linecap: round;
+}
+:is(.dna-helix, .dna-mini-net, .dna-duo-link) .front {
+  --s: color-mix(in srgb, var(--dna-light) 72%, #000);
+  stroke: var(--s);
+  stroke-width: 3;
+}
+.dna-duo-link path.front {
+  stroke: var(--dna-light);
+}
+:is(.dna-helix, .dna-mini-net, .dna-duo-link) .back {
+  --s: color-mix(in srgb, var(--dna-light) 34%, #000);
+  stroke: var(--s);
+  stroke-width: 1.75;
+}
+:is(.dna-helix, .dna-mini-net, .dna-duo-link) .rung {
+  --s: color-mix(in srgb, var(--dna-light) 22%, #000);
+  stroke: var(--s);
+  stroke-width: 2;
+}
+.dna-duo-link :is(.back, .rung) {
+  stroke: color-mix(in srgb, var(--dna-light) 60%, #000);
+}
+.dna-helix stop {
+  stop-color: var(--s);
+}
+.dna-helix {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--m-base) var(--m-ease-out);
+}
+.dna-reveal {
+  position: absolute;
+  top: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Kreis: der Knopf ist genau so groß wie das Bild, Name und Ast hängen daran */
+.dna-node {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  padding: 0;
+  color: var(--ink);
+  text-align: center;
+  transition: opacity var(--m-base) var(--m-ease-out);
+}
+.dna-node.hub {
+  z-index: 2;
+}
+.dna-node .dna-face > * {
+  /* Luft zwischen Bild und Ring, damit auch helle Bilder klar umrissen sind */
+  outline: 1.5px solid color-mix(in srgb, var(--dna-light) 55%, #000);
+  outline-offset: 3px;
+}
+.dna-node .dna-face.square .cover {
+  border-radius: 6px;
+}
+.dna-node.hub .dna-face > * {
+  outline: 3px solid var(--dna-light);
+  outline-offset: 5px;
+}
+.dna-node.hot .dna-face > * {
+  outline: 3px solid #fff;
+}
+button.dna-node:focus-visible {
+  outline: none;
+}
+button.dna-node:focus-visible .dna-face {
+  outline: 2px solid var(--channel);
+  outline-offset: 9px;
+  border-radius: 50%;
+}
+button.dna-node:focus-visible .dna-face.square {
+  border-radius: 6px;
+}
+
+/* Ast: Künstler ein kräftiger Strich, Text und Komposition gepunktet, Produktion doppelt, Samples eine Welle (Net.jsx) */
+.dna-stem {
+  position: absolute;
+  left: calc(50% - 8px);
+  top: calc(100% + 5px);
+  overflow: visible;
+}
+.dna-node.down .dna-stem {
+  top: auto;
+  bottom: calc(100% + 5px);
+  transform: scaleY(-1);
+}
+/* Im Bild steht der Ast vom Strang (unten) zum Kreis (oben); unter der Helix gespiegelt */
+.dna-stem path {
+  fill: none;
+  stroke: var(--dna-light);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.dna-stem circle {
+  fill: var(--dna-light);
+}
+.dna-stem.g2 path {
+  stroke-width: 3.5;
+  stroke-dasharray: 0 7;
+}
+.dna-stem.g3 path,
+.dna-stem.g4 path {
+  stroke-width: 1.75;
+}
+.dna-node.hot .dna-stem path {
+  stroke: #fff;
+}
+.dna-node.hot .dna-stem circle {
+  fill: #fff;
+}
+
+.dna-label {
+  position: absolute;
+  left: calc(50% - var(--wide) / 2);
+  bottom: calc(100% + 0.7rem);
+  width: var(--wide);
+}
+:is(.dna-node.down, .dna-node.hub) .dna-label {
+  top: calc(100% + 0.7rem);
+  bottom: auto;
+}
+.dna-node.hub .dna-label {
+  top: calc(100% + 0.95rem);
+}
+.dna-label strong,
+.dna-label small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  hyphens: manual;
+  text-wrap: balance;
+}
+.dna-label strong {
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.dna-node.hub strong {
+  font-size: 1.05rem;
+}
+.dna-label small {
+  margin-top: 0.15rem;
+  color: var(--dim);
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+/* Ein Kreis ist gemeint (Maus, Tastatur, angetippt): Sein Weg zur Mitte leuchtet, der Rest tritt zurück */
+.dna-net.focus .dna-helix {
+  opacity: 0.4;
+}
+.dna-net.focus .dna-node:not(.hot, .hub) {
+  opacity: 0.32;
+}
+.dna-way path {
+  stroke: #fff;
+  stroke-width: 3.5;
+}
+
+/* Platzhalter beim Laden: leere Kreise, die leise atmen; bei Fehler und „nichts gefunden“ stehen sie blass still */
+.ghost .dna-face {
+  aspect-ratio: 1;
+  position: relative;
+  border-radius: 50%;
+  /* Deckend, damit die Helix nicht durchscheint; geatmet wird mit der helleren Schicht darüber */
+  background: #202020;
+}
+.ghost .dna-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #3a3a3a;
+  opacity: 0;
+}
+.dna-state .dna-net {
+  pointer-events: none;
+}
+.dna-state .dna-stem path {
+  stroke: color-mix(in srgb, var(--dna-light) 34%, #000);
+}
+.dna-state .dna-stem circle {
+  fill: color-mix(in srgb, var(--dna-light) 34%, #000);
+}
+.dna-state.failed .ghost .dna-face {
+  background: #161616;
+}
+.dna-state .widget-note,
+.dna .dna-alone {
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+/* Die Zeile steht im freien Platz unter den leeren Kreisen (dort kommen gleich die Namen hin) */
+.dna-state .widget-note {
+  position: relative;
+  margin-top: -3.4rem;
+  color: var(--ink);
+  font-size: 1rem;
+}
+/* Verlässlich antippbar: „Erneut versuchen“ */
+.dna-state .widget-note .link {
+  display: block;
+  min-height: 2.75rem;
+  margin: 0.25rem auto 0;
+}
+
+/* Karte im Player: Vorschau des Netzes, mittig, an den Rändern auslaufend */
+.dna-mini-net {
+  position: relative;
+  display: grid;
+  justify-content: center;
+  margin-inline: -1rem;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+}
+.dna-mini-net > div {
+  position: relative;
+}
+.dna-mini-net .stem {
+  stroke: color-mix(in srgb, var(--dna-light) 72%, #000);
+  stroke-width: 2;
+}
+.dna-mini-net .ghost .dna-face {
+  background: #333;
+}
+.dna-mini-net .ghost .dna-face::after {
+  background: #4a4a4a;
+}
+.dna-mini-net .dna-letter {
+  background: color-mix(in srgb, var(--dna-tint) 40%, #333);
+}
+.dna-mini-net .spot {
+  position: absolute;
+}
+.dna-mini-net .hub .dna-face > * {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2.5px var(--dna-light);
+}
+
+/* Kopie eines Bildes auf dem Weg zu seinem neuen Platz (flight.js) */
+.dna-flight {
+  position: fixed;
+  z-index: 60;
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.dna-flight .cover {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+/* ── Bewegung ── */
+@media (prefers-reduced-motion: no-preference) {
+  /* Aufdecken von der Mitte nach außen: Hülle und Zeichnung gleiten gegenläufig */
+  .dna-reveal,
+  .dna-reveal > svg {
+    animation: dna-slide 900ms var(--m-ease-emph) backwards;
+  }
+  .dna-way,
+  .dna-way > svg {
+    animation-duration: var(--m-slower);
+  }
+  .dna-reveal.right,
+  .dna-reveal.left > svg {
+    --slide: -100%;
+  }
+  .dna-reveal.left,
+  .dna-reveal.right > svg {
+    --slide: 100%;
+  }
+  /* Kreise wachsen aus der Stelle am Strang, an der ihr Ast ansetzt */
+  .dna-node {
+    transform-origin: 50% var(--root);
+    animation: dna-grow 700ms var(--m-ease-emph) var(--delay, 0ms) backwards;
+  }
+  .dna-node.hub {
+    animation: appear var(--m-slow) var(--m-ease-out) backwards;
+  }
+  /* Kommt das Bild geflogen, wachsen nur Name und Ast dazu */
+  .dna-node[data-landed] {
+    animation: none;
+  }
+  .dna-node[data-landed] :is(.dna-label, .dna-stem) {
+    animation: appear var(--m-slow) var(--m-ease-out) var(--m-slow) backwards;
+  }
+  .pulse .ghost .dna-face::after {
+    animation: dna-breathe 1.6s ease-in-out infinite alternate;
+  }
+  html.np-open .dna-net.pulse .ghost .dna-face::after {
+    animation-play-state: paused;
+  }
+}
+@keyframes dna-slide {
+  from {
+    transform: translateX(var(--slide));
+  }
+}
+@keyframes dna-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes dna-breathe {
+  to {
+    opacity: 1;
+  }
+}

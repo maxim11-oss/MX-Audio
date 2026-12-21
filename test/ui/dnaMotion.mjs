@@ -36,7 +36,10 @@ try {
         await shot(page, `${tag}-1-player`);
         if (!(await page.eval(`!!document.querySelector('.dna .dna-net')`))) await page.click('.np-card-dna .dna-card-go, .now-panel-dna .dna-card-go');
       } else {
+        // PC: Die Karte steht in der rechten Spalte, von dort geht es zur Seite
         await page.dblclick(row);
+        await page.waitFor(`!!document.querySelector('.now-panel-dna .dna-card-go')`, 'Karte SongDNA', 30000);
+        await page.click('.now-panel-dna .dna-card-go');
       }
       await page.waitFor(`!!document.querySelector('.dna .dna-net')`, 'Netz', 15000);
       await sleep(1500);

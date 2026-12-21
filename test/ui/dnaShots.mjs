@@ -20,6 +20,8 @@ try {
       await page.click('.np-card-dna .dna-card-go');
     } else {
       await page.dblclick(row);
+      await page.waitFor(`!!document.querySelector('.now-panel-dna .dna-card-go')`, 'Karte SongDNA', 30000);
+      await page.click('.now-panel-dna .dna-card-go');
     }
     await page.waitFor(`!!document.querySelector('.dna .dna-net')`, 'Netz', 30000).catch(async (e) => {
       await page.screenshot(`${process.env.SHOTS || '.'}/fehler-${name}.png`);

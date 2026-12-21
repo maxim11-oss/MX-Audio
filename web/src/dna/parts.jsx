@@ -3,7 +3,7 @@ import { Cover } from '../Cover.jsx';
 import { Icon } from '../icons.jsx';
 import { songView, usePlaySongs } from './data.js';
 
-// SongDNA, gemeinsame Bausteine der Seiten und des Netzes: Überschrift, Rollenfarben, Kulisse, Kennzahlen, Gesicht,
+// SongDNA, gemeinsame Bausteine der Seiten und des Netzes: Überschrift, Rollengruppen, Kulisse, Gesicht,
 // Songliste, „Abspielen“
 
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -16,8 +16,8 @@ export const titleClass = (text) => {
   const n = String(text || '').length;
   return n > LONGER_TITLE ? 'long longer' : n > LONG_TITLE ? 'long' : undefined;
 };
-// Rollengruppen mit je einer Akzentfarbe aus der Seitenfarbe (dna.css: --dna-c1 bis --dna-c3)
-export const GROUP_NAMES = { 1: 'Künstler', 2: 'Text und Komposition', 3: 'Produktion und Technik' };
+// Art der Verbindung im Netz (dna/net.css): 1 Künstler und Musiker, 2 Text und Komposition, 3 Produktion und Technik,
+// 4 Samples. Jede Art hat ihren eigenen Ast; die Rolle steht dazu als Wort unter dem Namen.
 const ROLE_GROUP = {
   Hauptkünstler: 1,
   'Mitwirkender Künstler': 1,
@@ -36,44 +36,41 @@ const ROLE_GROUP = {
   Programmierung: 3,
 };
 export const groupOf = (role) => ROLE_GROUP[role] || 1;
-// Rollen als Text, jedes Wort in der Farbe seiner Gruppe
-export const Roles = ({ list }) =>
-  list.map((role, i) => (
-    <span key={role} className={`g${groupOf(role)}`}>
-      {i ? ', ' : ''}
-      {role}
-    </span>
-  ));
-
 // Kulisse: das Cover riesig und weichgezeichnet hinter dem Kopf, dunkel abgedeckt, nach unten im Seitengrund auslaufend,
 // darüber feines Korn (dna.css). Nur dieses eine Element wird weichgezeichnet.
 export function Backdrop({ imageId }) {
   return <div className="dna-bg" aria-hidden="true">{imageId ? <Cover id={imageId} size={96} /> : null}</div>;
 }
 
-// Kennzahlen unter dem Kopf: große Zahl, kleines graues Wort. items: [Zahl, Einzahl, Mehrzahl]; Nullen fallen weg
-export function Stats({ items }) {
-  const shown = items.filter(([n]) => n > 0);
-  if (!shown.length) return null;
+// Überschrift eines Abschnitts mit der Anzahl dahinter; note: leiser Hinweis rechts daneben (z. B. „weitere werden geladen“)
+export function Title({ children, count, note }) {
   return (
-    <p className="dna-stats">
-      {shown.map(([n, one, many]) => (
-        <span key={many}>
-          <b>{n}</b> {n === 1 ? one : many}
-        </span>
-      ))}
-    </p>
+    <h2 className="section-title dna-title">
+      {children}
+      {count > 0 && <span className="dna-count">{count}</span>}
+      {note && (
+        <small role="status" className="dna-note">
+          {note}
+        </small>
+      )}
+    </h2>
   );
 }
 
-
 // ── Bausteine ──
-// Rundes Bild oder, ohne Bild, ein Kreis mit dem Anfangsbuchstaben (Verlauf in der Seitenfarbe, dna.css)
-export function Face({ imageId, name, round = true, size = 240 }) {
-  const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';
+// Anfangsbuchstaben: Vor- und Nachname, sonst einer. Nur Wörter, die mit einem Buchstaben beginnen
+export const initials = (name) => {
+  const words = String(name || '').split(/[\s-]+/).filter((word) => /^\p{L}/u.test(word));
+  const picked = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return picked.map((word) => word.charAt(0).toUpperCase()).join('') || '?';
+};
+
+// Bild einer Person (rund) oder eines Titels (eckig), ohne Bild die Anfangsbuchstaben. fly: Schlüssel, unter dem das
+// Bild beim Seitenwechsel wiedererkannt wird (flight.js)
+export function Face({ imageId, name, round = true, size = 240, fly }) {
   return (
-    <span className={round ? 'dna-face' : 'dna-face square'}>
-      {imageId ? <Cover id={imageId} size={size} className={round ? 'round' : undefined} /> : <span className="dna-letter" aria-hidden="true">{initial}</span>}
+    <span className={round ? 'dna-face' : 'dna-face square'} data-fly={fly}>
+      {imageId ? <Cover id={imageId} size={size} className={round ? 'round' : undefined} /> : <span className="dna-letter" aria-hidden="true">{initials(name)}</span>}
     </span>
   );
 }
@@ -103,13 +100,15 @@ export function SongRows({ songs, lines, open, from }) {
       {songs.slice(0, shown).map((song, i) => (
         <li key={song.id}>
           <button className="dna-song-main" onClick={() => play(songs, i)} aria-label={`${song.name} abspielen`}>
-            <Cover id={song.imageId} size={96} />
+            <span className="dna-song-cover" data-fly={`s:${song.id}`}>
+              <Cover id={song.imageId} size={96} />
+            </span>
             <span>
               <strong>{song.name}</strong>
               <small>{(song.artists || []).join(', ')}</small>
               {lines(song).map((line) => (
                 <small key={line.name} className="dna-role-line">
-                  <b>{line.name}:</b> <Roles list={line.roles} />
+                  <b>{line.name}:</b> {line.roles.join(', ')}
                 </small>
               ))}
             </span>
