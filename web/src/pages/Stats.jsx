@@ -257,14 +257,14 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
           <Switch checked={withLastfm} onChange={setWithLastfm} label="Last.fm mitzählen" />
         </label>
       )}
-      {/* Ein Rückblick je Zeitraum, dieselben Jahreszahlen wie im Kopf. Das Jahr erst mit den Zahlen des Jahres: Beim
+      {/* Ein Rückblick je Zeitraum, dieselben Jahreszahlen wie im Kopf. Jahr und Monat erst mit ihren eigenen Zahlen: Beim
           Wechsel stand einen Moment noch die Woche da, der Knopf erschien und verschwand gleich wieder (samt einem
           gerade geöffneten Rückblick) */}
       <div className="sx-recaps">
         {hasData && range === 'year' && data?.range === 'year' && <RecapEntry data={data} fm={fm} />}
         {/* Die letzte Woche bleibt erreichbar, auch wenn die neue noch leer ist. */}
         {range === '7' && <StatStory kind="week" data={String(data?.range) === '7' ? data : null} />}
-        {hasData && range === 'month' && <StatStory kind="month" data={data?.range === 'month' ? data : null} />}
+        {hasData && range === 'month' && data?.range === 'month' && <StatStory kind="month" data={data} />}
       </div>
       {hasData && (
         <>
