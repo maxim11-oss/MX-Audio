@@ -262,6 +262,14 @@ async function openStats(page) {
   await page.goto(stack.web);
   await settledHome(page);
   await page.click('button[aria-label="Konto und Menü"]');
+  // Das Menü rückt nach dem Öffnen erst an seinen Platz: tippen, wenn es zweimal hintereinander an derselben Stelle steht
+  await page.waitFor(`(() => {
+    const item = [...document.querySelectorAll('[role=menuitem], [role=menu] button')].find((e) => e.innerText.trim() === 'Statistik');
+    const x = item && item.getBoundingClientRect().width ? Math.round(item.getBoundingClientRect().x) : null;
+    const same = x !== null && x > 100 && window.__menuX === x;
+    window.__menuX = x;
+    return same;
+  })()`, 'Kontomenü an seinem Platz');
   await page.click('js:[...document.querySelectorAll("[role=menuitem], [role=menu] button")].find((e) => e.innerText.trim() === "Statistik")');
   await page.waitFor('!!document.querySelector(".stat-fm-row input")', 'Statistik mit Last.fm-Schalter', 30000);
   await sleep(1500);
