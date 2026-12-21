@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import { ago, playsText, span } from '../format.js';
@@ -16,10 +16,11 @@ import StatStory from '../StatStory.jsx';
 import '../stats-recap.css';
 import '../stats-clean.css';
 import '../stats-spotify.css';
+import '../stats-plus.css';
 import { loadStats } from './stats/retry.js';
 import { mergeVersions } from '../sameSong.js';
 import { songWho, useWho, whoProps } from './music/PlaysWho.jsx';
-import { RANGES, number, useLastfmChoice, ROW, SHORT, minutesOf, dayLabel } from './stats/common.js';
+import { RANGES, number, useLastfmChoice, ROW, SHORT, minutesOf, dayLabel, lastUserName } from './stats/common.js';
 import { TimeChart, Heatmap } from './stats/Charts.jsx';
 import { useLibraryImages } from './stats/useLibraryImages.js';
 import { Face, MyWho } from './stats/People.jsx';
@@ -30,7 +31,34 @@ import { RecapEntry } from './stats/Recap.jsx';
 import { afterStats, markStatsSettled, rememberedStats, rememberStats } from './stats/remembered.js';
 import { firstScreenDone, firstScreenWhenCoversSettled } from '../startGate.js';
 import { GroupStats } from './stats/GroupStats.jsx';
+import { Backdrop } from './stats/Backdrop.jsx';
+import { Bones, WaitHead } from './stats/Bones.jsx';
+import { Plays } from './stats/Plays.jsx';
+import { EASE, MS } from '../motion.js';
 import { fold } from './stats/coverKey.js';
+
+// Erst nach einem Moment wahr: Kommen die neuen Zahlen schnell, ändert sich bis dahin nichts am Bild
+function useLate(on, ms = 250) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!on) return undefined;
+    const timer = setTimeout(() => setLate(true), ms);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [on, ms]);
+  return on && late;
+}
+
+// Steht über den alten Zahlen, solange der gewählte Zeitraum noch rechnet; nach langem Warten mit „Erneut versuchen“
+function LateNote({ range, periodOf, retry }) {
+  return (
+    <div className="sx-late">
+      <Waiting retry={retry}>Musik {range === 'all' ? 'insgesamt' : periodOf(range)} wird berechnet …</Waiting>
+    </div>
+  );
+}
 
 // Eine Statistik aus zwei Quellen: Jellyfin weiß, wann und wie lange über diesen Server gehört wurde,
 // Last.fm kennt zusätzlich alles, was anderswo lief.
@@ -60,26 +88,37 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
     if (active) setRange('7');
   }, [active]);
   const [who, setWho] = useState('me');
-  const [state, setState] = useState(() => ({ data: rememberedStats('7'), error: null }));
+  const [state, setState] = useState(() => ({ range: '7', data: rememberedStats('7'), error: null }));
+  // Der Zeitraum, dessen Zahlen gerade dastehen. Nach einer Wahl im Menü bleibt der alte stehen, bis die neuen da sind:
+  // Die Seite springt nicht und wird nie leer. Alles, was Zahlen zeigt, rechnet mit view statt mit range.
+  const view = state.range;
+  const late = useLate(view !== range);
   const { status: lastfmStatus, reload: reloadLastfm } = useLastfm();
   const [withLastfm, setWithLastfm] = useLastfmChoice();
   // Last.fm zählt nur mit, wenn es verbunden ist und der Schalter im Kopf an ist
   const useFm = Boolean(lastfmStatus?.connected) && withLastfm;
-  const [scrobbles, setScrobbles] = useState(null);
+  // Antworten von Last.fm je Konto und Zeitraum: Beim Wechsel steht nie die Zahl des einen neben der des anderen
+  const [scrobblesBy, setScrobblesBy] = useState({});
+  const fmUser = lastfmStatus?.username;
+  const scrobbles = scrobblesBy[`${fmUser}|${view}`] || null;
   const [connecting, setConnecting] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    // Neuer Zeitraum: Platzhalter zeigen. Nur aufgefrischt: alter Stand bleibt, ein Fehler verdrängt ihn nicht
+    // Neuer Zeitraum: gemerkter Stand sofort, sonst bleibt der bisherige stehen, bis die Antwort da ist. Nur aufgefrischt:
+    // alter Stand bleibt, ein Fehler verdrängt ihn nicht
     const refresh = lastRange.current === range;
     lastRange.current = range;
-    if (!refresh) setState({ data: rememberedStats(range), error: null });
+    if (!refresh) {
+      const kept = rememberedStats(range);
+      setState((old) => (kept || !old.data ? { range, data: kept, error: null } : old));
+    }
     loadStats(() => api(`/music/stats?range=${range}`), () => alive)
       .then((data) => {
         rememberStats(range, data);
-        if (alive) setState({ data, error: null });
+        if (alive) setState({ range, data, error: null });
       })
-      .catch((err) => alive && setState((old) => (old.data ? old : { data: null, error: err.message })))
+      .catch((err) => alive && setState((old) => (old.data && old.range === range ? old : { range, data: null, error: err.message })))
       .finally(() => {
         // Startet die App in der Statistik, ist das ihr erster Bildschirm (startGate.js)
         markStatsSettled();
@@ -90,20 +129,17 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
     };
   }, [range, fresh]);
 
-  const fmFor = useRef(null);
   useEffect(() => {
-    const key = `${range}|${useFm}`;
-    if (fmFor.current !== key) setScrobbles(null);
-    fmFor.current = key;
     if (!useFm) return undefined;
+    const key = `${fmUser}|${range}`;
     let alive = true;
     api(`/lastfm/overview?days=${range}`)
-      .then((data) => alive && setScrobbles(data))
-      .catch((err) => alive && setScrobbles((old) => (old && !old.error ? old : { error: err.message })));
+      .then((data) => alive && setScrobblesBy((old) => ({ ...old, [key]: data })))
+      .catch((err) => alive && setScrobblesBy((old) => (old[key] && !old[key].error ? old : { ...old, [key]: { error: err.message } })));
     return () => {
       alive = false;
     };
-  }, [range, useFm, fresh]);
+  }, [range, useFm, fmUser, fresh]);
 
   const { data, error } = state;
   const fm = useFm && scrobbles && !scrobbles.error ? scrobbles : null;
@@ -111,14 +147,19 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
   // Für „Top-Songs mit Freunden“: alle Konten auf dem Server im selben Zeitraum
   const viewingFriends = useRef(false);
   useEffect(() => { viewingFriends.current = who === 'friends'; }, [who]);
-  const [comparison, setComparison] = useState(null);
+  // Vergleich je Zeitraum; friendsView: der, der gerade dasteht (wie view oben)
+  const [comparisons, setComparisons] = useState({});
+  const [friendsView, setFriendsView] = useState(range);
   const [attempt, setAttempt] = useState(0);
-  const friends = comparison?.range === range ? comparison.data : null;
+  const comparison = comparisons[friendsView];
+  const friends = comparison?.data || null;
+  const friendsLate = useLate(friendsView !== range);
+  if (friendsView !== range && (comparisons[range] || !friends)) setFriendsView(range);
   useEffect(() => {
     let alive = true;
     const load = () => loadStats(() => api(`/music/friends?range=${range}`), () => alive)
-      .then((data) => alive && setComparison({ range, data, error: null }))
-      .catch((err) => alive && setComparison((old) => ({ range, data: old?.range === range ? old.data : null, error: err.message })));
+      .then((data) => alive && setComparisons((old) => ({ ...old, [range]: { data, error: null } })))
+      .catch((err) => alive && setComparisons((old) => ({ ...old, [range]: { data: old[range]?.data || null, error: err.message } })));
     afterStats(200).then(() => alive && load());
     const timer = setInterval(() => {
       if (wasShown.current && !document.hidden && viewingFriends.current) load();
@@ -128,7 +169,8 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
       clearInterval(timer);
     };
   }, [range, fresh, attempt]);
-  const period = { 7: 'diese Woche', 14: 'letzte und diese Woche', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', month: 'diesen Monat', year: 'dieses Jahr', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' }[range];
+  const periodOf = (id) => ({ 7: 'diese Woche', 14: 'letzte und diese Woche', 60: 'in den letzten 60 Tagen', 30: 'in den letzten 30 Tagen', month: 'diesen Monat', year: 'dieses Jahr', 90: 'in den letzten 90 Tagen', 365: 'im letzten Jahr', all: data?.since ? `seit ${dayLabel(data.since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt' })[id];
+  const period = periodOf(view);
 
   const artists = useMemo(() => combine(splitGroups((data?.topArtists || []).map((a) => ({ ...a }))), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name)).slice(0, 10), [data, fm]);
   // Einzelkünstler aus Sammeleinträgen und reine Last.fm-Einträge bekommen ihr Bild aus der Bibliothek
@@ -180,15 +222,33 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
   };
 
   const hasData = Boolean(data && (data.plays > 0 || fm?.artists.length > 0));
-  const myName = friends?.users?.find((u) => u.me)?.name || '';
+  const [savedName] = useState(lastUserName);
+  const myName = friends?.users?.find((u) => u.me)?.name || savedName;
   // Der Kopf färbt sich wie das Spotify-Profil: Verlauf aus der Farbe eines Covers dieses Zeitraums
   // Bei „Freunde“ färbt das gemeinsame Top-Album den Kopf
   const groupAlbum = friends?.group?.albums?.find((a) => a.hasImage) || null;
   const groupReady = who === 'friends' && friends?.users?.length > 1 && friends.group?.top?.length > 0;
-  const tint = useTint(who === 'me' ? (hasData ? heroImage({ albums, tracks, artist: artists[0] ? artistPic(artists[0]) : null }) : null) : groupAlbum?.id || null);
+  const tintFrom = who === 'me' ? (hasData ? heroImage({ albums, tracks, artist: artists[0] ? artistPic(artists[0]) : null }) : null) : groupAlbum?.id || null;
+  const measured = useTint(tintFrom);
+  // Bis die Farbe des neuen Covers gemessen ist, bleibt die alte stehen (sonst blitzte der Kopf kurz schwarz auf)
+  const [tint, setTint] = useState(measured);
+  if ((measured || !tintFrom) && tint !== measured) setTint(measured);
+  const tinted = (who === 'me' && hasData) || groupReady;
+
+  // Neue Zahlen und der Wechsel Ich/Freunde kommen weich herein
+  const body = useRef(null);
+  const shownView = `${who}|${who === 'me' ? view : friendsView}`;
+  const lastView = useRef(shownView);
+  useLayoutEffect(() => {
+    if (lastView.current === shownView) return;
+    lastView.current = shownView;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    body.current?.animate({ opacity: [0.35, 1] }, { duration: MS.slow, easing: EASE.out });
+  }, [shownView]);
 
   return (
-    <div className={`stats${(who === 'me' && hasData) || groupReady ? ' sx-tinted' : ''}`} style={tint ? { '--sx-tint': tint } : undefined}>
+    <div className={`stats${tinted ? ' sx-tinted' : ''}`} style={tint ? { '--sx-tint': tint } : undefined}>
+      <Backdrop color={tinted ? tint || (tintFrom ? null : 'var(--tint-none)') : null} />
       {/* Ruhiger Kopf (Maxims Wunsch „cleaner“, Vorschlag GPT Sol, 21.12.2026): links „Ich“ und „Freunde“ als Text-Reiter mit
           grüner Linie, rechts der Zeitraum als Menü („Jahr ⌄“). Last.fm steht als Schalter unter den Zahlen. Vorher
           sieben Chips in zwei Reihen. */}
@@ -220,23 +280,27 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
         </Menu>
       </div>
 
+      <div ref={body} className={`sx-body${(who === 'me' ? late : friendsLate) ? ' late' : ''}`} aria-busy={(who === 'me' ? view : friendsView) !== range}>
+      {who === 'friends' && friendsLate && <LateNote range={range} periodOf={periodOf} retry={() => setAttempt((n) => n + 1)} />}
       {/* Freunde: oben wie „Ich“, nur für alle zusammen; darunter, was gerade läuft, die Rangliste und der Geschmack */}
-      {groupReady && <GroupStats answer={friends} range={range} period={period} open={open} onSearch={onSearch} TrackList={TrackList} />}
-      {who === 'friends' && <Friends key={range} period={period} open={open} lead={!groupReady} data={friends}
-        error={comparison?.range === range ? comparison.error : null}
-        retry={() => { setComparison(null); setAttempt((n) => n + 1); }}
-        onSharing={(sharing) => setComparison((old) => old?.range === range && old.data ? { ...old, data: { ...old.data, sharing } } : old)} />}
+      {groupReady && <GroupStats answer={friends} range={friendsView} period={periodOf(friendsView)} open={open} onSearch={onSearch} TrackList={TrackList} />}
+      {who === 'friends' && <Friends key={friendsView} period={periodOf(friendsView)} open={open} lead={!groupReady} data={friends}
+        error={comparison?.error || null}
+        retry={() => { setComparisons((old) => ({ ...old, [range]: undefined })); setAttempt((n) => n + 1); }}
+        onSharing={(sharing) => setComparisons((old) => old[friendsView]?.data ? { ...old, [friendsView]: { ...old[friendsView], data: { ...old[friendsView].data, sharing } } } : old)} />}
+      {who === 'friends' && !friends && !comparison?.error && <Bones />}
       <div hidden={who !== 'me'}>
       {/* Immer eine Antwort: Meldung mit „Erneut versuchen“ bei Fehler, bei langer Wartezeit ein Hinweis */}
-      {!data && <Waiting error={error} retry={() => { setState((old) => ({ ...old, error: null })); setFresh((n) => n + 1); }}>Statistik wird berechnet …</Waiting>}
-      {data && data.plays === 0 && !fm?.artists.length && <p className="widget-note stats-empty">In diesem Zeitraum wurde keine gehörte Musik aufgezeichnet.</p>}
+      {!data && <WaitHead name={myName} error={error} retry={() => { setState((old) => ({ ...old, error: null })); setFresh((n) => n + 1); }}>Statistik wird berechnet …</WaitHead>}
+      {data && data.plays === 0 && !fm?.artists.length && <WaitHead name={myName} note="In diesem Zeitraum wurde keine gehörte Musik aufgezeichnet." />}
+      {late && !hasData && data && <LateNote range={range} periodOf={periodOf} retry={() => setFresh((n) => n + 1)} />}
       {/* Kopf wie das Spotify-Profil: Profilbild, darüber was es ist, die Zahl groß, darunter die Fakten */}
       {hasData && (
         <header className="sx-hero">
           <MyAvatar name={myName} className="sx-face" />
           <div className="stat-lead">
-            <small>Musik {period}</small>
-            <strong>
+            {late ? <LateNote range={range} periodOf={periodOf} retry={() => setFresh((n) => n + 1)} /> : <small>Musik {period}</small>}
+            <strong style={{ '--sx-chars': minutesOf(listened.seconds).length }}>
               {minutesOf(listened.seconds)} <span>Minuten</span>
             </strong>
           </div>
@@ -261,11 +325,12 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
           Wechsel stand einen Moment noch die Woche da, der Knopf erschien und verschwand gleich wieder (samt einem
           gerade geöffneten Rückblick) */}
       <div className="sx-recaps">
-        {hasData && range === 'year' && data?.range === 'year' && <RecapEntry data={data} fm={fm} />}
+        {hasData && view === 'year' && data?.range === 'year' && <RecapEntry data={data} fm={fm} />}
         {/* Die letzte Woche bleibt erreichbar, auch wenn die neue noch leer ist. */}
-        {range === '7' && <StatStory kind="week" data={String(data?.range) === '7' ? data : null} />}
-        {hasData && range === 'month' && <StatStory kind="month" data={data?.range === 'month' ? data : null} />}
+        {view === '7' && <StatStory kind="week" data={String(data?.range) === '7' ? data : null} />}
+        {hasData && view === 'month' && data?.range === 'month' && <StatStory kind="month" data={data} />}
       </div>
+      {!data && !error && <Bones />}
       {hasData && (
         <>
           {/* Die Meldungen von server/lastfm.js nennen Last.fm meist schon selbst */}
@@ -277,7 +342,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
           {sheet && sheet !== 'minutes' && (
             <StatPage
               kind={sheet}
-              range={range}
+              range={view}
               period={period}
               data={data}
               fm={fm}
@@ -301,10 +366,10 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                   <br />
                   {tracks[0].item?.Id ? (
                     <span className="stat-who" {...whoProps(showWho, { key: 'tile-track', load: songWho(tracks[0].item.Id) })}>
-                      {playsText(tracks[0].plays)}
+                      <Plays n={tracks[0].plays} />
                     </span>
                   ) : (
-                    playsText(tracks[0].plays)
+                    <Plays n={tracks[0].plays} />
                   )}
                 </span>
               </button>
@@ -315,8 +380,8 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                 <strong title={artists[0].name}>{artists[0].name}</strong>
                 <Cover id={artistPic(artists[0]).hasImage ? artistPic(artists[0]).id : null} size={360} className="round" />
                 <span>
-                  <MyWho show={showWho} id={artistPic(artists[0]).id} kind="artist" range={range} spot="tile-artist">
-                    {playsText(artists[0].plays)}
+                  <MyWho show={showWho} id={artistPic(artists[0]).id} kind="artist" range={view} spot="tile-artist">
+                    <Plays n={artists[0].plays} />
                   </MyWho>
                 </span>
               </button>
@@ -329,8 +394,8 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                 <span>
                   {albums[0].artist}
                   <br />
-                  <MyWho show={showWho} id={albums[0].id} kind="album" range={range} spot="tile-album">
-                    {playsText(albums[0].plays)}
+                  <MyWho show={showWho} id={albums[0].id} kind="album" range={view} spot="tile-album">
+                    <Plays n={albums[0].plays} />
                   </MyWho>
                 </span>
               </button>
@@ -355,8 +420,8 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                     {artist.id ? <Cover id={artist.hasImage ? artist.id : null} size={360} className="round" /> : <Art src={artist.image} round />}
                     <strong>{artist.name}</strong>
                     <small>
-                      <MyWho show={showWho} id={artist.id} kind="artist" range={range} spot={`artist-${artist.id || artist.name}`}>
-                        {playsText(artist.plays)}
+                      <MyWho show={showWho} id={artist.id} kind="artist" range={view} spot={`artist-${artist.id || artist.name}`}>
+                        <Plays n={artist.plays} />
                       </MyWho>
                     </small>
                   </button>
@@ -386,7 +451,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                           <strong>{track.name}</strong>
                           <small>{track.artist}</small>
                         </span>
-                        <span className="dim stat-plays">{playsText(track.plays)}</span>
+                        <span className="dim stat-plays"><Plays n={track.plays} /></span>
                       </button>
                     </li>
                   ))}
@@ -410,10 +475,10 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
                   <button key={album.id || `${album.artist}-${album.name}`} className="card" onClick={() => (album.id ? open({ type: 'album', id: album.id }) : onSearch(album.name))} title={sources(album)}>
                     {album.id ? <Cover id={album.hasImage ? album.id : null} size={360} /> : <Art src={album.image} />}
                     <strong>{album.name}</strong>
+                    <small>{album.artist}</small>
                     <small>
-                      {album.artist} ·{' '}
-                      <MyWho show={showWho} id={album.id} kind="album" range={range} spot={`album-${album.id || album.name}`}>
-                        {playsText(album.plays)}
+                      <MyWho show={showWho} id={album.id} kind="album" range={view} spot={`album-${album.id || album.name}`}>
+                        <Plays n={album.plays} />
                       </MyWho>
                     </small>
                   </button>
@@ -424,7 +489,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
 
           {/* Wie viele Minuten die Freunde gehört haben, als Reihe runder Profilbilder. Zählt nur, was über
               diesen Server lief (auch bei dir), damit der Vergleich fair bleibt */}
-          {friends?.users?.length > 1 && (
+          {friendsView === view && friends?.users?.length > 1 && (
             <section className="stat-block">
               <header>
                 <h2 className="section-title">Minuten mit Freunden</h2>
@@ -448,7 +513,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
           )}
 
           {whoBox}
-          {data.plays > 0 && <TimeChart stats={data} />}
+          {data.plays > 0 && <TimeChart key={view} stats={data} />}
           {data.plays > 0 && <Heatmap stats={data} />}
 
           {fm?.recent.length > 0 && (
@@ -511,6 +576,7 @@ export default function Stats({ open, TrackList, onSearch, active, shown }) {
           )}
         </footer>
       )}
+      </div>
       </div>
     </div>
   );

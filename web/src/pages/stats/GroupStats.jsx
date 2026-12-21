@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { jf } from '../../api.js';
 import { Cover } from '../../Cover.jsx';
 import { playsText } from '../../format.js';
+import { Plays } from './Plays.jsx';
 import { listenersOf, useWho, whoProps } from '../music/PlaysWho.jsx';
 import { number, ROW, SHORT, minutesOf } from './common.js';
 import { Face } from './People.jsx';
@@ -14,7 +15,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
   const [sheet, setSheet] = useState(null);
   // Die Top-Songs als echte Titel der Bibliothek, damit die Liste aussieht und spielt wie bei „Ich“
   const ids = lists.tracks.slice(0, SHORT.tracks).map((t) => t.id).join(',');
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState(null); // null: noch unterwegs
   useEffect(() => {
     if (!ids) return setItems([]);
     let alive = true;
@@ -46,7 +47,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
         </span>
         <div className="stat-lead">
           <small>Musik {period} zusammen</small>
-          <strong>
+          <strong style={{ '--sx-chars': minutesOf(lists.seconds).length }}>
             {minutesOf(lists.seconds)} <span>Minuten</span>
           </strong>
         </div>
@@ -67,7 +68,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
             <span>
               {top.track.artist}
               <br />
-              <span {...who('tile-track', top.track)}>{playsText(top.track.plays)}</span>
+              <span {...who('tile-track', top.track)}><Plays n={top.track.plays} /></span>
             </span>
           </button>
         )}
@@ -77,7 +78,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
             <strong title={top.artist.name}>{top.artist.name}</strong>
             <Cover id={top.artist.hasImage ? top.artist.id : null} size={360} className="round" />
             <span>
-              <span {...who('tile-artist', top.artist)}>{playsText(top.artist.plays)}</span>
+              <span {...who('tile-artist', top.artist)}><Plays n={top.artist.plays} /></span>
             </span>
           </button>
         )}
@@ -89,7 +90,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
             <span>
               {top.album.artist}
               <br />
-              <span {...who('tile-album', top.album)}>{playsText(top.album.plays)}</span>
+              <span {...who('tile-album', top.album)}><Plays n={top.album.plays} /></span>
             </span>
           </button>
         )}
@@ -111,7 +112,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
                 <Cover id={artist.hasImage ? artist.id : null} size={360} className="round" />
                 <strong>{artist.name}</strong>
                 <small>
-                  <span {...who(`artist-${artist.id}`, artist)}>{playsText(artist.plays)}</span>
+                  <span {...who(`artist-${artist.id}`, artist)}><Plays n={artist.plays} /></span>
                 </small>
               </button>
             ))}
@@ -119,7 +120,7 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
         </section>
       )}
 
-      {items.length > 0 && (
+      {ids && items?.length !== 0 && (
         <section className="stat-block">
           <header>
             <h2 className="section-title">Top-Titel</h2>
@@ -129,7 +130,8 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
               </button>
             )}
           </header>
-          <TrackList items={items} showAlbum showPlays plays={plays} />
+          {/* Die Zeilen kommen einen Moment nach dem Rest: Ihr Platz ist schon frei, damit darunter nichts rutscht */}
+          {items ? <TrackList items={items} showAlbum showPlays plays={plays} /> : <div className="sx-bones-list" style={{ '--sx-rows': ids.split(',').length }} />}
         </section>
       )}
 
@@ -148,8 +150,9 @@ export function GroupStats({ answer, range, period, open, onSearch, TrackList })
               <button key={album.id} className="card" onClick={() => open({ type: 'album', id: album.id })} title={album.listeners?.map((l) => `${l.name} ${l.plays}`).join(' · ')}>
                 <Cover id={album.hasImage ? album.id : null} size={360} />
                 <strong>{album.name}</strong>
+                <small>{album.artist}</small>
                 <small>
-                  {album.artist} · <span {...who(`album-${album.id}`, album)}>{playsText(album.plays)}</span>
+                  <span {...who(`album-${album.id}`, album)}><Plays n={album.plays} /></span>
                 </small>
               </button>
             ))}
