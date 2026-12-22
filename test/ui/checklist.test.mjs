@@ -79,8 +79,11 @@ before(async () => {
 });
 
 after(async () => {
-  await browser?.close();
-  await stack?.stop();
+  try {
+    await browser?.close();
+  } finally {
+    await stack?.stop();
+  }
 });
 
 test('Suche „kanye“: eigene Titel unter Titel, Chip „Alben“ da', { skip }, async () => {
