@@ -42,8 +42,8 @@ test('Wiedergaben: erst zwei Fehler, dann Zahlen; ein leerer Nachtrag wischt sie
   await pc.resize(1400, 900, false);
   await pc.goto(stack.web);
   await pc.click(`js:[...document.querySelectorAll(".card")].find((e) => e.innerText.split("\\n")[0] === "Graduation")`);
-  await pc.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === 'Graduation') && document.querySelectorAll('.tracks .track').length > 0`, 'Albumseite');
-  assert.ok(await pc.eval(`!!document.querySelector('.tracks.dd-table')`), 'Tabellen-Ansicht');
+  // Auf die Tabelle selbst warten: Beim Seitenwechsel steht die Titelliste der Startseite noch kurz da
+  await pc.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === 'Graduation') && document.querySelectorAll('.tracks.dd-table .track').length > 0`, 'Albumseite mit Tabellen-Ansicht');
   // Ohne weitere Versuche bliebe die Spalte nach zwei Fehlern leer
   // Die Zahlen 10, 11, … liefert erst der dritte Versuch (vorher evtl. Gemerktes aus api.js)
   await pc.waitFor(`${SHOWN}[0] === '10'`, 'Zahlen nach zwei Fehlern', 15000);
@@ -70,10 +70,10 @@ test('Wer wie oft: bleibt bei kleinem Scrollen offen, schließt erst, wenn die S
   await pc.resize(1400, 420, false);
   await pc.goto(stack.web);
   await pc.click(`js:[...document.querySelectorAll(".card")].find((e) => e.innerText.split("\\n")[0] === "Graduation")`);
-  await pc.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === 'Graduation') && [...document.querySelectorAll('.tracks .track-plays[data-who]')].some((e) => e.getClientRects().length && e.getBoundingClientRect().top > 0)`, 'Zahlen in der Albumliste', 15000);
+  await pc.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === 'Graduation') && [...document.querySelectorAll('.tracks.dd-table .track-plays[data-who]')].some((e) => e.getClientRects().length && e.getBoundingClientRect().top > 0)`, 'Zahlen in der Albumliste', 15000);
   // Die Zahl der dritten Zeile antippen; scrollbaren Vorfahren merken
   await pc.run(() => {
-    const cell = [...document.querySelectorAll('.tracks .track-plays[data-who]')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().top > 0)[0];
+    const cell = [...document.querySelectorAll('.tracks.dd-table .track-plays[data-who]')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().top > 0)[0];
     if (!cell) throw new Error('Keine sichtbare Zahl gefunden');
     window.__cell = cell;
     let box = cell.parentElement;
