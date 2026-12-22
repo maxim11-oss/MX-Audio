@@ -344,7 +344,7 @@ html:root .music .wanted-tracks.wanted-tracks li.on.on.on :is(.track-title stron
 html:root .music .wanted-tracks.wanted-tracks li.on strong {
   font-weight: 700;
 }
-html:root .music .wanted-tracks.wanted-tracks:has(li.on) li:not(.on) strong {
+html:root .music .wanted-tracks.wanted-tracks.has-hit li:not(.on) strong {
   color: var(--dim);
 }
 @media (max-width: 760px) {
