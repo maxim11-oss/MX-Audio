@@ -162,7 +162,8 @@ export default function Music() {
   // Auf dem Handy: Suchfeld oben nur in der Suche und bei den Anfragen
   const phoneSearch = tab === 'search' || tab === 'requests';
   // In einer geöffneten Ebene steht dort nur der Zurück-Knopf, wie bei Spotify
-  const showSearch = !narrow || (phoneSearch && (!view || searching));
+  // Stehen Treffer da, gehört das Feld immer dazu: Wird ein breites Fenster beim Suchen schmal, bleibt der Reiter sonst „Start“
+  const showSearch = !narrow || searching || (phoneSearch && !view);
   // Steht am Handy gerade die Liste der Bibliothek da, durchsucht die Lupe im Kopf diese Liste
   const inShelf = tab === 'library' && !view && !searching && LIST_SHELVES.includes(shelf);
   // Was über der Reiteransicht liegt: Suche oder eine geöffnete Ebene

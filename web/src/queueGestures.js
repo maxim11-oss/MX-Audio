@@ -1,25 +1,18 @@
 // Gesten für Listen der Warteschlange am Handy (Mini-Warteschlange in PlayerBar.jsx, „Als Nächstes“ im großen Player):
 // nach links wischen entfernt den Titel, am Griff (≡) gezogen wird umsortiert. Die Stellen sind Positionen in der
 // Liste, die der Aufrufer bei move/remove selbst auf die Warteschlange umrechnen kann; trägt eine Zeile data-q, gilt
-// stattdessen dieser Platz (Spalte am Tablet, die nur einen Ausschnitt zeigt). setDragging/setOver setzen die
-// Klassen dragging und drop-before/-after, die auch das Ziehen mit der Maus nutzt.
+// stattdessen dieser Platz (Spalte am Tablet, die nur einen Ausschnitt zeigt). Beim Ziehen rücken die übrigen Zeilen
+// beiseite und die Lücke zeigt den neuen Platz (liftItem in dragSort.js, wie „Playlist bearbeiten“). setDragging setzt
+// die Klasse dragging; onLand läuft bei der Ankunft, bevor die neue Reihenfolge gezeichnet wird.
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { tap } from './haptics.js';
 import { EASE_IN, EASE_OUT, swipe } from './swipe.js';
 import { calm } from './util.js';
 import { MS } from './motion.js';
+import { liftItem, scrollerOf } from './pages/music/dragSort.js';
 
-// Die Fläche, die beim Ziehen läuft: der nächste Vorfahr, der wirklich scrollt (am Tablet die Spalte .queue-body,
-// nicht die Liste selbst), sonst die Liste
-function scrollerOf(list) {
-  for (let el = list; el && el !== document.body; el = el.parentElement) {
-    const { overflowY } = getComputedStyle(el);
-    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1) return el;
-  }
-  return list;
-}
-
-export function useQueueGestures({ move, remove, setDragging, setOver }) {
+export function useQueueGestures({ move, remove, setDragging, onLand }) {
   const lifted = useRef(null);
 
   const row = (i) =>
@@ -32,99 +25,62 @@ export function useQueueGestures({ move, remove, setDragging, setOver }) {
       },
     });
 
-  const finish = (e, cancelled) => {
+  const release = (cancelled) => {
     const g = lifted.current;
-    if (!g) return;
-    if (e) e.stopPropagation();
-    lifted.current = null;
-    cancelAnimationFrame(g.frame);
-    g.row.style.transition = '';
-    g.row.style.transform = '';
-    g.row.style.zIndex = '';
-    if (!cancelled && g.to !== g.i) {
-      move(g.i, g.to);
-      tap(15);
-    }
-    setDragging(null);
-    setOver(null);
-  };
-
-  // Zeile unter den Finger legen und das Ziel bestimmen. Das Ziel ist die Stelle der Zeile, über der die Mitte der
-  // gezogenen Zeile liegt: Trägt die Zeile data-q, ist das deren Platz in der ganzen Warteschlange (die Spalte zeigt
-  // nur einen Ausschnitt), sonst ihre Stelle in der Liste.
-  const place = (g) => {
-    const dy = g.curY - g.y + (g.scroller.scrollTop - g.scroll);
-    g.row.style.transform = `translate3d(0, ${dy}px, 0)`;
-    const rect = g.rects[g.pos];
-    const middle = rect.top + rect.height / 2 + dy;
-    const at = g.rects.findIndex((r) => middle >= r.top && middle < r.bottom);
-    const slot = at === -1 ? (middle < g.rects[0].top ? 0 : g.rects.length - 1) : at;
-    const to = g.ids[slot] ?? slot;
-    if (to !== g.to) {
-      g.to = to;
-      setOver(to);
-    }
-  };
-
-  // Am oberen oder unteren Rand der sichtbaren Fläche läuft sie mit, auch wenn der Finger still hält (dann kommt
-  // kein Zeiger-Ereignis): je näher am Rand, desto schneller
-  const follow = (g) => {
-    g.frame = 0;
-    if (lifted.current !== g) return;
-    const box = g.scroller.getBoundingClientRect();
-    const edge = Math.min(64, box.height / 4);
-    let speed = 0;
-    if (g.curY < box.top + edge) speed = -(1 - Math.max(0, g.curY - box.top) / edge);
-    else if (g.curY > box.bottom - edge) speed = 1 - Math.max(0, box.bottom - g.curY) / edge;
-    if (speed) g.scroller.scrollTop += Math.round(speed * 16);
-    place(g);
-    g.frame = requestAnimationFrame(() => follow(g));
+    if (!g || g.released) return;
+    g.released = true;
+    // Der Schatten geht schon auf dem Weg an den Platz zurück (queue-drag.css)
+    g.row.dataset.landet = '';
+    g.lift.drop((from, to) => {
+      lifted.current = null;
+      delete g.row.dataset.landet;
+      // Ist inzwischen der nächste Titel dran, stehen alle Zeilen einen Platz weiter oben: Es zählt, wo sie jetzt sind
+      const rows = [...g.list.children];
+      const at = rows.indexOf(g.row);
+      const goal = Math.min(rows.length - 1, Math.max(0, to + at - from));
+      const place = (n) => (rows[n].dataset.q === undefined ? n : Number(rows[n].dataset.q));
+      flushSync(() => {
+        setDragging(null);
+        if (at !== -1 && goal !== at) move(place(at), place(goal));
+      });
+      if (at !== -1 && goal !== at) tap(15);
+    }, cancelled);
   };
 
   // Der Griff gehört dem Ziehen allein: Das Wischen der Zeile bekommt davon nichts mit
-  const grip = (i) => ({
+  const grip = () => ({
     onPointerDown(e) {
       e.stopPropagation();
-      if (lifted.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      const li = e.currentTarget.closest('li');
-      const list = li.parentElement;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const row = e.currentTarget.closest('li');
+      // Gleitet die vorige Zeile noch an ihren Platz, ist sie jetzt da: Schnell nacheinander greifen geht
+      if (lifted.current?.released) lifted.current.lift.finish();
+      if (lifted.current) return;
+      const list = row.parentElement;
       const items = [...list.children];
-      const scroller = scrollerOf(list);
-      const g = {
-        i,
-        to: i,
-        pos: items.indexOf(li),
-        row: li,
-        scroller,
-        y: e.clientY,
-        curY: e.clientY,
-        scroll: scroller.scrollTop,
-        rects: items.map((n) => n.getBoundingClientRect()),
-        ids: items.map((n) => (n.dataset.q === undefined ? null : Number(n.dataset.q))),
-        frame: 0,
-      };
-      lifted.current = g;
+      const from = items.indexOf(row);
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
         /* ohne Zeiger-Erfassung weiter */
       }
-      li.style.transition = 'none';
-      li.style.zIndex = '1';
-      setDragging(i);
+      const lift = liftItem({ items, from, x: e.clientX, y: e.clientY, vertical: true, scroller: scrollerOf(row, list), onSlot: () => tap(6), onLand });
+      lifted.current = { row, list, lift, released: false };
+      setDragging(items[from].dataset.q === undefined ? from : Number(items[from].dataset.q));
       tap(10);
-      g.frame = requestAnimationFrame(() => follow(g));
     },
     onPointerMove(e) {
       const g = lifted.current;
-      if (!g) return;
+      if (!g || g.released) return;
       e.stopPropagation();
-      g.curY = e.clientY;
-      place(g);
+      g.lift.move(e.clientX, e.clientY);
     },
-    onPointerUp: (e) => finish(e, false),
-    onPointerCancel: (e) => finish(e, true),
-    onLostPointerCapture: () => finish(null, true),
+    onPointerUp(e) {
+      if (lifted.current) e.stopPropagation();
+      release(false);
+    },
+    onPointerCancel: () => release(true),
+    onLostPointerCapture: () => release(true),
     // Langes Drücken am Griff soll nicht das Android-Menü öffnen
     onContextMenu: (e) => {
       e.preventDefault();
@@ -310,6 +266,8 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
   // Scrollt die Liste bei halber Höhe nach unten (Finger wischt hoch), fährt das Sheet auf Vollbild
   const onScroll = (e) => {
     if (current !== 'half' || closing || g?.mode === 'v') return;
+    // Läuft die Liste nur mit, weil eine Zeile am Rand gezogen wird, bleibt das Blatt stehen, sonst rutschte sie vom Finger
+    if (sheet.querySelector('li.dragging')) return;
     const list = box();
     if (list && e.target === list && list.scrollTop > 4) go('full');
   };

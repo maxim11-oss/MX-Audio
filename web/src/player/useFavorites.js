@@ -5,12 +5,13 @@ import { loadFavoriteVersions } from '../offline.js';
 import { playlistsChanged } from '../playlistArt.jsx';
 import { afterFirstScreen } from '../startGate.js';
 import { createHearts } from '../hearts.js';
+import { markLiked } from '../konzept/liked.js';
 import * as spotify from '../spotify.js';
 
 const save = (id, on, item) => (item.spotify ? spotify.setSaved(id, on) : api(`/music/favorite/${id}`, { method: 'POST', body: { favorite: on } }));
 
 export function useFavorites({ setError }) {
-  const [hearts] = useState(() => createHearts({ save, load: loadFavoriteVersions }));
+  const [hearts] = useState(() => createHearts({ save, load: loadFavoriteVersions, onLike: markLiked }));
   const version = useSyncExternalStore(hearts.subscribe, hearts.version);
 
   useEffect(() => {

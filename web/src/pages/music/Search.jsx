@@ -1,5 +1,5 @@
 // Suche und Suchstart
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { fromEntry } from '../../playsFrom.js';
 import { api, jf } from '../../api.js';
 import { fillRecent, missingIds } from '../../recentFill.js';
@@ -15,6 +15,7 @@ import { fuzzySearchScore, searchName } from '../../searchText.js';
 import { PlaylistArt } from '../../playlistArt.jsx';
 import { TrackList } from './TrackList.jsx';
 import { PlayButtons } from './PlayButtons.jsx';
+import { useTint } from '../../tint.js';
 import { TRACK_SORT, imageOf, Status } from './shared.jsx';
 import { useLoad } from './loading.jsx';
 import { AlbumGrid, ArtistGrid, allArtistSongs, ArtistRow } from './Grids.jsx';
@@ -155,6 +156,22 @@ const SEARCH_CHIPS = [
   ['playlists', 'Playlists'],
 ];
 
+// Die Farbe des Covers auf der Karte des Top-Ergebnisses. Wechselt der Treffer beim Tippen, bleibt die alte Farbe
+// darunter liegen, bis die neue da ist: kein grauer Blitz dazwischen.
+function HitTone({ imageId }) {
+  const tint = useTint(imageId);
+  const [tones, setTones] = useState({ now: tint, before: null });
+  if (tint && tint !== tones.now) setTones({ now: tint, before: tones.now });
+  // Ein Treffer ohne Bild hat keine Farbe
+  if (!imageId) return null;
+  return (
+    <>
+      {tones.before && <span className="top-result-tone" style={{ background: tones.before }} />}
+      {tones.now && <span key={tones.now} className="top-result-tone fresh" style={{ background: tones.now }} />}
+    </>
+  );
+}
+
 // Das große Top-Ergebnis: Antippen öffnet, der grüne Knopf rechts unten spielt (wie die Abspielknöpfe sonst)
 function TopResult({ hit, term, songs, open }) {
   const player = usePlayerActions();
@@ -200,7 +217,8 @@ function TopResult({ hit, term, songs, open }) {
     >
       {track && <TrackContextMenu track={track} />}
       <button className="top-result-main" onClick={onOpen}>
-        <Cover id={imageId} size={240} />
+        <HitTone imageId={imageId} />
+        <Cover id={imageId} size={300} />
         <strong>{item.Name}</strong>
         <small>{sub}</small>
       </button>
@@ -280,52 +298,110 @@ function seeSearch(term, change) {
   if (searchSeen.size > SEARCH_SEEN) searchSeen.delete(searchSeen.keys().next().value);
 }
 
-export function Search({ term, open, onRequest, spotifyFirst }) {
-  const { data, error } = useLoad(
+// Beim ersten Laden steht schon da, was gleich kommt: Chips, Top-Ergebnis, Titelzeilen
+function SearchSkeleton() {
+  return (
+    <>
+      <p className="sr-only" role="status">
+        Lädt …
+      </p>
+      <div className="sp-wait" aria-hidden="true">
+        <div className="sp-wait-chips">
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
+        <div className="sp-wait-top">
+          <div className="sp-wait-card">
+            <i />
+            <b />
+            <b />
+          </div>
+          <div className="sp-wait-rows">
+            {[0, 1, 2, 3].map((n) => (
+              <span key={n}>
+                <i />
+                <b />
+                <b />
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// Nichts gefunden: sagen, was los ist, und den nächsten Schritt anbieten
+function SearchEmpty({ term, onRequest }) {
+  return (
+    <div className="sp-none">
+      <h2>In deiner Bibliothek gibt es nichts zu „{term}“.</h2>
+      <p>Schau nach der Schreibweise oder frag die Musik für den Server an.</p>
+      <button className="secondary" onClick={onRequest}>
+        Bei Lidarr anfragen
+      </button>
+    </div>
+  );
+}
+
+export function Search({ term: typed, open, onRequest, spotifyFirst }) {
+  const { data: loaded, error } = useLoad(
     async () => {
-      const result = await searchAll(term);
-      seeSearch(term, { data: result });
+      // Der Begriff bleibt am Ergebnis: So ist immer klar, wozu die gezeigten Treffer gehören
+      const result = { ...(await searchAll(typed)), term: typed };
+      seeSearch(typed, { data: result });
       return result;
     },
-    [term],
+    [typed],
     undefined,
     0,
-    () => searchSeen.get(term)?.data
+    () => searchSeen.get(typed)?.data
   );
-  const [chip, setChipNow] = useState(() => searchSeen.get(term)?.chip || 'all');
+  // Beim Weitertippen bleiben die letzten Treffer stehen, bis die neuen da sind (kein Flackern über Platzhalter)
+  const [last, setLast] = useState(null);
+  if (loaded && loaded !== last) setLast(loaded);
+  const data = loaded || (error ? null : last);
+  const waiting = Boolean(data) && data.term !== typed;
+  // Alles Folgende beschreibt die gezeigten Treffer, nicht das, was gerade getippt wird
+  const term = data ? data.term : typed;
+  // Der gewählte Chip gehört zu seinem Suchbegriff; ein neuer beginnt bei „Alle“ (oder beim gemerkten Chip)
+  const [picked, setPicked] = useState(null);
+  const chip = (picked?.term === term ? picked.chip : searchSeen.get(term)?.chip) || 'all';
   const setChip = (id) => {
-    setChipNow(id);
+    setPicked({ term, chip: id });
     seeSearch(term, { chip: id });
   };
-  const first = useRef(true);
-  useEffect(() => {
-    // Beim ersten Zeichnen gilt der gemerkte Chip; erst ein neuer Suchbegriff setzt zurück
-    if (first.current) first.current = false;
-    else setChipNow(searchSeen.get(term)?.chip || 'all');
-  }, [term]);
   const fromSpotify = (
     <Suspense fallback={null}>
-      <SpotifySearch term={term} open={open} ui={SPOTIFY_UI} first={spotifyFirst} />
+      <SpotifySearch term={typed} open={open} ui={SPOTIFY_UI} first={spotifyFirst} />
     </Suspense>
   );
   if (!data) {
     return (
       <>
         {spotifyFirst && fromSpotify}
-        <Status error={error} />
+        {error ? <Status error={error} /> : <SearchSkeleton />}
       </>
     );
   }
   const [albums, songs, found0, playlists, suggested] = data.results.map((d) => d.Items);
   // Die Künstler-Reihe: erst die Treffer, dann Vorschläge; das Top-Ergebnis kommt nur aus den Treffern
   const artists = [...found0, ...suggested];
+  // Unsichtbare Marke am Ende: Dauert die nächste Antwort länger, werden die alten Treffer blasser (start-plus.css)
+  const busy = waiting && (
+    <p className="sr-only sp-busy" role="status">
+      Sucht …
+    </p>
+  );
   if (!albums.length && !songs.length && !artists.length && !playlists.length) {
     return (
       <>
         {spotifyFirst && fromSpotify}
-        <Status empty={`In deiner Bibliothek gibt es nichts zu „${term}“.`} />
+        <SearchEmpty term={term} onRequest={onRequest} />
         {!spotifyFirst && fromSpotify}
-        <RequestHint onRequest={onRequest} />
+        {busy}
       </>
     );
   }
@@ -381,6 +457,7 @@ export function Search({ term, open, onRequest, spotifyFirst }) {
       )}
       {all && !spotifyFirst && fromSpotify}
       <RequestHint onRequest={onRequest} />
+      {busy}
     </>
   );
 }

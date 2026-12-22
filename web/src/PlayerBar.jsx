@@ -29,6 +29,12 @@ import { TrackContextMenu, TrackMenuItems } from './TrackMenu.jsx';
 import { useDnaPrefetch } from './dna.jsx';
 import './player-bar-desktop.css';
 import './player-polish.css';
+import { Heart } from './konzept/Heart.jsx';
+import Farbfeld from './konzept/Farbfeld.jsx';
+import { useCoverColorsOn } from './konzept/useCoverColorsOn.js';
+
+// Farbfeld im Mini-Player: deckend, ohne Auslauf nach unten
+const LEISTE = [[0, 1], [1, 1]];
 
 // Der große Player (NowPlaying) ist groß und öffnet sich erst auf Klick: Er liegt in einer eigenen Datei, die kurz nach
 // dem Start im Leerlauf vorgeladen wird. Er hängt nicht an React.lazy, sondern an `NowPlaying`, das erst nach dem
@@ -100,7 +106,7 @@ const QueueRow = memo(function QueueRow({ t, i, state, mark, fingers, touch, dra
         </button>
       )}
       {fingers && !current && grab && (
-        <button className="icon-btn queue-grip" data-queue-edit aria-label={`${t.name} verschieben`} {...touch.grip(i)}>
+        <button className="icon-btn queue-grip" data-queue-edit aria-label={`${t.name} verschieben`} {...touch.grip()}>
           <Icon name="menu" size={18} />
         </button>
       )}
@@ -161,11 +167,11 @@ function Queue({ onClose, docked = false }) {
   const narrow = useNarrow();
   // Das Tablet (PC-Layout mit Finger) nutzt dieselben Fingergesten: HTML-Ziehen taugt dort nicht
   const fingers = useTablet() || narrow;
-  const gestures = useQueueGestures({ move: moveInQueue, remove: removeFromQueue, setDragging, setOver });
+  const gestures = useQueueGestures({ move: moveInQueue, remove: removeFromQueue, setDragging });
   // Die Gesten hängen am Element (swipe.js) und lesen ihren Stand selbst; für die Zeilen genügt eine feste Hülle
   const gesturesNow = useRef(gestures);
   gesturesNow.current = gestures;
-  const touch = useMemo(() => ({ row: (i) => gesturesNow.current.row(i), grip: (i) => gesturesNow.current.grip(i) }), []);
+  const touch = useMemo(() => ({ row: (i) => gesturesNow.current.row(i), grip: () => gesturesNow.current.grip() }), []);
 
   // Am Handy ein Bottom-Sheet mit zwei Rastpunkten (halbe Höhe und Vollbild, siehe queueSheet in queueGestures.js)
   const sheetMode = narrow && !docked;
@@ -455,6 +461,7 @@ export default function PlayerBar() {
     return () => window.removeEventListener('app:command', onCommand);
   }, []);
   const narrow = useNarrow();
+  const coverColors = useCoverColorsOn();
   // Im schmalen Tablet-Bereich (Hochformat) startet die App ohne offene Fläche; der gemerkte Wert bleibt dabei
   // stehen und wird erst überschrieben, wenn man selbst eine Fläche öffnet oder schließt
   const startClosed = useRef(overlayArea());
@@ -573,6 +580,8 @@ export default function PlayerBar() {
       {docked === 'lyrics' && <LyricsDock track={track} onClose={closePanel} />}
       {docked === 'queue' && <Queue docked onClose={closePanel} />}
       <footer className="player">
+        {/* Handy: Der Mini-Player trägt dasselbe Farbfeld wie der große Player (konzept/licht.css) */}
+        {narrow && coverColors && track.imageId && <Farbfeld className="leiste-feld" imageId={track.imageId} fall={LEISTE} />}
         <span className="sr-only" aria-live="polite">
           {playing ? `Jetzt läuft ${track.name} von ${track.artist}` : ''}
         </span>
@@ -658,7 +667,7 @@ export default function PlayerBar() {
                 aria-label={favorite ? (!track.spotify ? 'Gespeichert, zu Playlist hinzufügen' : 'Aus den Favoriten entfernen') : 'Zu den Favoriten'}
                 title={favorite ? (!track.spotify ? 'Zu Playlist hinzufügen' : 'Aus den Favoriten entfernen (F)') : 'Zu den Favoriten (F)'}
               >
-                <Icon name={favorite ? 'heart-full' : 'heart'} />
+                <Heart on={favorite} id={track.id} />
               </button>
             )
           )}

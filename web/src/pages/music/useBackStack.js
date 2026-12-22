@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { isNative } from '../../api.js';
 import { takeMusicView } from '../../musicNav.js';
 import { morph } from '../../morph.js';
+import { blend, blendsOpen, closeFlight, fliesOpen, openFlight, stopFlight } from '../../konzept/platte.js';
 import { touchWide } from '../../tablet.js';
 import { rememberSearch } from './Search.jsx';
 
@@ -39,6 +40,8 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
   const termNow = useRef('');
   termNow.current = term;
   const open = useCallback((view, from) => {
+    // Läuft noch ein Öffnen, steht dessen Seite vielleicht erst bevor: jetzt zeigen, damit die Ebenen stimmen
+    stopFlight();
     if (termNow.current) rememberSearch(termNow.current, view);
     scrolls.current[depth.current] = scroller()?.scrollTop || 0;
     origins.current[depth.current] = from || null;
@@ -51,14 +54,16 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
     ahead.current = [];
     restore.current = 0;
     depth.current += 1;
-    morph(
-      () => {
-        setQuery('');
-        setTerm('');
-        setStack((current) => [...current, view]);
-      },
-      { name: 'cover', from, target: HEAD_COVER }
-    );
+    const update = () => {
+      setQuery('');
+      setTerm('');
+      setStack((current) => [...current, view]);
+    };
+    // Alben und Playlists am Handy und Tablet: die Karte wächst zur Seite (konzept/platte.js), am PC wechselt
+    // nur kurz der Inhalt; alles andere wie bisher
+    if (fliesOpen(view)) openFlight(update, view, from);
+    else if (blendsOpen(view)) blend(update, view.imageId);
+    else morph(update, { name: 'cover', from, target: HEAD_COVER });
   }, []);
 
   // Handy: Jeder Bereich der Leiste (Start, Suche, Bibliothek, auch Statistik und Freunde aus dem Menü) behält seine
@@ -93,6 +98,7 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
 
   useEffect(() => {
     const onPop = (e) => {
+      stopFlight();
       const target = e.state?.musicDepth || 0;
       // Jemand ist vorwärts gegangen (Vor-Taste, Wischgeste), ohne dass es eine Ebene dort gibt: sofort wieder zurück,
       // sonst stünde der Verlauf eine Ebene weiter als die Ansicht und Zurück wirkte erst beim zweiten Druck
@@ -131,7 +137,9 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
         arriving.current = null;
         if (entry) revive(entry);
       } else {
-        morph(update, { name: 'cover', to: () => origins.current[target], target: HEAD_COVER });
+        if (fliesOpen(stackNow.current.at(-1))) closeFlight(update, () => origins.current[target], stackNow.current.at(-1));
+        else if (blendsOpen(stackNow.current.at(-1))) blend(update);
+        else morph(update, { name: 'cover', to: () => origins.current[target], target: HEAD_COVER });
         // Der Fokus kehrt auf die Karte (oder den Link) zurück, von der man kam (sonst fiele er auf die Seite);
         // ein Eingabefeld (Suche) behält ihn
         const card = origins.current[target]?.closest('button, a');

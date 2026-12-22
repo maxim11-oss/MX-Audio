@@ -1,16 +1,19 @@
 import { fromAlbum, fromPlaylist } from './playsFrom.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cover, jf } from './api.js';
-import { coverOf as genreCoverOf, fetchOne as fetchOneCover, refresh as refreshCovers, subscribe as subscribeCovers } from './genreCovers.js';
+import { coverOf as genreCoverOf, fetchOne as fetchOneCover, keepTint, refresh as refreshCovers, subscribe as subscribeCovers, tintOf } from './genreCovers.js';
 import { Cover } from './Cover.jsx';
 import { Icon } from './icons.jsx';
+import { useTint } from './tint.js';
 import { useNarrow } from './narrow.js';
 import { toTrack, usePlayerActions } from './player.jsx';
 
 // Ein Regal auf der Startseite. Am Handy bleibt es bei Überschrift und Inhalt wie bisher. Am PC steht die
 // Überschrift links, rechts "Alle anzeigen"; der Inhalt (ein Raster) zeigt nur eine Zeile und klappt auf Wunsch
 // zum vollen Raster auf (siehe home-search.css).
-export function Shelf({ title, children }) {
+// size: Größe der Karten und Luft davor (start-plus.css), damit die Startseite einen Rhythmus hat statt lauter gleicher
+// Reihen: 'mixes' (groß), 'small', 'medium' oder 'large'. Ohne Angabe (Suche) alles wie gehabt.
+export function Shelf({ title, size, children }) {
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(true);
@@ -52,16 +55,18 @@ export function Shelf({ title, children }) {
     };
   }, [narrow, open]);
 
+  const sized = size ? `sp-shelf sp-${size}` : '';
   if (narrow) {
-    return (
+    const content = (
       <>
         <h2 className="section-title">{title}</h2>
         {children}
       </>
     );
+    return sized ? <section className={sized}>{content}</section> : content;
   }
   return (
-    <section className={open ? 'hs-shelf open' : 'hs-shelf'}>
+    <section className={['hs-shelf', open && 'open', sized].filter(Boolean).join(' ')}>
       <div className="hs-head">
         <h2 className="hs-title">{title}</h2>
         {(more || open) && (
@@ -123,7 +128,6 @@ export function QuickTiles({ tiles, open }) {
 
 // ── Suche: Alle durchsuchen ────────────────────────────────
 
-const PALETTE = ['#E13300', '#1E3264', '#8D67AB', '#E8115B', '#148A08', '#BA5D07', '#503750', '#477D95', '#DC148C', '#0D73EC', '#8C1932', '#27856A'];
 const STOP = new Set(['&', 'and', 'e', 'en', 'und', 'et', 'y']);
 const SYNONYM = { alternativa: 'alternative', electronique: 'electronic', elektronisch: 'electronic' };
 const ACRONYM = { edm: 'EDM', dj: 'DJ' };
@@ -168,12 +172,6 @@ export function groupGenres(items) {
   return result.sort((a, b) => b.albums - a.albums || a.name.localeCompare(b.name, 'de'));
 }
 
-const colorOf = (key) => {
-  let hash = 0;
-  for (const ch of key) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-  return PALETTE[hash % PALETTE.length];
-};
-
 // Die ersten Kacheln stehen beim Öffnen im Bild: Ihr Cover lädt sofort statt erst beim Scrollen
 const EAGER_TILES = 6;
 
@@ -181,6 +179,15 @@ function GenreTile({ group, index, ready, onOpen }) {
   const ref = useRef(null);
   const [art, setArt] = useState(() => genreCoverOf(group.key));
   const [broken, setBroken] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  // Die Fläche trägt die Farbe des Covers (tint.js, weiße Schrift bleibt lesbar). Gemessen wird erst, wenn das Bild der
+  // Kachel da ist, also nur, was man sieht; danach ist die Farbe gemerkt und steht beim nächsten Mal sofort.
+  const kept = tintOf(art);
+  const measured = useTint(loaded && !kept ? art : null);
+  const tint = kept || measured;
+  useEffect(() => {
+    if (measured) keepTint(art, measured);
+  }, [art, measured]);
   useEffect(() => {
     setArt(genreCoverOf(group.key));
     return subscribeCovers(() => setArt(genreCoverOf(group.key)));
@@ -210,20 +217,21 @@ function GenreTile({ group, index, ready, onOpen }) {
     };
   }, [group, missing, ready]);
   return (
-    <button ref={ref} className="gt-tile" style={{ background: colorOf(group.key) }} onClick={onOpen}>
+    <button ref={ref} className={group.name.length > 13 ? 'gt-tile long' : 'gt-tile'} onClick={onOpen}>
+      {tint && <span className={kept ? 'gt-tone' : 'gt-tone fresh'} style={{ background: tint }} />}
       <strong>{group.name}</strong>
       {art && !broken && (
         <span className="gt-art">
-          {/* Das Cover ist nur rund 50 Punkte groß: die kleine Stufe reicht auch bei dreifacher Pixeldichte */}
-          <img src={cover(art, 100)} alt="" loading={index < EAGER_TILES ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} />
+          <img src={cover(art, 180)} alt="" data-wait={loaded ? undefined : ''} onLoad={() => setLoaded(true)} loading={index < EAGER_TILES ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} />
         </span>
       )}
     </button>
   );
 }
 
-export function GenreTiles({ genres, open }) {
-  const groups = useMemo(() => groupGenres(genres), [genres]);
+// order (wahlweise): eigene Reihenfolge der Kacheln (Vergleich), sonst die meisten Alben zuerst
+export function GenreTiles({ genres, open, order }) {
+  const groups = useMemo(() => (order ? groupGenres(genres).sort(order) : groupGenres(genres)), [genres, order]);
   // Eine Sammelabfrage (oder der gemerkte Stand) statt einer Abfrage je Kachel
   const ready = useMemo(() => refreshCovers(groups), [groups]);
   return (

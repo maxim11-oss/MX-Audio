@@ -1,0 +1,419 @@
+/* ── Startseite und Suche: Feinschliff (21.12.2026) ─────────────────────────────────────────────────────────────
+   Aufbau und Reihenfolge bleiben. Neu sind Rhythmus (Größe und Luft je Reihe), echte Cover in den Mixen, Farbe im
+   Top-Ergebnis und ruhige Zustände beim Suchen. Zuletzt geladen (main.jsx), damit sich der Schritt als Ganzes prüfen
+   und zurücknehmen lässt. Bewegt wird nur opacity.
+
+   1. Rhythmus der Startseite   2. Mixe   3. Schnellzugriff   4. Top-Ergebnis   5. Laden, Warten, nichts gefunden
+   6. Zuletzt gesucht */
+
+/* ── 1. Rhythmus ───────────────────────────────────────────────────────────── */
+/* Reihen mit eigener Größe (Shelf size, HomeShelf.jsx): mixes > large > medium > small. Vor großen Reihen steht mehr
+   Luft als vor kleinen, so zerfällt die Seite in Gruppen statt in lauter gleiche Zeilen. */
+.sp-shelf > .section-title:first-child {
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  .sp-shelf {
+    margin-top: 2.25rem;
+  }
+  .sp-shelf > .section-title {
+    margin-bottom: 0.85rem;
+  }
+  .sp-mixes {
+    margin-top: 2rem;
+  }
+  .sp-top,
+  .sp-large {
+    margin-top: 2.75rem;
+  }
+  .sp-mixes > .mixes {
+    /* Zwei Mixe ganz, der dritte lugt hervor: Dann sieht man, dass es weitergeht */
+    grid-auto-columns: 45%;
+    gap: 0.85rem;
+  }
+  .sp-small > .grid.swipe {
+    grid-auto-columns: 29.5%;
+    gap: 0.7rem;
+  }
+  .sp-large > .grid.swipe {
+    grid-auto-columns: 46%;
+    gap: 0.85rem;
+  }
+  .sp-small .card strong {
+    font-size: 0.9rem;
+  }
+  .sp-small .card small {
+    font-size: 0.78rem;
+  }
+  .sp-large .card strong,
+  .sp-mixes .mix strong {
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+  .sp-mixes .mix small {
+    overflow: hidden;
+    font-size: 0.875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (min-width: 761px) {
+  /* Alle Überschriften einer Seite gleich groß (vorher 24 px in Regalen, 28 px darüber und darunter) */
+  html:not(.touch) .music .hs-title {
+    font: 700 1.75rem / 1.2 var(--body);
+    letter-spacing: -0.02em;
+  }
+  html .music .hs-shelf.sp-shelf {
+    margin-top: 2.25rem;
+  }
+  html .music :is(.hs-shelf.sp-large, .sp-top) {
+    margin-top: 3rem;
+  }
+  /* Die Karten haben 12 px Innenabstand, die Überschrift muss dafür nicht extra Luft haben */
+  html .music .hs-shelf .hs-head {
+    margin-bottom: 0.35rem;
+  }
+}
+/* Spalten je Reihe. Mixe füllen die Zeile immer ganz: So viele Spalten, wie es Mixe gibt */
+@media (min-width: 761px) {
+  html:not(.touch) .music .hs-shelf.sp-mixes .hs-body > .mixes {
+    grid-template-columns: repeat(auto-fit, minmax(max(8rem, 17%), 1fr));
+  }
+  html:not(.touch) .music .hs-shelf.sp-small .hs-body > .grid {
+    --pp-card: clamp(7.4rem, 13cqi, 9.5rem);
+  }
+  html:not(.touch) .music .hs-shelf.sp-large .hs-body > .grid {
+    --pp-card: clamp(9.5rem, 21cqi, 15rem);
+  }
+  html:not(.touch) .music .hs-shelf.sp-small .grid .card strong {
+    font-size: 0.9375rem;
+  }
+  html:not(.touch) .music .hs-shelf.sp-small .grid .card small {
+    font-size: 0.8125rem;
+  }
+  html:not(.touch) .music .hs-shelf.sp-small .grid .card-play {
+    /* Klein und in der Ecke: Mit 40 px reichte er bis in die Mitte der Karte, ein Klick dort spielte statt zu öffnen */
+    top: calc(12px + 100cqw - 40px);
+    right: 16px;
+    width: 36px;
+    height: 36px;
+  }
+  html:not(.touch) .music .hs-shelf.sp-large .grid .card strong {
+    font-size: 1.0625rem;
+  }
+}
+/* Tablet: dieselbe Staffelung mit etwas größeren Karten (Touch) */
+@media (min-width: 761px) {
+  html.touch .music .hs-shelf.sp-mixes .hs-body > .mixes {
+    grid-template-columns: repeat(auto-fit, minmax(max(8rem, 17%), 1fr));
+  }
+  html.touch .music .hs-shelf.sp-small .hs-body > .grid {
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  }
+  html.touch .music .hs-shelf.sp-large .hs-body > .grid {
+    grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  }
+}
+/* Viel Platz in der Mitte: Die acht meistgehörten Titel stehen zweispaltig, statt dass zwischen Titel und Dauer eine
+   Handbreit nichts steht. Reihenfolge spaltenweise, die Pfeiltasten laufen also weiter von oben nach unten. */
+@container pages (min-width: 1000px) {
+  html:not(.touch) .music .sp-top > .tracks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(4, auto);
+    grid-auto-flow: column;
+    column-gap: 1.5rem;
+  }
+}
+
+/* ── 2. Mixe: echtes Cover im Ton des Mixes, darüber das Zeichen ───────────── */
+.mix-face {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 1 / span 2;
+  display: block;
+  aspect-ratio: 1;
+  isolation: isolate;
+  background: var(--mix-ground);
+}
+/* Unter dem Cover liegt die Farbe des Zeichens: Das Cover bringt nur seine Helligkeit mit (luminosity) und nimmt den
+   Ton des Mixes an. Darüber dunkelt der Grund ab, damit das Zeichen auf jedem Cover klar steht. */
+.mix-face:has(> .mix-cover:not([data-wait])) {
+  background: var(--mix-ink);
+}
+.mix-face > .mix-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: luminosity;
+}
+.mix-face > .mix-cover[data-wait] {
+  opacity: 0;
+}
+.mix-face:has(> .mix-cover)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--mix-ground);
+  opacity: 0.82;
+}
+.mix-face:has(> .mix-cover[data-wait])::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mix-face:has(> .mix-cover)::before {
+    transition: opacity var(--m-slower) var(--m-ease-out);
+  }
+}
+.mix-face > .mix-emblem {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.mix-art > .mix-play {
+  z-index: 3;
+}
+.sp-mixes .mix-art {
+  border-radius: 8px;
+}
+/* Die feine Innenlinie aus wumms.css lag unter dem Bild */
+.mix-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  pointer-events: none;
+}
+
+/* ── 3. Schnellzugriff ─────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .quick-tile .cover {
+    border-radius: 0;
+  }
+  .quick-tile > span:not(.cover) {
+    /* 360 px breit: „Abendrunde“ passt noch in eine Zeile */
+    font-size: clamp(0.8rem, 3.6vw, 0.875rem);
+    letter-spacing: -0.005em;
+  }
+}
+
+/* ── 4. Top-Ergebnis: Fläche in der Farbe des Covers ───────────────────────── */
+.top-result-main {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.top-result-tone {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.top-result-tone.fresh {
+  animation: appear var(--m-slow) var(--m-ease-out) backwards;
+}
+.top-result .top-result-main .cover {
+  width: 8rem;
+  height: 8rem;
+  margin-bottom: 1.1rem;
+  box-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.65), 0 2px 6px rgb(0 0 0 / 0.3);
+}
+.top-result .top-result-main strong {
+  font-size: 2rem;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+/* Auf der Farbe trägt gedämpftes Grau nicht: Weiß mit 86 % bleibt über 4,5:1 (Fläche höchstens OKLCH 0,5) */
+.top-result-main:has(> .top-result-tone) small {
+  color: rgb(255 255 255 / 0.86);
+}
+/* Hover hellt die ganze Karte auf; die Fläche darunter ist von der Farbe verdeckt */
+@media (hover: hover) {
+  html:not(.touch) .top-result-main:has(> .top-result-tone):hover {
+    filter: brightness(1.07);
+  }
+}
+@media (min-width: 761px) {
+  html .music .search-top.has-songs > .top-result .top-result-main {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+  }
+  html .music .search-top.has-songs > .top-result .top-result-main .cover {
+    margin-bottom: auto;
+  }
+  html .music .search-top.has-songs > .top-result .top-result-main strong {
+    margin-top: 1.1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .top-result-tone.fresh {
+    animation: none;
+  }
+}
+
+/* ── 5. Laden, Warten, nichts gefunden ─────────────────────────────────────── */
+/* Kommt die Antwort schnell, sieht man die Platzhalter gar nicht erst */
+.sp-wait {
+  --sp-fill: color-mix(in srgb, var(--ink) 9%, transparent);
+  animation: appear var(--m-base) var(--m-ease-out) 180ms backwards;
+}
+.sp-wait :is(i, b) {
+  display: block;
+  border-radius: 4px;
+  background: var(--sp-fill);
+}
+.sp-wait-chips {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.6rem 0 2rem;
+}
+.sp-wait-chips i {
+  width: 4rem;
+  height: 2rem;
+  border-radius: 999px;
+}
+.sp-wait-chips i:first-child {
+  width: 3rem;
+}
+.sp-wait-chips i:nth-child(4) {
+  width: 5rem;
+}
+.sp-wait-card {
+  display: grid;
+  align-content: end;
+  max-width: 26rem;
+  min-height: 15rem;
+  padding: 1rem 1rem 1.1rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.sp-wait-card i {
+  width: 8rem;
+  height: 8rem;
+  margin-bottom: 1.1rem;
+}
+.sp-wait-card b {
+  width: 60%;
+  height: 1.6rem;
+}
+.sp-wait-card b + b {
+  width: 34%;
+  height: 0.8rem;
+  margin-top: 0.7rem;
+}
+.sp-wait-rows {
+  display: grid;
+  align-content: start;
+  margin-top: 2rem;
+}
+.sp-wait-rows span {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  align-content: center;
+  column-gap: 0.75rem;
+  row-gap: 0.45rem;
+  height: 3.9rem;
+}
+.sp-wait-rows i {
+  grid-row: 1 / span 2;
+  width: 3rem;
+  height: 3rem;
+}
+.sp-wait-rows b {
+  align-self: end;
+  width: 46%;
+  height: 0.8rem;
+}
+.sp-wait-rows b + b {
+  align-self: start;
+  width: 30%;
+  height: 0.7rem;
+}
+@container pages (min-width: 820px) {
+  html:not(.touch) .sp-wait-top {
+    display: grid;
+    grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr);
+    column-gap: 1.5rem;
+  }
+  html:not(.touch) .sp-wait-card {
+    max-width: none;
+  }
+  html:not(.touch) .sp-wait-rows {
+    margin-top: 0;
+  }
+}
+/* Beim Weitertippen bleiben die alten Treffer stehen. Erst wenn die Antwort spürbar dauert, werden sie blasser */
+.pane:has(> .sp-busy) > :not(.search-chips, .search-top, .sr-only),
+.pane:has(> .sp-busy) > .search-top > * {
+  opacity: 0.5;
+  transition: opacity var(--m-slow) var(--m-ease-out) 500ms;
+}
+.sp-none {
+  display: grid;
+  justify-items: center;
+  max-width: 30rem;
+  margin: clamp(3.5rem, 16vh, 8rem) auto 2.5rem;
+  text-align: center;
+}
+.sp-none h2 {
+  margin: 0;
+  font: 700 1.6rem/1.2 var(--body);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.sp-none p {
+  margin: 0.6rem 0 1.5rem;
+  color: var(--dim);
+  font-size: 1rem;
+  text-wrap: balance;
+}
+.sp-none .secondary {
+  min-height: 44px;
+}
+
+/* ── 6. Zuletzt gesucht (Handy) ────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .search-recent {
+    margin-bottom: 2.25rem;
+  }
+  .search-recent-item {
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+    border-radius: 4px;
+  }
+  .search-recent-icon {
+    width: 3.25rem;
+  }
+  /* „Alle löschen“ schließt rechts mit den Kreuzen darunter ab */
+  .search-recent-head .ghost {
+    min-height: 44px;
+    margin-right: -0.4rem;
+    padding-inline: 0.9rem;
+  }
+  .search-recent li > .icon-btn {
+    margin-right: -0.4rem;
+  }
+}
+
+/* Tippflächen am Handy: Chips und „Bei Lidarr anfragen“ sind kleiner gezeichnet als 44 px, reagieren aber auf 44 px */
+@media (max-width: 760px) {
+  .search-chips button,
+  .request-hint .link {
+    position: relative;
+  }
+  .search-chips button::after,
+  .request-hint .link::after {
+    content: '';
+    position: absolute;
+    inset: -8px -4px;
+  }
+  .request-hint .link::after {
+    inset: -11px -8px;
+  }
+}

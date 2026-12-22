@@ -216,6 +216,12 @@
   html.touch .music .dd-head.dd-head.dd-head .actions {
     gap: 1rem;
   }
+  /* Hochkant neben der Bibliothek hat eine eigene Playlist sieben Knöpfe: enger, sonst ragt „Liste“ über den Rand */
+  @media (max-width: 1000px) {
+    html.touch .music .dd-head.dd-head.dd-head .actions:has(> .pm-act) {
+      gap: 0.5rem;
+    }
+  }
 
   /* ── Player-Leiste: größere Knöpfe, Regler mit großem Daumen ── */
   html.touch .player {

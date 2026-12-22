@@ -800,8 +800,8 @@ dialog.settings {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-/* Handy hochkant: In Listen mit Cover bleibt der Platz für Titel und Künstler. Nummer, Wiedergaben und Länge
-   fallen weg; der laufende Titel ist an seiner Farbe zu erkennen. */
+/* Handy hochkant: In Listen mit Cover bleibt der Platz für Titel und Künstler. Wiedergaben und Länge fallen weg,
+   die Nummer schon ab 760 px (siehe „Titelzeilen wie bei Finamp“); der laufende Titel ist an seiner Farbe zu erkennen. */
 @media (max-width: 480px) {
   .track.with-cover,
   .track.with-cover.with-plays {
@@ -809,7 +809,6 @@ dialog.settings {
     gap: 0.65rem;
     padding-left: 0.5rem;
   }
-  .track.with-cover .track-no,
   .track.with-cover .track-plays,
   .track.with-cover > .mono.dim {
     display: none;
@@ -1491,11 +1490,15 @@ dialog.settings {
   .track.with-cover,
   .track.with-cover.with-plays {
     grid-template-columns: 3rem minmax(0, 1fr);
+    /* Was neben Cover und Titel noch sichtbar ist (Wiedergaben, Länge, „Nicht vorhanden“), bekommt je eine eigene
+       Spalte in derselben Zeile. Zwischen 481 und 760 px brachen diese Zellen sonst in weitere Zeilen um. */
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
     gap: 0.8rem;
     padding-left: 0;
   }
-  .tracks li.missing .track.with-cover {
-    grid-template-columns: 3rem minmax(0, 1fr) auto;
+  .track.with-cover .track-no {
+    display: none;
   }
   .track.with-cover .cover {
     width: 3rem;

@@ -1,7 +1,6 @@
 .stats .sx-recaps .story-entry {
   gap: 0.9rem;
   padding: 0.65rem 1rem 0.65rem 0.65rem;
-  border: 1px solid var(--line);
 }
 .story-entry-pic {
   display: grid;
@@ -11,8 +10,8 @@
   width: 3.25rem;
   height: 3.75rem;
   border-radius: 6px;
-  background: #412419;
-  color: #ffbb8e;
+  background: rgb(0 0 0 / 0.25);
+  color: #fff;
 }
 .story-entry-pic img.cover {
   width: 100%;
@@ -177,6 +176,9 @@ dialog.stat-story:focus-visible {
   background: #f3f1ee;
   color: #0d0d0e;
 }
+.story-foot button:disabled {
+  opacity: 0.55;
+}
 .story-note {
   position: absolute;
   inset: auto 0 1.1rem;
@@ -235,5 +237,29 @@ dialog.stat-story:focus-visible {
   }
   .story-foot {
     padding-bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* Zweite Leinwand fürs Wischen: hängt neben der Szene, siehe useStorySwipe.js */
+.story-stage canvas {
+  will-change: transform;
+}
+.story-stage canvas.story-ghost {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* Beim Halten treten die Bedienelemente zurück */
+.story-top,
+.story-foot {
+  transition: opacity var(--m-base) var(--m-ease-out);
+}
+.story-stage[data-held] :is(.story-top, .story-foot) {
+  opacity: 0;
+}
+@media (max-width: 420px) {
+  .story-foot button {
+    padding-inline: 0.4rem;
+    font-size: 0.875rem;
   }
 }

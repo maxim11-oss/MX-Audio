@@ -15,7 +15,8 @@ import { versionIndex } from './sameSong.js';
 
 const JELLYFIN_ID = /^[0-9a-f]{32}$/;
 
-export function createHearts({ save, load, now = Date.now, grace = 5000 }) {
+// onLike(id): jemand hat gerade ein Herz gesetzt (nicht: eine Liste kam an)
+export function createHearts({ save, load, onLike, now = Date.now, grace = 5000 }) {
   let list = null; // Jellyfin-Einträge mit Herz, null = noch nicht geladen
   let complete = false; // Liste vollständig (nicht mehr Favoriten als geladen)
   let index = versionIndex(null);
@@ -88,6 +89,7 @@ export function createHearts({ save, load, now = Date.now, grace = 5000 }) {
     const mark = ++seq;
     const before = new Map(ids.map((id) => [id, mine.get(id)]));
     for (const id of ids) mine.set(id, { on, item: id === item.id ? item : mine.get(id)?.item, seq: mark, savedAt: null });
+    if (on) onLike?.(item.id);
     emit();
     const job = chain.then(async () => {
       const results = await Promise.allSettled(ids.map((id) => save(id, on, item)));

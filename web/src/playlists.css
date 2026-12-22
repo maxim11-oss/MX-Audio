@@ -29,9 +29,9 @@
     border-radius: 4px;
   }
 }
-/* Seitenleiste am PC */
+/* Seitenleiste am PC (.grid dazu, sonst gewinnt oben .grid.rows mit 56 px Breite und das Cover ist nicht quadratisch) */
 @media (min-width: 761px) {
-  .side-lib .card > .pm-art {
+  .grid.side-lib .card > .pm-art {
     grid-row: 1 / span 2;
     width: 48px;
     height: 48px;

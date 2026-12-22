@@ -14,6 +14,7 @@ import VideoSwitch from './VideoSwitch.jsx';
 import { useArtist } from './useArtist.js';
 import { CreditsPanelCard } from './credits.jsx';
 import { DnaCard } from './dna.jsx';
+import { Heart } from './konzept/Heart.jsx';
 
 // Rechte Spalte am PC, wie „Läuft gerade“ bei Spotify: großes Cover, Titel, Künstler, was als Nächstes kommt
 export default function NowPanel({ onBig, onQueue, onClose }) {
@@ -85,7 +86,7 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
             aria-label={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
             title={favorite ? 'Aus den Favoriten entfernen' : 'Zu den Favoriten'}
           >
-            <Icon name={favorite ? 'heart-full' : 'heart'} />
+            <Heart on={favorite} id={track.id} />
           </button>}
         </div>
         {source && <p className="now-panel-source mono">{source}</p>}

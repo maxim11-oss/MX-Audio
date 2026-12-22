@@ -1379,19 +1379,6 @@
   .np-queue li.swiping.armed::before {
     opacity: 1;
   }
-  .np-queue li.drop-before {
-    box-shadow: inset 0 2px 0 var(--accent);
-  }
-  .np-queue li.drop-after {
-    box-shadow: inset 0 -2px 0 var(--accent);
-  }
-  .np-queue li.dragging {
-    position: relative;
-    z-index: var(--np-z-inhalt);
-    opacity: 1;
-    background: var(--panel-2);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
-  }
   .np-side.open.queue-sheet .np-queue {
     padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
     overscroll-behavior: contain;

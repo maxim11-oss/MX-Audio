@@ -7,6 +7,7 @@ import { createShare, sendPlaylist, sendTrack, socialErrorText, useFriends, useS
 import { notice } from './toast.js';
 import { initial } from './util.js';
 import { useUserImage } from './MyAvatar.jsx';
+import { Switch } from './settings/parts.jsx';
 
 // „Mit Freund teilen“: ein Titel geht als Karte in den Chat, eine Playlist wird live freigegeben (Lesezugriff über
 // die Jellyfin-Freigabe, mit „Darf mitbearbeiten“ auch Schreibzugriff) und als Karte in den Chat gelegt. Die Menüs rufen shareWithFriend(target) auf; Music.jsx
@@ -67,6 +68,32 @@ export default function ShareSheet({ Frame }) {
   return <Body key={target.key} target={target} Frame={Frame} onClose={() => setTarget(null)} />;
 }
 
+// Was geteilt wird, mit Bild: Die Menüs geben nur Kennung und Namen mit, Cover und Künstler kommen von Jellyfin
+function Shared({ target }) {
+  const [item, setItem] = useState(null);
+  const playlist = target.type === 'playlist';
+  useEffect(() => {
+    if (playlist) return undefined;
+    let alive = true;
+    jf('Items', { ids: target.id })
+      .then((data) => alive && setItem(data.Items?.[0] || null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [target.id, playlist]);
+  const sub = playlist ? 'Playlist' : target.sub || item?.Artists?.join(', ') || item?.AlbumArtist || 'Titel';
+  return (
+    <div className="soc-shared">
+      {playlist ? <PlaylistArt id={target.id} imageId={null} size={240} /> : <Cover id={item?.AlbumPrimaryImageTag ? item.AlbumId : null} size={240} />}
+      <span>
+        <strong>{target.name}</strong>
+        <small>{sub}</small>
+      </span>
+    </div>
+  );
+}
+
 function Body({ target, Frame, onClose }) {
   const { friends, loaded } = useFriends();
   const [busy, setBusy] = useState(null);
@@ -95,23 +122,19 @@ function Body({ target, Frame, onClose }) {
         <div className="pm-pick soc-share">
           <header className="pm-pick-head">
             <h2>Mit Freund teilen</h2>
-            <p className="dim">{target.name}</p>
           </header>
+          <Shared target={target} />
           {playlist && (
             <label className="soc-collab">
-              <input type="checkbox" checked={canEdit} onChange={(e) => setCanEdit(e.target.checked)} />
               <span>
                 <strong>Darf mitbearbeiten</strong>
-                <small>Gemeinsame Playlist: Titel hinzufügen und entfernen</small>
+                <small>Titel hinzufügen und entfernen</small>
               </span>
+              <Switch checked={canEdit} onChange={setCanEdit} label="Darf mitbearbeiten" />
             </label>
           )}
           {playlist && (
-            <p className="soc-note">
-              {canEdit
-                ? 'Die Playlist wird live geteilt: Dein Freund kann sie abspielen und Titel hinzufügen oder entfernen. Rollen änderst du im Playlistkopf unter „Geteilt mit“.'
-                : 'Die Playlist wird live geteilt: Dein Freund sieht Änderungen und kann sie abspielen, aber nicht ändern. Du kannst die Freigabe im Chat jederzeit beenden.'}
-            </p>
+            <p className="soc-note">{canEdit ? 'Änderungen sehen alle sofort. Rollen änderst du im Playlistkopf unter „Geteilt mit“.' : 'Änderungen sieht dein Freund sofort. Beenden kannst du die Freigabe jederzeit im Chat.'}</p>
           )}
           <div className="pm-pick-list">
             {error && (
@@ -119,7 +142,12 @@ function Body({ target, Frame, onClose }) {
                 {error}
               </p>
             )}
-            {!loaded && <p className="widget-note" role="status">Freunde werden geladen …</p>}
+            {!loaded && (
+              <div className="soc-skeleton" role="status" aria-label="Freunde werden geladen">
+                <span />
+                <span />
+              </div>
+            )}
             {loaded && !friends.length && <p className="widget-note">Du hast noch keine Freunde. Such unter „Freunde“ nach einem Konto und schick eine Anfrage.</p>}
             {friends.length > 0 && (
               <ul>
@@ -131,7 +159,9 @@ function Body({ target, Frame, onClose }) {
                         <strong>{friend.name}</strong>
                         {busy === friend.id && <small>Wird gesendet …</small>}
                       </span>
-                      <Icon name="send" size={18} />
+                      <span className="soc-send" aria-hidden="true">
+                        <Icon name="send" size={18} />
+                      </span>
                     </button>
                   </li>
                 ))}

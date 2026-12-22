@@ -74,14 +74,19 @@ export function ArtistDetail({ id, name, open, preview }) {
   const kind = kinds.find(([key]) => key === disco) || kinds[0];
   const bio = String(artist.Overview || '').replace(/<[^>]*>/g, '').trim();
   const photo = data ? imageOf(artist) : art.id;
-  const pin = data && { type: 'artist', id, name: artist.Name || name, imageId: imageOf(artist) || null, sub: 'Künstler' };
+  // „Beliebt“ und „am meisten gehört“ nur, wenn wirklich etwas gehört wurde
+  const heard = played.length > 0;
+  // Solange nicht feststeht, ob es ein Bild gibt, bleibt der Platz dafür frei: So rutscht die Seite nicht nach, wenn es kommt
+  const hero = Boolean(photo) || !data;
+  // plain: eine Spalte. Mit Bild steht der Name darauf; ohne eigenes Bild zeigt nur der PC das neueste Album daneben
+  const headClass = ['detail tinted dd-head artist-head', hero && 'has-hero', (hero || narrow || !art.id) && 'plain'].filter(Boolean).join(' ');
+  // Erst mit Bild oder fertigen Daten: Sonst läge der Künstler ohne Bild in der Bibliothek
+  const pin = (data || photo) && { type: 'artist', id, name: artist.Name || name, imageId: photo || null, sub: 'Künstler' };
   return (
     <>
       <DetailBar title={artist.Name || name} tint={tint} past={past} from={fromArtist(id, artist.Name || name)} onPlay={playAll} />
-      <header ref={headRef} className={(art.id ? (art.round ? 'detail tinted artist' : 'detail tinted') : 'detail tinted plain') + ' dd-head' + (data && !photo ? ' no-photo' : '')} style={ddStyle(tint, art.id)}>
-        {/* Immer dieselbe Größe: Mit 360 beim Laden und 520 danach war es eine neue Adresse, das Bild lud neu und
-            der Kreis stand kurz leer */}
-        {art.id && <Cover id={art.id} size={520} eager />}
+      <header ref={headRef} className={headClass} style={ddStyle(tint, art.id)}>
+        {hero ? <ArtistHero id={photo} /> : !narrow && art.id && <Cover id={art.id} size={520} eager />}
         <div>
           <h1 className={titleStep(artist.Name || name)}>{artist.Name || name}</h1>
           <p className="dd-meta">{['Künstler', ...(data ? artistCounts(albums.length, singles.length) : [])].join(' · ')}</p>
@@ -103,7 +108,7 @@ export function ArtistDetail({ id, name, open, preview }) {
       {!data && <Status />}
       {narrow && popular.length > 0 && (
         <>
-          <h2 className="section-title">Beliebt</h2>
+          <h2 className="section-title">{heard ? 'Beliebt' : 'Titel'}</h2>
           <TrackList items={popular} showAlbum showPlays from={fromArtist(id, artist.Name || name)} />
           {top.Items.length > 5 && (
             <button className="ghost artist-more" onClick={() => setMoreTop(!moreTop)} aria-expanded={moreTop}>
@@ -112,10 +117,10 @@ export function ArtistDetail({ id, name, open, preview }) {
           )}
         </>
       )}
-      {!narrow && played.length > 0 && (
+      {!narrow && top.Items.length > 0 && (
         <>
-          <h2 className="section-title">Von dir am meisten gehört</h2>
-          <TrackList items={played} showAlbum showPlays table from={fromArtist(id, artist.Name || name)} />
+          <h2 className="section-title">{heard ? 'Von dir am meisten gehört' : 'Titel'}</h2>
+          <TrackList items={heard ? played : top.Items.slice(0, 5)} showAlbum showPlays table from={fromArtist(id, artist.Name || name)} />
         </>
       )}
       {narrow && kind && (
@@ -136,7 +141,9 @@ export function ArtistDetail({ id, name, open, preview }) {
       {!narrow && albums.length > 0 && (
         <>
           <h2 className="section-title">Alben</h2>
-          <AlbumGrid albums={albums} open={open} />
+          <div className="artist-albums">
+            <AlbumGrid albums={albums} open={open} />
+          </div>
         </>
       )}
       {!narrow && singles.length > 0 && (
@@ -169,13 +176,34 @@ export function ArtistDetail({ id, name, open, preview }) {
   );
 }
 
+// Das Künstlerbild groß im Kopf. Unten liegt die Fassung, die schon beim Öffnen da ist (dieselbe Adresse wie bisher,
+// kein zweites Laden), darüber blendet die scharfe ein: Über die volle Breite war die kleine auf dem Handy unscharf.
+function ArtistHero({ id }) {
+  return (
+    <span className="artist-hero" aria-hidden="true">
+      {id && (
+        <span className="artist-hero-art">
+          <Cover id={id} size={520} eager />
+          <Cover id={id} size={960} eager className="sharp" />
+        </span>
+      )}
+    </span>
+  );
+}
+
 function RelatedArtists({ artist, tracks, narrow, open }) {
   const { data } = useLoad(() => similarArtists(artist, tracks, jf), [artist.Id]);
   if (!data?.length) return null;
   return (
     <>
       <h2 className="section-title">{narrow ? 'Fans mögen auch' : 'Ähnliche Künstler'}</h2>
-      {narrow ? <ArtistRow artists={data} open={open} /> : <ArtistGrid artists={data.slice(0, 8)} open={open} />}
+      {narrow ? (
+        <ArtistRow artists={data} open={open} />
+      ) : (
+        <div className="artist-similar">
+          <ArtistGrid artists={data.slice(0, 8)} open={open} />
+        </div>
+      )}
     </>
   );
 }

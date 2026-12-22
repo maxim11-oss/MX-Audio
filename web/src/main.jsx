@@ -47,6 +47,16 @@ import './press.css';
 import './calm-touch.css';
 // Mehr Wumms (17.12.2026): zuletzt, damit es die Werte davor übertrifft
 import './wumms.css';
+// Licht, Tiefe und Bewegung der App-Hülle (21.12.2026); danach die einzelnen Bereiche, damit ihre Regeln gewinnen
+import './konzept/plus.css';
+import './konzept/licht.css';
+import './konzept/platte.css';
+import './start-plus.css';
+import './freunde-plus.css';
+import './songtext-plus.css';
+import './kuenstler-plus.css';
+import './bibliothek-plus.css';
+import './queue-drag.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';

@@ -14,6 +14,15 @@ export const fromDna = (id, name) => ({ type: 'dna', id, label: 'Aus SongDNA', n
 // ── Daten ──
 // Eine Anfrage je Pfad, gemerkt: Die Karte im Player und die Seite fragen dasselbe, der Server soll es nur einmal tun
 const memory = new Map();
+// Letzter bekannter Stand je Pfad, sofort lesbar: Eine Seite, deren Daten schon da sind (Vorladen, Zurück), steht im
+// ersten Bild fertig da statt erst „wird geladen“ zu zeigen
+const latest = new Map();
+// Bild je Person aus allen bisherigen Antworten: Die Paar-Seite zeigt beide Gesichter, bevor ihre Daten da sind
+const faces = new Map();
+export const faceOf = (key) => faces.get(key) || null;
+const learnFaces = (data) => {
+  for (const person of [data?.person, data?.a, data?.b, ...(data?.people || []), ...(data?.partners || [])]) if (person?.imageId) faces.set(person.key, person.imageId);
+};
 export function ask(path) {
   let job = memory.get(path);
   if (!job) {
@@ -21,6 +30,10 @@ export function ask(path) {
       (data) => {
         // Noch ohne MusicBrainz: nicht merken, die nächste Frage holt den neueren Stand
         if (data?.complete === false) memory.delete(path);
+        learnFaces(data);
+        latest.delete(path);
+        latest.set(path, data);
+        if (latest.size > 60) latest.delete(latest.keys().next().value);
         return data;
       },
       (err) => {
@@ -43,7 +56,7 @@ const refreshPause = (round) => REFRESH_PAUSES[round] ?? 3000;
 
 // path null: nichts fragen (Karte ohne passenden Titel)
 export function useDna(path) {
-  const [state, setState] = useState({ path: null, data: null, error: null });
+  const [state, setState] = useState(() => ({ path, data: latest.get(path) || null, error: null }));
   const [attempt, setAttempt] = useState(0);
   const [refresh, setRefresh] = useState({ path, n: 0 });
   const round = refresh.path === path ? refresh.n : 0;
@@ -60,8 +73,13 @@ export function useDna(path) {
           timer = setTimeout(() => setRefresh({ path, n: round + 1 }), refreshPause(round));
         }
       })
-      // Beim Nachfragen bleibt der letzte Stand stehen; nur ohne Stand zeigt die Seite den Fehler
-      .catch((err) => alive && !round && setState({ path, data: null, error: err.message || 'Nicht erreichbar' }));
+      // Steht schon etwas da, bleibt es stehen (dann nur später noch einmal fragen); nur ohne Stand zeigt die Seite den Fehler
+      .catch((err) => {
+        if (!alive) return;
+        const known = latest.get(path);
+        if (!known) setState({ path, data: null, error: err.message || 'Nicht erreichbar' });
+        else if (known.complete === false && round < REFRESH_TRIES) timer = setTimeout(() => setRefresh({ path, n: round + 1 }), refreshPause(round));
+      });
     return () => {
       alive = false;
       clearTimeout(timer);

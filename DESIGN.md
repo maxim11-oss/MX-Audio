@@ -78,14 +78,18 @@ dunkle Flächen, weißer Text, Grün als einziger Akzent. Das steht auch so in d
 (`styles.css`, `spotify-desktop.css`, `stats-spotify.css`, `profile-spotify.css`, `size-*.css`). Cover und
 Schrift tragen die Seite; die Oberfläche tritt zurück, sobald Musik läuft.
 
-Von der Farbe des Covers hängen nur drei Dinge ab: der große Player (`.np`), die Köpfe der Album-, Playlist- und
-Künstlerseiten und am PC der Verlauf oben im Inhalt. Alles andere hat feste Werte (siehe Colors).
+Farbe kommt nur aus Covern und Fotos. Das Cover des laufenden Titels liegt als weiches Licht hinter der ganzen App
+(`konzept/licht.css`, `Licht.jsx`), dazu tragen der große Player (`.np`), die Köpfe der Album-, Playlist- und
+Künstlerseiten, Genre-Kacheln, das Top-Ergebnis der Suche und die Mixe die Farbe ihres eigenen Covers. Alles andere hat
+feste Werte (siehe Colors).
 
 Das Aussehen entsteht in Schichten, die nach Gerät getrennt sind: `styles.css` (Basis), `phone.css` und
 `player-phone.css` (Handy, unter 761 px), `tablet.css` (Klasse `html.touch` ab 761 px), `desktop.css`,
 `spotify-desktop.css`, `size-*.css` (PC, Maße wie Spotify). Die Ladereihenfolge steht in `web/src/main.jsx` und
 darf nur mit einem Vergleich der berechneten Stile geändert werden (`test/ui/styleSnapshot.mjs`,
-`test/ui/pageSnapshot.mjs`).
+`test/ui/pageSnapshot.mjs`). Zuletzt laden die Schichten vom 21.12.2026: `konzept/*.css` (Hülle), danach je Bereich
+`start-plus.css`, `freunde-plus.css`, `songtext-plus.css`, `kuenstler-plus.css`, `bibliothek-plus.css`. Ihre Regeln bleiben
+auf den eigenen Bereich begrenzt: Eine Regel für `.mix-art` ohne Vorsatz trifft auch die Bilder der Playlists.
 
 Ausdrücklich unerwünscht: heller Standard, Milchglas, Lichthöfe, Emojis als Symbole, neue Effekte ohne Anlass.
 
@@ -113,7 +117,9 @@ Alle Tokens stehen in `:root` in `web/src/styles.css`.
   und Playlistseiten nutzen `--head-tint` (Handy) und `--dd-tint` (PC), die Statistik `--sx-tint`, das Profil
   `--px-tint`. Weiße Schrift auf diesen Farben bleibt lesbar (4,5:1).
 - Das Orange der Marke (`#D97757`) steht nur im App-Icon, nicht in der Oberfläche. Die Zeichen der Mixe tragen
-  feste Farben (Cover, nicht Oberfläche).
+  feste Farben (Cover, nicht Oberfläche); dahinter liegt abgedunkelt ein Cover aus dem Mix, jeden Tag ein anderes.
+- **Licht:** `--raum` ist der Grund mit 9 % Coverfarbe, `--licht-ohne`, `--licht-pause` und `--licht-an` die Stärke ohne
+  Titel, in Pause und beim Spielen. Höchstens 0,72, sonst hält die graue Zweitschrift keine 4,5:1 mehr.
 
 Noch nicht vereinheitlicht: Fehlerfarben (`#ff7a66`, `#ff8a7a`, `#ffb0a4`, `#ff5a5f`, `#e22134`), viele Weiß-Deckkräfte,
 `--faint` gegen `--dim`. Ein Vorschlag steht in `audit-2/design-vorschlag.md`.
@@ -177,6 +183,7 @@ gibt es noch nicht.
 - **Titelliste:** Zeilen mit Nummer, kleinem Cover, Titel und Künstler, Dauer in der Textschrift mit gleich breiten
   Ziffern (auch in der Warteschlange), Herz und Menü. Klick wählt,
   Doppelklick spielt, Strg und Umschalt erweitern die Auswahl, Pfeiltasten wandern.
+- **SongDNA-Netz:** Das Mausrad scrollt die Seite; Umschalt + Rad oder seitliches Wischen schiebt das Netz.
 - **Seitenleiste:** Einträge mit Symbol und Text, gedämpft; aktiver Eintrag weiß.
 
 - **Wochen- und Monatsrückblick** (`StatStory.jsx`, `wrapped/`): eigene Bildsprache, gilt nur dort. Kein Fenster, die Szene

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { orderActivity } from './activityOrder.js';
 import { api, jf } from './api.js';
@@ -12,6 +12,7 @@ import { toTrack, usePlayerActions, usePlayerValue } from './player.jsx';
 import { Switch } from './settings/parts.jsx';
 import { Avatar } from './ShareSheet.jsx';
 import { chatNoticeSeen, loadMe, refreshLists, saveMe, sendText, showChat, showProfile, socialErrorText, useFriends, useMyProfile, useSocialAvailable } from './social.js';
+import { useTint } from './tint.js';
 import { notice } from './toast.js';
 import { TrackMenuItems } from './TrackMenu.jsx';
 import './friend-activity.css';
@@ -31,6 +32,8 @@ const subscribe = (fn) => {
   listeners.add(fn);
   return () => listeners.delete(fn);
 };
+// Mehrere Stellen fragen zugleich (Chat und Liste nebeneinander): Was gerade erst kam, wird nicht noch einmal geholt
+const loadStale = () => Date.now() - loadedAt > 5000 && load();
 async function load() {
   loadedAt = Date.now();
   try {
@@ -47,14 +50,14 @@ async function load() {
 // Bild kommt. Ohne das Letzte blieb nach einem Abstecher auf andere Seiten der Stand vom Start der App stehen: Die
 // Startseite zeigte beim eigenen Konto den beim Start wiederhergestellten Titel als „Pausiert“, obwohl längst ein
 // anderer lief (Maxim 6.12., Street Lights statt War Hero).
-function useActivity(root) {
+function useUsers(root) {
   const { users } = useSyncExternalStore(subscribe, () => state);
   useEffect(() => {
-    const again = () => !document.hidden && root.current?.offsetParent && load();
-    load();
+    const again = () => !document.hidden && root.current?.offsetParent && loadStale();
+    loadStale();
     const timer = setInterval(again, EVERY);
     const seen = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting) && Date.now() - loadedAt > 5000) load();
+      if (entries.some((entry) => entry.isIntersecting)) loadStale();
     });
     if (root.current) seen.observe(root.current);
     window.addEventListener('focus', again);
@@ -66,21 +69,30 @@ function useActivity(root) {
       document.removeEventListener('visibilitychange', again);
     };
   }, [root]);
+  return users;
+}
+function useActivity(root) {
+  const users = useUsers(root);
   return { me: users.find((user) => user.me) || null, others: orderActivity(users.filter((user) => !user.me && user.now)) };
 }
+// Kennung → was dieses Konto hört oder zuletzt hörte, für Freundesliste und Chat (nur wer es zeigt, steht darin)
+export function useFriendsNow(root) {
+  const users = useUsers(root);
+  return useMemo(() => new Map(users.filter((user) => !user.me && user.now).map((user) => [user.id, user.now])), [users]);
+}
 
-const isLive = (now) => Boolean(now?.playing && !now.paused);
+export const isLive = (now) => Boolean(now?.playing && !now.paused);
 const coverOf = (item) => (item.hasImage ? item.albumId : null);
 const when = (now) => (now.playing ? (now.paused ? 'Pausiert' : 'Hört gerade') : ago(Date.now() - now.secondsAgo * 1000));
-// Ohne „vor“, weil der Platz unter dem Bild knapp ist: „3 Std.“ wie bei Spotify
+// Kurz, weil der Platz unter dem Bild knapp ist: „vor 3 Std.“
 const shortAgo = (seconds) => {
-  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} Min.`;
-  if (seconds < 86400) return `${Math.round(seconds / 3600)} Std.`;
+  if (seconds < 3600) return `vor ${Math.max(1, Math.round(seconds / 60))} Min.`;
+  if (seconds < 86400) return `vor ${Math.round(seconds / 3600)} Std.`;
   const days = Math.round(seconds / 86400);
-  return days === 1 ? '1 Tag' : `${days} Tage`;
+  return days === 1 ? 'vor 1 Tag' : `vor ${days} Tagen`;
 };
 
-const Bars = ({ still = false }) => (
+export const Bars = ({ still = false }) => (
   <span className={still ? 'eq act-eq still' : 'eq act-eq'} aria-hidden="true">
     <i />
     <i />
@@ -89,18 +101,24 @@ const Bars = ({ still = false }) => (
 );
 
 // Eine Person in der Reihe: Bild, daran das Cover, Name, darunter was läuft oder zuletzt lief
-function Person({ face, name, now, text, live, ring, label, onClick }) {
+// Wechselt der Titel, gleiten Cover und Text neu herein (key)
+function Person({ face, name, now, text, when: since, live, ring, label, onClick }) {
   return (
     <button className={['act-person', ring && 'ring', live && 'live'].filter(Boolean).join(' ')} onClick={onClick} aria-label={label} title={label}>
       <span className="act-face">
         {face}
-        {now && <Cover id={coverOf(now.item)} size={120} className="act-cover" />}
+        {now && <Cover key={now.item.id} id={coverOf(now.item)} size={120} className="act-cover" />}
       </span>
       <strong>{name}</strong>
-      <small className={live ? 'live' : undefined}>
-        {live && <Bars />}
+      <small key={text} className="act-what">
         <span>{text}</span>
       </small>
+      {since && (
+        <small className={live ? 'act-when live' : 'act-when'}>
+          {live && <Bars />}
+          <span>{since}</span>
+        </small>
+      )}
     </button>
   );
 }
@@ -164,7 +182,8 @@ export function FriendActivity({ Frame, open, title, leave = (action) => action(
               name={entry.name}
               now={entry.now}
               live={isLive(entry.now)}
-              text={isLive(entry.now) ? entry.now.item.name : `${entry.now.item.name} · ${entry.now.playing ? 'Pause' : shortAgo(entry.now.secondsAgo)}`}
+              text={entry.now.item.name}
+              when={isLive(entry.now) ? 'Jetzt' : entry.now.playing ? 'Pausiert' : shortAgo(entry.now.secondsAgo)}
               label={`${entry.name}: ${entry.now.item.name} von ${entry.now.item.artist}, ${when(entry.now)}`}
               onClick={() => {
                 tap();
@@ -236,6 +255,7 @@ const about = (text, item) => `${text}\n♫ ${[item.name, item.artist].filter(Bo
 
 function TheirActivity({ user, open, go }) {
   const { item } = user.now;
+  const tint = useTint(coverOf(item));
   const live = isLive(user.now);
   const available = useSocialAvailable();
   const { friends } = useFriends();
@@ -270,13 +290,13 @@ function TheirActivity({ user, open, go }) {
         </span>
       </header>
 
-      <section className="act-card" aria-label={`${item.name} von ${item.artist}`}>
+      <section className="act-card" style={tint ? { '--card-tint': tint } : undefined} aria-label={`${item.name} von ${item.artist}`}>
         <div className="act-song">
           <button className="act-song-open" onClick={album} disabled={!item.albumId} aria-label={`Album zu ${item.name} öffnen`}>
             <Cover id={coverOf(item)} size={240} />
             <span>
               <small>{when(user.now)}</small>
-              <strong className={live ? 'live' : undefined}>
+              <strong key={item.id} className={live ? 'live' : undefined}>
                 {user.now.playing && <Bars still={!live} />}
                 <span>{item.name}</span>
               </strong>

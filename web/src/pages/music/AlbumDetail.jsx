@@ -9,6 +9,8 @@ import { ZoomableCover } from '../../CoverZoom.jsx';
 import { TrackViewMenu } from '../../trackView.jsx';
 import { loadAlbum, peekAlbum } from '../../offline.js';
 import { useLoad } from './loading.jsx';
+import { useNarrow } from '../../narrow.js';
+import Farbfeld from '../../konzept/Farbfeld.jsx';
 import { imageOf, Status } from './shared.jsx';
 import { tintStyle, ddStyle, titleStep, lengthText, useHeadPast, DetailBar } from './DetailHead.jsx';
 import { PlayButtons } from './PlayButtons.jsx';
@@ -66,7 +68,12 @@ export function AlbumDetail({ id, open, preview }) {
   const publicCover = usePublicCover(head?.AlbumArtists?.[0]?.Name || head?.AlbumArtist, head?.Name, Boolean(head) && !imageOf(head));
   // Farbverlauf oben wie bei Spotify (am Handy, siehe phone.css)
   const tint = useTint(head ? imageOf(head) : preview?.imageId);
-  const [headRef, past] = useHeadPast();
+  const [headRef, headPast] = useHeadPast();
+  // Handy: Die Leiste oben erscheint schon, wenn der Titel unter ihr verschwindet (wie bei Spotify), nicht erst mit dem
+  // ganzen Kopf; sonst käme sie bei kurzen Alben nie (konzept/plus.css)
+  const [titleRef, titlePast] = useHeadPast();
+  const narrow = useNarrow();
+  const past = narrow ? titlePast : headPast;
   // Spalte „Wiedergaben“: gezählt wie die Statistik (server/music.js /plays), nicht Jellyfins doppelt zählendes PlayCount
   const trackIds = data ? data[1].Items.map((t) => t.Id).join(',') : '';
   // Nach jedem zu Ende gehörten Titel steigt die Zahl sofort (heardPlays.js)
@@ -85,6 +92,8 @@ export function AlbumDetail({ id, open, preview }) {
     <>
       <DetailBar title={album.Name} tint={tint} past={past} items={tracks} from={fromAlbum(id, album.Name)} />
       <div className="album-main" style={tintStyle(tint)}>
+      {/* Handy: Das Cover dieses Albums als weiches Farbfeld hinter dem Kopf (konzept/licht.css) */}
+      {narrow && tint && <Farbfeld className="kopf-feld" imageId={head ? imageOf(head) : preview?.imageId} />}
       {/* Der Kopf als Plattenhülle: großes Cover, der Titel in voller Display-Größe, der Künstler kursiv darunter
           und die Fakten in der Schrift für Daten (siehe .album-head in app.css) */}
       <header ref={headRef} className="detail album-head dd-head" style={ddStyle(tint, head ? imageOf(head) : preview?.imageId)}>
@@ -92,7 +101,7 @@ export function AlbumDetail({ id, open, preview }) {
         {/* Klick aufs Cover zeigt es groß (CoverZoom.jsx) */}
         <ZoomableCover id={data ? imageOf(album) || publicCover : preview.imageId} size={data ? (touchWide() ? 480 : 640) : 360} label={`Cover von ${album.Name || 'diesem Album'} groß anzeigen`} />
         <div>
-          <h1 className={[album.Name?.length > 34 && 'long', titleStep(album.Name)].filter(Boolean).join(' ') || undefined}>{album.Name}</h1>
+          <h1 ref={titleRef} className={[album.Name?.length > 34 && 'long', titleStep(album.Name)].filter(Boolean).join(' ') || undefined}>{album.Name}</h1>
           {/* PC: Meta-Zeile (Art · Künstler · Jahr · Titel · Dauer); .album-by und .album-facts gelten am Handy */}
           <p className="dd-meta">
             {kind} ·{' '}

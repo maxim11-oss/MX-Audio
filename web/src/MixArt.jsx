@@ -1,4 +1,8 @@
-// Die Bilder der fertigen Mischungen: je ein Zeichen aus elf Klangbalken, wie das M im App-Symbol.
+import { useState } from 'react';
+import { cover } from './api.js';
+
+// Die Bilder der fertigen Mischungen: ein echtes Cover aus dem Mix in dessen Farbton, darüber das Zeichen aus elf
+// Klangbalken, wie das M im App-Symbol. Ohne Cover (erster Start, kein Netz) steht das Zeichen auf seinem Grund.
 // Jeder Balken ist [oben, unten] auf einer Fläche von 220 × 220.
 const COUNT = 11;
 const STEP = 16;
@@ -45,14 +49,26 @@ const ART = {
 
 const rects = (bars, props) => bars.map(([top, bottom], i) => <rect key={i} x={LEFT + i * STEP} y={top} width={WIDTH} height={bottom - top} rx={WIDTH / 2} {...props} />);
 
-export function MixArt({ id }) {
+// Größe des Covers: Am PC und im breiten Regal am Handy wird die Kachel bis rund 230 px breit
+const SIZE = 360;
+
+function MixCover({ id }) {
+  const [state, setState] = useState('wait');
+  const src = cover(id, SIZE);
+  if (!src || state === 'broken') return null;
+  return <img className="mix-cover" src={src} alt="" loading="lazy" decoding="async" data-wait={state === 'wait' ? '' : undefined} onLoad={() => setState('ready')} onError={() => setState('broken')} />;
+}
+
+export function MixArt({ id, coverId }) {
   const art = ART[id];
   if (!art) return null;
   return (
-    <svg className="mix-emblem" viewBox="0 0 220 220" aria-hidden="true">
-      <rect width="220" height="220" fill={art.ground} />
-      {art.outline ? rects(art.bars, { fill: 'none', stroke: art.ink, strokeWidth: 2.5 }) : rects(art.bars, { fill: art.ink })}
-      {art.echo && rects(art.echo, { fill: art.ink, opacity: 0.35 })}
-    </svg>
+    <span className="mix-face" style={{ '--mix-ground': art.ground, '--mix-ink': art.ink }}>
+      {coverId && <MixCover key={coverId} id={coverId} />}
+      <svg className="mix-emblem" viewBox="0 0 220 220" aria-hidden="true">
+        {art.outline ? rects(art.bars, { fill: 'none', stroke: art.ink, strokeWidth: 2.5 }) : rects(art.bars, { fill: art.ink })}
+        {art.echo && rects(art.echo, { fill: art.ink, opacity: 0.35 })}
+      </svg>
+    </span>
   );
 }

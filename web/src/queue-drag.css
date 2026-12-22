@@ -1,0 +1,67 @@
+/* Umsortieren am Griff in allen Warteschlangen (queueGestures.js, Ablauf: dragSort.js). Die Zeile hebt sich als weiche
+   Karte ab, die anderen machen Platz: Die Lücke zeigt, wo sie landet. transform gehört dabei dem Skript, Fläche und
+   Schatten liegen deshalb auf ::after, die Größe auf scale. data-landet: losgelassen, gleitet an ihren Platz.
+   Mit der Maus gezogene Zeilen der Spalte am PC (draggable) behalten Strich und Blässe aus app.css. */
+:is(.np-queue, .queue ol) li:has(> .queue-grip).dragging:not([draggable='true']) {
+  position: relative;
+  z-index: 3;
+  opacity: 1;
+  background: none;
+  box-shadow: none;
+  animation: zeile-heben 160ms var(--m-ease-out) forwards;
+}
+:is(.np-queue, .queue ol) li:has(> .queue-grip).dragging:not([draggable='true'])::after {
+  content: '';
+  position: absolute;
+  inset: 0 var(--zieh-rand, 0px);
+  z-index: -1;
+  border-radius: 10px;
+  background: var(--zieh-flaeche, color-mix(in srgb, var(--ink) 12%, var(--panel)));
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+  animation: karte-auf 160ms var(--m-ease-out) backwards;
+}
+.np-queue {
+  --zieh-rand: -8px;
+  --zieh-flaeche: color-mix(in srgb, var(--ink) 12%, color-mix(in srgb, var(--ambient) 30%, var(--panel)));
+}
+:is(.np-queue, .queue ol) li.dragging > .queue-grip.queue-grip {
+  color: var(--ink);
+}
+:is(.np-queue, .queue ol) li.dragging[data-landet] {
+  animation: zeile-ab var(--m-base) var(--m-ease-out) forwards;
+}
+:is(.np-queue, .queue ol) li.dragging[data-landet]::after {
+  animation: karte-ab var(--m-base) ease-in forwards;
+}
+/* Die Spalte schneidet an ihren Rändern ab: Karte genau in Zeilenbreite, ohne Wachsen */
+.queue ol li:has(> .queue-grip).dragging.dragging:not([draggable='true']) {
+  animation: none;
+}
+@keyframes zeile-heben {
+  to {
+    scale: 1.02;
+  }
+}
+@keyframes zeile-ab {
+  from {
+    scale: 1.02;
+  }
+}
+@keyframes karte-auf {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes karte-ab {
+  to {
+    opacity: 0;
+  }
+}
+/* Platz für die Karte links und rechts, sonst schnitte die Liste sie ab */
+@media (max-width: 760px) {
+  .np .np-side.open.queue-sheet .np-queue-wrap > .np-queue {
+    margin-inline: -14px;
+    padding-inline: 14px;
+  }
+}

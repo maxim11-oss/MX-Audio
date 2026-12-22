@@ -47,7 +47,7 @@ export function WantedAlbum({ artist, title, album, open }) {
   const minutes = Math.round(data.tracks.reduce((sum, t) => sum + t.ms, 0) / 60000);
   return (
     <>
-      <header className="detail album-head">
+      <header className="detail album-head wanted-head">
         {data.cover ? <img className="cover" src={data.cover} alt="" /> : <Cover id={null} size={360} />}
         <div>
           <h1 className={data.album.length > 34 ? 'long' : undefined}>{data.album}</h1>

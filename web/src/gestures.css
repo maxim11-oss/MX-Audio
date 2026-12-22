@@ -207,13 +207,6 @@ dialog.sheet-host.closing::backdrop {
     touch-action: none;
     cursor: grab;
   }
-  .queue li.dragging {
-    position: relative;
-    z-index: 1;
-    opacity: 1;
-    background: var(--panel-2);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { usePlayer } from '../player.jsx';
+import { usePlayerValue } from '../player.jsx';
 import { calm } from '../util.js';
 
 const BARS = 48;
@@ -23,7 +23,10 @@ function drawBars(canvas, ctx, levels, color) {
 
 // Frequenzbalken, gespiegelt um die Mitte. Tiefe Töne liegen innen.
 export function Visualizer() {
-  const { analyser, playing, track } = usePlayer();
+  // Nur, was die Balken brauchen: Lautstärke oder Warteschlange zeichnen hier nichts neu
+  const analyser = usePlayerValue((p) => p.analyser);
+  const playing = usePlayerValue((p) => p.playing);
+  const trackId = usePlayerValue((p) => p.track?.id);
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -71,7 +74,7 @@ export function Visualizer() {
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [analyser, playing, track?.id]);
+  }, [analyser, playing, trackId]);
 
   return <canvas ref={canvasRef} className="np-visualizer" aria-hidden="true" />;
 }

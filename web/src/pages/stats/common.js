@@ -48,3 +48,12 @@ export const minutesOf = (seconds) => number.format(Math.round(seconds / 60));
 export const dayLabel = (date, options) => new Date(`${date}T12:00:00`).toLocaleDateString('de', options);
 
 export const NONE = [];
+
+// Eigener Name vom letzten Mal (useMusicAccount.js merkt ihn): steht schon da, bevor der Vergleich mit Freunden antwortet
+export function lastUserName() {
+  try {
+    return JSON.parse(localStorage.getItem('musikapp.lastStatus') || 'null')?.userName || '';
+  } catch {
+    return '';
+  }
+}
