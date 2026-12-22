@@ -12,6 +12,7 @@ import { useNarrow } from '../../narrow.js';
 import { ShareItem } from '../../ShareSheet.jsx';
 import { toTrack, usePlayerActions } from '../../player.jsx';
 import { useHeardPlays } from '../../heardPlays.js';
+import { usePlaylistEntries } from './usePlaylistEntries.js';
 import { tap } from '../../haptics.js';
 import { notice, noticeAction } from '../../toast.js';
 import { ListArt, artOf, knownArt, playlistsChanged } from '../../playlistArt.jsx';
@@ -215,6 +216,8 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   const playsShown = playlistColumns.plays && !narrowPage;
   const playIds = playsShown && shown ? shown.Items.filter((item) => item.Type === 'Audio').slice(0, 300).map((item) => item.Id).join(',') : '';
   const heard = useHeardPlays(playIds);
+  // Spalten „Hinzugefügt von“ und „Hinzugefügt am“
+  const entries = usePlaylistEntries(id, (playlistColumns.by || playlistColumns.added) && !narrowPage, shown?.Items);
   const [query, setQuery] = useState('');
   // Sortierung: wechselt die Playlist, wird die gemerkte der neuen gelesen
   const [sortState, setSortState] = useState(() => readPlaylistSort(id));
@@ -434,7 +437,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
         </div>
       ) : (
         <ListFade k={`${sort.by}|${sort.desc}`}>
-          <TrackList items={listItems} showAlbum table view="playlist" plays={heard} onRemove={remove} from={fromPlaylist(id, name)} />
+          <TrackList items={listItems} showAlbum table view="playlist" plays={heard} entries={entries} onRemove={remove} from={fromPlaylist(id, name)} />
           {query && !listItems.length && <NoHits query={query} />}
         </ListFade>
       )}

@@ -81,6 +81,7 @@ const track = (id, name, albumId, index, artists, items, people) => ({
   ParentIndexNumber: 1,
   RunTimeTicks: TICKS,
   ProductionYear: byAlbum[albumId].ProductionYear,
+  DateCreated: '2026-10-23T10:00:00.0000000Z',
   ImageTags: {},
   UserData: { IsFavorite: false, PlayCount: 3 },
   Container: 'wav',
@@ -109,7 +110,7 @@ export const TRACKS = [
   ...Array.from({ length: 30 }, (_, i) => ({ ...track(hex('d', i + 1), `Nachtlied ${i + 1}`, IDS.long, i + 1, ['AC/DC'], [IDS.acdc]), UserData: { IsFavorite: false, PlayCount: 0 } })),
 ];
 // Zwei Playlists mit demselben Namen und denselben Titeln: nur die Kennung unterscheidet sie
-const playlist = (id) => ({ Id: id, Name: 'RAP', Type: 'Playlist', ChildCount: 2, ImageTags: {}, UserData: { IsFavorite: false, PlayCount: 0 }, CanDelete: true });
+const playlist = (id) => ({ Id: id, Name: 'RAP', Type: 'Playlist', DateCreated: '2026-10-20T10:00:00.0000000Z', ChildCount: 2, ImageTags: {}, UserData: { IsFavorite: false, PlayCount: 0 }, CanDelete: true });
 export const PLAYLISTS = [playlist(IDS.rap), playlist(IDS.rap2)];
 const inPlaylist = () => [IDS.stronger, IDS.hellsBells].map((id) => ({ ...TRACKS.find((t) => t.Id === id), PlaylistItemId: `e${id}` }));
 const all = [...ARTISTS, ...ALBUMS, ...TRACKS];

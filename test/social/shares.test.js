@@ -407,3 +407,37 @@ test('Gemeinsame Playlist: Mitwirkende dürfen bearbeiten, Rollen, Beteiligte un
   assert.deepEqual([up.status, up.body.share.id, up.body.share.canEdit], [200, res.body.share.id, true]);
   assert.equal(access(P1, bob), true);
 });
+
+test('Wer hat was wann hinzugefügt: Eigentümer und Mitwirkende melden, Mithörende lesen nur, Fremde sehen nichts', async () => {
+  const s = await fresh();
+  const [a, b, c] = ['a', 'b', 'c'].map((x) => x.repeat(32));
+  const url = `/v1/playlists/${P1}/entries`;
+  const began = Date.now();
+
+  // Nie geteilt: nur der Eigentümer, und ihm gehört alles
+  assert.equal((await s.post('alice', url, { ids: [a] })).body.counted, true);
+  let seen = (await s.get('alice', url)).body;
+  assert.deepEqual([seen.owner.id, seen.solo, seen.entries[a][1]], [alice.id, true, alice.id]);
+  assert.ok(seen.entries[a][0] >= began && seen.entries[a][0] <= Date.now());
+  for (const who of ['bob', 'carol']) {
+    assert.equal((await s.get(who, url)).status, 404);
+    assert.equal((await s.post(who, url, { ids: [b] })).status, 404);
+  }
+
+  // Nur mithören: lesen ja, melden zählt nicht
+  const share = (await s.post('alice', '/v1/shares', { playlistId: P1, friendId: bob.id })).body.share;
+  assert.equal((await s.post('bob', url, { ids: [b] })).body.counted, false);
+  seen = (await s.get('bob', url)).body;
+  assert.deepEqual([seen.solo, Object.keys(seen.entries)], [true, [a]]);
+
+  // Mitwirkend: Bobs Titel trägt seinen Namen, danach ist Unvermerktes nicht mehr sicher Alices
+  await s.put('alice', `/v1/shares/${share.id}`, { canEdit: true });
+  assert.equal((await s.get('alice', url)).body.solo, false);
+  assert.equal((await s.post('bob', url, { ids: [b, c] })).body.counted, true);
+  await s.put('alice', `/v1/shares/${share.id}`, { canEdit: false });
+  seen = (await s.get('alice', url)).body;
+  assert.deepEqual([seen.solo, seen.entries[a][1], seen.entries[b][1], seen.people[bob.id]], [false, alice.id, bob.id, bob.name]);
+
+  // Unsinn wird abgelehnt
+  for (const ids of [undefined, [], ['x'], ['__proto__'], Array(201).fill(a)]) assert.equal((await s.post('alice', url, { ids })).status, 400);
+});

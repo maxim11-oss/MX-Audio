@@ -13,6 +13,7 @@ import { matchesQuery, tintStyle, ddStyle, titleStep, lengthText, useHeadPast, D
 import { PLAYLIST_SORTS, playlistSortKey, readPlaylistSort, sortPlaylistRows } from './playlistSort.js';
 import { ListFilter, NoHits, PendingHead, SortMenu } from './PlaylistParts.jsx';
 import { ListFade } from './ListMotion.jsx';
+import { TrackViewMenu } from '../../trackView.jsx';
 import { PlayButtons } from './PlayButtons.jsx';
 import { TrackList } from './TrackList.jsx';
 
@@ -68,7 +69,7 @@ export function FavoritesDetail() {
           <p className="detail-meta">
             Playlist · {rows.length} Titel{rows.length > 0 && ` · ${lengthText(rows)}`}
           </p>
-          <PlayButtons items={rows} from={FAVORITES_FROM} download={FAVORITES_DOWNLOAD} />
+          <PlayButtons items={rows} from={FAVORITES_FROM} download={FAVORITES_DOWNLOAD} extra={<TrackViewMenu kind="favorites" />} />
           {rows.length > 1 && (
             <div className="chip-actions bib-tools">
               {rows.length > 8 && <ListFilter query={query} onQuery={setQuery} />}
@@ -84,7 +85,7 @@ export function FavoritesDetail() {
         </div>
       ) : (
         <ListFade k={`${sort.by}|${sort.desc}`}>
-          <TrackList items={listItems} showAlbum table onRemove={remove} from={FAVORITES_FROM} />
+          <TrackList items={listItems} showAlbum table view="favorites" onRemove={remove} from={FAVORITES_FROM} />
           {query && !listItems.length && <NoHits query={query} />}
         </ListFade>
       )}

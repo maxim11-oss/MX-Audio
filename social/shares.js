@@ -16,6 +16,10 @@ import { LIMITS } from './limits.js';
 // aus beiden Gründen besteht, bleibt, bis beide entfallen. Rechte, die jemand von Hand in Jellyfin gesetzt hat, fasst
 // der Dienst nie an.
 
+// Vermerke je Playlist (die ältesten fallen heraus) und Titel je Meldung (passt in MAX_BODY)
+const MAX_ENTRIES = 10_000;
+const MAX_REPORT = 200;
+
 const bad = () => fail(400, 'Ungültige Anfrage.');
 
 // jf.user(token, pfad, init) fragt mit dem Zugang des Kontos, jf.admin(pfad, init) mit dem API-Schlüssel des Dienstes
@@ -295,7 +299,8 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
   // aus der Gesamtzahl.
   const addedOf = (playlistId) => (store.shares.added ||= {})[playlistId] || {};
   const sharesOf = (playlistId) => Object.values(data()).filter((share) => share.playlistId === playlistId && !share.revokePending);
-  async function members(me, playlistId) {
+  // Eigentümer und Freigaben einer Playlist, die das Konto sehen darf; sonst „Nicht gefunden“
+  async function visible(me, playlistId) {
     if (typeof playlistId !== 'string' || !ID.test(playlistId)) throw notFound();
     const list = sharesOf(playlistId);
     let ownerId = list[0]?.owner || null;
@@ -305,8 +310,12 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
       if (!owner) throw notFound();
       ownerId = me.id;
     }
+    if (ownerId !== me.id && !list.some((share) => share.friend === me.id)) throw notFound();
+    return { ownerId, list };
+  }
+  async function members(me, playlistId) {
+    const { ownerId, list } = await visible(me, playlistId);
     const mine = ownerId === me.id;
-    if (!mine && !list.some((share) => share.friend === me.id)) throw notFound();
     const all = await directory.all();
     const added = addedOf(playlistId);
     return {
@@ -338,6 +347,38 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     map[me.id] = Math.min(100_000, (Number(map[me.id]) || 0) + count);
     store.saveShares();
     return { ok: true, counted: true };
+  }
+
+  // ── Wer hat was wann hinzugefügt ──
+  // Der Server-Teil der App meldet jeden Titel, den er in eine Playlist legt (server/music.js). Nur Eigentümer und
+  // Mitwirkende dürfen melden, lesen darf jeder, der die Playlist über MX Audio sieht.
+  async function noteEntries(me, playlistId, body) {
+    const ids = body?.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.length > MAX_REPORT || !ids.every((id) => typeof id === 'string' && ID.test(id))) throw bad();
+    const { ownerId, list } = await visible(me, playlistId);
+    if (ownerId !== me.id && !list.some((share) => share.friend === me.id && share.canEdit)) return { ok: true, counted: false };
+    const map = (store.entries.lists[playlistId] ||= {});
+    const at = Date.now();
+    for (const id of ids) map[id] = [at, me.id];
+    const all = Object.entries(map);
+    if (all.length > MAX_ENTRIES) store.entries.lists[playlistId] = Object.fromEntries(all.sort((a, b) => b[1][0] - a[1][0]).slice(0, MAX_ENTRIES));
+    store.saveEntries();
+    return { ok: true, counted: true };
+  }
+
+  // solo: Außer dem Eigentümer hat niemand etwas beigetragen und darf es auch nicht. Nur dann gehören ihm auch die
+  // Titel ohne Vermerk.
+  async function entries(me, playlistId) {
+    const { ownerId, list } = await visible(me, playlistId);
+    const all = await directory.all();
+    const noted = store.entries.lists[playlistId] || {};
+    const by = new Set([ownerId, ...Object.values(noted).map(([, id]) => id)]);
+    return {
+      owner: { id: ownerId, name: all.get(ownerId)?.name || 'Unbekannt' },
+      solo: by.size === 1 && !list.some((share) => share.canEdit) && !Object.keys(addedOf(playlistId)).length,
+      people: Object.fromEntries([...by].filter((id) => all.has(id)).map((id) => [id, all.get(id).name])),
+      entries: noted,
+    };
   }
 
   async function list(me) {
@@ -409,5 +450,5 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     }
   }
 
-  return { create, role, members, added, list, remove, revokeBetween, retryPending, sweepOwner, syncPins, pinsBefriended, pinsEnded };
+  return { create, role, members, added, noteEntries, entries, list, remove, revokeBetween, retryPending, sweepOwner, syncPins, pinsBefriended, pinsEnded };
 }

@@ -446,6 +446,8 @@ const V1 = [
   ['PUT', /^\/shares\/([^/]+)$/, ({ me, body }, id) => shares.role(me, id, body)],
   ['GET', /^\/playlists\/([^/]+)\/members$/, ({ me }, id) => shares.members(me, id)],
   ['POST', /^\/playlists\/([^/]+)\/added$/, ({ me, body }, id) => shares.added(me, id, body)],
+  ['GET', /^\/playlists\/([^/]+)\/entries$/, ({ me }, id) => shares.entries(me, id)],
+  ['POST', /^\/playlists\/([^/]+)\/entries$/, ({ me, body }, id) => shares.noteEntries(me, id, body)],
   ['GET', /^\/unread$/, ({ me }) => chat.unread(me)],
   // Jam: eigene und offene Jams der Freunde, starten, beitreten, verlassen (Gastgeber: beenden), wünschen, melden, warten
   ['GET', /^\/jam$/, ({ me }) => jam.overview(me)],
