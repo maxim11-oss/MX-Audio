@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { isNative } from './api.js';
 import { PlayerContexts, useHub } from './player/contexts.jsx';
+import { createProgress } from './player/progress.js';
 import { usePlayerSettings } from './player/useSettings.js';
 import { usePlayerRefs } from './player/refs.js';
 import { useQueueActions, useQueueState } from './player/useQueue.js';
@@ -25,7 +26,7 @@ import { useAudioEvents } from './player/useAudioEvents.js';
 
 // Die nach außen sichtbare API des Players bleibt hier an einer Stelle: Kontexte und Hooks (player/contexts.jsx),
 // Titel-Umwandlung (player/track.js), Klangregler und Überblendzeiten (player/audioConfig.js)
-export { usePlayer, usePlayerValue, usePlayerActions, useProgress, PlayerMirror, MirrorProgress, REPEAT_NEXT, REPEAT_LABEL } from './player/contexts.jsx';
+export { usePlayer, usePlayerValue, usePlayerActions, useProgress, useProgressStore, useProgressValue, PlayerMirror, MirrorProgress, REPEAT_NEXT, REPEAT_LABEL } from './player/contexts.jsx';
 export { castTrack, toTrack } from './player/track.js';
 export { EQ_BANDS, EQ_PRESETS, CROSSFADE_CHOICES } from './player/audioConfig.js';
 
@@ -38,8 +39,17 @@ export function PlayerProvider({ children }) {
   const { audioRef, deckA, deckB, analyserRef, endedRef, sleepRef } = R;
 
   const [playing, setPlaying] = useState(false);
-  const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
+  // Die Stelle läuft an React vorbei (progress.js): Sie ändert sich viermal pro Sekunde, und hier braucht sie niemand
+  const [progress] = useState(createProgress);
+  const setPosition = useCallback((position) => progress.set({ position }), [progress]);
+  const [duration, setDurationState] = useState(0);
+  const setDuration = useCallback(
+    (value) => {
+      progress.set({ duration: value });
+      setDurationState(value);
+    },
+    [progress]
+  );
   // Zählt Sprünge im Titel, damit der Discord-Status die Restzeit neu setzt
   const [jumps, setJumps] = useState(0);
   const [error, setError] = useState(null);
@@ -105,7 +115,6 @@ export function PlayerProvider({ children }) {
       videoFor, videoActive, videoMode, setVideoMode,
     ]
   );
-  const progress = useMemo(() => ({ position, duration }), [position, duration]);
 
   const [hub, actions] = useHub(value);
 

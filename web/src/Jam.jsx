@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { jf } from './api.js';
 import { joinJam, leaveJam, refreshJam, reportJam, startJam, useJam, wishTrack } from './jam.js';
 import { expectedSeconds, freshWishes, hostReport, syncPlan } from './jamSync.js';
-import { toTrack, usePlayerActions, usePlayerValue, useProgress } from './player.jsx';
+import { toTrack, usePlayerActions, usePlayerValue, useProgressStore, useProgressValue } from './player.jsx';
 import { tap } from './haptics.js';
 
 // Jam (gemeinsam hören): der Abschnitt im Fenster MX Connect, der Menüeintrag „Zur Jam hinzufügen“ und JamBridge,
@@ -27,9 +27,21 @@ export function JamBridge() {
   const queue = usePlayerValue((p) => p.queue);
   const index = usePlayerValue((p) => p.index);
   const { addJamTracks, playTracks, seek, toggle } = usePlayerActions();
-  const { position, duration } = useProgress();
+  const progress = useProgressStore();
+  const duration = useProgressValue((now) => now.duration);
   const live = useRef({});
-  live.current = { track, playing, position, duration, next: queue[index + 1] || null, jam, offset };
+  // Die Stelle erst beim Lesen holen: Der Takt des Titels soll diese Brücke nicht neu zeichnen
+  live.current = {
+    track,
+    playing,
+    get position() {
+      return progress.get().position;
+    },
+    duration,
+    next: queue[index + 1] || null,
+    jam,
+    offset,
+  };
 
   const isHost = Boolean(jam?.isHost);
   const jamId = jam?.id || null;

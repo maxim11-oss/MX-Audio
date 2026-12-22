@@ -841,6 +841,9 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
   background: currentColor;
   transform-origin: bottom;
   animation: eq 0.9s ease-in-out infinite alternate;
+  /* Eigene Ebene: So bewegt der Browser die Balken allein. Ohne sie rechnete er dafür die ganze Zeit, in der Musik
+     läuft, 15 bis 60 Mal pro Sekunde die Stile neu (gemessen mit test/ui/tempo.mjs) */
+  will-change: transform;
 }
 .eq i:nth-child(2) {
   animation-delay: -0.35s;
@@ -850,6 +853,7 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
 }
 .eq.still i {
   animation: none;
+  will-change: auto;
   transform: scaleY(0.35);
 }
 @keyframes eq {

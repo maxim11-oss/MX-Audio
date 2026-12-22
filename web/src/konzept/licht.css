@@ -78,6 +78,8 @@ html:not(.touch) body {
 @media (min-width: 761px) {
   .licht.farbig.spielt .farbfeld {
     opacity: calc(0.9 + var(--beat, 0) * 0.1);
+    /* Licht.jsx schickt alle 120 ms einen Wert; dazwischen blendet der Browser allein über */
+    transition: opacity 140ms linear;
   }
 }
 /* Album, Playlist, Künstler tragen oben ihre eigene Farbe. Dort tritt das Licht zurück: am Handy ganz (die Seite füllt den

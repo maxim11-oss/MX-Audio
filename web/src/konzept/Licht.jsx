@@ -25,6 +25,8 @@ function usePlayerOpen() {
   return open;
 }
 
+const PULSE_MS = 120;
+
 export default function Licht() {
   const colors = useCoverColorsOn();
   const own = usePlayerValue((p) => p.track?.imageId || null);
@@ -38,8 +40,9 @@ export default function Licht() {
   const narrow = useNarrow();
   const covered = usePlayerOpen();
   const light = useRef(null);
-  // Am Handy ruhig: Dort läge die bewegte Fläche unter der ganzen scrollenden Seite (Messung siehe Bericht)
-  usePulse(analyser, Boolean(imageId) && ownPlaying && !narrow && !covered, [light]);
+  // Am Handy ruhig: Dort läge die bewegte Fläche unter der ganzen scrollenden Seite. Am PC genügen acht Werte pro Sekunde,
+  // dazwischen blendet licht.css über
+  usePulse(analyser, Boolean(imageId) && ownPlaying && !narrow && !covered, [light], PULSE_MS);
   return createPortal(
     <div ref={light} className={['licht', imageId && 'farbig', playing && 'spielt'].filter(Boolean).join(' ')}>
       <Farbfeld imageId={imageId} />
