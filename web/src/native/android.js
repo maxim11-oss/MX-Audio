@@ -4,6 +4,7 @@ import { App } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import { MediaSession } from '@capgo/capacitor-media-session';
 import { createMediaFocus } from './mediaFocus.js';
+import { COVER_RETRY, createCoverInline } from './coverInline.js';
 import { autoNow, autoState, setAutoPlayer, startAuto } from './auto.js';
 import { topDialog } from '../topDialog.js';
 
@@ -49,31 +50,23 @@ for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']) 
   quiet(MediaSession.setActionHandler({ action }, (details) => focus.run(action, details)));
 }
 
-// Das Plugin lädt Cover selbst mit einer nackten Anfrage (ohne Anmeldung, ohne Weiterleitung) und schweigt, wenn
-// sie scheitert: Dann zeigt die Benachrichtigung keins. Deshalb holt die Oberfläche das Bild und reicht es als
-// Data-URL weiter, die das Plugin ohne Netz entschlüsselt. Die letzten Cover bleiben im Speicher.
-const covers = new Map();
-async function inline(url) {
-  if (!url || url.startsWith('data:')) return url;
-  if (covers.has(url)) return covers.get(url);
-  try {
-    const res = await fetch(url);
+// Das Plugin lädt Cover selbst mit einer nackten Anfrage (ohne Anmeldung, ohne Weiterleitung, ohne Zeitgrenze) und
+// schweigt, wenn sie scheitert: Dann bleibt das alte Cover stehen. Deshalb holt die Oberfläche das Bild und reicht es
+// als Data-URL weiter, die das Plugin ohne Netz entschlüsselt (coverInline.js).
+const inline = createCoverInline({
+  load: async (url, signal) => {
+    const res = await fetch(url, { signal });
     if (!res.ok) throw new Error(String(res.status));
     const blob = await res.blob();
-    const data = await new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
       reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(blob);
     });
-    if (covers.size >= 8) covers.delete(covers.keys().next().value);
-    covers.set(url, data);
-    return data;
-  } catch {
-    // Geht es hier nicht, soll das Plugin es mit der Adresse versuchen
-    return url;
-  }
-}
+  },
+});
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let latest = 0;
 async function showTrack(track, artwork) {
@@ -83,11 +76,21 @@ async function showTrack(track, artwork) {
   // Erst der Text, damit er sofort umspringt; das Cover folgt, sobald es geladen ist
   quiet(MediaSession.setMetadata({ ...text, artwork: [] }));
   autoNow(auto, null);
-  const src = await inline(artwork);
-  // Ein neuerer Titel hat inzwischen übernommen
-  if (turn !== latest || !src) return;
-  quiet(MediaSession.setMetadata({ ...text, artwork: [{ src, sizes: '512x512' }] }));
-  autoNow(auto, src);
+  if (!artwork) return;
+  // Im Hintergrund (Titel vom PC) bleibt eine Anfrage manchmal hängen: abbrechen und später noch einmal versuchen,
+  // solange kein neuerer Titel übernommen hat
+  for (let attempt = 0; ; attempt++) {
+    const src = await inline(artwork);
+    if (turn !== latest) return;
+    if (src) {
+      quiet(MediaSession.setMetadata({ ...text, artwork: [{ src, sizes: '512x512' }] }));
+      autoNow(auto, src);
+      return;
+    }
+    if (attempt >= COVER_RETRY.length) return;
+    await sleep(COVER_RETRY[attempt]);
+    if (turn !== latest) return;
+  }
 }
 
 // position und duration in Sekunden; remote: es läuft auf einem anderen Gerät, hier muss nichts wach bleiben
