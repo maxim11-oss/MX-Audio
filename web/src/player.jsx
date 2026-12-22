@@ -83,7 +83,7 @@ export function PlayerProvider({ children }) {
   const { sleep, setSleep, sleepIn } = useSleepTimer(R, { pauseNow });
   useRemote(R, {
     toggle, next, previous, seek, pauseNow, closeSession, isFavorite, toggleShuffle, setRepeat, toggleMute, setVolume, startRadio, sleepIn,
-    playNextHere, addToQueueHere, removeFromQueue, moveInQueue, clearUpcoming, queue, index, track, shown, playing, duration, volume, shuffle,
+    playNextHere, addToQueueHere, removeFromQueue, moveInQueue, clearUpcoming, jumpTo, queue, index, track, shown, playing, duration, volume, shuffle,
     repeat, origin, setOrigin, setQueue, setIndex, orderRef,
   });
   useProgressReports({ playing, track, report });

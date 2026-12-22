@@ -2,7 +2,7 @@
 import { useCallback, useEffect } from 'react';
 import { isNative, streamUrl } from '../api.js';
 import { afterFirstScreenIn } from '../startGate.js';
-import { deckReady, handoverStep } from '../gapless.js';
+import { deckReady, handoverStep, preloadFailed } from '../gapless.js';
 import { levelFactor, albumInOrder } from '../level.js';
 import { isDownloaded, localAudio } from '../offline.js';
 import { EQ_BANDS, EQ_Q, eqHeadroom, limiterCurve, fadeCurve, rampTo, PRELOAD_SECONDS } from './audioConfig.js';
@@ -196,6 +196,13 @@ export function useGapless(R, p) {
         return;
       }
       const left = audio.duration - audio.currentTime;
+      // Ließ sich der nächste Titel nicht vorladen (Netz weg, Datei kaputt), gibt es keine Übergabe: Sein Fehler ist schon
+      // gemeldet und zählte da noch nicht (onError gilt nur dem spielenden Deck), er stünde also stumm als laufend da.
+      // Der alte Titel läuft zu Ende, der Wechsel danach lädt neu und fängt eine Störung ab (useTrouble).
+      if (preloadFailed(spare, following.id)) {
+        delete spare.dataset.track;
+        return;
+      }
       if (left <= seconds + PRELOAD_SECONDS && spare.dataset.track !== following.id) {
         spare.dataset.track = following.id;
         // Eine Marke von einem früheren Übergang gilt für dieses Vorladen nicht

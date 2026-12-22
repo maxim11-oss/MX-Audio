@@ -149,7 +149,8 @@
   object-fit: cover;
   animation-duration: var(--m-base);
 }
-/* Während des Wechsels bleibt die Seite bedienbar: Klicks gehen durch das Bild des Übergangs hindurch */
+/* Während des Wechsels bleibt die Seite bedienbar: Klicks gehen durch das Bild des Übergangs hindurch (und über morph.js
+   an die Seite darunter) */
 ::view-transition {
   pointer-events: none;
 }

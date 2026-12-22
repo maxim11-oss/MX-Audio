@@ -135,7 +135,14 @@ export function useQueueActions(R, p) {
     []
   );
 
-  const jumpTo = useCallback((i) => setState((s) => (i >= 0 && i < s.queue.length && i !== s.index ? { queue: s.queue, index: i } : s)), []);
+  const jumpTo = useCallback(
+    (i) => {
+      setState((s) => (i >= 0 && i < s.queue.length && i !== s.index ? { queue: s.queue, index: i } : s));
+      // Derselbe Titel an einer anderen Stelle: Der Titelwechsel bleibt aus (gleiche Id), also von vorn abspielen
+      if (i !== index && queue[i] && queue[i].id === trackRef.current?.id) restart(queue[i]);
+    },
+    [queue, index, restart]
+  );
 
   const removeFromQueue = useCallback((i) => setState((s) => removeEntry(s, i)), []);
 

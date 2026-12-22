@@ -251,3 +251,11 @@ function stepTo(device, offset) {
     },
   };
 }
+
+// Mehrere Befehle, die zusammen ankommen, nacheinander ausführen; pause() dazwischen, nicht davor oder danach
+export async function inOrder(commands, run, pause) {
+  for (let i = 0; i < commands.length; i++) {
+    if (i) await pause();
+    run(commands[i]);
+  }
+}
