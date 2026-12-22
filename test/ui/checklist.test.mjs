@@ -758,6 +758,25 @@ test('MX Connect: „Als Nächstes“ am Handy folgt sofort, springt nicht zurü
   await closeAll(phone);
 });
 
+test('MX Connect: dreimal schnell „Weiter“ am Handy springt am PC drei Titel weit', { skip }, async () => {
+  await pc.waitFor(PLAYING, 'PC spielt');
+  await pc.run(() => window.musikapp.command('repeat'));
+  await pc.waitFor(`window.musikapp.state().repeat === 'all'`, 'PC wiederholt alle');
+  const [now, first, second, third] = await pc.run(() => [window.musikapp.state().track.name, ...window.musikapp.state().upcoming.map((t) => t.name)]);
+  assert.ok(third, `Zu wenige Titel für den Test: ${[now, first, second].join(', ')}`);
+  // Der PC holt den ersten Befehl sofort ab, die beiden anderen kommen danach zusammen an
+  await phone.run(async () => {
+    const { refreshDevices, sendToDevice } = await import('/src/devices.js');
+    await refreshDevices();
+    const target = (await (await fetch('/api/music/devices?self=pruefliste')).json()).devices.find((d) => d.name === 'PC');
+    await Promise.all([1, 2, 3].map(() => sendToDevice(target.id, 'next')));
+  });
+  await pc.waitFor(`window.musikapp.state().track.name === ${JSON.stringify(third)}`, `PC spielt ${third}`, 10000);
+  await sleep(1500);
+  assert.equal(await pc.run(() => window.musikapp.state().track.name), third);
+  await pc.run(() => window.musikapp.command('setRepeat', 'off'));
+});
+
 test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt sich fortsetzen', { skip }, async () => {
   await pc.waitFor(PLAYING, 'PC spielt');
   // Das Handy ist seit dem letzten Test mit dem PC verbunden: Die Leiste steht immer, erst warten, bis sie weiß, dass der

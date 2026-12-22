@@ -35,6 +35,10 @@ export function useTrackLoad(R, p) {
       handoff.current = null;
       setError(null);
       setDuration(track.durationMs / 1000);
+      // Bis zur ersten Zeitmeldung des neuen Decks stünde hier noch das Ende des alten Titels: Andere Geräte und die
+      // Gäste einer Jam bekämen den neuen Titel sonst mit dieser Stelle gemeldet und sprängen an sein Ende
+      positionRef.current = audio.currentTime;
+      setPosition(audio.currentTime);
       reported.current = track;
       report('start', track);
       return;
@@ -90,7 +94,9 @@ export function useTrackLoad(R, p) {
       audio.src = src;
       if (resumed) audio.currentTime = at;
       // Die Absicht von jetzt zählt, nicht die vom Ladebeginn: Eine Pause, während die Kopie noch kam, bleibt eine Pause
-      if (trouble.current.wants && !vid.current.owns) audio.play().catch(sent ? blockedHint : () => {});
+      // Gehört die Wiedergabe noch dem Musikvideo des vorigen Titels, startet die Datei trotzdem: Hat der neue auch eins,
+      // hält useVideoPlayback sie gleich danach an, sonst bliebe er stumm
+      if (trouble.current.wants && !(vid.current.owns && vid.current.trackId === track.id)) audio.play().catch(sent ? blockedHint : () => {});
     };
     if (isDownloaded(track.id)) localAudio(track.id).then((url) => url || streamUrl(track.id), () => streamUrl(track.id)).then(begin);
     else begin(streamUrl(track.id));

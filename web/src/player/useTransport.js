@@ -48,13 +48,18 @@ export function useTransport(R, p) {
   const next = useCallback(
     (auto = false) => {
       if (auto && repeat === 'one') return restart(trackRef.current, true);
-      if (index + 1 < queue.length) setIndex(index + 1);
-      else if (repeat === 'all' && queue.length > 1) setIndex(0);
+      const go = (at) => {
+        setIndex(at);
+        // Steht derselbe Titel gleich noch einmal in der Reihe, bleibt der Titelwechsel aus (gleiche Id): von vorn abspielen
+        if (queue[at].id === queue[index]?.id) restart(queue[at], auto);
+      };
+      if (index + 1 < queue.length) go(index + 1);
+      else if (repeat === 'all' && queue.length > 1) go(0);
       else if (repeat === 'all' && queue.length === 1) restart(trackRef.current, auto);
       // Ende der Reihe bei Wiederholen aus: ähnliche Titel anhängen und weiterspielen (sonst bleibt es still stehen)
       else if (repeat === 'off' && queue.length > 0) goOn(auto);
     },
-    [index, queue.length, repeat, restart, goOn]
+    [index, queue, repeat, restart, goOn]
   );
 
   const seek = useCallback((seconds) => {
@@ -100,7 +105,16 @@ export function useTransport(R, p) {
     }
     if (!trackRef.current?.spotify) {
       if (fading.current) stopFading();
-      trouble.current.wants = false;
+      const t = trouble.current;
+      t.wants = false;
+      // Während einer Störung steht das Element schon, es kommt also kein pause-Ereignis mehr: Den anstehenden Versuch
+      // hier absagen, sonst zeigte der Knopf (auch auf anderen Geräten) weiter eine laufende Wiedergabe
+      if (t.run) {
+        clearTimeout(t.timer);
+        t.run = null;
+        setPlaying(false);
+        setError(null);
+      }
       return audioRef.current.pause();
     }
     sp.current.wantPause = true;
@@ -143,11 +157,7 @@ export function useTransport(R, p) {
     // Während einer Störung steht der Knopf auf Pause, obwohl nichts läuft: Drücken heißt „nicht weiter versuchen“
     const t = trouble.current;
     if (t.run) {
-      clearTimeout(t.timer);
-      Object.assign(t, { run: null, wants: false });
-      audio.pause();
-      setPlaying(false);
-      setError(null);
+      pauseNow();
       return;
     }
     if (audio.paused || audio.error) {

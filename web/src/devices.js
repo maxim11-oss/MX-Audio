@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { api, friendly, isNative } from './api.js';
-import { activeDevice, addHold, applyHold, autoExpired, createStartDetector, keepSame, optimisticQueue, optimisticStep, prepareQueueTracks, queueSignature, standToTake } from './devicesClaim.js';
+import { activeDevice, addHold, applyHold, autoExpired, createStartDetector, inOrder, keepSame, optimisticQueue, optimisticStep, prepareQueueTracks, queueSignature, standToTake } from './devicesClaim.js';
 import { forget, storeText, storedText } from './player/storage.js';
 import { notice } from './toast.js';
 import { isTablet } from './tablet.js';
@@ -370,6 +370,8 @@ function notePlayed() {
 // Befehle von außen dürfen keine Übernahme auslösen: Solange ein solcher Befehl läuft (oder hier selbst
 // weitergespielt wird), steht das hier höher als 0
 let outside = 0;
+// Pause zwischen zwei Befehlen, die zusammen ankommen: Zeit zum Zeichnen und für das Ereignis des Audio-Elements
+const COMMAND_GAP = 50;
 let claiming = false;
 // Wird vom Player aufgerufen, wenn der Nutzer hier von pausiert auf Play drückt, noch bevor etwas anspielt.
 // true: Der Stand eines anderen Geräts wird geholt (das übernimmt die Wiedergabe); false: hier ganz normal abspielen.
@@ -564,7 +566,9 @@ export function startDevices() {
         const fresh = (commands || []).filter((command) => !Number.isSafeInteger(command.seq) || command.seq > acked);
         for (const command of commands || []) if (Number.isSafeInteger(command.seq)) acked = Math.max(acked, command.seq);
         if (fresh.length) {
-          fresh.forEach(run);
+          // Einer nach dem anderen: Der Player rechnet mit dem zuletzt gezeichneten Stand. Dreimal schnell „Weiter“ kam sonst
+          // gemeinsam an und sprang nur einen Titel weit.
+          await inOrder(fresh, run, () => sleep(COMMAND_GAP));
           // Der Befehl braucht einen Augenblick, bis er im Stand ankommt
           await sleep(250);
           await report(true);

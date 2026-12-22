@@ -1,4 +1,5 @@
 import { span } from '../format.js';
+import { recapImage } from '../pages/stats/statsMath.js';
 import { body, drawLine, fitLine, plain } from './type.js';
 import { FAINT, INK, SOFT } from './color.js';
 import { clamp, count, driftAt, floorOf, glide, M, mix, out, outline, part, punch, roll, rollEnd, say, scenery, slam, soft, times, tint, W } from './draw.js';
@@ -66,7 +67,7 @@ export function yearInfo(recap, owner = null) {
     lineupTitle: yours('Dein Line-up', 'Line-up'),
     albumLead: yours('Dein Top-Album', 'Top-Album'),
     genre: recap.genres?.[0]?.[0] || '',
-    tracks: recap.tracks.map((t) => ({ name: t.name, sub: t.artist || '', plays: t.plays, image: t.item?.AlbumId || t.image || null })),
+    tracks: recap.tracks.map((t) => ({ name: t.name, sub: t.artist || '', plays: t.plays, image: recapImage('track', t) })),
     artists: recap.artists.map((a) => ({ name: a.name, plays: a.plays, time: a.time >= 60 ? span(a.time) : '', image: image(a), covers: [] })),
     album: album?.name?.trim() ? { name: album.name, artist: album.artist || '', plays: album.plays, image: image(album) } : null,
   };

@@ -22,6 +22,9 @@ export function nextLead(average, sample) {
 // dem Ende des alten Titels Stille, bis es geladen ist.
 export const deckReady = (deck) => deck.readyState >= 3;
 
+// Das Vorladen dieses Titels ist gescheitert (das Element meldet einen Fehler, bevor es übernommen hat)
+export const preloadFailed = (deck, id) => deck.dataset.track === id && Boolean(deck.error);
+
 // Beim Übergang hat das neue Deck nicht angefangen (play() abgelehnt). Was jetzt? Vorher schaltete die App trotzdem um:
 // Der neue Titel stand da und galt als laufend, blieb aber stumm.
 //  current:    das Deck ist noch das spielende, und seit dem Übergang kam kein anderer Titel und kein Video
