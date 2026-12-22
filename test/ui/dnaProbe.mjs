@@ -10,6 +10,7 @@ import fs from 'node:fs';
 const { launchBrowser } = await import('./browser.mjs');
 const { startStack } = await import('./checklistStack.mjs');
 const { IDS } = await import('./fakeJellyfin.mjs');
+import { inspect } from './pruefBlick.mjs';
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const SHOTS = process.env.SHOTS || '';
@@ -113,6 +114,7 @@ export async function shot(page, name) {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
   await page.screenshot(`${SHOTS}/${name}.png`);
+  if (process.env.PRUEFEN) for (const line of await inspect(page, `${SHOTS}/${name}.pruef.png`)) console.log(`${name}: ${line}`);
 }
 
 // Titel von der Startseite abspielen und den großen Player öffnen (Handy) bzw. rechte Spalte (Tablet quer)

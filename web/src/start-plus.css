@@ -27,7 +27,8 @@
     margin-top: 2.75rem;
   }
   .sp-mixes > .mixes {
-    grid-auto-columns: 58%;
+    /* Größer als alle anderen Reihen, aber der zweite Mix ist schon halb im Bild */
+    grid-auto-columns: 52%;
     gap: 0.85rem;
   }
   .sp-small > .grid.swipe {
@@ -136,7 +137,8 @@
   background: var(--mix-ground);
 }
 /* Unter dem Cover liegt die Farbe des Zeichens: Das Cover bringt nur seine Helligkeit mit (luminosity) und nimmt den
-   Ton des Mixes an. Darüber dunkelt der Grund ab, damit das Zeichen auf jedem Cover klar steht. */
+   Ton des Mixes an. Darüber dunkelt der Grund ab: So viel, dass das rote Herz auch vor einem weißen Cover
+   3,9:1 hat (vorher 2,9:1). */
 .mix-face:has(> .mix-cover:not([data-wait])) {
   background: var(--mix-ink);
 }
@@ -157,7 +159,7 @@
   inset: 0;
   z-index: 1;
   background: var(--mix-ground);
-  opacity: 0.74;
+  opacity: 0.82;
 }
 .mix-face:has(> .mix-cover[data-wait])::before {
   opacity: 1;

@@ -68,7 +68,7 @@ components:
 
 # Design System: MX Audio
 
-Dieses Dokument beschreibt, was der Code heute tut (Stand 9.12.2026). Wo es dem Code widerspricht, gilt der Code;
+Dieses Dokument beschreibt, was der Code heute tut (Stand 22.12.2026). Wo es dem Code widerspricht, gilt der Code;
 Änderungen am Aussehen werden zuerst hier und in `audit-2/design-vorschlag.md` besprochen, nicht nebenbei gemacht.
 
 ## Overview
@@ -78,14 +78,19 @@ dunkle Flächen, weißer Text, Grün als einziger Akzent. Das steht auch so in d
 (`styles.css`, `spotify-desktop.css`, `stats-spotify.css`, `profile-spotify.css`, `size-*.css`). Cover und
 Schrift tragen die Seite; die Oberfläche tritt zurück, sobald Musik läuft.
 
-Von der Farbe des Covers hängen nur drei Dinge ab: der große Player (`.np`), die Köpfe der Album-, Playlist- und
-Künstlerseiten und am PC der Verlauf oben im Inhalt. Alles andere hat feste Werte (siehe Colors).
+Farbe kommt aus den Covern: Das Cover des laufenden Titels liegt als weiches Licht hinter der ganzen App (siehe
+„Licht hinter der App“), dazu färben Cover den großen Player (`.np`), Mini-Player, die Köpfe von Album, Playlist, Künstler,
+Profil und Statistik, das Top-Ergebnis der Suche, Genre-Kacheln und Mixe. Text, Knöpfe und Links bleiben weiß, grau
+oder grün, nie in Coverfarbe.
 
 Das Aussehen entsteht in Schichten, die nach Gerät getrennt sind: `styles.css` (Basis), `phone.css` und
 `player-phone.css` (Handy, unter 761 px), `tablet.css` (Klasse `html.touch` ab 761 px), `desktop.css`,
 `spotify-desktop.css`, `size-*.css` (PC, Maße wie Spotify). Die Ladereihenfolge steht in `web/src/main.jsx` und
 darf nur mit einem Vergleich der berechneten Stile geändert werden (`test/ui/styleSnapshot.mjs`,
 `test/ui/pageSnapshot.mjs`).
+
+Danach laden `konzept/plus.css`, `konzept/licht.css` und je Bereich eine Datei `…-plus.css` (Start und Suche, Bibliothek,
+Künstler, Songtext, Freunde; `stats-plus.css` und `dna.css` bei ihren Seiten). Sie verfeinern das Aussehen, ohne den Aufbau zu ändern.
 
 Ausdrücklich unerwünscht: heller Standard, Milchglas, Lichthöfe, Emojis als Symbole, neue Effekte ohne Anlass.
 
@@ -106,17 +111,42 @@ Alle Tokens stehen in `:root` in `web/src/styles.css`.
   `--fixed-raised` `#282828`, `--fixed-dim` `#b3b3b3`, `--bad-solid` `#e22134`. Anders als `--panel`, `--raised`,
   `--dim` und `--line` werden sie nirgends getönt. `--tint-none` `#3a3a3a` ist der Rückfall der Seitentönung.
 - **Tönung am PC:** `size-color.css` überschreibt am PC (`html:not(.touch)`, ab 761 px) Flächen, `--dim`, `--faint` und
-  `--line` mit leicht getönten Werten aus `--cover-hue` (`--tone-h`, `--tone-s`); der Grund bleibt `#000`. Auf
+  `--line` mit leicht getönten Werten aus `--cover-hue` (`--tone-h`, `--tone-s`); `--bg` bleibt `#000`. Auf
   Touch-Geräten über 760 px gelten stattdessen die Werte aus `desktop.css` (eine Stufe heller).
 - **Cover:** `--cover-hue`, `--cover-sat`, `--cover-accent`, `--cover-ambient` kommen aus `coverColor.js`; der große
   Player setzt daraus `--hue`, `--sat`, `--accent`, `--ambient`, `--bg`, `--panel`, `--panel-2` neu. Köpfe von Album-
   und Playlistseiten nutzen `--head-tint` (Handy) und `--dd-tint` (PC), die Statistik `--sx-tint`, das Profil
   `--px-tint`. Weiße Schrift auf diesen Farben bleibt lesbar (4,5:1).
+- **Schrift auf dem Licht:** Unter 761 px sind `--dim` und `--faint` innerhalb von `.shell` heller (`#c6c6c6`, `#bdbdbd`,
+  `licht.css`), damit sie auch auf hellen Coverfarben 4,5:1 halten.
 - Das Orange der Marke (`#D97757`) steht nur im App-Icon, nicht in der Oberfläche. Die Zeichen der Mixe tragen
   feste Farben (Cover, nicht Oberfläche).
 
 Noch nicht vereinheitlicht: Fehlerfarben (`#ff7a66`, `#ff8a7a`, `#ffb0a4`, `#ff5a5f`, `#e22134`), viele Weiß-Deckkräfte,
 `--faint` gegen `--dim`. Ein Vorschlag steht in `audit-2/design-vorschlag.md`.
+
+### Licht hinter der App
+
+`konzept/Licht.jsx` und `Farbfeld.jsx` zeichnen das Cover des laufenden Titels als weiches Farbfeld fest hinter alle
+Seiten, oben am stärksten, nach unten auslaufend. Werte in `konzept/licht.css`:
+
+- **Grund:** `--raum` ist Schwarz mit 9 % Coverfarbe und liegt am `html`-Element. Hülle und Seiten sind durchsichtig.
+- **Stärke:** `--licht-ohne` 0,3 (nichts läuft), `--licht-pause` 0,52, `--licht-an` 0,72. Mehr nicht, sonst fällt graue
+  Schrift unter 4,5:1. Auf Seiten mit eigenem Kopf (Album, Playlist, Künstler) tritt es am PC auf 0,36 zurück, am Handy ganz.
+- **Bewegung:** Es blendet beim Titelwechsel über. Nur am PC folgt es kaum merklich dem Bass, unter dem großen Player ruht es.
+  „Bewegung reduzieren“ schaltet die Blenden ab, „Farben aus dem Cover“ aus nimmt die Farbe weg.
+- **Flächen davor** sind durchscheinendes Weiß statt Grau (Kacheln 8,5 %, Tafeln am PC 3 %). Was oben kleben bleibt, trägt
+  deckend `--licht-oben`. Neue Seiten bekommen keinen eigenen deckenden Grund.
+
+### Coverfarbe auf Flächen
+
+- **Top-Ergebnis:** Die Karte steht ganz in der gemessenen Farbe des Covers (`useTint`), Nebentext darauf Weiß mit 86 %.
+  Ein Treffer ohne Bild bleibt neutral.
+- **Genre-Kacheln:** Fläche in der Farbe eines Covers aus dem Genre (`GenreTiles` in `HomeShelf.jsx`), weiße Schrift.
+- **Mixe:** Ein echtes Cover bringt nur seine Helligkeit mit und nimmt den festen Ton des Mixes an, darüber deckt der Grund
+  des Mixes zu 82 %. So bleibt das Zeichen auch vor einem weißen Cover klar (rotes Herz 3,9:1).
+- **Köpfe am PC** laufen rechts vor der Scrollleiste aus, statt dort mit einer Kante zu enden. Das Künstlerfoto bleibt
+  bis zur Scrollleiste voll stehen.
 
 ## Typography
 
@@ -136,11 +166,14 @@ ist seit dem 9.12.2026 entfernt (Beschluss des Besitzers, Variante A).
 ## Layout
 
 PC: links eine Seitenleiste (Bereiche, angeheftete Alben und Playlists, mit Strg+B schmal oder breit), in der Mitte
-der Inhalt auf einer abgerundeten Fläche (8 px Abstand, 8 px Radius) auf `#000`, rechts „Läuft gerade“, Songtext
+der Inhalt auf einer abgerundeten Fläche (8 px Abstand, 8 px Radius) vor dem Licht, rechts „Läuft gerade“, Songtext
 oder Warteschlange, unten die Player-Leiste. Kleinstes Fenster 980 × 640.
 
 Unter 761 px (Handy, Android-App): Leiste unten (Start, Suche, Bibliothek), Menü über das Konto-Zeichen oben links.
 Tablets (Touch, ab 761 px) zeigen die PC-Anordnung mit Touch-Maßen (`tablet*.css`, Klasse `html.touch`).
+
+Die Startseite staffelt ihre Reihen nach Größe (Mixe, groß, mittel, klein; `Shelf size` in `HomeShelf.jsx`). Am Handy sind
+Mix-Kacheln 52 % der Breite groß, der zweite Mix ist also fast ganz im Bild.
 
 ## Elevation & Depth
 

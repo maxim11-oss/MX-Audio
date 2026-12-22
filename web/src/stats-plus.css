@@ -674,6 +674,6 @@ html:not(.touch) .stats .sx-chart .bars button.on:hover i,
 /* „Ich“ ist nur 22 px breit: Die Tippfläche reicht bis in den Abstand daneben */
 .stats .stat-tabs button::before {
   position: absolute;
-  inset: 0 -10px;
+  inset: 0 -11px;
   content: '';
 }
