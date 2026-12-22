@@ -770,7 +770,18 @@ export function startOffline() {
   // Solange Jellyfin fehlt, alle 30 Sekunden nachsehen, sonst alle 5 Minuten
   // Im Hintergrund nur nachsehen, wenn Downloads warten: Jeder Ping weckt das Funkmodul (Akku)
   const quiet = () => document.hidden && !queue.length;
-  setInterval(() => !quiet() && reachability() === false && checkServer(), 30000);
+  // Der kurze Takt läuft nur, solange Jellyfin wirklich fehlt
+  let missing = null;
+  const watch = () => {
+    const gone = reachability() === false;
+    if (gone && !missing) missing = setInterval(() => !quiet() && checkServer(), 30000);
+    else if (!gone && missing) {
+      clearInterval(missing);
+      missing = null;
+    }
+  };
+  window.addEventListener('app:reachability', watch);
+  watch();
   setInterval(() => !quiet() && reachability() !== false && checkServer(), 5 * 60 * 1000);
   if (offlineAvailable) startAuto();
 }

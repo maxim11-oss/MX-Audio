@@ -197,6 +197,8 @@ export function createLocalMusic(store, dataDir, { read = readTags } = {}) {
 
   const router = express.Router();
   router.get('/', (req, res) => res.json(view()));
+  // Nur der Stand des Einlesens, ohne die Titel (die Oberfläche fragt währenddessen alle zwei Sekunden)
+  router.get('/status', (req, res) => res.json({ scanning: state.scanning, scannedAt: state.scannedAt }));
   router.post('/folders', async (req, res) => {
     const wanted = typeof req.body?.path === 'string' ? req.body.path.trim() : '';
     if (!wanted || !path.isAbsolute(wanted)) return res.status(400).json({ error: 'Bitte einen vollständigen Ordnerpfad angeben.' });

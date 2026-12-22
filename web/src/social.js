@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { isNative, reachability } from './api.js';
+import { createTakt } from './takt.js';
 import { sleep } from './util.js';
 
 // Freunde, Chat und Profil: Store und Aktionen für die Oberfläche. Der Dienst (social/) steht hinter der Durchleitung
@@ -186,6 +187,8 @@ async function request(path, { method = 'GET', body, signal, timeout = 20000 } =
 // ── Pausen und Abbruch ───────────────────────────────────────
 let failures = 0;
 let pausedUntil = 0;
+// Verschiebt die nächste Abfrage, wenn sich an den Terminen etwas ändert (startSocial hängt die Funktion ein)
+let replan = () => {};
 function trouble(err) {
   if (err?.name === 'AbortError') return;
   failures += 1;
@@ -193,8 +196,10 @@ function trouble(err) {
   pausedUntil = Date.now() + wait;
 }
 const healthy = () => {
+  const paused = pausedUntil > 0;
   failures = 0;
   pausedUntil = 0;
+  if (paused) replan();
 };
 const inflight = new Set();
 function abortable() {
@@ -229,10 +234,13 @@ function unavailableSeen() {
   unavailableCount += 1;
   trouble({ status: 503 });
   if (snapshot.available !== true || unavailableCount >= 3) set({ available: false });
+  replan();
 }
 function availableSeen() {
   unavailableCount = 0;
-  if (snapshot.available !== true) set({ available: true });
+  if (snapshot.available === true) return;
+  set({ available: true });
+  replan();
 }
 
 // Aktion des Nutzers: wirft mit Text, und ein 503 blendet die Funktion aus
@@ -265,8 +273,10 @@ export async function refreshUnread() {
 }
 
 let listsTurn = 0;
+let listsAt = 0;
 export async function refreshLists() {
   const turn = ++listsTurn;
+  listsAt = Date.now();
   const [friends, threads, shares] = await Promise.all([quiet('/friends'), quiet('/threads'), quiet('/shares')]);
   if (turn !== listsTurn) return;
   const patch = {};
@@ -643,6 +653,7 @@ let listWatchers = 0;
 export function watchLists() {
   listWatchers += 1;
   refreshLists();
+  replan();
   let released = false;
   return () => {
     if (released) return;
@@ -654,7 +665,6 @@ export function watchLists() {
 export function startSocial() {
   let stopped = false;
   let badgeAt = 0;
-  let listsAt = 0;
   let checkAt = 0;
 
   const tick = (force = false) => {
@@ -672,27 +682,36 @@ export function startSocial() {
       badgeAt = checkAt = now;
       refreshUnread();
     }
-    if (listWatchers > 0 && snapshot.available === true && (force || now - listsAt >= LISTS_MS)) {
-      listsAt = now;
-      refreshLists();
-    }
+    if (listWatchers > 0 && snapshot.available === true && (force || now - listsAt >= LISTS_MS)) refreshLists();
   };
-  const timer = setInterval(() => tick(), 3000);
+  // Schläft bis zum nächsten Termin (takt.js) statt alle drei Sekunden nachzusehen; im Hintergrund gibt es keinen
+  const nextIn = () => {
+    if (document.hidden) return null;
+    const now = Date.now();
+    const due = snapshot.available === false ? checkAt + RECHECK_MS : snapshot.available === null ? checkAt + 10000 : Math.min(badgeAt + BADGE_MS, listWatchers > 0 ? listsAt + LISTS_MS : Infinity);
+    return Math.max(due, pausedUntil) - now;
+  };
+  const takt = createTakt({ nextIn, tick });
+  replan = takt.plan;
   // Kommt das Fenster zurück, ist der Stand sofort fällig (außer der Dienst fehlt: dann bleibt es beim Takt)
   const onVisibility = () => {
     if (document.hidden) abortAll();
     else tick(snapshot.available !== false);
+    takt.plan();
   };
   document.addEventListener('visibilitychange', onVisibility);
   tick(true);
+  takt.plan();
 
   return () => {
     stopped = true;
-    clearInterval(timer);
+    replan = () => {};
+    takt.stop();
     document.removeEventListener('visibilitychange', onVisibility);
     abortAll();
     closeChat();
     listWatchers = 0;
+    listsAt = 0;
     healthy();
     unavailableCount = 0;
     snapshot = initial();
