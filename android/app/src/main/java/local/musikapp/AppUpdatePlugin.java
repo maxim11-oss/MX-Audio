@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Environment;
+import android.util.Log;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
@@ -26,8 +27,11 @@ public class AppUpdatePlugin extends Plugin {
 
     private static final String FILE_NAME = "Musikapp-Update.apk";
 
-    private long downloadId = -1;
+    private volatile long downloadId = -1;
     private BroadcastReceiver receiver;
+    // Nur im UI-Thread: Ist die App zu sehen, und wartet eine geladene Version auf ihre Rückkehr?
+    private boolean visible = true;
+    private boolean waiting = false;
 
     @PluginMethod
     public void install(PluginCall call) {
@@ -52,6 +56,10 @@ public class AppUpdatePlugin extends Plugin {
             return;
         }
         listen(manager);
+        // Ein zweiter Anlauf ersetzt den ersten: Sonst landet er unter anderem Namen, und die alte Datei wird installiert
+        long earlier = downloadId;
+        downloadId = -1;
+        if (earlier != -1) manager.remove(earlier);
         downloadId = manager.enqueue(request);
         call.resolve();
     }
@@ -79,7 +87,9 @@ public class AppUpdatePlugin extends Plugin {
                 result.put("ok", ok);
                 if (ok) {
                     try {
-                        openInstaller();
+                        // Aus dem Hintergrund lässt Android keine Fenster öffnen, die Installation käme nie
+                        if (visible) openInstaller();
+                        else waiting = true;
                     } catch (Exception e) {
                         result.put("ok", false);
                     }
@@ -93,6 +103,23 @@ public class AppUpdatePlugin extends Plugin {
             new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
             ContextCompat.RECEIVER_EXPORTED
         );
+    }
+
+    @Override
+    protected void handleOnPause() {
+        visible = false;
+    }
+
+    @Override
+    protected void handleOnResume() {
+        visible = true;
+        if (!waiting) return;
+        waiting = false;
+        try {
+            openInstaller();
+        } catch (Exception e) {
+            Log.w("AppUpdate", "Installation lässt sich nicht öffnen", e);
+        }
     }
 
     private void openInstaller() {

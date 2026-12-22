@@ -1,5 +1,5 @@
 // Störungen bei der Wiedergabe (playTrouble.js): hängt ein Titel oder meldet das Element einen Fehler
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { freshStreamUrl, reachability } from '../api.js';
 import { dropBroken, isDownloaded } from '../offline.js';
 import { FROZEN_MS, LOAD_STUCK_MS, STALL_MS, frozenStep, frozenWatch, loadStuckWatch, seekStuckWatch, nextPlayable, nextStep, troubleKind } from '../playTrouble.js';
@@ -10,10 +10,8 @@ import { notice } from '../toast.js';
 const LOG = '[Wiedergabe]';
 
 export function useTrouble(R, p) {
-  const { audioRef, vid, srcTurn, trouble, trackRef, contextRef } = R;
+  const { audioRef, vid, srcTurn, trouble, troubledRef, trackRef, contextRef } = R;
   const { playing, setPlaying, setError, setIndex, queue, index, repeat, next, reload } = p;
-  // Der Wächter läuft in einem Intervall und braucht immer die aktuelle Fassung von troubled (Warteschlange, Index)
-  const troubledRef = useRef(null);
   // ── Störungen (playTrouble.js) ──
   const bufferedEnd = (audio) => (audio.buffered.length ? audio.buffered.end(audio.buffered.length - 1) : 0);
   // Hängt ein Titel, ohne dass noch Daten kommen und ohne dass der Browser einen Fehler meldet, gilt das als Störung
@@ -68,6 +66,7 @@ export function useTrouble(R, p) {
     let kind = 'network';
     if (code !== 2 && !localCopy) {
       const turn = srcTurn.current;
+      const wanted = t.wants;
       // Frische Adresse: an Chromiums Zwischenspeicher und am Anfangs-Speicher des eigenen Servers vorbei bis zu Jellyfin
       const status = await fetch(freshStreamUrl(item.id), { headers: { Range: 'bytes=0-0' }, signal: AbortSignal.timeout(8000) })
         .then((res) => {
@@ -76,6 +75,8 @@ export function useTrouble(R, p) {
         })
         .catch(() => null);
       if (trackRef.current?.id !== item.id || turn !== srcTurn.current || audioRef.current !== audio) return undefined;
+      // Während der Nachfrage angehalten: Das bleibt so, ohne Fehlermeldung
+      if (wanted && !t.wants) return undefined;
       kind = troubleKind(code, status);
     }
     const hasNext = index + 1 < queue.length || (repeat === 'all' && queue.length > 1);
@@ -108,6 +109,7 @@ export function useTrouble(R, p) {
   // Stillstand-Wächter (playTrouble.js), einmal je Sekunde. Zwei Fälle:
   //  frozen:  Daten sind da, die Zeit steht trotzdem (FROZEN_MS) → erst die Audiokette wecken, sonst neu laden
   //  loading: das Deck wartet auf Daten, und es kommt nichts (LOAD_STUCK_MS) → an derselben Stelle neu laden
+  // Der Wächter läuft in einem Intervall und braucht immer die aktuelle Fassung von troubled (Warteschlange, Index)
   troubledRef.current = troubled;
   useEffect(() => {
     if (!playing) return undefined;

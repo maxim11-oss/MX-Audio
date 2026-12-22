@@ -48,6 +48,8 @@ export const limiterCurve = () =>
 export const CROSSFADE_CHOICES = [0, 2, 4, 6, 8, 12];
 // So früh vor dem Ende lädt das zweite Deck den nächsten Titel vor
 export const PRELOAD_SECONDS = 20;
+// Abstand zwischen neuen Versuchen, wenn das Vorladen scheitert
+export const PRELOAD_RETRY_MS = 4000;
 
 // Gleiche Lautheit beim Überblenden: Der alte Titel wird mit dem Kosinus leiser, der neue mit dem Sinus lauter
 export const fadeCurve = (rising) => Float32Array.from({ length: 64 }, (_, i) => (rising ? Math.sin : Math.cos)((i / 63) * (Math.PI / 2)));

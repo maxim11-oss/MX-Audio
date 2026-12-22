@@ -7,6 +7,12 @@ import { cleanRecap } from './recap.js';
 
 const bad = () => fail(400, 'Ungültige Anfrage.');
 export const PAGE = 50;
+// So viele Geräte eines Kontos dürfen gleichzeitig auf Nachrichten warten; darüber kommt das älteste leer zurück
+const WAITERS_PER_USER = 8;
+// Kennung, die neuere Apps jeder Nachricht mitgeben: Kam beim ersten Versuch nur die Antwort nicht an, legt der zweite
+// Versuch keine zweite Nachricht an. Gesucht wird in den letzten SAME_WITHIN Nachrichten.
+const CID = /^[0-9a-zA-Z-]{8,40}$/;
+const SAME_WITHIN = 100;
 // Reaktionen wie bei Spotify Messages: ein Zeichen je Person und Nachricht. Sie werden wie alles andere nur angehängt
 // ({type:'reaction', target, emoji}, leeres emoji nimmt sie zurück), die App legt sie auf die Nachricht. Ältere Apps
 // kennen sie nicht und bekommen sie nur mit ?reactions=1 zu sehen.
@@ -34,7 +40,14 @@ function cardImage(value) {
 
 export function createChat({ store, directory, friends, enforce, lookupTrack, holdMs = 25_000 }) {
   const { social } = store;
-  const waiters = new Map(); // Konto → { key, finish } (höchstens einer je Konto)
+  const waiters = new Map(); // Konto → Set({ key, finish }), je offenem Chat eines Geräts einer
+  const drop = (id, entry) => {
+    const mine = waiters.get(id);
+    if (mine?.delete(entry) && !mine.size) waiters.delete(id);
+  };
+  const wake = (id, key) => {
+    for (const entry of [...(waiters.get(id) || [])]) if (entry.key === key) entry.finish();
+  };
 
   function view(m) {
     const base = { id: m.id, from: m.from, at: m.at, type: m.type };
@@ -118,12 +131,15 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
       if (!share || share.owner !== me.id || share.friend !== fid || share.revokePending) throw notFound();
       payload = { type: 'playlist', shareId: share.id, name: share.name };
     } else throw bad();
-    if (withImage || body.type !== 'track') enforce(me.id, LIMITS.messages);
     // Beim Nachschlagen kann die Freundschaft geendet haben
     if (!friends.isFriends(me.id, fid)) throw notFound();
 
     const key = pairKey(me.id, fid);
-    const message = { from: me.id, at: Date.now(), ...payload };
+    const cid = typeof body.cid === 'string' && CID.test(body.cid) ? body.cid : null;
+    const twin = cid && store.readPage(key, { limit: SAME_WITHIN }).messages.find((m) => m.cid === cid && m.from === me.id);
+    if (twin) return view(twin);
+    if (withImage || body.type !== 'track') enforce(me.id, LIMITS.messages);
+    const message = { from: me.id, at: Date.now(), ...payload, ...(cid && { cid }) };
     message.id = store.appendMessage(key, message, image, recap);
     const t = store.thread(key);
     // Eine Reaktion ändert weder die Vorschau in der Liste noch die Zahl ungelesener Nachrichten
@@ -132,7 +148,7 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
       t.unread[fid] = (t.unread[fid] || 0) + 1;
     }
     store.saveSocial();
-    waiters.get(fid)?.key === key && waiters.get(fid).finish();
+    wake(fid, key);
     return view(message);
   }
 
@@ -179,29 +195,32 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
     return { total, byFriend };
   }
 
-  // Long-Poll: kommt sofort zurück, wenn es Neues gibt, sonst nach holdMs leer. Je Konto wartet nur eine Anfrage:
-  // die ältere kommt leer zurück.
+  // Long-Poll: kommt sofort zurück, wenn es Neues gibt, sonst nach holdMs leer. Handy und PC warten nebeneinander:
+  // Als je Konto nur einer warten durfte, warfen sich zwei Geräte mit offenem Chat ständig gegenseitig hinaus (bis zu
+  // 80 Anfragen in der Minute).
   async function wait(me, fid, after, cancelled, reactions = false) {
     await friends.requireFriend(me.id, fid);
     const key = pairKey(me.id, fid);
     const since = cursor(after) ?? (social.threads[key]?.last || 0);
     const now = page(key, { after: since }, reactions);
     if (now.messages.length) return now;
-    waiters.get(me.id)?.finish();
+    const others = waiters.get(me.id);
+    if (others?.size >= WAITERS_PER_USER) others.values().next().value.finish();
     return new Promise((resolve) => {
       const entry = {
         key,
         finish: () => {
           clearTimeout(timer);
-          if (waiters.get(me.id) === entry) waiters.delete(me.id);
+          drop(me.id, entry);
           resolve(page(key, { after: since }, reactions));
         },
       };
       const timer = setTimeout(entry.finish, holdMs);
-      waiters.set(me.id, entry);
+      if (!waiters.has(me.id)) waiters.set(me.id, new Set());
+      waiters.get(me.id).add(entry);
       cancelled(() => {
         clearTimeout(timer);
-        if (waiters.get(me.id) === entry) waiters.delete(me.id);
+        drop(me.id, entry);
       });
     });
   }
@@ -211,7 +230,7 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
     const key = pairKey(a, b);
     store.deleteThread(key);
     store.saveSocial();
-    for (const id of [a, b]) if (waiters.get(id)?.key === key) waiters.get(id).finish();
+    for (const id of [a, b]) wake(id, key);
   }
 
   return { messages, wrapped, post, read: readFor, threads, unread, wait, deleteThread };

@@ -15,6 +15,7 @@ const env = {
   XDG_DATA_DIRS: `${OLD}/usr/share/:./share/:/usr/share/gnome:/usr/local/share/:/usr/share/:/usr/share/gnome/:/usr/local/share/:/usr/share/`,
   GSETTINGS_SCHEMA_DIR: `${OLD}/usr/share/glib-2.0/schemas:`,
   XDG_CURRENT_DESKTOP: 'Unity',
+  CHROME_DESKTOP: 'Musikapp.desktop',
   ORIGINAL_XDG_CURRENT_DESKTOP: 'KDE',
   ELECTRON_OZONE_PLATFORM_HINT: 'wayland',
   SOMETHING: `${OLD}/resources`,
@@ -28,6 +29,7 @@ test('Neustart nach dem Update: Umgebung wie bei einem Start vom Desktop', () =>
   assert.equal(clean.XDG_DATA_DIRS, '/usr/share/gnome:/usr/local/share/:/usr/share/:/usr/share/gnome/');
   assert.equal(clean.XDG_CURRENT_DESKTOP, 'KDE');
   assert.equal(clean.ORIGINAL_XDG_CURRENT_DESKTOP, undefined);
+  assert.equal(clean.CHROME_DESKTOP, undefined, 'geerbt lässt es die neue Version beim Start abstürzen');
   assert.equal(clean.APPDIR, undefined);
   assert.equal(clean.SOMETHING, undefined);
   // bleibt: der Updater braucht APPIMAGE, Eigenes des Nutzers bleibt unberührt
@@ -37,9 +39,9 @@ test('Neustart nach dem Update: Umgebung wie bei einem Start vom Desktop', () =>
   assert.equal(env.APPDIR, OLD, 'die übergebene Umgebung bleibt unverändert');
 });
 
-test('ohne AppImage ändert sich nur XDG_CURRENT_DESKTOP zurück', () => {
+test('auch ohne AppImage wird CHROME_DESKTOP entfernt und der Desktop zurückgesetzt', () => {
   assert.deepEqual(cleanRestartEnv({ PATH: '/usr/bin', XDG_CURRENT_DESKTOP: 'Unity', ORIGINAL_XDG_CURRENT_DESKTOP: 'undefined' }), { PATH: '/usr/bin' });
-  assert.deepEqual(cleanRestartEnv({ PATH: '/usr/bin' }), { PATH: '/usr/bin' });
+  assert.deepEqual(cleanRestartEnv({ PATH: '/usr/bin', CHROME_DESKTOP: 'Musikapp.desktop' }), { PATH: '/usr/bin' });
 });
 
 test('neue Version wartet auf die Startsperre der alten', async () => {

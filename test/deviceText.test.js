@@ -25,3 +25,8 @@ test('Umzug und Spotify gehen vor', () => {
   assert.equal(deviceText({ current: false, moving: 'Wird gesendet …', action: 'cast', blocked: true }), 'Wird gesendet …');
   assert.equal(deviceText({ current: false, blocked: true, action: 'cast' }), 'Geht nicht mit Spotify-Titeln');
 });
+
+test('Musik, die nur auf diesem PC liegt: eigener Hinweis statt „Spotify“', () => {
+  assert.equal(deviceText({ current: false, blocked: 'local', action: 'cast' }), 'Geht nicht mit Musik von diesem PC');
+  assert.equal(deviceText({ current: false, blocked: 'spotify', action: 'cast' }), 'Geht nicht mit Spotify-Titeln');
+});

@@ -56,7 +56,7 @@ export default function PhoneMenu({ account, onClose, go, settings, open, Frame 
             <MyAvatar name={account?.userName} />
             <span>
               <strong>{account?.userName || 'Jellyfin'}</strong>
-              <small>Profil ansehen</small>
+              <small>{available === false ? 'Profilbild ändern' : 'Profil ansehen'}</small>
             </span>
           </button>
           <ul className="phone-menu-links">
@@ -70,7 +70,8 @@ export default function PhoneMenu({ account, onClose, go, settings, open, Frame 
               </li>
             ))}
           </ul>
-          <PrivateRow />
+          {/* Ohne Vergleichsdienst sieht ohnehin niemand, was läuft */}
+          {available !== false && <PrivateRow />}
           <FriendActivity Frame={Frame} open={open} leave={dismiss} />
         </>
       )}

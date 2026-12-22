@@ -1,7 +1,7 @@
 // Aufruf: node --test test/jamSync.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clockOffset, expectedSeconds, syncPlan, jamInsertIndex, freshWishes, hostReport } from '../web/src/jamSync.js';
+import { clockOffset, correctionGap, expectedSeconds, freshWishes, hostMoved, hostReport, isStale, jamInsertIndex, leads, overdue, pace, retryWait, syncPlan } from '../web/src/jamSync.js';
 
 test('clockOffset: ohne Zahl = 0', () => {
   assert.equal(clockOffset(undefined, 1000), 0);
@@ -40,8 +40,8 @@ test('syncPlan: anderer Titel -> load', () => {
   assert.deepEqual(result, { kind: 'load', at: 3.9, play: true }); // 3000 + 900 ms
 });
 
-test('syncPlan: Abweichung > 3 s -> seek', () => {
-  const own = { trackId: 'a'.repeat(32), playing: true, position: 1 };
+test('syncPlan: Abweichung > 1 s -> seek', () => {
+  const own = { trackId: 'a'.repeat(32), playing: true, position: 4.8 };
   const now = { track: { id: 'a'.repeat(32), durationMs: 10000 }, playing: true, at: 100, positionMs: 5000 };
   const result = syncPlan(own, now, 0, 1000);
   assert.deepEqual(result, { kind: 'seek', at: 5.9, play: true });
@@ -62,7 +62,7 @@ test('syncPlan: gleich aber Pause-Unterschied -> play', () => {
 });
 
 test('syncPlan: alles gleich -> none', () => {
-  const own = { trackId: 'a'.repeat(32), playing: true, position: 3 };
+  const own = { trackId: 'a'.repeat(32), playing: true, position: 3.9 };
   const now = { track: { id: 'a'.repeat(32), durationMs: 10000 }, playing: true, at: 100, positionMs: 3000 };
   const result = syncPlan(own, now, 0, 1000);
   assert.deepEqual(result, { kind: 'none' });
@@ -140,4 +140,90 @@ test('hostReport: ohne gültigen nächsten Titel ist next null', () => {
   assert.equal(hostReport(track, null, true, 2.5).next, null);
   assert.equal(hostReport(track, { id: 'b'.repeat(32), local: true }, true, 2.5).next, null);
   assert.equal(hostReport(track, null, false, 1.2345).positionMs, 1235);
+});
+
+// Der Gastgeber spielt seit Dienstzeit 1000 ab Sekunde 60 einen Titel von 4 Minuten
+const HOST = { track: { id: 'a'.repeat(32), durationMs: 240000 }, playing: true, at: 1000, positionMs: 60000 };
+
+test('syncPlan: ein kleiner Sprung (2,4 s) zieht den Gast nach, ein Rest unter einer Sekunde nicht', () => {
+  const own = { trackId: HOST.track.id, playing: true };
+  assert.deepEqual(syncPlan({ ...own, position: 62.4 }, HOST, 0, 1000), { kind: 'seek', at: 60, play: true });
+  assert.deepEqual(syncPlan({ ...own, position: 60.9 }, HOST, 0, 1000), { kind: 'none' });
+});
+
+test('overdue: längst nach dem Titelende ohne neue Meldung ist der Gastgeber weg, der Gast bleibt in Ruhe', () => {
+  const end = 1000 + 180000;
+  assert.equal(overdue(HOST, 0, end + 4000), false);
+  assert.equal(overdue(HOST, 0, end + 6000), true);
+  assert.equal(overdue(HOST, 10000, end + 6000), false, 'eigene Uhr geht 10 s vor');
+  assert.equal(overdue({ ...HOST, playing: false }, 0, end + 60000), false);
+  assert.deepEqual(syncPlan({ trackId: 'b'.repeat(32), playing: true, position: 5 }, HOST, 0, end + 6000), { kind: 'none' });
+});
+
+test('hostMoved: Titel, Pause und Sprung zählen, normales Weiterlaufen und neue Gäste nicht', () => {
+  const later = (positionMs, more) => ({ ...HOST, at: 11000, positionMs, ...more });
+  assert.equal(hostMoved(null, HOST), true);
+  assert.equal(hostMoved(null, null), false);
+  assert.equal(hostMoved(HOST, { ...HOST, members: [{ id: 'gast' }] }), false);
+  assert.equal(hostMoved(HOST, later(70000)), false);
+  assert.equal(hostMoved(HOST, later(72400)), true);
+  assert.equal(hostMoved(HOST, later(70000, { playing: false })), true);
+  assert.equal(hostMoved(HOST, later(70000, { track: { id: 'b'.repeat(32) } })), true);
+});
+
+test('correctionGap: vergebliches Nachspringen wird immer seltener, höchstens alle zwei Minuten', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 50].map(correctionGap), [8000, 16000, 32000, 64000, 120000, 120000, 120000]);
+});
+
+test('pace: Dauerspulen bleibt weit unter 120 Anfragen in der Minute, eine einzelne geht sofort', () => {
+  assert.equal(pace([], 5000), 0);
+  assert.equal(pace([1000], 60000), 0);
+  assert.equal(pace([0], 100), 150);
+  assert.equal(pace([0, 250, 500, 750], 1000), 0);
+  assert.equal(pace([0, 250, 500, 750, 1000], 1000), 2000);
+  assert.equal(pace([0, 8000, 8500, 9000, 9750], 10000), 0);
+  // Wie in jam.js und Jam.jsx: warten, anfragen, die letzten zehn Zeiten merken
+  let times = [];
+  let t = 0;
+  let sent = 0;
+  while (sent <= 40) {
+    t += pace(times, t);
+    if (t >= 60000) break;
+    times = [...times, t].slice(-10);
+    sent += 1;
+  }
+  // Der Gastgeber hat zwei solche Ströme (Melden und Warten)
+  assert.ok(sent * 2 <= 80, `${sent * 2} Anfragen in einer Minute`);
+});
+
+test('retryWait: bis zum siebten Fehler 3 s, danach 10 s; bei 429 gilt die Dienstangabe', () => {
+  const offline = new Error('Kein Netz');
+  for (let failures = 1; failures <= 7; failures += 1) {
+    assert.equal(retryWait(failures, offline), 3000);
+  }
+  for (const failures of [8, 9, 20, 100]) {
+    assert.equal(retryWait(failures, offline), 10000);
+  }
+  assert.equal(retryWait(8, { status: 503, retryAfter: 6 }), 10000);
+  assert.equal(retryWait(1, { status: 429, retryAfter: 6 }), 6000);
+  assert.equal(retryWait(8, { status: 429 }), 30000);
+});
+
+test('leads: nur das Gerät, das der Dienst nennt; bei einem älteren Dienst das, auf dem die Jam gestartet wurde', () => {
+  assert.equal(leads({ isHost: true, device: 'pc' }, 'pc', false), true);
+  assert.equal(leads({ isHost: true, device: 'pc' }, 'handy', true), false);
+  assert.equal(leads({ isHost: true }, 'pc', true), true);
+  assert.equal(leads({ isHost: true }, 'pc', false), false);
+  assert.equal(leads({ isHost: false, device: 'pc' }, 'pc', true), false);
+  assert.equal(leads(null, 'pc', true), false);
+});
+
+test('isStale: überholte Antworten derselben Jam gelten nicht', () => {
+  const known = { id: 'x', version: 5, serverTime: 100 };
+  assert.equal(isStale(known, { id: 'x', version: 4, serverTime: 200 }), true);
+  assert.equal(isStale(known, { id: 'x', version: 5, serverTime: 90 }), true);
+  assert.equal(isStale(known, { id: 'x', version: 5, serverTime: 110 }), false);
+  assert.equal(isStale(known, { id: 'x', version: 6, serverTime: 90 }), false);
+  assert.equal(isStale(known, { id: 'y', version: 1, serverTime: 0 }), false, 'andere Jam');
+  assert.equal(isStale(null, known), false);
 });

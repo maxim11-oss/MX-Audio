@@ -69,21 +69,32 @@ test('Long-Poll: eigene Nachrichten wecken den Absender nicht', async () => {
   assert.equal(first.ms >= HOLD - 50, true, `weckte zu früh nach ${first.ms} ms`);
 });
 
-test('Long-Poll: je Konto wartet nur eine Anfrage, die ältere kommt leer zurück', async () => {
+test('Long-Poll: zwei Geräte eines Kontos warten nebeneinander und bekommen beide die Nachricht', async () => {
   const s = await fresh();
   await befriend(s, 'alice', 'carol');
-  const older = timed(s.get('alice', `/v1/threads/${bob.id}/wait?after=0`));
-  await pause(150);
-  const newer = timed(s.get('alice', `/v1/threads/${carol.id}/wait?after=0`));
-  const olderDone = await older;
-  assert.deepEqual(olderDone.res.body.messages, []);
-  assert.equal(olderDone.ms < HOLD - 200, true, `ältere kam erst nach ${olderDone.ms} ms`);
-  // Die neuere läuft weiter und wird von Carol geweckt
+  const phone = timed(s.get('alice', `/v1/threads/${bob.id}/wait?after=0`));
   await pause(100);
-  await s.post('carol', `/v1/threads/${alice.id}/messages`, { type: 'text', text: 'für die neuere' });
-  const newerDone = await newer;
-  assert.deepEqual(newerDone.res.body.messages.map((m) => m.text), ['für die neuere']);
-  assert.equal(newerDone.ms < HOLD - 100, true);
+  const pc = timed(s.get('alice', `/v1/threads/${bob.id}/wait?after=0`));
+  const other = timed(s.get('alice', `/v1/threads/${carol.id}/wait?after=0`));
+  await pause(150);
+  await s.post('bob', `/v1/threads/${alice.id}/messages`, { type: 'text', text: 'an beide' });
+  for (const { res, ms } of [await phone, await pc]) {
+    assert.deepEqual(res.body.messages.map((m) => m.text), ['an beide']);
+    assert.equal(ms >= 100 && ms < HOLD - 50, true, `dauerte ${ms} ms`);
+  }
+  assert.deepEqual((await other).res.body.messages, [], 'der andere Chat bleibt unberührt');
+});
+
+test('Long-Poll: höchstens acht Wartende je Konto, der älteste kommt leer zurück', async () => {
+  const s = await fresh();
+  const all = [];
+  for (let i = 0; i < 9; i++) {
+    all.push(timed(s.get('alice', `/v1/threads/${bob.id}/wait?after=0`)));
+    await pause(20);
+  }
+  const done = await Promise.all(all);
+  assert.equal(done[0].ms < HOLD - 200, true, `der älteste kam erst nach ${done[0].ms} ms`);
+  assert.equal(done.slice(1).every(({ ms }) => ms >= HOLD - 50), true);
 });
 
 test('Long-Poll: Fremde, Nicht-Freunde und Entfernte bekommen sofort 404', async () => {

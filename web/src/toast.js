@@ -1,3 +1,5 @@
+import { topDialog } from './topDialog.js';
+
 // Kurzer Hinweis unten über der Player-Leiste (1,5 s), ohne React: ein einzelnes Element, das neu beschriftet wird.
 // Hinweise mit Knopf stehen länger, pausieren bei Maus und Fokus, und ihr Knopf ist nur zu erreichen, solange sie stehen.
 let element = null;
@@ -39,10 +41,18 @@ function arm(ms) {
   timer = setTimeout(hide, ms);
 }
 
+const topHost = (without) => topDialog([...document.querySelectorAll('dialog[open]')].filter((d) => d !== without && d.matches(':modal')), document.activeElement) || document.body;
+
+// Das Fenster geht zu (Dialog.jsx), der Hinweis darin zieht um und steht seine Zeit zu Ende. Ein Menüeintrag wie „Zur
+// Bibliothek hinzufügen“ meldet sich, während sein Blatt schon hinausgleitet: Der Hinweis war nach 0,2 s wieder weg.
+export function rescueNotice(dialog) {
+  if (element && dialog.contains(element)) topHost(dialog).append(element);
+}
+
 function show(ms) {
   // Ein offener modaler Dialog (großer Player, Blätter) liegt in der obersten Ebene über allem, was an <body>
   // hängt. Der Hinweis zieht deshalb in den obersten offenen Dialog um, sonst bliebe er dahinter unsichtbar.
-  const host = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).pop() || document.body;
+  const host = topHost();
   if (element.parentNode !== host) host.append(element);
   clearTimeout(clearTimer);
   // Neu einblenden, auch wenn der Hinweis gerade noch steht

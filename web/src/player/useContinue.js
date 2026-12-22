@@ -43,8 +43,7 @@ export function useContinue(R, p) {
         return done(at);
       })
       .catch(() => {
-        // Netz oder Server: still bleiben, die Wiedergabe endet wie bisher
-        failed.current = tail;
+        // Netz oder Server: still bleiben. Nicht als „nichts Passendes“ merken: Am Titelende gibt es noch einen Versuch
         return done(-1);
       });
     return running.current;

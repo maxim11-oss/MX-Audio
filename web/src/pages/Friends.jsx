@@ -1,13 +1,13 @@
+import '../side-pages.css';
 import { useState } from 'react';
 import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import { ago, count, playsText } from '../format.js';
 import Waiting from '../Waiting.jsx';
-
-const minutes = (seconds) => `${count(Math.round(seconds / 60))}\u00a0Min.`;
 import { Avatar } from '../ShareSheet.jsx';
 import { showProfile, useFriends } from '../social.js';
 
+const minutes = (seconds) => `${count(Math.round(seconds / 60))}\u00a0Min.`;
 
 // Der Name eines Freundes als Tipp-Ziel für sein Profil; Konten, die keine Freunde sind, haben kein Profil zum Öffnen
 function Who({ user, known, className }) {
@@ -181,7 +181,7 @@ export default function Friends({ period, open, lead = true, data, error, retry,
                               <strong>{track.name}</strong>
                               <small>{track.artist}</small>
                             </span>
-                            <span className="dim">
+                            <span className="dim taste-plays">
                               du {track.mine} · {user.name} {track.theirs}
                             </span>
                           </button>

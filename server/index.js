@@ -143,7 +143,7 @@ export function startServer({ dataDir, port, openExternal, desktop, token, playL
   }
 
   // Der feste Port hält Lautstärke, Warteschlange und Farbschema über Neustarts hinweg (der Browser-Speicher
-  // hängt an der Adresse). Ist er belegt, nimmt die App für diesen Lauf irgendeinen freien.
+  // hängt an der Adresse). Ist er belegt, nimmt die App für diesen Lauf einen anderen.
   return listenOnFreePort(app, port ?? config.port).then((listening) => {
     ownPort = listening.port;
     // Uploads (Musik an den Vergleichsdienst) laufen über diesen Server und dürfen bis zu 20 Minuten dauern;
@@ -171,13 +171,17 @@ export function apiError(err, req, res, next) {
   return res.status(status).json({ error: text });
 }
 
+// Ist der gewünschte Port belegt oder gesperrt (Windows reserviert manche Bereiche, dann EACCES), kommen erst feste
+// Ausweichports an die Reihe, damit die Einstellungen der Oberfläche auch dort beim nächsten Start noch da sind
+// (4311 gehört der Fernbedienung). Erst zuletzt irgendein freier.
 // Express 5 ruft den Rückruf von app.listen auch bei einem Fehler auf (mit dem Fehler als Argument)
 export function listenOnFreePort(app, wanted) {
+  const others = wanted ? [wanted + 2, wanted + 3, wanted + 4, 0].filter((port) => port < 65536) : [];
   return new Promise((resolve, reject) => {
     const listen = (candidate) => {
       const server = app.listen(candidate, '127.0.0.1', (err) => {
         if (!err) resolve({ port: server.address().port, server });
-        else if (err.code === 'EADDRINUSE' && candidate !== 0) listen(0);
+        else if (['EADDRINUSE', 'EACCES'].includes(err.code) && others.length) listen(others.shift());
         else reject(err);
       });
     };

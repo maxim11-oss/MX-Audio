@@ -2,6 +2,7 @@ import { isVariousArtists } from './albumKind.js';
 import { artistsFromItem, groupedArtist, tidyArtists } from './artistNames.js';
 import { foldText } from './searchText.js';
 import { oneVersion, versionIndex } from './sameSong.js';
+import { versionKey } from './songVersion.js';
 
 const GENRES = { fields: 'Genres', enableTotalRecordCount: false };
 const AUDIO = { ...GENRES, includeItemTypes: 'Audio', recursive: true };
@@ -119,26 +120,36 @@ export function newPlaylistTracks(have) {
 }
 
 export function pickPlaylistTracks(candidates, have, { recent = [], limit = 10 } = {}) {
-  const eligible = newPlaylistTracks(have);
+  const isNew = newPlaylistTracks(have);
+  // Auch keine andere Fassung (Live, Remaster, Remix …) eines Titels, der schon drin ist
+  const songs = new Set(have.map(versionKey).filter(Boolean));
   const lastShown = new Map(recent.flatMap((rows, batch) => rows.map(({ Id }) => [Id, batch + 1])));
   const versions = versionIndex(recent.flat());
-  const pool = candidates.filter(({ item }) => eligible(item)).map((candidate) => ({
-    ...candidate,
-    shown: Math.max(lastShown.get(candidate.item.Id) || 0, ...versions.others(candidate.item).map((id) => lastShown.get(id))),
-  }));
+  const pool = [];
+  for (const candidate of candidates) {
+    const { item } = candidate;
+    const song = versionKey(item);
+    if (!isNew(item) || songs.has(song)) continue;
+    pool.push({ ...candidate, song, shown: Math.max(lastShown.get(item.Id) || 0, ...versions.others(item).map((id) => lastShown.get(id))) });
+  }
   const picked = [];
   const artists = new Map();
   const albums = new Map();
+  let recentArtists = [];
   const diversity = ({ score, artist, album }) => score - 0.3 * (artists.get(artist) || 0) - 0.4 * (albums.get(album) || 0);
   while (pool.length && picked.length < limit) {
     pool.sort((a, b) => a.shown - b.shown || diversity(b) - diversity(a));
-    const { item, artist, album } = pool.shift();
+    // Nie drei Titel desselben Künstlers hintereinander, solange noch ein anderer mit gleichem Vorrang da ist
+    const [one, two] = recentArtists;
+    const other = one && one === two ? pool.findIndex((c) => c.artist !== one && c.shown === pool[0].shown) : 0;
+    const [{ item, artist, album, song }] = pool.splice(Math.max(0, other), 1);
+    recentArtists = [artist, one];
     picked.push(item);
     if (artist) artists.set(artist, (artists.get(artist) || 0) + 1);
     if (album) albums.set(album, (albums.get(album) || 0) + 1);
     const differentSong = newPlaylistTracks([item]);
     for (let i = pool.length - 1; i >= 0; i--) {
-      if (!differentSong(pool[i].item)) pool.splice(i, 1);
+      if (!differentSong(pool[i].item) || (song && pool[i].song === song)) pool.splice(i, 1);
     }
   }
   return picked;

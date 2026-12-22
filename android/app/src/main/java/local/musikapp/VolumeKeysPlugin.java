@@ -99,6 +99,12 @@ public class VolumeKeysPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Läuft der Dienst mit der Benachrichtigung? Nur dann haben Medientasten einen Empfänger (MediaButtons). */
+    static boolean hasSession() {
+        VolumeKeysPlugin plugin = instance;
+        return plugin != null && plugin.findSession() != null;
+    }
+
     private void applyRemote() {
         main.removeCallbacks(retry);
         MediaSessionCompat session = findSession();
@@ -159,9 +165,17 @@ public class VolumeKeysPlugin extends Plugin {
     }
 
     private static Object read(Object owner, String name) throws ReflectiveOperationException {
-        Field field = owner.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        return field.get(owner);
+        // Das Feld kann in der Oberklasse liegen (SafeMediaSessionPlugin erbt vom Plugin)
+        for (Class<?> type = owner.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(owner);
+            } catch (NoSuchFieldException err) {
+                // eine Klasse höher suchen
+            }
+        }
+        throw new NoSuchFieldException(name);
     }
 
     /** Schickt die Lautstärke selbst an das andere Gerät. false: kein direkter Weg bekannt, das Web soll es tun. */
@@ -236,8 +250,11 @@ public class VolumeKeysPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        capture = false;
-        instance = null;
+        // Startet die App sofort wieder, hat sich die neue Oberfläche vielleicht schon eingetragen
+        if (instance == this) {
+            capture = false;
+            instance = null;
+        }
         main.removeCallbacks(retry);
         remoteOn = false;
         commandUrl = null;

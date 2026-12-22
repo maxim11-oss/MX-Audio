@@ -44,7 +44,7 @@ export function PlayerProvider({ children }) {
   const [jumps, setJumps] = useState(0);
   const [error, setError] = useState(null);
 
-  const { queue, setQueue, index, setIndex, setState: setQueueState, origin: queueOrigin, setOrigin, orderRef, track } = useQueueState(R);
+  const { queue, setQueue, index, setIndex, setState: setQueueState, live, origin: queueOrigin, setOrigin, orderRef, track, again } = useQueueState(R);
   // Angehängte ähnliche Titel (useContinue.js) zeigen „Radio zu …“, solange sie laufen; gemerkt wird nur die Herkunft der Reihe
   const origin = useMemo(() => moreOrigin(track) || queueOrigin, [track, queueOrigin]);
   const { isFavorite, toggleFavorite, markFavorite } = useFavorites({ setError });
@@ -56,7 +56,7 @@ export function PlayerProvider({ children }) {
   const startSpotify = useSpotifyStart(R, { setError, setPlaying });
   const { spareDeck, emptyDeck, fadeDecks, stopFading, ensureAnalyser } = useDecks(R);
   const { report, closeSession } = useReporting(R);
-  useTrackLoad(R, { track, report, startSpotify, stopFading, setError, setDuration, setPlaying, setPosition });
+  useTrackLoad(R, { track, again, report, startSpotify, stopFading, setError, setDuration, setPlaying, setPosition });
   useSpotifyEvents(R, { playing, track, setPlaying, setError, setPosition, setDuration });
   useVideoPlayback(R, { track, videoWanted, stopFading, report, closeSession, setVideoSkips, setPosition, setDuration, setPlaying, setError });
   useSession(R, { queue, index, origin: queueOrigin });
@@ -65,7 +65,7 @@ export function PlayerProvider({ children }) {
 
   const { goOn } = useContinue(R, { queue, index, repeat, similar, playing, setQueue, setIndex, orderRef });
   const { restart, next, seek, previous, pauseNow, reload, toggle } = useTransport(R, {
-    track, repeat, index, queue, goOn, startSpotify, report, stopFading, setIndex, setPlaying, setError, setJumps, setPosition,
+    track, repeat, live, goOn, startSpotify, report, stopFading, setIndex, setPlaying, setError, setJumps, setPosition,
   });
   const { playTracks, addJamTracks, toggleShuffle, addToQueueHere, addToQueue, playNextHere, playNext, jumpTo, removeFromQueue, moveInQueue, clearUpcoming, clearQueue, startRadio } = useQueueActions(R, {
     queue, index, shuffle, setShuffle, setState: setQueueState, setOrigin, setError, restart, orderRef,

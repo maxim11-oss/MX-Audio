@@ -2,7 +2,7 @@
 // Entwurf Qwen3-Coder (Gliederung), Erwartungen von Claude korrigiert. Aufruf: node --test test/queueEntries.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendEntries, dropUpcoming, fresh, insertEntries, moveEntry, orderWithNext, removeEntry, restoreAfter, shuffleOff, shuffleOn, startState, withIds } from '../web/src/queueEntries.js';
+import { appendEntries, dropUpcoming, fresh, insertEntries, moveEntry, orderWithNext, removeEntry, restoreAfter, sameTrackAgain, shuffleOff, shuffleOn, startState, withIds } from '../web/src/queueEntries.js';
 
 const ids = (s) => s.queue.map((t) => t.id).join('');
 const reversed = (l) => [...l].reverse();
@@ -119,4 +119,16 @@ test('Gespeicherter Stand: Stelle wird auf die Reihe begrenzt, Einträge bekomme
   const state = startState([{ id: 'a' }, { id: 'b' }], 5);
   assert.equal(state.index, 1);
   assert.ok(state.queue.every((t) => t.qid));
+});
+
+test('derselbe Titel als nächster Eintrag gilt als neu, eine ersetzte Reihe und das Verschieben nicht', () => {
+  const [one, two, other] = fresh([{ id: 'a' }, { id: 'a' }, { id: 'b' }]);
+  const queue = [one, two, other];
+  assert.equal(sameTrackAgain(one, two, queue), true);
+  assert.equal(sameTrackAgain(two, one, queue), true);
+  assert.equal(sameTrackAgain(one, one, [other, one, two]), false); // nur verschoben
+  assert.equal(sameTrackAgain(one, other, queue), false); // anderer Titel, wechselt über die Id
+  assert.equal(sameTrackAgain(one, two, [two, other]), false); // neue Reihe von außen
+  assert.equal(sameTrackAgain(null, one, queue), false);
+  assert.equal(sameTrackAgain(one, null, queue), false);
 });

@@ -7,7 +7,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { TARGET, HOST, api, findRelease, putAsset } = require('./gitea.cjs');
+const { TARGET, HOST, api, findRelease, createRelease, putAsset } = require('./gitea.cjs');
 const { version } = require('../package.json');
 
 const dist = path.join(__dirname, '..', 'dist');
@@ -44,10 +44,7 @@ async function main() {
 
   let release = await findRelease(TARGET, TAG);
   if (release && !release.draft) throw new Error(`Release ${TAG} ist schon veröffentlicht. Nur die Linux-App nachreichen: npm run release:linux`);
-  release ??= await api(`/repos/${TARGET}/releases`, {
-    method: 'POST',
-    body: { tag_name: TAG, target_commitish: 'main', name: `MX Audio ${version}`, draft: true, prerelease: false, body: '' },
-  });
+  release ??= await createRelease(TARGET, { tag_name: TAG, target_commitish: 'main', name: `MX Audio ${version}`, draft: true, prerelease: false, body: '' });
   for (const [name, data, type] of files) {
     console.log(`Lade ${name} hoch (${(data.length / 1e6).toFixed(1)} MB) …`);
     await putAsset(TARGET, release, name, data, type);

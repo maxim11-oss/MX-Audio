@@ -1,6 +1,9 @@
+import '../side-pages.css';
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Art from '../Art.jsx';
+import { ConfirmButton } from '../settings/parts.jsx';
+import Waiting from '../Waiting.jsx';
 
 // confirm: Rückfrage vor Anfragen, die viel auf einmal bestellen (alle Alben eines Künstlers)
 export function RequestButton({ inLibrary, state, label, onClick, confirm }) {
@@ -112,11 +115,21 @@ const STATES = {
 
 function Queue({ refresh }) {
   const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
     let timer;
-    const load = () => api('/requests/queue').then((d) => alive && setData(d)).catch((err) => alive && setData({ error: err.message }));
+    // Ein einzelner Aussetzer lässt die Liste stehen; die Meldung steht dann darüber
+    const load = () =>
+      api('/requests/queue')
+        .then((d) => {
+          if (!alive) return;
+          setData(d);
+          setError(null);
+        })
+        .catch((err) => alive && setError(err.message));
     const sync = () => {
       clearInterval(timer);
       if (document.hidden) return;
@@ -130,26 +143,33 @@ function Queue({ refresh }) {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [refresh]);
+  }, [refresh, attempt]);
+  const retry = () => {
+    setError(null);
+    setAttempt((n) => n + 1);
+  };
 
-  if (!data) return <p className="widget-note">Lädt …</p>;
-  if (data.error) return <p className="widget-note">{data.error}</p>;
+  if (!data) return <Waiting error={error} retry={retry}>Lädt …</Waiting>;
   if (!data.items.length) return <p className="widget-note">Gerade lädt nichts. Angefragte Musik erscheint hier, sobald Lidarr eine Quelle gefunden hat.</p>;
   return (
-    <ul className="downloads">
-      {data.items.map((item) => (
-        <li key={item.id}>
-          <div>
-            <strong>{item.title}</strong>
-            <small>{[item.artist, item.problem || STATES[item.state] || item.state].filter(Boolean).join(' · ')}</small>
-          </div>
-          <span className="mono">{Math.round(item.progress * 100)} %</span>
-          <span className={item.problem ? 'download-bar bad' : 'download-bar'}>
-            <i style={{ transform: `scaleX(${item.progress})` }} />
-          </span>
-        </li>
-      ))}
-    </ul>
+    <>
+      {error && <Waiting error={error} retry={retry} />}
+      <ul className="downloads">
+        {data.items.map((item) => (
+          <li key={item.id}>
+            <div>
+              <strong>{item.title}</strong>
+              <small>{[item.artist, !item.problem && (STATES[item.state] || item.state)].filter(Boolean).join(' · ')}</small>
+              {item.problem && <small className="download-problem">Braucht Hilfe in Lidarr: {item.problem}</small>}
+            </div>
+            <span className="mono">{Math.round(item.progress * 100)} %</span>
+            <span className={item.problem ? 'download-bar bad' : 'download-bar'}>
+              <i style={{ transform: `scaleX(${item.progress})` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -184,15 +204,15 @@ function LidarrConnect({ suggested, onConnected }) {
       </p>
       <label>
         Adresse von Lidarr
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.60:8686" inputMode="url" required />
+        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.60:8686" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
       </label>
       <label>
         API-Schlüssel
-        <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="32 Zeichen" autoComplete="off" required />
+        <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="32 Zeichen" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
       </label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>
-        Verbinden
+        {busy ? 'Wird verbunden …' : 'Verbinden'}
       </button>
     </form>
   );
@@ -205,6 +225,7 @@ export default function Requests({ term, onReady }) {
   const [sent, setSent] = useState({}); // id → 'busy' | 'done'
   const [failure, setFailure] = useState(null);
   const [refresh, setRefresh] = useState(0);
+  const [attempt, setAttempt] = useState(0);
 
   const loadStatus = () => {
     api('/requests/status').then(setStatus).catch((err) => setStatus({ configured: true, ready: false, error: err.message }));
@@ -213,6 +234,10 @@ export default function Requests({ term, onReady }) {
   // Erst mit eingerichtetem Lidarr sucht das Feld oben nach Musik zum Anfragen
   const ready = Boolean(status?.ready);
   useEffect(() => onReady?.(ready), [ready, onReady]);
+  const retryStatus = () => {
+    setStatus(null);
+    loadStatus();
+  };
   const disconnect = async () => {
     await api('/requests/disconnect', { method: 'POST' }).catch(() => {});
     loadStatus();
@@ -234,7 +259,7 @@ export default function Requests({ term, onReady }) {
     return () => {
       alive = false;
     };
-  }, [term, status?.ready]);
+  }, [term, status?.ready, attempt]);
 
   const request = async (kind, item) => {
     setFailure(null);
@@ -249,16 +274,17 @@ export default function Requests({ term, onReady }) {
     }
   };
 
-  if (!status) return <p className="widget-note">Lädt …</p>;
+  if (!status) return <Waiting retry={loadStatus}>Lidarr wird gefragt …</Waiting>;
   if (!status.configured) return <LidarrConnect suggested={status.url} onConnected={loadStatus} />;
   if (!status.ready) {
     return (
       <>
-        <p className="widget-note">{status.error || 'In Lidarr fehlen noch Musikordner oder Profile.'}</p>
+        <Waiting error={status.error || 'In Lidarr fehlen noch Musikordner oder Profile.'} retry={retryStatus} />
+        {status.error && <p className="request-lead">Anfragen geht erst wieder, wenn Lidarr läuft. Deine Musik kannst du ganz normal weiterhören.</p>}
         {!status.shared && (
-          <button className="ghost" onClick={disconnect}>
-            Lidarr neu einrichten
-          </button>
+          <div className="request-disconnect">
+            <ConfirmButton label="Lidarr neu einrichten" confirmLabel="Wirklich neu einrichten" onConfirm={disconnect} />
+          </div>
         )}
       </>
     );
@@ -274,17 +300,17 @@ export default function Requests({ term, onReady }) {
         <Queue refresh={refresh} />
         {/* Kommt Lidarr über den Server, gibt es in der App nichts zu trennen */}
         {!status.shared && (
-          <button className="ghost request-disconnect" onClick={disconnect}>
-            Lidarr trennen
-          </button>
+          <div className="request-disconnect">
+            <ConfirmButton label="Lidarr trennen" onConfirm={disconnect} />
+          </div>
         )}
       </>
     );
   }
 
-  if (error) return <p className="widget-note">{error}</p>;
-  if (!results) return <p className="widget-note">Lidarr sucht nach „{term}“ …</p>;
-  if (!results.artists.length && !results.albums.length) return <p className="widget-note">Lidarr findet nichts zu „{term}“.</p>;
+  const again = () => setAttempt((n) => n + 1);
+  if (error || !results) return <Waiting key={term} error={error} retry={again}>Lidarr sucht nach „{term}“ …</Waiting>;
+  if (!results.artists.length && !results.albums.length) return <p className="widget-note" role="status">Lidarr findet nichts zu „{term}“. Prüf die Schreibweise oder such nur nach dem Künstler.</p>;
 
   return (
     <>

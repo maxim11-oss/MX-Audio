@@ -54,19 +54,19 @@ export function Downloads() {
   const { index, progress } = useOffline();
   const player = usePlayerActions();
   const [shuffle, toggleShuffle] = useShuffle();
-  const tracks = Object.values(index.tracks).map((entry) => entry.track);
   // Der Speicher kennt die Titel im Format des Players; die Liste zeichnet Jellyfin-Einträge: Felder zurückübersetzen
   const items = useMemo(
     () =>
-      tracks
-        .map((t) => ({
+      Object.values(index.tracks)
+        .map(({ track: t }) => ({
           Id: t.id,
           Name: t.name,
           Artists: t.artists?.length ? t.artists.map((a) => a.name) : t.artist ? [t.artist] : [],
           AlbumArtist: t.mainArtist || t.artist || '',
           Album: t.album || '',
           AlbumId: t.albumId || null,
-          ArtistItems: t.artistId ? [{ Id: t.artistId }] : [],
+          // Mit Namen, sonst verlöre ein aus der Liste gestarteter Titel die Links zu seinen Künstlern
+          ArtistItems: t.artists?.length ? t.artists.filter((a) => a.id).map((a) => ({ Id: a.id, Name: a.name })) : t.artistId ? [{ Id: t.artistId, Name: t.mainArtist || t.artist }] : [],
           ...(t.imageId && t.imageId === t.albumId ? { AlbumPrimaryImageTag: 'x' } : t.imageId ? { ImageTags: { Primary: 'x' } } : {}),
           RunTimeTicks: (t.durationMs || 0) * 10000,
           UserData: { IsFavorite: Boolean(t.favorite) },
@@ -77,6 +77,8 @@ export function Downloads() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [Object.keys(index.tracks).join('|')]
   );
+  // Abgespielt wird in der Reihenfolge, die zu sehen ist (nicht in der des Herunterladens)
+  const tracks = useMemo(() => items.map((item) => index.tracks[item.Id]?.track).filter(Boolean), [items, index]);
   const { count, bytes } = usage();
   const left = progress.total - progress.done;
   return (

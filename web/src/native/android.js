@@ -95,7 +95,7 @@ async function showTrack(track, artwork) {
 
 // position und duration in Sekunden; remote: es läuft auf einem anderen Gerät, hier muss nichts wach bleiben
 function showState({ state, playing, position, duration, remote }) {
-  quiet(MediaSession.setPlaybackState({ playbackState: state }));
+  MediaSession.setPlaybackState({ playbackState: state }).catch(() => focus.refused());
   autoState({ playing, hasTrack: state !== 'none', position });
   if (state !== 'none' && duration > 0) quiet(MediaSession.setPositionState({ duration, position: Math.min(Math.max(position, 0), duration), playbackRate: 1 }));
   // Pausiert mit Titel: Prozessor noch eine Weile wach halten, damit Wiedergabe in der Benachrichtigung greift
@@ -105,6 +105,10 @@ function showState({ state, playing, position, duration, remote }) {
 // Eigene Wiedergabe oder die eines anderen Geräts (mediaFocus.js)
 const focus = createMediaFocus({ showTrack, showState, hidden: () => document.hidden });
 export const { setActions, setTrack, setState, setRemote } = focus;
+document.addEventListener('visibilitychange', () => !document.hidden && focus.reopened());
+
+// Kopfhörer abgezogen oder Bluetooth weg: anhalten, statt über den Lautsprecher weiterzuspielen (PlaybackLockPlugin.java)
+quiet(PlaybackLock.addListener('noisy', () => focus.pauseOwn()));
 
 // Android Auto: dieselben Befehle wie die Knöpfe der Benachrichtigung, dazu Bibliothek und Sprachsuche
 startAuto({ run: (action, details) => focus.run(action, details) });

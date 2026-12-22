@@ -1,6 +1,6 @@
 // Hängende Musik-Streams zwischen dem eigenen Server und Jellyfin erkennen (benutzt in music.js).
 //
-// Anlass (12.12.2026, Abuzz' PC unter Windows): Der Titel stand minutenlang kurz vor dem Ende. Chromium hatte den
+// Anlass (12.12.2026, PC eines Freundes unter Windows): Der Titel stand minutenlang kurz vor dem Ende. Chromium hatte den
 // Anfang aus seinem Zwischenspeicher gespielt und brauchte den Rest, bei Jellyfin kam aber keine einzige Anfrage an.
 // Ohne eigene Grenze wartet fetch (undici) bis zu 300 s auf die Antwort und noch einmal 300 s auf jedes weitere Stück;
 // so lange stand der Ton. Hier gelten kürzere Grenzen, danach gibt es einen neuen Versuch auf frischer Verbindung bzw.

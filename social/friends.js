@@ -49,6 +49,8 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
   const isFriends = (a, b) => rel(a, b)?.state === 'friends';
   const entries = (id) => Object.entries(social.relations).filter(([key]) => key.includes(id)).map(([key, r]) => [otherOf(key, id), r]);
   const friendIds = (id) => entries(id).filter(([, r]) => r.state === 'friends').map(([other]) => other);
+  // Konten, mit denen es in einer der beiden Richtungen eine Blockierung gibt
+  const blockedWith = (id) => entries(id).filter(([, r]) => r.state === 'blocked').map(([other]) => other);
   const byName = (a, b) => a.name.localeCompare(b.name);
   const profileOf = (id) => ({ ...DEFAULTS, ...social.profiles[id] });
 
@@ -69,6 +71,14 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
   const ownView = (me) => ({ id: me.id, name: me.name, ...profileOf(me.id) });
 
   async function updateMe(me, body) {
+    // Den Lieblingstitel zuerst nachschlagen: Speichert inzwischen ein anderes Gerät, geht dessen Änderung sonst verloren
+    // (zum Beispiel gerade ausgeschaltetes „Zuletzt gehört“). Danach läuft alles bis zum Speichern in einem Zug.
+    const favorite = body.favoriteTrackId;
+    if (favorite) {
+      if (typeof favorite !== 'string' || !ID.test(favorite)) throw bad();
+      // Mit dem eigenen Zugang geprüft: Der Titel muss es in der Bibliothek geben
+      if (!(await lookupTrack(me, favorite))) throw fail(400, 'Dieser Titel wurde nicht gefunden.');
+    }
     const next = profileOf(me.id);
     if ('bio' in body) {
       if (typeof body.bio !== 'string') throw bad();
@@ -87,14 +97,8 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
       next.pinnedPlaylistIds = [...new Set(ids)];
     }
     if ('favoriteTrackId' in body) {
-      const id = body.favoriteTrackId;
-      if (id === null || id === '') next.favoriteTrackId = null;
-      else {
-        if (typeof id !== 'string' || !ID.test(id)) throw bad();
-        // Mit dem eigenen Zugang geprüft: Der Titel muss es in der Bibliothek geben
-        if (!(await lookupTrack(me, id))) throw fail(400, 'Dieser Titel wurde nicht gefunden.');
-        next.favoriteTrackId = id;
-      }
+      if (!favorite && favorite !== null && favorite !== '') throw bad();
+      next.favoriteTrackId = favorite || null;
     }
     social.profiles[me.id] = next;
     store.saveSocial();
@@ -175,6 +179,8 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
   async function accept(me, fromId) {
     incoming(me, fromId);
     if (!(await directory.get(fromId))?.active) throw notFound();
+    // Beim Nachschlagen kann die Anfrage zurückgezogen oder das Konto blockiert worden sein
+    incoming(me, fromId);
     if (friendIds(me.id).length >= MAX_FRIENDS || friendIds(fromId).length >= MAX_FRIENDS) throw fail(409, 'Die Freundesliste ist voll.');
     makeFriends(me.id, fromId);
     await befriended(me, fromId);
@@ -285,5 +291,5 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
     return { visible: true, ...out, artists: out.artists.map((artist) => ({ ...artist, hasImage: pictured.has(artist.id) })) };
   }
 
-  return { requireFriend, isFriends, friendIds, ownView, updateMe, search, list, request, accept, decline, remove, block, unblock, profile, recent, top, common, profileOf };
+  return { requireFriend, isFriends, friendIds, blockedWith, ownView, updateMe, search, list, request, accept, decline, remove, block, unblock, profile, recent, top, common, profileOf };
 }

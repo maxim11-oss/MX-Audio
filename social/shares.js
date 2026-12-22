@@ -261,6 +261,8 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     enforce(me.id, LIMITS.shares);
     const name = await playlistName(me, playlistId);
     if ((!viaPin || canEdit) && !(await grant(me, playlistId, friendId, canEdit))) throw fail(502, 'Jellyfin hat die Freigabe abgelehnt.');
+    // Zweimal kurz hintereinander getippt: Die erste Anfrage kann die Freigabe inzwischen angelegt haben
+    share ||= Object.values(data()).find((s) => s.owner === me.id && s.friend === friendId && s.playlistId === playlistId);
     share ||= { id: crypto.randomBytes(16).toString('hex'), playlistId, name, owner: me.id, friend: friendId, at: Date.now() };
     delete share.revokePending;
     share.canEdit = canEdit;

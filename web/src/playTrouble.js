@@ -45,7 +45,7 @@ export function frozenWatch({ wants, retrying, video, paused, ended, seeking, ha
 }
 
 // ── Hänger beim Nachladen: „spielt“, wartet auf Daten, und es kommt nichts ──
-// 12.12. (Abuzz' PC, Windows): Der Anfang kam aus Chromiums Zwischenspeicher, kurz vor dem Ende brauchte das Deck den
+// 12.12. (PC eines Freundes, Windows): Der Anfang kam aus Chromiums Zwischenspeicher, kurz vor dem Ende brauchte das Deck den
 // Rest, und der kam minutenlang nicht. Der Wächter über „waiting“ (watchStall) greift nur, wenn das Element das
 // Ereignis meldet, und nur einmal. Dieser schaut auf die Uhr: steht die Zeit so lange, obwohl das Deck auf Daten
 // wartet, wird an derselben Stelle neu geladen.

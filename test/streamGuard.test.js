@@ -1,5 +1,5 @@
 // Aufruf: node --test test/streamGuard.test.js
-// Hängende Musik-Streams zwischen eigenem Server und Jellyfin (12.12., Abuzz' PC): Ohne Frist wartete fetch bis zu
+// Hängende Musik-Streams zwischen eigenem Server und Jellyfin (12.12., PC eines Freundes): Ohne Frist wartete fetch bis zu
 // 300 s, so lange stand der Ton. Nachgestellt mit einem Jellyfin, das nicht antwortet oder mitten im Titel verstummt.
 import test from 'node:test';
 import assert from 'node:assert/strict';

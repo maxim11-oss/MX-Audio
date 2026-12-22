@@ -113,7 +113,7 @@ async function sizeOf(dir) {
   return total;
 }
 
-export function createUploads({ dir, users, ffprobePath = '/usr/lib/jellyfin-ffmpeg/ffprobe', ffmpegPath = ffprobePath.replace(/ffprobe(?=[^/\\]*$)/, 'ffmpeg'), jellyfin, check = pruefeUpload, notifyAfter = 5000, log = console }) {
+export function createUploads({ dir, users, ffprobePath = '/usr/lib/jellyfin-ffmpeg/ffprobe', ffmpegPath = ffprobePath.replace(/ffprobe(?=[^/\\]*$)/, 'ffmpeg'), jellyfin, check = pruefeUpload, notifyAfter = 5000, pendingFor = PENDING_FOR, log = console }) {
   const root = dir ? path.resolve(dir) : null;
   const allowed = new Set(String(users || '').split(',').map((id) => norm(id.trim())).filter(Boolean));
   const enabled = Boolean(root && allowed.size);
@@ -178,7 +178,9 @@ export function createUploads({ dir, users, ffprobePath = '/usr/lib/jellyfin-ffm
     pending.delete(id);
     if (job) await fs.promises.rm(job.temp, { force: true });
   };
-  const sweep = () => Promise.all([...pending].filter(([, job]) => !job.working && Date.now() - job.at > PENDING_FOR).map(([id]) => drop(id)));
+  const sweep = () => Promise.all([...pending].filter(([, job]) => !job.working && Date.now() - job.at > pendingFor).map(([id]) => drop(id)));
+  // Auch ohne weiteren Upload aufräumen, sonst lägen bis zu 100 Dateien bis zum nächsten Neustart da
+  if (enabled) setInterval(() => sweep().catch((err) => log.error(`Wartende Uploads nicht aufgeräumt: ${err.message}`)), Math.min(pendingFor, 30 * 60 * 1000)).unref();
   const waiting = (me) => [...pending.values()].filter((job) => job.owner === me.id);
 
   function mine(me, id) {

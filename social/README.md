@@ -71,10 +71,12 @@ der App löscht den Eintrag auch hier.
 
 ## Was der Dienst herausgibt
 
-- `/stats`: die eigene Statistik des fragenden Kontos
+- `/stats`: die eigene Statistik des fragenden Kontos. `range`: Tage (`7` bis `365`), `all`, `month`, `year`, `lastWeek`,
+  `lastMonth`, `lastYear`. Unbekanntes wird zu `30`; das Feld `range` der Antwort sagt, was gerechnet wurde
 - `/compare`: alle Konten nebeneinander – Hörzeit, Wiedergaben, meistgehörte Künstler, gemeinsamer Geschmack und
   was gerade läuft
-- `/lidarr/…`: Suchen und Anfragen bei Lidarr, wenn es oben eingetragen ist
+- `/lidarr/…`: Suchen und Anfragen bei Lidarr, wenn es oben eingetragen ist. Neue Künstler nur in Musikordner und mit
+  Profilen, die Lidarr selbst führt; „nicht mehr beobachten“ geht nicht
 - `/lastfm-account`: Last.fm des fragenden Kontos (lesen, ablegen, löschen)
 - `/pins`: angeheftete Alben, Playlists und Künstler des fragenden Kontos (GET liefert `{ user, pins, updatedAt }`,
   PUT ersetzt die Liste, wer zuletzt schreibt, gilt). Die App gleicht damit die Bibliothek zwischen allen Geräten
@@ -96,8 +98,12 @@ Ab Version 6 meldet `/health` zusätzlich `"social":true`. Alles Neue liegt unte
   `/v1/blocks/:id`, `/v1/profiles/:id`, `/recent`, `/top` und `/common`, `/v1/threads`, `/v1/unread`, `/v1/shares`.
 - Chat mit Text, Songs und Playlists. Nachrichten liegen im Klartext in `data/chat/<idA>_<idB>.jsonl` und werden
   nie automatisch gelöscht; ein Thread verschwindet nur, wenn die Freundschaft endet oder jemand blockiert.
-  Long-Poll auf `/v1/threads/:id/wait` (25 Sekunden, ein Wartender je Konto).
-- `/compare` bleibt serverweit für alle Konten. Wer `showNow=false` eingestellt hat, hat dort kein `now`-Feld.
+  Long-Poll auf `/v1/threads/:id/wait` (25 Sekunden, bis zu acht Geräte je Konto nebeneinander). Neuere Apps geben
+  jeder Nachricht eine Kennung mit (`cid`, 8 bis 40 Zeichen aus Buchstaben, Ziffern und `-`): Dieselbe Kennung ein zweites Mal
+  liefert die schon gespeicherte Nachricht, statt sie doppelt anzulegen. Ohne `cid` bleibt alles wie vorher.
+- `/compare` bleibt serverweit für alle Konten. Wer `showNow=false` eingestellt hat, hat dort kein `now`-Feld, bei
+  `showTop=false` sind Top-Künstler und Top-Titel leer. Nach einer Blockierung sehen sich die beiden Konten in
+  `/compare`, `/plays/who`, `/plays/in` und den Wiedergaben aller Konten gegenseitig nicht mehr.
   `showRecent` ist standardmäßig aus.
 - Limits je Konto: 120 Anfragen/min, 20 Nachrichten/min, 10 Freundschaftsanfragen/h, 5 Freigaben/h (429 mit
   `Retry-After`). Falsche Anmeldungen zählen zusätzlich je Adresse (20 in 10 Minuten, danach 429).
@@ -141,6 +147,17 @@ Lesen darf, wer in Jellyfin die Titel der Playlist sehen darf; schreiben nur, we
 tmp-Datei und dann umbenannt. Täglich entsteht eine Kopie in `data/backup/` (sieben bleiben, höchstens alle fünf
 Minuten aktualisiert). Ist eine Hauptdatei beschädigt oder weg, nimmt der Dienst das neueste Backup und legt die
 kaputte Datei als `*.defekt-<Zeit>` daneben. Die Chatdateien selbst werden nicht kopiert.
+
+Dasselbe gilt für `pins.json`, `library.json`, `wishlists.json` und `sharing.json`; `lastfm.json` bekommt keine Kopie (ein
+gelöschter Zugang soll nicht im Backup weiterleben). Nur bei `sharing.json` startet der Dienst ohne lesbaren Stand und ohne
+Backup nicht, denn leer anzufangen hieße, ausgeblendete Konten wieder zu zeigen. `data/lengths.json` merkt sich die
+Längen der gehörten Titel; die Datei darf gelöscht werden, sie entsteht neu.
+
+### Wenn Jellyfin kurz ausfällt
+
+Meldet Jellyfin 5xx oder antwortet es nicht, gilt eine bestätigte Anmeldung noch 15 Minuten weiter (Chat, Pins und Connect
+laufen), Statistik und Vergleich zeigen bis zu 30 Minuten den letzten Stand („läuft gerade“ zwei Minuten) und
+versuchen es frühestens alle 10 Sekunden neu. Eine Ablehnung (401) gilt sofort.
 
 ### Hinter einem Reverse Proxy
 
@@ -187,7 +204,7 @@ zählen mit; eine App hält je Gerät ein paar, mehrere Geräte hinter einer Adr
 `TRUSTED_PROXY` ist davon ausgenommen. Immer neue, von Jellyfin abgelehnte Zugänge sind je Adresse auf 60 in
 10 Minuten begrenzt; ein von Jellyfin bestätigter Zugang wird nie gesperrt.
 
-Weitere Einstellungen, nur für Tests gedacht: `WAIT_MS`, `REVOKE_RETRY_MS`, `LOGIN_FAIL_MAX`, `UNKNOWN_TOKEN_MAX`, `BACKUP_REFRESH_MS`, `SAVE_DELAY_MS`, `REQUEST_TIMEOUT_MS`, `UPLOAD_TIMEOUT_MS`, `UPLOAD_IDLE_MS`, `REJECT_GRACE_MS`, `HEADERS_TIMEOUT_MS`, `MAX_CONN_PER_IP`.
+Weitere Einstellungen, nur für Tests gedacht: `WAIT_MS`, `REVOKE_RETRY_MS`, `LOGIN_FAIL_MAX`, `UNKNOWN_TOKEN_MAX`, `BACKUP_REFRESH_MS`, `SAVE_DELAY_MS`, `REQUEST_TIMEOUT_MS`, `SESSION_MS`, `UPLOAD_TIMEOUT_MS`, `UPLOAD_IDLE_MS`, `REJECT_GRACE_MS`, `HEADERS_TIMEOUT_MS`, `MAX_CONN_PER_IP`.
 
 ### Tests
 

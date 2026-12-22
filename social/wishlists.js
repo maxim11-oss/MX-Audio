@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { ID, fail, norm, notFound } from './store.js';
 import { replacesStored } from './wishlistRule.js';
 
@@ -18,19 +16,8 @@ function clean(items) {
   return items.map((entry) => ({ title: text(entry?.title), artist: text(entry?.artist), album: text(entry?.album), id: ID.test(entry?.id) ? entry.id : null }));
 }
 
-export function createWishlists({ dir, jf }) {
-  const file = path.join(dir, 'wishlists.json');
-  let lists = {};
-  try {
-    lists = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (err) {
-    if (err.code !== 'ENOENT') throw new Error(`${file} ist beschädigt: ${err.message}`);
-  }
-  function save() {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(lists), { mode: 0o600 });
-    fs.renameSync(`${file}.tmp`, file);
-  }
+export function createWishlists({ store, jf }) {
+  const { data: lists, save } = store.open('wishlists');
 
   async function allowed(me, route) {
     const res = await jf.user(me.token, route);

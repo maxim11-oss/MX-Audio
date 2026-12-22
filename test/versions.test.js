@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createVersions, TIMING } from '../server/versions.js';
+import { versionGroups } from '../web/src/sameSong.js';
 
 const id = (n) => String(n).padStart(32, '0');
 const song = (n, extra = {}) => ({ Id: id(n), Name: `Titel ${n}`, Artists: [`Künstler ${n % 3}`], AlbumArtist: 'A', RunTimeTicks: 2e9, Album: `Album ${n % 2}`, Extra: 'fällt weg', ...extra });
@@ -241,4 +242,23 @@ test('Fehlgeschlagene Auffrischung wird nicht im Sekundentakt wiederholt', async
   const bad = make(null, failing, { sinceStart: () => 60_000 });
   await assert.rejects(bad.versions.refresh(true));
   assert.ok(bad.versions.next().wait >= 60_000 - 1);
+});
+
+test('groups liefert dasselbe wie versionGroups über die ganze Liste, auch nach einer Änderung', async () => {
+  // Viele Titel mit gleichem Namen, Künstler und mal passender, mal anderer Länge
+  const many = Array.from({ length: 400 }, (_, i) => song(i, { Name: i % 50 === 7 ? '' : `Titel ${i % 60}`, Artists: [`Künstler ${i % 4}`], RunTimeTicks: (180 + (i % 5)) * 1e7 }));
+  const jf = jellyfin(many);
+  const { versions } = make(null, jf, { sinceStart: () => 60_000 });
+  const check = async () => {
+    const all = await versions.items();
+    for (const ids of [[id(3), id(63), id(7), id(3), id(9999)], many.slice(0, 200).map((item) => item.Id)]) {
+      for (const cap of [undefined, 50, 210]) assert.deepEqual(await versions.groups(ids, cap), versionGroups(all, ids, cap));
+    }
+  };
+  await check();
+  jf.state.clock += 1000;
+  jf.set([song(3, { Name: 'Neu' }), song(500, { Name: 'Neu', Artists: ['Künstler 0'] })]);
+  await versions.refresh();
+  assert.deepEqual((await versions.groups([id(3)])).groups[id(3)], [id(3), id(500)]);
+  await check();
 });

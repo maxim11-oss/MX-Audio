@@ -3,22 +3,20 @@
 // Vite) mit kopflosem Chromium. Nie das echte Konto, nie der echte Server.
 //
 // Aufruf: npm run test:ui   (braucht Chromium; fehlt es, werden die Tests übersprungen)
-// Dauer: rund drei Minuten. Die Tests bauen aufeinander auf (ein PC und später ein Handy und ein Tablet als Geräte).
-import test, { after, before } from 'node:test';
+// Dauer: gut eine Minute. Die Tests bauen aufeinander auf (ein PC und später ein Handy und ein Tablet als Geräte).
+import test, { after, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, findChromium } from './browser.mjs';
+import os from 'node:os';
 import { startStack } from './checklistStack.mjs';
 import { IDS } from './fakeJellyfin.mjs';
-
-const skip = findChromium() ? false : 'Kein Chromium gefunden';
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-// Im Browser: Der Player hat zwei Decks (Überblenden); es zählt das, das gerade spielt
-const PLAYING = `[...document.querySelectorAll('audio')].some((a) => !a.paused)`;
-const PAUSED = `[...document.querySelectorAll('audio')].every((a) => a.paused)`;
+import { audio, closeAll, closePage as closeOn, HOME, mixesChecked, openAlbum as albumOn, openBig, PAUSED, PLAYING, settledHome, sleep, startAll, text, UI } from './helpers.mjs';
 
 let stack;
 let browser;
+let stopAll;
 let pc;
+const closePage = (page) => closeOn(page, stack);
+const openAlbum = (page, name) => albumOn(page, stack.web, name);
 
 // Neues Gerät (eigener Browser-Kontext) mit festem Namen für MX Connect
 async function device(name, options) {
@@ -26,35 +24,19 @@ async function device(name, options) {
   await page.goto(stack.web);
   await page.run((n) => localStorage.setItem('musikapp.deviceName', n), name);
   await page.reload();
-  await page.waitFor('!!document.querySelector(".track, .card")', `${name}: Startseite`, 30000);
+  await page.waitFor(HOME, `${name}: Startseite`, 30000);
   return page;
 }
 
+// Den Titel auch in noch nicht gezeichneten Zeilen finden.
+const trackRow = (title) => `[...document.querySelectorAll('.track')].find((e) => e.querySelector('.track-title strong')?.textContent.trim() === ${JSON.stringify(title)})`;
 // Zur Startseite und einen Titel aus „Am häufigsten gehört“ abspielen (Doppelklick wie am PC)
-async function playFromHome(page, title) {
-  await page.goto(stack.web);
-  const row = `js:[...document.querySelectorAll(".track")].find((e) => e.querySelector("strong, .track-title, span")?.closest(".track") && e.innerText.split("\\n").includes(${JSON.stringify(title)}))`;
-  await page.dblclick(row);
+async function playFromHome(page, title, web = stack.web) {
+  await page.goto(web);
+  await mixesChecked(page);
+  await page.dblclick(`js:${trackRow(title)}`);
   await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 0.3)`, `${title} spielt`);
 }
-
-// Das Deck, das spielt, sonst das mit der weitesten Stelle
-const audio = (page) => page.run(() => {
-  const decks = [...document.querySelectorAll('audio')];
-  const a = decks.find((x) => !x.paused) || decks.sort((x, y) => y.currentTime - x.currentTime)[0];
-  return { paused: decks.every((x) => x.paused), time: a.currentTime, src: a.src };
-});
-// Seite schließen: vorher anhalten und den Stand melden lassen. Sonst steht sie beim Dienst noch eine Weile als
-// spielendes Gerät, und andere Seiten zeigen sie in der Leiste (MX Connect)
-async function closePage(page) {
-  if (await page.run(() => [...document.querySelectorAll('audio')].some((a) => !a.paused)).catch(() => false)) {
-    await page.click('footer.player .play-btn').catch(() => {});
-    await page.waitFor(PAUSED, 'angehalten', 5000).catch(() => {});
-    await sleep(2500);
-  }
-  await page.close();
-}
-const text = (page, selector = 'body') => page.run((s) => document.querySelector(s)?.innerText || '', selector);
 
 // Farbe als [r, g, b]; color(srgb …) und rgb(…)
 const rgb = (value) => {
@@ -72,18 +54,16 @@ const contrast = (a, b) => {
 };
 
 before(async () => {
-  if (skip) return;
-  stack = await startStack();
-  browser = await launchBrowser();
+  if (UI.skip) return;
+  ({ stack, browser, stop: stopAll } = await startAll());
   pc = await device('PC');
 });
 
 after(async () => {
-  await browser?.close();
-  await stack?.stop();
+  await stopAll?.();
 });
 
-test('Suche „kanye“: eigene Titel unter Titel, Chip „Alben“ da', { skip }, async () => {
+test('Suche „kanye“: eigene Titel unter Titel, Chip „Alben“ da', UI, async () => {
   await pc.goto(stack.web);
   await pc.click('input[aria-label="Musik durchsuchen"]');
   await pc.type('kanye');
@@ -104,7 +84,7 @@ test('Suche „kanye“: eigene Titel unter Titel, Chip „Alben“ da', { skip 
   assert.match(result.top, /Kanye West/);
 });
 
-test('PC: Leertaste pausiert auch nach Klick auf einen Knopf, im Suchfeld tippt sie ein Leerzeichen', { skip }, async () => {
+test('PC: Leertaste pausiert auch nach Klick auf einen Knopf, im Suchfeld tippt sie ein Leerzeichen', UI, async () => {
   await playFromHome(pc, 'Stronger');
   // Fokus auf einen Knopf, der nichts mit der Wiedergabe zu tun hat
   await pc.click('js:[...document.querySelectorAll("button")].find((e) => e.innerText.trim() === "Alben")');
@@ -123,10 +103,11 @@ test('PC: Leertaste pausiert auch nach Klick auf einen Knopf, im Suchfeld tippt 
   assert.equal((await audio(pc)).paused, false, 'Leertaste im Suchfeld darf nicht pausieren');
 });
 
-test('Künstler nicht doppelt, jeder Name öffnet die richtige Seite', { skip }, async () => {
+test('Künstler nicht doppelt, jeder Name öffnet die richtige Seite', UI, async () => {
   await pc.goto(stack.web);
-  await pc.waitFor('!!document.querySelector(".track")', 'Startseite');
-  const line = await pc.run(() => [...document.querySelectorAll('.track')].find((t) => t.innerText.includes('Tag am Meer'))?.innerText);
+  const row = trackRow('Tag am Meer');
+  await pc.waitFor(`${row}?.innerText && document.body.innerText.includes('AC/DC')`, 'Startseite mit „Tag am Meer“ und „AC/DC“');
+  const line = await pc.eval(`${row}?.innerText`);
   // Jellyfin liefert „Bonez MC/DJ MAC/CrashDummy“, „DJ MAC“, „CrashDummy“: Angezeigt wird jeder Name genau einmal
   assert.match(line, /Bonez MC, DJ MAC, CrashDummy/);
   assert.doesNotMatch(line, /\//);
@@ -140,28 +121,15 @@ test('Künstler nicht doppelt, jeder Name öffnet die richtige Seite', { skip },
   }
 });
 
-// Album von der Startseite öffnen
-// Die Startseite zeigt zuerst den gemerkten Stand und frischt ihre Listen nach dem ersten Bildschirm auf (startGate.js,
-// spätestens nach 2,5 s); erst danach klicken, sonst kann sich die Reihe unter dem Klick verschieben
-async function settledHome(page) {
-  await page.waitFor('document.querySelectorAll(".card").length > 0', 'Startseite');
-  await sleep(2800);
-}
-async function openAlbum(page, name) {
-  await page.goto(stack.web);
-  await settledHome(page);
-  await page.click(`js:[...document.querySelectorAll(".card")].find((e) => e.innerText.split("\\n")[0] === ${JSON.stringify(name)})`);
-  await page.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === ${JSON.stringify(name)}) && document.querySelectorAll('.tracks .track').length > 0`, `Albumseite ${name}`);
-  // Cover und Farbe kommen nach; erst klicken, wenn nichts mehr verrutscht
-  await sleep(1000);
-}
-
-test('Warteschlange rechts beginnt mit „Läuft gerade“, auch mitten in einem langen Album', { skip }, async () => {
+test('Warteschlange rechts beginnt mit „Läuft gerade“, auch mitten in einem langen Album', UI, async () => {
   await openAlbum(pc, 'Lange Nacht');
-  await pc.dblclick('js:[...document.querySelectorAll(".track")].find((e) => e.innerText.split("\\n").includes("Nachtlied 20"))');
+  // In die freie Fläche der Titelspalte: Name und Künstler sind Links, und in der Zeilenmitte steht ohne die Spalte
+  // rechts der Künstler
+  await pc.dblclick(`js:${trackRow('Nachtlied 20')}?.querySelector('.track-title')`);
   await pc.waitFor(`${PLAYING} && document.querySelector('footer.player')?.innerText.includes('Nachtlied 20')`, 'Nachtlied 20 spielt');
   await pc.click('footer.player button[aria-label="Warteschlange"]');
   await pc.waitFor(`[...document.querySelectorAll('h3')].some((h) => h.innerText === 'Läuft gerade')`, 'Warteschlange offen');
+  // Die Spalte könnte noch zum laufenden Titel scrollen: ihr Zeit dafür lassen
   await sleep(800);
   const state = await pc.run(() => {
     const head = [...document.querySelectorAll('h3')].find((h) => h.innerText === 'Läuft gerade');
@@ -176,7 +144,7 @@ test('Warteschlange rechts beginnt mit „Läuft gerade“, auch mitten in einem
   assert.match(state.current, /Nachtlied 20/);
 });
 
-test('PC, rechte Spalte: Künstlerkarte mit Bild, Name und drei Zeilen; Spalte scrollt bis „Als Nächstes“ (Fenster nicht maximiert)', { skip }, async () => {
+test('PC, rechte Spalte: Künstlerkarte mit Bild, Name und drei Zeilen; Spalte scrollt bis „Als Nächstes“ (Fenster nicht maximiert)', UI, async () => {
   for (const [width, height] of [[1440, 900], [1280, 700]]) {
     await pc.resize(width, height);
     await playFromHome(pc, 'Stronger');
@@ -207,7 +175,7 @@ test('PC, rechte Spalte: Künstlerkarte mit Bild, Name und drei Zeilen; Spalte s
   await pc.resize(1440, 900);
 });
 
-test('Coverfarben: Schwarz-Weiß-Cover gibt grauen Kopf, helles Cover bleibt mit weißer Schrift lesbar', { skip }, async () => {
+test('Coverfarben: Schwarz-Weiß-Cover gibt grauen Kopf, helles Cover bleibt mit weißer Schrift lesbar', UI, async () => {
   const head = () => pc.run(() => {
     const h = document.querySelector('header.album-head');
     const tint = h?.style.getPropertyValue('--dd-tint');
@@ -253,29 +221,16 @@ async function fakeLastfm(page) {
 async function pickRange(page, label) {
   await page.click('.stats .stat-range');
   const item = `js:[...document.querySelectorAll("button.view-choice")].find((b) => b.innerText.trim() === ${JSON.stringify(label)})`;
-  await page.waitFor(`!!${item.slice(3)}`, `Zeitraum ${label} im Menü`);
-  // Am Handy gleitet das Sheet herein; erst tippen, wenn es steht
-  await sleep(500);
   await page.click(item);
 }
 async function openStats(page) {
   await page.goto(stack.web);
-  await settledHome(page);
   await page.click('button[aria-label="Konto und Menü"]');
-  // Das Menü rückt nach dem Öffnen erst an seinen Platz: tippen, wenn es zweimal hintereinander an derselben Stelle steht
-  await page.waitFor(`(() => {
-    const item = [...document.querySelectorAll('[role=menuitem], [role=menu] button')].find((e) => e.innerText.trim() === 'Statistik');
-    const x = item && item.getBoundingClientRect().width ? Math.round(item.getBoundingClientRect().x) : null;
-    const same = x !== null && x > 100 && window.__menuX === x;
-    window.__menuX = x;
-    return same;
-  })()`, 'Kontomenü an seinem Platz');
   await page.click('js:[...document.querySelectorAll("[role=menuitem], [role=menu] button")].find((e) => e.innerText.trim() === "Statistik")');
   await page.waitFor('!!document.querySelector(".stat-fm-row input")', 'Statistik mit Last.fm-Schalter', 30000);
-  await sleep(1500);
 }
 
-test('Abspielknopf: hält an und spielt an derselben Stelle weiter; die Bibliothek zeigt, woraus gehört wird', { skip }, async () => {
+test('Abspielknopf: hält an und spielt an derselben Stelle weiter; die Bibliothek zeigt, woraus gehört wird', UI, async () => {
   const page = await browser.newPage();
   await page.goto(stack.web);
   // Zwei Playlists heißen gleich; dazu das Album, aus dem der erste Titel stammt
@@ -284,14 +239,13 @@ test('Abspielknopf: hält an und spielt an derselben Stelle weiter; die Biblioth
     localStorage.setItem('musikapp.library.seeded', '1');
   }, IDS);
   await page.reload();
-  const row = (name, n = 0) => `js:[...document.querySelectorAll('.side-lib .lib-row')].filter((e) => e.querySelector('strong').innerText === '${name}')[${n}]?.querySelector('.card')`;
+  const row = (name, n = 0) => `js:[...document.querySelectorAll('.side-lib .lib-row')].filter((e) => e.querySelector('strong').textContent.trim() === '${name}')[${n}]?.querySelector('.card')`;
   const button = '.actions > .primary';
   const label = () => page.run((s) => document.querySelector(s).getAttribute('aria-label'), button);
   const live = () => page.run(() => [...document.querySelectorAll('.side-lib .lib-row')].map((e) => (e.querySelector('.lib-live') ? (e.querySelector('.eq.still') ? 'steht' : 'läuft') : '-')).join(' '));
   const openRow = async (name, n, what) => {
     await page.click(row(name, n));
-    await page.waitFor(`${row(name, n).slice(3)}?.closest('.lib-row').classList.contains('on') && document.querySelector('.dd-head h1')?.innerText === '${name}' && document.querySelectorAll('main .track').length > 0`, what);
-    await sleep(500);
+    await page.waitFor(`${row(name, n).slice(3)}?.closest('.lib-row').classList.contains('on') && document.querySelector('.dd-head h1')?.innerText === '${name}' && !!document.querySelector('${button}') && document.querySelectorAll('main .track').length > 0`, what);
   };
   await openRow('RAP', 0, 'erste Playlist');
   assert.equal(await label(), 'Abspielen');
@@ -330,14 +284,15 @@ test('Abspielknopf: hält an und spielt an derselben Stelle weiter; die Biblioth
   await closePage(page);
 });
 
-test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach Neustart; Kacheln gleich hoch, Minuten in einer Zeile', { skip }, async () => {
+test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach Neustart; Kacheln gleich hoch, Minuten in einer Zeile', UI, async () => {
   const page = await browser.newPage();
   await fakeLastfm(page);
   await openStats(page);
   const chip = () => page.run(() => String(document.querySelector('.stat-fm-row input').checked));
   const lastfmShown = () => page.run(() => document.querySelector('main').innerText.includes('Nur Bei Lastfm'));
   assert.equal(await chip(), 'true');
-  assert.ok(await lastfmShown(), 'Mit Last.fm fehlt der Künstler, den nur Last.fm kennt');
+  await page.waitFor(`!!document.querySelector('.sx-hero') && document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'Künstler, den nur Last.fm kennt');
+  await page.still('.stat-tiles .stat-tile');
 
   const tiles = await page.run(() => {
     // Je Reihe (.stat-tiles) alle Kacheln gleich hoch; die Minuten (.stat-big) in einer Zeile
@@ -350,15 +305,18 @@ test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach 
   // Die Minuten-Kachel fiel am 5.12. weg (Minuten stehen im Kopfsatz, f97f1cc); gibt es sie wieder, gilt die Prüfung
   if (tiles.minutesLines !== null) assert.equal(tiles.minutesLines, 1, 'Minuten brechen um');
 
-  // Der Schalter steht unter den Zahlen: erst tippen, wenn sie da sind (sonst rutscht er unter dem Tipp weg)
-  await page.waitFor(`!!document.querySelector('.sx-hero')`, 'Zahlen der Statistik');
+  const answered = `!!document.querySelector('.sx-hero, .stats-empty')`;
   await page.click('.stat-fm-row input');
   await page.waitFor(`document.querySelector('.stat-fm-row input').checked === false`, 'Schalter aus');
-  await page.waitFor(`!document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'Ranglisten ohne Last.fm');
+  await page.waitFor(`${answered} && !document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'Ranglisten ohne Last.fm');
 
   // „Neustart“: Seite neu laden, die Wahl bleibt
   await openStats(page);
   assert.equal(await chip(), 'false');
+  // Ohne Last.fm zählt nur Jellyfin: Hat es in dieser Woche nichts gezählt, steht statt der Zahlen ein Satz da
+  await page.waitFor(answered, 'Statistik ohne Last.fm geladen');
+  // Wie bisher auch verspätet geladene Last.fm-Daten prüfen.
+  await sleep(1500);
   assert.equal(await lastfmShown(), false);
   await page.click('.stat-fm-row input');
   await page.waitFor(`document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'wieder mit Last.fm');
@@ -367,7 +325,7 @@ test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach 
   await closePage(page);
 });
 
-test('Statistik: die Woche geht von Montag bis Sonntag', { skip }, async () => {
+test('Statistik: die Woche geht von Montag bis Sonntag', UI, async () => {
   const page = await browser.newPage();
   await fakeLastfm(page);
   await page.fake('*/api/music/stats*', () => ({ range: '7', days: 7, plays: 3, seconds: 720, tracks: 2, activeDays: 1, since: null, perDay: [], heat: [], topTracks: [], topArtists: [{ id: IDS.kanye, name: 'Kanye West', plays: 3, seconds: 720, hasImage: false }], topAlbums: [] }));
@@ -380,7 +338,7 @@ test('Statistik: die Woche geht von Montag bis Sonntag', { skip }, async () => {
   await closePage(page);
 });
 
-test('Statistik am Tablet hochkant: große Zahl und Karten passen in die schmale Spalte; Fehler und lange Wartezeit zeigen „Erneut versuchen“', { skip }, async () => {
+test('Statistik am Tablet hochkant: große Zahl und Karten passen in die schmale Spalte; Fehler und lange Wartezeit zeigen „Erneut versuchen“', UI, async () => {
   // Tablet hochkant (820 px) mit Bibliothek links: die Spalte der Statistik ist nur gut 500 px breit. Mit den Regeln nach
   // Bildschirmbreite lief „180.000 Minuten“ über den Rand, und drei Karten standen gequetscht in einer Reihe.
   const page = await browser.newPage({ width: 820, height: 1180, mobile: true });
@@ -394,6 +352,7 @@ test('Statistik am Tablet hochkant: große Zahl und Karten passen in die schmale
   try {
     await openStats(page);
     await page.waitFor(`!!document.querySelector('.sx-hero')`, 'Kopf der Statistik');
+    await page.still('.stats-head, .stat-lead strong, .stat-tiles .stat-tile');
     const fit = await page.run(() => {
       const width = document.documentElement.clientWidth;
       const hero = document.querySelector('.stat-lead strong').getBoundingClientRect();
@@ -420,7 +379,7 @@ test('Statistik am Tablet hochkant: große Zahl und Karten passen in die schmale
     mode = 'hang';
     await page.run(() => localStorage.removeItem('musikapp.statsLast'));
     await openStats(page);
-    assert.match(await text(page, '.stats .widget-note'), /Statistik wird berechnet/);
+    await page.waitFor(`document.querySelector('.stats .widget-note')?.innerText.includes('Statistik wird berechnet')`, 'Hinweis „wird berechnet“', 5000);
     await page.waitFor(`document.querySelector('.stats .widget-note')?.innerText.includes('Das dauert länger als sonst')`, 'Hinweis bei langer Wartezeit', 15000);
     assert.ok(await page.run(() => Boolean(document.querySelector('.stats .widget-note .link'))));
   } finally {
@@ -428,7 +387,7 @@ test('Statistik am Tablet hochkant: große Zahl und Karten passen in die schmale
   }
 });
 
-test('Profil eines Freundes: „Zuletzt gehört“ mit „vor …“ (nicht in der Zukunft), „Diesen Monat“ gefüllt', { skip }, async () => {
+test('Profil eines Freundes: „Zuletzt gehört“ mit „vor …“ (nicht in der Zukunft), „Diesen Monat“ gefüllt', UI, async () => {
   const zone = 'Europe/Berlin';
   // Playback Reporting speichert die Ortszeit des Servers ohne Zone, mit sieben Nachkommastellen
   const serverStamp = (minutesAgo) => {
@@ -456,9 +415,22 @@ test('Profil eines Freundes: „Zuletzt gehört“ mit „vor …“ (nicht in d
   await closePage(page);
 });
 
+// ── Störungen und Downloads ──
+// Diese Tests warten vor allem auf Fristen des Players (Hänger nach 15 und 20 s, neue Versuche nach 1, 3 und 8 s, Abgleich
+// der Downloads nach 10 s). Sie laufen deshalb nebeneinander, jeder mit eigenem Teststand: Eine Störung trifft nur den
+// Test, der sie auslöst, und kein Gerät sieht das andere.
+const onOwnStack = (run) => async () => {
+  const own = await startStack();
+  try {
+    await run(own);
+  } finally {
+    await own.stop();
+  }
+};
+
 // Funkloch: Die Musik kommt nur tröpfchenweise (wie über Mobilfunk), dann reißt die Verbindung ab und Jellyfin ist für
 // ein paar Sekunden nicht erreichbar
-async function dropConnection(page, seconds) {
+async function dropConnection(page, stack, seconds) {
   stack.fake.fault.audio = 'down';
   stack.fake.cutStreams();
   // Erst läuft der Puffer leer, dann erkennt der Player nach 20 s den Hänger (STALL_MS in playTrouble.js)
@@ -466,184 +438,186 @@ async function dropConnection(page, seconds) {
   if (seconds) setTimeout(() => (stack.fake.fault.audio = null), seconds * 1000);
 }
 
-test('Störung: nach kurzem Ausfall läuft die Musik an derselben Stelle weiter', { skip }, async () => {
-  const page = await browser.newPage();
-  stack.fake.fault.slow = 4;
-  try {
-    await playFromHome(page, 'Hells Bells');
-    await page.run(() => {
-      window.__mxLog = [];
-      const warn = console.warn;
-      console.warn = (...args) => {
-        window.__mxLog.push(`${(performance.now() / 1000).toFixed(1)} ${args.join(' ')}`);
-        warn(...args);
-      };
-    });
-    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 3)`, '3 Sekunden gespielt', 20000);
-    const before = (await audio(page)).time;
-    await dropConnection(page, 4);
-    const stalled = (await audio(page)).time;
-    // Weiter geht es von selbst, an der Stelle des Abrisses, nicht von vorn
-    await page.waitFor(`${PLAYING} && !document.body.innerText.includes('Neuer Versuch')`, 'spielt wieder', 45000);
-    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > ${stalled + 1})`, 'läuft weiter', 15000);
-    const after = await audio(page);
-    assert.ok(after.time >= before && after.time < stalled + 20, `Stelle vorher ${before.toFixed(1)} s, Abriss ${stalled.toFixed(1)} s, danach ${after.time.toFixed(1)} s`);
-    assert.match(decodeURIComponent(after.src), new RegExp(IDS.hellsBells), await page.run(() => window.__mxLog.join('\n')));
-  } finally {
-    stack.fake.fault.slow = false;
-    stack.fake.fault.audio = null;
-    await closePage(page);
-  }
-});
+describe('Störungen und Downloads', { concurrency: os.availableParallelism() >= 8 ? 6 : 2 }, () => {
+  test('Störung: nach kurzem Ausfall läuft die Musik an derselben Stelle weiter', UI, onOwnStack(async (stack) => {
+    const page = await browser.newPage();
+    stack.fake.fault.slow = 4;
+    try {
+      await playFromHome(page, 'Hells Bells', stack.web);
+      await page.run(() => {
+        window.__mxLog = [];
+        const warn = console.warn;
+        console.warn = (...args) => {
+          window.__mxLog.push(`${(performance.now() / 1000).toFixed(1)} ${args.join(' ')}`);
+          warn(...args);
+        };
+      });
+      await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 3)`, '3 Sekunden gespielt', 20000);
+      const before = (await audio(page)).time;
+      await dropConnection(page, stack, 4);
+      const stalled = (await audio(page)).time;
+      // Weiter geht es von selbst, an der Stelle des Abrisses, nicht von vorn
+      await page.waitFor(`${PLAYING} && !document.body.innerText.includes('Neuer Versuch')`, 'spielt wieder', 45000);
+      await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > ${stalled + 1})`, 'läuft weiter', 15000);
+      const after = await audio(page);
+      assert.ok(after.time >= before && after.time < stalled + 20, `Stelle vorher ${before.toFixed(1)} s, Abriss ${stalled.toFixed(1)} s, danach ${after.time.toFixed(1)} s`);
+      assert.match(decodeURIComponent(after.src), new RegExp(IDS.hellsBells), await page.run(() => window.__mxLog.join('\n')));
+    } finally {
+      stack.fake.fault.slow = false;
+      stack.fake.fault.audio = null;
+      await closeOn(page, stack);
+    }
+  }));
 
-// 14.12.: Der neue Versuch scheitert, und genau zur Nachfrage danach ist der Server wieder da. Vorher galt der heile Titel
-// als kaputt und wurde übersprungen (der Test darüber traf das nur unter Last)
-test('Störung: Server kommt genau zur Nachfrage zurück, der Titel läuft weiter statt übersprungen zu werden', { skip }, async () => {
-  const page = await browser.newPage();
-  stack.fake.fault.slow = 4;
-  try {
-    await playFromHome(page, 'Hells Bells');
-    await page.run(() => {
-      window.__mxLog = [];
-      const warn = console.warn;
-      console.warn = (...args) => {
-        window.__mxLog.push(args.join(' '));
-        warn(...args);
-      };
-    });
-    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 3)`, '3 Sekunden gespielt', 20000);
-    stack.fake.fault.audio = 'late';
-    stack.fake.cutStreams();
-    await page.waitFor(`document.body.innerText.includes('Neuer Versuch')`, '„Neuer Versuch …“ erscheint', 60000);
-    const stalled = (await audio(page)).time;
-    await page.waitFor(`window.__mxLog.some((line) => line.includes('unklarer Fehler') || line.includes('lässt sich nicht abspielen'))`, 'Nachfrage beantwortet', 30000);
-    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > ${stalled + 1})`, 'läuft weiter', 30000);
-    const log = await page.run(() => window.__mxLog.join('\n'));
-    assert.match(decodeURIComponent((await audio(page)).src), new RegExp(IDS.hellsBells), log);
-    assert.doesNotMatch(log, /lässt sich nicht abspielen/);
-  } finally {
-    stack.fake.fault.slow = false;
-    stack.fake.fault.audio = null;
-    await closePage(page);
-  }
-});
+  // 14.12.: Der neue Versuch scheitert, und genau zur Nachfrage danach ist der Server wieder da. Vorher galt der heile Titel
+  // als kaputt und wurde übersprungen (der Test darüber traf das nur unter Last)
+  test('Störung: Server kommt genau zur Nachfrage zurück, der Titel läuft weiter statt übersprungen zu werden', UI, onOwnStack(async (stack) => {
+    const page = await browser.newPage();
+    stack.fake.fault.slow = 4;
+    try {
+      await playFromHome(page, 'Hells Bells', stack.web);
+      await page.run(() => {
+        window.__mxLog = [];
+        const warn = console.warn;
+        console.warn = (...args) => {
+          window.__mxLog.push(args.join(' '));
+          warn(...args);
+        };
+      });
+      await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 3)`, '3 Sekunden gespielt', 20000);
+      stack.fake.fault.audio = 'late';
+      stack.fake.cutStreams();
+      await page.waitFor(`document.body.innerText.includes('Neuer Versuch')`, '„Neuer Versuch …“ erscheint', 60000);
+      const stalled = (await audio(page)).time;
+      await page.waitFor(`window.__mxLog.some((line) => line.includes('unklarer Fehler') || line.includes('lässt sich nicht abspielen'))`, 'Nachfrage beantwortet', 30000);
+      await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > ${stalled + 1})`, 'läuft weiter', 30000);
+      const log = await page.run(() => window.__mxLog.join('\n'));
+      assert.match(decodeURIComponent((await audio(page)).src), new RegExp(IDS.hellsBells), log);
+      assert.doesNotMatch(log, /lässt sich nicht abspielen/);
+    } finally {
+      stack.fake.fault.slow = false;
+      stack.fake.fault.audio = null;
+      await closeOn(page, stack);
+    }
+  }));
 
-// 12.12. (Abuzz' PC): Der Stream verstummt mitten im Titel, die Verbindung bleibt offen, und auch neue Anfragen bekommen
-// erst einmal keine Antwort. Vorher stand der Ton minutenlang; jetzt lädt der Player nach LOAD_STUCK_MS an derselben
-// Stelle neu, unter frischer Adresse (am Zwischenspeicher von Chromium vorbei), und schreibt es ins Protokoll.
-test('Störung: verstummter Stream ohne Abriss läuft von selbst an derselben Stelle weiter', { skip }, async () => {
-  const page = await browser.newPage();
-  stack.fake.fault.slow = 4;
-  try {
-    await playFromHome(page, 'Hells Bells');
-    await page.run(() => {
-      window.__mxLog = [];
-      const warn = console.warn;
-      console.warn = (...args) => {
-        window.__mxLog.push(args.join(' '));
-        warn(...args);
-      };
-    });
-    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 3)`, '3 Sekunden gespielt', 20000);
-    stack.fake.fault.freeze = true;
-    await page.waitFor(`window.__mxLog.some((line) => line.includes('Wartet seit 15 s auf Daten'))`, 'Wächter meldet den Hänger', 40000);
-    const stalled = (await audio(page)).time;
-    stack.fake.fault.freeze = false;
-    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > ${stalled + 1})`, 'läuft weiter', 60000);
-    const after = await audio(page);
-    const lines = await page.run(() => window.__mxLog.join('\n'));
-    assert.ok(after.time < stalled + 20, `Abriss ${stalled.toFixed(1)} s, danach ${after.time.toFixed(1)} s`);
-    assert.match(decodeURIComponent(after.src), new RegExp(`${IDS.hellsBells}.*fresh=`));
-    assert.match(lines, /readyState [0-2], networkState \d, gepuffert bis [\d.]+ s, Quelle Server → neu laden/);
-  } finally {
-    stack.fake.fault.freeze = false;
-    stack.fake.fault.slow = false;
-    await closePage(page);
-  }
-});
+  // 12.12. (PC eines Freundes): Der Stream verstummt mitten im Titel, die Verbindung bleibt offen, und auch neue Anfragen bekommen
+  // erst einmal keine Antwort. Vorher stand der Ton minutenlang; jetzt lädt der Player nach LOAD_STUCK_MS an derselben
+  // Stelle neu, unter frischer Adresse (am Zwischenspeicher von Chromium vorbei), und schreibt es ins Protokoll.
+  test('Störung: verstummter Stream ohne Abriss läuft von selbst an derselben Stelle weiter', UI, onOwnStack(async (stack) => {
+    const page = await browser.newPage();
+    stack.fake.fault.slow = 4;
+    try {
+      await playFromHome(page, 'Hells Bells', stack.web);
+      await page.run(() => {
+        window.__mxLog = [];
+        const warn = console.warn;
+        console.warn = (...args) => {
+          window.__mxLog.push(args.join(' '));
+          warn(...args);
+        };
+      });
+      await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 3)`, '3 Sekunden gespielt', 20000);
+      stack.fake.fault.freeze = true;
+      await page.waitFor(`window.__mxLog.some((line) => line.includes('Wartet seit 15 s auf Daten'))`, 'Wächter meldet den Hänger', 40000);
+      const stalled = (await audio(page)).time;
+      stack.fake.fault.freeze = false;
+      await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > ${stalled + 1})`, 'läuft weiter', 60000);
+      const after = await audio(page);
+      const lines = await page.run(() => window.__mxLog.join('\n'));
+      assert.ok(after.time < stalled + 20, `Abriss ${stalled.toFixed(1)} s, danach ${after.time.toFixed(1)} s`);
+      assert.match(decodeURIComponent(after.src), new RegExp(`${IDS.hellsBells}.*fresh=`));
+      assert.match(lines, /readyState [0-2], networkState \d, gepuffert bis [\d.]+ s, Quelle Server → neu laden/);
+    } finally {
+      stack.fake.fault.freeze = false;
+      stack.fake.fault.slow = false;
+      await closeOn(page, stack);
+    }
+  }));
 
-test('Störung: Pause während „Neuer Versuch …“ hält wirklich an', { skip }, async () => {
-  const page = await browser.newPage();
-  stack.fake.fault.slow = 4;
-  try {
-    await playFromHome(page, 'Back in Black');
-    await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 4)`, '4 Sekunden gespielt', 20000);
-    await dropConnection(page, 0);
-    // Der Knopf zeigt während des Wartens „Pause“; ein Druck darauf muss den nächsten Versuch abbestellen
-    const state = () => page.run(() => `Knopf ${document.querySelector('footer.player .play-btn')?.getAttribute('aria-label')}, Decks ${[...document.querySelectorAll('audio')].map((a) => (a.paused ? 'P' : 'S') + a.currentTime.toFixed(1)).join(' ')}, Leiste „${document.querySelector('footer.player')?.innerText.replace(/\n/g, ' / ')}“`);
-    const before = await state();
-    await page.click('footer.player .play-btn');
-    await page.waitFor(`document.querySelector('footer.player .play-btn').getAttribute('aria-label') === 'Abspielen'`, 'Knopf zeigt Abspielen', 5000).catch(async (err) => {
-      throw new Error(`${err.message}\nvor dem Klick: ${before}\nnachher: ${await state()}`);
-    });
-    stack.fake.fault.audio = null;
-    // Die Versuche kommen nach 1, 3 und 8 Sekunden: lange genug warten, dass einer hätte zuschlagen können
-    await sleep(14000);
-    const now = await audio(page);
-    assert.equal(now.paused, true, 'Nach der Pause spielt die Musik von selbst wieder');
-    assert.equal(await page.run(() => document.querySelector('footer.player .play-btn').getAttribute('aria-label')), 'Abspielen');
-  } finally {
-    stack.fake.fault.slow = false;
-    stack.fake.fault.audio = null;
-    await closePage(page);
-  }
-});
+  test('Störung: Pause während „Neuer Versuch …“ hält wirklich an', UI, onOwnStack(async (stack) => {
+    const page = await browser.newPage();
+    stack.fake.fault.slow = 4;
+    try {
+      await playFromHome(page, 'Back in Black', stack.web);
+      await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 4)`, '4 Sekunden gespielt', 20000);
+      await dropConnection(page, stack, 0);
+      // Der Knopf zeigt während des Wartens „Pause“; ein Druck darauf muss den nächsten Versuch abbestellen
+      const state = () => page.run(() => `Knopf ${document.querySelector('footer.player .play-btn')?.getAttribute('aria-label')}, Decks ${[...document.querySelectorAll('audio')].map((a) => (a.paused ? 'P' : 'S') + a.currentTime.toFixed(1)).join(' ')}, Leiste „${document.querySelector('footer.player')?.innerText.replace(/\n/g, ' / ')}“`);
+      const before = await state();
+      await page.click('footer.player .play-btn');
+      await page.waitFor(`document.querySelector('footer.player .play-btn').getAttribute('aria-label') === 'Abspielen'`, 'Knopf zeigt Abspielen', 5000).catch(async (err) => {
+        throw new Error(`${err.message}\nvor dem Klick: ${before}\nnachher: ${await state()}`);
+      });
+      stack.fake.fault.audio = null;
+      // Die Versuche kommen nach 1, 3 und 8 Sekunden: lange genug warten, dass einer hätte zuschlagen können
+      await sleep(14000);
+      const now = await audio(page);
+      assert.equal(now.paused, true, 'Nach der Pause spielt die Musik von selbst wieder');
+      assert.equal(await page.run(() => document.querySelector('footer.player .play-btn').getAttribute('aria-label')), 'Abspielen');
+    } finally {
+      stack.fake.fault.slow = false;
+      stack.fake.fault.audio = null;
+      await closeOn(page, stack);
+    }
+  }));
 
-// ── Downloads (offline.js, downloadCheck.js) ──
-// Im Browser läuft Offline nur in der Entwicklungsfassung (Vite) mit, genau die nutzt der Teststand.
-const offlineIndex = (page) => page.run(() => JSON.parse(localStorage.getItem('musikapp.offline') || '{"tracks":{},"sets":{}}'));
-const albumTracks = [IDS.hellsBells, IDS.backInBlack];
-const mp3Requests = () => stack.fake.log.filter((line) => /\/stream\.mp3/.test(line));
+  // ── Downloads (offline.js, downloadCheck.js) ──
+  // Im Browser läuft Offline nur in der Entwicklungsfassung (Vite) mit, genau die nutzt der Teststand.
+  const offlineIndex = (page) => page.run(() => JSON.parse(localStorage.getItem('musikapp.offline') || '{"tracks":{},"sets":{}}'));
+  const albumTracks = [IDS.hellsBells, IDS.backInBlack];
+  const mp3Requests = (stack) => stack.fake.log.filter((line) => /\/stream\.mp3/.test(line));
 
-test('Downloads: leere Antworten von Jellyfin gelten nicht als heruntergeladen und laden später neu', { skip }, async () => {
-  const page = await browser.newPage({ width: 1180, height: 820, mobile: true });
-  stack.fake.fault.download = 'empty';
-  try {
-    const asked = mp3Requests().length;
-    await openAlbum(page, 'Back in Black');
-    await page.click('button.dl-btn[aria-label="Herunterladen"]');
-    // Beide Titel wurden angefragt und kamen leer (200 ohne Inhalt, wie am 24.11.2026)
-    const end = Date.now() + 20000;
-    while (mp3Requests().length < asked + 2 && Date.now() < end) await sleep(200);
-    await sleep(1500);
-    let data = await offlineIndex(page);
-    assert.ok(data.sets[`album:${IDS.hells}`], 'Das Album steht als gewünscht in der Liste');
-    for (const id of albumTracks) assert.equal(data.tracks[id], undefined, `leere Kopie von ${id} gilt als heruntergeladen`);
-    assert.notEqual(await page.run(() => document.querySelector('.dl-btn')?.innerText.trim()), 'Heruntergeladen');
+  test('Downloads: leere Antworten von Jellyfin gelten nicht als heruntergeladen und laden später neu', UI, onOwnStack(async (stack) => {
+    const page = await browser.newPage({ width: 1180, height: 820, mobile: true });
+    stack.fake.fault.download = 'empty';
+    try {
+      const asked = mp3Requests(stack).length;
+      await albumOn(page, stack.web, 'Back in Black');
+      await page.click('button.dl-btn[aria-label="Herunterladen"]');
+      // Beide Titel wurden angefragt und kamen leer (200 ohne Inhalt, wie am 24.11.2026)
+      const end = Date.now() + 20000;
+      while (mp3Requests(stack).length < asked + 2 && Date.now() < end) await sleep(200);
+      await sleep(1500);
+      let data = await offlineIndex(page);
+      assert.ok(data.sets[`album:${IDS.hells}`], 'Das Album steht als gewünscht in der Liste');
+      for (const id of albumTracks) assert.equal(data.tracks[id], undefined, `leere Kopie von ${id} gilt als heruntergeladen`);
+      assert.notEqual(await page.run(() => document.querySelector('.dl-btn')?.innerText.trim()), 'Heruntergeladen');
 
-    // Jellyfin kann wieder umrechnen: Beim nächsten Start (Abgleich nach 10 s) laden die Titel neu
-    stack.fake.fault.download = null;
-    await page.reload();
-    await page.waitFor(`(() => { const d = JSON.parse(localStorage.getItem('musikapp.offline') || '{}'); return ${JSON.stringify(albumTracks)}.every((id) => d.tracks?.[id]?.bytes > 1e6); })()`, 'Titel neu geladen', 40000);
-    data = await offlineIndex(page);
-    for (const id of albumTracks) assert.ok(data.tracks[id].bytes >= 240 * 32000 * 0.9, `${id}: ${data.tracks[id].bytes} Byte`);
-  } finally {
-    stack.fake.fault.download = null;
-    await closePage(page);
-  }
-});
+      // Jellyfin kann wieder umrechnen: Beim nächsten Start (Abgleich nach 10 s) laden die Titel neu
+      stack.fake.fault.download = null;
+      await page.reload();
+      await page.waitFor(`(() => { const d = JSON.parse(localStorage.getItem('musikapp.offline') || '{}'); return ${JSON.stringify(albumTracks)}.every((id) => d.tracks?.[id]?.bytes > 1e6); })()`, 'Titel neu geladen', 40000);
+      data = await offlineIndex(page);
+      for (const id of albumTracks) assert.ok(data.tracks[id].bytes >= 240 * 32000 * 0.9, `${id}: ${data.tracks[id].bytes} Byte`);
+    } finally {
+      stack.fake.fault.download = null;
+      await closeOn(page, stack);
+    }
+  }));
 
-test('Downloads: leere Altbestände verschwinden beim Start und laden neu', { skip }, async () => {
-  const page = await browser.newPage({ width: 1180, height: 820, mobile: true });
-  try {
-    await page.goto(stack.web);
-    // Stand eines Tablets vor 0.9.70: zwei Titel als „heruntergeladen“, aber 0 Byte
-    await page.run((ids, albumId) => {
-      const track = (id, name) => ({ id, name, artist: 'AC/DC', album: 'Back in Black', albumId, imageId: albumId, durationMs: 240000 });
-      const tracks = Object.fromEntries(ids.map((id, i) => [id, { track: track(id, `Titel ${i + 1}`), bytes: 0, quality: 'small' }]));
-      const sets = { [`album:${albumId}`]: { key: `album:${albumId}`, type: 'album', id: albumId, name: 'Back in Black', imageId: albumId, sub: 'AC/DC', ids, manual: true, auto: false } };
-      localStorage.setItem('musikapp.offline', JSON.stringify({ tracks, sets }));
-    }, albumTracks, IDS.hells);
-    const asked = mp3Requests().length;
-    await page.reload();
-    // Sofort beim Start: Die leeren Einträge sind weg …
-    await page.waitFor(`(() => { const d = JSON.parse(localStorage.getItem('musikapp.offline') || '{}'); return ${JSON.stringify(albumTracks)}.every((id) => !d.tracks?.[id] || d.tracks[id].bytes > 0); })()`, 'leere Einträge entfernt', 15000);
-    // … und beim Abgleich kommen sie vollständig neu
-    await page.waitFor(`(() => { const d = JSON.parse(localStorage.getItem('musikapp.offline') || '{}'); return ${JSON.stringify(albumTracks)}.every((id) => d.tracks?.[id]?.bytes > 1e6); })()`, 'Titel neu geladen', 40000);
-    assert.ok(mp3Requests().length >= asked + 2, 'Die Titel wurden nicht neu angefragt');
-  } finally {
-    await closePage(page);
-  }
+  test('Downloads: leere Altbestände verschwinden beim Start und laden neu', UI, onOwnStack(async (stack) => {
+    const page = await browser.newPage({ width: 1180, height: 820, mobile: true });
+    try {
+      await page.goto(stack.web);
+      // Stand eines Tablets vor 0.9.70: zwei Titel als „heruntergeladen“, aber 0 Byte
+      await page.run((ids, albumId) => {
+        const track = (id, name) => ({ id, name, artist: 'AC/DC', album: 'Back in Black', albumId, imageId: albumId, durationMs: 240000 });
+        const tracks = Object.fromEntries(ids.map((id, i) => [id, { track: track(id, `Titel ${i + 1}`), bytes: 0, quality: 'small' }]));
+        const sets = { [`album:${albumId}`]: { key: `album:${albumId}`, type: 'album', id: albumId, name: 'Back in Black', imageId: albumId, sub: 'AC/DC', ids, manual: true, auto: false } };
+        localStorage.setItem('musikapp.offline', JSON.stringify({ tracks, sets }));
+      }, albumTracks, IDS.hells);
+      const asked = mp3Requests(stack).length;
+      await page.reload();
+      // Sofort beim Start: Die leeren Einträge sind weg …
+      await page.waitFor(`(() => { const d = JSON.parse(localStorage.getItem('musikapp.offline') || '{}'); return ${JSON.stringify(albumTracks)}.every((id) => !d.tracks?.[id] || d.tracks[id].bytes > 0); })()`, 'leere Einträge entfernt', 15000);
+      // … und beim Abgleich kommen sie vollständig neu
+      await page.waitFor(`(() => { const d = JSON.parse(localStorage.getItem('musikapp.offline') || '{}'); return ${JSON.stringify(albumTracks)}.every((id) => d.tracks?.[id]?.bytes > 1e6); })()`, 'Titel neu geladen', 40000);
+      assert.ok(mp3Requests(stack).length >= asked + 2, 'Die Titel wurden nicht neu angefragt');
+    } finally {
+      await closeOn(page, stack);
+    }
+  }));
 });
 
 // ── MX Connect mit nachgebauten Geräten ──
@@ -657,12 +631,6 @@ const rowOf = (name) => `js:[...document.querySelectorAll(".dev-sheet button.dev
 const devices = async () => (await stack.service.get('alice', '/devices?self=pruefliste')).body.devices;
 const deviceNamed = async (name) => (await devices()).find((d) => d.name === name);
 
-// Großen Player öffnen und warten, bis er steht (er fährt animiert herein; Klicks davor gehen daneben)
-async function openBig(page) {
-  if (!(await page.run(() => Boolean(document.querySelector('dialog[open] .play-btn.big'))))) await page.click('footer.player .player-cover');
-  await page.waitFor(`!!document.querySelector('dialog[open] .play-btn.big')`, 'großer Player offen');
-  await sleep(900);
-}
 async function openConnect(page) {
   if (!(await page.run(() => Boolean(document.querySelector('.dev-sheet'))))) {
     await openBig(page);
@@ -670,15 +638,7 @@ async function openConnect(page) {
   }
   await page.waitFor(`document.querySelector('.dev-sheet')?.innerText.includes('Wo soll die Musik spielen?')`, 'MX Connect offen');
 }
-// Offene Fenster wie ein Mensch schließen (Esc), damit die Oberfläche es mitbekommt
-async function closeAll(page) {
-  for (let i = 0; i < 4 && (await page.run(() => Boolean(document.querySelector('dialog[open]')))); i++) {
-    await page.press('Escape');
-    await sleep(400);
-  }
-}
-
-test('MX Connect: Handy zeigt den Titel des PCs mit grüner Gerätezeile; Weiter und Pause steuern den PC', { skip }, async () => {
+test('MX Connect: Handy zeigt den Titel des PCs mit grüner Gerätezeile; Weiter und Pause steuern den PC', UI, async () => {
   phone = await device('Handy', { width: 390, height: 844, mobile: true });
   await playFromHome(pc, 'Stronger');
   await phone.waitFor(`document.querySelector('footer.player .player-device')?.innerText.trim() === 'PC'`, 'Mini-Player zeigt den PC', 40000);
@@ -700,13 +660,13 @@ test('MX Connect: Handy zeigt den Titel des PCs mit grüner Gerätezeile; Weiter
 
 // Bis 1.12.2026 verschwand der Mini-Player nach „Pause“ am Handy, weiterspielen ging nur noch am PC. Jetzt wählt Steuern
 // das Gerät (RemotePlayer.jsx), und es bleibt auch pausiert sichtbar.
-test('MX Connect: „Als Nächstes“ am Handy folgt sofort, springt nicht zurück, und Entfernen und Umsortieren kommen am PC an', { skip }, async () => {
+test('MX Connect: „Als Nächstes“ am Handy folgt sofort, springt nicht zurück, und Entfernen und Umsortieren kommen am PC an', UI, async () => {
   const names = () => phone.run(() => [...document.querySelectorAll('.np-queue .np-row strong')].map((e) => e.innerText));
   const onPc = () => pc.run(() => window.musikapp.state().upcoming.map((t) => t.name));
   await openBig(phone);
   await phone.click('dialog[open] button[aria-label="Warteschlange"]');
   await phone.waitFor(`document.querySelectorAll('.np-queue li .np-row').length > 3`, 'Warteschlange am Handy', 20000);
-  await sleep(900);
+  await phone.still('.np-queue, .np-queue .np-row');
   // Zeichnet die Liste nicht bei jedem Takt neu: Über drei Sekunden (zwei Abfragen, sechs Schläge der Uhr) ändert sich nichts
   const changes = await phone.run(
     () =>
@@ -714,7 +674,10 @@ test('MX Connect: „Als Nächstes“ am Handy folgt sofort, springt nicht zurü
         let n = 0;
         const watch = new MutationObserver((list) => (n += list.length));
         watch.observe(document.querySelector('.np-queue'), { subtree: true, childList: true, attributes: true, characterData: true });
-        setTimeout(() => resolve((watch.disconnect(), n)), 3000);
+        // Erst das Öffnen zu Ende gehen lassen: eine halbe Sekunde Ruhe, höchstens fünf Sekunden lang darauf warten
+        const count = () => ((n = 0), setTimeout(() => resolve((watch.disconnect(), n)), 3000));
+        const calm = (left) => ((n = 0), setTimeout(() => (n && left ? calm(left - 1) : count()), 500));
+        calm(10);
       })
   );
   assert.equal(changes, 0, `${changes} Änderungen in der ruhenden Liste`);
@@ -744,18 +707,18 @@ test('MX Connect: „Als Nächstes“ am Handy folgt sofort, springt nicht zurü
   await phone.run(() => [...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].find((b) => b.innerText === 'Nach unten').click());
   await pc.waitFor(`window.musikapp.state().upcoming[0].name === ${JSON.stringify(list[1])} && window.musikapp.state().upcoming[1].name === ${JSON.stringify(list[0])}`, 'PC sortiert um', 20000);
   await phone.waitFor(`document.querySelector('.np-queue .np-row strong').innerText === ${JSON.stringify(list[1])}`, 'Handy zeigt die neue Folge');
-  await sleep(800);
+  await phone.waitFor(`!document.querySelector('dialog .sheet-list')`, 'Menü zu');
   await phone.waitFor(`!!document.querySelector('.np-queue li .icon-btn:not(.queue-grip)')`, 'Menüknopf der Zeile');
   await phone.run(() => document.querySelector('.np-queue li .icon-btn:not(.queue-grip)').click());
   await phone.waitFor(`[...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].some((b) => b.innerText === 'Aus der Warteschlange entfernen')`, 'Menü der Zeile');
   await phone.run(() => [...document.querySelectorAll('dialog .sheet-list [role="menuitem"]')].find((b) => b.innerText === 'Aus der Warteschlange entfernen').click());
   await pc.waitFor(`window.musikapp.state().upcoming[0].name === ${JSON.stringify(list[0])}`, 'PC entfernt', 20000);
   assert.equal((await onPc()).length, list.length - 1);
-  await sleep(800);
+  await phone.waitFor(`!document.querySelector('dialog .sheet-list')`, 'Menü zu');
   await closeAll(phone);
 });
 
-test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt sich fortsetzen', { skip }, async () => {
+test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt sich fortsetzen', UI, async () => {
   await pc.waitFor(PLAYING, 'PC spielt');
   // Das Handy ist seit dem letzten Test mit dem PC verbunden: Die Leiste steht immer, erst warten, bis sie weiß, dass der
   // PC wieder spielt (sonst schickt der Knopf noch „Abspielen“)
@@ -776,7 +739,7 @@ test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt s
 });
 
 // Maxims Wunsch vom 1.12.2026: Läuft es am PC und man wählt am Handy etwas, spielt es weiter am PC
-test('MX Connect: am Handy gewählt spielt es am PC weiter; Bibliothek und Abspielknopf am Handy zeigen und steuern es', { skip }, async () => {
+test('MX Connect: am Handy gewählt spielt es am PC weiter; Bibliothek und Abspielknopf am Handy zeigen und steuern es', UI, async () => {
   // Ein frisches Handy, das noch kein Gerät gewählt hat
   const fresh = await device('Zweithandy', { width: 390, height: 844, mobile: true });
   await fresh.run((ids) => {
@@ -785,19 +748,19 @@ test('MX Connect: am Handy gewählt spielt es am PC weiter; Bibliothek und Abspi
   }, IDS);
   await fresh.reload();
   await pc.waitFor(PLAYING, 'PC spielt');
+  // Zeilen außerhalb des Bildes haben wegen content-visibility noch keinen innerText.
+  const rows = `[...document.querySelectorAll('main .lib-row')].filter((e) => e.querySelector('strong').textContent.trim() === 'RAP')`;
+  const rapRow = (n) => `js:${rows}[${n}]?.querySelector('.card')`;
   // Gleich nach dem Öffnen, ohne zu warten, bis die Leiste den PC zeigt
   const library = async () => {
     await fresh.tap('js:[...document.querySelectorAll(".bottom-nav button")].find((b) => b.innerText.includes("Bibliothek"))');
-    await fresh.waitFor(`document.querySelectorAll('main .lib-row').length >= 3`, 'Bibliothek');
-    // Der Wechsel zwischen den Bereichen ist animiert; ein Tipp davor geht daneben
-    await sleep(700);
+    await fresh.waitFor(`document.querySelectorAll('main .lib-row').length >= 3 && ${rows}.length === 2`, 'Bibliothek mit beiden Playlists „RAP“');
   };
   const button = '.actions > .primary';
   const says = (label) => `document.querySelector('${button}')?.getAttribute('aria-label') === '${label}'`;
   await library();
-  await fresh.tap(`js:[...document.querySelectorAll('main .lib-row')].filter((e) => e.querySelector('strong').innerText === 'RAP')[0].querySelector('.card')`);
+  await fresh.tap(rapRow(0));
   await fresh.waitFor(`${says('Abspielen')} && document.querySelector('.detail h1')?.innerText === 'RAP'`, 'Playlist offen');
-  await sleep(700);
   await fresh.tap(button);
   await pc.waitFor(`document.querySelector('footer.player')?.innerText.includes('Stronger') && [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime < 12)`, 'PC spielt die Playlist', 20000);
   await fresh.waitFor(`document.querySelector('footer.player .player-device')?.innerText.trim() === 'PC'`, 'Mini-Player zeigt den PC');
@@ -818,21 +781,21 @@ test('MX Connect: am Handy gewählt spielt es am PC weiter; Bibliothek und Abspi
 
   // Nur diese Playlist ist grün, nicht die zweite gleichen Namens
   await library();
-  const live = await fresh.run(() => [...document.querySelectorAll('main .lib-row')].filter((e) => e.querySelector('strong').innerText === 'RAP').map((e) => Boolean(e.querySelector('.lib-live'))));
+  await fresh.waitFor(`${rows}.some((e) => e.querySelector('.lib-live'))`, 'eine Playlist „RAP“ ist grün');
+  const live = await fresh.eval(`${rows}.map((e) => Boolean(e.querySelector('.lib-live')))`);
   assert.deepEqual(live, [true, false]);
   // Auch „Pause“ hält die Verbindung: Die nächste Wahl spielt wieder am PC
   await fresh.tap('footer.player .play-btn');
   await pc.waitFor(PAUSED, 'PC pausiert', 20000);
-  await fresh.tap(`js:[...document.querySelectorAll('main .lib-row')].filter((e) => e.querySelector('strong').innerText === 'RAP')[1].querySelector('.card')`);
+  await fresh.tap(rapRow(1));
   await fresh.waitFor(says('Abspielen'), 'zweite Playlist offen');
-  await sleep(700);
   await fresh.tap(button);
   await pc.waitFor(PLAYING, 'PC spielt die zweite Playlist', 20000);
   assert.equal((await audio(fresh)).paused, true, 'Das Handy selbst spielt');
   await fresh.close();
 });
 
-test('MX Connect: Regler im Fenster ändert die Lautstärke des gewählten Geräts; Umbenennen steht unten', { skip }, async () => {
+test('MX Connect: Regler im Fenster ändert die Lautstärke des gewählten Geräts; Umbenennen steht unten', UI, async () => {
   await pc.waitFor(PLAYING, 'PC spielt');
   await phone.waitFor(`!!document.querySelector('footer.player .player-device')`, 'Mini-Player zeigt den PC', 40000);
   await openConnect(phone);
@@ -852,7 +815,7 @@ test('MX Connect: Regler im Fenster ändert die Lautstärke des gewählten Gerä
   assert.equal((await deviceNamed('Handy')).volume !== 0.3, true, 'Die Lautstärke des Handys darf sich nicht ändern');
 });
 
-test('MX Connect: „Dieses Gerät“ holt die Musik ans Handy an derselben Stelle, PC antippen schickt sie zurück', { skip }, async () => {
+test('MX Connect: „Dieses Gerät“ holt die Musik ans Handy an derselben Stelle, PC antippen schickt sie zurück', UI, async () => {
   await openConnect(phone);
   const before = (await audio(pc)).time;
   await phone.click('button[aria-label^="Hier auf Handy abspielen"]');
@@ -874,8 +837,8 @@ test('MX Connect: „Dieses Gerät“ holt die Musik ans Handy an derselben Stel
     await pc.click(`dialog button[data-probe="${label}"]`);
     // Der Befehl geht übers Handy und kommt als Zustand zurück
     await pc.waitFor(`(() => { const b = document.querySelector('dialog button[data-probe="${label}"]'); return b && (b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-label') !== ${JSON.stringify(label)}); })()`, `${label} an`, 20000);
-    // Farbe erst nach dem Übergang lesen, vom Browser in RGB umgerechnet (er notiert sie sonst etwa als oklab)
-    await sleep(1200);
+    // Farbe nach dem Übergang, vom Browser in RGB umgerechnet (er notiert sie sonst etwa als oklab)
+    await pc.still(`dialog button[data-probe="${label}"]`);
     const color = await pc.run((l) => {
       const css = getComputedStyle(document.querySelector(`dialog button[data-probe="${l}"]`)).color;
       const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
@@ -898,14 +861,12 @@ test('MX Connect: „Dieses Gerät“ holt die Musik ans Handy an derselben Stel
   await closeAll(phone);
 });
 
-test('MX Connect: Tablet als drittes Gerät, vom Handy aus geht die Wiedergabe vom PC aufs Tablet', { skip }, async () => {
+test('MX Connect: Tablet als drittes Gerät, vom Handy aus geht die Wiedergabe vom PC aufs Tablet', UI, async () => {
   tablet = await device('Tablet', { width: 1180, height: 820, mobile: true });
   await pc.waitFor(PLAYING, 'PC spielt');
   await phone.waitFor(`!!document.querySelector('footer.player .player-device')`, 'Handy zeigt den PC', 40000);
   await openConnect(phone);
   await phone.waitFor(`!!${rowOf('Tablet').slice(3)}`, 'Tablet in der Liste', 30000);
-  // Die Liste ordnet sich beim neuen Gerät noch um; erst klicken, wenn sie steht
-  await sleep(1500);
   const before = (await audio(pc)).time;
   await phone.click(rowOf('Tablet'));
   await tablet.waitFor(PLAYING, 'Tablet spielt', 30000).catch(async (err) => {
@@ -920,7 +881,7 @@ test('MX Connect: Tablet als drittes Gerät, vom Handy aus geht die Wiedergabe v
   await closeAll(phone);
 });
 
-test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', { skip }, async () => {
+test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', UI, async () => {
   const page = await browser.newPage({ width: 1280, height: 720 });
   await fakeLastfm(page);
   const perDay = Array.from({ length: 365 }, (_, i) => ({
@@ -1024,7 +985,7 @@ test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', { sk
   }
 });
 
-test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde nirgends angeschnitten', { skip }, async () => {
+test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde nirgends angeschnitten', UI, async () => {
   // Maxims Bilder vom 14.12.: Fernseher als zweiter Bildschirm (3840 × 2160 bei 120 %), „Eure Top-Künstler“ im Fenster
   const page = await browser.newPage({ width: 3200, height: 1800 });
   await fakeLastfm(page);
@@ -1102,7 +1063,7 @@ test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde
       await page.waitFor('[...document.querySelectorAll(".stat-albums")].filter(e => e.offsetParent).length > 1', who);
       for (const [width, height] of [[3200, 1800], [1920, 1080], [1280, 720]]) {
         await page.resize(width, height);
-        await sleep(300);
+        await page.still('.stats, .stat-albums > *');
         await shot(`tv-${who}-${width}`);
         const got = await wide();
         assert.ok(Math.abs(got.gap) <= 1, `${who} bei ${width}: ${got.gap} px leer neben der Statistik`);
@@ -1117,7 +1078,7 @@ test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde
       await page.resize(width, height, mobile);
       await page.click('js:[...document.querySelectorAll(".stat-tile")].find(e => e.offsetParent && e.innerText.includes("Top-Künstler"))');
       await page.waitFor('document.querySelectorAll(".stat-page .stat-rank li").length === 10', 'Eure Top-Künstler');
-      await sleep(400);
+      await page.still('.stat-page, .stat-page .stat-avatar');
       await shot(`eure-${width}`);
       const top = await faces('.stat-friends .stat-avatar');
       const listeners = await faces('.stat-listeners .stat-avatar');
@@ -1134,7 +1095,7 @@ test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde
       await page.resize(width, height, true);
       await page.run(() => document.documentElement.classList.add('touch'));
       await page.run(() => document.querySelector('.stat-people').scrollIntoView({ block: 'center' }));
-      await sleep(300);
+      await page.still('.stat-people .stat-avatar');
       await shot(`minuten-${width}`);
       assert.deepEqual((await faces('.stat-people .stat-avatar')).bad, [], `Minuten mit Freunden bei ${width}`);
     }
@@ -1143,7 +1104,7 @@ test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde
   }
 });
 
-test('Offline gehört, wieder online, Stopp schlägt fehl, nach Neustart genau einmal bestätigt', { skip }, async () => {
+test('Offline gehört, wieder online, Stopp schlägt fehl, nach Neustart genau einmal bestätigt', UI, async () => {
   const page = await browser.newPage();
   const calls = [];
   try {
@@ -1194,7 +1155,7 @@ async function swipeAndTestShare(page, selector) {
   assert.ok(await page.eval(`document.querySelector("${selector}")?.getBoundingClientRect().height > 0`));
 }
 
-test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemeinsam', { skip }, async () => {
+test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemeinsam', UI, async () => {
   const page = await browser.newPage({ width: 1280, height: 720 });
   await fakeLastfm(page);
   const item = { Id: IDS.stronger, Name: 'Ein Song', Artists: ['Eine Band'], AlbumArtist: 'Eine Band', Album: 'Album', AlbumId: IDS.graduation, ArtistItems: [{ Id: IDS.kanye, Name: 'Eine Band' }], AlbumArtists: [{ Id: IDS.kanye, Name: 'Eine Band' }], RunTimeTicks: 2100000000, ImageTags: {} };
@@ -1261,7 +1222,7 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
   }
 });
 
-test('Jahr mit einem langen Songtitel, fehlendem Cover und reduzierter Bewegung', { skip }, async () => {
+test('Jahr mit einem langen Songtitel, fehlendem Cover und reduzierter Bewegung', UI, async () => {
   const page = await browser.newPage({ width: 360, height: 640, mobile: true });
   const title = 'One More Night in the City (Extended Edition with a Very Long Unexpected Subtitle)';
   await page.media([{ name: 'prefers-reduced-motion', value: 'reduce' }]);

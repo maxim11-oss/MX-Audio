@@ -1,6 +1,6 @@
 // Ereignisse der beiden <audio>-Decks
 import { nextLead } from '../gapless.js';
-import { PAUSE_STOP_MS } from './useReporting.js';
+import { END_STOP_MS, PAUSE_STOP_MS } from './useReporting.js';
 
 export function useAudioEvents(R, p) {
   const { audioRef, handoff, playStamp, startLead, vid, trouble, positionRef, shownAt, endedRef, reported, listen, pauseTimer } = R;
@@ -27,6 +27,8 @@ export function useAudioEvents(R, p) {
       // Ein Fehler hält das Element auch an; darum kümmert sich troubled(), gewollt ist die Pause nicht
       // Beim Wechsel der Quelle kann das alte pause-Ereignis erst nach play() eintreffen.
       if (!mine(e) || audioRef.current.error || !e.currentTarget.paused) return;
+      // Der alte Titel ist zu Ende, während die Kopie des neuen noch lädt: keine gewollte Pause, der neue spielt gleich
+      if (trouble.current.pending && e.currentTarget.ended) return;
       setPlaying(false);
       clearTimeout(trouble.current.timer);
       clearTimeout(trouble.current.stall);
@@ -37,6 +39,11 @@ export function useAudioEvents(R, p) {
         // Lange Pause: für Jellyfin ist die Wiedergabe zu Ende (und zählt, wenn genug gehört wurde)
         clearTimeout(pauseTimer.current);
         pauseTimer.current = setTimeout(() => closeSession(true), PAUSE_STOP_MS);
+      } else if (reported.current && audioRef.current.ended) {
+        // Zu Ende, und kommt nichts mehr (Ende der Reihe, Schlummern bis Titelende): Jellyfin erfährt es jetzt, nicht
+        // erst beim nächsten Titel. Geht es weiter, hebt der Titelwechsel den Zeitgeber auf.
+        clearTimeout(pauseTimer.current);
+        pauseTimer.current = setTimeout(() => closeSession(false), END_STOP_MS);
       }
     },
     onWaiting: (e) => mine(e) && watchStall(e.currentTarget),
@@ -51,7 +58,8 @@ export function useAudioEvents(R, p) {
       }
     },
     onTimeUpdate: (e) => {
-      if (!mine(e)) return;
+      // pending: Das Deck spielt noch den alten Titel aus, seine Stelle gehört nicht zum neuen
+      if (!mine(e) || trouble.current.pending) return;
       // Es läuft wieder: Zähler zurück, Hinweis weg
       const t = trouble.current;
       if ((t.tries || t.skips) && !e.currentTarget.paused && e.currentTarget.readyState > 2 && e.currentTarget.currentTime > positionRef.current) {
@@ -73,9 +81,9 @@ export function useAudioEvents(R, p) {
     onDurationChange: (e) => {
       if (mine(e) && Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
     },
-    onEnded: (e) => mine(e) && endedRef.current(),
+    onEnded: (e) => mine(e) && !trouble.current.pending && endedRef.current(),
     onError: (e) => {
-      if (!mine(e) || !track || track.spotify || !audioRef.current.getAttribute('src')) return;
+      if (!mine(e) || trouble.current.pending || !track || track.spotify || !audioRef.current.getAttribute('src')) return;
       troubled(audioRef.current.error?.code);
     },
   };

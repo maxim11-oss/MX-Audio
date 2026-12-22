@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createDna, mergeTracks } from '../server/dna.js';
+import { createCredits } from '../server/credits.js';
+import { buildIndex, createDna, loadTracks, mergeTracks } from '../server/dna.js';
 
 const HOUR = 60 * 60 * 1000;
 const item = (Id, Name, Artists, extra = {}) => ({ Id, Type: 'Audio', Name, Artists, AlbumId: 'al1', Album: 'Album', ProductionYear: 2013, ...extra });
@@ -162,4 +163,73 @@ test('Derselbe geänderte Titel kommt wegen des Puffers mehrmals: Index nur einm
   assert.ok(jf.asked.filter((p) => p.minDateLastSaved).length >= 3);
   assert.equal(enriched, rebuilt);
   assert.equal(again.songs.find((song) => song.id === 't2').name, 'Zwei neu');
+});
+
+test('Titel mit „(feat. …)“ unverändert noch einmal gemeldet: kein Neuaufbau, der Gast bleibt sichtbar', async () => {
+  const dir = tmp();
+  // Das echte enrich aus credits.js: Es schreibt die Gäste in den Eintrag selbst
+  const real = createCredits(dir);
+  let enriched = 0;
+  const counting = { ...credits, enrich: (x) => (enriched++, real.enrich(x)) };
+  const songs = () => [item('t1', 'Eins (feat. Rihanna)', ['Drake']), item('t2', 'Zwei', ['Drake feat. Future'])];
+  const jf = jellyfin(songs());
+  const dna = createDna(dir, counting, { indexAge: -1 });
+  const view = await dna.person('drake', jf.library);
+  assert.deepEqual(view.partners.map((p) => p.name).sort(), ['Future', 'Rihanna']);
+  await dna.flush();
+  const built = enriched;
+  jf.changed = songs(); // derselbe Stand, wegen des Puffers von einer Stunde
+  await dna.person('drake', jf.library);
+  await wait();
+  const again = await dna.person('drake', jf.library);
+  await wait();
+  assert.equal(enriched, built);
+  assert.deepEqual(again, view);
+});
+
+test('Aufbau gibt nach Zeit ab, auch bei wenigen, langsamen Titeln', async () => {
+  const slow = (x) => {
+    const until = performance.now() + 1;
+    while (performance.now() < until);
+    return x;
+  };
+  let pauses = 0;
+  const list = Array.from({ length: 200 }, (_, i) => item(`t${i}`, `Titel ${i}`, ['Drake']));
+  const index = await buildIndex(list, {}, slow, async () => void pauses++);
+  assert.equal(index.tracks.size, 200);
+  assert.ok(pauses >= 4, `nur ${pauses} Pausen in rund 200 ms`);
+});
+
+test('loadTracks: eine Seite ist verkleinert, bevor die nächste angefragt wird', async () => {
+  let read = 0;
+  const big = (Id) => ({ Id, Type: 'Audio', get Name() { read++; return Id; } });
+  const readBefore = [];
+  const library = async (_path, params) => {
+    readBefore.push(read);
+    return { Items: params.startIndex === '0' ? [big('a'), big('b')] : [big('c')], TotalRecordCount: 3 };
+  };
+  const list = await loadTracks(library, 2, 1);
+  assert.deepEqual(readBefore, [0, 2]);
+  assert.deepEqual(list.map((x) => x.Id), ['a', 'b', 'c']);
+});
+
+test('Aufbau legt für viele schnelle Titel keine Pause ein', async (t) => {
+  t.mock.method(Date, 'now', () => 0);
+  const list = Array.from({ length: 500 }, (_, i) => item(`t${i}`, `Titel ${i}`, ['Drake']));
+  const pause = t.mock.fn();
+  const index = await buildIndex(list, {}, (x) => x, pause);
+  assert.equal(index.tracks.size, list.length);
+  assert.equal(pause.mock.callCount(), 0);
+});
+
+test('loadTracks: ohne Gesamtzahl zählt die volle Rohseite auch mit ungültigem Eintrag', async () => {
+  let read = 0;
+  const calls = [];
+  const library = async (_path, { startIndex }) => {
+    calls.push([startIndex, read]);
+    return { Items: startIndex === '0' ? [{ Id: 'a', get Name() { read++; return 'Eins'; } }, null] : [{ Id: 'b' }] };
+  };
+  const list = await loadTracks(library, 2);
+  assert.deepEqual(list.map(({ Id }) => Id), ['a', 'b']);
+  assert.deepEqual(calls, [['0', 0], ['2', 1]]);
 });

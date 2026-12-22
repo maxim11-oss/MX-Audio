@@ -1,9 +1,12 @@
 // Android Auto: der Bibliotheksbaum, den das Auto anzeigt, ohne Netz und ohne Plugin (Tests in test/autoTree.test.js).
 // Kennungen:  root · recent · favorites · playlists · albums · playlist:<id> · album:<id>
+//             retry:<liste>           (Hinweis statt einer Liste; Öffnen lädt sie noch einmal)
 //             play:<liste>:<stelle>   (liste ist eine der obigen Kennungen mit Titeln, z. B. play:playlist:<id>:3)
 
 const HEX = /^[0-9a-f]{32}$/;
-export const LIMIT = 200;
+export const LIMIT = 200; // so viele Einträge zeigt das Auto
+// Gespielt wird die ganze Liste (Grenzen wie in der App); Alben kommen ohnehin ganz, „Zuletzt gehört“ bleibt kurz
+export const FULL = { playlist: 5000, favorites: 2000 };
 
 export const ROOT = [
   { id: 'recent', title: 'Zuletzt gehört', browsable: true },
@@ -27,11 +30,22 @@ export function parseId(id) {
   return null;
 }
 
+// Die Liste hinter einem Hinweis (closed: „Öffne MX Audio auf dem Handy“ aus AutoBrowserService.java)
+export const retryTarget = (id) => (id === 'closed' ? 'root' : String(id ?? '').replace(/^(retry:)+/, ''));
+
+// Eintrag statt einer Liste, die sich nicht laden ließ
+export const failureEntry = (id, signedIn) => ({
+  id: `retry:${retryTarget(id)}`,
+  title: signedIn ? 'Deine Musik ist gerade nicht erreichbar' : 'Melde dich in MX Audio auf dem Handy an',
+  subtitle: 'Noch einmal versuchen',
+  browsable: true,
+});
+
 // Die Jellyfin-Abfrage für eine Liste: [Pfad, Parameter] oder null (root, unbekannt)
-export function queryFor(id) {
+export function queryFor(id, limit = LIMIT) {
   const at = parseId(id);
   if (!at) return null;
-  const audio = { includeItemTypes: 'Audio', recursive: true, limit: LIMIT };
+  const audio = { includeItemTypes: 'Audio', recursive: true, limit };
   switch (at.kind) {
     case 'recent':
       return ['Items', { ...audio, filters: 'IsPlayed', sortBy: 'DatePlayed', sortOrder: 'Descending', limit: 50 }];
@@ -42,7 +56,7 @@ export function queryFor(id) {
     case 'albums':
       return ['Items', { includeItemTypes: 'MusicAlbum', recursive: true, sortBy: 'DatePlayed,DateCreated', sortOrder: 'Descending', limit: 100 }];
     case 'playlist':
-      return [`Playlists/${at.target}/Items`, { limit: LIMIT }];
+      return [`Playlists/${at.target}/Items`, { limit }];
     case 'album':
       return ['Items', { parentId: at.target, includeItemTypes: 'Audio', recursive: true, sortBy: 'ParentIndexNumber,IndexNumber,SortName' }];
     default:

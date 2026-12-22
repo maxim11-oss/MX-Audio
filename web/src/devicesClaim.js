@@ -141,7 +141,7 @@ export function deviceText({ current, track, playing, connected, self, action, m
     if (connected) return 'Verbunden. Wähle einen Titel.';
     return self ? 'Hier läuft gerade nichts' : 'Bereit';
   }
-  if (blocked) return 'Geht nicht mit Spotify-Titeln';
+  if (blocked) return blocked === 'local' ? 'Geht nicht mit Musik von diesem PC' : 'Geht nicht mit Spotify-Titeln';
   if (action === 'connect' && track) return `Pausiert · ${track.name}`;
   return action === 'cast' || action === 'pull' || action === 'handoff' ? 'Hier weiterhören' : 'Hier hören';
 }

@@ -4,7 +4,7 @@
 // Als Vorabversion stört sie die Updates der Desktop-Apps nicht.
 // Aufruf: läuft am Ende von npm run release mit; allein: npm run release:android
 const { execFileSync } = require('child_process');
-const { SOURCE, TARGET, api, findRelease, putAsset, getAsset } = require('./gitea.cjs');
+const { SOURCE, TARGET, api, findRelease, createRelease, putAsset, getAsset } = require('./gitea.cjs');
 const { version } = require('../package.json');
 
 const TAG = 'android';
@@ -39,15 +39,12 @@ async function main() {
   if (apk.readUInt32LE(0) !== 0x04034b50) throw new Error('Die geladene Datei ist keine APK.');
 
   let release = await findRelease(TARGET, TAG);
-  release ??= await api(`/repos/${TARGET}/releases`, {
-    method: 'POST',
-    body: {
-      tag_name: TAG,
-      target_commitish: 'main',
-      name: `Android-App ${version}`,
-      prerelease: true,
-      body: 'MX Audio fürs Handy. Musikapp.apk aufs Handy laden und öffnen; danach holt sich die App neue Versionen selbst.',
-    },
+  release ??= await createRelease(TARGET, {
+    tag_name: TAG,
+    target_commitish: 'main',
+    name: `Android-App ${version}`,
+    prerelease: true,
+    body: 'MX Audio fürs Handy. Musikapp.apk aufs Handy laden und öffnen; danach holt sich die App neue Versionen selbst.',
   });
   // Erst die APK, zuletzt android.json: Eine App, die zwischendurch fragt, findet nie eine neue Version ohne Datei
   await putAsset(TARGET, release, 'Musikapp.apk', apk, 'application/vnd.android.package-archive');

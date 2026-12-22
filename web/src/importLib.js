@@ -101,7 +101,7 @@ export function matcher(library) {
 // Eine Playlist in der Reihenfolge ihrer Wunschliste: Titel an ihren Platz, was fehlt als { Missing } dazwischen.
 // tracks: Titel der Playlist (Jellyfin), wanted: [{ title, artist, album, id }]. Die gemerkte Liste kann veraltet
 // sein: Steht ein Eintrag ohne Id in Wahrheit schon in der Playlist, rückt der Titel an seinen Platz, statt oben
-// „Nicht vorhanden“ zu zeigen und ihn unten noch einmal anzuhängen (Abuzz' „Chromed“, 8.12.). Nur sichere Treffer.
+// „Nicht vorhanden“ zu zeigen und ihn unten noch einmal anzuhängen („Chromed“, 8.12.). Nur sichere Treffer.
 // Was die Liste gar nicht kennt, steht am Ende.
 export function placeWishlist(tracks, wanted) {
   if (!wanted.length) return tracks;

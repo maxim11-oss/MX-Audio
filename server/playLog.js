@@ -1,7 +1,7 @@
 // Protokoll der Wiedergabe-Störungen: Zeilen mit „[Wiedergabe]“ aus dem Fenster (useTrouble.js) und aus dem eigenen
 // Server (hängende Streams in music.js). Unter Linux landen sie zusätzlich im Systemprotokoll (journalctl), unter
 // Windows gibt es dafür keine Konsole; dort ist die Datei der einzige Weg zu sehen, was beim Stillstand los war
-// (12.12.2026: Abuzz' PC). Die Datei liegt im Datenordner der App (Windows: %APPDATA%\musikapp\wiedergabe.log).
+// (12.12.2026: der PC eines Freundes). Die Datei liegt im Datenordner der App (Windows: %APPDATA%\musikapp\wiedergabe.log).
 import fs from 'node:fs';
 import path from 'node:path';
 

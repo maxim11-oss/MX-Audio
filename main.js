@@ -17,6 +17,8 @@ import { setLauncherIcon, setShortcutIcons } from './server/appIcon.js';
 import { appIconId, appIconName } from './web/src/appIcons.js';
 import { cleanRestartEnv, waitForLock } from './server/restart.js';
 import { notesFrom } from './server/releaseNotes.js';
+import { answerWithin, fitBounds, readState, writeState } from './server/windowState.js';
+import { createRetry, updateErrorText } from './server/updateRetry.js';
 
 const { autoUpdater } = updater;
 
@@ -69,25 +71,20 @@ const thumbIcon = (name) => nativeImage.createFromPath(path.join(import.meta.dir
 const stateFile = () => path.join(app.getPath('userData'), 'window.json');
 let state = {};
 function loadState() {
-  try {
-    state = JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
-  } catch {
-    state = {};
-  }
+  state = readState(stateFile());
+  // Nur übernehmen, was auf einen angeschlossenen Bildschirm passt
   const { bounds } = state;
-  if (![bounds?.x, bounds?.y, bounds?.width, bounds?.height].every(Number.isFinite)) {
-    delete state.bounds;
-    return;
-  }
-  // Nur übernehmen, wenn das Fenster auf einem angeschlossenen Bildschirm landet
-  const area = screen.getDisplayMatching(bounds).workArea;
-  const visible = bounds.x < area.x + area.width - 100 && bounds.x + bounds.width > area.x + 100 && bounds.y >= area.y - 10 && bounds.y < area.y + area.height - 100;
-  if (!visible) delete state.bounds;
+  const known = [bounds?.x, bounds?.y, bounds?.width, bounds?.height].every(Number.isFinite);
+  const fitted = known ? fitBounds(bounds, screen.getDisplayMatching(bounds).workArea) : null;
+  if (fitted) state.bounds = fitted;
+  else delete state.bounds;
 }
+// Ohne Fenster oder ohne Fokus gestartet: Maximiert wird erst, wenn das Fenster wirklich nach vorn kommt
+let maximizeLater = false;
 function saveState() {
   try {
-    if (win) Object.assign(state, { bounds: win.getNormalBounds(), maximized: win.isMaximized() });
-    fs.writeFileSync(stateFile(), JSON.stringify(state));
+    if (win) Object.assign(state, { bounds: win.getNormalBounds(), maximized: maximizeLater || win.isMaximized() });
+    writeState(stateFile(), state);
   } catch {
     // Ohne gemerkten Stand öffnet das Fenster beim nächsten Mal in der Standardgröße
   }
@@ -297,6 +294,7 @@ function applyIcon() {
 // beim nächsten Beenden ein. state: unavailable | idle | checking | downloading | ready | none | error
 // notes: die Neuerungen der neuen Version (server/releaseNotes.js), percent: wie weit der Download ist
 const update = { state: 'idle', version: null, error: null, notes: [], percent: null };
+const updateRetry = createRetry(() => checkForUpdates());
 const checkForUpdates = () => {
   if (app.isPackaged && update.state !== 'downloading' && update.state !== 'ready') autoUpdater.checkForUpdates().catch(() => {});
 };
@@ -322,19 +320,26 @@ function setupUpdates() {
   });
   autoUpdater.on('update-not-available', () => {
     update.state = 'none';
+    updateRetry.succeeded();
   });
   autoUpdater.on('error', (err) => {
     update.state = 'error';
-    update.error = String(err?.message || err).split('\n')[0].slice(0, 200);
+    update.error = updateErrorText(err);
+    console.warn('Update:', err?.message || err);
+    updateRetry.failed();
   });
   autoUpdater.on('update-downloaded', (info) => {
     update.state = 'ready';
+    updateRetry.succeeded();
     update.version = info.version;
     update.percent = 100;
     if (info.releaseNotes) update.notes = notesFrom(info.releaseNotes);
     refreshTray();
     announce(`${NAME} ${info.version} ist bereit`, 'Das Update wird beim nächsten Beenden eingespielt.');
   });
+  // Das AppImage trägt die Version oft im Namen; der Autostart muss dann die neue Datei starten
+  autoUpdater.on('appimage-filename-updated', (file) => refreshAutostart(file));
+  refreshAutostart();
   checkForUpdates();
   setInterval(checkForUpdates, 4 * 60 * 60 * 1000).unref();
 }
@@ -349,6 +354,8 @@ function installUpdate() {
     Object.assign(process.env, clean);
   }
   autoUpdater.quitAndInstall(true, true);
+  // Nicht eingespielt (etwa schreibgeschützt): Die App läuft weiter, Schließen verhält sich wieder wie sonst
+  if (update.state === 'error') quitting = false;
 }
 // Beim Autostart öffnet die App ohne Fenster; das Symbol neben der Uhr holt es hervor
 const HIDDEN = '--hidden';
@@ -358,7 +365,15 @@ const LOGIN = { name: 'electron.app.Musikapp', args: [HIDDEN] };
 // Unter Windows trägt Electron den Autostart ein, unter Linux eine Datei in ~/.config/autostart (autostart.js).
 // Das AppImage läuft aus einem wechselnden Ordner unter /tmp; gestartet werden muss die Datei selbst (APPIMAGE).
 const canAutostart = () => app.isPackaged && (process.platform === 'win32' || process.platform === 'linux');
-const linuxStart = () => linuxAutostart({ command: process.env.APPIMAGE || process.execPath, args: [HIDDEN], name: NAME });
+const linuxStart = (command = process.env.APPIMAGE || process.execPath) => linuxAutostart({ command, args: [HIDDEN], name: NAME });
+function refreshAutostart(command) {
+  if (process.platform !== 'linux' || !process.env.APPIMAGE) return;
+  try {
+    linuxStart(command).refresh();
+  } catch (err) {
+    console.warn('Autostart ließ sich nicht anpassen:', err?.message || err);
+  }
+}
 const startsAtLogin = () => (process.platform === 'linux' ? linuxStart().enabled() : app.getLoginItemSettings(LOGIN).openAtLogin);
 function setStartsAtLogin(on) {
   if (process.platform !== 'linux') return app.setLoginItemSettings({ ...LOGIN, openAtLogin: on });
@@ -526,7 +541,16 @@ async function createWindow() {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
     },
   });
-  if (mode === 'show' && state.maximized) win.maximize();
+  if (state.maximized) {
+    if (mode === 'show') win.maximize();
+    else {
+      maximizeLater = true;
+      win.once(mode === 'tray' ? 'show' : 'focus', () => {
+        maximizeLater = false;
+        win.maximize();
+      });
+    }
+  }
   if (mode === 'inactive') win.showInactive();
   // Das Token geht an jede Anfrage, die das eigene Fenster an den eigenen Server schickt (auch <img> und
   // <audio>); fremde Rahmen darin (YouTube, Spotify) scheitern schon an Origin und Sec-Fetch-Site im Server
@@ -572,7 +596,9 @@ async function createWindow() {
     saveState();
     if (quitting || !keepsRunning()) return;
     event.preventDefault();
-    player('playing').then((playing) => {
+    // Hängt die Anzeige, kommt keine Antwort: nach 3 s beenden, sonst ließe sich das Fenster nie schließen
+    answerWithin(player('playing'), 3000, null).then((playing) => {
+      if (!win || quitting) return;
       if (!playing) {
         quitting = true;
         app.quit();
@@ -598,16 +624,25 @@ async function createWindow() {
     else showCrashPage(source);
   };
   win.webContents.on('render-process-gone', (_event, details) => {
-    if (details.reason === 'clean-exit') return;
+    unresponsive = false;
+    if (details.reason === 'clean-exit' || quitting) return;
     recover('Anzeige beendet', new Error(`Die Anzeige wurde beendet (${details.reason}, Code ${details.exitCode}).`));
   });
   win.on('unresponsive', () => {
+    // Jeder weitere Klick meldet das Hängen erneut; es zählt einmal
+    if (unresponsive) return;
+    unresponsive = true;
     crashLog.record('Anzeige reagiert nicht', new Error('Die Anzeige reagiert nicht mehr.'));
     // Warten statt sofort neu laden: Oft löst sich ein langer Auftrag von selbst
     setTimeout(() => {
-      if (win && !win.isDestroyed() && unresponsive) recover('Anzeige hängt', new Error('Die Anzeige hat sich nicht erholt.'));
+      if (!win || win.isDestroyed() || !unresponsive) return;
+      crashLog.record('Anzeige hängt', new Error('Die Anzeige hat sich nicht erholt.'));
+      // Neu laden erreicht eine hängende Anzeige nicht. Ihr Prozess wird beendet, 'render-process-gone' lädt dann neu.
+      // Unter Linux wirkt forcefullyCrashRenderer erst nach langer Zeit oder gar nicht (gemessen 22.12.).
+      const pid = win.webContents.getOSProcessId();
+      if (process.platform === 'linux' && pid > 0) process.kill(pid, 'SIGKILL');
+      else win.webContents.forcefullyCrashRenderer();
     }, 15000).unref();
-    unresponsive = true;
   });
   win.on('responsive', () => {
     unresponsive = false;

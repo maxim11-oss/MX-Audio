@@ -22,6 +22,8 @@ export function isLanHost(hostname) {
 
 export function createSocial(store, base, { directPort = 4320 } = {}) {
   let found = null; // { base, url, social, until }
+  let lastGood = null; // Jellyfin-Adresse, unter der es den Dienst schon gab
+  let searching = null; // { base, job }: gleichzeitige Anfragen suchen gemeinsam
 
   async function probe(url) {
     try {
@@ -39,6 +41,14 @@ export function createSocial(store, base, { directPort = 4320 } = {}) {
     const server = base();
     if (!server || !URL.canParse(server)) return null;
     if (found && found.base === server && Date.now() < found.until) return found;
+    if (searching?.base !== server) {
+      const entry = { base: server, job: search(server).finally(() => searching === entry && (searching = null)) };
+      searching = entry;
+    }
+    return searching.job;
+  }
+
+  async function search(server) {
     const { protocol, hostname } = new URL(server);
     // Direkt (Port 4320, derselbe Host) nur bei http: bei https wäre es ein Rückfall auf Klartext
     const candidates = [`${server}/musikapp-social`];
@@ -46,9 +56,12 @@ export function createSocial(store, base, { directPort = 4320 } = {}) {
     const hits = await Promise.all(candidates.map(probe));
     // Der Proxy-Weg hat Vorrang, wenn er antwortet; sonst der direkte
     const hit = hits.find(Boolean) || null;
-    // Ohne Fund bald wieder nachsehen: Der Dienst kann gerade erst eingerichtet worden sein
-    found = { base: server, url: hit?.url || null, social: Boolean(hit?.social), until: Date.now() + (hit ? 10 * 60 * 1000 : 60 * 1000) };
-    return found;
+    if (hit) lastGood = server;
+    // Ohne Fund bald wieder nachsehen: Der Dienst kann gerade erst eingerichtet worden sein. Gab es ihn hier schon, war
+    // es nur ein Aussetzer (Funkloch, Neustart): dann fallen Freunde, Statistik und Connect nicht eine Minute aus.
+    const result = { base: server, url: hit?.url || null, social: Boolean(hit?.social), until: Date.now() + (hit ? 10 * 60 * 1000 : lastGood === server ? 5 * 1000 : 60 * 1000) };
+    if (base() === server) found = result;
+    return result;
   }
 
   // Liefert null, wenn es den Dienst nicht gibt

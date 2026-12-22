@@ -6,15 +6,23 @@ import { castWindow } from '../devicesClaim.js';
 import { noticeAction } from '../toast.js';
 import { CAST_LIMIT, castTrack, toTrack } from './track.js';
 import { prefetchHeads } from '../prefetchHeads.js';
-import { appendEntries, dropUpcoming, fresh, insertEntries, moveEntry, orderWithNext, removeEntry, restoreAfter, shuffleOff, shuffleOn, startState, withIds } from '../queueEntries.js';
+import { appendEntries, dropUpcoming, fresh, insertEntries, moveEntry, orderWithNext, removeEntry, restoreAfter, sameTrackAgain, shuffleOff, shuffleOn, startState, withIds } from '../queueEntries.js';
 import { jamInsertIndex } from '../jamSync.js';
 
 export function useQueueState(R) {
   const { trackRef, saved, restoring } = R;
   // Reihe und Stelle in einem Zustand, damit jede Änderung beide zusammen setzt (queueEntries.js). setQueue und setIndex
   // bleiben für die übrigen Teile des Players; eine neue Reihe bekommt dabei eigene Kennungen je Eintrag (withIds).
-  const [state, setState] = useState(() => (restoring.current ? startState(saved.queue, saved.index ?? 0) : startState([], -1)));
+  const [state, setShown] = useState(() => (restoring.current ? startState(saved.queue, saved.index ?? 0) : startState([], -1)));
   const { queue, index } = state;
+  // Der jüngste Stand, auch vor dem nächsten Zeichnen: Zwei schnelle „Weiter“ (Medientaste, anderes Gerät) zählen sonst nur einmal
+  const live = useRef(state);
+  const setState = useCallback((value) => {
+    const to = typeof value === 'function' ? value(live.current) : value;
+    if (to === live.current) return;
+    live.current = to;
+    setShown(to);
+  }, []);
   const setQueue = useCallback((value) => setState((s) => {
     const list = withIds(typeof value === 'function' ? value(s.queue) : value);
     return list === s.queue ? s : { queue: list, index: s.index };
@@ -29,11 +37,15 @@ export function useQueueState(R) {
   const orderRef = useRef(queue); // Reihenfolge ohne Zufall, um sie wiederherstellen zu können
   const track = queue[index] || null;
   trackRef.current = track;
+  // Zählt hoch, wenn derselbe Titel als nächster Eintrag noch einmal drankommt (useTrackLoad lädt dann neu)
+  const again = useRef({ entry: null, count: 0 });
+  if (sameTrackAgain(again.current.entry, track, queue)) again.current.count += 1;
+  again.current.entry = track;
   // Die Köpfe der nächsten drei Titel liegen beim Weiterspielen schon auf der Platte des Servers (server/headCache.js)
   useEffect(() => {
     if (index >= 0) prefetchHeads(queue.slice(index + 1, index + 4).map((t) => (t?.spotify || t?.local ? null : t?.id)));
   }, [queue, index]);
-  return { queue, setQueue, index, setIndex, setState, origin, setOrigin, orderRef, track };
+  return { queue, setQueue, index, setIndex, setState, live, origin, setOrigin, orderRef, track, again: again.current.count };
 }
 
 function shuffled(list) {

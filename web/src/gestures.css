@@ -52,7 +52,12 @@ dialog.sheet-host.closing::backdrop {
     opacity: 0;
   }
 }
+/* --sheet-dim: Stand beim Schließen (Menu.jsx). Ohne ihn sprang die Abdunkelung beim Schließen während des Öffnens
+   erst auf volle Stärke. */
 @keyframes sheet-fade-out {
+  from {
+    opacity: var(--sheet-dim, 1);
+  }
   to {
     opacity: 0;
   }

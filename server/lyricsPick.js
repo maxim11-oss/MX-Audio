@@ -5,6 +5,8 @@
 // waren sich einig. pickTimed vergleicht deshalb die Zeiten aller Fassungen und nimmt die, der die meisten
 // anderen zustimmen. Zeilen haben Jellyfins Form: { Start (Ticks), Text }.
 
+import { bare, fold } from './fold.js';
+
 const TICKS = 1e7;
 // Wie weit zwei Fassungen auseinander liegen dürfen und trotzdem als gleich gelten (Sekunden)
 const AGREE = 1;
@@ -91,4 +93,25 @@ export function pickTimed(own, others) {
     if (clean) return clean.lines;
   }
   return own;
+}
+
+// Ist ein Treffer der LrcLib-Suche wirklich dieser Titel? Die Suche findet alles, was die Wörter enthält: Zu „Home“ von
+// Drake käme auch „Take Me Home“ von Drake Bell, und bei zufällig gleicher Länge stünde ein fremder Text da.
+const PEOPLE = /\s*[,;/]\s*|\s+(?:&|\+|x|vs\.?|feat\.?|ft\.?|featuring|with|and|und)\s+/i;
+const who = (name) => fold(String(name || '').replace(/^the\s+/i, ''));
+const people = (name) => [who(name), ...String(name || '').split(PEOPLE).map(who)].filter(Boolean);
+export function fitsSong(entry, { name, artist }) {
+  const theirs = people(entry.artistName);
+  const sameArtist = !theirs.length || people(artist).some((one) => theirs.includes(one));
+  if (!sameArtist) return false;
+  const title = entry.trackName || entry.name;
+  if (!title) return true;
+  // Zusätze hinter dem Strich („Song - Remastered 2011“, „Song feat. X“) zählen nicht; manche Einträge heißen „Künstler - Song“
+  const forms = (text) => {
+    const parts = String(text).split(/\s+[-–]\s+/);
+    const lead = parts.length > 1 && people(artist).includes(who(parts[0])) ? parts[1] : parts[0];
+    return [text, lead].map((form) => bare(String(form).replace(/\s+(?:feat\.?|ft\.?|featuring)\s.*$/i, '')));
+  };
+  const wanted = forms(name);
+  return forms(title).some((form) => wanted.includes(form));
 }

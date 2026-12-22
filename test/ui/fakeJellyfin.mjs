@@ -8,7 +8,7 @@
 // fault.slow = Sekunden Vorlauf (Musik tröpfelt danach, cutStreams() reißt sie ab), fault.download = 'empty' (200 ohne Inhalt beim Herunterladen),
 // fault.favorite = Status, mit dem Herz setzen und nehmen scheitert; favorites = Ids mit Herz.
 // fault.freeze = laufende Streams verstummen für immer (Verbindung bleibt offen), neue Musik-Anfragen bekommen keine Antwort
-// (wie Abuzz' PC am 12.12.), solange es gesetzt ist.
+// (wie am PC eines Freundes am 12.12.), solange es gesetzt ist.
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { USERS } from '../social/helpers.js';

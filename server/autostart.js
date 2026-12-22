@@ -11,9 +11,18 @@ export function linuxAutostart({ command, args = [], name = 'MX Audio', env = pr
   const quote = (value) => `"${String(value).replace(/[`"$\\]/g, '\\$&').replace(/\\/g, '\\\\').replace(/%/g, '%%')}"`;
   const entry = () =>
     ['[Desktop Entry]', 'Type=Application', `Name=${name}`, `Exec=${[quote(command), ...args].join(' ')}`, 'Terminal=false', 'StartupWMClass=musikapp', ''].join('\n');
+  const read = () => {
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      return null;
+    }
+  };
+  // Die Systemeinstellungen (KDE, GNOME) löschen die Datei nicht immer, sondern schalten sie darin ab
+  const active = (text) => text !== null && !/^(Hidden=true|X-GNOME-Autostart-enabled=false)\s*$/im.test(text);
   return {
     file,
-    enabled: () => fs.existsSync(file),
+    enabled: () => active(read()),
     set(on) {
       if (!on) {
         fs.rmSync(file, { force: true });
@@ -21,6 +30,17 @@ export function linuxAutostart({ command, args = [], name = 'MX Audio', env = pr
       }
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, entry());
+    },
+    // Steht die Version im Dateinamen, heißt das AppImage nach einem Update anders und der Eintrag zeigt ins Leere.
+    // Nur dann auf command umstellen: Eine andere, noch vorhandene Kopie der App bleibt eingetragen.
+    refresh() {
+      const text = read();
+      const target = /^Exec="(.*)"(?: |$)/m.exec(text || '')?.[1];
+      if (!active(text) || !target) return false;
+      const old = target.replace(/%%/g, '%').replace(/\\\\/g, '\\').replace(/\\([`"$\\])/g, '$1');
+      if (old === command || fs.existsSync(old)) return false;
+      fs.writeFileSync(file, entry());
+      return true;
     },
   };
 }

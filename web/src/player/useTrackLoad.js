@@ -1,9 +1,10 @@
 // Titelwechsel: den neuen Titel laden und abspielen, den alten bei Jellyfin abmelden
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { streamUrl } from '../api.js';
 import { isDownloaded, localAudio } from '../offline.js';
 import { noticeAction } from '../toast.js';
 import * as spotify from '../spotify.js';
+import * as youtube from '../youtube.js';
 
 // Der Browser verweigert das Abspielen ohne Berührung der Seite (nach "load" von einem anderen Gerät): Der Titel
 // bleibt geladen und pausiert, ein Tipp auf den Hinweis startet ihn
@@ -13,16 +14,24 @@ export function blockedHint(err) {
 }
 
 export function useTrackLoad(R, p) {
-  const { audioRef, handoff, sp, vid, startWanted, srcTurn, trouble, positionRef, saved, restoring, restored, pendingLoad, reported, pauseTimer } = R;
-  const { track, report, startSpotify, stopFading, setError, setDuration, setPlaying, setPosition } = p;
+  const { audioRef, handoff, sp, vid, startWanted, srcTurn, trouble, troubledRef, positionRef, saved, restoring, restored, pendingLoad, reported, pauseTimer } = R;
+  const { track, again, report, startSpotify, stopFading, setError, setDuration, setPlaying, setPosition } = p;
+  const seenAgain = useRef(again);
   // Neuer Titel: laden, abspielen, den alten bei Jellyfin abmelden
   useEffect(() => {
     const audio = audioRef.current;
+    // Derselbe Titel als nächster Eintrag noch einmal (gleiche Id): eine neue Wiedergabe von vorn
+    const repeated = seenAgain.current !== again;
+    seenAgain.current = again;
+    if (repeated) {
+      pendingLoad.current = null;
+      restored.current = null;
+    }
     clearTimeout(trouble.current.timer);
     clearTimeout(trouble.current.stall);
-    Object.assign(trouble.current, { tries: 0, last: null, run: null });
+    Object.assign(trouble.current, { tries: 0, last: null, run: null, pending: false });
     clearTimeout(pauseTimer.current);
-    if (reported.current && reported.current.id !== track?.id) {
+    if (reported.current && (repeated || reported.current.id !== track?.id)) {
       report('stop', reported.current);
       reported.current = null;
     }
@@ -33,13 +42,33 @@ export function useTrackLoad(R, p) {
     // Das andere Deck spielt diesen Titel schon (Überblenden oder lückenloser Übergang): nur noch melden
     if (track && handoff.current === track.id) {
       handoff.current = null;
+      // Die gemerkte Stelle vom Start oder von einem anderen Gerät ist verbraucht. Sonst stünde der alte Titel beim Zurückgehen
+      // pausiert an ihr, statt von vorn zu spielen.
+      pendingLoad.current = null;
+      restored.current = null;
+      // Die Stelle gehört noch zum alten Titel: Lädt der neue gleich neu, finge er sonst dort an
+      positionRef.current = audio.currentTime;
+      setPosition(audio.currentTime);
       setError(null);
       setDuration(track.durationMs / 1000);
       reported.current = track;
       report('start', track);
+      // Schon beim Vorladen gescheitert: Der Fehler kam, bevor dieses Deck zählte, und kommt nicht noch einmal
+      if (audio.error) troubledRef.current?.(audio.error.code);
       return;
     }
     handoff.current = null;
+    // Das Musikvideo spielt diesen Titel schon: von vorn
+    if (repeated && vid.current.owns && vid.current.trackId === track.id) {
+      Object.assign(vid.current, { intent: true, at: 0 });
+      positionRef.current = 0;
+      setPosition(0);
+      reported.current = track;
+      report('start', track);
+      youtube.seek(0);
+      youtube.play();
+      return;
+    }
     // Jede neue Absicht zählt (auch Leeren und Spotify): Eine späte Antwort von localAudio() für einen früheren Titel
     // setzt dann keine alte Quelle mehr
     const turn = (srcTurn.current += 1);
@@ -87,12 +116,15 @@ export function useTrackLoad(R, p) {
     }
     const begin = (src) => {
       if (turn !== srcTurn.current) return;
+      trouble.current.pending = false;
       audio.src = src;
       if (resumed) audio.currentTime = at;
       // Die Absicht von jetzt zählt, nicht die vom Ladebeginn: Eine Pause, während die Kopie noch kam, bleibt eine Pause
       if (trouble.current.wants && !vid.current.owns) audio.play().catch(sent ? blockedHint : () => {});
     };
-    if (isDownloaded(track.id)) localAudio(track.id).then((url) => url || streamUrl(track.id), () => streamUrl(track.id)).then(begin);
-    else begin(streamUrl(track.id));
-  }, [track?.id, report, startSpotify, stopFading]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (isDownloaded(track.id)) {
+      trouble.current.pending = true;
+      localAudio(track.id).then((url) => url || streamUrl(track.id), () => streamUrl(track.id)).then(begin);
+    } else begin(streamUrl(track.id));
+  }, [track?.id, again, report, startSpotify, stopFading]); // eslint-disable-line react-hooks/exhaustive-deps
 }

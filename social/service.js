@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { RANGES, createStats } from './stats.js';
 import { createSweep } from './sweep.js';
+import { createLidarrRule } from './lidarrRule.js';
 import { createDevices } from './devices.js';
 import { createJam } from './jam.js';
 import { createStore, fail, notFound, norm } from './store.js';
@@ -69,7 +69,8 @@ const jellyfin = {
   user: (token, pathname, init = {}) =>
     fetch(JELLYFIN + pathname, { ...init, headers: { ...init.headers, Authorization: `MediaBrowser Token="${token}"` }, signal: timeoutSignal(15000) }),
 };
-const stats = createStats(jellyfin.admin);
+// Die Titellängen liegen auf der Platte: Nach einem Neustart müssen nicht alle je gehörten Titel neu geholt werden
+const stats = createStats(jellyfin.admin, { lengthsFile: path.join(DATA_DIR, 'lengths.json') });
 
 async function lidarr(pathAndQuery, { method = 'GET', body, timeout = 30000 } = {}) {
   const response = await fetch(`${LIDARR}/api/v1/${pathAndQuery}`, {
@@ -99,6 +100,7 @@ const LIDARR_ROUTES = [
   ['PUT', /^album\/monitor$/],
   ['POST', /^(album|artist|command)$/],
 ];
+const lidarrRule = createLidarrRule(lidarr);
 
 if (lidarrOn) {
   const sweep = createSweep(lidarr);
@@ -108,52 +110,29 @@ if (lidarrOn) {
 // Was auf welchem Gerät eines Kontos läuft, und Befehle dorthin (siehe devices.js)
 const devices = createDevices();
 
-// Wer seine Hördaten nicht teilt, steht hier
-const file = path.join(DATA_DIR, 'sharing.json');
-let hidden = new Set();
-try {
-  hidden = new Set(JSON.parse(fs.readFileSync(file, 'utf8')).hidden);
-} catch (err) {
-  if (err.code !== 'ENOENT') throw new Error(`${file} ist beschädigt: ${err.message}`);
-}
+// Alle Dateien des Dienstes: atomar geschrieben, mit täglicher Kopie. Eine beschädigte Datei hält den Dienst nicht mehr
+// vom Starten ab (siehe store.js).
+const store = createStore(DATA_DIR, { refresh: Number(process.env.BACKUP_REFRESH_MS) || undefined, saveDelay: process.env.SAVE_DELAY_MS === undefined ? undefined : Number(process.env.SAVE_DELAY_MS) });
+
+// Wer seine Hördaten nicht teilt, steht hier. Ohne lesbaren Stand startet der Dienst nicht: Leer anzufangen hieße,
+// die Hördaten aller wieder zu zeigen.
+const sharing = store.open('sharing', { strict: true });
+const hidden = new Set(sharing.data.hidden);
 function saveHidden() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ hidden: [...hidden] }), { mode: 0o600 });
-  fs.renameSync(`${file}.tmp`, file);
+  sharing.data.hidden = [...hidden];
+  sharing.save();
 }
 
 // Last.fm je Jellyfin-Konto (Benutzername und API-Schlüssel), damit jedes Gerät mit demselben Konto die
 // Hörstatistik von Last.fm hat. Jedes Konto sieht nur seinen eigenen Eintrag.
-const lastfmFile = path.join(DATA_DIR, 'lastfm.json');
-let lastfmAccounts = {};
-try {
-  lastfmAccounts = JSON.parse(fs.readFileSync(lastfmFile, 'utf8'));
-} catch (err) {
-  if (err.code !== 'ENOENT') throw new Error(`${lastfmFile} ist beschädigt: ${err.message}`);
-}
-function saveLastfm() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(`${lastfmFile}.tmp`, JSON.stringify(lastfmAccounts), { mode: 0o600 });
-  fs.renameSync(`${lastfmFile}.tmp`, lastfmFile);
-}
+const { data: lastfmAccounts, save: saveLastfm } = store.open('lastfm', { copies: false });
 
 // Angeheftete Alben, Playlists und Künstler je Jellyfin-Konto (wie bei Spotify), damit die Bibliothek auf jedem
 // Gerät mit demselben Konto gleich aussieht. Der Dienst hält nur die fertige Liste samt Zeitstempel; wer zuletzt
 // schreibt, gilt. Jedes Konto sieht nur seine eigene.
 const PIN_TYPES = new Set(['album', 'playlist', 'artist', 'favorites', 'downloads']);
 const PIN_LIMIT = 500;
-const pinsFile = path.join(DATA_DIR, 'pins.json');
-let pinAccounts = {};
-try {
-  pinAccounts = JSON.parse(fs.readFileSync(pinsFile, 'utf8'));
-} catch (err) {
-  if (err.code !== 'ENOENT') throw new Error(`${pinsFile} ist beschädigt: ${err.message}`);
-}
-function savePins() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(`${pinsFile}.tmp`, JSON.stringify(pinAccounts), { mode: 0o600 });
-  fs.renameSync(`${pinsFile}.tmp`, pinsFile);
-}
+const { data: pinAccounts, save: savePins } = store.open('pins');
 // Bringt die Liste eines Geräts in Form; null, wenn sie keine Liste ist
 function cleanPins(list) {
   if (!Array.isArray(list) || list.length > PIN_LIMIT) return null;
@@ -175,18 +154,7 @@ const LIB_TYPES = new Set(['album', 'playlist', 'artist', 'folder']);
 // Playlist-Ordner (web/src/libraryFolders.js): Ordner tragen einen Namen, Playlists die Kennung ihres Ordners
 const FOLDER_ID = /^folder-[0-9a-z]{6,24}$/;
 const LIB_LIMIT = 5000;
-const libraryFile = path.join(DATA_DIR, 'library.json');
-let libraryAccounts = {};
-try {
-  libraryAccounts = JSON.parse(fs.readFileSync(libraryFile, 'utf8'));
-} catch (err) {
-  if (err.code !== 'ENOENT') throw new Error(`${libraryFile} ist beschädigt: ${err.message}`);
-}
-function saveLibrary() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(`${libraryFile}.tmp`, JSON.stringify(libraryAccounts), { mode: 0o600 });
-  fs.renameSync(`${libraryFile}.tmp`, libraryFile);
-}
+const { data: libraryAccounts, save: saveLibrary } = store.open('library');
 // Live-Abgleich: Jedes Gerät hält GET /sync/wait offen und nennt die Stände von Pins und Bibliothek, die es kennt.
 // Weicht ein Stand ab oder schreibt ein anderes Gerät, antwortet der Dienst sofort, sonst nach SYNC_WAIT_MS.
 const SYNC_WAIT_MS = 25000;
@@ -267,14 +235,35 @@ function evict(map, max, expired) {
     map.delete(key);
   }
 }
-async function whoIs(token) {
+// Antwortet Jellyfin gerade nicht oder mit 5xx, gilt eine bestätigte Sitzung noch so lange weiter: Chat, Pins und
+// Connect brauchen Jellyfin sonst nicht und fielen mit aus. Eine Ablehnung (401) beendet sie sofort.
+const SESSION_MS = Number(process.env.SESSION_MS) || 5 * 60 * 1000;
+const SESSION_GRACE_MS = 15 * 60 * 1000;
+const SESSION_RETRY_MS = 15 * 1000; // so lange fragt danach niemand erneut, sonst hinge jede Anfrage im Zeitlimit
+const asking = new Map(); // Hash → laufende Nachfrage (mehrere Anfragen eines Geräts teilen sie sich)
+function whoIs(token) {
   if (!TOKEN.test(token)) return null;
   const key = tokenKeyOf(token);
   const hit = sessions.get(key);
   if (hit && Date.now() < hit.until) return hit.me;
   const no = rejected.get(key);
   if (no && Date.now() < no) return null;
-  evict(sessions, 2000, (entry) => Date.now() >= entry.until);
+  if (!asking.has(key)) {
+    asking.set(
+      key,
+      confirm(token, key)
+        .catch((err) => {
+          if (!hit || Date.now() - hit.at >= SESSION_MS + SESSION_GRACE_MS) throw err;
+          hit.until = Date.now() + SESSION_RETRY_MS;
+          return hit.me;
+        })
+        .finally(() => asking.delete(key))
+    );
+  }
+  return asking.get(key);
+}
+async function confirm(token, key) {
+  evict(sessions, 2000, (entry) => Date.now() - entry.at >= SESSION_MS + SESSION_GRACE_MS);
   const upstream = await jellyfin.user(token, '/Users/Me');
   if (upstream.status >= 500) throw new Error(`Jellyfin meldet Fehler ${upstream.status}.`);
   let me = null;
@@ -282,7 +271,7 @@ async function whoIs(token) {
     const user = await upstream.json();
     if (user.Id && !user.Policy?.IsDisabled) me = { id: norm(user.Id), name: String(user.Name || '') };
   }
-  if (me) sessions.set(key, { me, until: Date.now() + 5 * 60 * 1000 });
+  if (me) sessions.set(key, { me, at: Date.now(), until: Date.now() + SESSION_MS });
   else {
     sessions.delete(key);
     rejected.set(key, Date.now() + 30 * 1000);
@@ -302,20 +291,23 @@ function readJson(req, limit = 10000) {
       req.resume();
       return reject(fail(413, 'Die Anfrage ist zu groß.'));
     }
-    let text = '';
+    // Erst am Ende in Text wandeln: Ein Umlaut kann auf zwei Pakete verteilt ankommen
+    let chunks = [];
+    let size = 0;
     let tooLarge = false;
     req.on('data', (chunk) => {
       if (tooLarge) return;
-      text += chunk;
-      if (text.length > limit) {
+      chunks.push(chunk);
+      size += chunk.length;
+      if (size > limit) {
         tooLarge = true;
-        text = '';
+        chunks = [];
       }
     });
     req.on('end', () => {
       if (tooLarge) return reject(fail(413, 'Die Anfrage ist zu groß.'));
       try {
-        resolve(JSON.parse(text));
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
       } catch {
         resolve(null);
       }
@@ -363,7 +355,6 @@ function readBody(req, max = MAX_BODY) {
 }
 
 // ── Freunde, Chat, Profil, Freigaben ──
-const store = createStore(DATA_DIR, { refresh: Number(process.env.BACKUP_REFRESH_MS) || undefined, saveDelay: process.env.SAVE_DELAY_MS === undefined ? undefined : Number(process.env.SAVE_DELAY_MS) });
 const limits = createLimits({ loginMax: LOGIN_FAIL_MAX, unknownMax: UNKNOWN_TOKEN_MAX });
 const directory = createDirectory(jellyfin.admin);
 const hooks = { onEnd: async () => {}, onFriend: async () => {}, onPins: async () => {} };
@@ -407,7 +398,7 @@ const uploads = createUploads({
 });
 
 // Wunschlisten importierter Playlists (wishlists.js)
-const wishlists = createWishlists({ dir: DATA_DIR, jf: jellyfin });
+const wishlists = createWishlists({ store, jf: jellyfin });
 
 // Die Routen unter /v1. Jede bekommt das Konto aus whoIs() (me) und den Body; Wegen nach Muster.
 const STATUS = Symbol('status');
@@ -563,6 +554,10 @@ const server = http.createServer(async (req, res) => {
     const range = Object.hasOwn(RANGES, url.searchParams.get('range')) ? url.searchParams.get('range') : '30';
     // Wer seinen laufenden Titel nicht zeigt, hat im Vergleich kein now-Feld
     const hideNow = new Set(Object.entries(store.social.profiles).filter(([, p]) => p.showNow === false).map(([id]) => id));
+    // Wer seine Top-Listen nicht zeigt, zeigt sie auch im Vergleich nicht
+    const hideTop = new Set(Object.entries(store.social.profiles).filter(([, p]) => p.showTop === false).map(([id]) => id));
+    // Wer nicht teilt, fehlt bei allen; wer blockiert hat oder blockiert wurde, nur bei dem anderen
+    const skip = new Set([...hidden, ...friends.blockedWith(userId)]);
 
     if (route === 'GET /stats') return send(200, await stats.own(userId, range));
     // Wiedergaben je Titel für Album- und Playlistseiten der App (ids durch Komma getrennt). scope=all: alle Konten
@@ -578,21 +573,20 @@ const server = http.createServer(async (req, res) => {
           fresh = false;
         }
       }
-      return send(200, await stats.plays(userId, String(url.searchParams.get('ids') || '').split(','), { everyone, skip: hidden, fresh }));
+      return send(200, await stats.plays(userId, String(url.searchParams.get('ids') || '').split(','), { everyone, skip, fresh }));
     }
-    if (route === 'GET /plays/who') return send(200, await stats.playsBy(userId, String(url.searchParams.get('ids') || '').split(','), { skip: hidden }));
+    if (route === 'GET /plays/who') return send(200, await stats.playsBy(userId, String(url.searchParams.get('ids') || '').split(','), { skip }));
     // Künstler oder Album im Zeitraum (range wie /stats)
-    if (route === 'GET /plays/in') return send(200, await stats.playsIn(userId, range, { artistId: url.searchParams.get('artist'), albumId: url.searchParams.get('album') }, hidden));
-    if (route === 'GET /compare') return send(200, { ...(await stats.compare(userId, range, hidden, hideNow)), sharing: !hidden.has(userId) });
+    if (route === 'GET /plays/in') return send(200, await stats.playsIn(userId, range, { artistId: url.searchParams.get('artist'), albumId: url.searchParams.get('album') }, skip));
+    if (route === 'GET /compare') return send(200, { ...(await stats.compare(userId, range, skip, hideNow, hideTop)), sharing: !hidden.has(userId) });
     if (route === 'GET /lidarr') return lidarrOn ? send(200, { configured: true }) : send(404, { error: 'Lidarr ist am Server nicht eingetragen.' });
     if (route.startsWith(`${req.method} /lidarr/`)) {
       if (!lidarrOn) return send(404, { error: 'Lidarr ist am Server nicht eingetragen.' });
       const target = route.slice(`${req.method} /lidarr/`.length);
       if (!LIDARR_ROUTES.some(([method, pattern]) => method === req.method && pattern.test(target))) return send(403, { error: 'Das darf die App bei Lidarr nicht.' });
-      const body = req.method === 'GET' ? undefined : await readJson(req, 2_000_000);
-      if (req.method !== 'GET' && !body) return send(400, { error: 'Ungültige Anfrage.' });
-      if (target === 'command' && body.name !== 'AlbumSearch') return send(403, { error: 'Das darf die App bei Lidarr nicht.' });
+      const wish = req.method === 'GET' ? undefined : await readJson(req, 2_000_000);
       try {
+        const body = req.method === 'GET' ? undefined : await lidarrRule(target, wish);
         return send(200, await lidarr(target + url.search, { method: req.method, body, timeout: 120000 }));
       } catch (err) {
         if (err.status) return send(err.status >= 500 ? 502 : err.status, { error: err.message });
@@ -686,6 +680,8 @@ const server = http.createServer(async (req, res) => {
     // Eigene Fehler (404, 400, 429 …) gehen mit ihrem Status durch, alles andere ist ein Problem mit Jellyfin
     if (err.expose) return send(err.status, { error: err.message }, err.retryAfter ? { 'Retry-After': String(err.retryAfter) } : {});
     console.error(err.message);
+    // Fehler der Festplatte tragen Pfade des Servers im Text, die gehen niemanden etwas an
+    if (err.syscall && !err.cause) return send(500, { error: 'Der Dienst konnte die Daten gerade nicht lesen oder speichern.' });
     send(502, { error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
   }
 });

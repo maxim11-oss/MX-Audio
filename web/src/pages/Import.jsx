@@ -1,8 +1,10 @@
+import '../side-pages.css';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { matchAll, tracksFromText } from '../importLib.js';
 import { openInMusic } from '../musicNav.js';
+import Waiting from '../Waiting.jsx';
 
 export const openImport = () => window.dispatchEvent(new Event('app:import-open'));
 
@@ -39,6 +41,8 @@ export default function Import() {
   const [name, setName] = useState('');
   const [note, setNote] = useState(null);
   const [done, setDone] = useState(null);
+  // Schon angelegte Playlist, falls danach etwas scheitert: Der nächste Versuch macht dort weiter, statt eine zweite anzulegen
+  const begun = useRef(null); // { key, id, sent }
 
   useEffect(() => {
     const onOpen = () => {
@@ -96,6 +100,7 @@ export default function Import() {
 
   const review = async (listName, wanted) => {
     setBusy('Gleiche mit deiner Bibliothek ab …');
+    begun.current = null;
     const matched = matchAll(wanted, await loadLibrary());
     setItems(matched);
     setPicked(new Set(matched.flatMap((item, i) => (item.found ? [i] : []))));
@@ -142,9 +147,15 @@ export default function Import() {
     guard(async () => {
       setBusy('Lege die Playlist an …');
       const ids = [...new Set(chosen.map((item) => item.found.id))];
-      const created = await api('/music/playlists', { method: 'POST', body: { name, ids: ids.slice(0, PORTION) } });
-      for (let i = PORTION; i < ids.length; i += PORTION) {
-        await api(`/music/playlists/${created.id}/items`, { method: 'POST', body: { ids: ids.slice(i, i + PORTION) } });
+      const key = JSON.stringify([name, ids]);
+      if (begun.current?.key !== key) {
+        const { id } = await api('/music/playlists', { method: 'POST', body: { name, ids: ids.slice(0, PORTION) } });
+        begun.current = { key, id, sent: PORTION };
+      }
+      const created = begun.current;
+      while (created.sent < ids.length) {
+        await api(`/music/playlists/${created.id}/items`, { method: 'POST', body: { ids: ids.slice(created.sent, created.sent + PORTION) } });
+        created.sent += PORTION;
       }
       // Fehlt etwas, merkt sich die App die ganze Liste: so stehen die fehlenden Titel später an ihrem Platz
       const list = items.map((item, i) => ({ title: item.title, artist: item.artist, album: item.album || undefined, id: item.found && picked.has(i) ? item.found.id : null }));
@@ -155,7 +166,7 @@ export default function Import() {
         .catch(() => {});
       window.dispatchEvent(new Event('app:playlists-changed'));
       setBusy(null);
-      setDone(`„${name}“ ist angelegt, mit ${ids.length} Titeln.`);
+      setDone(`„${name}“ ist angelegt, mit ${ids.length === 1 ? '1 Titel' : `${ids.length} Titeln`}.`);
       setTimeout(() => {
         close();
         openInMusic({ type: 'playlist', id: created.id, name });
@@ -172,7 +183,7 @@ export default function Import() {
       </p>
     );
   } else if (busy) {
-    body = <p className="widget-note">{busy}</p>;
+    body = <Waiting>{busy}</Waiting>;
   } else if (items) {
     title = 'Import prüfen';
     const missing = items.filter((item) => !item.found);
@@ -232,6 +243,7 @@ export default function Import() {
             </li>
           ))}
         </ul>
+        {!chosen.length && <p className="dim">{missing.length === items.length ? 'Keiner dieser Titel liegt in deiner Bibliothek.' : 'Wähle mindestens einen Titel aus.'}</p>}
         {missing.length > 0 && (
           <p className="import-missing">
             <button type="button" className="ghost" onClick={copyMissing}>
@@ -248,11 +260,14 @@ export default function Import() {
             Name der Playlist
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
           </label>
-          <button className="secondary" disabled={!chosen.length}>
+          <button className="primary" disabled={!chosen.length}>
             Playlist anlegen ({chosen.length} Titel)
           </button>
         </form>
-        <button className="ghost" onClick={() => setItems(null)}>
+        <button className="ghost" onClick={() => {
+          setItems(null);
+          setError(null);
+        }}>
           Zurück
         </button>
       </>
@@ -263,7 +278,10 @@ export default function Import() {
         <p className="dim">Die App liest nur Titel und Künstler. Abgespielt wird aus deiner Jellyfin-Bibliothek.</p>
         <div className="tabs" role="group" aria-label="Quelle">
           {SOURCES.map(([id, label]) => (
-            <button key={id} aria-pressed={source === id} onClick={() => setSource(id)}>
+            <button key={id} aria-pressed={source === id} onClick={() => {
+                setSource(id);
+                setError(null);
+              }}>
               {label}
             </button>
           ))}
@@ -271,8 +289,17 @@ export default function Import() {
         {error && <p className="error" role="alert">{error}</p>}
         {source === 'file' && (
           <label className="import-field">
-            CSV-Datei (zum Beispiel von exportify.net), M3U-Playlist oder Textdatei. Du kannst sie auch einfach auf das Fenster ziehen.
-            <input className="bare" type="file" accept=".csv,.tsv,.txt,.m3u,.m3u8,text/csv,text/plain" onChange={(e) => fromFile(e.target.files[0])} />
+            <span>
+              CSV-Datei (zum Beispiel von exportify.net), M3U-Playlist oder Textdatei.
+              <span className="import-drag"> Du kannst sie auch einfach auf das Fenster ziehen.</span>
+            </span>
+            <span className="primary">Datei auswählen</span>
+            <input className="bare sr-only" type="file" accept=".csv,.tsv,.txt,.m3u,.m3u8,text/csv,text/plain" onChange={(e) => {
+                const file = e.target.files[0];
+                // Dieselbe Datei darf nach einem Fehler noch einmal gewählt werden
+                e.target.value = '';
+                fromFile(file);
+              }} />
           </label>
         )}
         {source === 'text' && (
@@ -287,7 +314,7 @@ export default function Import() {
               Ein Titel je Zeile, am besten als „Künstler - Titel“
               <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={8} placeholder={'Kiri Vale - Paper Moons\nEli Rowan - Slow Orbit'} required />
             </label>
-            <button className="secondary">Abgleichen</button>
+            <button className="primary">Abgleichen</button>
           </form>
         )}
         {source === 'spotify' &&
@@ -307,8 +334,8 @@ export default function Import() {
                 Die Client-ID bekommst du, indem du auf developer.spotify.com/dashboard eine App anlegst und dort als Redirect-URI{' '}
                 <code>http://127.0.0.1:8888/callback</code> einträgst. Sie ist kein Geheimnis. Beim Import öffnet sich der Browser zum Spotify-Login.
               </p>
-              <button className="secondary">Importieren</button>
-              <p className="dim">Alle Playlists und Lieblingstitel auf einmal, und immer aktuell: Einstellungen → Konten → Spotify spiegeln.</p>
+              <button className="primary">Importieren</button>
+              <p className="dim">Alle Playlists und Lieblingstitel auf einmal, und immer aktuell: Einstellungen → Verbundene Dienste → Spotify spiegeln.</p>
             </form>
           ))}
         <button className="ghost" onClick={close}>

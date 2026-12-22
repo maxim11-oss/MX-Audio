@@ -70,7 +70,7 @@ test('frozenStep: ruhende Kette wecken, sonst neu laden', () => {
   assert.equal(frozenStep(null), 'reload');
 });
 
-// Hänger beim Nachladen (12.12., Abuzz' PC): Element soll spielen, wartet auf Daten, und es kommt nichts
+// Hänger beim Nachladen (12.12., PC eines Freundes): Element soll spielen, wartet auf Daten, und es kommt nichts
 test('loadStuckWatch: schaut nur hin, wenn gespielt werden soll und Daten fehlen', () => {
   const waiting = { ...playingDeck, readyState: 2, currentTime: 149.9, duration: 160 };
   assert.equal(loadStuckWatch(waiting), true);

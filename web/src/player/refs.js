@@ -39,8 +39,11 @@ export function usePlayerRefs({ volume, eq }) {
   // Titel kommen einen Augenblick später, siehe Titelwechsel)
   const startWanted = useRef(false);
   const srcTurn = useRef(0);
-  // Störung bei der Wiedergabe (playTrouble.js): Versuche für diesen Titel, übersprungene in Folge, was als Nächstes ansteht
-  const trouble = useRef({ wants: false, tries: 0, last: null, skips: 0, timer: 0, stall: 0, run: null });
+  // Störung bei der Wiedergabe (playTrouble.js): Versuche für diesen Titel, übersprungene in Folge, was als Nächstes ansteht.
+  // pending: Der Titel ist gewählt, seine heruntergeladene Kopie kommt noch; das Deck hat so lange die Quelle des alten
+  const trouble = useRef({ wants: false, tries: 0, last: null, skips: 0, timer: 0, stall: 0, run: null, pending: false });
+  // Die aktuelle Störungsbehandlung (useTrouble.js), auch für Teile, die vor ihr aufgerufen werden
+  const troubledRef = useRef(null);
   const positionRef = useRef(0);
   const shownAt = useRef(0);
   const trackRef = useRef(null);
@@ -66,5 +69,5 @@ export function usePlayerRefs({ volume, eq }) {
   const pauseTimer = useRef(0);
   const remote = useRef({});
   const commands = useRef({});
-  return { audioRef, deckA, deckB, deckGains, handoff, fading, fadeTimer, analyserRef, contextRef, gainRef, filtersRef, headroomRef, deckLevels, levelValue, albumModeRef, playStamp, startLead, sp, vid, startWanted, srcTurn, trouble, positionRef, shownAt, trackRef, endedRef, saved, restoring, restored, pendingLoad, eqRef, volumeRef, lastVolume, sleepRef, reported, listen, keepListen, pendingStop, pauseTimer, remote, commands };
+  return { audioRef, deckA, deckB, deckGains, handoff, fading, fadeTimer, analyserRef, contextRef, gainRef, filtersRef, headroomRef, deckLevels, levelValue, albumModeRef, playStamp, startLead, sp, vid, startWanted, srcTurn, trouble, troubledRef, positionRef, shownAt, trackRef, endedRef, saved, restoring, restored, pendingLoad, eqRef, volumeRef, lastVolume, sleepRef, reported, listen, keepListen, pendingStop, pauseTimer, remote, commands };
 }

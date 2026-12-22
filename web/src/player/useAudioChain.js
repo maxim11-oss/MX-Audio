@@ -1,11 +1,11 @@
 // Audiokette: zwei Decks, Überblenden und lückenloser Übergang, Pegel, Klangregler, Begrenzer, Lautstärke
 import { useCallback, useEffect } from 'react';
-import { isNative, streamUrl } from '../api.js';
+import { freshStreamUrl, isNative, streamUrl } from '../api.js';
 import { afterFirstScreenIn } from '../startGate.js';
 import { deckReady, handoverStep } from '../gapless.js';
 import { levelFactor, albumInOrder } from '../level.js';
 import { isDownloaded, localAudio } from '../offline.js';
-import { EQ_BANDS, EQ_Q, eqHeadroom, limiterCurve, fadeCurve, rampTo, PRELOAD_SECONDS } from './audioConfig.js';
+import { EQ_BANDS, EQ_Q, eqHeadroom, limiterCurve, fadeCurve, rampTo, PRELOAD_RETRY_MS, PRELOAD_SECONDS } from './audioConfig.js';
 import { store } from './storage.js';
 import * as spotify from '../spotify.js';
 import * as youtube from '../youtube.js';
@@ -186,16 +186,24 @@ export function useGapless(R, p) {
     const seconds = together || !contextRef.current ? 0 : crossfade;
     const followIndex = index + 1 < queue.length ? index + 1 : 0;
     let timer;
+    let retryAt = 0;
     const check = () => {
       // Der Vorlauf folgt der gemessenen Startverzögerung dieses Geräts (gapless.js)
       const lead = Math.max(seconds, startLead.current);
       const audio = audioRef.current;
       const spare = spareDeck();
-      if (!Number.isFinite(audio.duration) || audio.paused) {
+      // pending: Im Deck steckt noch der alte Titel, sein Ende geht diesen Übergang nichts an
+      if (!Number.isFinite(audio.duration) || audio.paused || trouble.current.pending) {
         timer = setTimeout(check, 250);
         return;
       }
       const left = audio.duration - audio.currentTime;
+      // Vorladen gescheitert (kurz kein Netz): alle paar Sekunden neu, solange der laufende Titel noch Zeit lässt
+      const again = Boolean(spare.error) && spare.dataset.track === following.id && left > lead + 1 && performance.now() >= retryAt;
+      if (again) {
+        retryAt = performance.now() + PRELOAD_RETRY_MS;
+        delete spare.dataset.track;
+      }
       if (left <= seconds + PRELOAD_SECONDS && spare.dataset.track !== following.id) {
         spare.dataset.track = following.id;
         // Eine Marke von einem früheren Übergang gilt für dieses Vorladen nicht
@@ -217,7 +225,8 @@ export function useGapless(R, p) {
           if (spare.dataset.turn && audioRef.current === spare && trouble.current.wants && !vid.current.owns) spare.play().catch(() => {});
         };
         if (isDownloaded(following.id)) localAudio(following.id).then((url) => url || streamUrl(following.id), () => streamUrl(following.id)).then(fill);
-        else fill(streamUrl(following.id));
+        // Neuer Versuch mit frischer Adresse, damit Chromium nicht die gescheiterte Antwort wiederverwendet
+        else fill(again ? freshStreamUrl(following.id) : streamUrl(following.id));
       }
       if (left > lead) {
         timer = setTimeout(check, left - lead < 1.5 ? 15 : 250);
@@ -278,12 +287,6 @@ export function useGapless(R, p) {
         emptyDeck(audio);
       }, seconds * 1000 + 500);
       setIndex(followIndex);
-      // Derselbe Titel gleich nochmal: Der Titelwechsel bleibt aus (gleiche Id), also meldet er hier den neuen Start
-      if (following.id === track.id) {
-        handoff.current = null;
-        reported.current = following;
-        report('start', following);
-      }
     };
     check();
     return () => clearTimeout(timer);

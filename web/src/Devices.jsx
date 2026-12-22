@@ -260,7 +260,7 @@ function DevicesSheet({ onClose }) {
   const playing = usePlayerValue((p) => p.playing);
   // Übertragbar ist, was hier geladen ist und nicht von Spotify kommt
   const canCast = Boolean(track && !track.spotify && !track.local);
-  const spotify = Boolean(track?.spotify);
+  const stuck = track?.spotify ? 'spotify' : track?.local ? 'local' : null;
   const [busy, move] = useMove();
   const [renaming, setRenaming] = useState(false);
   useWatchDevices(true);
@@ -310,7 +310,7 @@ function DevicesSheet({ onClose }) {
         {others.map((device) => {
           const current = device.id === active?.id;
           const action = tapAction({ tapped: device.id, active: activeInfo, canCast });
-          const blocked = spotify && !active && !device.track;
+          const blocked = !active && !device.track && stuck;
           const moving = busy === `cast:${device.id}` ? 'Wird gesendet …' : busy === `handoff:${device.id}` ? 'Wird umgezogen …' : null;
           return (
             <DeviceRow
@@ -321,7 +321,7 @@ function DevicesSheet({ onClose }) {
               playing={device.playing}
               text={deviceText({ current, track: device.track, playing: device.playing, connected: device.id === target, action, moving, blocked })}
               label={current ? `${device.name}, ausgewählt` : action === 'connect' ? `Mit ${device.name} verbinden` : `Auf ${device.name} abspielen`}
-              disabled={Boolean(busy) || blocked}
+              disabled={Boolean(busy || blocked)}
               onPick={() => pick(device.id, device)}
             >
               {current && <DeviceVolume device={device} />}

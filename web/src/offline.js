@@ -6,6 +6,7 @@ import { toTrack } from './player.jsx';
 import { readPins } from './pins.js';
 import { afterFirstScreenIn } from './startGate.js';
 import { IMAGE_TAG_CHANGED, imageTag, offlineCoverOutdated } from './imageTags.js';
+import { addedLater, nextJob, tryAgain } from './downloadQueue.js';
 import { audioType, copyState, entryState, reconcileIds } from './downloadCheck.js';
 import { backoffDelay, classifyDownloadError, estimateBytes, freeBytes, hasSpace } from './downloadSpace.js';
 import { oneVersion } from './sameSong.js';
@@ -15,7 +16,8 @@ import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutTe
 // Heruntergeladen wird über einen Knopf auf Alben und Playlists und von selbst für Favoriten und Angeheftetes
 // (im WLAN). Musik und Cover liegen im Cache Storage der Oberfläche, die Liste dazu in localStorage:
 //   tracks: { [Id]: { track, bytes, quality } }   – jeder Titel einmal, egal wie oft er vorkommt
-//   sets:   { [Schlüssel]: { type, id, name, imageId, sub, ids, manual, auto } }
+//   sets:   { [Schlüssel]: { type, id, name, imageId, sub, ids, manual, auto, later } }
+//           (later: neu dazugekommene Titel, die niemand angetippt hat; downloadQueue.js)
 // Ein Titel bleibt, solange ihn noch eine Sammlung braucht. Abgespielt wird immer die lokale Kopie, wenn es
 // eine gibt (schneller, spart Daten); ist Jellyfin nicht erreichbar, antworten Listen aus dem Zwischenspeicher
 // (siehe api.js), und nur Heruntergeladenes spielt.
@@ -74,7 +76,7 @@ export function setOfflineSetting(name, value) {
     offlineAvailable = alwaysOffline || Boolean(value);
     if (offlineAvailable) startAuto();
     // Ausgeschaltet: Was schon da ist, bleibt (und spielt weiter lokal), Neues lädt nicht mehr
-    else queue = queue.filter((job) => job.busy);
+    else dropJobs((job) => !job.busy);
   }
   changed();
   if (name === 'auto' || name === 'wifiOnly' || name === 'pc') scheduleSync(500);
@@ -263,6 +265,7 @@ function audioUrl(id, quality) {
 
 // Warteschlange: je Titel ein Auftrag; sets merkt sich, für welche Sammlungen er geladen wird
 let queue = [];
+let pumpTimer = null;
 let running = 0;
 const PARALLEL = 2;
 const MAX_FAILS = 6;
@@ -302,7 +305,7 @@ async function fetchTrack(job) {
   const quality = offlineSettings().quality;
   const url = audioUrl(track.id, quality);
   if (!url) throw new Error('Nicht bei Jellyfin angemeldet.');
-  const res = await webFetch(url, { signal: AbortSignal.timeout(10 * 60 * 1000) });
+  const res = await webFetch(url, { signal: job.abort.signal });
   if (!res.ok) throw new Error(`Jellyfin meldet ${res.status}`);
   const type = res.headers.get('content-type') || (quality === 'original' ? 'audio/flac' : 'audio/mpeg');
   const blob = await res.blob();
@@ -319,7 +322,7 @@ async function fetchTrack(job) {
   short.delete(track.id);
   const cache = await caches.open(AUDIO);
   await cache.put(key('audio', track.id), new Response(blob, { headers: { 'Content-Type': type } }));
-  return { bytes: blob.size, blob, type, checked: state === 'short' };
+  return { bytes: blob.size, blob, type, quality, checked: state === 'short' };
 }
 
 async function storeImage(id, variant, size) {
@@ -333,18 +336,20 @@ async function storeImage(id, variant, size) {
   return true;
 }
 
-// Lädt beide Fassungen; bei einem Bild aus einer älteren Version nur die scharfe nach
+// Lädt beide Fassungen; bei einem Bild aus einer älteren Version nur die scharfe nach. true, wenn sich an der Liste
+// etwas geändert hat (nur dann lohnt das Speichern)
 async function fetchImage(id) {
   const data = load();
   data.images ??= {};
-  if (!id || id.startsWith('https://')) return;
+  if (!id || id.startsWith('https://')) return false;
   const stale = staleImage(data, id);
-  if (data.images[id] === 2 && !stale) return;
+  if (data.images[id] === 2 && !stale) return false;
   const tag = imageTag(id);
+  const before = data.images[id];
   try {
-    if ((!data.images[id] || stale) && !(await storeImage(id, 'image', SMALL))) return;
+    if ((!data.images[id] || stale) && !(await storeImage(id, 'image', SMALL))) return false;
     data.images[id] = true;
-    if (!(await storeImage(id, 'image-hd', HD))) return;
+    if (!(await storeImage(id, 'image-hd', HD))) return before !== true;
     data.images[id] = 2;
     if (tag) (data.imageTags ??= {})[id] = tag;
     // Wer das Bild schon zeigt, holt sich die neue Fassung
@@ -355,8 +360,10 @@ async function fetchImage(id) {
       imageJobs.delete(k);
     }
     window.dispatchEvent(new CustomEvent(IMAGE_CHANGED, { detail: id }));
+    return true;
   } catch {
     // Ohne Cover spielt die Musik trotzdem
+    return data.images[id] !== before;
   }
 }
 
@@ -366,7 +373,7 @@ if (typeof window !== 'undefined') {
     const data = load();
     if (!offlineAvailable || !data.images?.[e.detail] || !staleImage(data, e.detail)) return;
     if (reachability() === false || (offlineSettings().wifiOnly && cellular())) return;
-    fetchImage(e.detail).then(save);
+    fetchImage(e.detail).then((fresh) => fresh && save());
   });
 }
 
@@ -382,19 +389,24 @@ async function upgradeImages() {
   for (const id of ids) {
     if (!id || (data.images[id] === 2 && !staleImage(data, id))) continue;
     if (reachability() === false || (offlineSettings().wifiOnly && cellular())) return;
-    await fetchImage(id);
-    save();
+    if (await fetchImage(id)) save();
   }
 }
 
 function pump() {
   while (running < PARALLEL && queue.length) {
     if (reachability() === false || spaceStop) return;
-    const job = queue.find((j) => !j.busy);
-    if (!job) return;
-    // Von selbst geladen wird im Mobilfunk nur, wenn es erlaubt ist; Knopfdruck lädt immer
-    if (!job.manual && offlineSettings().wifiOnly && cellular()) return;
+    // Von selbst geladen wird im Mobilfunk nur, wenn es erlaubt ist; Knopfdruck lädt immer (und zuerst)
+    const { job, wait } = nextJob(queue, { wifiOnly: offlineSettings().wifiOnly && cellular() });
+    clearTimeout(pumpTimer);
+    if (!job) {
+      if (wait !== null) pumpTimer = setTimeout(pump, wait);
+      return;
+    }
     job.busy = true;
+    job.abort = new AbortController();
+    const timeout = setTimeout(() => job.abort.abort(), 10 * 60 * 1000);
+    let again = false;
     running += 1;
     progress = { ...progress, active: job.track.name };
     changed();
@@ -407,14 +419,19 @@ function pump() {
         }
         return fetchTrack(job);
       })
-      .then(async ({ bytes, blob, type, checked }) => {
+      .then(async ({ bytes, blob, type, quality, checked }) => {
+        // Inzwischen abgebrochen: Die Datei will keine Sammlung mehr. Außer jemand hat gleich wieder auf Herunterladen
+        // getippt: Dann gehört sie dem neuen Auftrag und bleibt.
+        if (!queue.includes(job)) return neededIds().has(job.track.id) ? undefined : forget(job.track.id);
         const data = load();
-        data.tracks[job.track.id] = { track: job.track, bytes, quality: offlineSettings().quality, type, ...(checked && { checked }) };
+        data.tracks[job.track.id] = { track: job.track, bytes, quality, type, ...(checked && { checked }) };
         // Eine offene Adresse zeigt noch auf die alte, kaputte Kopie
         urls.delete(job.track.id);
         // Zusätzlich in den Ordner MX Audio, falls erlaubt
         await mirrorTrack(job.track.id, blob, type);
         await fetchImage(job.track.imageId);
+        // Während Sicherung oder Cover abgebrochen: prune() oder clearAll() haben schon aufgeräumt
+        if (!queue.includes(job)) return undefined;
         if (!save()) {
           // Liste voll: Der Titel gälte nur bis zum nächsten Start und die Datei läge verwaist da. Zurücknehmen und
           // wie bei fehlendem Platz anhalten.
@@ -425,68 +442,93 @@ function pump() {
         progress = { ...progress, done: progress.done + 1 };
         failsInRow = 0;
         retryAttempt = 0;
+        return undefined;
       })
       .catch((error) => {
+        // Abgebrochen (Sammlung entfernt) ist kein Fehler
+        if (!queue.includes(job)) return;
         // Kein Platz: nicht jeden weiteren Titel scheitern lassen, sondern anhalten; der Titel bleibt in der Schlange
         if (classifyDownloadError(error) === 'space') {
           job.spaceStop = true;
           stopForSpace();
           return;
         }
-        // Nicht geklappt (Server weg): beim nächsten Abgleich neu versuchen
-        job.failed = true;
-        failsInRow += 1;
+        // Nicht geklappt: Der Titel bleibt in der Schlange und kommt nach kurzer Pause noch ein paarmal dran, sonst fehlte
+        // nach einem Aussetzer ein einzelner Titel bis zum Abgleich in 30 Minuten. Nur der erste Versuch zählt als
+        // Zeichen, dass gerade gar nichts geht.
+        if (!job.tries) failsInRow += 1;
+        again = tryAgain(job, backoffDelay(job.tries || 0));
         checkServer();
         // Geht gerade gar nichts (Server kann nicht umrechnen), nicht noch hunderte Titel anfragen: Pause bis zum
         // nächsten Abgleich. Laufende Aufträge melden sich noch selbst ab.
         if (failsInRow >= MAX_FAILS) {
           queue = queue.filter((j) => j.busy);
+          again = false;
           failsInRow = 0;
           // Von selbst wieder anlaufen, mit wachsender Wartezeit und Zufallsanteil (statt bis zum Abgleich in 30 Minuten)
           scheduleSync(backoffDelay(retryAttempt++));
         }
       })
       .finally(() => {
+        clearTimeout(timeout);
         job.busy = false;
         // Wegen fehlendem Platz bleibt der Auftrag in der Warteschlange
-        if (!job.spaceStop) queue = queue.filter((j) => j !== job);
-        else {
+        if (!job.spaceStop) {
+          if (!again) queue = queue.filter((j) => j !== job);
+        } else {
           job.spaceStop = false;
           if (running === 1) progress = { ...progress, active: null };
         }
         running -= 1;
-        if (!queue.length) progress = { active: null, done: 0, total: 0 };
+        recount();
         changed();
         pump();
       });
   }
 }
+// Was noch aussteht, steht in der Schlange: So stimmt „lädt noch 3“ auch nach Fehlschlägen und Abbrüchen
+function recount() {
+  progress = queue.length ? { ...progress, total: progress.done + queue.length } : { active: null, done: 0, total: 0 };
+}
 
 function enqueue(set, tracks, manual) {
+  const jobs = new Map(queue.map((job) => [job.track.id, job]));
+  const later = new Set(set.later);
   for (const track of tracks) {
     // Abgerissene Kopien laden neu; bis dahin spielt der vorhandene Anfang
     if (index.tracks[track.id] && entryState(index.tracks[track.id]) === 'ok') continue;
-    const existing = queue.find((j) => j.track.id === track.id);
+    const asked = manual && !later.has(track.id);
+    const existing = jobs.get(track.id);
     if (existing) {
       existing.sets.add(set.key);
-      existing.manual ||= manual;
+      existing.manual ||= asked;
     } else {
-      queue.push({ track, sets: new Set([set.key]), manual });
-      progress = { ...progress, total: progress.total + 1 };
+      const job = { track, sets: new Set([set.key]), manual: asked };
+      queue.push(job);
+      jobs.set(track.id, job);
     }
   }
+  recount();
 }
 
 // Eine Sammlung festhalten und ihre Titel laden. desc: { type: 'album' | 'playlist' | 'favorites', id, name, imageId, sub }
-async function keepSet(desc, { manual = false, auto = false } = {}) {
-  const data = load();
+// sync: Der Abgleich frischt sie auf, niemand hat gerade getippt
+async function keepSet(desc, { manual = false, auto = false, sync = false } = {}) {
   const k = setKey(desc.type, desc.id);
   let items;
   if (desc.type === 'album') items = (await loadAlbum(desc.id))[1].Items;
   else if (desc.type === 'playlist') items = (await loadPlaylist(desc.id)).Items;
   else items = (await loadFavorites()).Items;
+  // Erst jetzt nachsehen: Beim Warten kann sich die Liste geändert haben. Wer die Sammlung gerade entfernt hat, bekommt
+  // sie vom Abgleich nicht zurück.
+  const data = load();
+  if (sync && !data.sets[k]) return;
   const tracks = items.filter((item) => item.MediaType === 'Audio' || item.Type === 'Audio').map(toTrack);
   const before = data.sets[k];
+  const ids = tracks.map((t) => t.id);
+  // Auch angeheftete (auto) Sammlungen merken es sich: Endet die Automatik, wäre der Titel sonst „angetippt“
+  const tapped = manual && !sync;
+  const later = before?.manual && !tapped ? addedLater(before, ids, (id) => data.tracks[id]) : [];
   data.sets[k] = {
     key: k,
     type: desc.type,
@@ -494,12 +536,14 @@ async function keepSet(desc, { manual = false, auto = false } = {}) {
     name: desc.name || before?.name || '',
     imageId: desc.imageId ?? before?.imageId ?? null,
     sub: desc.sub || before?.sub || '',
-    ids: tracks.map((t) => t.id),
+    ids,
     manual: manual || Boolean(before?.manual),
     auto: auto || Boolean(before?.auto),
+    ...(later.length && { later }),
   };
-  save();
-  fetchImage(data.sets[k].imageId).then(save);
+  // Die Liste wächst auf mehrere MB: beim Abgleich nur schreiben, wenn sich an der Sammlung etwas geändert hat
+  if (JSON.stringify(before) !== JSON.stringify(data.sets[k])) save();
+  fetchImage(data.sets[k].imageId).then((fresh) => fresh && save());
   enqueue(data.sets[k], tracks, manual);
   // Neu sortiert oder Titel entfernt: was keine Sammlung mehr braucht, fliegt raus
   prune();
@@ -507,10 +551,22 @@ async function keepSet(desc, { manual = false, auto = false } = {}) {
   pump();
 }
 
+function dropJobs(unwanted) {
+  const gone = new Set(queue.filter(unwanted));
+  if (!gone.size) return;
+  queue = queue.filter((job) => !gone.has(job));
+  for (const job of gone) job.abort?.abort();
+  recount();
+}
+
+const neededIds = () => new Set(Object.values(load().sets).flatMap((s) => s.ids));
+
 // Titel löschen, die keine Sammlung mehr braucht
 async function prune() {
   const data = load();
-  const used = new Set(Object.values(data.sets).flatMap((s) => s.ids));
+  const used = neededIds();
+  // Auch was noch wartet oder gerade lädt: Wer einen Download abbricht, will kein Datenvolumen mehr verbrauchen
+  dropJobs((job) => !used.has(job.track.id));
   const gone = Object.keys(data.tracks).filter((id) => !used.has(id));
   if (!gone.length) return;
   for (const id of gone) {
@@ -518,7 +574,6 @@ async function prune() {
     delete data.tracks[id];
   }
   save();
-  queue = queue.filter((j) => used.has(j.track.id));
   if (!hasCaches) return;
   const cache = await caches.open(AUDIO);
   await Promise.all(gone.map((id) => cache.delete(key('audio', id))));
@@ -551,9 +606,8 @@ export async function removeSet(type, id) {
 
 export async function clearAll() {
   index = { tracks: {}, sets: {} };
-  queue = [];
+  dropJobs(() => true);
   spaceStop = false;
-  progress = { active: null, done: 0, total: 0 };
   save();
   for (const url of urls.values()) URL.revokeObjectURL(url);
   urls.clear();
@@ -604,6 +658,8 @@ async function mirrorTrack(id, blob, type) {
   if (await storePut(`Audio/${file}`, blob)) {
     const entry = load().tracks[id];
     if (entry) entry.file = file;
+    // Währenddessen gelöscht: keine Datei zurücklassen, die niemand kennt
+    else storeRemove(`Audio/${file}`);
   }
 }
 
@@ -689,17 +745,19 @@ async function syncAuto() {
   const wanted = settings.auto ? [{ type: 'favorites', id: null, name: 'Favoriten', sub: 'Automatisch' }, ...readPins().filter((pin) => pin.type === 'album' || pin.type === 'playlist').map((pin) => ({ type: pin.type, id: pin.id, name: pin.name, imageId: pin.imageId, sub: pin.sub }))] : [];
   const wantedKeys = new Set(wanted.map((w) => setKey(w.type, w.id)));
   // Nicht mehr Gewolltes: automatisch geladene Sammlungen ohne Knopfdruck verschwinden
+  let dirty = false;
   for (const set of Object.values(data.sets)) {
     if (!set.auto || wantedKeys.has(set.key)) continue;
     if (set.manual) set.auto = false;
     else delete data.sets[set.key];
+    dirty = true;
   }
-  save();
+  if (dirty) save();
   await prune();
   // Auch Sammlungen per Knopf werden aufgefrischt (neue Titel in der Playlist)
   const manual = Object.values(data.sets).filter((s) => s.manual && !wantedKeys.has(s.key));
   for (const desc of wanted) await keepSet(desc, { auto: true }).catch(() => {});
-  for (const set of manual) await keepSet(set, { manual: true }).catch(() => {});
+  for (const set of manual) await keepSet(set, { manual: true, sync: true }).catch(() => {});
   changed();
   await upgradeImages();
 }
@@ -712,6 +770,8 @@ export function checkServer() {
       const was = reachability();
       setReachable(ok);
       if (ok && was === false) {
+        // Was am fehlenden Netz scheiterte, muss nicht warten
+        for (const job of queue) job.at = 0;
         pump();
         scheduleSync(3000);
       }
@@ -737,8 +797,12 @@ async function reconcile() {
   const { orphans, missing } = reconcileIds(Object.keys(data.tracks), cached, mirrored);
   const drop = orphans.filter((id) => !loading.has(id));
   await Promise.all(drop.map((id) => cache.delete(key('audio', id))));
-  if (!missing.length) return;
-  for (const id of missing) forget(id);
+  // Bei tausenden Titeln dauert das Auflisten. Was inzwischen fertig wurde, fehlt darin und ist doch da: vor dem
+  // Verwerfen einzeln nachsehen.
+  const lost = [];
+  for (const id of missing) if (!(await cache.match(key('audio', id)))) lost.push(id);
+  if (!lost.length) return;
+  for (const id of lost) forget(id);
   save();
   changed();
   // Die Sammlungen kennen die Titel noch: Der nächste Abgleich lädt sie neu

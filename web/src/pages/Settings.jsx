@@ -1,4 +1,5 @@
 import '../profile-settings.css';
+import '../side-pages.css';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api, isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';

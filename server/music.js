@@ -12,11 +12,11 @@ import { heavy as sharedHeavy, sinceStart } from './heavy.js';
 import express from 'express';
 import { RANGES, createStats } from '../social/stats.js';
 import { createSocial } from './social.js';
-import { entryFacts } from './playlistEntries.js';
+import { createPlaylists } from './playlists.js';
 import { mountFriends } from './friends.js';
 import { dropTranslations } from './lyricsClean.js';
-import { pickTimed } from './lyricsPick.js';
-import { sumVersions, versionGroups } from '../web/src/sameSong.js';
+import { fitsSong, pickTimed } from './lyricsPick.js';
+import { sumVersions } from '../web/src/sameSong.js';
 import { HEADERS_MS, IDLE_MS, fetchWithDeadline, guardIdle } from './streamGuard.js';
 
 // Nur was der Player braucht, wird an Jellyfin durchgereicht
@@ -43,6 +43,12 @@ const ALLOWED = new RegExp(
     ')$'
 );
 const PASS_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified'];
+// Fristen für alles außer Musik (die hat ihre eigenen, streamGuard.js). Die Oberfläche wartet auf Listen 12 s und zeigt
+// dann den letzten Stand; ohne Frist hier hinge die Anfrage bis zu 10 Minuten (am Handy für immer), und jede neue nach
+// derselben Liste hängte sich an die tote an. Bilder belegen einen der sechs Plätze des Fensters: Sechs hängende Cover
+// ließen auch keinen Song mehr durch.
+const LIST_MS = 30000;
+const IMAGE_MS = 15000;
 const REPORTS = { start: '/Sessions/Playing', progress: '/Sessions/Playing/Progress', stop: '/Sessions/Playing/Stopped' };
 
 // Sucht Jellyfin-Server im Heimnetz, über Jellyfins eigenen Rundruf (UDP 7359)
@@ -188,11 +194,18 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     }
   });
 
+  // Der Zugang gilt danach auch bei Jellyfin nicht mehr, etwa in einer alten Sicherung. Darauf wartet das Abmelden nicht:
+  // Ohne Netz bleibt es bei dem, was hier gelöscht wird.
   router.post('/disconnect', (req, res) => {
+    const session = store.data.jellyfin && { url: `${base()}/Sessions/Logout`, headers: { Authorization: authHeader() } };
     versions.forget();
     store.data.jellyfin = null;
     store.save();
     res.json({ connected: false });
+    if (!session) return;
+    fetch(session.url, { method: 'POST', headers: session.headers, signal: AbortSignal.timeout(5000) })
+      .then((upstream) => upstream.body?.cancel())
+      .catch(() => {});
   });
 
   function requireJellyfin(req, res, next) {
@@ -249,258 +262,8 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   }
   const playlistFail = (res, err) => res.status(502).json({ error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
 
-  // Jellyfin baut nach Änderungen an einer Playlist selbst eine Collage als Cover (immer PNG) und aktualisiert sie
-  // später nicht mehr; sie verdrängt das Mosaik der App. Hochgeladene Cover (von Hand oder von Spotify, JPEG)
-  // bleiben stehen. Die Collage entsteht erst kurz nach der Änderung, deshalb mehrere Versuche.
-  async function dropAutoCover(id) {
-    if (store.data.customCovers?.[id] || store.data.playlistCovers?.[id]) return;
-    try {
-      const image = await fetch(`${base()}/Items/${id}/Images/Primary`, { headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(8000) });
-      if (image.ok && /png/i.test(image.headers.get('content-type') || '')) await jellyfin(`/Items/${id}/Images/Primary`, 'DELETE');
-      else await image.arrayBuffer().catch(() => null);
-    } catch {
-      // Ohne Collage-Entfernung bleibt nur das Jellyfin-Bild stehen, nichts geht kaputt
-    }
-  }
-  // Ein Aufruf nach 5 s; weitere Änderungen derselben Playlist (Päckchen, mehrere Tipps) schieben ihn nach hinten
-  const coverTimers = new Map();
-  const dropAutoCoverSoon = (id) => {
-    if (!ID.test(String(id))) return;
-    clearTimeout(coverTimers.get(id));
-    const timer = setTimeout(() => {
-      coverTimers.delete(id);
-      dropAutoCover(id);
-    }, 5000);
-    timer.unref?.();
-    coverTimers.set(id, timer);
-  };
-
-  // Playlists, die es gleich benannt auch bei Spotify gibt, bekommen deren Bild als Cover in Jellyfin (statt der
-  // Collage, die Jellyfin selbst baut). So zeigt es jedes Gerät, auch das Handy ohne Spotify. Ein Bild wird nur
-  // einmal hochgeladen; ändert es sich bei Spotify, kommt das neue beim nächsten Abgleich.
-  const SPOTIFY_IMAGE = /^https:\/\/([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)\//;
-  const sameName = (name) => String(name).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
-  async function syncPlaylistCovers(spotifyToken) {
-    if (!store.data.jellyfin?.token) return { updated: 0 };
-    const token = await spotifyToken().catch(() => null);
-    if (!token) return { updated: 0 };
-    const lists = [];
-    let next = 'https://api.spotify.com/v1/me/playlists?limit=50';
-    while (next && lists.length < 1000) {
-      const page = await fetch(next, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
-      if (!page.ok) break;
-      const data = await page.json();
-      lists.push(...(data.items || []).filter(Boolean));
-      next = data.next;
-    }
-    const mine = await jellyfin(`/Items?userId=${store.data.jellyfin.userId}&includeItemTypes=Playlist&recursive=true`, 'GET');
-    const done = store.data.playlistCovers || {};
-    let updated = 0;
-    for (const playlist of mine?.Items || []) {
-      // Ein von Hand gesetztes Cover bleibt, wie es ist
-      if (store.data.customCovers?.[playlist.Id]) continue;
-      const image = lists.find((list) => sameName(list.name) === sameName(playlist.Name))?.images?.[0]?.url;
-      if (!image || !SPOTIFY_IMAGE.test(image) || done[playlist.Id] === image) continue;
-      try {
-        const picture = await fetch(image, { signal: AbortSignal.timeout(15000) });
-        const type = picture.headers.get('content-type')?.split(';')[0] || '';
-        if (!picture.ok || !/^image\/(jpeg|png|webp)$/.test(type)) continue;
-        // Jellyfin nimmt das Bild als Base64 im Rumpf
-        const upload = await fetch(`${base()}/Items/${playlist.Id}/Images/Primary`, {
-          method: 'POST',
-          headers: { Authorization: authHeader(), 'Content-Type': type },
-          body: Buffer.from(await picture.arrayBuffer()).toString('base64'),
-          signal: AbortSignal.timeout(20000),
-        });
-        if (upload.status === 403) return { updated, error: 'Jellyfin erlaubt diesem Konto keine Bilder.' };
-        if (!upload.ok) continue;
-        done[playlist.Id] = image;
-        updated++;
-      } catch {
-        // Ein einzelnes Bild, das nicht klappt, hält die übrigen nicht auf
-      }
-    }
-    if (updated) {
-      store.data.playlistCovers = done;
-      store.save();
-    }
-    return { updated };
-  }
-
-  // Neu angelegte Playlists (Anlegen, Import, Spotify-Spiegelung) kommen in die Bibliothek der Oberfläche
-  // (web/src/library.js). Der Server merkt sich ihre Kennungen, bis die Oberfläche sie abholt (POST /library-inbox).
-  function noteCreated(id) {
-    if (!id) return;
-    store.data.libraryInbox = [...(store.data.libraryInbox || []).filter((known) => known !== id), id].slice(-200);
-    store.save();
-  }
-  router.post('/library-inbox', (req, res) => {
-    const ids = store.data.libraryInbox || [];
-    if (ids.length) {
-      store.data.libraryInbox = [];
-      store.save();
-    }
-    res.json({ ids });
-  });
-
-  // Dem Dienst melden, was gerade in eine Playlist kam (Spalten „Hinzugefügt von“ und „am“, playlistEntries.js). Bremst
-  // das Hinzufügen höchstens kurz und darf scheitern: Ohne Vermerk zeigt die Playlist, was sich herleiten lässt.
-  const plain = (id) => String(id || '').replace(/-/g, '').toLowerCase();
-  function noteEntries(playlistId, ids) {
-    const work = (async () => {
-      for (let i = 0; i < ids.length; i += 200) {
-        await social.forward(`/v1/playlists/${plain(playlistId)}/entries`, { method: 'POST', body: { ids: ids.slice(i, i + 200).map(plain) }, timeout: 8000 });
-      }
-    })().catch(() => {});
-    return Promise.race([work, new Promise((resolve) => setTimeout(resolve, 800))]);
-  }
-
-  // Wem die Playlist gehört und wer etwas beigetragen hat. Ohne Dienst (oder mit einem älteren) sagt Jellyfin, ob sie
-  // die eigene ist: Nur der Eigentümer fehlt in ihrer Nutzerliste (siehe social/shares.js).
-  async function knownEntries(id) {
-    const answer = await social.forward(`/v1/playlists/${id}/entries`, { timeout: 8000 }).catch(() => null);
-    if (answer?.status === 200 && answer.data?.owner) return answer.data;
-    const me = store.data.jellyfin;
-    const users = await jellyfin(`/Playlists/${id}/Users`).catch(() => null);
-    if (!Array.isArray(users) || users.some((user) => plain(user.UserId) === plain(me.userId))) return {};
-    const owner = { id: plain(me.userId), name: me.userName || '' };
-    return { owner, solo: !users.some((user) => user.CanEdit), people: { [owner.id]: owner.name } };
-  }
-
-  router.get('/playlists/:id/entries', requireJellyfin, async (req, res) => {
-    const { id } = req.params;
-    if (!ID.test(id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
-    const user = store.data.jellyfin.userId;
-    try {
-      const [known, list, items] = await Promise.all([
-        knownEntries(id),
-        jellyfin(`/Items/${id}?userId=${user}`),
-        jellyfin(`/Playlists/${id}/Items?userId=${user}&limit=5000&fields=DateCreated&enableImages=false&enableUserData=false`, 'GET', null, 30000),
-      ]);
-      res.json({ people: known.people || {}, items: entryFacts({ items: items?.Items || [], listCreated: list?.DateCreated, known }) });
-    } catch (err) {
-      playlistFail(res, err);
-    }
-  });
-
-  router.post('/playlists', requireJellyfin, async (req, res) => {
-    const name = String(req.body?.name || '').trim().slice(0, 80);
-    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((id) => ID.test(id)).slice(0, 500) : [];
-    if (!name) return res.status(400).json({ error: 'Die Playlist braucht einen Namen.' });
-    try {
-      // IsPublic: false, sonst legt Jellyfin die Liste für alle Konten sichtbar an; Freunde bekommen sie über "Teilen"
-      const created = await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio', IsPublic: false });
-      noteCreated(created?.Id);
-      if (ids.length) {
-        dropAutoCoverSoon(created?.Id);
-        await noteEntries(created?.Id, ids);
-      }
-      res.json({ id: created?.Id, name });
-    } catch (err) {
-      playlistFail(res, err);
-    }
-  });
-
-  router.post('/playlists/:id/items', requireJellyfin, async (req, res) => {
-    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((id) => ID.test(id)).slice(0, 500) : [];
-    if (!ID.test(req.params.id) || !ids.length) return res.status(400).json({ error: 'Ungültige Anfrage.' });
-    try {
-      await jellyfin(`/Playlists/${req.params.id}/Items?ids=${ids.join(',')}&userId=${store.data.jellyfin.userId}`, 'POST');
-      dropAutoCoverSoon(req.params.id);
-      await noteEntries(req.params.id, ids);
-      res.json({ ok: true });
-    } catch (err) {
-      playlistFail(res, err);
-    }
-  });
-
-  router.post('/playlists/:id/rename', requireJellyfin, async (req, res) => {
-    const name = String(req.body?.name || '').trim().slice(0, 80);
-    if (!ID.test(req.params.id) || !name) return res.status(400).json({ error: 'Die Playlist braucht einen Namen.' });
-    try {
-      await jellyfin(`/Playlists/${req.params.id}`, 'POST', { Name: name });
-      res.json({ ok: true, name });
-    } catch (err) {
-      playlistFail(res, err);
-    }
-  });
-
-  // Einen Eintrag der Playlist an eine andere Stelle schieben (entryId = PlaylistItemId, index ab 0)
-  router.post('/playlists/:id/move', requireJellyfin, async (req, res) => {
-    const entry = String(req.body?.entryId || '');
-    const index = Number(req.body?.index);
-    if (!ID.test(req.params.id) || !/^[0-9a-f-]{32,36}$/i.test(entry) || !Number.isInteger(index) || index < 0 || index > 100000) {
-      return res.status(400).json({ error: 'Ungültige Anfrage.' });
-    }
-    try {
-      await jellyfin(`/Playlists/${req.params.id}/Items/${entry}/Move/${index}`, 'POST');
-      res.json({ ok: true });
-    } catch (err) {
-      playlistFail(res, err);
-    }
-  });
-
-  // Name und Beschreibung. Jellyfin will beim Speichern das ganze Item zurück, nicht nur die geänderten Felder.
-  router.post('/playlists/:id/details', requireJellyfin, async (req, res) => {
-    const hasName = typeof req.body?.name === 'string';
-    const hasText = typeof req.body?.description === 'string';
-    const name = hasName ? req.body.name.trim().slice(0, 80) : '';
-    if (!ID.test(req.params.id) || (!hasName && !hasText) || (hasName && !name)) return res.status(400).json({ error: 'Die Playlist braucht einen Namen.' });
-    try {
-      const item = await jellyfin(`/Items/${req.params.id}?userId=${store.data.jellyfin.userId}`, 'GET');
-      if (item?.Type !== 'Playlist') return res.status(400).json({ error: 'Das ist keine Playlist.' });
-      if (hasName) item.Name = name;
-      if (hasText) item.Overview = req.body.description.trim().slice(0, 300);
-      // Felder, die das Update erwartet und die bei Playlists manchmal fehlen
-      for (const key of ['LockedFields', 'Genres', 'GenreItems', 'Tags', 'Studios', 'People', 'TaggedItems']) item[key] ??= [];
-      item.ProviderIds ??= {};
-      await jellyfin(`/Items/${req.params.id}`, 'POST', item);
-      res.json({ ok: true, name: item.Name, description: item.Overview || '' });
-    } catch (err) {
-      playlistFail(res, err);
-    }
-  });
-
-  // Eigenes Cover (JPEG als Base64). Wird als von Hand gesetzt gemerkt, damit der Spotify-Abgleich es nicht überschreibt.
-  router.post('/playlists/:id/image', requireJellyfin, async (req, res) => {
-    const data = String(req.body?.data || '').replace(/^data:image\/jpeg;base64,/, '');
-    if (!ID.test(req.params.id) || data.length < 100 || data.length > 1_500_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
-      return res.status(400).json({ error: 'Ungültiges Bild.' });
-    }
-    // Ein JPEG beginnt mit FF D8 FF (Base64: "/9j/"); alles andere würde Jellyfin trotzdem als Cover annehmen
-    if (!data.startsWith('/9j/')) return res.status(400).json({ error: 'Das ist kein JPEG-Bild.' });
-    try {
-      const item = await jellyfin(`/Items/${req.params.id}?userId=${store.data.jellyfin.userId}`, 'GET');
-      if (item?.Type !== 'Playlist') return res.status(400).json({ error: 'Das ist keine Playlist.' });
-      const upload = await fetch(`${base()}/Items/${req.params.id}/Images/Primary`, {
-        method: 'POST',
-        headers: { Authorization: authHeader(), 'Content-Type': 'image/jpeg' },
-        body: data,
-        signal: AbortSignal.timeout(20000),
-      });
-      if (upload.status === 403) throw new Error('Jellyfin erlaubt diesem Konto keine Bilder.');
-      if (!upload.ok) throw new Error(`Jellyfin meldet Fehler ${upload.status}.`);
-      store.data.customCovers = { ...store.data.customCovers, [req.params.id]: true };
-      store.save();
-      res.json({ ok: true });
-    } catch (err) {
-      playlistFail(res, err);
-    }
-  });
-
-  router.delete('/playlists/:id/image', requireJellyfin, async (req, res) => {
-    if (!ID.test(req.params.id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
-    try {
-      await jellyfin(`/Items/${req.params.id}/Images/Primary`, 'DELETE');
-      if (store.data.customCovers?.[req.params.id]) delete store.data.customCovers[req.params.id];
-      // Das Spotify-Cover darf beim nächsten Abgleich wiederkommen
-      if (store.data.playlistCovers?.[req.params.id]) delete store.data.playlistCovers[req.params.id];
-      store.save();
-      res.json({ ok: true });
-    } catch (err) {
-      playlistFail(res, err);
-    }
-  });
+  // Playlists anlegen, ändern und löschen samt Covern (playlists.js). social entsteht erst weiter unten, deshalb die Hülle
+  const { playlists, syncPlaylistCovers } = createPlaylists({ router, store, base, authHeader, jellyfin, playlistFail, requireJellyfin, libraryTracks, social: { forward: (...args) => social.forward(...args) } });
 
   // Profilbild des Kontos: Es liegt bei Jellyfin am Benutzer, so sieht man es auf jedem Gerät. Gelesen wird es als
   // Data-URL (data: null, wenn keins gesetzt ist), geschrieben als JPEG in Base64 (die App verkleinert auf 256 Pixel).
@@ -560,45 +323,13 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     }
   });
 
-  // Löscht eine Playlist – und nur eine Playlist: Die Titel selbst bleiben in der Bibliothek
-  router.delete('/playlists/:id', requireJellyfin, async (req, res) => {
-    if (!ID.test(req.params.id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
-    try {
-      const item = await jellyfin(`/Items/${req.params.id}?userId=${store.data.jellyfin.userId}`, 'GET');
-      if (item?.Type !== 'Playlist') return res.status(400).json({ error: 'Das ist keine Playlist.' });
-      await jellyfin(`/Items/${req.params.id}`, 'DELETE');
-      if (store.data.imports?.[req.params.id]) {
-        delete store.data.imports[req.params.id];
-        store.save();
-      }
-      if (store.data.customCovers?.[req.params.id]) {
-        delete store.data.customCovers[req.params.id];
-        store.save();
-      }
-      res.json({ ok: true });
-    } catch (err) {
-      playlistFail(res, err);
-    }
-  });
-
-  router.delete('/playlists/:id/items', requireJellyfin, async (req, res) => {
-    const entries = Array.isArray(req.body?.entryIds) ? req.body.entryIds.filter((id) => /^[0-9a-f-]{32,36}$/i.test(id)).slice(0, 500) : [];
-    if (!ID.test(req.params.id) || !entries.length) return res.status(400).json({ error: 'Ungültige Anfrage.' });
-    try {
-      await jellyfin(`/Playlists/${req.params.id}/Items?entryIds=${entries.join(',')}`, 'DELETE');
-      dropAutoCoverSoon(req.params.id);
-      res.json({ ok: true });
-    } catch (err) {
-      playlistFail(res, err);
-    }
-  });
-
   // Songtext: zuerst der aus Jellyfin, sonst direkt bei LrcLib nachgeschlagen. Antwort in Jellyfins Form.
   // Gemerkt wird nur, was sicher feststeht: ein gefundener Text für die ganze Sitzung, "keiner gefunden" eine
   // halbe Stunde. Ging unterwegs eine Anfrage schief (LrcLib zu langsam, Netz weg), merkt sich die App nichts;
   // sonst bliebe der Songtext bis zum Neustart verschwunden.
   const lyricsCache = new Map();
   const MISSING_MS = 30 * 60 * 1000;
+  const CHECK_MS = 2000;
   // trouble.failed wird gesetzt, wenn LrcLib auch beim zweiten Versuch nicht antwortet
   async function lrclib(path, params, trouble, { tries = 2, wait = 10000 } = {}) {
     for (let attempt = 0; attempt < tries; attempt++) {
@@ -616,17 +347,27 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     trouble.failed = true;
     return null;
   }
-  async function cachedLyrics(key, fresh, load) {
+  function keepLyrics(key, lines) {
+    lyricsCache.delete(key);
+    if (lyricsCache.size >= 400) lyricsCache.delete(lyricsCache.keys().next().value);
+    lyricsCache.set(key, { lines, at: Date.now() });
+  }
+  // Wer denselben Text sucht, solange die Suche läuft, wartet auf dieselbe
+  const lyricsRunning = new Map();
+  function cachedLyrics(key, fresh, load) {
     const hit = lyricsCache.get(key);
     if (hit && !fresh && (hit.lines.length || Date.now() - hit.at < MISSING_MS)) return hit.lines;
-    const trouble = { failed: false };
-    const lines = dropTranslations(await load(trouble));
-    if (lines.length || !trouble.failed) {
-      lyricsCache.delete(key);
-      if (lyricsCache.size >= 400) lyricsCache.delete(lyricsCache.keys().next().value);
-      lyricsCache.set(key, { lines, at: Date.now() });
-    }
-    return lines;
+    if (lyricsRunning.has(key)) return lyricsRunning.get(key);
+    const job = (async () => {
+      const trouble = { failed: false, later: null };
+      const lines = dropTranslations(await load(trouble));
+      if (lines.length || !trouble.failed) keepLyrics(key, lines);
+      // Die Gegenprobe kam nicht rechtzeitig: Ihr Ergebnis gilt ab dem nächsten Öffnen
+      trouble.later?.then((checked) => checked.length && keepLyrics(key, dropTranslations(checked))).catch(() => {});
+      return lines;
+    })().finally(() => lyricsRunning.delete(key));
+    lyricsRunning.set(key, job);
+    return job;
   }
   function fromLrc(found) {
     if (found?.syncedLyrics) {
@@ -642,6 +383,8 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   }
   const timed = (lines) => lines.length > 0 && lines.every((line) => line.Start != null);
   async function findLyrics(id, trouble) {
+    // Text und Titelangaben zugleich holen, nicht nacheinander
+    const asked = jellyfin(`/Items/${id}?userId=${store.data.jellyfin.userId}`, 'GET').catch(() => null);
     const own = await jellyfin(`/Audio/${id}/Lyrics`, 'GET').catch(() => null);
     // Ein Text ohne Zeiten läuft nicht mit – dann weitersuchen und ihn nur behalten, wenn sich nichts Besseres findet
     let plain = [];
@@ -650,17 +393,26 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       if (timed(own.Lyrics)) mine = own.Lyrics;
       else plain = own.Lyrics;
     }
-    const item = await jellyfin(`/Items/${id}?userId=${store.data.jellyfin.userId}`, 'GET').catch(() => {
-      if (!mine) trouble.failed = true;
-      return null;
-    });
+    const item = await asked;
+    if (!item && !mine) trouble.failed = true;
     const artist = item?.Artists?.[0] || item?.AlbumArtist || '';
     if (!item?.Name || !artist) return mine || plain;
     return lookupLyrics({ name: item.Name, artist, album: item.Album || '', seconds: Math.round((item.RunTimeTicks || 0) / 1e7) }, plain, trouble, mine);
   }
   // Nachschlagen bei LrcLib nach Titel, Künstler, Album und Länge. mine: ein Text mit Zeiten, den wir schon
   // haben (aus Jellyfin); er wird nur noch gegen die anderen Fassungen geprüft (lyricsPick.js).
+  // Haben wir einen Text mit Zeiten, hält die Gegenprobe ihn höchstens CHECK_MS auf; kommt sie später, gilt sie ab dem
+  // nächsten Öffnen (trouble.later).
   async function lookupLyrics({ name, artist, album, seconds }, plain, trouble, mine = null) {
+    // Ohne Album und mit etwas Spielraum bei der Länge: andere Ausgaben desselben Titels. Gefragt wird das immer (als
+    // Ersatz oder zur Gegenprobe), darum gleich neben der genauen Anfrage statt danach.
+    const searchTrouble = { failed: false };
+    const search = lrclib('search', { track_name: name, artist_name: artist }, searchTrouble).then((found) =>
+      (Array.isArray(found) ? found : [])
+        .filter((entry) => !entry.instrumental && Math.abs((entry.duration || 0) - seconds) <= 3 && fitsSong(entry, { name, artist }))
+        .sort((a, b) => Boolean(b.syncedLyrics) - Boolean(a.syncedLyrics) || Math.abs(a.duration - seconds) - Math.abs(b.duration - seconds))
+    ).catch(() => []);
+    const versionsOf = (candidates) => candidates.slice(0, 8).map(fromLrc).filter(timed);
     let first = mine;
     if (!first) {
       const exact = await lrclib('get', { track_name: name, artist_name: artist, album_name: album, duration: seconds }, trouble);
@@ -670,17 +422,19 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
         else if (!plain.length) plain = lines;
       }
     }
-    // Ohne Album und mit etwas Spielraum bei der Länge: andere Ausgaben desselben Titels. Haben wir schon einen
-    // Text mit Zeiten, ist das nur die Gegenprobe: ein kurzer Versuch, und klappt er nicht, bleibt der Text
-    // (und wird gemerkt, als wäre nichts gewesen).
-    const found = first
-      ? await lrclib('search', { track_name: name, artist_name: artist }, { failed: false }, { tries: 1, wait: 5000 })
-      : await lrclib('search', { track_name: name, artist_name: artist }, trouble);
-    const candidates = (found || [])
-      .filter((entry) => !entry.instrumental && Math.abs((entry.duration || 0) - seconds) <= 3)
-      .sort((a, b) => Boolean(b.syncedLyrics) - Boolean(a.syncedLyrics) || Math.abs(a.duration - seconds) - Math.abs(b.duration - seconds));
-    const others = candidates.slice(0, 8).map(fromLrc).filter(timed);
-    if (first || others.length) return pickTimed(first, others);
+    if (first) {
+      const checked = search.then((candidates) => pickTimed(first, versionsOf(candidates)));
+      let timer;
+      const inTime = await Promise.race([checked, new Promise((resolve) => (timer = setTimeout(resolve, CHECK_MS, null)))]);
+      clearTimeout(timer);
+      if (inTime) return inTime;
+      trouble.later = checked;
+      return first;
+    }
+    const candidates = await search;
+    if (searchTrouble.failed) trouble.failed = true;
+    const others = versionsOf(candidates);
+    if (others.length) return pickTimed(null, others);
     const other = fromLrc(candidates[0]);
     return timed(other) || !plain.length ? other : plain;
   }
@@ -788,7 +542,6 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   // Derselbe Song auf Single und Album zählt zusammen (sameSong.js, versionGroups): Jede Version zeigt die Summe.
   // Dafür braucht es alle Titel mit Name, Künstlern und Länge (versions, oben). Ist noch keine Liste da (erster Start
   // überhaupt), wartet eine Seite höchstens 2 s und zählt sonst jeden Eintrag für sich wie vorher.
-  const versionItems = () => versions.items();
   versions.start();
 
   router.get('/plays', requireJellyfin, async (req, res) => {
@@ -796,7 +549,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     // fresh=1: gerade wurde ein Titel dieser Seite gehört, am Gemerkten des Dienstes vorbei zählen
     const fresh = req.query.fresh === '1' ? '&fresh=1' : '';
     try {
-      const { groups, all } = versionGroups(await versionItems().catch(() => []), ids);
+      const { groups, all } = await versions.groups(ids);
       const data = await social.call(`/plays?scope=all&ids=${encodeURIComponent(all.join(','))}${fresh}`);
       res.json(data && sumVersions(groups, data));
     } catch (err) {
@@ -809,7 +562,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const id = String(req.query.id || '');
     if (!ID.test(id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
     try {
-      const { groups } = versionGroups(await versionItems().catch(() => []), [id], 50);
+      const { groups } = await versions.groups([id], 50);
       const data = await social.call(`/plays/who?ids=${encodeURIComponent((groups[id] || [id]).join(','))}`);
       if (!data) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst laufen.' });
       res.json(data);
@@ -949,43 +702,61 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     return res.status(401).json({ error: 'Jellyfin hat die Anmeldung abgelehnt. Bitte neu verbinden.' });
   }
 
-  // Ein zweiter Versuch fängt Verbindungen ab, die Jellyfin inzwischen still geschlossen hat
-  async function fetchRetry(url, headers, signal) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        return await fetch(url, { headers, signal });
-      } catch {
-        if (signal.aborted) return null;
-      }
+  // Ein zweiter Versuch fängt Verbindungen ab, die Jellyfin inzwischen still geschlossen hat. Die Frist bis zu den
+  // Kopfzeilen gilt für beide zusammen: Antwortet Jellyfin gar nicht, wird nicht noch einmal so lange gewartet.
+  async function fetchRetry(url, headers, signal, ms) {
+    const end = Date.now() + ms;
+    for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
+      const left = end - Date.now();
+      if (left <= 0) return null;
+      const res = await fetchWithDeadline(url, { headers }, { signal, headersMs: left, attempts: 1 });
+      if (res) return res;
     }
     return null;
   }
 
   // Alles außer Bildern und Musik ist JSON (Listen, Texte, Einzelheiten): Die Oberfläche fragt dieselbe Liste beim Start
   // oft mehrfach gleichzeitig; solche Anfragen teilen sich eine an Jellyfin (coalesce.js). Gemerkt wird nichts darüber hinaus.
+  const { listMs = LIST_MS, imageMs = IMAGE_MS } = options;
   const sharedGets = createCoalescer();
   const SHAREABLE = /^\/(?!Items\/[0-9a-f]{32}\/Images\/|Audio\/[0-9a-f]{32}\/stream)/;
+  async function askJson(url, headers, signal) {
+    const upstream = await fetchRetry(url, headers, signal, listMs);
+    if (!upstream) return { kind: 'down' };
+    if (upstream.status === 401) {
+      upstream.body?.cancel().catch(() => {});
+      return { kind: 'unauthorized' };
+    }
+    if (upstream.ok && upstream.headers.get('content-type')?.includes('application/json')) {
+      try {
+        return { kind: 'json', status: upstream.status, data: credits.enrichAll(await upstream.json()) };
+      } catch {
+        return { kind: 'garbled' };
+      }
+    }
+    // Kleine Antworten, die kein JSON sind (Fehlertexte): im Ganzen weitergeben
+    const headersOut = {};
+    for (const name of PASS_HEADERS) if (upstream.headers.get(name)) headersOut[name] = upstream.headers.get(name);
+    // Am Handy gibt es kein Buffer: Dort zählt nur der Status, den Text zeigt niemand an
+    const body = typeof Buffer === 'function' ? Buffer.from(await upstream.arrayBuffer()) : null;
+    return { kind: 'raw', status: upstream.status, headers: headersOut, body };
+  }
   async function sharedJson(res, key, url, headers) {
     const call = sharedGets.join(key, async (signal) => {
-      const upstream = await fetchRetry(url, headers, signal);
-      if (!upstream) return { kind: 'down' };
-      if (upstream.status === 401) {
-        upstream.body?.cancel().catch(() => {});
-        return { kind: 'unauthorized' };
+      // Auch der Inhalt hat eine Grenze: doppelt so lange wie die Kopfzeilen
+      const own = new AbortController();
+      let late = false;
+      const timer = setTimeout(() => {
+        late = true;
+        own.abort();
+      }, listMs * 2);
+      signal.addEventListener('abort', () => own.abort(), { once: true });
+      try {
+        const got = await askJson(url, headers, own.signal);
+        return late ? { kind: 'down' } : got;
+      } finally {
+        clearTimeout(timer);
       }
-      if (upstream.ok && upstream.headers.get('content-type')?.includes('application/json')) {
-        try {
-          return { kind: 'json', status: upstream.status, data: credits.enrichAll(await upstream.json()) };
-        } catch {
-          return { kind: 'garbled' };
-        }
-      }
-      // Kleine Antworten, die kein JSON sind (Fehlertexte): im Ganzen weitergeben
-      const headersOut = {};
-      for (const name of PASS_HEADERS) if (upstream.headers.get(name)) headersOut[name] = upstream.headers.get(name);
-      // Am Handy gibt es kein Buffer: Dort zählt nur der Status, den Text zeigt niemand an
-      const body = typeof Buffer === 'function' ? Buffer.from(await upstream.arrayBuffer()) : null;
-      return { kind: 'raw', status: upstream.status, headers: headersOut, body };
     });
     // Die Verbindung ist weg: nicht mehr warten (die Anfrage an Jellyfin bricht erst ab, wenn alle weg sind)
     res.on('close', call.leave);
@@ -1127,7 +898,8 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const got = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(upstream?.headers.get('content-range') || '');
     const sameFile = got && upstream.status === 206 && Number(got[1]) === meta.len && Number(got[2]) === end && Number(got[3]) === meta.size && (!meta.etag || !upstream.headers.get('etag') || meta.etag === upstream.headers.get('etag'));
     if (!sameFile || !upstream.body) {
-      if (upstream && upstream.status !== 401) heads.remove(id);
+      // Nur wenn Jellyfin wirklich etwas anderes hat. Ein 503 beim Neustart sagt nichts über die Datei: Der Anfang bleibt
+      if (upstream && [200, 206, 404, 416].includes(upstream.status)) heads.remove(id);
       upstream?.body?.cancel().catch(() => {});
       res.destroy();
       return true;
@@ -1185,7 +957,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const abort = new AbortController();
     res.on('close', () => abort.abort());
 
-    const upstream = wanted ? await fetchAudio(`${base()}${pathname}?${query}`, headers, abort.signal, wanted[1]) : await fetchRetry(`${base()}${pathname}?${query}`, headers, abort.signal);
+    const upstream = wanted ? await fetchAudio(`${base()}${pathname}?${query}`, headers, abort.signal, wanted[1]) : await fetchRetry(`${base()}${pathname}?${query}`, headers, abort.signal, imageMs);
     if (!upstream) {
       if (abort.signal.aborted) return undefined;
       if (wanted) log(`[Wiedergabe] Server: Stream ${wanted[1].slice(0, 8)} (${headers.Range || 'ganz'}): Jellyfin nicht erreichbar`);
@@ -1209,13 +981,19 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       const value = upstream.headers.get(name);
       if (value) res.set(name, value);
     }
-    if (pathname.includes('/Images/')) res.set('Cache-Control', 'private, max-age=604800');
+    // Eine Woche merken darf sich Chromium nur ein echtes Bild. Auch Fehler merkte es sich: Ein Cover, das während eines
+    // Neustarts von Jellyfin angefragt wurde (503), fehlte danach sieben Tage lang.
+    if (pathname.includes('/Images/')) res.set('Cache-Control', upstream.ok ? 'private, max-age=604800' : 'no-store');
     if (!upstream.body) return res.end();
     const source = Readable.fromWeb(upstream.body).on('error', () => res.destroy());
     // Cover-Kennung im Kopf umbenennen (gleiche Länge), damit Chromium den Song sofort startet (mediaHead.js)
     const audio = /^\/Audio\/([0-9a-f]{32})\/stream/.exec(pathname);
     const start = upstream.status === 206 ? Number(/^bytes (\d+)-/.exec(upstream.headers.get('content-range') || '')?.[1] ?? NaN) : upstream.status === 200 ? 0 : NaN;
-    if (!audio || !Number.isSafeInteger(start)) return source.pipe(res);
+    if (!audio || !Number.isSafeInteger(start)) {
+      source.pipe(res);
+      guardIdle(source, res, { idleMs: imageMs });
+      return undefined;
+    }
     const defused = defuseCover({ start, key: audio[1] });
     pipeline(source, defused, res, () => {});
     watchAudio(source, res, audio[1]);
@@ -1259,25 +1037,6 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     if (!upstream.ok) throw new Error(`Jellyfin meldet Fehler ${upstream.status}.`);
     return upstream.json();
   }
-
-  // Für den Spotify-Abgleich (spotifyMirror.js): Bibliothek als Liste und Playlists anlegen, lesen und ändern
-  const playlists = {
-    ready: () => Boolean(store.data.jellyfin),
-    tracks: libraryTracks,
-    all: async () => (await jellyfin(`/Items?userId=${store.data.jellyfin.userId}&includeItemTypes=Playlist&recursive=true`, 'GET', null, 30000))?.Items || [],
-    create: async (name, ids) => {
-      const id = (await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio', IsPublic: false }, 30000))?.Id;
-      noteCreated(id);
-      if (id && ids.length) await noteEntries(id, ids);
-      return id;
-    },
-    items: async (id) => (await jellyfin(`/Playlists/${id}/Items?userId=${store.data.jellyfin.userId}&limit=10000&enableImages=false&enableUserData=false`, 'GET', null, 60000))?.Items || [],
-    add: async (id, ids) => {
-      await jellyfin(`/Playlists/${id}/Items?ids=${ids.join(',')}&userId=${store.data.jellyfin.userId}`, 'POST', null, 60000);
-      await noteEntries(id, ids);
-    },
-    remove: (id, entryIds) => jellyfin(`/Playlists/${id}/Items?entryIds=${entryIds.join(',')}`, 'DELETE', null, 60000),
-  };
 
   return { router, libraryArtists, library, social, syncPlaylistCovers, playlists };
 }

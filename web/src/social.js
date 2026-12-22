@@ -58,6 +58,8 @@ export class SocialError extends Error {
 const BADGE_MS = 45000;
 const LISTS_MS = 30000;
 const RECHECK_MS = 5 * 60000;
+// War der Dienst in dieser Sitzung schon da, ist sein Fehlen eher ein Aussetzer: öfter nachsehen
+const RETURN_MS = 30000;
 const BASE = '/music/social';
 
 const initial = () => ({
@@ -186,15 +188,35 @@ async function request(path, { method = 'GET', body, signal, timeout = 20000 } =
 // ── Pausen und Abbruch ───────────────────────────────────────
 let failures = 0;
 let pausedUntil = 0;
+let limited = false; // die Pause kommt vom Dienst (429) und wird abgewartet
 function trouble(err) {
   if (err?.name === 'AbortError') return;
+  const tooMany = err?.status === 429;
+  // Mehrere Abfragen laufen zugleich: Ein Aussetzer zählt einmal, sonst wurden aus drei Fehlern gleich Minuten Pause
+  if (!tooMany && Date.now() < pausedUntil) return;
   failures += 1;
-  const wait = err?.status === 429 ? Math.min(300, err.retryAfter || 30) * 1000 : Math.min(5 * 60000, 15000 * 2 ** Math.min(failures - 1, 5));
-  pausedUntil = Date.now() + wait;
+  const wait = tooMany ? Math.min(300, err.retryAfter || 30) * 1000 : Math.min(5 * 60000, 15000 * 2 ** Math.min(failures - 1, 5));
+  limited = tooMany;
+  pausedUntil = Math.max(pausedUntil, Date.now() + wait);
 }
+const naps = new Set();
+// Pause, die healthy() vorzeitig beendet, sobald wieder etwas ankommt
+const nap = (ms) =>
+  new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      naps.delete(done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    naps.add(done);
+  });
 const healthy = () => {
+  if (limited && Date.now() < pausedUntil) return;
   failures = 0;
   pausedUntil = 0;
+  limited = false;
+  for (const done of [...naps]) done();
 };
 const inflight = new Set();
 function abortable() {
@@ -225,13 +247,21 @@ async function quiet(path, options) {
 
 // 503 kann auch "Dienst antwortet gerade nicht" heißen: Eine bisher laufende Funktion fällt erst nach drei Fehlern aus
 let unavailableCount = 0;
+let unavailableAt = 0;
+let everAvailable = false;
 function unavailableSeen() {
-  unavailableCount += 1;
+  // Die Freunde-Seite fragt drei Listen zugleich: Zusammen sind sie ein Fehler, nicht drei
+  if (Date.now() - unavailableAt >= 5000) {
+    unavailableAt = Date.now();
+    unavailableCount += 1;
+  }
   trouble({ status: 503 });
   if (snapshot.available !== true || unavailableCount >= 3) set({ available: false });
 }
 function availableSeen() {
   unavailableCount = 0;
+  unavailableAt = 0;
+  everAvailable = true;
   if (snapshot.available !== true) set({ available: true });
 }
 
@@ -239,6 +269,8 @@ function availableSeen() {
 async function act(path, options) {
   try {
     const data = await request(path, options);
+    // Eine Aktion kam durch: Auch der Chat und die Listen müssen nicht länger pausieren
+    healthy();
     availableSeen();
     return data;
   } catch (err) {
@@ -423,7 +455,9 @@ function takeFirst(friendId, data) {
   const cachedFirst = chat.messages[0];
   const cachedLast = chat.messages.at(-1);
   const newest = incoming[0];
-  const gap = data?.hasMore === true && cachedLast && newest && idOf(cachedLast) < idOf(newest);
+  // Höhere Nummern als der Dienst selbst kennt: Die Freundschaft endete zwischendurch, der Verlauf begann von vorn
+  const restarted = Number.isInteger(data?.last) && cachedLast && idOf(cachedLast) > Math.max(data.last, idOf(incoming.at(-1) || {}) || 0);
+  const gap = restarted || (data?.hasMore === true && cachedLast && newest && idOf(cachedLast) < idOf(newest));
   const messages = gap ? incoming : merge(chat.messages, incoming);
   // Reicht der Zwischenspeicher schon weiter zurück als die Seite, bleibt die frühere Angabe zu hasMore
   const deeper = !gap && cachedFirst && newest && idOf(cachedFirst) < idOf(newest);
@@ -455,10 +489,9 @@ function take(friendId, data) {
   if (messages !== chat.messages) setChat(friendId, { messages });
   return incoming.length;
 }
-const lastId = (friendId) => {
-  const last = chatOf(friendId).messages.at(-1);
-  return last ? idOf(last) : 0;
-};
+// Bis wohin der Dienst geliefert hat. Bewusst nicht die letzte angezeigte Nachricht: Die eigene kommt gleich nach dem
+// Senden in den Verlauf, und was der Freund kurz davor schrieb (Abfrage im Funkloch verloren), bliebe sonst für immer aus.
+const reached = (data, before) => listOf(data).reduce((top, message) => (typeof idOf(message) === 'number' ? Math.max(top, idOf(message)) : idOf(message)), before);
 
 let readTimer = null;
 export async function markRead(friendId) {
@@ -474,17 +507,29 @@ const markReadLater = (friendId) => {
   readTimer = setTimeout(() => markRead(friendId).catch(() => {}), 600);
 };
 
-async function post(friendId, body, endpoint = 'messages') {
+// Jede Nachricht trägt eine Kennung (cid). Bleibt offen, ob sie ankam (Zeitüberschreitung, Verbindung weg), behält sie
+// der nächste Versuch mit demselben Inhalt: Der Dienst liefert dann die schon gespeicherte, statt sie doppelt anzulegen.
+// Ältere Dienste übergehen das Feld.
+const RESEND_MS = 10 * 60000;
+const unsure = new Map(); // Freund → { same, cid, at }
+const newCid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+async function post(friendId, content, endpoint = 'messages') {
   ok(friendId);
+  const same = JSON.stringify([endpoint, content]);
+  const old = unsure.get(friendId);
+  const cid = old?.same === same && Date.now() - old.at < RESEND_MS ? old.cid : newCid();
+  const body = { ...content, cid };
   setChat(friendId, { sending: true, error: null });
   try {
     const data = await act(`/threads/${friendId}/${endpoint}`, { method: 'POST', body });
+    if (unsure.get(friendId)?.cid === cid) unsure.delete(friendId);
     const message = data?.message || data;
     // Dieselbe Nachricht kann gleich noch einmal über den Long-Poll kommen: merge() erkennt sie an der id
     take(friendId, message && idOf(message) !== undefined ? [message] : []);
     setChat(friendId, { sending: false });
     return message;
   } catch (err) {
+    if (!err?.status || err.status >= 500) unsure.set(friendId, { same, cid, at: Date.now() });
     setChat(friendId, { sending: false, error: socialErrorText(err) });
     throw err;
   }
@@ -535,6 +580,7 @@ export function openChat(friendId) {
 
   (async () => {
     let first = true;
+    let cursor = 0;
     setChat(friendId, { loading: !chatOf(friendId).messages.length, error: null, gone: false });
     while (!loop.stopped) {
       if (document.hidden) {
@@ -542,13 +588,13 @@ export function openChat(friendId) {
         if (loop.stopped) break;
       }
       if (Date.now() < pausedUntil) {
-        await sleep(Math.min(pausedUntil - Date.now(), 5000));
+        await nap(Math.min(pausedUntil - Date.now(), 5000));
         continue;
       }
       loop.controller = new AbortController();
       const started = Date.now();
       try {
-        const path = first ? `/threads/${friendId}/messages?reactions=1` : `/threads/${friendId}/wait?reactions=1&after=${encodeURIComponent(lastId(friendId))}`;
+        const path = first ? `/threads/${friendId}/messages?reactions=1` : `/threads/${friendId}/wait?reactions=1&after=${encodeURIComponent(cursor)}`;
         const data = await request(path, {
           signal: loop.controller.signal,
           timeout: first ? 20000 : 40000,
@@ -556,6 +602,7 @@ export function openChat(friendId) {
         if (loop.stopped) break;
         healthy();
         availableSeen();
+        cursor = reached(data, cursor);
         const got = first ? takeFirst(friendId, data) : take(friendId, data);
         if (first || got) markReadLater(friendId);
         if (first) setChat(friendId, { loading: false, error: null });
@@ -566,19 +613,20 @@ export function openChat(friendId) {
         if (loop.stopped) break;
         if (err?.name === 'AbortError') continue;
         if (err?.status === 404) {
-          setChat(friendId, { loading: false, gone: true });
+          // Werden beide wieder Freunde, beginnt der Verlauf von vorn
+          setChat(friendId, { messages: [], hasMore: false, loading: false, gone: true });
           break;
         }
         if (err?.status === 503 && err.code === 'social_unavailable') {
           unavailableSeen();
           setChat(friendId, { loading: false });
-          await sleep(5000);
+          await nap(5000);
           continue;
         }
         trouble(err);
         // Schlägt schon das Öffnen fehl, braucht die Oberfläche den Fehler, sonst bleibt der Chat leer
         setChat(friendId, first ? { loading: false, error: socialErrorText(err) } : { loading: false });
-        await sleep(Math.max(2000, Math.min(pausedUntil - Date.now(), 30000)));
+        await nap(Math.max(2000, Math.min(pausedUntil - Date.now(), 30000)));
       }
     }
   })();
@@ -661,7 +709,7 @@ export function startSocial() {
     if (stopped || document.hidden || Date.now() < pausedUntil) return;
     const now = Date.now();
     if (snapshot.available === false) {
-      if (force || now - checkAt >= RECHECK_MS) {
+      if (force || now - checkAt >= (everAvailable ? RETURN_MS : RECHECK_MS)) {
         checkAt = now;
         refreshUnread();
       }
@@ -684,17 +732,32 @@ export function startSocial() {
     else tick(snapshot.available !== false);
   };
   document.addEventListener('visibilitychange', onVisibility);
+  // Das Netz ist zurück: nicht bis zum Ende einer minutenlangen Pause warten
+  const onReturn = (event) => {
+    if (event.type === 'app:reachability' && event.detail !== true) return;
+    if (!pausedUntil && snapshot.available !== false) return;
+    healthy();
+    tick(true);
+  };
+  window.addEventListener('online', onReturn);
+  window.addEventListener('app:reachability', onReturn);
   tick(true);
 
   return () => {
     stopped = true;
     clearInterval(timer);
     document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('online', onReturn);
+    window.removeEventListener('app:reachability', onReturn);
     abortAll();
     closeChat();
     listWatchers = 0;
+    limited = false;
     healthy();
+    unsure.clear();
     unavailableCount = 0;
+    unavailableAt = 0;
+    everAvailable = false;
     snapshot = initial();
     listeners.forEach((listener) => listener());
   };

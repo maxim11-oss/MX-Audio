@@ -3,32 +3,29 @@
 // Teststand wie checklist.test.mjs. Aufruf: node --test test/ui/focus.test.mjs
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, findChromium } from './browser.mjs';
-import { startStack } from './checklistStack.mjs';
+import { HOME, sleep, startAll, UI } from './helpers.mjs';
 
-const skip = findChromium() ? false : 'Kein Chromium gefunden';
 let stack;
 let browser;
+let stopAll;
 let pc;
 
 before(async () => {
-  if (skip) return;
-  stack = await startStack();
-  browser = await launchBrowser();
+  if (UI.skip) return;
+  ({ stack, browser, stop: stopAll } = await startAll());
   pc = await browser.newPage();
   await pc.resize(1400, 900, false);
   await pc.goto(stack.web);
-  await pc.waitFor('!!document.querySelector(".track, .card")', 'Startseite', 30000);
+  await pc.waitFor(HOME, 'Startseite', 30000);
 });
 after(async () => {
-  await browser?.close();
-  await stack?.stop();
+  await stopAll?.();
 });
 
 const CARD = `[...document.querySelectorAll(".card")].find((e) => e.innerText.split("\\n")[0] === "Graduation")`;
 const ACTIVE = `(() => { const a = document.activeElement; return { tag: a.tagName, text: a.innerText?.split('\\n')[0] || '' }; })()`;
 
-test('Album per Tastatur öffnen: Fokus auf der Überschrift, Zurück: Fokus auf der Karte', { skip }, async () => {
+test('Album per Tastatur öffnen: Fokus auf der Überschrift, Zurück: Fokus auf der Karte', UI, async () => {
   // Eine Taste vorweg, damit der Browser die Bedienung als Tastatur wertet (:focus-visible)
   await pc.waitFor(`!!(${CARD})`, 'Karte Graduation', 30000);
   await pc.press('Shift');
@@ -40,12 +37,12 @@ test('Album per Tastatur öffnen: Fokus auf der Überschrift, Zurück: Fokus auf
   await pc.waitFor(`(${CARD}) === document.activeElement`, 'Fokus zurück auf der Karte');
 });
 
-test('Album mit der Maus öffnen: Fokus wandert nicht auf die Überschrift', { skip }, async () => {
-  await new Promise((resolve) => setTimeout(resolve, 600));
+test('Album mit der Maus öffnen: Fokus wandert nicht auf die Überschrift', UI, async () => {
   await pc.eval('document.activeElement.blur()');
   await pc.click(`js:${CARD}`);
   await pc.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === 'Graduation')`, 'Albumseite');
-  await new Promise((resolve) => setTimeout(resolve, 600));
+  // Der Fokus dürfte auch verspätet nicht wandern
+  await sleep(600);
   assert.notEqual((await pc.eval(ACTIVE)).tag, 'H1');
   await pc.eval('history.back()');
   await pc.waitFor(`(${CARD}) === document.activeElement`, 'Fokus zurück auf der Karte');
@@ -53,7 +50,7 @@ test('Album mit der Maus öffnen: Fokus wandert nicht auf die Überschrift', { s
 
 // Schalter per Tastatur (Gutachten Design H1): Die Leertaste legt einen fokussierten Schalter um und startet nicht
 // die Wiedergabe; nach einem Mausklick bliebe sie Play/Pause (dafür gibt es den Leertasten-Test in checklist).
-test('Einstellungen: Leertaste legt einen Schalter mit Tastaturfokus um', { skip }, async () => {
+test('Einstellungen: Leertaste legt einen Schalter mit Tastaturfokus um', UI, async () => {
   await pc.goto(`${stack.web}#settings`);
   await pc.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', code: 'Comma', ctrlKey: true, bubbles: true }))`);
   // Seit „Einstellungen neu“ (0.10.18) öffnet zuerst „Konto und Server“ ohne Schalter: Wiedergabe wählen

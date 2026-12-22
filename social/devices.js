@@ -16,9 +16,17 @@ const MAX_DEVICES = 8;
 const MAX_PENDING = 20;
 // Befehle ohne Quittung so lange aufheben, länger nicht: Ein „Pause“ von vor Minuten soll nicht mehr wirken
 const COMMAND_TTL = 60_000;
+// Was Musik startet, verfällt früher: Ein Gerät, das nach einer halben Minute aufwacht, soll nicht unverhofft losspielen.
+// Die App kann mit ttl eine kürzere Frist nennen (sie wartet beim Umziehen nur ein paar Sekunden).
+const START_TTL = 20_000;
+const STARTING = new Set(['play', 'load', 'handoff']);
+// Kürzere Lücken (Titelwechsel, Puffern) zählen nicht als neuer Beginn der Wiedergabe
+const RESTART_GAP = 1500;
 // Laufende Nummer der Befehle. Sie beginnt bei der Startzeit des Dienstes und wächst damit auch über einen Neustart
 // hinweg, sodass eine App mit einer alten Quittung neue Befehle nie für schon erledigt hält.
 let lastSeq = Date.now();
+// Laufende Nummer, wann ein Gerät zu spielen begann: eine Reihenfolge für alle, unabhängig von den Uhren der Geräte
+let lastStart = 0;
 const sent = ({ name, arg, seq }) => ({ name, arg, seq });
 // Höchstens so viele Titel zieht eine Warteschlange mit um
 const MAX_QUEUE = 100;
@@ -90,6 +98,7 @@ function cleanUpcoming(list) {
   return out;
 }
 
+const gain = (value) => (Number.isFinite(value) ? Math.max(-60, Math.min(60, value)) : null);
 // Ein Titel der mitziehenden Warteschlange: nur bekannte Felder, begrenzt. null, wenn er unbrauchbar ist.
 function cleanTrack(track) {
   if (!track || typeof track !== 'object' || track.spotify || typeof track.id !== 'string' || !TRACK_ID.test(track.id) || typeof track.name !== 'string') return null;
@@ -105,17 +114,28 @@ function cleanTrack(track) {
     durationMs: number(track.durationMs, 0, 86_400_000),
     favorite: Boolean(track.favorite),
     hasLyrics: Boolean(track.hasLyrics),
-    gainDb: Number.isFinite(track.gainDb) ? Math.max(-60, Math.min(60, track.gainDb)) : null,
+    gainDb: gain(track.gainDb),
+    albumGainDb: gain(track.albumGainDb),
   };
 }
 
-// arg von "load": { queue, index, position, playing, origin }; null, wenn etwas nicht stimmt (auch bei einem Spotify-Titel)
+// arg von "load": { queue, index, position, playing, origin } und wahlweise shuffle, repeat, order (Reihenfolge ohne Zufall); null, wenn etwas nicht stimmt (auch bei einem Spotify-Titel)
 function cleanLoad(arg) {
   if (!arg || typeof arg !== 'object' || !Array.isArray(arg.queue) || !arg.queue.length || arg.queue.length > MAX_QUEUE) return null;
   const queue = arg.queue.map(cleanTrack);
   if (queue.some((track) => !track)) return null;
   const index = Number.isInteger(arg.index) ? Math.max(0, Math.min(queue.length - 1, arg.index)) : 0;
-  return { queue, index, position: number(arg.position, 0, 86400), playing: Boolean(arg.playing), ...(cleanOrigin(arg.origin) && { origin: cleanOrigin(arg.origin) }) };
+  return {
+    queue,
+    index,
+    position: number(arg.position, 0, 86400),
+    playing: Boolean(arg.playing),
+    ...(cleanOrigin(arg.origin) && { origin: cleanOrigin(arg.origin) }),
+    ...(typeof arg.shuffle === 'boolean' && { shuffle: arg.shuffle }),
+    ...(REPEATS.has(arg.repeat) && { repeat: arg.repeat }),
+    // Jede Stelle der Warteschlange genau einmal
+    ...(Array.isArray(arg.order) && arg.order.length === queue.length && new Set(arg.order).size === queue.length && arg.order.every((n) => Number.isInteger(n) && n >= 0 && n < queue.length) && { order: arg.order }),
+  };
 }
 
 export function createDevices() {
@@ -136,6 +156,17 @@ export function createDevices() {
     return devices || null;
   }
 
+  // Die wartenden Anfragen der anderen kommen leer zurück, damit sie nachsehen. Wartet eines gerade nicht (es sieht eben
+  // nach oder führt einen Befehl aus), kommt seine nächste Anfrage sofort zurück; sonst fiele die Änderung unter den Tisch.
+  function wakeOthers(devices, id) {
+    for (const [other, device] of devices) {
+      if (other === id) continue;
+      if (device.waiter) device.waiter([]);
+      // Vor seiner ersten Anfrage sieht ein Gerät ohnehin nach
+      else if (device.acks !== undefined) device.missed = true;
+    }
+  }
+
   // Ein Gerät meldet seinen Stand (auch ohne Titel: dann ist es "idle"). Ab meldet es sich mit leave: true; so
   // meldeten sich ältere Apps auch mit state: null ab.
   function report(userId, id, body) {
@@ -146,27 +177,34 @@ export function createDevices() {
     if (!state || body?.leave === true) {
       known?.waiter?.([]);
       devices.delete(id);
+      if (known) wakeOthers(devices, id);
       if (!devices.size) users.delete(userId);
       return true;
     }
     if (!known && devices.size >= MAX_DEVICES) return false;
     const device = known || { pending: [], waiter: null };
-    const changed = !known || known.state.playing !== state.playing || known.state.track?.name !== state.track?.name || known.state.track?.id !== state.track?.id;
+    const name = text(body.name, 40) || 'Gerät';
+    const changed = !known || known.name !== name || known.state.playing !== state.playing || known.state.track?.name !== state.track?.name || known.state.track?.id !== state.track?.id;
     // Wann das Gerät zuletzt gespielt hat (Serverzeit): Solange es spielt, bei jeder Meldung; endet das Spielen, mit
     // der Meldung der Pause. So erkennt die App, welches Gerät "aktiv" ist, wenn man irgendwo Play drückt.
     if (state.playing || known?.state?.playing) device.playedAt = Date.now();
-    Object.assign(device, { name: text(body.name, 40) || 'Gerät', kind: body.kind === 'phone' ? 'phone' : 'computer', tablet: body.tablet === true, state, at: Date.now(), seen: Date.now(), lostAt: null });
+    // Meldet es sich schon spielend an (Dienst neu gestartet), ist der Beginn unbekannt (0)
+    if (state.playing && known && !known.state.playing && Date.now() - (known.stoppedAt ?? 0) >= RESTART_GAP) device.start = lastStart += 1;
+    if (!state.playing && known?.state.playing) device.stoppedAt = Date.now();
+    Object.assign(device, { name, kind: body.kind === 'phone' ? 'phone' : 'computer', tablet: body.tablet === true, state, at: Date.now(), seen: Date.now(), lostAt: null });
     devices.set(id, device);
-    // Titel oder Pause gewechselt: Die wartenden Anfragen der anderen kommen leer zurück, damit sie nachsehen. Im
-    // Hintergrund bremst Android Zeitgeber, aber keine Antworten; so stimmt dort die Benachrichtigung.
-    if (changed) for (const [other, { waiter }] of devices) if (other !== id) waiter?.([]);
+    // Titel, Pause oder Name gewechselt: Die anderen sehen nach. Im Hintergrund bremst Android Zeitgeber, aber keine
+    // Antworten; so stimmt dort die Benachrichtigung.
+    if (changed) wakeOthers(devices, id);
     return true;
   }
 
-  // Alle Geräte des Kontos außer dem fragenden; die Stelle im Titel läuft seit der letzten Meldung weiter
+  // Alle Geräte des Kontos außer dem fragenden; die Stelle im Titel läuft seit der letzten Meldung weiter.
+  // newer: spielt und begann später als das fragende Gerät (die App hält es dann nicht an, siehe takeOver)
   function list(userId, self) {
     const devices = devicesOf(userId);
     if (!devices) return [];
+    const mine = devices.get(self)?.start;
     return [...devices]
       .filter(([id]) => id !== self)
       .map(([id, device]) => {
@@ -176,7 +214,7 @@ export function createDevices() {
         const until = gone ? Math.min(now, device.lostAt ?? device.at) : now;
         const state = gone ? { ...device.state, playing: false } : device.state;
         const position = device.state.playing ? Math.min(state.duration || Infinity, state.position + (until - device.at) / 1000) : state.position;
-        return { id, name: device.name, kind: device.kind, ...(device.tablet && { tablet: true }), ...state, position, playedAgo: device.playedAt ? now - device.playedAt : null };
+        return { id, name: device.name, kind: device.kind, ...(device.tablet && { tablet: true }), ...state, position, ...(state.playing && mine && device.start > mine && { newer: true }), playedAgo: device.playedAt ? now - device.playedAt : null };
       });
   }
 
@@ -196,10 +234,14 @@ export function createDevices() {
     device.lostAt = null;
     device.acks = Number.isSafeInteger(ack) && ack >= 0;
     const now = Date.now();
-    device.pending = device.pending.filter((command) => (!device.acks || command.seq > ack) && now - command.at < COMMAND_TTL);
+    device.pending = device.pending.filter((command) => (!device.acks || command.seq > ack) && now - command.at < command.ttl);
     // Nur eine wartende Anfrage je Gerät: Die ältere kommt leer zurück
     device.waiter?.([]);
     if (device.pending.length) return Promise.resolve(deliver(device));
+    if (device.missed) {
+      device.missed = false;
+      return Promise.resolve([]);
+    }
     return new Promise((resolve) => {
       const done = (commands) => {
         clearTimeout(timer);
@@ -264,7 +306,10 @@ export function createDevices() {
       if (typeof body.arg !== 'string' || !ID.test(body.arg) || body.arg === id || !devicesOf(userId)?.has(body.arg)) return null;
       arg = body.arg;
     }
-    const command = { name, arg, seq: (lastSeq += 1), at: Date.now() };
+    // Reißt die Verbindung ab und kommt nicht wieder, ist die App dort weg: gleich sagen statt den anderen warten lassen
+    if ((name === 'load' || name === 'handoff') && device.lostAt && Date.now() - device.lostAt > LOST) return false;
+    const most = STARTING.has(name) ? START_TTL : COMMAND_TTL;
+    const command = { name, arg, seq: (lastSeq += 1), at: Date.now(), ttl: Number.isFinite(body.ttl) ? Math.max(1000, Math.min(most, body.ttl)) : most };
     // Regler schicken viele Werte hintereinander und load/handoff ersetzen einander: Nur der letzte zählt
     if (REPLACING.has(name)) device.pending = device.pending.filter((old) => old.name !== name);
     device.pending.push(command);

@@ -4,12 +4,11 @@
 // Aufruf: node --test test/ui/widget.test.mjs
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, findChromium } from './browser.mjs';
-import { startStack } from './checklistStack.mjs';
+import { HOME, sleep, startAll, UI } from './helpers.mjs';
 
-const skip = findChromium() ? false : 'Kein Chromium gefunden';
 let stack;
 let browser;
+let stopAll;
 let pad;
 
 // Stellt sich als Capacitor unter Android vor. Was an StatsWidget geht, landet in window.__widget; die Adresse, mit der
@@ -63,10 +62,9 @@ function fakeAndroid() {
 }
 
 before(async () => {
-  if (skip) return;
-  stack = await startStack();
+  if (UI.skip) return;
   // In der App holt das Gerät die Daten von Jellyfin, ohne die Grenzen eines Browsers
-  browser = await launchBrowser({ args: ['--disable-web-security'] });
+  ({ stack, browser, stop: stopAll } = await startAll({ browser: { args: ['--disable-web-security'] } }));
   pad = await browser.newPage({ width: 1200, height: 800, mobile: true });
   await pad.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${fakeAndroid})()` });
   await pad.goto(stack.web);
@@ -82,16 +80,15 @@ before(async () => {
     localStorage.setItem('test.songs', JSON.stringify(songs.map((item) => item.Id)));
   });
   await pad.reload();
-  await pad.waitFor('!!document.querySelector(".track, .card")', 'Startseite', 30000);
+  await pad.waitFor(HOME, 'Startseite', 30000);
 });
 after(async () => {
-  await browser?.close();
-  await stack?.stop();
+  await stopAll?.();
 });
 
 const statsShown = `[...document.querySelectorAll('.stats')].some((e) => e.offsetParent)`;
 
-test('Widget bekommt nach dem Start die Woche, das Cover nur einmal', { skip }, async () => {
+test('Widget bekommt nach dem Start die Woche, das Cover nur einmal', UI, async () => {
   const first = await pad.waitFor(`window.__widget.calls.find((c) => c.method === 'set')`, 'Zahlen fürs Widget', 30000);
   const stats = await pad.run(async () => (await import('/src/api.js')).api('/music/stats?range=7'));
   assert.match(first.week, /^\d{4}-\d\d-\d\d$/);
@@ -112,7 +109,7 @@ test('Widget bekommt nach dem Start die Woche, das Cover nur einmal', { skip }, 
     delete document.visibilityState;
   };
   await pad.run(hide);
-  await new Promise((resolve) => setTimeout(resolve, 800));
+  await sleep(800);
   assert.equal(await pad.eval('window.__widget.calls.length'), 1);
   await pad.eval('window.__widget.placed = true');
   await pad.run(hide);
@@ -121,7 +118,7 @@ test('Widget bekommt nach dem Start die Woche, das Cover nur einmal', { skip }, 
   assert.equal(second.cover, undefined);
 });
 
-test('Antippen öffnet die Statistik, auch über einem offenen Fenster', { skip }, async () => {
+test('Antippen öffnet die Statistik, auch über einem offenen Fenster', UI, async () => {
   assert.equal(await pad.eval(statsShown), false);
   await pad.eval(`window.__openUrl('mxaudio://etwas-anderes')`);
   assert.equal(await pad.eval(statsShown), false);
@@ -134,14 +131,14 @@ test('Antippen öffnet die Statistik, auch über einem offenen Fenster', { skip 
   await pad.waitFor(`document.querySelectorAll('dialog[open]').length === 0`, 'Einstellungen zu');
 });
 
-test('Antippen startet die App gleich in der Statistik', { skip }, async () => {
+test('Antippen startet die App gleich in der Statistik', UI, async () => {
   await pad.eval(`localStorage.setItem('musikapp.tab', JSON.stringify('discover')); sessionStorage.setItem('test.launchUrl', 'mxaudio://statistik')`);
   await pad.reload();
   await pad.waitFor(statsShown, 'Statistik nach Kaltstart', 30000);
   assert.deepEqual(pad.errors, []);
 });
 
-test('Abgemeldet: Das Widget wird geleert', { skip }, async () => {
+test('Abgemeldet: Das Widget wird geleert', UI, async () => {
   await pad.run(async () => (await import('/src/native/server.js')).handle('POST', '/music/disconnect', {}));
   await pad.run(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });

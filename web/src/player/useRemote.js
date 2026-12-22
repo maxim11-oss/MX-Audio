@@ -1,6 +1,7 @@
 // Steuerung von außen: window.musikapp (Infobereich, Menüleiste, Fernbedienung), MX Connect (Umziehen, Befehle)
 import { useCallback, useEffect } from 'react';
-import { castWindow, queueTargetIndex, upcomingShort } from '../devicesClaim.js';
+import { queueTargetIndex, upcomingShort } from '../devicesClaim.js';
+import { castState, plainOrder } from '../devicesHandover.js';
 import { REPEAT_NEXT } from './contexts.jsx';
 import { CAST_LIMIT, castTrack } from './track.js';
 import { fresh } from '../queueEntries.js';
@@ -52,7 +53,11 @@ export function useRemote(R, p) {
       const wantPlay = Boolean(data.playing);
       const same = trackRef.current?.id === list[at].id;
       pendingLoad.current = { id: list[at].id, position: from, playing: wantPlay };
-      orderRef.current = list;
+      // Zufall und Wiederholen ziehen mit um (ältere Apps und Dienste schicken sie nicht: dann bleibt es, wie es hier war).
+      // toggleShuffle mischt dabei noch die alte Reihe; setQueue danach ersetzt sie.
+      if (typeof data.shuffle === 'boolean' && data.shuffle !== shuffle) toggleShuffle();
+      if (REPEAT_NEXT[data.repeat]) setRepeat(data.repeat);
+      orderRef.current = plainOrder(list, data.order);
       setOrigin(data.origin?.label ? data.origin : null);
       setQueue(list);
       setIndex(at);
@@ -65,7 +70,7 @@ export function useRemote(R, p) {
       }
       return true;
     },
-    [seek, toggle, pauseNow] // eslint-disable-line react-hooks/exhaustive-deps
+    [seek, toggle, pauseNow, shuffle, toggleShuffle] // eslint-disable-line react-hooks/exhaustive-deps
   );
   remote.current = {
     toggle,
@@ -82,8 +87,8 @@ export function useRemote(R, p) {
     // Ohne laufenden oder geladenen Titel und bei Spotify gibt es nichts zum Mitnehmen
     snapshot: () => {
       if (!track || track.spotify) return null;
-      const part = castWindow(queue, index, CAST_LIMIT, castTrack);
-      return part && { ...part, position: positionRef.current, playing, ...(origin && { origin }) };
+      const part = castState({ queue, index, shuffle, order: orderRef.current }, CAST_LIMIT, castTrack);
+      return part && { ...part, repeat, position: positionRef.current, playing, ...(origin && { origin }) };
     },
     state: () => ({
       track: shown

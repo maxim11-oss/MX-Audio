@@ -3,7 +3,8 @@ import path from 'node:path';
 
 // Speicher für Freunde, Chat und Freigaben: social.json (Profile, Beziehungen, Thread-Zähler), shares.json und
 // je Paar eine Nachrichtendatei chat/<idA>_<idB>.jsonl (sortiertes Paar, nur anhängen). Geschrieben wird immer
-// in eine tmp-Datei und dann umbenannt. Täglich entsteht eine Kopie in backup/, sieben bleiben.
+// in eine tmp-Datei und dann umbenannt. Täglich entsteht eine Kopie in backup/, sieben bleiben. Pins, Bibliothek,
+// Wunschlisten und die anderen einzelnen Dateien des Dienstes laufen über open() denselben Weg.
 
 export const ID = /^[0-9a-f]{32}$/;
 // Fehler, die bis zur App durchgehen dürfen (alles andere wird zu 502)
@@ -28,9 +29,16 @@ const dayOf = (t) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-function writeAtomic(file, text) {
+// sync: erst auf das Laufwerk, dann umbenennen, sonst kann nach einem Stromausfall eine leere Datei dastehen
+function writeAtomic(file, text, sync = false) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(`${file}.tmp`, text, { mode: 0o600 });
+  const handle = fs.openSync(`${file}.tmp`, 'w', 0o600);
+  try {
+    fs.writeFileSync(handle, text);
+    if (sync) fs.fsyncSync(handle);
+  } finally {
+    fs.closeSync(handle);
+  }
   fs.renameSync(`${file}.tmp`, file);
 }
 
@@ -49,8 +57,9 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     }
   };
 
-  // Hauptdatei lesen; ist sie beschädigt oder weg, gilt das neueste brauchbare Backup
-  function load(name, fresh) {
+  // Hauptdatei lesen; ist sie beschädigt oder weg, gilt das neueste brauchbare Backup. strict: ohne brauchbaren Stand
+  // lieber nicht starten als leer anfangen.
+  function load(name, fresh, strict = false) {
     const file = path.join(dir, `${name}.json`);
     const parse = (text) => {
       const value = JSON.parse(text);
@@ -70,17 +79,25 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
         const data = parse(fs.readFileSync(path.join(backupDir, backup), 'utf8'));
         log.error(`${name}.json ${broken ? 'ist beschädigt' : 'fehlt'}, Rückfall auf ${backup}.`);
         if (broken) fs.renameSync(file, `${file}.defekt-${Date.now()}`);
-        writeAtomic(file, JSON.stringify(data));
+        writeAtomic(file, JSON.stringify(data), true);
         return data;
       } catch {
         // dieses Backup ist auch kaputt: das nächste ältere versuchen
       }
     }
+    if (broken && strict) throw new Error(`${file} ist beschädigt: ${broken.message}`);
     if (broken) {
       log.error(`${name}.json ist beschädigt und es gibt kein Backup (${broken.message}). Die Datei wird beiseitegelegt.`);
       fs.renameSync(file, `${file}.defekt-${Date.now()}`);
     }
     return fresh();
+  }
+
+  // Eine weitere Datei des Dienstes: { data, save }. copies false: ohne tägliche Kopie (Zugangsdaten sollen nach dem
+  // Löschen nicht im Backup weiterleben).
+  function open(name, { strict = false, copies = true } = {}) {
+    const data = load(name, () => ({}), strict);
+    return { data, save: () => persist(name, data, copies, strict) };
   }
 
   const social = load('social', () => ({ profiles: {}, relations: {}, threads: {} }));
@@ -124,13 +141,27 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     }
   }
 
-  function persist(name, data) {
+  function persist(name, data, copies = true, strict = false) {
     const text = JSON.stringify(data);
-    writeAtomic(path.join(dir, `${name}.json`), text);
+    writeAtomic(path.join(dir, `${name}.json`), text, true);
+    if (!copies) return;
     try {
-      backup(name, text);
+      // Bei strict ist die Kopie nie älter als die Datei: Ein alter Stand zeigte ein ausgeblendetes Konto wieder
+      if (strict) writeBackup(name, text);
+      else backup(name, text);
     } catch (err) {
       log.error(`Backup von ${name}.json fehlgeschlagen: ${err.message}`);
+      // Lieber gar keine Kopie als eine alte (siehe oben): Ohne brauchbaren Stand startet der Dienst nicht
+      if (strict) dropBackups(name);
+    }
+  }
+  function dropBackups(name) {
+    for (const old of backupsOf(name)) {
+      try {
+        fs.rmSync(path.join(backupDir, old), { force: true });
+      } catch (err) {
+        log.error(`Alte Kopie ${old} ließ sich nicht löschen: ${err.message}`);
+      }
     }
   }
 
@@ -235,7 +266,12 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
   function readWrapped(key, id) {
     const [entry] = readPage(key, { before: id + 1, limit: 1 }).messages;
     if (!entry?.wrapped || entry.id !== id) throw notFound();
-    return fs.readFileSync(imagePath(key, id), 'base64');
+    try {
+      return fs.readFileSync(imagePath(key, id), 'base64');
+    } catch (err) {
+      if (err.code === 'ENOENT') throw notFound();
+      throw err;
+    }
   }
 
   // Der ganze Rückblick zu einer Karte, null wenn nur die Karte geschickt wurde
@@ -293,7 +329,7 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     const list = readAll(key);
     if (list.length <= maxMessages) return;
     const keep = list.slice(list.length - maxMessages);
-    writeAtomic(chatFile(key), keep.map((m) => `${JSON.stringify(m)}\n`).join(''));
+    writeAtomic(chatFile(key), keep.map((m) => `${JSON.stringify(m)}\n`).join(''), true);
     cache.delete(key);
     cache.set(key, { ...stamp(key), list: keep });
     counts.set(key, keep.length);
@@ -342,6 +378,7 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
 
   return {
     dir,
+    open,
     social,
     shares,
     entries,

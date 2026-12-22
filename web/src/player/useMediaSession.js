@@ -35,13 +35,20 @@ export function useMediaSession(R, p) {
           artwork: shown.imageId ? [{ src: cover(shown.imageId, 512), sizes: '512x512' }] : [],
         })
       : null;
-    session.setActionHandler('play', toggle);
-    session.setActionHandler('pause', toggle);
+    // Beide Tasten getrennt: Ein „Pause“ des Systems, wenn schon Pause ist, darf nichts anspielen (und umgekehrt)
+    session.setActionHandler('play', () => !remote.current.playing && toggle());
+    session.setActionHandler('pause', () => remote.current.playing && toggle());
     session.setActionHandler('previoustrack', previous);
     session.setActionHandler('nexttrack', () => next());
     session.setActionHandler('seekbackward', () => seek(positionRef.current - 10));
     session.setActionHandler('seekforward', () => seek(positionRef.current + 10));
   }, [shown, toggle, previous, next, seek]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Während einer Störung steht das Element, der Knopf aber auf Pause: Ohne diese Angabe schickte die Taste am Gerät
+  // „Play“, und die Versuche ließen sich damit nicht anhalten
+  useEffect(() => {
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = !shown ? 'none' : playing ? 'playing' : 'paused';
+  }, [shown, playing]);
 
   // Die Benachrichtigung der Android-App zeigt Stand und Fortschritt; gespult wird dort selbst weiter
   const reportNative = useCallback(() => {

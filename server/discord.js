@@ -8,17 +8,25 @@ const HANDSHAKE = 0;
 const FRAME = 1;
 const CLOSE = 2;
 const RETRY_MS = 20000;
+// So lange darf Discord nach dem Verbinden bis zur Anmeldung brauchen (beim Hochfahren nimmt es an und schweigt)
+const READY_MS = 10000;
 
-const pipe = (n) => (process.platform === 'win32' ? `\\\\?\\pipe\\discord-ipc-${n}` : `${process.env.XDG_RUNTIME_DIR || process.env.TMPDIR || '/tmp'}/discord-ipc-${n}`);
+// Discord öffnet je nach Installation discord-ipc-0 bis -9; unter Linux liegen sie bei Flatpak und Snap in einem
+// eigenen Unterordner
+export function pipes(platform = process.platform, env = process.env) {
+  const folders = platform === 'win32' ? ['\\\\?\\pipe\\'] : ['', 'app/com.discordapp.Discord/', 'snap.discord/'].map((sub) => `${env.XDG_RUNTIME_DIR || env.TMPDIR || '/tmp'}/${sub}`);
+  return folders.flatMap((folder) => Array.from({ length: 10 }, (_, n) => `${folder}discord-ipc-${n}`));
+}
 // Discord verlangt mindestens zwei und höchstens 128 Zeichen je Text
 const text = (value) => {
   const clean = String(value || '').trim().slice(0, 128);
   return clean.length === 1 ? `${clean} ` : clean || undefined;
 };
 
-export function createPresence() {
+export function createPresence({ paths = pipes(), retryMs = RETRY_MS, readyMs = READY_MS } = {}) {
   let clientId = null;
   let socket = null;
+  let attempt = null; // Verbindungsversuch, der noch läuft
   let ready = false;
   let wanted = null;
   let timer = null;
@@ -36,39 +44,51 @@ export function createPresence() {
   };
   const later = () => {
     clearTimeout(timer);
-    if (clientId && status !== 'invalid') timer = setTimeout(() => connect(), RETRY_MS);
+    if (clientId && status !== 'invalid') timer = setTimeout(() => connect(), retryMs);
   };
   const drop = () => {
-    const old = socket;
+    const old = [socket, attempt];
     socket = null;
+    attempt = null;
     ready = false;
-    old?.destroy();
+    for (const one of old) one?.destroy();
   };
 
-  // Discord öffnet je nach Installation discord-ipc-0 bis -9; die erste, die antwortet, gilt
+  // Die erste Adresse, die antwortet, gilt
   function connect(n = 0) {
-    if (!clientId || socket || n > 9) {
-      if (n > 9) {
-        status = 'waiting';
-        later();
-      }
+    if (!clientId || socket || attempt) return;
+    if (n >= paths.length) {
+      status = 'waiting';
+      later();
       return;
     }
-    const attempt = net.createConnection(pipe(n));
+    const own = net.createConnection(paths[n]);
+    attempt = own;
     let buffer = Buffer.alloc(0);
-    attempt.once('error', () => {
-      attempt.destroy();
-      if (socket === attempt) {
+    own.on('error', () => {
+      own.destroy();
+      if (socket === own) {
         drop();
         status = 'waiting';
         later();
-      } else connect(n + 1);
+      } else if (attempt === own) {
+        attempt = null;
+        connect(n + 1);
+      }
     });
-    attempt.once('connect', () => {
-      socket = attempt;
+    own.once('connect', () => {
+      // Inzwischen aus oder mit anderer ID eingerichtet
+      if (attempt !== own) return own.destroy();
+      attempt = null;
+      socket = own;
       send(HANDSHAKE, { v: 1, client_id: clientId });
+      setTimeout(() => {
+        if (socket !== own || ready) return;
+        drop();
+        later();
+      }, readyMs).unref();
     });
-    attempt.on('data', (chunk) => {
+    own.on('data', (chunk) => {
       buffer = Buffer.concat([buffer, chunk]);
       while (buffer.length >= 8 && buffer.length >= 8 + buffer.readInt32LE(4)) {
         const op = buffer.readInt32LE(0);
@@ -94,8 +114,8 @@ export function createPresence() {
         }
       }
     });
-    attempt.once('close', () => {
-      if (socket !== attempt) return;
+    own.once('close', () => {
+      if (socket !== own) return;
       drop();
       if (status === 'connected') status = 'waiting';
       later();
@@ -128,7 +148,7 @@ export function createPresence() {
           }
         : null;
       if (ready) push();
-      else if (clientId && !socket) connect();
+      else if (clientId && !socket && status !== 'invalid') connect();
     },
   };
 }

@@ -24,6 +24,8 @@ const WAIT_EXTRA = 1500;
 const WAIT_INDEX = 2500;
 // Bibliothek in Seiten: Am Handy geht jede Antwort durch die Capacitor-Brücke, eine einzige mit ~14 MB hing dort
 export const PAGE = 2000;
+// So viele Millisekunden rechnet der Aufbau am Stück, dann ist die Oberfläche (Handy) oder eine andere Route dran
+const SLICE = 8;
 const FIELDS = 'People,ArtistItems,Album,AlbumId,ProductionYear,AlbumArtist,ProviderIds';
 // In der Android-App läuft dieser Teil im UI-Thread der WebView (Browser-Kontext); am PC unter Node nicht
 const inBrowser = typeof window !== 'undefined';
@@ -208,7 +210,9 @@ function sameResolution(before, after) {
 
 // Ein Titel aus dem Jellyfin-Eintrag: { track, lib, item }. lib: Schlüssel, deren Name aus der Bibliothek stammt.
 function makeTrack(raw, resolve, extras, enrich) {
-  const item = enrich(raw);
+  // enrich ergänzt Gäste im Eintrag selbst. Hier arbeitet es auf einer Kopie: Stünden die Gäste danach in der gemerkten
+  // Liste, sähe jeder Titel mit „(feat. …)“ beim nächsten Vergleich mit Jellyfin geändert aus (changedTracks)
+  const item = enrich({ ...raw });
   const artists = (item.Artists?.length ? item.Artists : item.AlbumArtist ? [item.AlbumArtist] : []).filter(Boolean);
   const artistImages = new Map((item.ArtistItems || []).map((artist) => [resolve(artist.Name), artist.Id]));
   const people = new Map();
@@ -266,8 +270,13 @@ export async function buildIndex(items, extras = {}, enrich = (item) => item, pa
   const resolve = makeResolver(extras);
   let count = 0;
   let order = 0;
+  let since = Date.now();
   for (const raw of items) {
-    if (pause && ++count % 500 === 0) await pause();
+    // Nach Zeit statt nach Titeln: Ein Handy rechnet vielfach langsamer als ein PC
+    if (pause && ++count % 25 === 0 && Date.now() - since >= SLICE) {
+      await pause();
+      since = Date.now();
+    }
     if (!raw?.Id) continue;
     const { track, lib, item } = makeTrack(raw, resolve, extras, enrich);
     tracks.set(track.id, track);
@@ -538,31 +547,32 @@ export async function loadTracks(library, page = PAGE, parallel = inBrowser ? 2 
       limit: String(page),
     }).then((data) => {
       if (!data) throw new Error('Jellyfin ist nicht verbunden.');
-      return data;
+      // Sofort verkleinern: Sonst liegt die ganze Bibliothek bis zur letzten Seite in voller Größe im Speicher
+      const raw = data.Items || [];
+      return { total: data.TotalRecordCount, count: raw.length, items: raw.filter((item) => item?.Id).map(compact) };
     });
   const first = await ask(0);
-  const pages = [first.Items || []];
-  const total = first.TotalRecordCount;
+  const pages = [first];
+  const total = first.total;
   if (total) {
     // Gesamtzahl bekannt: restliche Seiten in Wellen zu je `parallel`
     const starts = [];
     for (let start = page; start < total; start += page) starts.push(start);
     for (let i = 0; i < starts.length; i += parallel) {
       const batch = await Promise.all(starts.slice(i, i + parallel).map(ask));
-      pages.push(...batch.map((data) => data.Items || []));
+      pages.push(...batch);
     }
   } else {
     // Ohne Gesamtzahl: weiter, bis eine Seite nicht mehr voll ist
-    for (let start = page; pages.at(-1).length >= page; start += page) pages.push((await ask(start)).Items || []);
+    for (let start = page; pages.at(-1).count >= page; start += page) pages.push(await ask(start));
   }
   const seen = new Set();
   const items = [];
   // Die Release-Id des Albums reicht einmal je Album (spart Platz im Index und in dna-library.json)
   const withMbid = new Set();
-  for (const item of pages.flat()) {
-    if (item?.Id && !seen.has(item.Id)) {
-      seen.add(item.Id);
-      const small = compact(item);
+  for (const small of pages.flatMap((part) => part.items)) {
+    if (!seen.has(small.Id)) {
+      seen.add(small.Id);
       if (small.ProviderIds) {
         if (withMbid.has(small.AlbumId)) small.ProviderIds = undefined;
         else withMbid.add(small.AlbumId);

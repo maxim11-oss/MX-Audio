@@ -6,7 +6,14 @@ import { Icon } from './icons.jsx';
 import { useNarrow } from './narrow.js';
 import { dragToClose, slideOut } from './swipe.js';
 
-const visibleItems = (root) => [...root.querySelectorAll('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)')].filter((item) => item.getClientRects().length);
+const visibleItems = (root) => [...root.querySelectorAll('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled), button[aria-expanded]:not(:disabled)')].filter((item) => item.getClientRects().length);
+
+// Eine Zeile, die nur aufklappt (aria-expanded, etwa „Schlummern“), ersetzt sich durch ihre Auswahl und nimmt den Fokus
+// mit: Er geht an die Stelle, an der sie stand
+function refocus(root, at) {
+  const items = visibleItems(root);
+  if (!root.contains(document.activeElement) || document.activeElement === root) items[Math.max(0, Math.min(at, items.length - 1))]?.focus();
+}
 
 // Pfeiltasten, Pos1 und Ende wandern durch die Einträge (ausgeblendete wie die nur fürs Handy zählen nicht)
 function arrowKeys(root, e) {
@@ -25,12 +32,16 @@ function arrowKeys(root, e) {
 // Loslassen sofort wieder (Light-Dismiss), also wird dann erst nach dem Loslassen geöffnet.
 let finger = false;
 let down = false;
+// Letztes Aufsetzen des Zeigers: Der zweite Tipp eines Doppeltipps auf ⋮ zählt nicht für das Blatt, das der erste öffnete
+let lastDown = null;
+const again = (first, e) => Boolean(first && e.timeStamp - first.t < 400 && Math.hypot(e.clientX - first.x, e.clientY - first.y) < 24);
 if (typeof window !== 'undefined') {
   window.addEventListener(
     'pointerdown',
     (e) => {
       finger = e.pointerType === 'touch' || e.pointerType === 'pen';
       down = true;
+      lastDown = { t: e.timeStamp, x: e.clientX, y: e.clientY };
     },
     { capture: true, passive: true }
   );
@@ -159,24 +170,34 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', face, ch
     };
   }, []);
 
+  // Ändert das Fenster seine Größe, stünde das Menü neben seinem Knopf oder außerhalb des Bildes
+  useEffect(() => {
+    if (!open) return undefined;
+    const shut = () => menu.current?.hidePopover();
+    window.addEventListener('resize', shut);
+    return () => window.removeEventListener('resize', shut);
+  }, [open]);
+
   // Ein Eintrag schließt das Menü; eine Zeile, die nur aufklappt (aria-expanded, etwa „Schlummern“), lässt es offen.
   // Wird es dabei höher als der Platz darunter, rückt es nach oben.
   const choose = (e) => {
     const element = menu.current;
     // Ein Häkchen (menuitemcheckbox, etwa die Spalten der Titeltabelle) schaltet nur um: Menü und Fokus bleiben
     if (e.target.closest('[role="menuitemcheckbox"]')) return undefined;
-    if (!e.target.closest('[aria-expanded]')) return element.hidePopover();
+    const row = e.target.closest('[aria-expanded]');
+    if (!row) return element.hidePopover();
+    const at = visibleItems(element).indexOf(row);
     requestAnimationFrame(() => {
       const box = element.getBoundingClientRect();
       if (box.bottom > window.innerHeight - 8) element.style.top = `${Math.max(8, window.innerHeight - box.height - 8)}px`;
-      visibleItems(element)[0]?.focus();
+      refocus(element, at);
     });
     return undefined;
   };
 
   return (
     <>
-      <Trigger ref={button} label={label} icon={icon} text={text} className={className} face={face} popoverTarget={id} />
+      <Trigger ref={button} label={label} icon={icon} text={text} className={className} face={face} popoverTarget={id} aria-haspopup="menu" />
       {/* Zeiger-Ereignisse im Menü gehören dem Menü, nicht der Zeile darum (Wischen in swipe.js, Verschieben in
           Music.jsx): Sonst schluckt die Geste den Tipp auf einen Eintrag */}
       <div
@@ -185,12 +206,17 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', face, ch
         popover="auto"
         className="menu"
         role="menu"
+        aria-label={label}
         onPointerDown={own}
         onPointerMove={own}
         onPointerUp={own}
         onPointerCancel={own}
         onClick={choose}
-        onKeyDown={(e) => arrowKeys(menu.current, e)}
+        onKeyDown={(e) => {
+          // Tab verlässt das Menü: Es geht zu, der Fokus kehrt auf den Knopf zurück und wandert von dort weiter
+          if (e.key === 'Tab') menu.current.hidePopover();
+          else arrowKeys(menu.current, e);
+        }}
       >
         {open && children}
       </div>
@@ -219,33 +245,71 @@ function SheetDialog({ label, head, onClose, children }) {
   // Die Geste hängt einmal am Sheet; was beim Schließen läuft, liest sie jeweils frisch aus dieser Ablage
   const leave = useRef(onClose);
   leave.current = onClose;
+  const opener = useRef(lastDown);
+  const ghost = useRef(false);
+
+  // Ab hier ist das Blatt auf dem Weg hinaus; die Abdunkelung blendet von ihrem jetzigen Stand aus
+  const start = useCallback(() => {
+    going.current = true;
+    const dialog = sheet.current.closest('dialog');
+    dialog.style.setProperty('--sheet-dim', getComputedStyle(dialog, '::backdrop').opacity);
+    setClosing(true);
+  }, []);
 
   // Per Knopf, Tippen daneben und Zurück-Taste: das Sheet gleitet hinaus, dann wird es entfernt
   const close = useCallback(() => {
     if (going.current) return;
-    going.current = true;
-    setClosing(true);
+    start();
     slideOut(sheet.current, () => leave.current());
-  }, []);
+  }, [start]);
 
-  // Herunterziehen schließt (nur wenn die Liste ganz oben steht, sonst scrollt sie)
+  // Herunterziehen schließt; in der Liste nur, wenn sie ganz oben steht (sonst scrollt sie), am Kopf immer
   useEffect(
     () =>
       dragToClose(sheet.current, {
         target: () => sheet.current,
-        enabled: () => !going.current && list.current.scrollTop <= 0,
+        enabled: (e) => !going.current && (!list.current.contains(e.target) || list.current.scrollTop <= 0),
         scroller: list.current,
-        onLeave: () => setClosing(true),
+        onLeave: start,
+        // Nach einem schnellen Wisch ist das Blatt vor der Abdunkelung draußen: erst entfernen, wenn beide fertig sind
         onClose: () => {
-          going.current = true;
-          leave.current();
+          const dialog = sheet.current.closest('dialog');
+          const running = dialog.getAnimations({ subtree: true }).filter((a) => a.animationName === 'sheet-fade-out' || a.transitionProperty === 'transform');
+          Promise.allSettled(running.map((a) => a.finished)).then(() => leave.current());
         },
       }),
-    []
+    [start]
   );
 
+  // Kein zweiter Tipp auf einen Eintrag, während das Blatt schon geht
+  const guard = (e) => {
+    if (going.current || (ghost.current && e.detail)) e.stopPropagation();
+  };
+  // Was eine aufgeklappte Zeile ersetzt, bekommt den Fokus
+  const choose = (e) => {
+    if (e.target.closest('[role="menuitem"]')) return close();
+    const row = e.target.closest('[aria-expanded]');
+    if (!row) return undefined;
+    const at = visibleItems(list.current).indexOf(row);
+    requestAnimationFrame(() => list.current && refocus(list.current, at));
+    return undefined;
+  };
+
   return (
-    <div style={{ display: 'contents' }} onPointerDown={own} onPointerMove={own} onPointerUp={own} onPointerCancel={own} onClick={own} onContextMenu={own} onKeyDown={own}>
+    <div
+      style={{ display: 'contents' }}
+      onPointerDownCapture={(e) => {
+        ghost.current = again(opener.current, e);
+      }}
+      onClickCapture={guard}
+      onPointerDown={own}
+      onPointerMove={own}
+      onPointerUp={own}
+      onPointerCancel={own}
+      onClick={own}
+      onContextMenu={own}
+      onKeyDown={own}
+    >
       <Dialog className={closing ? 'sheet-host closing' : 'sheet-host'} label={label} onClose={close} closeOnBackdrop>
         <div className="sheet" ref={sheet}>
           <span className="sheet-grip" aria-hidden="true" />
@@ -262,7 +326,7 @@ function SheetDialog({ label, head, onClose, children }) {
             className="sheet-list"
             ref={list}
             role="menu"
-            onClick={(e) => e.target.closest('[role="menuitem"]') && close()}
+            onClick={choose}
             onKeyDown={(e) => arrowKeys(list.current, e)}
           >
             {children}

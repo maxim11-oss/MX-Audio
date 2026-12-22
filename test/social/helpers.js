@@ -51,6 +51,7 @@ export async function startMock() {
     perItem: null, // [[userId, itemId, Wiedergaben]] statt der festen Antwort der Wiedergaben je Konto und Titel (alle Zeiträume)
     top: {}, // userId → [[itemId, Wiedergaben, Sekunden]] (Top-Songs der letzten 30 Tage)
     last: [], // [userId, itemId, Sekunden her]
+    failMe: false, // /Users/Me antwortet mit 500 (Jellyfin hat gerade ein Problem)
   };
   const everyone = [...Object.values(USERS), ...EXTRA];
   const byToken = (token) => Object.values(USERS).find((u) => u.token === token);
@@ -74,6 +75,7 @@ export async function startMock() {
       state.forbidden.push(`${req.method} ${url.pathname}`);
       return json(res, 200, {});
     }
+    if (state.failMe && url.pathname === '/Users/Me') return json(res, 500, {});
     if (!admin && token !== WARMUP_TOKEN && (!user || user.disabled)) return json(res, 401, { error: 'unauthorized' });
 
     if (req.method === 'GET' && url.pathname === '/Users/Me' && token === WARMUP_TOKEN) return json(res, 200, { Id: WARMUP_ID, Name: 'Warmup', Policy: { IsDisabled: false } });

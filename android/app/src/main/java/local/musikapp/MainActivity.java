@@ -1,5 +1,6 @@
 package local.musikapp;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import com.getcapacitor.BridgeActivity;
@@ -17,8 +18,18 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(StatsWidgetPlugin.class);
         registerPlugin(AutoPlugin.class);
         super.onCreate(savedInstanceState);
+        // Ersetzt das Plugin gleichen Namens aus dem Paket: Es würde die App beenden, wenn Musik im Hintergrund beginnt
+        getBridge().registerPlugin(SafeMediaSessionPlugin.class);
         // Der nächste Titel startet von selbst, auch wenn die App gerade im Hintergrund läuft
         getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+        // Nicht noch einmal, wenn Android die Oberfläche nur wiederherstellt
+        if (savedInstanceState == null) AutoPlugin.voiceSearch(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        AutoPlugin.voiceSearch(intent);
     }
 
     @Override

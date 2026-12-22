@@ -1,7 +1,7 @@
 // Jam (wie bei Spotify): gemeinsam hören. Ein Konto startet eine Jam, Freunde treten bei. Alle dürfen Titel wünschen;
 // der Gastgeber nimmt sie in seine Warteschlange (taken) und meldet, was er gerade spielt (now). Die Gäste hören auf
 // ihrem eigenen Gerät synchron mit (web/src/jam.js). Alles steht nur im Arbeitsspeicher: Nach einem Neustart des
-// Dienstes ist die Jam vorbei, die Apps zeigen das und hören normal weiter.
+// Dienstes öffnet die App des Gastgebers die Jam unter derselben Kennung wieder (reopen), die Gäste treten neu bei.
 import crypto from 'node:crypto';
 import { fail, notFound } from './store.js';
 
@@ -13,6 +13,11 @@ const HOST_GONE = 3 * 60_000;
 const GUEST_GONE = 3 * 60_000;
 const TRACK_ID = /^[0-9a-f]{32}$/;
 const JAM_ID = /^[0-9a-f]{16}$/;
+const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+// So lange bleibt gemerkt, dass der Gastgeber eine Jam selbst beendet hat (dann öffnet sie kein anderes Gerät wieder)
+const ENDED_KEPT = 10 * 60_000;
+// Ab so viel Abstand zur erwarteten Stelle gilt eine Meldung als Sprung (ms)
+const JUMP = 750;
 
 const text = (value, max = 200) => String(value ?? '').slice(0, max);
 
@@ -35,20 +40,22 @@ function cleanNow(now, at) {
   return { track, next: cleanTrack(now.next), positionMs: Number.isFinite(now.positionMs) ? Math.max(0, Math.min(now.positionMs, track.durationMs || 6 * 60 * 60_000)) : 0, playing: now.playing === true, at };
 }
 
-// Lohnt es, die Gäste zu wecken? Anderer Titel, Pause/Weiter oder ein Sprung (mehr als 3 s neben der erwarteten Stelle)
+// Lohnt es, die Gäste zu wecken? Anderer Titel, Pause/Weiter oder ein Sprung neben die erwartete Stelle
 export function nowChanged(old, next) {
   if (!old && !next) return false;
   if (!old || !next || old.track.id !== next.track.id || old.playing !== next.playing) return true;
   if ((old.next?.id || null) !== (next.next?.id || null)) return true;
   const expected = old.positionMs + (old.playing ? next.at - old.at : 0);
-  return Math.abs(expected - next.positionMs) > 3000;
+  return Math.abs(expected - next.positionMs) > JUMP;
 }
 
 // friends: { isFriends(a, b) } aus friends.js; holdMs: so lange wartet eine Anfrage auf Neues
 export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
   const jams = new Map(); // id → Jam
   const memberOf = new Map(); // Konto → Jam-Kennung (als Gastgeber oder Gast)
+  const endedByHost = new Map(); // Jam-Kennung → Zeitpunkt
 
+  const deviceOf = (body) => (typeof body?.device === 'string' && DEVICE_ID.test(body.device) ? body.device : null);
   const person = (me) => ({ id: me.id, name: text(me.name, 80) });
 
   function bump(jam) {
@@ -68,6 +75,7 @@ export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
   // Verwaiste Jams und gegangene Gäste aufräumen
   function sweep() {
     const t = now();
+    for (const [id, at] of endedByHost) if (t - at > ENDED_KEPT) endedByHost.delete(id);
     for (const jam of [...jams.values()]) {
       if (t - jam.hostSeen > HOST_GONE) {
         end(jam);
@@ -96,6 +104,10 @@ export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
       now: jam.now,
       version: jam.version,
       ended: Boolean(jam.ended),
+      // Das Gerät des Gastgebers, das die Wiedergabe meldet (null: noch keins). Nur für seine eigenen Geräte
+      ...(jam.host.id === me.id && { device: jam.device }),
+      // Dieser Dienst öffnet eine verlorene Jam unter derselben Kennung wieder
+      resumable: true,
       // Uhr des Dienstes: Die Apps rechnen damit die Stelle aus now.at aus, auch wenn ihre eigene Uhr abweicht
       serverTime: now(),
     };
@@ -132,12 +144,21 @@ export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
   function leaveCurrent(me) {
     const jam = mineOf(me);
     if (!jam) return;
-    if (jam.host.id === me.id) end(jam);
-    else {
+    if (jam.host.id === me.id) {
+      endedByHost.set(jam.id, now());
+      end(jam);
+    } else {
       jam.members.delete(me.id);
       memberOf.delete(me.id);
       bump(jam);
     }
+  }
+
+  function open(me, id, version) {
+    const jam = { id, host: person(me), device: null, members: new Map(), queue: [], now: null, version, hostSeen: now(), waiters: new Set(), ended: false };
+    jams.set(jam.id, jam);
+    memberOf.set(me.id, jam.id);
+    return jam;
   }
 
   function start(me) {
@@ -147,11 +168,18 @@ export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
       return { jam: view(current, me) };
     }
     leaveCurrent(me);
-    const t = now();
-    const jam = { id: crypto.randomBytes(8).toString('hex'), host: person(me), members: new Map(), queue: [], now: null, version: 1, hostSeen: t, waiters: new Set(), ended: false };
-    jams.set(jam.id, jam);
-    memberOf.set(me.id, jam.id);
-    return { jam: view(jam, me) };
+    return { jam: view(open(me, crypto.randomBytes(8).toString('hex'), 1), me) };
+  }
+
+  // Der Dienst kennt die Jam nicht mehr (Neustart, Gastgeber lange offline): Der Gastgeber öffnet sie unter derselben
+  // Kennung wieder, damit die Gäste zurückfinden. Nicht, wenn er sie selbst beendet hat oder inzwischen woanders dabei ist.
+  // Die Version zählt ab der Uhrzeit weiter, damit sie über jeder früheren liegt.
+  function reopen(me, id) {
+    if (typeof id !== 'string' || !JAM_ID.test(id)) throw notFound();
+    const current = mineOf(me);
+    if (current?.id === id) return own(me, id);
+    if (current || jams.has(id) || endedByHost.has(id)) throw notFound();
+    return open(me, id, now());
   }
 
   function join(me, id) {
@@ -190,14 +218,22 @@ export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
 
   // Der Gastgeber meldet, was läuft, und welche Wünsche er in seine Warteschlange übernommen hat
   function report(me, id, body) {
-    const jam = own(me, id);
+    const jam = body?.resume === true ? reopen(me, id) : own(me, id);
     if (jam.host.id !== me.id) throw fail(403, 'Nur der Gastgeber meldet die Wiedergabe.');
+    // Mehrere Geräte des Gastgebers (MX Connect): Es zählt nur das, das zuletzt zu spielen begann (claim). Apps ohne
+    // Gerätekennung melden wie bisher.
+    const device = deviceOf(body);
+    if (device && jam.device && device !== jam.device && body.claim !== true) return { jam: view(jam, me) };
     let changed = false;
+    if (device && device !== jam.device) {
+      jam.device = device;
+      changed = true;
+    }
     if (Array.isArray(body?.taken) && body.taken.length) {
       const taken = new Set(body.taken.filter((key) => typeof key === 'string').slice(0, MAX_QUEUE));
       const before = jam.queue.length;
       jam.queue = jam.queue.filter((entry) => !taken.has(entry.key));
-      changed = jam.queue.length !== before;
+      changed ||= jam.queue.length !== before;
     }
     if (body && 'now' in body) {
       const next = cleanNow(body.now, now());
@@ -224,7 +260,8 @@ export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
       jam.waiters.add(finish);
       cancelled(finish);
     });
-    if (jam.ended) return { jam: null, ended: true };
+    // Beim Warten beendet, verlassen oder entfernt (Freundschaft vorbei): den Stand gibt es dann nicht mehr
+    if (jam.ended || memberOf.get(me.id) !== jam.id) return { jam: null, ended: true };
     touch(jam, me);
     return { jam: view(jam, me) };
   }

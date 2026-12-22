@@ -3,6 +3,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchBrowser, findChromium } from './browser.mjs';
 import { startStack } from './checklistStack.mjs';
+import { mixesChecked } from './helpers.mjs';
 
 const skip = findChromium() ? false : 'Kein Chromium gefunden';
 let stack, browser, phone;
@@ -25,6 +26,7 @@ before(async () => {
   phone = await browser.newPage({ width: 390, height: 844, mobile: true, blocked: ['*/api/videos/*'] });
   await phone.fake('*/api/music/lyrics/*', () => ({ Lyrics: lines }));
   await phone.goto(stack.web);
+  await mixesChecked(phone);
   await phone.dblclick(`js:[...document.querySelectorAll(".track")].find((e) => e.innerText.split("\\n").includes("Stronger"))`);
   await phone.waitFor('[...document.querySelectorAll("audio")].some((a) => !a.paused && a.currentTime > 0.3)');
   if (!(await phone.eval('!!document.querySelector("dialog.np[open]")'))) await phone.click('footer.player .player-cover');

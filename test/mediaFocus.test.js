@@ -78,3 +78,33 @@ test('im Hintergrund wird nur weitergeführt, nie neu gestartet', () => {
   focus.setRemote(there('Vom PC'));
   assert.deepEqual(take(), ['titel Vom PC']);
 });
+
+test('Kopfhörer abgezogen: hält nur an, was hier spielt', () => {
+  const { focus, log, take } = stand();
+  focus.setActions({ pause: () => log.push('pause hier') });
+  focus.setTrack({ name: 'Eigener' }, null);
+  focus.setState(own(false));
+  take();
+  focus.pauseOwn();
+  assert.deepEqual(take(), []);
+  focus.setState(own(true));
+  focus.setRemote(there('Vom PC', true, { pause: () => log.push('pause dort') }));
+  take();
+  focus.pauseOwn();
+  assert.deepEqual(take(), ['pause hier']);
+});
+
+test('im Hintergrund abgelehnte Benachrichtigung kommt beim Öffnen, an der richtigen Stelle', () => {
+  const shown = [];
+  let time = 1000;
+  const focus = createMediaFocus({ showTrack() {}, showState: (s) => shown.push(s), hidden: () => true, now: () => time });
+  focus.setState(own(true));
+  focus.reopened();
+  assert.equal(shown.length, 1);
+  focus.refused();
+  time += 30_000;
+  focus.reopened();
+  assert.equal(shown.length, 2);
+  assert.equal(shown[1].state, 'playing');
+  assert.equal(shown[1].position, 31);
+});

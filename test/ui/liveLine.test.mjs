@@ -1,30 +1,31 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, findChromium } from './browser.mjs';
-import { startStack } from './checklistStack.mjs';
+import { mixesChecked, playedFor, startAll, UI } from './helpers.mjs';
 
-const skip = findChromium() ? false : 'Kein Chromium gefunden';
 
-let stack, browser, phone;
+let stack, browser, stopAll, phone;
+
+// Was layout() misst
+const PARTS = '.np-cover, .np-title-phone, .np-live-line.in, .np-extras-phone';
 
 before(async () => {
-  if (skip) return;
-  stack = await startStack();
-  browser = await launchBrowser();
+  if (UI.skip) return;
+  ({ stack, browser, stop: stopAll } = await startAll());
   phone = await browser.newPage({ width: 360, height: 740, mobile: true, blocked: ['*/api/videos/*'] });
   const texts = ['Erste Zeile', 'Erste Zeile', 'Diese zweite Zeile braucht ein bisschen mehr Platz zum Lesen'];
   await phone.fake('*/api/music/lyrics/*', () => ({ Lyrics: texts.map((Text, i) => ({ Start: i * 10 * 1e7, Text })) }));
   await phone.goto(stack.web);
+  await mixesChecked(phone);
   await phone.dblclick(`js:[...document.querySelectorAll(".track")].find((e) => e.innerText.split("\\n").includes("Stronger"))`);
-  await phone.waitFor('[...document.querySelectorAll("audio")].some(a => !a.paused && a.currentTime > 0.3)');
+  await phone.waitFor(playedFor(0.3), 'spielt');
   if (!(await phone.eval('!!document.querySelector("dialog.np[open]")'))) await phone.click('footer.player .player-cover');
   await phone.waitFor('!!document.querySelector(".np-live-hit")');
-  await phone.eval('document.fonts.ready.then(() => new Promise(r => setTimeout(r, 700)))');
+  await phone.eval('document.fonts.ready.then(() => true)');
+  await phone.still(PARTS);
 });
 
 after(async () => {
-  await browser?.close();
-  await stack?.stop();
+  await stopAll?.();
 });
 
 function layout() {
@@ -36,7 +37,7 @@ function layout() {
     bottom: box('.np-extras-phone').bottom, height: line.height };
 }
 
-test('Liedzeile bleibt bei Wiederholung stehen, wechselt ohne Layoutsprung und öffnet den Songtext', { skip }, async () => {
+test('Liedzeile bleibt bei Wiederholung stehen, wechselt ohne Layoutsprung und öffnet den Songtext', UI, async () => {
   const before = await phone.run(layout);
   await phone.eval('document.querySelector(".np-live-line.in").dataset.original = "yes"');
   const seek = (seconds) => phone.run((t) => {
@@ -53,7 +54,7 @@ test('Liedzeile bleibt bei Wiederholung stehen, wechselt ohne Layoutsprung und �
   assert.ok(after.height > before.height);
   for (const [width, height] of [[360, 740], [320, 640], [412, 915]]) {
     await phone.resize(width, height);
-    await phone.eval('new Promise(r => setTimeout(r, 300))');
+    await phone.still(PARTS);
     const metrics = await phone.run(layout);
     assert.ok(Math.abs(metrics.center) < 2 && Math.abs(metrics.square) < 1 && metrics.width > 150 && metrics.bottom <= height, JSON.stringify(metrics));
   }

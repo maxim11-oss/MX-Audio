@@ -2,6 +2,7 @@
 // Die Reihenfolge der Effekte ist dieselbe wie vorher in Music().
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api.js';
+import { RETRY } from './loading.jsx';
 import { refreshDevices } from '../../devices.js';
 import { afterFirstScreenIn } from '../../startGate.js';
 import { startSocial, useSocialAvailable, useUnread } from '../../social.js';
@@ -72,5 +73,12 @@ export function useMusicAccount(tab, setTab) {
     window.addEventListener('app:jellyfin-rejected', loadStatus);
     return () => window.removeEventListener('app:jellyfin-rejected', loadStatus);
   }, [loadStatus]);
+  // Scheiterte schon die Frage nach dem Konto, fragt „Erneut versuchen“ unter der Meldung noch einmal
+  const failed = Boolean(status?.error);
+  useEffect(() => {
+    if (!failed) return undefined;
+    window.addEventListener(RETRY, loadStatus);
+    return () => window.removeEventListener(RETRY, loadStatus);
+  }, [failed, loadStatus]);
   return { status, loadStatus, social, unreadTotal };
 }

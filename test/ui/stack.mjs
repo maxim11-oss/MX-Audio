@@ -2,26 +2,28 @@
 // Mock-Jellyfin (test/social/helpers.js), der Dienst social/ auf einem Testport mit temporärem Datenordner,
 // ein Vorschalt-Server (Jellyfin plus /musikapp-social), zwei App-Server mit eigenem DATA_DIR und zwei Vite-Server.
 // Nie der echte Dienst, nie das echte Konto, nie %APPDATA%\musikapp. Aufruf: node test/ui/stack.mjs <Ordner>
-// Der Ordner bekommt stack.json (Ports, Prozesskennungen). Beenden: Datei STOP im Ordner anlegen.
-// Steuern: GET http://127.0.0.1:4391/__ctl?social=on|off|old
+// Alle Ports sind frei gewählt, zwei Teststände können also nebeneinander laufen. Der Ordner bekommt stack.json (Ports unter
+// front, apps und webs, Prozesskennungen), die Adressen stehen auch in der Ausgabe. Beenden: Datei STOP im Ordner anlegen.
+// Steuern: GET http://127.0.0.1:<front>/__ctl?social=on|off|old
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { startMock, startService, befriend, USERS, TRACKS, PLAYLISTS } from '../social/helpers.js';
+import { guardProcesses, removeLater } from './cleanup.mjs';
+import { startApp, startWeb } from './servers.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+guardProcesses();
 const dir = path.resolve(process.argv[2] || 'ui-stack');
 fs.mkdirSync(dir, { recursive: true });
-const FRONT = 4391;
-const APPS = { alice: 4392, bob: 4393 };
-const WEBS = { alice: 5181, bob: 5182 };
+// Rest eines früheren Laufs: STOP würde den neuen gleich beenden, stack.json nennt alte Ports
+for (const file of ['STOP', 'stack.json']) fs.rmSync(path.join(dir, file), { force: true });
 
 const mock = await startMock();
 mock.addPlaylist(PLAYLISTS[0], USERS.alice, 'Alices Mix');
 mock.addPlaylist(PLAYLISTS[1], USERS.alice, 'Zweite Liste');
 const service = await startService(mock, { dir: path.join(dir, 'social-data'), env: { WAIT_MS: '4000' } });
+removeLater(path.join(os.tmpdir(), `mx-social-log-${process.pid}-${service.port}.txt`));
 
 let mode = 'on';
 const catalog = Object.values(TRACKS).map((t) => ({ Id: t.id, Type: 'Audio', Name: t.name, Artists: [t.artist], AlbumArtist: t.artist, AlbumId: 'b'.repeat(32) }));
@@ -91,34 +93,16 @@ const front = http.createServer(async (req, res) => {
   res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') || 'application/json' });
   res.end(Buffer.from(await up.arrayBuffer()));
 });
-await new Promise((resolve) => front.listen(FRONT, '127.0.0.1', resolve));
+await new Promise((resolve) => front.listen(0, '127.0.0.1', resolve));
 
-const children = [];
-const run = (args, env) => {
-  const child = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, ...env }, stdio: 'ignore' });
-  children.push(child);
-  return child.pid;
-};
-for (const who of Object.keys(APPS)) {
-  const data = path.join(dir, `app-${who}`);
-  fs.mkdirSync(data, { recursive: true });
-  run(['server/index.js'], { PORT: String(APPS[who]), DATA_DIR: data, JELLYFIN_URL: `http://127.0.0.1:${FRONT}`, LIDARR_URL: '', LIDARR_API_KEY: '', LASTFM_USER: '' });
+const jellyfin = `http://127.0.0.1:${front.address().port}`;
+
+const apps = {};
+const webs = {};
+for (const who of ['alice', 'bob']) {
+  apps[who] = await startApp({ data: path.join(dir, `app-${who}`), jellyfin, user: who });
+  webs[who] = await startWeb({ app: apps[who].url });
 }
-for (const who of Object.keys(APPS)) {
-  for (let i = 0; i < 100; i++) {
-    const ok = await fetch(`http://127.0.0.1:${APPS[who]}/api/music/status`).then((r) => r.ok).catch(() => false);
-    if (ok) break;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  const res = await fetch(`http://127.0.0.1:${APPS[who]}/api/music/connect`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ server: `http://127.0.0.1:${FRONT}`, username: who, password: 'test' }),
-  });
-  if (!res.ok) throw new Error(`Anmeldung ${who}: ${res.status}`);
-}
-const vite = path.join(ROOT, 'node_modules/vite/bin/vite.js');
-for (const who of Object.keys(WEBS)) run([vite, '--config', 'web/vite.config.js', '--port', String(WEBS[who]), '--strictPort', '--host', '127.0.0.1'], { MX_API: `http://127.0.0.1:${APPS[who]}` });
 
 // Ein Verlauf mit Carol zum Nachladen: 70 ältere Nachrichten direkt in die Datei, dann eine echte Nachricht
 await befriend(service, 'alice', 'carol');
@@ -128,10 +112,12 @@ const lines = Array.from({ length: 70 }, (_, i) => JSON.stringify({ id: i + 1, f
 fs.writeFileSync(path.join(service.dir, 'chat', `${a}_${c}.jsonl`), `${lines.join('\n')}\n`);
 await service.post('carol', `/v1/threads/${USERS.alice.id}/messages`, { type: 'text', text: 'Neueste von Carol' });
 
-fs.writeFileSync(path.join(dir, 'stack.json'), JSON.stringify({ pid: process.pid, front: FRONT, apps: APPS, webs: WEBS, children: children.map((x) => x.pid), serviceDir: service.dir }));
-console.log('bereit');
+const children = [...Object.values(apps), ...Object.values(webs)];
+const ports = (servers) => Object.fromEntries(Object.entries(servers).map(([who, { port }]) => [who, port]));
+fs.writeFileSync(path.join(dir, 'stack.json'), JSON.stringify({ pid: process.pid, front: front.address().port, apps: ports(apps), webs: ports(webs), children: children.map((x) => x.child.pid), serviceDir: service.dir }));
+console.log(`bereit: Alice ${webs.alice.url}, Bob ${webs.bob.url}, Steuern ${jellyfin}/__ctl`);
 const stop = async () => {
-  for (const child of children) child.kill();
+  await Promise.all(children.map((child) => child.stop()));
   await service.stop();
   await mock.close();
   front.close();

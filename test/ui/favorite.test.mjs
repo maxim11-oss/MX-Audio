@@ -2,27 +2,23 @@
 // Aufruf: node --test test/ui/favorite.test.mjs
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, findChromium } from './browser.mjs';
-import { startStack } from './checklistStack.mjs';
 import { IDS } from './fakeJellyfin.mjs';
+import { HOME, openBig, playedFor, sleep, startAll, UI } from './helpers.mjs';
 
-const skip = findChromium() ? false : 'Kein Chromium gefunden';
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let stack;
 let browser;
+let stopAll;
 let pc;
 
 before(async () => {
-  if (skip) return;
-  stack = await startStack();
-  browser = await launchBrowser();
+  if (UI.skip) return;
+  ({ stack, browser, stop: stopAll } = await startAll());
   pc = await browser.newPage();
   await pc.goto(stack.web);
-  await pc.waitFor('!!document.querySelector(".track, .card")', 'Startseite', 30000);
+  await pc.waitFor(HOME, 'Startseite', 30000);
 });
 after(async () => {
-  await browser?.close();
-  await stack?.stop();
+  await stopAll?.();
 });
 
 
@@ -35,76 +31,73 @@ async function playSingle(page) {
   const row = `js:[...document.querySelectorAll(".track")].find((e) => e.innerText.includes("Stronger (Single)"))`;
   await page.waitFor(`!!${row.slice(3)}`, 'Single in der Suche');
   await page.dblclick(row);
-  await page.waitFor(`[...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 0.3)`, 'spielt');
+  await page.waitFor(playedFor(0.3), 'spielt');
 }
 
 
 const heart = (page) => page.run(() => document.querySelector('dialog[open] .np-heart')?.getAttribute('aria-pressed'));
-async function openBig(page) {
-  if (!(await page.run(() => Boolean(document.querySelector('dialog[open] .play-btn.big'))))) await page.click('footer.player .player-cover');
-  await page.waitFor(`!!document.querySelector('dialog[open] .play-btn.big')`, 'großer Player offen');
-  await sleep(900);
-}
-// Drücken und warten, bis Herz und Jellyfin ruhig sind
-async function press(page) {
+const shows = (value) => `document.querySelector('dialog[open] .np-heart')?.getAttribute('aria-pressed') === '${value}'`;
+// Drücken und warten, bis Herz und Jellyfin den erwarteten Stand haben und dabei bleiben
+async function press(page, value, saved, done = null) {
   await page.click('dialog[open] .np-heart');
-  await sleep(1500);
+  if (done) await page.waitFor(done, 'Antwort von Jellyfin');
+  await page.waitFor(shows(value), `Herz ${value}`);
+  const same = () => JSON.stringify(server()) === JSON.stringify(saved);
+  for (const end = Date.now() + 10000; !same() && Date.now() < end; ) await sleep(50);
+  await sleep(500);
+  assert.equal(await heart(page), value);
+  assert.deepEqual(server(), saved);
 }
+const FAILED = `document.body.innerText.includes('nicht gespeichert')`;
 
-test('Herz im großen Player: Song mit Herz auf der anderen Version zeigt grün; Druck nimmt es überall weg, nächster setzt nur diesen Titel', { skip }, async () => {
+test('Herz im großen Player: Song mit Herz auf der anderen Version zeigt grün; Druck nimmt es überall weg, nächster setzt nur diesen Titel', UI, async () => {
   stack.fake.favorites.clear();
   stack.fake.favorites.add(IDS.stronger);
   await playSingle(pc);
   await openBig(pc);
-  assert.equal(await heart(pc), 'true', 'der Song steht in den Favoriten');
-  await press(pc);
-  assert.equal(await heart(pc), 'false');
-  assert.deepEqual(server(), [], 'Herz muss bei Jellyfin von beiden Versionen weg sein');
-  await press(pc);
-  assert.equal(await heart(pc), 'true');
-  assert.deepEqual(server(), ['strongerSingle'], 'genau dieser Titel, nicht die andere Version');
-  await press(pc);
-  assert.equal(await heart(pc), 'false');
-  assert.deepEqual(server(), []);
+  await pc.waitFor(shows(true), 'der Song steht in den Favoriten');
+  // Das Herz muss bei Jellyfin von beiden Versionen weg sein
+  await press(pc, 'false', []);
+  // Genau dieser Titel, nicht die andere Version
+  await press(pc, 'true', ['strongerSingle']);
+  await press(pc, 'false', []);
 });
 
-test('Herz im großen Player: nach dem Neuladen zeigt es, was Jellyfin hat', { skip }, async () => {
+test('Herz im großen Player: nach dem Neuladen zeigt es, was Jellyfin hat', UI, async () => {
   stack.fake.favorites.clear();
   stack.fake.favorites.add(IDS.strongerSingle);
   await playSingle(pc);
   await openBig(pc);
-  assert.equal(await heart(pc), 'true');
+  await pc.waitFor(shows(true), 'Herz an');
   // Anderswo (anderes Gerät) entfernt: nach dem Neuladen darf nichts Altes grün bleiben
   stack.fake.favorites.clear();
   await playSingle(pc);
   await openBig(pc);
+  await sleep(900);
   assert.equal(await heart(pc), 'false');
 });
 
-test('Herz im großen Player: scheitert Jellyfin, geht das Herz zurück und eine Meldung erscheint', { skip }, async () => {
+test('Herz im großen Player: scheitert Jellyfin, geht das Herz zurück und eine Meldung erscheint', UI, async () => {
   stack.fake.favorites.clear();
   stack.fake.favorites.add(IDS.stronger);
   await playSingle(pc);
   await openBig(pc);
+  await pc.waitFor(shows(true), 'Herz an');
   stack.fake.fault.favorite = 500;
   try {
-    await press(pc);
+    // Nach der Meldung muss das Herz zurück auf grün sein
+    await press(pc, 'true', ['stronger'], FAILED);
   } finally {
     stack.fake.fault.favorite = null;
   }
-  assert.equal(await heart(pc), 'true', 'Herz muss zurück auf grün');
-  assert.match(await pc.run(() => document.body.innerText), /nicht gespeichert/);
-  assert.deepEqual(server(), ['stronger']);
   // Graue Version ohne Herz: Fehler lässt es grau
   stack.fake.favorites.clear();
   await playSingle(pc);
   await openBig(pc);
   stack.fake.fault.favorite = 500;
   try {
-    await press(pc);
+    await press(pc, 'false', [], FAILED);
   } finally {
     stack.fake.fault.favorite = null;
   }
-  assert.equal(await heart(pc), 'false');
-  assert.deepEqual(server(), []);
 });

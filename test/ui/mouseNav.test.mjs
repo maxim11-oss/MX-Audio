@@ -3,43 +3,24 @@
 // Aufruf: node --test test/ui/mouseNav.test.mjs
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, findChromium } from './browser.mjs';
-import { startStack } from './checklistStack.mjs';
+import { heading, HOME, openAlbum, sleep, startAll, UI } from './helpers.mjs';
 
-const skip = findChromium() ? false : 'Kein Chromium gefunden';
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let stack;
 let browser;
+let stopAll;
 let pc;
 
 before(async () => {
-  if (skip) return;
-  stack = await startStack();
-  browser = await launchBrowser();
+  if (UI.skip) return;
+  ({ stack, browser, stop: stopAll } = await startAll());
   pc = await browser.newPage();
   await pc.goto(stack.web);
-  await pc.waitFor('!!document.querySelector(".track, .card")', 'Startseite', 30000);
+  await pc.waitFor(HOME, 'Startseite', 30000);
 });
 after(async () => {
-  await browser?.close();
-  await stack?.stop();
+  await stopAll?.();
 });
 
-async function settledHome(page) {
-  await page.waitFor('document.querySelectorAll(".card").length > 0', 'Startseite');
-  await sleep(2800);
-}
-
-async function openAlbum(page, name) {
-  await page.goto(stack.web);
-  await settledHome(page);
-  await page.click(`js:[...document.querySelectorAll(".card")].find((e) => e.innerText.split("\\n")[0] === ${JSON.stringify(name)})`);
-  await page.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === ${JSON.stringify(name)}) && document.querySelectorAll('.tracks .track').length > 0`, `Albumseite ${name}`);
-  // Cover und Farbe kommen nach; erst klicken, wenn nichts mehr verrutscht
-  await sleep(1000);
-}
-
-const heading = (name) => `[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === ${JSON.stringify(name)} && h.offsetParent)`;
 const depth = (page) => page.run(() => history.state?.musicDepth ?? 0);
 
 async function mouse(page, button) {
@@ -53,12 +34,13 @@ async function mouse(page, button) {
       clickCount: 1
     });
   }
+  // Ein Druck darf nur einen Schritt auslösen: einem zweiten Zeit lassen, dann erst zählen
   await sleep(1200);
 }
 
-test('Maus zurück und vor: je ein Schritt, Vor öffnet die verlassene Seite wieder', { skip }, async () => {
+test('Maus zurück und vor: je ein Schritt, Vor öffnet die verlassene Seite wieder', UI, async () => {
 
-  await openAlbum(pc, 'Graduation');
+  await openAlbum(pc, stack.web, 'Graduation');
 
   // Künstler-Link klicken
   await pc.click('js:[...document.querySelectorAll(".detail button, .detail a")].find((e) => e.innerText.trim() === "Kanye West")');
@@ -76,9 +58,8 @@ test('Maus zurück und vor: je ein Schritt, Vor öffnet die verlassene Seite wie
 
   // Zweimal zurück
   await mouse(pc, 'back');
-  await sleep(1200);
   await mouse(pc, 'back');
-  await sleep(1200);
+  await pc.waitFor(`(history.state?.musicDepth ?? 0) === 0 && !document.querySelector('.detail')`, 'Startseite');
   assert.equal(await depth(pc), 0);
   assert.ok(!(await pc.run(() => Boolean(document.querySelector('.detail')))), 'wieder auf der Startseite');
 });

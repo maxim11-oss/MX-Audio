@@ -9,6 +9,8 @@ import { flushReports, temporary } from './offlineReports.js';
 
 // Wer länger als so viel pausiert, hat die Wiedergabe für Jellyfin beendet; beim Weiterhören beginnt eine neue
 export const PAUSE_STOP_MS = 60000;
+// So lange darf nach dem Ende eines Titels der nächste auf sich warten lassen
+export const END_STOP_MS = 3000;
 
 export function useReporting(R) {
   const { audioRef, vid, reported, listen, keepListen, pendingStop, pauseTimer } = R;

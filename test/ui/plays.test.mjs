@@ -2,32 +2,28 @@
 // angezeigt“). Teststand wie checklist.test.mjs. Aufruf: node --test test/ui/plays.test.mjs
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, findChromium } from './browser.mjs';
-import { startStack } from './checklistStack.mjs';
+import { HOME, sleep, startAll, UI } from './helpers.mjs';
 
-const skip = findChromium() ? false : 'Kein Chromium gefunden';
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let stack;
 let browser;
+let stopAll;
 let pc;
 
 before(async () => {
-  if (skip) return;
-  stack = await startStack();
-  browser = await launchBrowser();
+  if (UI.skip) return;
+  ({ stack, browser, stop: stopAll } = await startAll());
   pc = await browser.newPage();
   await pc.goto(stack.web);
-  await pc.waitFor('!!document.querySelector(".track, .card")', 'Startseite', 30000);
+  await pc.waitFor(HOME, 'Startseite', 30000);
 });
 after(async () => {
-  await browser?.close();
-  await stack?.stop();
+  await stopAll?.();
 });
 
 // Nur Zellen mit Zahl (title steht nur dann), davon die Zahl selbst
 const SHOWN = `[...document.querySelectorAll('.tracks.dd-table .track-plays[title]')].map((e) => e.innerText.trim().split(/\\s/)[0].replace(/\\D/g, ''))`;
 
-test('Wiedergaben: erst zwei Fehler, dann Zahlen; ein leerer Nachtrag wischt sie nicht weg', { skip }, async () => {
+test('Wiedergaben: erst zwei Fehler, dann Zahlen; ein leerer Nachtrag wischt sie nicht weg', UI, async () => {
   let calls = 0;
   let mode = 'fail';
   let ids = [];
@@ -61,7 +57,7 @@ test('Wiedergaben: erst zwei Fehler, dann Zahlen; ein leerer Nachtrag wischt sie
 
 // Maxim 9.12.: das Wer-wie-oft-Feld „geht schnell weg, obwohl man noch drauf ist“. Kleine Scroll- und
 // Größen-Ereignisse (Finger zuckt, Systemleiste am Handy) lassen es stehen; erst wenn die Zahl wegrutscht, geht es zu.
-test('Wer wie oft: bleibt bei kleinem Scrollen offen, schließt erst, wenn die Stelle wegrutscht', { skip }, async () => {
+test('Wer wie oft: bleibt bei kleinem Scrollen offen, schließt erst, wenn die Stelle wegrutscht', UI, async () => {
   await pc.fake('*/api/music/plays?*', (url) => {
     const ids = (new URL(url).searchParams.get('ids') || '').split(',').filter(Boolean);
     return Object.fromEntries(ids.map((id, i) => [id, 10 + i]));

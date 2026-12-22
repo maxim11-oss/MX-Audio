@@ -223,6 +223,18 @@ test('Dockerfile: kein root, Healthcheck', () => {
   assert.match(docker, /\/health/);
 });
 
+test('Dockerfile: Alles, was service.js lädt, kommt ins Abbild', () => {
+  const dir = new URL('../../social/', import.meta.url);
+  const copied = fs.readFileSync(new URL('Dockerfile', dir), 'utf8').match(/^COPY (.+) \.\/$/m)[1].split(' ');
+  const loaded = new Set(['service.js']);
+  for (const name of loaded) {
+    const source = fs.readFileSync(new URL(name, dir), 'utf8');
+    for (const [, spec] of source.matchAll(/^(?:import|export)\s[^'"]*?['"](\.[^'"]+)['"]/gm)) loaded.add(spec.replace(/^\.\//, ''));
+  }
+  assert.ok(loaded.has('jam.js') && loaded.has('recap.js'), 'der Test findet die Importe');
+  assert.deepEqual([...loaded].filter((name) => !copied.includes(name) && !(copied.includes('*.js') && /^[\w-]+\.js$/.test(name))), []);
+});
+
 // ── Runde 2, A1: langsame Verbindungen ohne Anmeldung ──
 const rawSocket = (port) =>
   new Promise((resolve, reject) => {

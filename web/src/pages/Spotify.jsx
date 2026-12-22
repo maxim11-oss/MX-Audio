@@ -1,6 +1,9 @@
+import '../side-pages.css';
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
+import { friendly } from '../friendly.js';
+import { notice } from '../toast.js';
 import { disconnect, markSaved, sp, spAll, toItem } from '../spotify.js';
 
 // Spotify als zweite Musikquelle: eigene Playlists, Lieblingssongs, Alben und die Suche im ganzen Katalog.
@@ -21,12 +24,16 @@ export function useSpotify() {
           known = next;
           if (alive) setStatus(next);
         })
-        .catch(() => alive && setStatus({ available: false, connected: false }));
+        .catch((err) => alive && setStatus({ available: false, connected: false, error: err.message }));
+    // „Erneut versuchen“, solange der Stand noch nie ankam
+    const retry = () => !known && load();
     if (!known) load();
     window.addEventListener(CHANGED, load);
+    window.addEventListener(RETRY, retry);
     return () => {
       alive = false;
       window.removeEventListener(CHANGED, load);
+      window.removeEventListener(RETRY, retry);
     };
   }, []);
   return status;
@@ -272,6 +279,7 @@ function Library({ open, ui }) {
 export function SpotifyHome({ open, ui }) {
   const status = useSpotify();
   if (!status) return <ui.Status shape="grid" />;
+  if (status.error) return <ui.Status error={status.error} />;
   if (!status.available) return <ui.Status empty="Spotify läuft nur in MX Audio am PC." />;
   if (!status.connected) return <Connect status={status} />;
   return <Library open={open} ui={ui} />;
@@ -308,8 +316,9 @@ function Found({ term, open, ui, first }) {
       const data = await sp('/search', { query: { q: term, type: 'track', limit: FOUND, offset: found.offset } });
       const tracks = await markSaved((data?.tracks?.items || []).map((track) => toItem(track)).filter(Boolean));
       setFound((current) => (current?.term === term ? { ...current, tracks: [...current.tracks, ...tracks], more: Boolean(data?.tracks?.next), offset: current.offset + FOUND } : current));
-    } catch {
-      setFound((current) => (current?.term === term ? { ...current, more: false } : current));
+    } catch (err) {
+      // Der Knopf bleibt stehen: Ein Aussetzer ist nicht das Ende der Liste
+      notice(`Mehr Titel ließen sich nicht laden. ${friendly(err, '')}`.trim(), 3000);
     }
     setLoading(false);
   };

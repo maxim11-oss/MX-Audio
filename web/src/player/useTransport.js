@@ -1,7 +1,8 @@
 // Abspielen, Pause, Weiter, Zurück, Spulen, Neuladen – für Datei, Video und Spotify
 import { useCallback } from 'react';
-import { freshStreamUrl, streamUrl } from '../api.js';
+import { freshStreamUrl, reachability, streamUrl } from '../api.js';
 import { claimStand } from '../devices.js';
+import { isDownloaded, localAudio } from '../offline.js';
 import * as spotify from '../spotify.js';
 import { notice } from '../toast.js';
 import * as youtube from '../youtube.js';
@@ -14,8 +15,32 @@ const playFailed = (err) => {
 };
 
 export function useTransport(R, p) {
-  const { audioRef, fading, contextRef, sp, vid, trouble, positionRef, trackRef, reported, listen, pauseTimer, remote } = R;
-  const { track, repeat, index, queue, goOn, startSpotify, report, stopFading, setIndex, setPlaying, setError, setJumps, setPosition } = p;
+  const { audioRef, fading, contextRef, sp, vid, srcTurn, trouble, positionRef, trackRef, reported, listen, pauseTimer, remote } = R;
+  const { track, repeat, live, goOn, startSpotify, report, stopFading, setIndex, setPlaying, setError, setJumps, setPosition } = p;
+  // Den Titel noch einmal holen und an der letzten Stelle weiterspielen: die heruntergeladene Kopie, sonst von Jellyfin.
+  // fresh: mit neuer Adresse (freshStreamUrl), damit Chromium nicht wieder seinen Zwischenspeicher nimmt, an dem es gerade hing
+  const reload = useCallback((id, loud = false, fresh = false) => {
+    const audio = audioRef.current;
+    const t = trouble.current;
+    if (trackRef.current?.id !== id || vid.current.owns) return;
+    const at = positionRef.current;
+    // Eine neue Absicht: Späte Antworten für frühere Ladungen setzen keine Quelle mehr
+    const turn = (srcTurn.current += 1);
+    const begin = (src) => {
+      if (turn !== srcTurn.current) return;
+      t.pending = false;
+      audio.src = src;
+      if (at > 0) audio.currentTime = at;
+      if (t.wants && !vid.current.owns) audio.play().catch(loud ? playFailed : () => {});
+    };
+    const remoteUrl = () => (fresh ? freshStreamUrl(id) : streamUrl(id));
+    // Hilft die Kopie beim ersten neuen Versuch nicht, nimmt der nächste den Server, wenn er da ist
+    if (isDownloaded(id) && (t.tries < 2 || reachability() === false)) {
+      t.pending = true;
+      localAudio(id).then((url) => url || remoteUrl(), remoteUrl).then(begin);
+    } else begin(remoteUrl());
+  }, []);
+
   // Den geladenen Titel von vorn abspielen
   // Ein neuer Anlauf desselben Titels (Wiederholen, noch einmal angetippt) ist für Jellyfin eine neue Wiedergabe: Ende der
   // alten, Start der neuen. Sonst zählte der Titel nur einmal. finished: Der Titel lief von selbst zu Ende.
@@ -38,15 +63,36 @@ export function useTransport(R, p) {
         restarted();
         return youtube.play();
       }
-      audioRef.current.currentTime = 0;
+      const audio = audioRef.current;
+      const t = trouble.current;
+      positionRef.current = 0;
+      setPosition(0);
+      // Vor der Meldung: Der neue Start zählt ab 0:00
+      if (!t.pending && !audio.error) audio.currentTime = 0;
       restarted();
-      audioRef.current.play().catch(() => {});
+      // Die Kopie lädt noch: Sie spielt gleich los
+      if (t.pending) {
+        t.wants = true;
+        return;
+      }
+      // Nach einem Fehler (oder mitten in neuen Versuchen) spielt das Element nicht mehr von selbst: neu laden
+      if (audio.error || t.run) {
+        clearTimeout(t.timer);
+        Object.assign(t, { wants: true, tries: 0, last: null, skips: 0, run: null });
+        setError(null);
+        reload(item.id, true);
+        return;
+      }
+      audio.play().catch(() => {});
     },
-    [startSpotify, report]
+    [startSpotify, report, reload]
   );
 
   const next = useCallback(
     (auto = false) => {
+      const { queue, index } = live.current;
+      // Das Ende eines Titels, von dem gerade schon weitergeschaltet wurde, schaltet nicht noch einmal
+      if (auto && queue[index] !== trackRef.current) return;
       if (auto && repeat === 'one') return restart(trackRef.current, true);
       if (index + 1 < queue.length) setIndex(index + 1);
       else if (repeat === 'all' && queue.length > 1) setIndex(0);
@@ -54,7 +100,7 @@ export function useTransport(R, p) {
       // Ende der Reihe bei Wiederholen aus: ähnliche Titel anhängen und weiterspielen (sonst bleibt es still stehen)
       else if (repeat === 'off' && queue.length > 0) goOn(auto);
     },
-    [index, queue.length, repeat, restart, goOn]
+    [repeat, restart, goOn]
   );
 
   const seek = useCallback((seconds) => {
@@ -88,9 +134,10 @@ export function useTransport(R, p) {
   }, []);
 
   const previous = useCallback(() => {
+    const { index } = live.current;
     if (positionRef.current > 4 || index <= 0) seek(0);
     else setIndex(index - 1);
-  }, [index, seek]);
+  }, [seek]);
 
   // Anhalten, egal welcher Player gerade spielt
   const pauseNow = useCallback(() => {
@@ -100,22 +147,19 @@ export function useTransport(R, p) {
     }
     if (!trackRef.current?.spotify) {
       if (fading.current) stopFading();
-      trouble.current.wants = false;
+      const t = trouble.current;
+      t.wants = false;
+      // Mitten in einer Störung meldet das Element keine Pause (es steht schon): Versuche und Hinweis hier beenden
+      if (t.run || t.pending || audioRef.current.error) {
+        clearTimeout(t.timer);
+        t.run = null;
+        setPlaying(false);
+        setError(null);
+      }
       return audioRef.current.pause();
     }
     sp.current.wantPause = true;
     spotify.pause();
-  }, []);
-
-  // Den Titel noch einmal von Jellyfin holen und an der letzten Stelle weiterspielen. fresh: mit neuer Adresse
-  // (freshStreamUrl), damit Chromium nicht wieder seinen Zwischenspeicher nimmt, an dem es gerade hing
-  const reload = useCallback((id, loud = false, fresh = false) => {
-    const audio = audioRef.current;
-    if (trackRef.current?.id !== id || vid.current.owns) return;
-    const at = positionRef.current;
-    audio.src = fresh ? freshStreamUrl(id) : streamUrl(id);
-    if (at > 0) audio.currentTime = at;
-    audio.play().catch(loud ? playFailed : () => {});
   }, []);
 
   // own: genau die Reihe hier weiterspielen (Abspielknopf ihrer Seite), nie den Stand eines anderen Geräts holen
@@ -140,14 +184,15 @@ export function useTransport(R, p) {
       } else pauseNow();
       return;
     }
-    // Während einer Störung steht der Knopf auf Pause, obwohl nichts läuft: Drücken heißt „nicht weiter versuchen“
+    // Während einer Störung steht der Knopf auf Pause, obwohl nichts läuft: Drücken heißt „nicht weiter versuchen“. Das gilt
+    // auch, solange die App den Server noch nach der Ursache fragt (Fehler da, nächster Versuch noch nicht geplant)
     const t = trouble.current;
-    if (t.run) {
-      clearTimeout(t.timer);
-      Object.assign(t, { run: null, wants: false });
-      audio.pause();
-      setPlaying(false);
-      setError(null);
+    if (t.run || (audio.error && t.wants)) return pauseNow();
+    // Die heruntergeladene Kopie lädt noch, im Deck steckt der alte Titel: nur die Absicht wechseln
+    if (t.pending) {
+      if (t.wants) return pauseNow();
+      t.wants = true;
+      setPlaying(true);
       return;
     }
     if (audio.paused || audio.error) {

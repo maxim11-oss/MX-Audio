@@ -7,6 +7,24 @@
 
 export const NEWS = [
   {
+    version: '0.10.24',
+    date: '2026-12-22',
+    items: [
+      'Neue Oberfläche: Startseite, Bibliothek, Alben, Künstler, Statistik, Rückblick und Freunde feiner gestaltet, mit ruhigeren Übergängen.',
+      'Playlists am PC mit Spalten: wer einen Titel wann hinzugefügt hat, Album, Erscheinungsdatum und Wiedergaben.',
+      'Wiedergabe: Nach kurzen Aussetzern geht es von selbst weiter, zweimal schnell „Weiter“ springt auch zwei Titel.',
+      'MX Connect nimmt Zufall und Wiederholen auf das andere Gerät mit.',
+      'Jam: Alle hören genauer gleichzeitig, und nach einer Unterbrechung geht dieselbe Jam weiter.',
+      'Downloads: Abgebrochene Titel werden von selbst nachgeladen, Abbrechen stoppt sofort.',
+      'Smart Shuffle wiederholt Künstler seltener und schlägt keine andere Fassung eines Titels vor, den du schon hast.',
+      'Fenster und Menüs am Handy schließen ohne Sprung, ein Doppeltipp löst nichts Falsches aus.',
+      'Anmeldung, Musikwünsche und Import sagen klarer, was schiefging und was du tun kannst.',
+      'Android: Das Cover im Widget bleibt nicht mehr hängen. Android Auto erklärt, wenn etwas nicht geht.',
+      'Wen du blockierst, der sieht deine Hörzeit und Top-Titel nicht mehr. Abmelden macht die Anmeldung auf dem Server ungültig.',
+      'PC: Das Fenster merkt sich seinen Platz besser, und nach einem Update startet die App unter Linux wieder von selbst.',
+    ],
+  },
+  {
     version: '0.10.23',
     date: '2026-12-22',
     items: ['Statistik: Der Monatsrückblick öffnet nach dem Wechsel auf „Monat“ zuverlässig.'],

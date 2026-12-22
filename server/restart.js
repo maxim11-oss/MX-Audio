@@ -5,7 +5,9 @@
 // LD_LIBRARY_PATH, XDG_DATA_DIRS und GSETTINGS_SCHEMA_DIR davor), und was Electron selbst geändert hat
 // (XDG_CURRENT_DESKTOP, das Original steht in ORIGINAL_XDG_CURRENT_DESKTOP). Am 10.12. stürzte die so gestartete
 // 0.10.1 nach einer Sekunde ab (SIGTRAP), vom Desktop gestartet lief sie. cleanRestartEnv macht daraus wieder die
-// Umgebung eines normalen Starts. APPIMAGE bleibt: Der Updater liest daraus, welche Datei er ersetzt.
+// Umgebung eines normalen Starts. Der Absturz selbst kam von CHROME_DESKTOP, das Electron beim Start setzt: Erbt es
+// ein neu gestartetes Electron 44, stirbt dessen Zygote sofort (nachgestellt 22.12., 18 von 18 Starts, ohne 0 von 6).
+// APPIMAGE bleibt: Der Updater liest daraus, welche Datei er ersetzt.
 const LISTS = ['PATH', 'LD_LIBRARY_PATH', 'XDG_DATA_DIRS', 'GSETTINGS_SCHEMA_DIR'];
 
 export function cleanRestartEnv(env) {
@@ -29,6 +31,7 @@ export function cleanRestartEnv(env) {
     else delete out.XDG_CURRENT_DESKTOP;
     delete out.ORIGINAL_XDG_CURRENT_DESKTOP;
   }
+  delete out.CHROME_DESKTOP;
   return out;
 }
 

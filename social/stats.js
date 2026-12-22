@@ -4,10 +4,14 @@
 
 import fs from 'node:fs';
 
-// Die Rückblicke kennen zusätzlich den laufenden Kalendermonat und die letzte volle Woche.
-export const RANGES = { 7: 7, 14: 14, 30: 30, 60: 60, 90: 90, 365: 365, all: null, month: 'month', year: 'year', lastWeek: 'lastWeek' };
+// Die Rückblicke kennen zusätzlich den laufenden Kalendermonat, die letzte volle Woche und den letzten vollen Monat
+// und das letzte volle Jahr (sonst wäre der Jahresrückblick am 1. Januar um Mitternacht weg).
+export const RANGES = { 7: 7, 14: 14, 30: 30, 60: 60, 90: 90, 365: 365, all: null, month: 'month', year: 'year', lastWeek: 'lastWeek', lastMonth: 'lastMonth', lastYear: 'lastYear' };
 // Wie lange ein Titel, den Jellyfin nicht kennt (gelöscht), nicht erneut nach seiner Länge gefragt wird
 const GONE_TTL = 60 * 60 * 1000;
+// Scheitert Jellyfin, gilt der letzte gute Stand so lange weiter; ein neuer Versuch kommt frühestens nach RETRY_AFTER
+const KEEP = 30 * 60 * 1000;
+const RETRY_AFTER = 10 * 1000;
 // Kurz angespielte Titel zählen nicht; kaputte Längen im Protokoll werden auf 10 Minuten begrenzt
 const ID = /^[0-9a-f]{32}$/;
 // Ab diesem Tag (Ortszeit, wie im Protokoll) zählt ein Titel erst nach der Regel unten (secondsNeeded). Davor gilt
@@ -55,7 +59,7 @@ export function mergeVersions(entries) {
 
 // Die Längen aller je gehörten Titel (Kennung → Sekunden) ändern sich praktisch nie. Mit lengthsFile liegen sie auf
 // der Platte und werden nach einem Neustart nicht neu bei Jellyfin geholt (das waren 650–970 ms der ersten
-// Auswertung). Ohne die Angabe (der Vergleichsdienst) bleibt alles im Speicher wie bisher.
+// Auswertung). Ohne die Angabe bleibt alles im Speicher.
 const LENGTHS_VERSION = 1;
 function readLengths(file) {
   const found = new Map();
@@ -111,12 +115,16 @@ export function createStats(request, { lengthsFile = null } = {}) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ CustomQueryString: sql, ReplaceUserId: false }),
     };
-    let upstream = await request('/user_usage_stats/submit_custom_query', init);
+    // Auch eine abgerissene Verbindung (Jellyfin startet neu) ist einen neuen Versuch wert, eine Zeitüberschreitung nicht:
+    // Sie hat die Schlange schon lange genug aufgehalten
+    const ask = () => request('/user_usage_stats/submit_custom_query', init).catch((err) => (err.name === 'TimeoutError' ? Promise.reject(err) : { status: 599, err }));
+    let upstream = await ask();
     for (const wait of USAGE_WAITS) {
       if (upstream.status < 500) break;
       await new Promise((resolve) => setTimeout(resolve, wait));
-      upstream = await request('/user_usage_stats/submit_custom_query', init);
+      upstream = await ask();
     }
+    if (upstream.err) throw upstream.err;
     if (!upstream.ok) {
       throw failure(
         upstream.status === 404 ? 'In Jellyfin fehlt das Plugin „Playback Reporting“.' : upstream.status === 403 ? 'Die Statistik braucht ein Jellyfin-Konto mit Administratorrechten.' : `Jellyfin meldet Fehler ${upstream.status}.`,
@@ -126,11 +134,21 @@ export function createStats(request, { lengthsFile = null } = {}) {
     return (await upstream.json()).results || [];
   }
 
+  // Welche Künstler ein Bild haben, ist Beiwerk: Scheitert das, fehlt nur das Bild
+  const picturedOf = async (ids, userId) => {
+    const items = await itemsById(ids, userId).catch(() => new Map());
+    return new Set(ids.filter((id) => items.get(id)?.ImageTags?.Primary));
+  };
+
   // Titel, Alben und Künstler nachschlagen. Gemerkt für 10 Minuten (die Bibliothek ändert sich selten, und jede
-  // Auswertung fragt großteils dieselben an); was fehlt, kommt in Portionen von 150, alle gleichzeitig statt
-  // nacheinander. Gemessen am 5.12.: 90 Tage brauchten vier Portionen à 190 KB nacheinander, rund 400 ms von 500.
+  // Auswertung fragt großteils dieselben an); was fehlt, kommt in Portionen von 150, höchstens sechs gleichzeitig (nach
+  // einem Neustart sind es bei großen Bibliotheken über hundert Portionen, alle auf einmal überlasten Jellyfin).
+  // Gemessen am 5.12.: 90 Tage brauchten vier Portionen à 190 KB nacheinander, rund 400 ms von 500.
+  // Scheitert eine Portion, scheitert der Aufruf: Fehlende Titel sähen sonst aus wie aus der Bibliothek gelöschte.
   const itemCache = new Map();
   const ITEM_TTL = 10 * 60 * 1000;
+  const ITEM_LANES = 6;
+  let itemsSwept = 0;
   async function itemsById(ids, userId) {
     const found = new Map();
     const now = Date.now();
@@ -142,18 +160,24 @@ export function createStats(request, { lengthsFile = null } = {}) {
     }
     const parts = [];
     for (let i = 0; i < missing.length; i += 150) parts.push(missing.slice(i, i + 150));
-    await Promise.all(
-      parts.map(async (part) => {
-        const query = new URLSearchParams({ userId, ids: part.join(','), limit: '150' });
+    const fetchParts = async () => {
+      while (parts.length) {
+        const query = new URLSearchParams({ userId, ids: parts.shift().join(','), limit: '150' });
         const upstream = await jf(`/Items?${query}`);
-        if (!upstream.ok) return;
+        if (upstream.status >= 500 || upstream.status === 429) throw failure(`Jellyfin meldet Fehler ${upstream.status}.`, 502);
+        if (!upstream.ok) continue;
         for (const item of (await upstream.json()).Items) {
           found.set(item.Id, item);
           itemCache.set(`${userId}:${item.Id}`, { at: now, item });
         }
-      })
-    );
-    if (itemCache.size > 20000) for (const [key, hit] of itemCache) if (now - hit.at >= ITEM_TTL) itemCache.delete(key);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(ITEM_LANES, parts.length) }, fetchParts));
+    // Abgelaufenes wegräumen: Die vollen Einträge einer großen Bibliothek belegen sonst dauerhaft über 100 MB
+    if (now - itemsSwept >= ITEM_TTL) {
+      itemsSwept = now;
+      for (const [key, hit] of itemCache) if (now - hit.at >= ITEM_TTL) itemCache.delete(key);
+    }
     return found;
   }
 
@@ -167,6 +191,8 @@ export function createStats(request, { lengthsFile = null } = {}) {
       const monday = "'now', 'localtime', 'start of day', '-6 days', 'weekday 1'";
       return ` AND DateCreated >= datetime(${monday}, '-7 days') AND DateCreated < datetime(${monday})`;
     }
+    if (days === 'lastMonth') return ` AND DateCreated >= datetime('now', 'localtime', 'start of month', '-1 month') AND DateCreated < datetime('now', 'localtime', 'start of month')`;
+    if (days === 'lastYear') return ` AND DateCreated >= datetime('now', 'localtime', 'start of year', '-1 year') AND DateCreated < datetime('now', 'localtime', 'start of year')`;
     const start = days === 7 || days === 14 ? `'-6 days', 'weekday 1', '-${days - 7} days'` : `'-${days - 1} days'`;
     return ` AND DateCreated >= datetime('now', 'localtime', 'start of day', ${start})`;
   };
@@ -210,7 +236,10 @@ export function createStats(request, { lengthsFile = null } = {}) {
       }
       const values = ids.filter((id) => lengths.has(id)).map((id) => `('${id}', ${secondsNeeded(lengths.get(id))}, ${Math.ceil(lengths.get(id))})`);
       return {
-        join: ` LEFT JOIN (VALUES ${values.join(', ') || "('', 20, 600)"}) AS need ON need.column1 = ItemId`,
+        // Das Plus vor ItemId ist Absicht: Ohne es legt SQLite für die kleine Tabelle keinen Index an (die Spalte ist als
+        // TEXT vereinbart, die Werte nicht) und liest sie für jede Wiedergabe ganz durch. Gemessen am 22.12. mit 100.000
+        // Wiedergaben und 20.000 Titeln: 20 ms statt 9 s je Abfrage, und so lange sperrte sie auch die Datenbank.
+        join: ` LEFT JOIN (VALUES ${values.join(', ') || "('', 20, 600)"}) AS need ON need.column1 = +ItemId`,
         seconds: 'MIN(PlayDuration, COALESCE(need.column3, 600))',
         heard: `(CASE WHEN DateCreated < '${STRICT_SINCE}' THEN PlayDuration >= 20 ELSE PlayDuration >= COALESCE(need.column2, 20) END)`,
       };
@@ -253,23 +282,22 @@ export function createStats(request, { lengthsFile = null } = {}) {
   const ownCache = new Map();
   async function own(userId, range) {
     if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
-    const days = RANGES[range];
-    const key = `${userId}:${range}`;
-    const cached = ownCache.get(key);
+    newDay();
     // Eine Minute: Wer von einem Album zur Statistik zurückkehrt, soll gerade Gehörtes schon sehen
-    if (cached && Date.now() - cached.at < 60 * 1000) return cached.data;
-
+    return cached(ownCache, `${userId}:${range}`, 60 * 1000, () => ownNow(userId, range), { keep: KEEP });
+  }
+  async function ownNow(userId, range) {
+    const days = RANGES[range];
     const rule = await heardRule(userId);
     const where = `FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND UserId = '${userId}' AND ${rule.heard}` + since(days);
-    const [totals, perDay, heat, top] = await Promise.all([
-      usage(`SELECT COUNT(*), SUM(${rule.seconds}), COUNT(DISTINCT ItemId), COUNT(DISTINCT date(DateCreated)), MIN(date(DateCreated)) ${where}`),
-      usage(`SELECT date(DateCreated), COUNT(*), SUM(${rule.seconds}) ${where} GROUP BY 1 ORDER BY 1`),
-      usage(`SELECT strftime('%w', DateCreated), strftime('%H', DateCreated), SUM(${rule.seconds}) ${where} GROUP BY 1, 2`),
-      // Alle Titel des Zeitraums, nicht nur die meistgehörten: Künstler und Alben werden daraus zusammengezählt. Mit
-      // LIMIT 600 fehlten ab gut 600 verschiedenen Titeln die seltenen, und „Jahr“ hatte weniger als „90 Tage“
-      // (Kanye West 831 gegen 839, Maxim 6.12.). Die Grenze unten fängt nur Ausreißer ab.
-      usage(`SELECT ItemId, COUNT(*), SUM(${rule.seconds}) ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 20000`),
-    ]);
+    // Eine nach der anderen: usage() reiht sie ohnehin auf, und scheitert die erste, halten die übrigen niemanden mehr auf
+    const totals = await usage(`SELECT COUNT(*), SUM(${rule.seconds}), COUNT(DISTINCT ItemId), COUNT(DISTINCT date(DateCreated)), MIN(date(DateCreated)) ${where}`);
+    const perDay = await usage(`SELECT date(DateCreated), COUNT(*), SUM(${rule.seconds}) ${where} GROUP BY 1 ORDER BY 1`);
+    const heat = await usage(`SELECT strftime('%w', DateCreated), strftime('%H', DateCreated), SUM(${rule.seconds}) ${where} GROUP BY 1, 2`);
+    // Alle Titel des Zeitraums, nicht nur die meistgehörten: Künstler und Alben werden daraus zusammengezählt. Mit
+    // LIMIT 600 fehlten ab gut 600 verschiedenen Titeln die seltenen, und „Jahr“ hatte weniger als „90 Tage“
+    // (Kanye West 831 gegen 839, Maxim 6.12.). Die Grenze unten fängt nur Ausreißer ab.
+    const top = await usage(`SELECT ItemId, COUNT(*), SUM(${rule.seconds}) ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 20000`);
 
     const items = await itemsById(top.map((row) => row[0]), userId);
     const tracks = [];
@@ -299,11 +327,11 @@ export function createStats(request, { lengthsFile = null } = {}) {
       }
     }
     const topArtists = [...artists.values()].sort((a, b) => b.plays - a.plays).slice(0, 40);
-    const artistItems = await itemsById(topArtists.map((a) => a.id), userId);
-    for (const artist of topArtists) artist.hasImage = Boolean(artistItems.get(artist.id)?.ImageTags?.Primary);
+    const pictured = await picturedOf(topArtists.map((a) => a.id), userId);
+    for (const artist of topArtists) artist.hasImage = pictured.has(artist.id);
 
     const row = totals[0] || [];
-    const data = {
+    return {
       range,
       days,
       plays: Number(row[0] || 0),
@@ -317,28 +345,34 @@ export function createStats(request, { lengthsFile = null } = {}) {
       topArtists,
       topAlbums: [...albums.values()].sort((a, b) => b.plays - a.plays).slice(0, 40),
     };
-    ownCache.set(key, { at: Date.now(), data });
-    return data;
   }
 
   // ── Alle Konten nebeneinander ──
   // Von jedem Titel nur, was der Vergleich zeigt. Die Bibliothek ist für alle dieselbe, also wird gemerkt.
+  const KNOWN_MAX = 100000;
   const known = new Map();
+  const goneAt = new Map(); // was Jellyfin nicht kennt (known: null), wird nach GONE_TTL noch einmal gefragt
   async function describe(ids, userId) {
-    const missing = ids.filter((id) => !known.has(id));
-    if (missing.length) {
-      const items = await itemsById(missing, userId);
-      if (known.size > 30000) known.clear();
-      for (const id of missing) {
-        const item = items.get(id);
-        const artist = item?.ArtistItems?.[0] || item?.AlbumArtists?.[0];
-        known.set(
-          id,
-          item
-            ? { id, name: item.Name, artist: item.Artists?.[0] || item.AlbumArtist || artist?.Name || '', artistId: artist?.Id || null, artistName: artist?.Name || '', albumId: item.AlbumId || null, album: item.Album || '', albumArtist: item.AlbumArtist || artist?.Name || '', hasImage: Boolean(item.AlbumPrimaryImageTag), song: songKey(item), ms: item.RunTimeTicks ? item.RunTimeTicks / 1e4 : 0 }
-            : null
-        );
-      }
+    const missing = ids.filter((id) => !known.has(id) || (known.get(id) === null && Date.now() - goneAt.get(id) >= GONE_TTL));
+    if (!missing.length) return;
+    const items = await itemsById(missing, userId);
+    // Platz schaffen, aber nie auf Kosten der Titel, um die es gerade geht
+    if (known.size + missing.length > KNOWN_MAX) {
+      const needed = new Set(ids);
+      for (const id of known.keys()) if (!needed.has(id)) known.delete(id);
+      for (const id of goneAt.keys()) if (!needed.has(id)) goneAt.delete(id);
+    }
+    for (const id of missing) {
+      const item = items.get(id);
+      const artist = item?.ArtistItems?.[0] || item?.AlbumArtists?.[0];
+      if (item) goneAt.delete(id);
+      else goneAt.set(id, Date.now());
+      known.set(
+        id,
+        item
+          ? { id, name: item.Name, artist: item.Artists?.[0] || item.AlbumArtist || artist?.Name || '', artistId: artist?.Id || null, artistName: artist?.Name || '', albumId: item.AlbumId || null, album: item.Album || '', albumArtist: item.AlbumArtist || artist?.Name || '', hasImage: Boolean(item.AlbumPrimaryImageTag), song: songKey(item), ms: item.RunTimeTicks ? item.RunTimeTicks / 1e4 : 0 }
+          : null
+      );
     }
   }
 
@@ -346,40 +380,64 @@ export function createStats(request, { lengthsFile = null } = {}) {
   // stale: Solange ein älterer Stand jünger ist, kommt er sofort zurück und der neue wird im Hintergrund gerechnet.
   // Für „Alles“ wichtig: Die Auswertung braucht kalt gut 4 s (18.12. gemessen), und das Profil eines Freundes wartete
   // nach jeder Minute erneut darauf. Ein Fehler beim Auffrischen lässt den alten Stand stehen.
-  const cached = (store, key, ttl, load, stale = 0) => {
+  // keep: So lange springt der letzte gute Stand ein, wenn das Neurechnen scheitert (Jellyfin meldet kurz 500). Absagen
+  // wie 403 oder 404 gehen immer durch.
+  const cached = (store, key, ttl, load, { stale = 0, keep = 0 } = {}) => {
     const hit = store.get(key);
     const age = hit ? Date.now() - hit.at : Infinity;
-    if (age < ttl) return hit.value;
+    if (age < ttl || (hit && Date.now() < (hit.retryAt || 0))) return hit.value;
     if (hit?.settled && age < stale) {
       if (!hit.refreshing) {
         hit.refreshing = true;
         const next = load();
         next.then(
           () => store.get(key) === hit && store.set(key, { at: Date.now(), value: next, settled: true }),
-          () => (hit.refreshing = false)
+          () => Object.assign(hit, { refreshing: false, retryAt: Date.now() + RETRY_AFTER })
         );
       }
       return hit.value;
     }
-    const value = load();
-    const entry = { at: Date.now(), value, settled: false };
-    store.set(key, entry);
-    value.then(
-      () => (entry.settled = true),
-      () => store.get(key) === entry && store.delete(key)
+    const spare = hit?.settled && age < keep ? hit : null;
+    const entry = { at: Date.now(), settled: false };
+    entry.value = load().then(
+      (data) => {
+        entry.settled = true;
+        return data;
+      },
+      (err) => {
+        const mine = store.get(key) === entry;
+        if (!spare || (err.status >= 400 && err.status < 500)) {
+          if (mine) store.delete(key);
+          throw err;
+        }
+        spare.retryAt = Date.now() + RETRY_AFTER;
+        if (mine) store.set(key, spare);
+        return spare.value;
+      }
     );
-    return value;
+    store.set(key, entry);
+    return entry.value;
   };
+  // Um Mitternacht beginnen Woche, Monat und Jahr womöglich neu: Was gestern gerechnet wurde, gilt dann nicht mehr
+  let today = '';
+  function newDay() {
+    const day = new Date().toDateString();
+    if (day === today) return;
+    today = day;
+    for (const store of [ownCache, periods]) for (const key of store.keys()) if (!key.endsWith('all')) store.delete(key);
+  }
   const periods = new Map();
   const live = new Map();
 
-  const period = (range, userId) =>
-    cached(periods, range, 60 * 1000, async () => {
+  const period = (range, userId) => {
+    newDay();
+    const load = async () => {
       const rule = await heardRule(userId);
       const where = `FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND ${rule.heard}` + since(RANGES[range]);
       const [totals, perItem] = await Promise.all([
         usage(`SELECT UserId, COUNT(*), SUM(${rule.seconds}), COUNT(DISTINCT ItemId), COUNT(DISTINCT date(DateCreated)) ${where} GROUP BY 1`),
-        usage(`SELECT UserId, ItemId, COUNT(*) ${where} GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 20000`),
+        // Alle Konten zusammen: Mit 20000 fehlten bei vielen verschiedenen Titeln die selten gehörten
+        usage(`SELECT UserId, ItemId, COUNT(*) ${where} GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 200000`),
       ]);
       await describe([...new Set(perItem.map((row) => row[1]))], userId);
       const people = new Map();
@@ -394,7 +452,9 @@ export function createStats(request, { lengthsFile = null } = {}) {
         if (item.artistId) person.artists.set(item.artistId, (person.artists.get(item.artistId) || 0) + Number(plays));
       }
       return people;
-    }, range === 'all' ? 30 * 60 * 1000 : 0);
+    };
+    return cached(periods, range, 60 * 1000, load, { stale: range === 'all' ? 30 * 60 * 1000 : 0, keep: KEEP });
+  };
 
   const now = (userId) =>
     cached(live, 'now', 10 * 1000, async () => {
@@ -414,9 +474,10 @@ export function createStats(request, { lengthsFile = null } = {}) {
         if (!playing.has(session.UserId) || !entry.paused) playing.set(session.UserId, entry);
       }
       const recent = new Map(last.map(([id, itemId, seconds]) => [id, { itemId, secondsAgo: Math.max(0, Number(seconds) || 0) }]));
-      await describe([...new Set([...playing.values(), ...recent.values()].map((entry) => entry.itemId))], userId);
+      // Ohne die Namen fehlt nur die Zeile „hört gerade“, nicht der ganze Vergleich
+      await describe([...new Set([...playing.values(), ...recent.values()].map((entry) => entry.itemId))], userId).catch(() => {});
       return { users: users.filter((user) => !user.Policy?.IsDisabled).map((user) => ({ id: user.Id, name: user.Name })), playing, recent };
-    });
+    }, { keep: 2 * 60 * 1000 });
 
   const nowEntry = (latest, current) =>
     latest && track(latest.itemId) ? { item: track(latest.itemId), playing: Boolean(current), paused: Boolean(current?.paused), secondsAgo: latest.secondsAgo } : null;
@@ -463,8 +524,9 @@ export function createStats(request, { lengthsFile = null } = {}) {
   const artistNames = () => new Map([...known.values()].filter((item) => item?.artistId).map((item) => [item.artistId, item.artistName]));
 
   // hidden: Konten, die ihre Hördaten nicht teilen. Das eigene Konto sieht sich immer.
-  // hideNow: Konten mit showNow=false; ihr Eintrag hat kein now-Feld
-  async function compare(userId, range, hidden = new Set(), hideNow = new Set()) {
+  // hideNow: Konten mit showNow=false; ihr Eintrag hat kein now-Feld. hideTop: Konten mit showTop=false; ihre
+  // Top-Künstler und ihr Top-Titel bleiben leer (die Felder bleiben, ältere Apps lesen sie ungeprüft)
+  async function compare(userId, range, hidden = new Set(), hideNow = new Set(), hideTop = new Set()) {
     if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
     const [people, { users, playing, recent }] = await Promise.all([period(range, userId), now(userId)]);
     const names = artistNames();
@@ -476,9 +538,10 @@ export function createStats(request, { lengthsFile = null } = {}) {
       .map((user) => {
         const person = people.get(user.id) || empty;
         const isMe = user.id === userId;
+        const topHidden = !isMe && hideTop.has(user.id);
         const current = playing.get(user.id);
         const latest = current ? { ...current, secondsAgo: 0 } : recent.get(user.id);
-        const top = [...person.items].sort((a, b) => b[1] - a[1])[0];
+        const top = topHidden ? null : [...person.items].sort((a, b) => b[1] - a[1])[0];
         return {
           id: user.id,
           name: user.name,
@@ -487,7 +550,7 @@ export function createStats(request, { lengthsFile = null } = {}) {
           seconds: person.seconds,
           tracks: person.tracks,
           activeDays: person.activeDays,
-          topArtists: [...person.artists]
+          topArtists: [...(topHidden ? [] : person.artists)]
             .sort((a, b) => b[1] - a[1])
             .slice(0, 5)
             .map(([id, plays]) => ({ id, name: names.get(id) || '', plays })),
@@ -571,8 +634,8 @@ export function createStats(request, { lengthsFile = null } = {}) {
       artists: ranked(artistsTogether, 40),
       albums: ranked(albumsTogether, 40),
     };
-    const artistItems = await itemsById(group.artists.map((a) => a.id), userId);
-    for (const artist of group.artists) artist.hasImage = Boolean(artistItems.get(artist.id)?.ImageTags?.Primary);
+    const pictured = await picturedOf(group.artists.map((a) => a.id), userId);
+    for (const artist of group.artists) artist.hasImage = pictured.has(artist.id);
     return { range, days: RANGES[range], users: list, group };
   }
 
@@ -584,16 +647,13 @@ export function createStats(request, { lengthsFile = null } = {}) {
     const people = await period('all', userId);
     const mine = people.get(userId)?.items || new Map();
     const theirs = people.get(otherId)?.items || new Map();
-    // known wird bei Überlauf geleert: Was fehlt, wird nachgefragt (sonst ginge ein Titel still verloren)
+    // known wird bei Überlauf gelichtet: Was fehlt, wird nachgefragt (sonst ginge ein Titel still verloren)
     await describe([...new Set([...mine.keys(), ...theirs.keys()])], userId);
     return {
       mine,
       theirs,
       item: (id) => known.get(id) || null,
-      hasImage: async (ids) => {
-        const items = await itemsById(ids, userId);
-        return new Set(ids.filter((id) => items.get(id)?.ImageTags?.Primary));
-      },
+      hasImage: (ids) => picturedOf(ids, userId),
     };
   }
 

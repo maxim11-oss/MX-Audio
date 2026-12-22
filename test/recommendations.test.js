@@ -67,3 +67,32 @@ test('Künstler: bekannte Zusammenarbeit bleibt bei Ausfall der Stil- und Ähnli
   });
   assert.deepEqual(recommendations.map(({ Id }) => Id), ['guest']);
 });
+
+test('Playlist: keine andere Fassung eines vorhandenen oder schon gewählten Titels', () => {
+  const have = [track('have', 'Halo', [seed], [])];
+  const rows = [track('live', 'Halo (Live)', [seed], []), track('remix', 'New Song - Club Remix', [other], []), track('new', 'New Song', [other], []), track('same', 'Halo', [other], [])];
+  rows[0].RunTimeTicks = 2900000000;
+  const picks = pickPlaylistTracks(rows.map((item, i) => ({ item, score: 4 - i })), have);
+  assert.deepEqual(picks.map(({ Id }) => Id), ['remix', 'same']);
+});
+
+test('Playlist: nie drei Titel desselben Künstlers hintereinander, solange ein anderer da ist', () => {
+  const candidates = [
+    ...Array.from({ length: 6 }, (_, i) => ({ item: track(`s${i}`, `Seed ${i}`, [seed], []), score: 9, artist: 'main artist', album: `s${i}` })),
+    ...Array.from({ length: 3 }, (_, i) => ({ item: track(`o${i}`, `Other ${i}`, [other], []), score: 1, artist: 'other artist', album: `o${i}` })),
+  ];
+  const picks = pickPlaylistTracks(candidates, [], { limit: 9 }).map(({ Id }) => Id[0]).join('');
+  assert.equal(picks.length, 9);
+  assert.ok(!picks.includes('sss'), picks);
+  // Nur ein Künstler: trotzdem voll
+  assert.equal(pickPlaylistTracks(candidates.slice(0, 6), [], { limit: 6 }).length, 6);
+});
+
+test('Playlist: Künstlerwechsel nur unter Kandidaten mit gleichem Anzeigevorrang', () => {
+  const own = ['a', 'b', 'c'].map((id) => ({ item: track(id, id, [seed], []), artist: seed.Id, score: 9 }));
+  const alternative = { item: track('other', 'Anderer Titel', [other], []), artist: other.Id, score: 1 };
+  const candidates = [...own, alternative];
+  const ids = (recent) => pickPlaylistTracks(candidates, [], { recent }).map(({ Id }) => Id);
+  assert.deepEqual(ids([]), ['a', 'b', 'other', 'c']);
+  assert.deepEqual(ids([[alternative.item]]), ['a', 'b', 'c', 'other']);
+});

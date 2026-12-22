@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { songKey, versionGroups } from '../web/src/sameSong.js';
 
 // Alle Titel der Bibliothek, schlank (Id, Name, Künstler, Länge, Album): für die Wiedergabezahlen über alle Versionen
 // eines Songs (web/src/sameSong.js) und für den Playlist-Import. Jellyfin braucht für die ganze Liste bei 18.000
@@ -42,7 +43,7 @@ function writeAtomic(file, text) {
 // fetchItems(params): Jellyfin fragen, bringt { Items } (null: nicht verbunden); enrich: Gastkünstler einsetzen
 // heavy: Schlange für schwere Abfragen (heavy.js); sinceStart: Millisekunden seit dem Prozessstart
 export function createVersions({ file = null, who, fetchItems, enrich = (data) => data, heavy = (job) => job(), sinceStart = () => Infinity, timing = TIMING, now = Date.now }) {
-  let list = null; // { who, at, fullAt, map: Map(Id → Titel), items: [], tracks }
+  let list = null; // { who, at, fullAt, map: Map(Id → Titel), items: [], tracks, songs }
   let generation = 0; // zählt Konto- und Abmeldewechsel hoch: Antworten eines alten Kontos werden verworfen
   let running = null; // { full, promise }
   let timer = null;
@@ -61,7 +62,7 @@ export function createVersions({ file = null, who, fetchItems, enrich = (data) =
       if (err.code !== 'ENOENT') console.error(`${file} ist nicht lesbar und wird neu geladen: ${err.message}`);
     }
   }
-  const build = (owner, at, fullAt, map) => ({ who: owner, at, fullAt, map, items: [...map.values()], tracks: null });
+  const build = (owner, at, fullAt, map) => ({ who: owner, at, fullAt, map, items: [...map.values()], tracks: null, songs: null });
   read();
 
   function save() {
@@ -146,15 +147,46 @@ export function createVersions({ file = null, who, fetchItems, enrich = (data) =
     timer.unref?.();
   }
 
+  // Die Liste für die Wiedergabezahlen. Mit Liste wartet das nie auf Jellyfin. Ohne: bis zu 2 s, sonst gilt jeder
+  // Eintrag für sich (leere Liste); vor Ablauf der Anlaufzeit wird dafür auch nichts angestoßen.
+  async function items() {
+    const mine = current();
+    if (mine) return mine.items;
+    if (!running && sinceStart() < timing.coldFirst) return [];
+    return Promise.race([refresh(true).catch(() => []), new Promise((resolve) => setTimeout(resolve, 2000, []))]);
+  }
+
+  // Einmal je Stand der Liste: Titel nach Id und nach Song. Vorher ging jede Frage nach Wiedergaben alle 20.000 Titel durch,
+  // am Handy mitten in der Oberfläche.
+  function songsOf(mine) {
+    if (mine.songs) return mine.songs;
+    const byKey = new Map();
+    for (const item of mine.items) {
+      const key = songKey(item);
+      if (!key) continue;
+      const same = byKey.get(key);
+      if (same) same.push(item);
+      else byKey.set(key, [item]);
+    }
+    return (mine.songs = byKey);
+  }
+
   return {
     start: plan,
-    // Die Liste für die Wiedergabezahlen. Mit Liste wartet das nie auf Jellyfin. Ohne: bis zu 2 s, sonst gilt jeder
-    // Eintrag für sich (leere Liste); vor Ablauf der Anlaufzeit wird dafür auch nichts angestoßen.
-    async items() {
+    items,
+    // versionGroups (sameSong.js) über die ganze Bibliothek; hinein kommen nur die Titel, die denselben Song meinen können
+    async groups(ids, cap) {
+      const all = await items().catch(() => []);
       const mine = current();
-      if (mine) return mine.items;
-      if (!running && sinceStart() < timing.coldFirst) return [];
-      return Promise.race([refresh(true).catch(() => []), new Promise((resolve) => setTimeout(resolve, 2000, []))]);
+      if (!mine || mine.items !== all) return versionGroups(all, ids, cap);
+      const songs = songsOf(mine);
+      const near = new Set();
+      for (const id of ids) {
+        const item = mine.map.get(id);
+        if (!item) continue;
+        for (const same of songs.get(songKey(item)) || [item]) near.add(same);
+      }
+      return versionGroups(near, ids, cap);
     },
     // Für den Playlist-Import: title/artist/album; fresh stößt eine Auffrischung an und wartet darauf
     async tracks(fresh = false) {

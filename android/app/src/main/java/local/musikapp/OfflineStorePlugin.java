@@ -112,7 +112,7 @@ public class OfflineStorePlugin extends Plugin {
                 call.reject("Nicht vorhanden");
                 return;
             }
-            long offset = call.getLong("offset", 0L);
+            long offset = Zahl.ganz(call, "offset", 0);
             int length = call.getInt("length", 1 << 20);
             byte[] buffer = new byte[(int) Math.max(0, Math.min(length, file.length() - offset))];
             try (RandomAccessFile in = new RandomAccessFile(file, "r")) {

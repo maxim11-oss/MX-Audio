@@ -109,6 +109,11 @@ export function orderWithNext(order, current, entries) {
   return [...order.slice(0, at + 1), ...entries, ...order.slice(at + 1)];
 }
 
+// Weiter auf einen anderen Eintrag mit demselben Titel (derselbe Titel zweimal in der Reihe): Die Id bleibt gleich, trotzdem
+// beginnt er von vorn. Kam eine ganz neue Reihe (prev steht nicht mehr drin), entscheidet, wer sie gesetzt hat.
+export const sameTrackAgain = (prev, track, queue) =>
+  Boolean(prev && track) && prev.id === track.id && prev.qid !== track.qid && queue.some((t) => t.qid === prev.qid);
+
 export const startState = (queue, index) => {
   const list = withIds(queue || []);
   return { queue: list, index: clampIndex(index, list.length) };

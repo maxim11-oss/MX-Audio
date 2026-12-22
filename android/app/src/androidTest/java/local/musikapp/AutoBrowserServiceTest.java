@@ -5,10 +5,14 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
+import android.app.SearchManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.provider.MediaStore;
 import android.support.v4.media.MediaBrowserCompat;
 import android.support.v4.media.MediaBrowserCompat.MediaItem;
+import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaControllerCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import androidx.annotation.NonNull;
@@ -18,6 +22,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
@@ -103,7 +108,7 @@ public class AutoBrowserServiceTest {
             MediaBrowserCompat browser = connect();
             try {
                 List<MediaItem> playlists = children(browser, "playlists");
-                assumeTrue("angemeldet und mit Playlists", !playlists.isEmpty());
+                assumeTrue("angemeldet und mit Playlists", !playlists.isEmpty() && !playlists.get(0).getMediaId().startsWith("retry:"));
                 assertTrue(playlists.get(0).isBrowsable());
                 List<MediaItem> tracks = children(browser, playlists.get(0).getMediaId());
                 assertTrue("Playlist hat Titel", !tracks.isEmpty());
@@ -129,6 +134,50 @@ public class AutoBrowserServiceTest {
             } finally {
                 InstrumentationRegistry.getInstrumentation().runOnMainSync(browser::disconnect);
             }
+        }
+    }
+
+    // Das Auto war zuerst da: Der Hinweis verschwindet von selbst, sobald die App offen ist
+    @Test
+    public void hinweisVerschwindetWennDieAppOeffnet() throws Exception {
+        MediaBrowserCompat browser = connect();
+        try {
+            LinkedBlockingQueue<List<String>> shown = new LinkedBlockingQueue<>();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> browser.subscribe(AutoBrowserService.ROOT, new MediaBrowserCompat.SubscriptionCallback() {
+                @Override
+                public void onChildrenLoaded(@NonNull String id, @NonNull List<MediaItem> items) {
+                    shown.add(titles(items));
+                }
+            }));
+            assertEquals(List.of("Öffne MX Audio auf dem Handy"), shown.poll(15, TimeUnit.SECONDS));
+            try (ActivityScenario<MainActivity> ignored = ActivityScenario.launch(MainActivity.class)) {
+                assertEquals(List.of("Zuletzt gehört", "Lieblingssongs", "Playlists", "Alben"), shown.poll(30, TimeUnit.SECONDS));
+            }
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(browser::disconnect);
+        }
+    }
+
+    // „Hey Google, spiel Stronger auf MX Audio“ bei geschlossener App. Nur mit angemeldetem Konto, sonst übersprungen
+    @Test
+    public void spracheOeffnetDieAppUndSpielt() throws Exception {
+        MediaBrowserCompat browser = connect();
+        MediaControllerCompat controller = new MediaControllerCompat(context, browser.getSessionToken());
+        Intent intent = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .setClass(context, MainActivity.class)
+            .putExtra(SearchManager.QUERY, "Stronger");
+        try (ActivityScenario<MainActivity> ignored = ActivityScenario.launch(intent)) {
+            long end = System.currentTimeMillis() + 30_000;
+            while (!AutoPlugin.ready() && System.currentTimeMillis() < end) Thread.sleep(250);
+            List<MediaItem> playlists = children(browser, "playlists");
+            assumeTrue("angemeldet", !playlists.isEmpty() && !playlists.get(0).getMediaId().startsWith("retry:"));
+            end = System.currentTimeMillis() + 20_000;
+            while (controller.getPlaybackState().getState() != PlaybackStateCompat.STATE_PLAYING && System.currentTimeMillis() < end) Thread.sleep(250);
+            assertEquals(PlaybackStateCompat.STATE_PLAYING, controller.getPlaybackState().getState());
+            // Dauer kam als Integer und fiel auf 0 zurück (Zahl.java)
+            assertTrue(controller.getMetadata().getLong(MediaMetadataCompat.METADATA_KEY_DURATION) > 0);
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(browser::disconnect);
         }
     }
 
