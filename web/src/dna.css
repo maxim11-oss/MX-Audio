@@ -572,6 +572,13 @@ dialog.dna-pop:focus {
 .dna-head.pair h1 {
   font-size: clamp(1.4rem, 9.6cqi, 3rem);
 }
+@media (max-width: 760px) {
+  /* Jeder Name ist ein Knopf und mindestens 44 px hoch; untereinander überdecken sich die Tippflächen so nicht */
+  .dna-head.pair h1 .link {
+    min-height: 44px;
+    padding-block: 0.12em;
+  }
+}
 /* Punkt zwischen den Namen, am ersten Namen festgemacht; inline-block, damit Unterstreichen beim Zeigen ihn auslässt */
 .dna-pair-a::after {
   content: '\00a0•';

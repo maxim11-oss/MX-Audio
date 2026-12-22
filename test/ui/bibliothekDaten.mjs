@@ -90,7 +90,7 @@ export function makeData({ albums = 60, longList = 420 } = {}) {
   return { artists, albums: albumList, tracks, lists, library, pins };
 }
 
-// flags.slow = ms Wartezeit für alle Daten, flags.down = Verbindung reißt ab, flags.log = Schreibzugriffe
+// flags.white = ein Bild statt aller Cover, flags.slow = ms Wartezeit für alle Daten, flags.down = Verbindung reißt ab, flags.log = Schreibzugriffe
 export function installBigLibrary(options) {
   const data = makeData(options);
   const flags = { slow: 0, down: false, log: [] };
@@ -108,7 +108,7 @@ export function installBigLibrary(options) {
     const get = (name) => [...url.searchParams].find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1] || '';
     const p = url.pathname.replace(/^\/Users\/[0-9a-f]{32}(?=\/Items)/, '');
     const img = /^\/Items\/(a[bdf]0[0-9a-f]{29})\/Images\//.exec(p);
-    if (img) return { image: image(img[1]) };
+    if (img) return { image: flags.white || image(img[1]) };
     const page = (items) => {
       const start = Number(get('startIndex') || 0);
       return { Items: items.slice(start, start + Number(get('limit') || items.length)), TotalRecordCount: items.length, StartIndex: start };

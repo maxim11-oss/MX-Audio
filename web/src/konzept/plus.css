@@ -9,7 +9,8 @@
    4. Albumseite am Handy: Cover tritt beim Scrollen zurück, oben erscheint die Leiste mit Titel und Play
    5. Herz: kleiner Moment beim Liken (konzept/Heart.jsx)
    6. Player-Leiste: Titelwechsel blendet auch am PC über (die Tönung aus der Coverfarbe hat sie am Handy schon;
-      am PC bleibt sie auf dem schwarzen Grund, size-color.css) */
+      am PC bleibt sie auf dem schwarzen Grund, size-color.css)
+   7. Abgestimmt im Zusammenspiel: was erst auffiel, als alle Bereiche im selben Licht standen */
 
 /* ── 1. Tokens ─────────────────────────────────────────────────────────────── */
 :root {
@@ -221,5 +222,92 @@
   /* Neuer Titel: Text blendet über wie am Handy (player-motion.css), das Cover tut es schon (CoverSwap) */
   footer.player .player-text {
     animation: np-fade var(--m-slow) var(--m-ease-out) backwards;
+  }
+}
+
+/* ── 7. Im Zusammenspiel (22.12.2026) ──────────────────────────────────────── */
+/* Der weiche Schatten des Covers wurde über den Titel daneben gezeichnet und machte dessen Rand grau */
+.music .dd-head :is(h1, .album-by, .album-facts, .detail-meta) {
+  position: relative;
+  z-index: 1;
+}
+@media (max-width: 760px) {
+  /* Nach dem Antippen blieb die Zeile als deckender dunkler Kasten im Licht stehen (:hover klebt am Finger); press.css
+     zeigt den Druck selbst */
+  .tracks li:hover:not(.selected) {
+    background: none;
+  }
+  /* Suchfeld wie am PC: dunkler als das Licht, aber nicht davor geklebt */
+  .music .music-head .search {
+    background: rgb(0 0 0 / 0.32);
+  }
+  /* Klebt der Kopf der Suche oben, trägt er wie die Filterleiste die Farbe des Lichts (licht.css) statt Schwarz */
+  .music > .music-head:has(.search) {
+    --bg: var(--licht-oben);
+  }
+  /* 44 px Tippfläche: das Menü der Zeile war 40 px breit */
+  .tracks li > .icon-btn {
+    position: relative;
+  }
+  .tracks li > .icon-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0 -2px;
+  }
+  /* „Zum Profil“ im Blatt der Freunde und die gemeinsamen Künstler sind 32 px hoch */
+  .stats .chips {
+    row-gap: 12px;
+  }
+  .act-link,
+  .stats .chips button {
+    position: relative;
+  }
+  .act-link::after,
+  .stats .chips button::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+}
+/* Ebenso der Schatten des Profilbilds: Er lag am Handy grau über dem Namen darunter */
+.px .prof-hero :is(h2, .prof-hero-text) {
+  position: relative;
+  z-index: 1;
+}
+/* Zweitschrift auf der Kopffarbe: --dim hatte auf hellen Tönen nur 3,1 bis 3,8:1 */
+.stats .stat-tabs button:not([aria-pressed='true'], :hover) {
+  color: #dadada;
+}
+@media (min-width: 761px) {
+  html .side-nav:not(.collapsed) .create-btn:not(:hover) {
+    background: var(--white-10);
+  }
+  html:root .music .dd-head.dd-head.dd-head .pm-desc.pm-desc {
+    color: #dadada;
+  }
+  html:root .music .sp-mixes .mix small {
+    color: #cdcdcd;
+  }
+  /* Rechts neben dem Inhalt bleibt Platz für die Scrollleiste (12 px). Die Kopffarbe brach davor mit einer senkrechten
+     Kante ab, dahinter stand ein dunkler Streifen; jetzt läuft sie zum Rand hin aus */
+  html:not(.touch) .music .dd-head.dd-head.dd-head::before,
+  html:not(.touch) .stats .sx-backdrop,
+  html:not(.touch) .prof.px .prof-body::before,
+  html:not(.touch) .dna::before {
+    -webkit-mask-image: linear-gradient(to left, transparent, rgb(0 0 0 / 0.6) 4rem, #000 10rem);
+    mask-image: linear-gradient(to left, transparent, rgb(0 0 0 / 0.6) 4rem, #000 10rem);
+  }
+  html:not(.touch) .dna-bg {
+    -webkit-mask-image: linear-gradient(#000 40%, transparent), linear-gradient(to left, transparent, rgb(0 0 0 / 0.6) 4rem, #000 10rem);
+    mask-image: linear-gradient(#000 40%, transparent), linear-gradient(to left, transparent, rgb(0 0 0 / 0.6) 4rem, #000 10rem);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+  /* Diese Fläche ragt 180 px über den Kopf hinaus (detail-desktop.css) und läuft auch nach unten aus */
+  html:not(.touch) .music .dd-head.dd-head.dd-head::after {
+    -webkit-mask-image: linear-gradient(#000 calc(30rem + 12%), transparent calc(100% - 2.5rem)), linear-gradient(to left, transparent 180px, rgb(0 0 0 / 0.6) calc(180px + 4rem), #000 calc(180px + 10rem));
+    mask-image: linear-gradient(#000 calc(30rem + 12%), transparent calc(100% - 2.5rem)), linear-gradient(to left, transparent 180px, rgb(0 0 0 / 0.6) calc(180px + 4rem), #000 calc(180px + 10rem));
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
   }
 }
