@@ -115,16 +115,18 @@
 }
 
 /* ── Spaltenbreite ziehen (ColumnGrip in trackView.jsx) ──────────────────
-   Wie die Trennstriche bei Spotify: am linken Rand der Spalten Künstler, Album und Wiedergaben. Der Strich ist leise
-   und erst beim Zeigen auf den Kopf zu sehen; beim Ziehen bleibt der Mauszeiger überall der Pfeil nach links/rechts. */
+   Wie die Trennstriche bei Spotify: am linken Rand jeder Spalte nach dem Titel. Der Strich ist leise,
+   aber immer zu sehen; beim Ziehen bleibt der Mauszeiger überall der Pfeil nach links/rechts. */
 @media (min-width: 761px) {
   .music .dd-thead.dd-own .dd-h-artist,
   .music .dd-thead.dd-own .dd-h-album,
+  .music .dd-thead.dd-own .dd-h-extra,
   .music .dd-thead.dd-own .dd-h-plays {
     position: relative;
     overflow: visible;
   }
   .music .dd-thead.dd-own .dd-h-artist > span:first-child,
+  .music .dd-thead.dd-own .dd-h-extra > span:first-child,
   .music .dd-thead.dd-own .dd-h-album > span:first-child {
     display: block;
     overflow: hidden;
@@ -149,12 +151,22 @@
     left: 4px;
     width: 1px;
     background: rgb(255 255 255 / 0.2);
-    opacity: 0;
-    transition: opacity var(--m-fast) var(--m-ease-out);
+    transition: background var(--m-fast) var(--m-ease-out);
   }
-  .music .dd-thead:hover .col-grip::after,
-  .col-grip:focus-visible::after {
-    opacity: 1;
+  /* Vor der Dauer derselbe Strich, ohne Griff: Ihre Breite ist fest */
+  .music .dd-thead.dd-own .dd-h-time {
+    position: relative;
+    justify-self: stretch;
+    justify-items: end;
+  }
+  .music .dd-thead.dd-own .dd-h-time::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -9px;
+    width: 1px;
+    background: rgb(255 255 255 / 0.2);
   }
   .col-grip:hover::after,
   html.col-resizing .col-grip::after {
@@ -181,15 +193,14 @@
 }
 
 /* ── Spalten der eigenen Ansicht (dd-own) nach der Breite der Mitte ──────
-   TrackList setzt --dd-cols-wide (mit Albumspalte) und --dd-cols-slim (ohne). Unter 720 px Mitte gilt wie bisher die
-   schmale Fassung, das Album steht dann nicht als Spalte da. Die vielen .dd-own heben die Regel über die älteren
-   Spaltenregeln in detail-desktop.css und pages-polish.css. */
+   TrackList setzt --dd-cols-0 und je Stufe --dd-cols-720 usw.; from-720 usw. sagt, ab welcher Stufe eine Zelle zu sehen
+   ist (Stufen: STEPS in trackColumns.js). Die vielen .dd-own heben die Regeln über die älteren Spaltenregeln in
+   detail-desktop.css und pages-polish.css. */
 @media (min-width: 761px) {
   html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own.dd-own {
-    --dd-cols: var(--dd-cols-slim);
+    --dd-cols: var(--dd-cols-0);
   }
-  html .music .dd-thead.dd-own.dd-own.dd-own.dd-own .dd-h-album,
-  html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .track-album {
+  html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own [class*='from-'] {
     display: none;
   }
   html .music .dd-thead.dd-own.dd-own.dd-own.dd-own.dd-plays .dd-h-plays {
@@ -197,15 +208,98 @@
   }
   @container pages (min-width: 720px) {
     html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own.dd-own {
-      --dd-cols: var(--dd-cols-wide);
+      --dd-cols: var(--dd-cols-720);
     }
-    html .music .dd-thead.dd-own.dd-own.dd-own.dd-own .dd-h-album,
-    html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .track-album {
+    html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own .from-720.from-720 {
       display: block;
     }
-    html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .dd-inline-album {
+    html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .until-720 {
       display: none;
     }
+  }
+  @container pages (min-width: 820px) {
+    html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own.dd-own {
+      --dd-cols: var(--dd-cols-820);
+    }
+    html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own .from-820.from-820 {
+      display: block;
+    }
+    html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .until-820 {
+      display: none;
+    }
+  }
+  @container pages (min-width: 940px) {
+    html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own.dd-own {
+      --dd-cols: var(--dd-cols-940);
+    }
+    html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own .from-940.from-940 {
+      display: block;
+    }
+    html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .until-940 {
+      display: none;
+    }
+  }
+  @container pages (min-width: 1080px) {
+    html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own.dd-own {
+      --dd-cols: var(--dd-cols-1080);
+    }
+    html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own .from-1080.from-1080 {
+      display: block;
+    }
+    html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .until-1080 {
+      display: none;
+    }
+  }
+  @container pages (min-width: 1220px) {
+    html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own.dd-own {
+      --dd-cols: var(--dd-cols-1220);
+    }
+    html .music :is(.tracks.dd-table, .dd-thead).dd-own.dd-own.dd-own.dd-own .from-1220.from-1220 {
+      display: block;
+    }
+    html .music .tracks.dd-table.dd-own.dd-own.dd-own.dd-own .until-1220 {
+      display: none;
+    }
+  }
+
+  /* Platzhalter fehlender Titel: „Nicht vorhanden“ beginnt unter „Künstler“, dort ist bei jeder Breite Platz */
+  html .music .tracks.dd-table.dd-own.dd-compact li.missing .track-missing {
+    grid-column: 3 / -1;
+  }
+
+  /* Hinzugefügt von, Hinzugefügt am, Erschienen: so leise wie Künstler und Album */
+  .music .tracks.dd-table .track-extra {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--dd-grey);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .music .tracks.dd-table li:hover .track-extra {
+    color: #fff;
+  }
+  .track-by > span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .track-by > span > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .track-by .avatar {
+    flex: none;
+    width: 20px;
+    font-size: 0.625rem;
+  }
+  .music .tracks.dd-table .mono.dim > .track-dl {
+    display: inline-block;
+    margin-right: 8px;
+    vertical-align: middle;
   }
 }
 

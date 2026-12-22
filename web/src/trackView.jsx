@@ -4,9 +4,9 @@ import Menu from './Menu.jsx';
 import './track-view.css';
 
 // Ansicht der Titeltabelle am PC, wie bei Spotify: „Kompakt“ (eine Zeile, Künstler als eigene Spalte) oder „Liste“
-// (Künstler klein unter dem Titel), dazu welche Spalten zu sehen sind und wie breit sie sind. Alben und Playlists haben
-// je ihre eigene Wahl, sie gilt für alle Alben bzw. alle Playlists gleich und steht in localStorage. Am Handy gibt es
-// keine Tabelle, dort ändert sich nichts.
+// (Künstler klein unter dem Titel), dazu welche Spalten zu sehen sind und wie breit sie sind. Alben, Playlists und
+// Favoriten haben je ihre eigene Wahl, sie gilt für alle Alben bzw. alle Playlists gleich und steht in localStorage.
+// Am Handy gibt es keine Tabelle, dort ändert sich nichts.
 const KINDS = {
   album: {
     key: 'musikapp.trackView',
@@ -17,13 +17,28 @@ const KINDS = {
       ['time', 'Dauer'],
     ],
   },
-  // Playlists beginnen wie bisher als Liste mit Cover und Album; Kompakt lässt die Cover weg wie bei Spotify
+  // Playlists beginnen kompakt (ohne Cover) mit den Spalten von Spotify (Maxim 22.12.)
   playlist: {
     key: 'musikapp.trackView.playlist',
-    start: { view: 'list', artist: true, album: true, plays: false, time: true },
+    start: { view: 'compact', artist: true, album: true, by: true, added: true, release: false, plays: false, time: true },
     columns: [
       ['artist', 'Künstler'],
       ['album', 'Album'],
+      ['by', 'Hinzugefügt von'],
+      ['added', 'Hinzugefügt am'],
+      ['release', 'Erscheinungsdatum'],
+      ['plays', 'Wiedergaben'],
+      ['time', 'Dauer'],
+    ],
+  },
+  // Favoriten: Jellyfin merkt sich nicht, wann ein Herz dazukam, darum ohne „Hinzugefügt“
+  favorites: {
+    key: 'musikapp.trackView.favorites',
+    start: { view: 'compact', artist: true, album: true, release: false, plays: false, time: true },
+    columns: [
+      ['artist', 'Künstler'],
+      ['album', 'Album'],
+      ['release', 'Erscheinungsdatum'],
       ['plays', 'Wiedergaben'],
       ['time', 'Dauer'],
     ],
@@ -31,7 +46,7 @@ const KINDS = {
 };
 
 // Spalten mit ziehbarer Breite (Pixel in widths). Ohne Eintrag teilt sich die Spalte den Platz mit dem Titel.
-export const RESIZABLE = ['artist', 'album', 'plays'];
+export const RESIZABLE = ['artist', 'album', 'by', 'added', 'release', 'plays'];
 export const WIDTH = { min: 72, max: 520 };
 
 const current = {};

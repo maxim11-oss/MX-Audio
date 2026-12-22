@@ -11,6 +11,7 @@ import { loadFavorites, peekFavorites } from '../../offline.js';
 import { useLoad, usePlaylistsVersion, useReturns } from './loading.jsx';
 import { matchesQuery, tintStyle, ddStyle, titleStep, lengthText, useHeadPast, DetailBar } from './DetailHead.jsx';
 import { PLAYLIST_SORTS, playlistSortKey, readPlaylistSort, sortPlaylistRows } from './playlistSort.js';
+import { TrackViewMenu } from '../../trackView.jsx';
 import { Status } from './shared.jsx';
 import { PlayButtons } from './PlayButtons.jsx';
 import { TrackList } from './TrackList.jsx';
@@ -70,7 +71,7 @@ export function FavoritesDetail() {
           <p className="detail-meta">
             Playlist · {rows.length} Titel{rows.length > 0 && ` · ${lengthText(rows)}`}
           </p>
-          <PlayButtons items={rows} from={FAVORITES_FROM} download={FAVORITES_DOWNLOAD} />
+          <PlayButtons items={rows} from={FAVORITES_FROM} download={FAVORITES_DOWNLOAD} extra={<TrackViewMenu kind="favorites" />} />
           {rows.length > 1 && (
             <div className="chip-actions">
               <div className="pl-sort">
@@ -89,7 +90,7 @@ export function FavoritesDetail() {
           )}
         </div>
       </header>
-      {rows.length === 0 ? <Status empty="Noch keine Favoriten. Das Herz neben einem Titel merkt ihn hier vor." /> : <TrackList items={listItems} showAlbum table onRemove={remove} from={FAVORITES_FROM} />}
+      {rows.length === 0 ? <Status empty="Noch keine Favoriten. Das Herz neben einem Titel merkt ihn hier vor." /> : <TrackList items={listItems} showAlbum table view="favorites" onRemove={remove} from={FAVORITES_FROM} />}
     </>
   );
 }

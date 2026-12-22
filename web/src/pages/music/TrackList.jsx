@@ -13,6 +13,8 @@ import ArtistLinks from '../../ArtistLinks.jsx';
 import { swipe } from '../../swipe.js';
 import { tap } from '../../haptics.js';
 import { notice } from '../../toast.js';
+import { columnSteps, columnTemplates, dayText, releaseText } from '../../trackColumns.js';
+import { Avatar } from '../../ShareSheet.jsx';
 import { ColumnGrip, ColumnMenu, useTrackView } from '../../trackView.jsx';
 import { isDownloaded, offlineAvailable } from '../../offline.js';
 import { addToPlaylist } from './shared.jsx';
@@ -45,7 +47,7 @@ function RowLink({ onGo, children }) {
 }
 const albumOf = (item) => item.AlbumId && { type: 'album', id: item.AlbumId, name: item.Album };
 
-const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, bulk, queued, showAlbum, showPlays, count, removable, table, artistCol, albumCol = true, noCover, hideTime, host }) {
+const TrackRow = memo(function TrackRow({ item, track, i, number, current, playing, favorite, downloaded, selected, bulk, queued, showAlbum, showPlays, count, removable, table, artistCol, albumCol = true, noCover, hideTime, steps, addedAt, addedExact, byId, byName, host }) {
   return (
     <li
       data-row={i}
@@ -104,7 +106,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
           </strong>
           <small>
             {/* Wie bei Spotify: der grüne Pfeil vor dem Künstler, wenn der Titel auf dem Handy liegt */}
-            {downloaded && (
+            {downloaded && !(artistCol && !hideTime) && (
               <span className="track-dl" title="Heruntergeladen">
                 <Icon name="downloaded" size={14} />
               </span>
@@ -113,7 +115,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
               <>
                 <ArtistLinks track={track} className="row-link" inRow />
                 {showAlbum && item.Album && (
-                  <span className={table ? 'dd-inline-album' : undefined}>
+                  <span className={table ? `dd-inline-album until-${steps?.album || 720}` : undefined}>
                     {track.artist ? ' · ' : ''}
                     {albumOf(item) ? <RowLink onGo={() => openInMusic(albumOf(item))}>{item.Album}</RowLink> : item.Album}
                   </span>
@@ -130,10 +132,27 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
           </span>
         )}
         {table && showAlbum && albumCol && (
-          <span className="track-album" title={item.Album}>
+          <span className={steps ? `track-album from-${steps.album}` : 'track-album'} title={item.Album}>
             {albumOf(item) ? <RowLink onGo={() => openInMusic(albumOf(item))}>{item.Album}</RowLink> : item.Album}
           </span>
         )}
+        {steps?.by && (
+          <span className={`track-extra track-by from-${steps.by}`} title={byName}>
+            {byName && (
+              <span>
+                <Avatar id={byId} name={byName} />
+                <span>{byName}</span>
+              </span>
+            )}
+          </span>
+        )}
+        {/* Ohne Vermerk ist nur bekannt, ab wann es frühestens war (server/playlistEntries.js) */}
+        {steps?.added && (
+          <span className={`track-extra from-${steps.added}`} title={addedAt && !addedExact ? `Frühestens am ${dayText(addedAt)}, der genaue Tag ist nicht bekannt` : undefined}>
+            {addedAt ? `${addedExact ? '' : 'ab '}${dayText(addedAt)}` : ''}
+          </span>
+        )}
+        {steps?.release && <span className={`track-extra from-${steps.release}`}>{releaseText(item)}</span>}
         {showPlays && (
           <span
             className={count ? 'track-plays mono who' : 'track-plays mono'}
@@ -164,7 +183,17 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
             )}
           </span>
         )}
-        {!hideTime && <span className="mono dim">{clock(track.durationMs / 1000)}</span>}
+        {!hideTime && (
+          <span className="mono dim">
+            {/* Kompakt: der Haken fürs Heruntergeladene steht wie bei Spotify vor der Dauer */}
+            {downloaded && artistCol && (
+              <span className="track-dl" title="Heruntergeladen">
+                <Icon name="downloaded" size={14} />
+              </span>
+            )}
+            {clock(track.durationMs / 1000)}
+          </span>
+        )}
       </button>
       <button
         className={favorite ? 'icon-btn lit' : 'icon-btn'}
@@ -242,18 +271,19 @@ function useDownloaded(items) {
 }
 
 // from: Herkunft für den großen Player ({ label, name }), etwa die Playlist, aus der abgespielt wird
-export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, plays, context, onRemove, from, table, view }) {
+export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, plays, context, onRemove, from, table, view, entries }) {
   // Album- und Playlistseite am PC: Ansicht, Spalten und Spaltenbreiten wie bei Spotify wählbar (trackView.jsx).
-  // view: 'album' (oder true) bzw. 'playlist'. Ohne view bleibt alles wie bisher.
-  const kind = view === 'playlist' ? 'playlist' : 'album';
+  // view: 'album' (oder true), 'playlist' bzw. 'favorites'. Ohne view bleibt alles wie bisher.
+  // entries: wann und von wem die Titel kamen (usePlaylistEntries.js), nur bei Playlists
+  const kind = view === 'playlist' || view === 'favorites' ? view : 'album';
   const columns = useTrackView(kind);
   const narrow = useNarrow();
   const own = Boolean(table && view && !narrow);
   const compact = own && columns.view !== 'list';
   const artistCol = Boolean(compact && columns.artist);
   // Playlists: Album als Spalte wählbar, in Kompakt ohne Cover
-  const albumCol = own && kind === 'playlist' ? columns.album : true;
-  const noCover = own && kind === 'playlist' && compact;
+  const albumCol = own && kind !== 'album' ? columns.album : true;
+  const noCover = own && kind !== 'album' && compact;
   const showPlays = own ? columns.plays : playsProp;
   const hideTime = own ? !columns.time : false;
   // „Wiedergaben“ heißt überall: alle Konten dieses Servers zusammen (Maxim 8.12.). Wer die Zahlen nicht mitgibt
@@ -270,18 +300,17 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
         ['title', 'minmax(0, 1fr)'],
         artistCol && ['artist', sized('artist', 'minmax(0, 0.7fr)')],
         showAlbum && albumCol && ['album', sized('album', 'minmax(0, 0.8fr)')],
+        columns.by && ['by', sized('by', 'minmax(0, 0.6fr)')],
+        columns.added && ['added', sized('added', '7.5rem')],
+        columns.release && ['release', sized('release', '7.5rem')],
         showPlays && ['plays', sized('plays', '8rem')],
         !hideTime && ['time', '4.5rem'],
       ].filter(Boolean)
     : null;
-  // Zwei Fassungen: mit Albumspalte und ohne. Welche gilt, entscheidet die Breite der Mitte (track-view.css), wie
-  // bisher steht das Album bei schmaler Mitte nicht als eigene Spalte da
-  const cols = own
-    ? {
-        '--dd-cols-wide': layout.map(([, width]) => width).join(' '),
-        '--dd-cols-slim': layout.filter(([key]) => key !== 'album').map(([, width]) => width).join(' '),
-      }
-    : undefined;
+  // Eine Fassung je Breite der Mitte (Containerabfragen in track-view.css): Ist es eng, fallen Spalten von hinten weg,
+  // damit der Titel lesbar bleibt (trackColumns.js)
+  const steps = useMemo(() => (own ? columnSteps(layout.map(([key]) => key), columns.widths) : null), [own, showAlbum, columns, showPlays]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cols = own ? Object.fromEntries(Object.entries(columnTemplates(layout, steps)).map(([step, template]) => [`--dd-cols-${step}`, template])) : undefined;
   const has = (id) => !own || layout.some(([key]) => key === id);
   const player = usePlayerActions();
   const { trackId, playing } = useNow();
@@ -392,11 +421,25 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
           </span>
         )}
         {showAlbum && albumCol && (
-          <span className="dd-h-album">
+          <span className={steps ? `dd-h-album from-${steps.album}` : 'dd-h-album'}>
             <span aria-hidden="true">Album</span>
             {own && <ColumnGrip kind={kind} column="album" label="Album" />}
           </span>
         )}
+        {own &&
+          [
+            ['by', 'Hinzugefügt von'],
+            ['added', 'Hinzugefügt am'],
+            ['release', 'Erschienen'],
+          ].map(
+            ([id, label]) =>
+              steps[id] && (
+                <span key={id} className={`dd-h-extra from-${steps[id]}`}>
+                  <span aria-hidden="true">{label}</span>
+                  <ColumnGrip kind={kind} column={id} label={label} />
+                </span>
+              )
+          )}
         {showPlays && (
           <span className="dd-h-plays">
             <span aria-hidden="true">Wiedergaben</span>
@@ -425,6 +468,7 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
           );
         }
         const current = trackId === item.Id;
+        const entry = entries?.items[item.Id];
         return (
           <TrackRow
             key={`${item.Id}-${i}`}
@@ -449,6 +493,11 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
             albumCol={albumCol}
             noCover={noCover}
             hideTime={hideTime}
+            steps={steps}
+            addedAt={entry?.at}
+            addedExact={entry?.exact}
+            byId={entry?.by}
+            byName={entries?.people[entry?.by]}
             host={host}
           />
         );

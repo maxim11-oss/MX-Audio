@@ -85,6 +85,8 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
 
   const social = load('social', () => ({ profiles: {}, relations: {}, threads: {} }));
   const shares = load('shares', () => ({ shares: {} }));
+  // Wer wann welchen Titel in eine Playlist gelegt hat: lists[playlistId][titelId] = [Millisekunden, Konto-Id]
+  const entries = load('entries', () => ({ lists: {} }));
 
   // Die Kopie entsteht beim ersten Speichern des Tages sofort, danach höchstens alle `refresh` Millisekunden;
   // ein Stand, der dazwischen liegt, wird nachgereicht, damit das Backup nie lange hinterherhinkt.
@@ -342,10 +344,12 @@ export function createStore(dir, { now = Date.now, log = console, refresh = 5 * 
     dir,
     social,
     shares,
+    entries,
     thread,
     saveSocial: () => persistLater('social', social),
     flush: flushAll,
     saveShares: () => persist('shares', shares),
+    saveEntries: () => persistLater('entries', entries),
     appendMessage,
     readWrapped,
     readRecap,

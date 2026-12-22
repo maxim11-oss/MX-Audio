@@ -12,6 +12,7 @@ import { heavy as sharedHeavy, sinceStart } from './heavy.js';
 import express from 'express';
 import { RANGES, createStats } from '../social/stats.js';
 import { createSocial } from './social.js';
+import { entryFacts } from './playlistEntries.js';
 import { mountFriends } from './friends.js';
 import { dropTranslations } from './lyricsClean.js';
 import { pickTimed } from './lyricsPick.js';
@@ -342,6 +343,46 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     res.json({ ids });
   });
 
+  // Dem Dienst melden, was gerade in eine Playlist kam (Spalten „Hinzugefügt von“ und „am“, playlistEntries.js). Bremst
+  // das Hinzufügen höchstens kurz und darf scheitern: Ohne Vermerk zeigt die Playlist, was sich herleiten lässt.
+  const plain = (id) => String(id || '').replace(/-/g, '').toLowerCase();
+  function noteEntries(playlistId, ids) {
+    const work = (async () => {
+      for (let i = 0; i < ids.length; i += 200) {
+        await social.forward(`/v1/playlists/${plain(playlistId)}/entries`, { method: 'POST', body: { ids: ids.slice(i, i + 200).map(plain) }, timeout: 8000 });
+      }
+    })().catch(() => {});
+    return Promise.race([work, new Promise((resolve) => setTimeout(resolve, 800))]);
+  }
+
+  // Wem die Playlist gehört und wer etwas beigetragen hat. Ohne Dienst (oder mit einem älteren) sagt Jellyfin, ob sie
+  // die eigene ist: Nur der Eigentümer fehlt in ihrer Nutzerliste (siehe social/shares.js).
+  async function knownEntries(id) {
+    const answer = await social.forward(`/v1/playlists/${id}/entries`, { timeout: 8000 }).catch(() => null);
+    if (answer?.status === 200 && answer.data?.owner) return answer.data;
+    const me = store.data.jellyfin;
+    const users = await jellyfin(`/Playlists/${id}/Users`).catch(() => null);
+    if (!Array.isArray(users) || users.some((user) => plain(user.UserId) === plain(me.userId))) return {};
+    const owner = { id: plain(me.userId), name: me.userName || '' };
+    return { owner, solo: !users.some((user) => user.CanEdit), people: { [owner.id]: owner.name } };
+  }
+
+  router.get('/playlists/:id/entries', requireJellyfin, async (req, res) => {
+    const { id } = req.params;
+    if (!ID.test(id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
+    const user = store.data.jellyfin.userId;
+    try {
+      const [known, list, items] = await Promise.all([
+        knownEntries(id),
+        jellyfin(`/Items/${id}?userId=${user}`),
+        jellyfin(`/Playlists/${id}/Items?userId=${user}&limit=5000&fields=DateCreated&enableImages=false&enableUserData=false`, 'GET', null, 30000),
+      ]);
+      res.json({ people: known.people || {}, items: entryFacts({ items: items?.Items || [], listCreated: list?.DateCreated, known }) });
+    } catch (err) {
+      playlistFail(res, err);
+    }
+  });
+
   router.post('/playlists', requireJellyfin, async (req, res) => {
     const name = String(req.body?.name || '').trim().slice(0, 80);
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((id) => ID.test(id)).slice(0, 500) : [];
@@ -350,7 +391,10 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       // IsPublic: false, sonst legt Jellyfin die Liste für alle Konten sichtbar an; Freunde bekommen sie über "Teilen"
       const created = await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio', IsPublic: false });
       noteCreated(created?.Id);
-      if (ids.length) dropAutoCoverSoon(created?.Id);
+      if (ids.length) {
+        dropAutoCoverSoon(created?.Id);
+        await noteEntries(created?.Id, ids);
+      }
       res.json({ id: created?.Id, name });
     } catch (err) {
       playlistFail(res, err);
@@ -363,6 +407,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     try {
       await jellyfin(`/Playlists/${req.params.id}/Items?ids=${ids.join(',')}&userId=${store.data.jellyfin.userId}`, 'POST');
       dropAutoCoverSoon(req.params.id);
+      await noteEntries(req.params.id, ids);
       res.json({ ok: true });
     } catch (err) {
       playlistFail(res, err);
@@ -1223,10 +1268,14 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     create: async (name, ids) => {
       const id = (await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio', IsPublic: false }, 30000))?.Id;
       noteCreated(id);
+      if (id && ids.length) await noteEntries(id, ids);
       return id;
     },
     items: async (id) => (await jellyfin(`/Playlists/${id}/Items?userId=${store.data.jellyfin.userId}&limit=10000&enableImages=false&enableUserData=false`, 'GET', null, 60000))?.Items || [],
-    add: (id, ids) => jellyfin(`/Playlists/${id}/Items?ids=${ids.join(',')}&userId=${store.data.jellyfin.userId}`, 'POST', null, 60000),
+    add: async (id, ids) => {
+      await jellyfin(`/Playlists/${id}/Items?ids=${ids.join(',')}&userId=${store.data.jellyfin.userId}`, 'POST', null, 60000);
+      await noteEntries(id, ids);
+    },
     remove: (id, entryIds) => jellyfin(`/Playlists/${id}/Items?entryIds=${entryIds.join(',')}`, 'DELETE', null, 60000),
   };
 
