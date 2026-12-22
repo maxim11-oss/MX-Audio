@@ -20,6 +20,7 @@ import { createLocalMusic } from './localMusic.js';
 import { createCrashLog, installCrashHandlers } from './crashGuard.js';
 import { holdSignals } from './dna.js';
 import { heavy } from './heavy.js';
+import { keepConnections } from './keepAlive.js';
 import { apiHostAllowed, fetchSiteAllowed, hostOriginAllowed, tokenAllowed } from './guard.js';
 
 // Der eingebaute Server von MX Audio, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
@@ -30,6 +31,7 @@ import { apiHostAllowed, fetchSiteAllowed, hostOriginAllowed, tokenAllowed } fro
 // Vite auf anderem Port, Tests) gilt jeder lokale Port und ohne token keine Anmeldung.
 // playLog: schreibt eine Zeile ins Wiedergabe-Protokoll (server/playLog.js), sonst landet sie in der Konsole
 export function startServer({ dataDir, port, openExternal, desktop, token, playLog }) {
+  keepConnections();
   const config = loadConfig(dataDir);
   const store = new Store(config.dataDir);
   const credits = createCredits(config.dataDir);

@@ -4,6 +4,7 @@ import { activeDevice, addHold, applyHold, autoExpired, createStartDetector, inO
 import { forget, storeText, storedText } from './player/storage.js';
 import { notice } from './toast.js';
 import { isTablet } from './tablet.js';
+import { createPause, createTakt } from './takt.js';
 import { sleep } from './util.js';
 import { afterFirstScreen } from './startGate.js';
 
@@ -99,6 +100,14 @@ let misses = 0;
 const backoff = () => Math.min(5 * 60000, 15000 * 2 ** Math.max(0, misses - 1));
 // Setzt die Wartezeit zurück und lässt das Melden sofort neu versuchen (startDevices hängt die Funktion ein)
 let nudge = () => {};
+// Verschiebt den nächsten Blick auf die Geräteliste, wenn sich etwas geändert hat (startDevices hängt die Funktion ein)
+let replan = () => {};
+// Beginn der letzten Abfrage der Geräteliste, egal von wem: Wer gerade erst gefragt hat, muss nicht gleich noch einmal
+let lookedAt = 0;
+// Eine Dauer-Anfrage (wait) ist beim Dienst offen und die vorige lief ruhig bis zum Ende: Sie kommt sofort zurück, wenn
+// woanders etwas beginnt oder anhält. Nach einer Lücke (Start, Fehler, mehrere Wechsel kurz nacheinander) kann eine
+// Änderung zwischen zwei Anfragen gefallen sein; dann gilt der kürzere Takt.
+let listening = false;
 
 let listTurn = 0;
 // Vorgriffe auf Befehle, die das Gerät noch nicht bestätigt hat (applyHold), je Gerät
@@ -114,6 +123,7 @@ function settled(list) {
 }
 export async function refreshDevices() {
   const turn = ++listTurn;
+  lookedAt = Date.now();
   try {
     const data = await api(`/music/devices?self=${deviceId}`);
     if (turn !== listTurn) return;
@@ -135,6 +145,8 @@ export async function refreshDevices() {
       misses += 1;
       set({ others: [], available: false, failed: false });
     } else set({ others: [], failed: true });
+  } finally {
+    replan();
   }
 }
 
@@ -222,8 +234,10 @@ export function steer(id, name, arg) {
 const steeredId = () => snapshot.target || steered()?.id || null;
 // Ist die Liste zu alt (die App kam eben erst nach vorn), weiß dieses Gerät noch nicht, ob woanders etwas läuft
 const FRESH_MS = 20000;
+// Mit offener Dauer-Anfrage hält die Liste länger: Beginnt woanders etwas, wird sofort nachgesehen (höchstens 25 s offen)
+const LISTENING_MS = 30000;
 const LOOK_MS = 1500;
-export const lookFirst = () => !snapshot.target && !player()?.playing?.() && snapshot.available !== false && !snapshot.failed && Date.now() - snapshot.listedAt > FRESH_MS && navigator.onLine !== false;
+export const lookFirst = () => !snapshot.target && !player()?.playing?.() && snapshot.available !== false && !snapshot.failed && Date.now() - snapshot.listedAt > (listening ? LISTENING_MS : FRESH_MS) && navigator.onLine !== false;
 let lookTurn = 0;
 // Erst nachsehen (höchstens LOOK_MS), dann start(). Wählt man inzwischen etwas anderes, gilt nur das Letzte.
 export function afterLook(start) {
@@ -443,6 +457,7 @@ export const watchDevicesClosely = (on) => {
     nudge();
     refreshDevices();
   }
+  replan();
 };
 // Genau hinsehen, solange active gilt und die App zu sehen ist (am Handy im Hintergrund kostet es nur Akku)
 export function useWatchDevices(active) {
@@ -469,6 +484,11 @@ export function startDevices() {
   let reported = null; // { key, position, at }
   let registered = false;
 
+  const PLAYING_MS = 20000;
+  const RESTING_MS = 45000;
+  const aliveEvery = (now) => (now?.playing ? PLAYING_MS : RESTING_MS);
+  const resting = createPause();
+
   const state = () => player()?.state?.() ?? null;
   // Ein älterer Dienst kennt "idle" nicht und behandelt ein Gerät ohne Titel als abgemeldet: Dann nicht ständig neu melden
   let idleOffUntil = 0;
@@ -490,7 +510,7 @@ export function startDevices() {
     // (der Dienst vergisst es nach 60 s) und sich die Musik von dort fortsetzen lässt. Beim Zurückkehren sofort melden.
     if (!force && dozing()) {
       if (idle) return;
-      if (reported && Date.now() - reported.at < 45000) return;
+      if (reported && Date.now() - reported.at < RESTING_MS) return;
     }
     if (idle && Date.now() < idleOffUntil) return;
     // Der eigene Name gehört in den Schlüssel, damit eine Umbenennung neu gemeldet wird
@@ -499,21 +519,23 @@ export function startDevices() {
     // Wo der Titel nach der letzten Meldung jetzt stehen müsste: Weicht es ab, wurde gespult
     const expected = reported ? reported.position + (reported.playing ? (Date.now() - reported.at) / 1000 : 0) : null;
     const jumped = !idle && expected !== null && Math.abs(expected - now.position) > 3;
-    // Auch unverändert alle 20 s melden, sonst gilt das Gerät nach 60 s als weg
-    if (!force && reported && reported.key === key && !jumped && Date.now() - reported.at < 20000) return;
+    // Auch unverändert melden, sonst gilt das Gerät nach 60 s als weg: mit laufender Musik alle 20 s (der Dienst hält ein
+    // spielendes Gerät nach 45 s Stille für abgestürzt), sonst alle 45 s
+    if (!force && reported && reported.key === key && !jumped && Date.now() - reported.at < aliveEvery(now)) return;
     reported = { key, position: idle ? 0 : now.position, playing: idle ? false : now.playing, at: Date.now() };
     try {
       await api(`/music/devices/${deviceId}`, { method: 'PUT', body: { name: ownName, kind: deviceKind, ...(deviceIsTablet && { tablet: true }), state: idle ? { track: null, volume: now.volume } : now } });
       registered = true;
       misses = 0;
+      resting.wake();
     } catch (err) {
       registered = false;
-      // Ohne Dienst lohnt die nächste Meldung erst später (15 s, dann wachsend); sonst nach den üblichen 20 s.
-      // reported.at liegt dann so weit in der Zukunft, dass die 20 s (im Hintergrund 45 s) erst danach ablaufen.
-      if (err.status === 409) {
-        misses += 1;
-        reported.at = Date.now() + backoff() - 20000;
-      }
+      // Ohne Dienst lohnt die nächste Meldung erst später (15 s, dann wachsend); sonst nach 20 s. reported.at liegt dann
+      // so, dass der Abstand (20 oder 45 s) erst danach abläuft.
+      if (err.status === 409) misses += 1;
+      if (reported) reported.at = Date.now() + (err.status === 409 ? backoff() : PLAYING_MS) - aliveEvery(now);
+    } finally {
+      takt.plan();
     }
   }
   // "Nochmal versuchen" und das Öffnen des Fensters: nicht auf die Wartezeit warten
@@ -523,24 +545,36 @@ export function startDevices() {
     report(true);
   };
 
-  const reporter = setInterval(() => report(), 2000);
+  // Beginnt die Wiedergabe hier, halten die anderen an (takeOver). Kurz nach dem Ereignis geprüft statt sofort: Ein Start,
+  // den der Browser gleich wieder ablehnt, soll woanders nichts anhalten.
+  const startedHere = createStartDetector();
+  let claimTimer = 0;
+  let wasPlaying = false;
+  const claim = () => {
+    claimTimer = 0;
+    const now = state();
+    // Auch der Augenblick des Anhaltens zählt noch als gespielt
+    if (now?.playing || wasPlaying) notePlayed();
+    wasPlaying = Boolean(now?.playing);
+    if (now && startedHere(wasPlaying, Date.now())) takeOver();
+  };
   // Änderung hier (Pause, Titel, Lautstärke, Spulen): gleich melden, nicht erst beim nächsten Takt. So sehen die anderen
   // Geräte sie nach Sekundenbruchteilen statt nach bis zu 2 s. Kurz gesammelt, damit ein Titelwechsel nur einmal zählt;
   // report() vergleicht selbst, ob sich für die anderen etwas geändert hat.
   let soon = 0;
   const changed = () => {
     clearTimeout(soon);
-    soon = setTimeout(() => report(), 60);
+    soon = setTimeout(() => {
+      report();
+      resting.wake();
+    }, 60);
+    claimTimer ||= setTimeout(claim, 400);
   };
   window.addEventListener('app:player-state', changed);
-  // Spulen ändert keinen Zustand des Players, nur die Stelle des Audio-Elements (Ereignis an <audio>, darum im Einfangen)
-  document.addEventListener('seeked', changed, true);
-  const startedHere = createStartDetector();
-  const claimer = setInterval(() => {
-    const now = state();
-    if (now?.playing) notePlayed();
-    if (now && startedHere(Boolean(now.playing), Date.now())) takeOver();
-  }, 1000);
+  // Spulen, eine nachgereichte Länge und das Ende eines Hängers ändern keinen Zustand des Players, nur das
+  // Audio-Element (Ereignisse an <audio>, darum im Einfangen)
+  const AUDIO_EVENTS = ['seeked', 'durationchange', 'playing'];
+  for (const name of AUDIO_EVENTS) document.addEventListener(name, changed, true);
 
   // Auf Befehle warten: Die Anfrage bleibt beim Dienst offen, bis einer kommt (höchstens 25 s)
   (async () => {
@@ -551,20 +585,30 @@ export function startDevices() {
     // Höchste ausgeführte Befehlsnummer: geht als Quittung mit der nächsten Anfrage mit. Der Dienst hebt Befehle bis
     // dahin auf und schickt sie nach einer still abgerissenen Verbindung noch einmal; doppelte fallen hier heraus.
     let acked = 0;
+    let calm = false;
     // Was bis hierher woanders begonnen hat, weckt keine Anfrage mehr: einmal nachsehen (sonst erst nach bis zu 15 s)
     if (!document.hidden) refreshDevices();
     while (!stopped) {
       // Am Handy im Hintergrund pausiert ohne Titel ruht das Warten (es gäbe nichts fortzusetzen). Mit Titel wartet es
       // weiter, damit der PC die Musik dort fortsetzen kann, auch bei ausgeschaltetem Bildschirm.
       if (!registered || (dozing() && !state()?.track)) {
-        await sleep(document.hidden ? 5000 : 2000);
+        // Geweckt wird es durch die nächste Meldung, eine Änderung am Player oder die Rückkehr in die App
+        calm = false;
+        await resting.wait(60000);
         continue;
       }
       try {
-        const { commands } = await api(`/music/devices/${deviceId}/wait?ack=${acked}`);
+        const opened = Date.now();
+        listening = calm;
+        calm = false;
+        takt.plan();
+        const { commands } = await api(`/music/devices/${deviceId}/wait?ack=${acked}`).finally(() => {
+          listening = false;
+        });
         if (stopped) return;
         const fresh = (commands || []).filter((command) => !Number.isSafeInteger(command.seq) || command.seq > acked);
         for (const command of commands || []) if (Number.isSafeInteger(command.seq)) acked = Math.max(acked, command.seq);
+        calm = !fresh.length && Date.now() - opened > 20000;
         if (fresh.length) {
           // Einer nach dem anderen: Der Player rechnet mit dem zuletzt gezeichneten Stand. Dreimal schnell „Weiter“ kam sonst
           // gemeinsam an und sprang nur einen Titel weit.
@@ -584,6 +628,7 @@ export function startDevices() {
           registered = false;
           reported = null;
           if (!state()?.track) idleOffUntil = Date.now() + 5 * 60000;
+          takt.plan();
         }
         if (err.status === 409) misses += 1;
         if (document.hidden && following()) await refreshDevices();
@@ -592,23 +637,54 @@ export function startDevices() {
     }
   })();
 
-  // Was auf den anderen Geräten läuft: nur nachsehen, solange die App zu sehen ist. Ein kurzer Takt (halbe Sekunde), der
-  // prüft, ob die nächste Abfrage fällig ist; so greift ein Wechsel (Fenster offen, Dienst gefunden) sofort.
-  let looked = 0;
+  // Was auf den anderen Geräten läuft: nur nachsehen, solange die App zu sehen ist. Bei offenem Fenster oder Fernbedienung
+  // alle 1,5 s (Lautstärke, Stelle, Warteschlange). Sonst bringt die Dauer-Anfrage oben jede Änderung sofort und sieht
+  // spätestens alle 25 s nach; der eigene Takt springt nur ein, wenn sie nicht offen ist oder hängt.
+  const lookEvery = () => {
+    // Fehlt der Dienst, wird schnell erneut versucht (nicht erst nach Minuten); bei offenem Fenster alle 8 s
+    if (snapshot.available === false) return watchers ? 8000 : backoff();
+    return watchers ? 1500 : listening ? LISTENING_MS : 15000;
+  };
+  // Ein Zeitgeber für alles: Er schläft bis zum nächsten Termin (takt.js) statt alle halbe Sekunde nachzusehen
+  const PLAYING_TICK = 5000;
+  const nextIn = () => {
+    const now = state();
+    // Der Player ist noch nicht da
+    if (!now) return 2000;
+    const at = Date.now();
+    // Überfällig heißt: Die Meldung ist gerade unterwegs (sie plant danach neu). Bis dahin nicht im Kreis nachsehen.
+    const left = reported ? reported.at + aliveEvery(now) - at : 0;
+    const alive = left > 0 ? left : 2000;
+    // Bei laufender Musik öfter: Nur so fällt ein Hänger auf (die Stelle passt nicht mehr) und wird notiert, wann hier
+    // zuletzt gespielt wurde
+    const own = now.playing ? Math.min(alive, PLAYING_TICK) : dozing() && !now.track ? Infinity : Math.max(alive, now.track ? 0 : idleOffUntil - at);
+    return Math.min(own, document.hidden ? Infinity : lookedAt + lookEvery() - at);
+  };
   const look = (force) => {
     if (stopped || document.hidden) return;
-    // Fehlt der Dienst, wird schnell erneut versucht (nicht erst nach Minuten); bei offenem Fenster alle 8 s
-    const every = snapshot.available === false ? (watchers ? 8000 : backoff()) : watchers ? 1500 : 15000;
-    if (!force && Date.now() - looked < every) return;
-    looked = Date.now();
-    refreshDevices();
+    if (force || Date.now() - lookedAt >= lookEvery()) refreshDevices();
   };
-  const lister = setInterval(look, 500);
+  const takt = createTakt({
+    nextIn,
+    tick() {
+      if (state()?.playing) claim();
+      report();
+      look();
+    },
+  });
+  replan = takt.plan;
+  // Gleich nach dem Start das erste Mal nachsehen (lookFirst braucht die Liste schon beim ersten Abspielen)
+  const firstLook = setTimeout(look, 500);
+  takt.plan();
   const onVisible = () => {
     // Wechsel in den Hintergrund: letzten Stand melden. Zurück in der App: sofort wieder anmelden (am Handy wurde
-    // im Hintergrund kaum gemeldet) und nachsehen.
+    // im Hintergrund kaum gemeldet) und nachsehen. Die Dauer-Anfrage von vorhin kann still abgerissen sein (Funkwechsel):
+    // Erst die nächste zählt wieder als offen.
+    listening = false;
     report(true);
     look(true);
+    resting.wake();
+    takt.plan();
   };
   document.addEventListener('visibilitychange', onVisible);
 
@@ -630,12 +706,14 @@ export function startDevices() {
   return () => {
     stopped = true;
     nudge = () => {};
-    clearInterval(reporter);
+    replan = () => {};
+    takt.stop();
+    clearTimeout(firstLook);
     clearTimeout(soon);
+    clearTimeout(claimTimer);
+    resting.wake();
     window.removeEventListener('app:player-state', changed);
-    document.removeEventListener('seeked', changed, true);
-    clearInterval(claimer);
-    clearInterval(lister);
+    for (const name of AUDIO_EVENTS) document.removeEventListener(name, changed, true);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('pagehide', leave);
   };
