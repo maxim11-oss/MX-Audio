@@ -13,6 +13,8 @@ export const NEWS = [
       'Neue Oberfläche: Startseite, Bibliothek, Alben, Künstler, Statistik, Rückblick und Freunde feiner gestaltet, mit ruhigeren Übergängen.',
       'Playlists am PC mit Spalten: wer einen Titel wann hinzugefügt hat, Album, Erscheinungsdatum und Wiedergaben.',
       'Wiedergabe: Nach kurzen Aussetzern geht es von selbst weiter, zweimal schnell „Weiter“ springt auch zwei Titel.',
+      'Nach dem Ende einer Playlist oder eines Albums kommen Titel, die dazu passen: dieselben und verwandte Künstler statt nur dasselbe Genre. Verwandte Künstler nennt Deezer, dorthin geht nur der Künstlername.',
+      'Große Bibliotheken scrollen als Kacheln am Handy flüssiger.',
       'MX Connect nimmt Zufall und Wiederholen auf das andere Gerät mit.',
       'Jam: Alle hören genauer gleichzeitig, und nach einer Unterbrechung geht dieselbe Jam weiter.',
       'Downloads: Abgebrochene Titel werden von selbst nachgeladen, Abbrechen stoppt sofort.',
