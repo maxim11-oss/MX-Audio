@@ -271,3 +271,24 @@ test('Genius: nicht-lateinische Namen und Titel', () => {
   const view = parseSong({ producer_artists: [{ name: '宇多田ヒカル' }, { name: '宇多田ヒカル' }, { name: 'Mø' }, { name: 'M' }] });
   assert.deepEqual(view.people, [['宇多田ヒカル', 'Produzent'], ['Mø', 'Produzent'], ['M', 'Produzent']]);
 });
+
+test('Gäste: viele Alben hintereinander schreiben die Datei einmal, am Ende steht alles darin', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'credits-'));
+  const file = path.join(dir, 'credits.json');
+  const albums = Array.from({ length: 12 }, (_, i) => ({ Id: `al${i}`, Name: `Album ${i}`, AlbumArtist: 'Band' }));
+  const credits = createCredits(dir, { wait: async () => {}, fetchImpl: async () => new Response('{"releases":[]}', { status: 200 }) });
+  const real = fs.renameSync;
+  let writes = 0;
+  fs.renameSync = (from, to) => {
+    if (to === file) writes++;
+    return real(from, to);
+  };
+  try {
+    await credits.fill(async (what, params) => ({ Items: params.parentId ? [{ Id: `t${params.parentId}`, Name: 'Lied', IndexNumber: 1, RunTimeTicks: 1 }] : albums }));
+  } finally {
+    fs.renameSync = real;
+  }
+  assert.equal(writes, 1);
+  assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).albums).length, 12);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

@@ -4,6 +4,7 @@
 // Das Objekt bleibt dasselbe, solange sich am Gerät nichts ändert, was man sieht (die Stelle zählt nicht dazu).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { castTrack, MirrorProgress, PlayerMirror } from './player.jsx';
+import { clockPosition, followClock } from './player/progress.js';
 import { queueOnDevice, steer } from './devices.js';
 import { notice } from './toast.js';
 import './remote-player.css';
@@ -12,14 +13,14 @@ import './remote-player.css';
 // die Stelle anzeigt, nicht die ganze Warteschlange.
 function Ticking({ device, children }) {
   const [, tick] = useState(0);
-  const base = useRef({ position: device.position, at: Date.now() });
-  if (base.current.position !== device.position) base.current = { position: device.position, at: Date.now() };
+  const base = useRef(null);
+  base.current = followClock(base.current, device, Date.now());
   useEffect(() => {
     if (!device.playing) return undefined;
     const timer = setInterval(() => tick((n) => n + 1), 500);
     return () => clearInterval(timer);
   }, [device.playing]);
-  const position = device.playing ? base.current.position + (Date.now() - base.current.at) / 1000 : device.position;
+  const position = clockPosition(base.current, Date.now());
   return (
     <MirrorProgress position={Math.min(device.duration || position, position)} duration={device.duration}>
       {children}

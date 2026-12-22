@@ -77,6 +77,8 @@ html:not(.touch) body {
 /* --beat (0 bis 1, usePulse) hellt das Feld kaum merklich auf; am Licht selbst bleibt die lange Blende für Pause */
 .licht.farbig.spielt .farbfeld {
   opacity: calc(0.9 + var(--beat, 0) * 0.1);
+  /* Licht.jsx schickt alle 120 ms einen Wert; dazwischen blendet der Browser allein über */
+  transition: opacity 140ms linear;
 }
 /* Album, Playlist, Künstler tragen oben ihre eigene Farbe. Dort tritt das Licht zurück: am Handy ganz (die Seite füllt den
    Bildschirm), am PC bleibt ein Rest hinter Seitenleiste und Player-Leiste */
@@ -106,10 +108,10 @@ html:not(.touch) .shell {
   }
   /* Leiste unten und der Streifen hinter dem Mini-Player decken weiter (dahinter laufen Karten durch), im Ton des Raums */
   .bottom-nav,
-  .shell:has(.bottom-nav) .stage::after {
+  .has-nav .shell .stage::after {
     background: var(--raum);
   }
-  body:not(:has(.remote-bar)) .shell:not(:has(footer.player)) .bottom-nav::before {
+  html:not(.has-remote-bar):not(.has-player) .shell .bottom-nav::before {
     background: linear-gradient(transparent, var(--raum));
   }
   /* Was oben kleben bleibt, trägt die Farbe des Lichts an dieser Stelle statt Schwarz: Statusleiste und Filterleiste */

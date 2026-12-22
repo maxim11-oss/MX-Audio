@@ -1,5 +1,5 @@
 // Suche und Suchstart
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fromEntry } from '../../playsFrom.js';
 import { api, jf } from '../../api.js';
 import { fillRecent, missingIds } from '../../recentFill.js';
@@ -346,6 +346,22 @@ function SearchEmpty({ term, onRequest }) {
   );
 }
 
+// Ansage am Ende der Treffer: Dauert die nächste Antwort länger, werden die alten blasser. Dafür trägt die Ansicht darum
+// (.pane) so lange die Klasse sp-waits (start-plus.css); Music.jsx ändert die Klassen dieser Ansicht nie.
+function SearchBusy() {
+  const mark = useRef(null);
+  useLayoutEffect(() => {
+    const pane = mark.current.parentElement;
+    pane.classList.add('sp-waits');
+    return () => pane.classList.remove('sp-waits');
+  }, []);
+  return (
+    <p ref={mark} className="sr-only" role="status">
+      Sucht …
+    </p>
+  );
+}
+
 export function Search({ term: typed, open, onRequest, spotifyFirst }) {
   const { data: loaded, error } = useLoad(
     async () => {
@@ -389,12 +405,7 @@ export function Search({ term: typed, open, onRequest, spotifyFirst }) {
   const [albums, songs, found0, playlists, suggested] = data.results.map((d) => d.Items);
   // Die Künstler-Reihe: erst die Treffer, dann Vorschläge; das Top-Ergebnis kommt nur aus den Treffern
   const artists = [...found0, ...suggested];
-  // Unsichtbare Marke am Ende: Dauert die nächste Antwort länger, werden die alten Treffer blasser (start-plus.css)
-  const busy = waiting && (
-    <p className="sr-only sp-busy" role="status">
-      Sucht …
-    </p>
-  );
+  const busy = waiting && <SearchBusy />;
   if (!albums.length && !songs.length && !artists.length && !playlists.length) {
     return (
       <>

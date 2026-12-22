@@ -88,6 +88,7 @@ http.createServer = (handler) =>
   });
 
 const { newDevice, startStack, launchBrowser, sleep, measureScroll, trace, layoutCheck, SCROLLER } = await import('./dnaProbe.mjs');
+const { inspect } = await import('./pruefBlick.mjs');
 const SHOTS = process.env.SHOTS;
 const VIEWS = {
   handy: { width: 390, height: 844, mobile: true },
@@ -101,6 +102,7 @@ const browser = await launchBrowser();
 const shot = async (page, name) => {
   fs.mkdirSync(path.dirname(`${SHOTS}/${name}`), { recursive: true });
   await page.screenshot(`${SHOTS}/${name}.png`);
+  if (process.env.PRUEFEN) for (const line of await inspect(page, `${SHOTS}/${name}.pruef.png`)) console.log(`${name}: ${line}`);
 };
 const open = (page, view) => page.eval(`import('/src/musicNav.js').then((m) => m.openInMusic(${JSON.stringify(view)}))`);
 // Öffnet eine Künstlerseite so, wie es ein Künstlername irgendwo in der App tut (musicNav.js)

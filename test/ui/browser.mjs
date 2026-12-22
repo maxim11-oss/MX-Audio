@@ -20,7 +20,7 @@ export async function launchBrowser({ args = [] } = {}) {
   const child = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...args, 'about:blank'], { stdio: 'ignore' });
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, 'utf8').includes('\n'); i++) {
-    if (i > 200 || child.exitCode !== null) throw new Error('Chromium startet nicht');
+    if (i > 1200 || child.exitCode !== null) throw new Error('Chromium startet nicht');
     await sleep(50);
   }
   const [port, wsPath] = fs.readFileSync(portFile, 'utf8').trim().split('\n');
@@ -219,9 +219,13 @@ export async function launchBrowser({ args = [] } = {}) {
       } catch {
         // schon zu
       }
+      // Erst wenn Chromium wirklich beendet ist, lässt sich sein Ordner löschen (sonst ENOTEMPTY, und der Testlauf hing)
+      const gone = child.exitCode !== null ? null : new Promise((resolve) => child.once('exit', resolve));
       child.kill();
+      await Promise.race([gone, sleep(5000)]);
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
       await sleep(200);
-      fs.rmSync(profile, { recursive: true, force: true });
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };
 }

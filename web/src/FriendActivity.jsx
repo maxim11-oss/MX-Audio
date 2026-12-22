@@ -1,3 +1,4 @@
+import { Eq } from './Eq.jsx';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { orderActivity } from './activityOrder.js';
@@ -93,11 +94,7 @@ const shortAgo = (seconds) => {
 };
 
 export const Bars = ({ still = false }) => (
-  <span className={still ? 'eq act-eq still' : 'eq act-eq'} aria-hidden="true">
-    <i />
-    <i />
-    <i />
-  </span>
+  <Eq className="act-eq" still={still} />
 );
 
 // Eine Person in der Reihe: Bild, daran das Cover, Name, darunter was läuft oder zuletzt lief

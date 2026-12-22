@@ -19,14 +19,15 @@
   .player .play-btn:active {
     scale: 0.95;
   }
-  /* Die Linie wird nur gestreckt statt in der Breite verändert; die Zeit zwischen zwei Werten füllt sie weich */
+  /* Die Linie wird nur gestreckt statt in der Breite verändert. Ohne Übergang: Sie wächst je Takt um weniger als
+     einen halben Pixel, ein Übergang hielte dafür den Bildschirm dauernd bei 60 Bildern pro Sekunde (Akku) */
   .player-progress {
     left: 0.5rem;
     width: calc(100% - 1rem);
     max-width: none;
     transform: scaleX(var(--fill-ratio, 0));
     transform-origin: left center;
-    transition: transform var(--m-slow) linear, background var(--m-ambient);
+    transition: background var(--m-ambient);
   }
 }
 

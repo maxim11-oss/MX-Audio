@@ -1,11 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { isoWeek, weekSpan } from '../../server/week.js';
 import { Icon } from './icons.jsx';
+import { createTakt } from './takt.js';
 import './week-reminder.css';
 
 const WeeklyStory = lazy(() => import('./StatStory.jsx').then((module) => ({ default: module.StatStoryDialog })));
 
 const KEY = 'musikapp.weekReminder';
+const HOUR = 60 * 60000;
+const QUARTER = 15 * 60000;
 function dismissed() {
   try {
     return localStorage.getItem(KEY);
@@ -39,11 +42,18 @@ export default function WeekReminder() {
       const next = reminderWeek();
       setHint((old) => old?.key === next?.key && old?.previous === next?.previous ? old : next);
     };
-    const timer = setInterval(refresh, 60000);
-    document.addEventListener('visibilitychange', refresh);
+    // Der Hinweis wechselt nur zur vollen Stunde (So 18 Uhr, Mo und Di 0 Uhr). Höchstens eine Viertelstunde schlafen: Nach
+    // dem Ruhezustand des Rechners geht ein langer Zeitgeber nach. Verborgen ruht er, die Rückkehr prüft ohnehin.
+    const takt = createTakt({ nextIn: () => (document.hidden ? null : Math.min(QUARTER, HOUR - (Date.now() % HOUR) + 500)), tick: refresh });
+    const onVisibility = () => {
+      refresh();
+      takt.plan();
+    };
+    takt.plan();
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
+      takt.stop();
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
   const hide = () => {

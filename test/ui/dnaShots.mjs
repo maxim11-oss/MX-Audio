@@ -20,8 +20,9 @@ try {
       await page.click('.np-card-dna .dna-card-go');
     } else {
       await page.dblclick(row);
-      await page.waitFor(`!!document.querySelector('.now-panel-dna .dna-card-go')`, 'Karte SongDNA', 30000);
-      await page.click('.now-panel-dna .dna-card-go');
+      // Der lange Titel reicht bis in die Mitte der Zeile und ist selbst ein Link auf SongDNA; sonst über die Karte rechts
+      await page.waitFor(`!!document.querySelector('.now-panel-dna .dna-card-go, .dna .dna-net')`, 'Karte oder Seite SongDNA', 30000);
+      if (!(await page.eval(`!!document.querySelector('.dna .dna-net')`))) await page.click('.now-panel-dna .dna-card-go');
     }
     await page.waitFor(`!!document.querySelector('.dna .dna-net')`, 'Netz', 30000).catch(async (e) => {
       await page.screenshot(`${process.env.SHOTS || '.'}/fehler-${name}.png`);

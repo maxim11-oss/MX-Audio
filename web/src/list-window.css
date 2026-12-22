@@ -1,0 +1,9 @@
+/* Listen mit Fenster (useRowWindow.jsx) kennen ihre Zeilenhöhe genau. Sie gilt für alle Zeilen außerhalb des Bildes, die der
+   Browser noch nicht zeichnet: Mit den geschätzten Höhen je Gerät verschob sich die gemerkte Stelle beim Zurückgehen.
+   Viermal long geht diesen Schätzungen vor. */
+.long.long.long.long > li:not([data-gap]),
+.long.long.long.long > .lib-row {
+  contain-intrinsic-size: auto var(--row-h);
+  /* Die Seitenleiste ist eine Flex-Spalte: Neben den festen Lücken drückte der Browser sonst alle Zeilen auf 0 Pixel */
+  flex-shrink: 0;
+}

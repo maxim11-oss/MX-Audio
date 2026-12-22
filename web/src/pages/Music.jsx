@@ -42,6 +42,7 @@ import { AREAS, LIBRARY_PAGES, LIST_SHELVES, PHONE_SHELVES, PHONE_TABS, SHELVES 
 import { makeNavActions } from './music/navActions.js';
 import { topView } from './music/topView.jsx';
 import { useBackStack } from './music/useBackStack.js';
+import { RootClass } from '../useRootClass.js';
 import { useMusicAccount } from './music/useMusicAccount.js';
 import { useBackRoot, useMusicKeys } from './music/useMusicKeys.js';
 import { useMusicNav, useSidebar } from './music/useMusicNav.js';
@@ -201,6 +202,7 @@ export default function Music() {
         />
       )}
 
+      <RootClass name="has-nav" />
       <nav className="bottom-nav" aria-label="Bereiche">
         {PHONE_TABS.map(([id, label, icon]) => (
           // Der Bereich bleibt markiert, auch wenn darin ein Album oder Künstler offen ist (wie bei Spotify)

@@ -1,3 +1,4 @@
+import { useRootClass } from './useRootClass.js';
 import { useEffect, useRef, useState } from 'react';
 import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -351,6 +352,7 @@ function DevicesSheet({ onClose }) {
 // Mini-Player ersetzt.
 export function ConnectHint({ device }) {
   const track = device.track;
+  useRootClass('has-remote-bar', !track);
   const text = track ? `Wiedergabe auf ${device.name}` : `Verbunden mit ${device.name}`;
   return (
     <>

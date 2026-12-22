@@ -114,11 +114,19 @@ export default function VideoLayer() {
     const tree = new MutationObserver(kick);
     tree.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     place();
-    kick();
-    const timer = setInterval(place, 400);
+    // Verborgen gibt es nichts zu platzieren: Dann ruht auch das Netz, die Rückkehr zeichnet sofort nach
+    let timer = null;
+    const onVisibility = () => {
+      clearInterval(timer);
+      timer = document.hidden ? null : setInterval(place, 400);
+      if (!document.hidden) kick();
+    };
+    onVisibility();
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       cancelAnimationFrame(frame);
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
       resize.disconnect();
       tree.disconnect();
       window.removeEventListener('scroll', kick, quiet);

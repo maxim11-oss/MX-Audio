@@ -1014,6 +1014,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   // Jellyfins erstes Byte wartet. Am Handy (kein dataDir) gibt es ihn nicht.
   const heads = options.dataDir ? createHeadCache(path.join(options.dataDir, 'heads')) : null;
   const AUDIO = /^\/Audio\/([0-9a-f]{32})\/stream/;
+  const IMAGE = /^\/Items\/[0-9a-f]{32}\/Images\//;
   const filling = new Set();
   // Musik von Jellyfin mit Fristen (streamGuard.js); was dabei hängt, steht im Wiedergabe-Protokoll
   const log = options.log || ((line) => console.log(line));
@@ -1169,6 +1170,12 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
 
     const headers = { Authorization: authHeader() };
     if (req.headers.range) headers.Range = req.headers.range;
+    // Ist ein Bild im Zwischenspeicher von Chromium abgelaufen, fragt es mit dessen Kennung nach. Jellyfin antwortet dann
+    // mit 304 ohne Inhalt; ohne diese Kopfzeilen käme jedes Cover ganz neu.
+    if (IMAGE.test(pathname)) {
+      if (req.headers['if-none-match']) headers['If-None-Match'] = req.headers['if-none-match'];
+      if (req.headers['if-modified-since']) headers['If-Modified-Since'] = req.headers['if-modified-since'];
+    }
 
     // Lied-Anfang aus dem Zwischenspeicher (nur die Originaldatei, ab Byte 0)
     const wanted = AUDIO.exec(pathname);
@@ -1209,7 +1216,12 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       const value = upstream.headers.get(name);
       if (value) res.set(name, value);
     }
-    if (pathname.includes('/Images/')) res.set('Cache-Control', 'private, max-age=604800');
+    // Mit Kennung (tag) steht unter der Adresse immer dasselbe Bild: Ein neues Cover bekommt eine neue Adresse. „Kein
+    // Cover“ gilt nur eine Stunde, eine Störung gar nicht, sonst fehlte ein Bild danach noch eine Woche lang.
+    if (IMAGE.test(pathname)) {
+      const good = upstream.ok || upstream.status === 304;
+      res.set('Cache-Control', good ? (query.get('tag') ? 'private, max-age=31536000, immutable' : 'private, max-age=604800') : upstream.status === 404 ? 'private, max-age=3600' : 'no-store');
+    }
     if (!upstream.body) return res.end();
     const source = Readable.fromWeb(upstream.body).on('error', () => res.destroy());
     // Cover-Kennung im Kopf umbenennen (gleiche Länge), damit Chromium den Song sofort startet (mediaHead.js)

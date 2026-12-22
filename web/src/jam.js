@@ -146,6 +146,8 @@ function ensureLoop() {
         take(data.jam);
         if (Date.now() - started < 300 && data.jam.version === jam.version) await sleep(1000);
       } catch (err) {
+        // Inzwischen in einer anderen Jam: Für sie weiter warten, sonst bekäme sie keine Neuigkeiten mehr
+        if (state.jam?.id !== jam.id) continue;
         if (err?.status === 404) {
           gone(jam);
           break;

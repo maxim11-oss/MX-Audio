@@ -20,6 +20,7 @@ import { createLocalMusic } from './localMusic.js';
 import { createCrashLog, installCrashHandlers } from './crashGuard.js';
 import { holdSignals } from './dna.js';
 import { heavy } from './heavy.js';
+import { keepConnections } from './keepAlive.js';
 import { apiHostAllowed, fetchSiteAllowed, hostOriginAllowed, tokenAllowed } from './guard.js';
 
 // Der eingebaute Server von MX Audio, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
@@ -30,6 +31,7 @@ import { apiHostAllowed, fetchSiteAllowed, hostOriginAllowed, tokenAllowed } fro
 // Vite auf anderem Port, Tests) gilt jeder lokale Port und ohne token keine Anmeldung.
 // playLog: schreibt eine Zeile ins Wiedergabe-Protokoll (server/playLog.js), sonst landet sie in der Konsole
 export function startServer({ dataDir, port, openExternal, desktop, token, playLog }) {
+  keepConnections();
   const config = loadConfig(dataDir);
   const store = new Store(config.dataDir);
   const credits = createCredits(config.dataDir);
@@ -129,6 +131,9 @@ export function startServer({ dataDir, port, openExternal, desktop, token, playL
   app.use('/api', apiError);
 
   if (fs.existsSync(config.webDir)) {
+    // Dateien unter /assets tragen ihren Hash im Namen und ändern sich nie: Ohne das hier fragte das Fenster bei jedem
+    // Start (mehr als eine Stunde nach dem letzten) für jede einzelne nach, ob sie noch gilt
+    app.use('/assets', express.static(path.join(config.webDir, 'assets'), { index: false, maxAge: '1y', immutable: true }));
     app.use(express.static(config.webDir, { index: false, maxAge: '1h' }));
     app.get('/{*page}', (req, res) => {
       res.set('Cache-Control', 'no-store');

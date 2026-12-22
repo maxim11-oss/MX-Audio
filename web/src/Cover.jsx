@@ -4,6 +4,22 @@ import { Icon } from './icons.jsx';
 import { IMAGE_CHANGED, imageReady, localImage } from './offline.js';
 import { IMAGE_TAG_CHANGED } from './imageTags.js';
 
+// Wer auf eine neue Fassung seines Bildes wartet, je Kennung. Ein Lauscher am Fenster für alle: Je zwei pro Cover waren in
+// einer großen Bibliothek Tausende, und jedes fertige Bild beim Herunterladen rief sie alle auf.
+const waiting = new Map();
+const imageNews = (e) => waiting.get(e.detail)?.forEach((run) => run());
+window.addEventListener(IMAGE_CHANGED, imageNews);
+window.addEventListener(IMAGE_TAG_CHANGED, imageNews);
+function onImageNews(id, run) {
+  if (!waiting.has(id)) waiting.set(id, new Set());
+  waiting.get(id).add(run);
+  return () => {
+    const runs = waiting.get(id);
+    runs?.delete(run);
+    if (runs && !runs.size) waiting.delete(id);
+  };
+}
+
 // eager: sofort laden statt erst beim Scrollen in den Sichtbereich (für das, was gleich im Blick steht)
 // Heruntergeladene Cover kommen aus dem Speicher des Handys (offline.js), sonst von Jellyfin
 // sync: Bild sofort dekodieren. Das große Cover im Player liegt auf einer bewegten Ebene; mit decoding="async"
@@ -14,15 +30,7 @@ export function Cover({ id, size = 300, className = '', eager = false, sync = fa
   const [local, setLocal] = useState(() => localImage(id, size));
   // Kommt eine schärfere Fassung dieses Covers an, wird es neu geholt
   const [fresh, setFresh] = useState(0);
-  useEffect(() => {
-    const onImage = (e) => e.detail === id && setFresh((n) => n + 1);
-    window.addEventListener(IMAGE_CHANGED, onImage);
-    window.addEventListener(IMAGE_TAG_CHANGED, onImage);
-    return () => {
-      window.removeEventListener(IMAGE_CHANGED, onImage);
-      window.removeEventListener(IMAGE_TAG_CHANGED, onImage);
-    };
-  }, [id]);
+  useEffect(() => (id ? onImageNews(id, () => setFresh((n) => n + 1)) : undefined), [id]);
   useEffect(() => {
     const now = localImage(id, size);
     setLocal(now);
@@ -68,7 +76,13 @@ export function Cover({ id, size = 300, className = '', eager = false, sync = fa
   useLayoutEffect(() => {
     if (img.current?.complete && img.current.naturalWidth) setShown(src);
   }, [src]);
-  const waiting = !sync && shown !== src;
+  // Geht das Cover aus dem Dokument, bevor es geladen ist (schnell vorbeigewischt), wird die Anfrage abgebrochen: Sonst
+  // warten die Bilder an der neuen Stelle hinter Hunderten, die niemand mehr sieht
+  useEffect(() => {
+    const node = img.current;
+    return () => queueMicrotask(() => node && !node.isConnected && !node.complete && node.removeAttribute('src'));
+  }, [src]);
+  const pending = !sync && shown !== src;
   // Anklickbar: auch mit Tastatur (Enter, Leertaste) wie ein Knopf
   const openable = onOpen
     ? {
@@ -92,7 +106,7 @@ export function Cover({ id, size = 300, className = '', eager = false, sync = fa
       alt=""
       loading={eager || useLocal ? 'eager' : 'lazy'}
       decoding={sync ? 'sync' : 'async'}
-      data-wait={waiting ? '' : undefined}
+      data-wait={pending ? '' : undefined}
       onLoad={() => setShown(src)}
       onError={onError}
       {...openable}

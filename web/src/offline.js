@@ -478,15 +478,18 @@ function enqueue(set, tracks, manual) {
 }
 
 // Eine Sammlung festhalten und ihre Titel laden. desc: { type: 'album' | 'playlist' | 'favorites', id, name, imageId, sub }
-async function keepSet(desc, { manual = false, auto = false } = {}) {
-  const data = load();
+// refresh: nur auffrischen, was es noch gibt
+async function keepSet(desc, { manual = false, auto = false, refresh = false } = {}) {
   const k = setKey(desc.type, desc.id);
   let items;
   if (desc.type === 'album') items = (await loadAlbum(desc.id))[1].Items;
   else if (desc.type === 'playlist') items = (await loadPlaylist(desc.id)).Items;
   else items = (await loadFavorites()).Items;
   const tracks = items.filter((item) => item.MediaType === 'Audio' || item.Type === 'Audio').map(toTrack);
+  // Erst jetzt lesen: Während des Ladens kann die Sammlung (oder alles) entfernt worden sein, der Abgleich holte sie sonst zurück
+  const data = load();
   const before = data.sets[k];
+  if (refresh && !before?.manual) return;
   data.sets[k] = {
     key: k,
     type: desc.type,
@@ -699,7 +702,7 @@ async function syncAuto() {
   // Auch Sammlungen per Knopf werden aufgefrischt (neue Titel in der Playlist)
   const manual = Object.values(data.sets).filter((s) => s.manual && !wantedKeys.has(s.key));
   for (const desc of wanted) await keepSet(desc, { auto: true }).catch(() => {});
-  for (const set of manual) await keepSet(set, { manual: true }).catch(() => {});
+  for (const set of manual) await keepSet(set, { manual: true, refresh: true }).catch(() => {});
   changed();
   await upgradeImages();
 }
@@ -770,7 +773,18 @@ export function startOffline() {
   // Solange Jellyfin fehlt, alle 30 Sekunden nachsehen, sonst alle 5 Minuten
   // Im Hintergrund nur nachsehen, wenn Downloads warten: Jeder Ping weckt das Funkmodul (Akku)
   const quiet = () => document.hidden && !queue.length;
-  setInterval(() => !quiet() && reachability() === false && checkServer(), 30000);
+  // Der kurze Takt läuft nur, solange Jellyfin wirklich fehlt
+  let missing = null;
+  const watch = () => {
+    const gone = reachability() === false;
+    if (gone && !missing) missing = setInterval(() => !quiet() && checkServer(), 30000);
+    else if (!gone && missing) {
+      clearInterval(missing);
+      missing = null;
+    }
+  };
+  window.addEventListener('app:reachability', watch);
+  watch();
   setInterval(() => !quiet() && reachability() !== false && checkServer(), 5 * 60 * 1000);
   if (offlineAvailable) startAuto();
 }
