@@ -52,19 +52,18 @@ const rects = (bars, props) => bars.map(([top, bottom], i) => <rect key={i} x={L
 // Größe des Covers: Am PC und im breiten Regal am Handy wird die Kachel bis rund 230 px breit
 const SIZE = 360;
 
-function MixCover({ id }) {
-  const [state, setState] = useState('wait');
-  const src = cover(id, SIZE);
-  if (!src || state === 'broken') return null;
-  return <img className="mix-cover" src={src} alt="" loading="lazy" decoding="async" data-wait={state === 'wait' ? '' : undefined} onLoad={() => setState('ready')} onError={() => setState('broken')} />;
-}
-
 export function MixArt({ id, coverId }) {
+  const [loaded, setLoaded] = useState({}); // { id, state }: gilt nur für dieses Cover, ein neues wartet wieder
   const art = ART[id];
   if (!art) return null;
+  const src = coverId && cover(coverId, SIZE);
+  const state = !src ? 'broken' : loaded.id === coverId ? loaded.state : 'wait';
+  const settle = (next) => () => setLoaded({ id: coverId, state: next });
+  // Der Stand steht als Klasse an der Kachel und nicht als :has(… [data-wait]) im CSS: data-wait tragen alle Cover der
+  // App, und der Browser rechnete dann bei jedem geladenen Bild die Stile neu (Bibliothek am Handy: 19 statt 30 Bilder/s)
   return (
-    <span className="mix-face" style={{ '--mix-ground': art.ground, '--mix-ink': art.ink }}>
-      {coverId && <MixCover key={coverId} id={coverId} />}
+    <span className={state === 'broken' ? 'mix-face' : `mix-face cover-${state}`} style={{ '--mix-ground': art.ground, '--mix-ink': art.ink }}>
+      {state !== 'broken' && <img key={coverId} className="mix-cover" src={src} alt="" loading="lazy" decoding="async" onLoad={settle('ready')} onError={settle('broken')} />}
       <svg className="mix-emblem" viewBox="0 0 220 220" aria-hidden="true">
         {art.outline ? rects(art.bars, { fill: 'none', stroke: art.ink, strokeWidth: 2.5 }) : rects(art.bars, { fill: art.ink })}
         {art.echo && rects(art.echo, { fill: art.ink, opacity: 0.35 })}

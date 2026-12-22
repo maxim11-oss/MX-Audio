@@ -139,7 +139,7 @@
 /* Unter dem Cover liegt die Farbe des Zeichens: Das Cover bringt nur seine Helligkeit mit (luminosity) und nimmt den
    Ton des Mixes an. Darüber dunkelt der Grund ab: So viel, dass das rote Herz auch vor einem weißen Cover
    3,9:1 hat (vorher 2,9:1). */
-.mix-face:has(> .mix-cover:not([data-wait])) {
+.mix-face.cover-ready {
   background: var(--mix-ink);
 }
 .mix-face > .mix-cover {
@@ -150,10 +150,10 @@
   object-fit: cover;
   mix-blend-mode: luminosity;
 }
-.mix-face > .mix-cover[data-wait] {
+.mix-face.cover-wait > .mix-cover {
   opacity: 0;
 }
-.mix-face:has(> .mix-cover)::before {
+.mix-face:is(.cover-wait, .cover-ready)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -161,11 +161,11 @@
   background: var(--mix-ground);
   opacity: 0.82;
 }
-.mix-face:has(> .mix-cover[data-wait])::before {
+.mix-face.cover-wait::before {
   opacity: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .mix-face:has(> .mix-cover)::before {
+  .mix-face:is(.cover-wait, .cover-ready)::before {
     transition: opacity var(--m-slower) var(--m-ease-out);
   }
 }

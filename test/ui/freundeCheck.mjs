@@ -111,6 +111,17 @@ try {
     assert.ok(b[0] >= 0 && b[1] >= 60 && b[2] <= 390, String(b));
     return b;
   });
+  // Zurück-Taste wie in native/android.js: erst cancel am obersten Fenster, sonst app:close-panel
+  await step('Zurück-Taste schließt nur die Reaktionsleiste', async () => {
+    await page.eval(`document.querySelector('.msg').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+    await page.waitFor(`!!document.querySelector('.msg-react-bar')`, 'Leiste');
+    await sleep(200);
+    const goOn = await page.eval(`(() => { const top = [...document.querySelectorAll('dialog[open]')].at(-1); return top ? top.dispatchEvent(new Event('cancel', { cancelable: true })) : window.dispatchEvent(new CustomEvent('app:close-panel', { cancelable: true })); })()`);
+    await sleep(400);
+    const now = await page.eval(`({ bar: !!document.querySelector('.msg-react-bar'), chat: !!document.querySelector('.chat') })`);
+    assert.deepEqual({ goOn, ...now }, { goOn: false, bar: false, chat: true });
+    return page.eval(`document.querySelectorAll('dialog[open]').length + ' Fenster offen'`);
+  });
   if (!(await page.eval(`!!document.querySelector('.chat')`))) await social(page, `m.showChat(${JSON.stringify(bob.id)})`);
   await step('Neuer Titel bei Bob: Kopf wechselt', async () => {
     await page.waitFor(`document.querySelector('.chat-head')?.innerText.includes('Stronger')`, 'Stronger');

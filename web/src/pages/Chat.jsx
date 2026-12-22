@@ -476,7 +476,19 @@ function ReactionBar({ current, onReact, onClose, mine }) {
     };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', key, true);
+    // Zurück-Taste des Handys (native/android.js): im Fenster kommt sie als cancel am Dialog an, auf der Seite als
+    // app:close-panel. Auch sie schließt zuerst nur die Leiste.
+    const back = (e) => {
+      if (e.type === 'cancel' && !e.target.contains(bar.current)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    };
+    document.addEventListener('cancel', back, true);
+    window.addEventListener('app:close-panel', back);
     return () => {
+      document.removeEventListener('cancel', back, true);
+      window.removeEventListener('app:close-panel', back);
       document.removeEventListener('pointerdown', away, true);
       document.removeEventListener('keydown', key, true);
     };
