@@ -21,6 +21,8 @@ let page;
 // Titel, deren Musik gerade nicht kommt (Status 404: gelöscht, 502: kurz weg)
 let broken;
 let mixes;
+// Verwandte Künstler; null: Die Bibliothek hat zu dem, was läuft, nichts Passendes
+let relatives;
 
 // Der Stand, wie ihn die App nach außen meldet, dazu das Deck, das wirklich spielt
 const now = () => page.run(() => {
@@ -62,6 +64,7 @@ beforeEach(async () => {
   stack.fake.fault.audio = null;
   broken = new Map();
   mixes = null;
+  relatives = null;
   page = await browser.newPage();
   // Medientasten mitschreiben: Kopfloses Chromium hat keine
   await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.keys = {}; const set = MediaSession.prototype.setActionHandler; MediaSession.prototype.setActionHandler = function (name, run) { window.keys[name] = run; return set.call(this, name, run); };` });
@@ -71,6 +74,8 @@ beforeEach(async () => {
     return typeof hit[1] === 'function' ? hit[1](url) : { raw: true, status: hit[1] };
   });
   await page.fake('*InstantMix*', () => (mixes ? mixes() : { pass: true }));
+  await page.fake('*/api/related*', () => ({ related: [relatives || []] }));
+  await page.fake('*/Items?*artistIds=*', () => (relatives ? { pass: true } : { Items: [], TotalRecordCount: 0 }));
   await page.goto(stack.web);
   await page.waitFor('!!window.musikapp && !!document.querySelector(".track, .card")', 'App bereit', 30000);
 });
@@ -216,6 +221,19 @@ test('„Es geht weiter“: war Jellyfin beim Nachladen kurz weg, versucht es di
   await sleep(1500);
   mixes = () => ({ Items: [TRACKS.find((t) => t.Id === IDS.hellsBells)], TotalRecordCount: 1 });
   await sounds(IDS.hellsBells, 'ähnlicher Titel läuft', 15000);
+});
+
+test('„Es geht weiter“: Es kommen dieselben und verwandte Künstler, nicht Jellyfins Mix nach Genre', { skip }, async () => {
+  const artist = (id) => TRACKS.find((t) => t.Id === id).Artists[0];
+  relatives = [artist(IDS.hellsBells)];
+  mixes = () => assert.fail('Der Mix wird nicht gebraucht');
+  await load([IDS.stronger], { position: 100 });
+  await page.waitFor('window.musikapp.snapshot().queue.length > 1', 'angehängt', 10000);
+  // Auch als Gast auf dem Titel eines anderen
+  const added = await page.run(() => window.musikapp.snapshot().queue.slice(1).map((t) => t.artist.split(', ')));
+  const allowed = [artist(IDS.stronger), artist(IDS.hellsBells)];
+  assert.ok(added.some((names) => names.includes(allowed[1])), `verwandter Künstler dabei: ${added.join(' | ')}`);
+  assert.deepEqual(added.filter((names) => !names.some((name) => allowed.includes(name))), []);
 });
 
 test('Ende der Reihe: Jellyfin erfährt gleich, dass der Titel zu Ende ist', { skip }, async () => {

@@ -49,7 +49,7 @@ export async function startJamStack(names, { env } = {}) {
     const webPort = await freePort();
     const data = path.join(dir, name);
     fs.mkdirSync(data);
-    run(['server/index.js'], { PORT: String(appPort), DATA_DIR: data, JELLYFIN_URL: fake.url, LIDARR_URL: '', LIDARR_API_KEY: '', LASTFM_USER: '', LASTFM_API_KEY: '', DISCORD_CLIENT_ID: '', MX_NO_MUSICBRAINZ: '1' });
+    run(['server/index.js'], { PORT: String(appPort), DATA_DIR: data, JELLYFIN_URL: fake.url, LIDARR_URL: '', LIDARR_API_KEY: '', LASTFM_USER: '', LASTFM_API_KEY: '', DISCORD_CLIENT_ID: '', MX_NO_MUSICBRAINZ: '1', MX_NO_RELATED: '1' });
     await waitUrl(`http://127.0.0.1:${appPort}/api/music/status`, 'App-Server');
     const login = await fetch(`http://127.0.0.1:${appPort}/api/music/connect`, {
       method: 'POST',

@@ -16,6 +16,9 @@ const state = (page) => page.run(() => ({ now: window.musikapp.state().track?.na
 // press: page.click am PC, page.tap am Handy
 async function ways({ stack, page, press, goSearch, next, queueNames, back }) {
   await page.goto(stack.web);
+  // Ohne „Danach ähnliche Titel spielen“: Hier zählt nur, was von Hand in der Warteschlange steht
+  await page.eval(`localStorage.setItem('musikapp.similar', 'false')`);
+  await page.goto(stack.web);
 
   // Anmelden: Die Adresse des Servers steht schon da
   await page.waitFor(`!!document.querySelector('form.connect')`, 'Anmeldung', 30000);

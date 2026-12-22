@@ -1,5 +1,5 @@
-// „Es geht weiter“: Ist die Warteschlange zu Ende und Wiederholen aus, hängt der Player ähnliche Titel an (Jellyfin
-// InstantMix des letzten Jellyfin-Titels). Hier liegt nur die Auswahl, ohne React und ohne Netz (Test: weiterspielen.test.js).
+// „Es geht weiter“: Ist die Warteschlange zu Ende und Wiederholen aus, hängt der Player passende Titel an
+// (matchingTracks in recommendations.js). Hier liegt, wann und was davon, ohne React und ohne Netz (Test: weiterspielen.test.js).
 import { sameSong } from './sameSong.js';
 
 // So viele ähnliche Titel hängt die App höchstens an
@@ -9,7 +9,7 @@ export const MORE_ASK = 60;
 
 const fromJellyfin = (t) => Boolean(t) && !t.spotify && !t.local && typeof t.id === 'string' && t.id !== '' && !t.id.startsWith('local:');
 
-// Ausgangspunkt für den Mix: der laufende Titel, wenn er aus Jellyfin kommt, sonst der letzte Jellyfin-Titel der
+// Name der Herkunft und Ausgangspunkt für Jellyfins Mix, falls sonst nichts passt: der laufende Titel, wenn er aus Jellyfin kommt, sonst der letzte Jellyfin-Titel der
 // Warteschlange (lokale Dateien und Spotify kennt Jellyfin nicht). Ohne einen solchen: null (dann stoppt die Wiedergabe wie bisher).
 export function moreSeed(queue, index) {
   const list = Array.isArray(queue) ? queue : [];

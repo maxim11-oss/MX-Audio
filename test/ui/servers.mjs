@@ -58,7 +58,7 @@ async function startOn(what, argsFor, envFor, ms = 90000) {
 // App-Server mit eigenem Datenordner, angemeldet als user (ohne user: noch niemand)
 export async function startApp({ data, jellyfin, user, env = {} }) {
   fs.mkdirSync(data, { recursive: true });
-  const app = await startOn('App-Server', () => ['server/index.js'], (port) => ({ PORT: String(port), DATA_DIR: data, JELLYFIN_URL: jellyfin, LIDARR_URL: '', LIDARR_API_KEY: '', LASTFM_USER: '', LASTFM_API_KEY: '', DISCORD_CLIENT_ID: '', MX_NO_MUSICBRAINZ: '1', ...env }));
+  const app = await startOn('App-Server', () => ['server/index.js'], (port) => ({ PORT: String(port), DATA_DIR: data, JELLYFIN_URL: jellyfin, LIDARR_URL: '', LIDARR_API_KEY: '', LASTFM_USER: '', LASTFM_API_KEY: '', DISCORD_CLIENT_ID: '', MX_NO_MUSICBRAINZ: '1', MX_NO_RELATED: '1', ...env }));
   if (!user) return app;
   const login = await fetch(`${app.url}/api/music/connect`, {
     method: 'POST',

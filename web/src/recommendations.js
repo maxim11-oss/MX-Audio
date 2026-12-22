@@ -66,7 +66,8 @@ async function items(lookup, path, params) {
   return (await lookup(path, params)).Items || [];
 }
 
-export async function playlistCandidates(have, lookup) {
+// strict: Ein breites Genre („Hip-Hop“) allein ist kein Grund für einen Vorschlag
+export async function playlistCandidates(have, lookup, { strict = false } = {}) {
   const tracks = oneVersion([...new Map(have.map((item) => [item.Id, item])).values()]);
   const artists = new Map();
   for (const track of tracks) {
@@ -92,7 +93,7 @@ export async function playlistCandidates(have, lookup) {
   const genres = genreProfile([...sample, ...tags]);
   const styles = mainStyles(genres);
   const specific = styles.length > 0 && styles.every((genre) => !genre.broad);
-  const genreIds = styles.filter((genre) => genre.ids.size).slice(0, 4).flatMap(({ ids }) => [...ids]);
+  const genreIds = (strict && !specific ? [] : styles).filter((genre) => genre.ids.size).slice(0, 4).flatMap(({ ids }) => [...ids]);
   const related = genreIds.length
     ? items(lookup, 'Items', { ...AUDIO, genreIds: genreIds.join(','), sortBy: 'Random', limit: 150 }).then((rows) => ({ rows }), (error) => ({ rows: [], error }))
     : Promise.resolve({ rows: [] });
@@ -153,6 +154,82 @@ export function pickPlaylistTracks(candidates, have, { recent = [], limit = 10 }
     }
   }
   return picked;
+}
+
+// ── Was nach dem Ende der Warteschlange passt (player/useContinue.js) ─────────────────────────────────────────────
+// Ein Titel des Players (toTrack) in der Form der Jellyfin-Einträge, mit der hier alles rechnet
+function asItem(track) {
+  const outside = track.local || track.spotify; // deren Ids kennt Jellyfin nicht, die Namen zählen trotzdem
+  const artists = track.artists?.length ? track.artists : [{ id: track.artistId, name: track.mainArtist || track.artist }];
+  const credits = artists.filter(({ name }) => name).map(({ id, name }) => ({ Id: outside ? null : id || null, Name: name }));
+  return { Id: track.id, Name: track.name, Type: 'Audio', AlbumId: track.albumId, ArtistItems: credits, Artists: credits.map(({ Name }) => Name), RunTimeTicks: (track.durationMs || 0) * 10000, outside };
+}
+
+const FEW_ARTISTS = 5; // weniger verwandte Künstler in der Bibliothek: auch deren Verwandte fragen
+const FEW_TRACKS = 10; // weniger Titel: auch nach Subgenre suchen
+
+// queue: Titel des Players. Es zählt, was man selbst angemacht hat, nicht nur der letzte Titel: Angehängtes führt sonst
+// Schritt für Schritt weg. Vorschläge sind weitere Titel derselben Künstler und solche von verwandten.
+// related(names): Listen verwandter Künstlernamen in derselben Reihenfolge, der ähnlichste zuerst.
+export async function matchingTracks(queue, lookup, related, limit = 60) {
+  const own = queue.filter((track) => !track.radioFrom && !track.suggested);
+  const context = (own.length ? own : queue).map(asItem);
+  const weights = new Map();
+  for (const item of context) {
+    creditedArtists(item).forEach(({ id, name }, i) => {
+      const key = foldText(name);
+      const artist = weights.get(key) || { id, name, weight: 0 };
+      artist.id ||= id;
+      artist.weight += i ? 0.5 : 1;
+      weights.set(key, artist);
+    });
+  }
+  const ranked = [...weights].sort(([, a], [, b]) => b.weight - a.weight);
+  if (!ranked.length) return [];
+  const peak = ranked[0][1].weight;
+
+  const library = new Map((await items(lookup, 'Artists/AlbumArtists', { enableImages: false, enableUserData: false, enableTotalRecordCount: false })).map(({ Id, Name }) => [foldText(Name), Id]));
+  // Künstler → wie gut er passt (1 = der, der am meisten läuft)
+  const fit = new Map(ranked.map(([key, { weight }]) => [key, Math.sqrt(weight / peak)]));
+  const near = new Map();
+  const spread = async (sources, factor) => {
+    const lists = await related(sources.map(({ name }) => name)).catch(() => []);
+    sources.forEach(({ share }, s) => {
+      const names = lists?.[s] || [];
+      names.forEach((name, i) => {
+        const key = foldText(name);
+        if (weights.has(key)) return;
+        const entry = near.get(key) || { name, score: 0 };
+        entry.score = Math.min(0.95, entry.score + factor * share * (1 - i / (names.length + 10)));
+        near.set(key, entry);
+      });
+    });
+  };
+  const here = () => [...near].filter(([key]) => library.has(key));
+  await spread(ranked.slice(0, 6).map(([key, { name }]) => ({ name, share: fit.get(key) })), 0.95);
+  if (near.size && here().length < FEW_ARTISTS) {
+    const next = [...near.values()].sort((a, b) => b.score - a.score).slice(0, 8);
+    await spread(next.map(({ name, score }) => ({ name, share: score })), 0.5);
+  }
+  for (const [key, { score }] of here()) fit.set(key, score);
+
+  const ownIds = ranked.slice(0, 10).map(([key, { id }]) => id || library.get(key)).filter(Boolean);
+  const nearIds = here().sort(([, a], [, b]) => b.score - a.score).slice(0, 30).map(([key]) => library.get(key));
+  const byArtists = (ids, count) => (ids.length ? items(lookup, 'Items', { ...AUDIO, artistIds: ids.join(','), sortBy: 'Random', limit: count }) : []);
+  const rows = (await Promise.all([byArtists(ownIds, 150), byArtists(nearIds, 300)])).flat();
+  const candidates = [];
+  for (const item of new Map(rows.map((row) => [row.Id, row])).values()) {
+    if (!item.Id || item.Type !== 'Audio') continue;
+    const credits = creditedArtists(item);
+    const score = Math.max(0, ...credits.map(({ name }, i) => (fit.get(foldText(name)) || 0) * (i ? 0.5 : 1)));
+    if (score) candidates.push({ item, score: score + (item.UserData?.IsFavorite ? 0.08 : 0), artist: foldText(credits[0]?.name), album: item.AlbumId });
+  }
+  const have = queue.map(asItem);
+  const picked = pickPlaylistTracks(candidates, have, { limit });
+  if (picked.length >= FEW_TRACKS) return picked;
+  const inLibrary = context.filter((item) => !item.outside);
+  const byStyle = inLibrary.length ? await playlistCandidates(inLibrary, lookup, { strict: true }).catch(() => []) : [];
+  return [...picked, ...pickPlaylistTracks(byStyle, [...have, ...picked], { limit: limit - picked.length })];
 }
 
 export async function similarArtists(artist, top, lookup) {

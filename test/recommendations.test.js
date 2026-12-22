@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pickPlaylistTracks, playlistCandidates, similarArtists } from '../web/src/recommendations.js';
+import { matchingTracks, pickPlaylistTracks, playlistCandidates, similarArtists } from '../web/src/recommendations.js';
 
 const rap = { Id: 'rap', Name: 'Hip-Hop / Rap' };
 const trap = { Id: 'trap', Name: 'Trap' };
@@ -95,4 +95,60 @@ test('Playlist: Künstlerwechsel nur unter Kandidaten mit gleichem Anzeigevorran
   const ids = (recent) => pickPlaylistTracks(candidates, [], { recent }).map(({ Id }) => Id);
   assert.deepEqual(ids([]), ['a', 'b', 'other', 'c']);
   assert.deepEqual(ids([[alternative.item]]), ['a', 'b', 'c', 'other']);
+});
+
+// ── Was nach dem Ende der Warteschlange kommt ──
+// Eine Bibliothek, in der alle nur „Hip-Hop / Rap“ sind, wie in Jellyfin. names: Künstler mit je sechs Titeln
+function rapLibrary(names) {
+  const artists = names.map((name) => artist(`id-${name}`, name, rap));
+  const tracks = artists.flatMap((one) => Array.from({ length: 6 }, (_, i) => track(`${one.Name}-${i}`, `${one.Name} Song ${i}`, [one], [rap])));
+  return async (path, params) => {
+    if (path === 'Artists/AlbumArtists') return { Items: artists };
+    if (params.ids) return { Items: tracks.filter(({ Id }) => params.ids.split(',').includes(Id)) };
+    if (params.artistIds) return { Items: tracks.filter((item) => params.artistIds.split(',').includes(item.ArtistItems[0].Id)) };
+    if (params.genreIds) return { Items: tracks };
+    throw new Error(`Unerwartet: ${path}`);
+  };
+}
+const playing = (name, i, more) => ({ id: `${name}-${i}`, name: `${name} Song ${i}`, mainArtist: name, artists: [{ id: `id-${name}`, name }], albumId: 'album', durationMs: 210000, ...more });
+const artistsOf = (picks) => [...new Set(picks.map((item) => item.Artists[0]))].sort();
+const relatedTo = (map, asked = []) => async (names) => {
+  asked.push(...names);
+  return names.map((name) => map[name] || []);
+};
+
+test('Weiterspielen: nach fakemink kommen fakemink und verwandte Künstler, nicht irgendein Rap', async () => {
+  const queue = [playing('fakemink', 0), playing('fakemink', 1)];
+  const picks = await matchingTracks(queue, rapLibrary(['fakemink', 'Feng', 'Nettspend', 'reezy']), relatedTo({ fakemink: ['Feng', 'Nettspend', 'Nicht in der Bibliothek'] }));
+  assert.deepEqual(artistsOf(picks), ['Feng', 'Nettspend', 'fakemink']);
+  assert.ok(!picks.some(({ Id }) => Id === 'fakemink-0' || Id === 'fakemink-1'), 'nichts, was gerade lief');
+  assert.ok(picks.slice(0, 4).some((item) => item.Artists[0] !== 'fakemink'), 'nicht erst alles vom selben Künstler');
+});
+
+test('Weiterspielen: Die ganze Playlist zählt, nicht nur ihr letzter Titel und nichts Angehängtes', async () => {
+  const asked = [];
+  const queue = [playing('fakemink', 0), playing('fakemink', 1), playing('fakemink', 2), playing('Gast', 0), playing('reezy', 0, { radioFrom: 'x' })];
+  const picks = await matchingTracks(queue, rapLibrary(['fakemink', 'Feng', 'Gast', 'reezy']), relatedTo({ fakemink: ['Feng'] }, asked));
+  assert.equal(asked[0], 'fakemink');
+  assert.ok(!asked.includes('reezy'));
+  assert.ok(!artistsOf(picks).includes('reezy'));
+  assert.equal(picks[0].Artists[0], 'fakemink');
+});
+
+test('Weiterspielen: kaum Verwandte in der Bibliothek, dann auch deren Verwandte', async () => {
+  const map = { fakemink: ['Fremd'], Fremd: ['Yeat', 'fakemink'] };
+  const picks = await matchingTracks([playing('fakemink', 0)], rapLibrary(['fakemink', 'Yeat', 'reezy']), relatedTo(map));
+  assert.deepEqual(artistsOf(picks), ['Yeat', 'fakemink']);
+});
+
+test('Weiterspielen: Ohne Auskunft über Verwandte lieber derselbe Künstler als nur dasselbe breite Genre', async () => {
+  const picks = await matchingTracks([playing('fakemink', 0)], rapLibrary(['fakemink', 'reezy']), async () => {
+    throw new Error('offline');
+  });
+  assert.deepEqual(artistsOf(picks), ['fakemink']);
+});
+
+test('Weiterspielen: Titel ohne Jellyfin (Spotify, lokal) geben mit ihrem Künstlernamen die Richtung vor', async () => {
+  const picks = await matchingTracks([playing('fakemink', 'sp', { spotify: true, artists: [{ id: 'spotify-id', name: 'fakemink' }] })], rapLibrary(['fakemink', 'reezy']), relatedTo({}));
+  assert.deepEqual(artistsOf(picks), ['fakemink']);
 });

@@ -13,6 +13,7 @@ import { createDna } from '../../../server/dna.js';
 import { createSpotify } from '../../../server/spotify.js';
 import { createWishlists } from '../../../server/wishlists.js';
 import { createVideos } from '../../../server/videos.js';
+import { createRelated } from '../../../server/related.js';
 import { createResponse } from './node/express.js';
 import { DATA_DIR } from './files.js';
 
@@ -32,6 +33,7 @@ const videos = createVideos(DATA_DIR);
 
 const mounts = [
   ['/videos', videos.router],
+  ['/related', createRelated(DATA_DIR).router],
   ['/music', music.router],
   ['/requests', requests.router],
   ['/lastfm', lastfm.router],

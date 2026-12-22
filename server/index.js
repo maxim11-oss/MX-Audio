@@ -6,6 +6,7 @@ import { Store } from './store.js';
 import { createMusic } from './music.js';
 import { createRequests } from './requests.js';
 import { createLastfm } from './lastfm.js';
+import { createRelated } from './related.js';
 import { createPins } from './pins.js';
 import { createLibrary } from './library.js';
 import { createCredits } from './credits.js';
@@ -96,6 +97,7 @@ export function startServer({ dataDir, port, openExternal, desktop, token, playL
   app.use('/api/import', spotify.router);
   app.use('/api/spotify', spotify.account);
   app.use('/api/videos', videos.router);
+  app.use('/api/related', createRelated(config.dataDir).router);
   app.use('/api/local', localMusic.router);
   app.get('/api/desktop', (req, res) => res.json(desktop ? { available: true, ...desktop.get() } : { available: false }));
   app.put('/api/desktop', (req, res) => {

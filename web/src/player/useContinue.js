@@ -1,10 +1,20 @@
 // „Es geht weiter“: Am Ende der Warteschlange (Wiederholen aus) ähnliche Titel anhängen und weiterspielen.
 // Die Entscheidung fällt hier, auf dem spielenden Gerät: Die Fernbedienung (MX Connect) schickt nur „Weiter“.
 import { useCallback, useEffect, useRef } from 'react';
-import { jf } from '../api.js';
+import { api, jf } from '../api.js';
+import { matchingTracks } from '../recommendations.js';
 import { MORE_ASK, moreSeed, pickMore, wantsMore } from '../weiterspielen.js';
 import { toTrack } from './track.js';
 import { fresh } from '../queueEntries.js';
+
+const related = async (names) => (await api(`/related?${new URLSearchParams(names.map((name) => ['artist', name]))}`, { timeout: 15000 })).related;
+
+// Passende Titel zu dem, was lief. Gibt die Bibliothek dazu nichts her, hilft Jellyfins Mix zum letzten Titel (nur nach Genre).
+async function matching(queue, seed) {
+  const picked = await matchingTracks(queue, jf, related).catch(() => []);
+  if (pickMore(picked, queue, 1).length) return picked;
+  return (await jf(`Items/${seed.id}/InstantMix`, { limit: MORE_ASK }))?.Items;
+}
 
 export function useContinue(R, p) {
   const { queue, index, repeat, similar, playing, setQueue, setIndex, orderRef } = p;
@@ -27,12 +37,12 @@ export function useContinue(R, p) {
       running.current = null;
       return at;
     };
-    running.current = jf(`Items/${seed.id}/InstantMix`, { limit: MORE_ASK })
-      .then((mix) => {
+    running.current = matching(start.queue, seed)
+      .then((found) => {
         const latest = now.current;
         // Inzwischen weitergeschaltet, umgebaut oder ausgeschaltet: dann nichts mehr anhängen
         if (!wantsMore({ ...latest, enabled: latest.similar }) || latest.queue[latest.queue.length - 1] !== tail) return done(-1);
-        const added = fresh(pickMore(mix?.Items, latest.queue).map((item) => ({ ...toTrack(item), radioFrom: seed.name })));
+        const added = fresh(pickMore(found, latest.queue).map((item) => ({ ...toTrack(item), radioFrom: seed.name })));
         if (!added.length) {
           failed.current = tail;
           return done(-1);
