@@ -227,7 +227,7 @@
   letter-spacing: -0.025em;
 }
 /* Auf der Farbe trägt gedämpftes Grau nicht: Weiß mit 86 % bleibt über 4,5:1 (Fläche höchstens OKLCH 0,5) */
-.top-result-main:has(> .top-result-tone) small {
+.top-result-main > .top-result-tone ~ small {
   color: rgb(255 255 255 / 0.86);
 }
 /* Hover hellt die ganze Karte auf; die Fläche darunter ist von der Farbe verdeckt */
@@ -347,9 +347,11 @@
     margin-top: 0;
   }
 }
-/* Beim Weitertippen bleiben die alten Treffer stehen. Erst wenn die Antwort spürbar dauert, werden sie blasser */
-.pane:has(> .sp-busy) > :not(.search-chips, .search-top, .sr-only),
-.pane:has(> .sp-busy) > .search-top > * {
+/* Beim Weitertippen bleiben die alten Treffer stehen. Erst wenn die Antwort spürbar dauert, werden sie blasser.
+   Die Klasse setzt SearchBusy (Search.jsx). Kein .pane:has(…) > *: Damit rechnete der Browser bei jedem irgendwo
+   eingefügten Element die Stile der ganzen Seite neu (am Handy sechsmal beim Abspielen, achtmal beim Öffnen des Players) */
+.pane.sp-waits > :not(.search-chips, .search-top, .sr-only),
+.pane.sp-waits > .search-top > * {
   opacity: 0.5;
   transition: opacity var(--m-slow) var(--m-ease-out) 500ms;
 }

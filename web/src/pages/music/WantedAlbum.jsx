@@ -44,6 +44,7 @@ export function WantedAlbum({ artist, title, album, open }) {
       </header>
     );
   }
+  const isHit = (track) => Boolean(title) && track.name.toLowerCase().startsWith(String(title).toLowerCase());
   const minutes = Math.round(data.tracks.reduce((sum, t) => sum + t.ms, 0) / 60000);
   return (
     <>
@@ -74,9 +75,9 @@ export function WantedAlbum({ artist, title, album, open }) {
           )}
         </div>
       </header>
-      <ol className="tracks wanted-tracks">
+      <ol className={data.tracks.some(isHit) ? 'tracks wanted-tracks has-hit' : 'tracks wanted-tracks'}>
         {data.tracks.map((track) => (
-          <li key={`${track.disc}-${track.no}`} className={title && track.name.toLowerCase().startsWith(String(title).toLowerCase()) ? 'on' : undefined}>
+          <li key={`${track.disc}-${track.no}`} className={isHit(track) ? 'on' : undefined}>
             <div className="track">
               <span className="track-no mono">{track.no}</span>
               <span className="track-title">

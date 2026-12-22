@@ -131,6 +131,9 @@ export function startServer({ dataDir, port, openExternal, desktop, token, playL
   app.use('/api', apiError);
 
   if (fs.existsSync(config.webDir)) {
+    // Dateien unter /assets tragen ihren Hash im Namen und ändern sich nie: Ohne das hier fragte das Fenster bei jedem
+    // Start (mehr als eine Stunde nach dem letzten) für jede einzelne nach, ob sie noch gilt
+    app.use('/assets', express.static(path.join(config.webDir, 'assets'), { index: false, maxAge: '1y', immutable: true }));
     app.use(express.static(config.webDir, { index: false, maxAge: '1h' }));
     app.get('/{*page}', (req, res) => {
       res.set('Cache-Control', 'no-store');
