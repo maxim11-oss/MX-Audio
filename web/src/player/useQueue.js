@@ -147,6 +147,7 @@ export function useQueueActions(R, p) {
     []
   );
 
+  // Steht dort derselbe Titel noch einmal, lädt useTrackLoad ihn neu (again)
   const jumpTo = useCallback((i) => setState((s) => (i >= 0 && i < s.queue.length && i !== s.index ? { queue: s.queue, index: i } : s)), []);
 
   const removeFromQueue = useCallback((i) => setState((s) => removeEntry(s, i)), []);

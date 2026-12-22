@@ -37,7 +37,8 @@ export function useLive() {
 // Schreibt den Bass-Ausschlag (0 bis 1) als --beat an die übergebenen Elemente. 15 bis 30 Mal pro Sekunde, und nur
 // an diese Elemente statt an den ganzen Player: Eine geerbte Variable weiter oben ließe bei jedem Bild alle
 // Kinder neu berechnen.
-export function usePulse(analyser, active, targets) {
+// every: eigener Takt in ms, wenn die Bewegung träge ist und CSS dazwischen überblendet (Licht hinter der App)
+export function usePulse(analyser, active, targets, every = 0) {
   useEffect(() => {
     const write = (value) => {
       for (const target of targets) target.current?.style.setProperty('--beat', value);
@@ -47,23 +48,28 @@ export function usePulse(analyser, active, targets) {
       return undefined;
     }
     let frame;
-    let last = 0;
+    let timer;
     let data = null;
     let average = 0;
     let level = 0;
     let shown = -1;
     // Am Handy etwa 15 Schritte pro Sekunde (weniger Neuzeichnen im Android-WebView), am Tablet 20, sonst 30
     const phone = window.matchMedia('(max-width: 760px)').matches;
-    const gap = phone ? 66 : document.documentElement.classList.contains('touch') ? 50 : 32;
+    const gap = every || (phone ? 66 : document.documentElement.classList.contains('touch') ? 50 : 32);
     // Die Glättung unten ist auf 50 ms je Schritt abgestimmt; bei längeren Schritten pro Schritt mehr nachziehen,
     // damit der Schein zeitlich gleich schnell anspringt und abklingt
-    const smooth = (factor) => (phone ? 1 - (1 - factor) ** (gap / 50) : factor);
-    const draw = (now) => {
-      frame = requestAnimationFrame(draw);
-      if (now - last < gap) return;
-      last = now;
+    const smooth = (factor) => (phone || every ? 1 - (1 - factor) ** (gap / 50) : factor);
+    // Erst warten, dann genau ein Bild anfordern: Wer jedes Bild anfordert und die meisten verwirft, hält den
+    // Hauptthread trotzdem 60 Mal pro Sekunde wach. Etwas früher wecken, das Bild selbst kommt erst danach.
+    const plan = () => {
+      timer = setTimeout(() => {
+        frame = requestAnimationFrame(draw);
+      }, gap - 12);
+    };
+    const draw = () => {
+      plan();
       // Liegt ein Menü-Blatt darüber, ruht der Puls: Neuzeichnen unter der Abdunkelung ließ das Android-WebView flackern
-      if (document.querySelector('dialog.sheet-host')) return;
+      if (document.documentElement.classList.contains('sheet-open')) return;
       const node = analyser.current;
       if (!node) return;
       if (!data) data = new Uint8Array(node.frequencyBinCount);
@@ -82,8 +88,9 @@ export function usePulse(analyser, active, targets) {
         write(String(rounded));
       }
     };
-    frame = requestAnimationFrame(draw);
+    plan();
     return () => {
+      clearTimeout(timer);
       cancelAnimationFrame(frame);
       write('0');
     };

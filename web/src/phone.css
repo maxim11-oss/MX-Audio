@@ -694,21 +694,21 @@
     transform: translateY(100%);
   }
   /* Der Inhalt läuft bis hinter Mini-Player und Leiste; unten bleibt so viel Luft, dass die letzte Zeile frei kommt */
-  .shell:has(.bottom-nav) .page-wrap {
+  .has-nav .shell .page-wrap {
     padding-bottom: 3.75rem;
   }
-  .shell:has(.bottom-nav) .selection-bar {
+  .has-nav .shell .selection-bar {
     bottom: 4.75rem;
   }
   /* translate statt transform: transform gehört schon der Einblend-Animation des Mini-Players */
-  .shell:has(.bottom-nav) .player {
+  .has-nav .shell .player {
     translate: 0 -3.75rem;
     transition:
       background var(--m-ambient),
       translate var(--m-slow) var(--m-ease-out);
   }
   /* Deckt den Inhalt hinter dem Mini-Player ab, damit neben und unter ihm keine Zeilen durchscheinen */
-  .shell:has(.bottom-nav) .stage::after {
+  .has-nav .shell .stage::after {
     content: '';
     position: absolute;
     left: 0;
@@ -722,7 +722,7 @@
   }
   /* Ohne Mini-Player (noch nichts gespielt) gibt es nichts abzudecken; der Streifen läge sonst über der Leiste unten
      (die Seite bildet mit ihrer Einblendung eine eigene Ebene, z-index 30 der Leiste gilt nur darin) und ließe ein schwarzes Band */
-  .shell:not(:has(.player)) .stage::after {
+  :where(html):not(.has-player) .shell .stage::after {
     display: none;
   }
   .shell.nav-hidden .player {
@@ -734,8 +734,8 @@
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .bottom-nav,
-  .shell:has(.bottom-nav) .player,
-  .shell:has(.bottom-nav) .stage::after {
+  .has-nav .shell .player,
+  .has-nav .shell .stage::after {
     transition: none;
   }
 }
@@ -772,7 +772,7 @@
     border-top: 0;
     background: #000;
   }
-  body:not(:has(.remote-bar)) .shell:not(:has(footer.player)) .bottom-nav::before {
+  html:not(.has-remote-bar):not(.has-player) .shell .bottom-nav::before {
     content: '';
     position: absolute;
     left: 0;

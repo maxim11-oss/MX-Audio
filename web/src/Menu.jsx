@@ -135,9 +135,14 @@ function Dropdown({ label, icon = 'more', text, className = 'icon-btn', face, ch
     // Vor dem Aufklappen sofort rendern (flushSync), damit place() beim toggle die Größe messen und den Fokus
     // auf den ersten Eintrag setzen kann
     const fill = (e) => {
-      if (e.newState === 'open') flushSync(() => setOpen(true));
+      if (e.newState !== 'open') return;
+      // Unsichtbar, bis place() es hingesetzt hat: Das toggle-Ereignis kommt später, bis dahin stand es bei viel Arbeit einige
+      // Bilder lang an der falschen Stelle, und ein schneller Klick ging daneben
+      element.style.visibility = 'hidden';
+      flushSync(() => setOpen(true));
     };
     const place = (e) => {
+      element.style.visibility = '';
       if (e.newState !== 'open') {
         // Öffnet es gleich wieder (Ereignisse verschmelzen), bleiben die Einträge
         if (!element.matches(':popover-open')) setOpen(false);

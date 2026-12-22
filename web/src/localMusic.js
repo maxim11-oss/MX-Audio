@@ -28,7 +28,14 @@ export function loadLocal() {
   return loading;
 }
 
-// Stand für Ansichten; lädt beim ersten Mal und, solange eingelesen wird, alle zwei Sekunden neu
+// Solange eingelesen wird: nur fragen, ob es fertig ist. Die Titel wechseln erst am Ende; die ganze Liste alle zwei
+// Sekunden zu holen, wären bei großen Ordnern jedes Mal mehrere MB.
+async function pollLocal() {
+  const { scanning } = await api('/local/status');
+  if (!scanning) await loadLocal();
+}
+
+// Stand für Ansichten; lädt beim ersten Mal und, sobald ein Einlesen fertig ist, neu
 export function useLocalMusic() {
   const [, tick] = useState(0);
   const [error, setError] = useState(null);
@@ -41,7 +48,7 @@ export function useLocalMusic() {
   const scanning = Boolean(state?.scanning);
   useEffect(() => {
     if (!scanning) return undefined;
-    const timer = setInterval(() => loadLocal().catch(() => {}), 2000);
+    const timer = setInterval(() => pollLocal().catch(() => {}), 2000);
     return () => clearInterval(timer);
   }, [scanning]);
   return { local: state, error };

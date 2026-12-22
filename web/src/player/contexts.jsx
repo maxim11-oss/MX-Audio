@@ -1,8 +1,9 @@
 // Die Kontexte des Players (usePlayer, usePlayerValue, usePlayerActions, useProgress) und der Spiegel für MX Connect
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createProgress } from './progress.js';
 
 const PlayerContext = createContext(null);
-const ProgressContext = createContext({ position: 0, duration: 0 });
+const ProgressContext = createContext(createProgress());
 export const usePlayer = () => useContext(PlayerContext);
 
 // usePlayer() zeichnet eine Ansicht bei jeder Änderung am Player neu (Titel, Pause, Lautstärke, Warteschlange …).
@@ -23,8 +24,19 @@ const ACTIONS = [
   'setEq', 'setVolume', 'setRepeat', 'toggle', 'next', 'previous', 'seek', 'playTracks', 'addJamTracks', 'playNext', 'addToQueue', 'jumpTo', 'removeFromQueue',
   'moveInQueue', 'clearUpcoming', 'clearQueue', 'toggleShuffle', 'startRadio', 'toggleFavorite', 'markFavorite', 'sleepIn', 'toggleMute', 'setVideoMode', 'setNormalize', 'setCrossfade',
 ];
-// Position und Dauer ändern sich mehrmals pro Sekunde – nur wer sie anzeigt, liest sie hier
-export const useProgress = () => useContext(ProgressContext);
+// Position und Dauer ändern sich mehrmals pro Sekunde – nur wer sie anzeigt, liest sie hier. Sie stehen in einem Speicher
+// neben React (progress.js): Der Takt zeichnet so nur die Anzeigen neu, nicht den PlayerProvider mit allen Hooks.
+export function useProgress() {
+  const store = useContext(ProgressContext);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+// Nur ein Ausschnitt, etwa die laufende Songtextzeile: zeichnet erst neu, wenn sich dieser Wert ändert (einfacher Wert)
+export function useProgressValue(select) {
+  const store = useContext(ProgressContext);
+  return useSyncExternalStore(store.subscribe, () => select(store.get()));
+}
+// Der Speicher selbst, für Anzeigen, die direkt ins Element schreiben
+export const useProgressStore = () => useContext(ProgressContext);
 
 // Speicher für usePlayerValue: hält den aktuellen Stand und sagt den Abonnenten Bescheid, sobald er sich ändert.
 // Dazu die Funktionen als ein Objekt, das sich nie ändert: Jede ruft die jeweils aktuelle Fassung auf.
@@ -77,8 +89,9 @@ export function PlayerMirror({ mirror, children }) {
   );
 }
 export function MirrorProgress({ position, duration, children }) {
-  const value = useMemo(() => ({ position, duration }), [position, duration]);
-  return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>;
+  const [store] = useState(() => createProgress({ position, duration }));
+  useLayoutEffect(() => store.set({ position, duration }), [store, position, duration]);
+  return <ProgressContext.Provider value={store}>{children}</ProgressContext.Provider>;
 }
 
 export const REPEAT_NEXT = { off: 'all', all: 'one', one: 'off' };

@@ -39,14 +39,18 @@ async function stage(jellyfin, options, run) {
   }
 }
 
-test('Cover: nur ein echtes Bild darf eine Woche gemerkt werden, ein Fehler nie', async () => {
+test('Cover: nur ein echtes Bild wird lange gemerkt, „kein Cover“ eine Stunde, eine Störung nie', async () => {
   for (const status of [200, 404, 500, 503]) {
     const answer = (req, res) => res.writeHead(status, { 'Content-Type': status === 200 ? 'image/png' : 'text/plain' }).end('x');
     await stage(answer, {}, async (url) => {
       const res = await fetch(url + IMAGE);
       await res.text();
       assert.equal(res.status, status);
-      assert.equal(res.headers.get('cache-control'), status === 200 ? 'private, max-age=604800' : 'no-store', String(status));
+      assert.equal(res.headers.get('cache-control'), { 200: 'private, max-age=31536000, immutable', 404: 'private, max-age=3600' }[status] || 'no-store', String(status));
+      // Ohne Kennung (tag) kann unter derselben Adresse später ein anderes Bild stehen
+      const plain = await fetch(url + IMAGE.split('?')[0]);
+      await plain.text();
+      if (status === 200) assert.equal(plain.headers.get('cache-control'), 'private, max-age=604800');
     });
   }
 });

@@ -522,7 +522,7 @@ async function keepSet(desc, { manual = false, auto = false, sync = false } = {}
   // Erst jetzt nachsehen: Beim Warten kann sich die Liste geändert haben. Wer die Sammlung gerade entfernt hat, bekommt
   // sie vom Abgleich nicht zurück.
   const data = load();
-  if (sync && !data.sets[k]) return;
+  if (sync && !data.sets[k]?.manual) return;
   const tracks = items.filter((item) => item.MediaType === 'Audio' || item.Type === 'Audio').map(toTrack);
   const before = data.sets[k];
   const ids = tracks.map((t) => t.id);
@@ -834,7 +834,18 @@ export function startOffline() {
   // Solange Jellyfin fehlt, alle 30 Sekunden nachsehen, sonst alle 5 Minuten
   // Im Hintergrund nur nachsehen, wenn Downloads warten: Jeder Ping weckt das Funkmodul (Akku)
   const quiet = () => document.hidden && !queue.length;
-  setInterval(() => !quiet() && reachability() === false && checkServer(), 30000);
+  // Der kurze Takt läuft nur, solange Jellyfin wirklich fehlt
+  let missing = null;
+  const watch = () => {
+    const gone = reachability() === false;
+    if (gone && !missing) missing = setInterval(() => !quiet() && checkServer(), 30000);
+    else if (!gone && missing) {
+      clearInterval(missing);
+      missing = null;
+    }
+  };
+  window.addEventListener('app:reachability', watch);
+  watch();
   setInterval(() => !quiet() && reachability() !== false && checkServer(), 5 * 60 * 1000);
   if (offlineAvailable) startAuto();
 }

@@ -123,9 +123,8 @@ test('Künstler nicht doppelt, jeder Name öffnet die richtige Seite', UI, async
 
 test('Warteschlange rechts beginnt mit „Läuft gerade“, auch mitten in einem langen Album', UI, async () => {
   await openAlbum(pc, 'Lange Nacht');
-  // In die freie Fläche der Titelspalte: Name und Künstler sind Links, und in der Zeilenmitte steht ohne die Spalte
-  // rechts der Künstler
-  await pc.dblclick(`js:${trackRow('Nachtlied 20')}?.querySelector('.track-title')`);
+  // Auf die Nummer: Name und Künstler sind Links, und in der schmalen Mitte liegt der Name auch in der Zeilenmitte
+  await pc.dblclick(`js:${trackRow('Nachtlied 20')}?.querySelector('.track-no')`);
   await pc.waitFor(`${PLAYING} && document.querySelector('footer.player')?.innerText.includes('Nachtlied 20')`, 'Nachtlied 20 spielt');
   await pc.click('footer.player button[aria-label="Warteschlange"]');
   await pc.waitFor(`[...document.querySelectorAll('h3')].some((h) => h.innerText === 'Läuft gerade')`, 'Warteschlange offen');
@@ -716,6 +715,25 @@ test('MX Connect: „Als Nächstes“ am Handy folgt sofort, springt nicht zurü
   assert.equal((await onPc()).length, list.length - 1);
   await phone.waitFor(`!document.querySelector('dialog .sheet-list')`, 'Menü zu');
   await closeAll(phone);
+});
+
+test('MX Connect: dreimal schnell „Weiter“ am Handy springt am PC drei Titel weit', UI, async () => {
+  await pc.waitFor(PLAYING, 'PC spielt');
+  await pc.run(() => window.musikapp.command('repeat'));
+  await pc.waitFor(`window.musikapp.state().repeat === 'all'`, 'PC wiederholt alle');
+  const [now, first, second, third] = await pc.run(() => [window.musikapp.state().track.name, ...window.musikapp.state().upcoming.map((t) => t.name)]);
+  assert.ok(third, `Zu wenige Titel für den Test: ${[now, first, second].join(', ')}`);
+  // Der PC holt den ersten Befehl sofort ab, die beiden anderen kommen danach zusammen an
+  await phone.run(async () => {
+    const { refreshDevices, sendToDevice } = await import('/src/devices.js');
+    await refreshDevices();
+    const target = (await (await fetch('/api/music/devices?self=pruefliste')).json()).devices.find((d) => d.name === 'PC');
+    await Promise.all([1, 2, 3].map(() => sendToDevice(target.id, 'next')));
+  });
+  await pc.waitFor(`window.musikapp.state().track.name === ${JSON.stringify(third)}`, `PC spielt ${third}`, 10000);
+  await sleep(1500);
+  assert.equal(await pc.run(() => window.musikapp.state().track.name), third);
+  await pc.run(() => window.musikapp.command('setRepeat', 'off'));
 });
 
 test('MX Connect: nach Pause vom Handy bleibt der PC im Mini-Player und lässt sich fortsetzen', UI, async () => {

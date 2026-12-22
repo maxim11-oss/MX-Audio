@@ -52,8 +52,11 @@ beforeEach(async () => {
   if (skip) return;
   // Abmelden wie beim Schließen des Fensters: Sonst gilt die vorige Seite noch als spielendes Gerät, und die Leiste zeigt deren Stand
   if (page) {
-    await page.run(() => window.dispatchEvent(new Event('pagehide'))).catch(() => {});
-    await sleep(300);
+    // Die Seite wirklich verlassen (ein nachgestelltes pagehide ließ sie weiterlaufen, und sie meldete sich gleich wieder an)
+    // und warten, bis der Dienst das Gerät nicht mehr führt
+    await page.cdp('Page.navigate', { url: 'about:blank' }).catch(() => {});
+    const listed = async () => (await (await fetch(new URL('/api/music/devices?self=pruefliste', stack.web))).json()).devices?.length;
+    for (let i = 0; i < 40 && (await listed()); i++) await sleep(100);
     await page.close();
   }
   stack.fake.fault.audio = null;

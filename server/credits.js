@@ -21,6 +21,7 @@ const RECHECK_DAYS = [14, 60];
 const DAY = 24 * 60 * 60 * 1000;
 // In der Android-App läuft dieser Teil im UI-Thread der WebView (Browser-Kontext); am PC unter Node nicht
 const inBrowser = typeof window !== 'undefined';
+const SAVE_EVERY = 30 * 1000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const FEAT = /\s+(?:feat\.?|ft\.?|featuring)\s+/i;
@@ -48,18 +49,24 @@ export function createCredits(dataDir, { fetchImpl = null, now = Date.now, wait 
     fs.writeFileSync(tmp, JSON.stringify({ albums }));
     fs.renameSync(tmp, file);
   };
-  // In der App wächst die Datei mit jedem Album; sie wird dort gebündelt statt nach jedem Album neu geschrieben
+  // Die Datei wächst mit jedem Album (bei 1.800 Alben knapp 1 MB) und wird immer ganz geschrieben: gebündelt statt nach
+  // jedem Album. In der App 5 s nach dem letzten Album einer Portion; am PC läuft das Auffüllen ohne Pause durch, dort
+  // höchstens alle 30 s und einmal am Ende (fill). Endet die App dazwischen, fragt sie diese Alben eben noch einmal.
   let saveTimer = null;
-  const persist = () => {
-    if (!inBrowser) return save();
+  const saveNow = () => {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try {
-        save();
-      } catch (err) {
-        console.error(`Besetzungen nicht gespeichert: ${err.message}`);
-      }
-    }, 5000);
+    saveTimer = null;
+    try {
+      save();
+    } catch (err) {
+      console.error(`Besetzungen nicht gespeichert: ${err.message}`);
+    }
+  };
+  const persist = () => {
+    if (inBrowser) clearTimeout(saveTimer);
+    else if (saveTimer) return;
+    saveTimer = setTimeout(saveNow, inBrowser ? 5000 : SAVE_EVERY);
+    saveTimer.unref?.();
   };
 
   function enrich(item) {
@@ -222,6 +229,7 @@ export function createCredits(dataDir, { fetchImpl = null, now = Date.now, wait 
       console.error(`Besetzungen nicht aktualisiert: ${err.message}`);
     } finally {
       running = false;
+      if (saveTimer && !inBrowser) saveNow();
     }
   }
 

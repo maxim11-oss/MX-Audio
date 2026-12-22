@@ -2,7 +2,7 @@
 import { useCallback, useEffect } from 'react';
 import { freshStreamUrl, isNative, streamUrl } from '../api.js';
 import { afterFirstScreenIn } from '../startGate.js';
-import { deckReady, handoverStep } from '../gapless.js';
+import { deckReady, handoverStep, preloadFailed } from '../gapless.js';
 import { levelFactor, albumInOrder } from '../level.js';
 import { isDownloaded, localAudio } from '../offline.js';
 import { EQ_BANDS, EQ_Q, eqHeadroom, limiterCurve, fadeCurve, rampTo, PRELOAD_RETRY_MS, PRELOAD_SECONDS } from './audioConfig.js';
@@ -198,11 +198,20 @@ export function useGapless(R, p) {
         return;
       }
       const left = audio.duration - audio.currentTime;
-      // Vorladen gescheitert (kurz kein Netz): alle paar Sekunden neu, solange der laufende Titel noch Zeit lässt
-      const again = Boolean(spare.error) && spare.dataset.track === following.id && left > lead + 1 && performance.now() >= retryAt;
-      if (again) {
-        retryAt = performance.now() + PRELOAD_RETRY_MS;
-        delete spare.dataset.track;
+      // Vorladen gescheitert (kurz kein Netz, Datei kaputt): alle paar Sekunden neu, solange der laufende Titel noch Zeit
+      // lässt. Danach gibt es keine Übergabe, sonst stünde der nächste stumm als laufend da (sein Fehler ist schon gemeldet,
+      // onError gilt nur dem spielenden Deck). Der alte Titel läuft zu Ende, der Wechsel danach lädt neu (useTrouble).
+      let again = false;
+      if (preloadFailed(spare, following.id)) {
+        if (left <= lead + 1) {
+          timer = setTimeout(check, 250);
+          return;
+        }
+        again = performance.now() >= retryAt;
+        if (again) {
+          retryAt = performance.now() + PRELOAD_RETRY_MS;
+          delete spare.dataset.track;
+        }
       }
       if (left <= seconds + PRELOAD_SECONDS && spare.dataset.track !== following.id) {
         spare.dataset.track = following.id;

@@ -134,3 +134,9 @@ test('Landschaft nimmt die Farbe des Bildes, Grau bleibt grau', () => {
     assert.ok(1.05 / (0.2126 * light(r) + 0.7152 * light(g) + 0.0722 * light(b) + 0.05) >= 3);
   }
 });
+
+test('Jahr: Titel eines Albums ohne Cover haben kein Bild (die Karte zeigt den Ersatz)', () => {
+  const image = (item) => yearInfo(yearOf({ tracks: [{ name: 'Lied', artist: 'Band', plays: 3, item }] })).tracks[0].image;
+  assert.equal(image({ Id: 'a', AlbumId: 'b', AlbumPrimaryImageTag: 't' }), 'b');
+  assert.equal(image({ Id: 'a', AlbumId: 'b' }), null);
+});

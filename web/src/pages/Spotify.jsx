@@ -148,7 +148,7 @@ function TrackPage({ ui, title, kind, imageId, state, numbered, byline, source }
   const album = byline !== undefined;
   const minutes = album && done && items?.length ? `${Math.round(items.reduce((sum, item) => sum + item.durationMs, 0) / 60000)} Min.` : null;
   return (
-    <div className="album-main">
+    <div className="album-main two-col">
       <header className={album ? 'detail album-head' : imageId ? 'detail tinted' : 'detail plain'}>
         {(imageId || album) && <Cover id={imageId} size={album ? 640 : 520} />}
         <div>

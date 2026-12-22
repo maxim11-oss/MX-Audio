@@ -18,6 +18,27 @@ const phone = window.matchMedia('(max-width: 760px)');
 const linuxApp = /Linux/.test(navigator.userAgent) && /Electron\//.test(navigator.userAgent);
 const visible = (selector) => selector && [...document.querySelectorAll(selector)].find((element) => element.offsetParent);
 
+// Solange der Übergang läuft, trifft kein Klick die Seite: Was der Browser abfotografiert hat, ist für die Maus nicht da,
+// auch wenn sein Bild selbst (app.css, ::view-transition) sie durchlässt. Der Klick landete auf <html> und war verloren,
+// etwa „Zufall“ gleich nach dem Öffnen des großen Players. Drückt jemand, endet der Übergang sofort, und der Klick geht an
+// das, was dort steht. Der zweite eines Doppelklicks nicht: Er galt dem Bild von vorher.
+function passClick(transition) {
+  const root = document.documentElement;
+  const click = (e) => {
+    if (e.target !== root || e.detail > 1) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    if (!hit || hit === root) return;
+    e.stopPropagation();
+    hit.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, clientX: e.clientX, clientY: e.clientY, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, metaKey: e.metaKey }));
+  };
+  const press = () => {
+    window.addEventListener('click', click, { capture: true, once: true });
+    transition.skipTransition();
+  };
+  window.addEventListener('pointerdown', press, { capture: true, once: true });
+  return () => window.removeEventListener('pointerdown', press, { capture: true });
+}
+
 export function morph(update, { name, from, to, target } = {}) {
   if (!document.startViewTransition || linuxApp || calm.matches || phone.matches || document.documentElement.classList.contains('touch')) {
     update();
@@ -44,9 +65,11 @@ export function morph(update, { name, from, to, target } = {}) {
   });
   // Ein abgebrochener Übergang (etwa durch den nächsten Klick) ist kein Fehler: Der neue Zustand steht trotzdem
   transition.ready.catch(() => {});
+  const settled = passClick(transition);
   transition.finished
     .catch(() => {})
     .then(() => {
+      settled();
       for (const element of touched) element.style.viewTransitionName = '';
     });
 }

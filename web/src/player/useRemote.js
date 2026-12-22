@@ -8,7 +8,7 @@ import { fresh } from '../queueEntries.js';
 
 export function useRemote(R, p) {
   const { positionRef, trackRef, pendingLoad, remote, commands } = R;
-  const { toggle, next, previous, seek, pauseNow, closeSession, isFavorite, toggleShuffle, setRepeat, toggleMute, setVolume, startRadio, sleepIn, playNextHere, addToQueueHere, removeFromQueue, moveInQueue, clearUpcoming, queue, index, track, shown, playing, duration, volume, shuffle, repeat, origin, setOrigin, setQueue, setIndex, orderRef } = p;
+  const { toggle, next, previous, seek, pauseNow, closeSession, isFavorite, toggleShuffle, setRepeat, toggleMute, setVolume, startRadio, sleepIn, playNextHere, addToQueueHere, removeFromQueue, moveInQueue, clearUpcoming, jumpTo, queue, index, track, shown, playing, duration, volume, shuffle, repeat, origin, setOrigin, setQueue, setIndex, orderRef } = p;
   // Das Programmfenster steuert die Wiedergabe über das Symbol im Infobereich und über die Menüleiste.
   // Befehle, die nicht zur Wiedergabe gehören, reicht es als Ereignis an die Oberfläche weiter.
   useEffect(() => {
@@ -139,7 +139,7 @@ export function useRemote(R, p) {
     // Springen und Entfernen nur, wenn an der Stelle noch dieser Titel steht
     jumpTo: (arg) => {
       const at = queueTargetIndex(queue, index, arg);
-      if (at >= 0) setIndex(at);
+      if (at >= 0) jumpTo(at);
     },
     removeFromQueue: (arg) => {
       const at = queueTargetIndex(queue, index, arg);

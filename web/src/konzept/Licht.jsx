@@ -24,6 +24,8 @@ function usePlayerOpen() {
   return open;
 }
 
+const PULSE_MS = 120;
+
 export default function Licht() {
   const colors = useCoverColorsOn();
   const own = usePlayerValue((p) => p.track?.imageId || null);
@@ -39,7 +41,8 @@ export default function Licht() {
   const light = useRef(null);
   // Hängt am Schalter „Lebendiger Player“ wie der Bass im großen Player. Am Handy mit künstlichem Bass gemessen (CPU 4-fach
   // gedrosselt): 60 Bilder pro Sekunde im Stand und beim Scrollen, wie ohne. Unter Menü-Blättern ruht der Puls (usePulse).
-  usePulse(analyser, Boolean(imageId) && ownPlaying && lively && !covered, [light]);
+  // Acht Werte pro Sekunde genügen, dazwischen blendet licht.css über
+  usePulse(analyser, Boolean(imageId) && ownPlaying && lively && !covered, [light], PULSE_MS);
   return createPortal(
     <div ref={light} className={['licht', imageId && 'farbig', playing && 'spielt'].filter(Boolean).join(' ')}>
       <Farbfeld imageId={imageId} />

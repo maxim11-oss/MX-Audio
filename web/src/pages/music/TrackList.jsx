@@ -1,4 +1,5 @@
 // Titelliste mit Zeilen, Spaltenkopf, Mehrfachauswahl und Menüs
+import { Eq } from '../../Eq.jsx';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clock } from '../../format.js';
 import { Icon } from '../../icons.jsx';
@@ -19,7 +20,8 @@ import { ColumnGrip, ColumnMenu, useTrackView } from '../../trackView.jsx';
 import { isDownloaded, offlineAvailable } from '../../offline.js';
 import { addToPlaylist } from './shared.jsx';
 import { useNow } from './PlayButtons.jsx';
-import { useChunked } from './loading.jsx';
+import { queueKeys } from '../../queueKeys.js';
+import { drawPieces, useRowWindow } from '../../useRowWindow.jsx';
 import { useHeardPlays } from '../../heardPlays.js';
 import { prefetchHeads } from '../../prefetchHeads.js';
 import { Heart } from '../../konzept/Heart.jsx';
@@ -90,9 +92,9 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
       >
         <span className="track-no mono" title="Abspielen">
           <span className="track-index">
-            {current && playing ? <span className="eq" role="img" aria-label="läuft"><i /><i /><i /></span> : <span className="dd-num">{number}</span>}
+            {current && playing ? <Eq label="läuft" /> : <span className="dd-num">{number}</span>}
             {/* PC-Tabelle: der pausierte, aktuelle Titel zeigt statt der Nummer die stehende Pegelanzeige */}
-            {table && current && !playing && <span className="eq still dd-paused" role="img" aria-label="pausiert"><i /><i /><i /></span>}
+            {table && current && !playing && <Eq still className="dd-paused" label="pausiert" />}
           </span>
           <span className="track-go">
             <Icon name="play" size={14} />
@@ -212,7 +214,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
       </button>
       <Menu label={`Mehr zu ${item.Name}`} head={{ imageId: track.imageId, title: item.Name, subtitle: track.artist }}>
         {/* Gehört die Zeile zu einer Auswahl aus mehreren Titeln, gilt das Menü für alle */}
-        {bulk > 1 ? (
+        {bulk ? (
           <BulkMenuItems host={host} />
         ) : (
           <TrackMenuItems track={track} favorite="narrow">
@@ -313,6 +315,9 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
   const steps = useMemo(() => (own ? columnSteps(layout.map(([key]) => key), columns.widths) : null), [own, showAlbum, columns, showPlays]); // eslint-disable-line react-hooks/exhaustive-deps
   const cols = own ? Object.fromEntries(Object.entries(columnTemplates(layout, steps)).map(([step, template]) => [`--dd-cols-${step}`, template])) : undefined;
   const has = (id) => !own || layout.some(([key]) => key === id);
+  const listClass = ['tracks', table && 'dd-table', table && showAlbum && 'dd-album', table && showPlays && 'dd-plays', compact && 'dd-compact', own && 'dd-own'].filter(Boolean).join(' ');
+  // Lange Listen: Nur die Zeilen im und um das Bild stehen im Dokument (useRowWindow.jsx)
+  const { list, pieces, long, style, reveal } = useRowWindow({ total: items.length, kind: `${listClass} ${showAlbum} ${noCover} ${narrow}`, scroller: '.page-wrap' });
   const player = usePlayerActions();
   const { trackId, playing } = useNow();
   const isFavorite = usePlayerValue((p) => p.isFavorite);
@@ -326,7 +331,8 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
   }, [items.length]);
   // Einträge mit Missing stehen nur als Platzhalter in der Liste (fehlende Titel einer importierten Playlist)
   const tracks = useMemo(() => items.map((item) => (item.Missing ? null : toTrack(item))), [items]);
-  const { shown, more } = useChunked(items);
+  // Schlüssel hängen am Titel, nicht an der Stelle: Beim Suchen, Sortieren und Entfernen behalten die Zeilen ihr Cover
+  const keys = useMemo(() => queueKeys(items.map((item) => ({ id: item.Missing ? `missing-${item.Artist}-${item.Name}` : item.Id }))), [items]);
   // Die Köpfe der ersten Titel liegen beim Abspielen schon auf der Platte des Servers (server/headCache.js)
   useEffect(() => {
     prefetchHeads(items.slice(0, 30).map((item) => (item.Missing || item.spotify ? null : item.Id)));
@@ -376,15 +382,18 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
   const onKeyDown = (e) => {
     const step = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[e.key];
     if (step && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      const rows = [...e.currentTarget.children].filter((row) => row.querySelector('button.track'));
-      const from = rows.indexOf(e.target.closest('li'));
+      const from = Number(e.target.closest('li')?.dataset.row ?? -1);
       if (from === -1) return;
-      const to = Math.max(0, Math.min(rows.length - 1, Number.isFinite(step) ? from + step : step > 0 ? rows.length - 1 : 0));
+      // Platzhalter fehlender Titel überspringen; Pos1 und Ende suchen vom Rand her
+      const dir = Number.isFinite(step) ? step : -Math.sign(step);
+      let to = Number.isFinite(step) ? from + step : step > 0 ? items.length - 1 : 0;
+      while (items[to]?.Missing) to += dir;
+      if (!items[to]) to = from;
       e.preventDefault();
-      rows[to].querySelector('button.track').focus();
+      reveal(to)?.querySelector('button.track')?.focus();
       if (e.shiftKey) {
-        if (anchor.current === null) anchor.current = Number(rows[from].dataset.row);
-        select(Number(rows[to].dataset.row), { shiftKey: true });
+        if (anchor.current === null) anchor.current = from;
+        select(to, { shiftKey: true });
       }
       return;
     }
@@ -451,11 +460,12 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
         {own && <ColumnMenu kind={kind} />}
       </div>
     )}
-    <ol className={['tracks', table && 'dd-table', table && showAlbum && 'dd-album', table && showPlays && 'dd-plays', compact && 'dd-compact', own && 'dd-own'].filter(Boolean).join(' ')} style={cols} onKeyDown={onKeyDown}>
-      {shown.map((item, i) => {
+    <ol ref={list} className={listClass + long} style={{ ...cols, ...style }} onKeyDown={onKeyDown}>
+      {drawPieces(pieces, (i) => {
+        const item = items[i];
         if (item.Missing) {
           return (
-            <li key={`missing-${i}`} className="missing">
+            <li key={keys[i]} data-row={i} className="missing">
               <div className={showAlbum && !noCover ? 'track with-cover' : 'track'}>
                 <span className="track-no mono">{i + 1}</span>
                 {showAlbum && !noCover && <Cover id={null} size={96} />}
@@ -472,7 +482,7 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
         const entry = entries?.items[item.Id];
         return (
           <TrackRow
-            key={`${item.Id}-${i}`}
+            key={keys[i]}
             item={item}
             track={tracks[i]}
             i={i}
@@ -482,7 +492,7 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
             favorite={isFavorite(tracks[i])}
             downloaded={downloadedIds.has(item.Id)}
             selected={selected.has(i)}
-            bulk={selected.has(i) ? chosen.length : 0}
+            bulk={selected.has(i) && chosen.length > 1}
             queued={queued === i}
             showAlbum={showAlbum}
             showPlays={showPlays}
@@ -504,7 +514,6 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
         );
       })}
     </ol>
-    {more}
     {chosen.length > 1 && (
       <div className="selection-bar" role="toolbar" aria-label="Ausgewählte Titel">
         <strong>{chosen.length} Titel ausgewählt</strong>

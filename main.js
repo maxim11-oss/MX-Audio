@@ -690,11 +690,15 @@ async function createWindow() {
   addContextMenu(win.webContents);
   buildMenu();
   buildTray();
-  // Nach einem Update legt der Installer die Verknüpfungen neu an: die gewählte Farbe wieder eintragen
-  applyIcon();
-  setupUpdates();
   await componentsReady;
   if (win && !win.isDestroyed()) win.loadURL(home);
+  // Erst nach dem Laden der Oberfläche: Beides liest und schreibt Dateien im Hauptprozess, und in dem läuft auch der
+  // Server, auf den das Fenster gerade wartet. Fenster und Tray haben ihr Icon schon beim Anlegen bekommen.
+  setTimeout(() => {
+    // Nach einem Update legt der Installer die Verknüpfungen neu an: die gewählte Farbe wieder eintragen
+    applyIcon();
+    setupUpdates();
+  }, 3000);
 }
 
 // Eine von einem anderen Gerät hergeschickte Wiedergabe (devices.js) startet ohne Klick im Fenster

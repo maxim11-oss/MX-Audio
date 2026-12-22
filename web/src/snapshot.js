@@ -127,7 +127,7 @@ function save({ skipWhenPlaying = false } = {}) {
     if (html === lastHtml) return;
     const accent = document.getElementById('mx-accent')?.textContent || '';
     const root = document.documentElement;
-    const meta = { b: buildId(), w: window.innerWidth, h: window.innerHeight, r: window.devicePixelRatio, k: lookKey(), c: root.className.replace(/\bnp-open\b/, '').trim(), t: root.dataset.theme || '', a: accent };
+    const meta = { b: buildId(), w: window.innerWidth, h: window.innerHeight, r: window.devicePixelRatio, k: lookKey(), c: root.className.replace(/\b(np-open|has-remote-bar)\b/g, '').trim(), t: root.dataset.theme || '', a: accent };
     localStorage.setItem(HTML_KEY, html);
     localStorage.setItem(META_KEY, JSON.stringify(meta));
     lastHtml = html;

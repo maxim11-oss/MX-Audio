@@ -87,7 +87,7 @@ export async function launchBrowser({ args = [] } = {}) {
   const end = () => endProcess(child, { group: true, graceMs: 1500 });
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, 'utf8').includes('\n'); i++) {
-    if (i > 600 || child.exitCode !== null) {
+    if (i > 1200 || child.exitCode !== null) {
       await end();
       remove(profile);
       throw new Error('Chromium startet nicht');
