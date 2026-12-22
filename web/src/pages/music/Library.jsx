@@ -18,6 +18,7 @@ import { folderOf } from '../../libraryFolders.js';
 import { localAvailable, useLocalMusic } from '../../localMusic.js';
 import { oneVersion } from '../../sameSong.js';
 import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, removeSet, setKey, usage, useOffline } from '../../offline.js';
+import { drawPieces, useRowWindow } from '../../useRowWindow.jsx';
 import { useLive } from './PlayButtons.jsx';
 import { FAVORITES_ENTRY, FAVORITES_DOWNLOAD } from './FavoritesDetail.jsx';
 import { LibRow, useGrowing, initialOf, AlphaRail, pinnedFirst, NO_ROWS, SIDE_VIEWS, LIB_SORTS, LIB_FILTERS, LIB_EMPTY, LibraryBar, usePinDrag } from './LibraryParts.jsx';
@@ -278,10 +279,14 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
     const rest = entries.filter((e) => (openFolder || !isPinned(pins, e.id)) && (q ? `${e.name} ${e.sub}`.toLowerCase().includes(q) : !e.inFolder));
     const railOn = !side && sort === 'name' && !q && rest.length > 30;
     const initials = new Map();
-    if (railOn) for (const entry of rest) if (!initials.has(initialOf(entry))) initials.set(initialOf(entry), entry.id);
+    if (railOn) rest.forEach((entry, i) => initials.has(initialOf(entry)) || initials.set(initialOf(entry), i));
     return { rest, railOn, initials, letters: [...initials.keys()] };
   }, [entries, pins, q, side, sort, openFolder]);
-  const shownRest = useGrowing(listed?.rest || NO_ROWS, `${filter}|${sort}|${q}|${openFolder}`);
+  // Untereinander stehen nur die Zeilen im und um das Bild im Dokument (useRowWindow.jsx), das Raster wächst wie bisher
+  const all = listed?.rest || NO_ROWS;
+  const inRows = side ? shape !== 'grid' : layout !== 'grid';
+  const { list, long, style, pieces, reveal } = useRowWindow({ total: all.length, kind: `library ${side ? shape : 'page'}`, scroller: side ? '.side-lib' : '.page-wrap', off: !inRows, first: true });
+  const grown = useGrowing(inRows ? NO_ROWS : all, `${filter}|${sort}|${q}|${openFolder}`);
   // "Heruntergeladen" bleibt immer erreichbar, auch wenn die Liste offline nicht lädt
   const downloads = offlineAvailable && (filter === 'all' || filter === 'playlists') && (!query.trim() || 'heruntergeladen'.includes(query.trim().toLowerCase())) && (
     <LibRow
@@ -342,7 +347,23 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
     .filter(Boolean);
   const { rest, railOn, initials, letters } = listed;
   const listClass = side ? `grid rows side-lib view-${shape}` : layout === 'grid' ? 'grid' : 'grid rows';
-  const rowCover = side ? (shape === 'grid' ? 200 : 96) : 240;
+  // Doppelte Anzeigegröße (api.js, pixels): Eine Zeile am Handy zeigt 64 Punkte, das Raster gut 110
+  const rowCover = side ? (shape === 'grid' ? 200 : 96) : layout === 'grid' ? 240 : 128;
+  const restRow = (entry, i) =>
+    entry.type === 'folder' ? (
+      <LibRow key={`folder-${entry.id}`} row={i} entry={entry} open={open} onClick={() => setFolderOpen(entry.id)} coverSize={rowCover} bare={bare} />
+    ) : (
+      <LibRow
+        key={`${entry.type}-${entry.id}`}
+        row={i}
+        entry={entry}
+        open={open}
+        current={current === entry.id}
+        coverSize={rowCover}
+        bare={bare}
+        {...rowExtras(entry)}
+      />
+    );
   return (
     <>
       {chips}
@@ -359,29 +380,16 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
           </div>
         </div>
       )}
-      <ListMotion k={`${filter}|${sort}|${shape}|${side ? '' : layout}|${openFolder}|${q}|${orderIds.join()}`} hold={holdMotion} className={drag.dragging ? `${listClass} reordering` : listClass}>
+      <ListMotion list={list} style={style} k={`${filter}|${sort}|${shape}|${side ? '' : layout}|${openFolder}|${q}|${orderIds.join()}`} hold={holdMotion} className={listClass + long + (drag.dragging ? ' reordering' : '')}>
         {pinnedShown.map(({ id, special, entry }) => {
           if (special?.special) return <div key={id} {...drag.props(id)} className={['lib-pin', drag.props(id).className].filter(Boolean).join(' ')}>{special.special}</div>;
           if (special) return <LibRow key={id} entry={special.entry} open={open} {...rowExtras(special.entry)} pinned current={current === id} art={special.art} drag={drag.props(id)} bare={bare} />;
           return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} {...rowExtras(entry)} />;
         })}
         {!openFolder && localRow}
-        {shownRest.map((entry) => entry.type === 'folder' ? (
-          <LibRow key={`folder-${entry.id}`} entry={entry} open={open} onClick={() => setFolderOpen(entry.id)} coverSize={rowCover} bare={bare} />
-        ) : (
-          <LibRow
-            key={`${entry.type}-${entry.id}`}
-            entry={entry}
-            open={open}
-            current={current === entry.id}
-            coverSize={rowCover}
-            bare={bare}
-            initial={railOn && initials.get(initialOf(entry)) === entry.id ? initialOf(entry) : undefined}
-            {...rowExtras(entry)}
-          />
-        ))}
+        {inRows ? drawPieces(pieces, (i) => restRow(all[i], i), 'div') : grown.map(restRow)}
       </ListMotion>
-      {railOn && letters.length > 4 && <AlphaRail letters={letters} />}
+      {railOn && letters.length > 4 && <AlphaRail letters={letters} find={(letter) => reveal(initials.get(letter))} />}
       {q && !pinnedShown.length && !rest.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
       {/* Leerzustand wie bei Spotify; solange Alben und Künstler noch laden (missing), wäre er falsch */}
       {openFolder && !q && !rest.length && <p className="widget-note lib-empty">Hier liegt noch keine Playlist. Halte eine Playlist gedrückt oder klick sie mit rechts an und wähle „In Ordner verschieben …“.</p>}

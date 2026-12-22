@@ -10,6 +10,28 @@ import { rememberSearch } from './Search.jsx';
 // Das Cover im Kopf einer geöffneten Seite: Ziel und Start des mitwandernden Bildes (siehe morph.js)
 const HEAD_COVER = '.detail > .cover';
 
+// An die gemerkte Stelle scrollen. Lädt die Seite noch (sie ist dann zu kurz), folgt der Rest, sobald sie lang genug ist,
+// höchstens drei Sekunden lang und nur, solange niemand selbst scrollt oder tippt.
+const HANDS = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+function scrollBack(element, target) {
+  element.scrollTop = target;
+  if (Math.abs(element.scrollTop - target) < 2) return undefined;
+  const again = () => {
+    element.scrollTop = target;
+    if (Math.abs(element.scrollTop - target) < 2) stop();
+  };
+  const watch = new ResizeObserver(again);
+  const timer = setTimeout(() => stop(), 3000);
+  const stop = () => {
+    watch.disconnect();
+    clearTimeout(timer);
+    HANDS.forEach((name) => window.removeEventListener(name, stop, true));
+  };
+  for (const child of element.children) watch.observe(child);
+  HANDS.forEach((name) => window.addEventListener(name, stop, { capture: true, passive: true }));
+  return stop;
+}
+
 export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, term, root }) {
   const scrolls = useRef([]);
   const restore = useRef(null);
@@ -156,7 +178,7 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
     const target = restore.current;
     restore.current = null;
     const element = scroller();
-    if (element) element.scrollTop = target;
+    if (element) return scrollBack(element, target);
   }, [stack]);
 
   // Per Tastatur geöffnete Ebene: Fokus auf ihre Überschrift (h1, tabIndex -1), damit er nicht auf der versteckten

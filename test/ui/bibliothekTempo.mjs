@@ -20,7 +20,7 @@ try {
   const scroll = async (name) => console.log(name.padEnd(22), JSON.stringify(await measureScroll(page, SCROLLER, 3000)));
   await tasks('Bibliothek öffnen', async () => {
     await page.tap('js:[...document.querySelectorAll(".bottom-nav button")].find((b) => b.innerText.includes("Bibliothek"))');
-    await page.waitFor(`document.querySelectorAll('.lib-row').length > 500`, 'Bibliothek', 30000);
+    await page.waitFor(`document.querySelectorAll('.lib-row').length > 20`, 'Bibliothek', 30000);
   }, 2500);
   await scroll('Liste scrollen');
   await page.eval(`document.querySelector('${SCROLLER}').scrollTop = 0`);

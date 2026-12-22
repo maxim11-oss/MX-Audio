@@ -16,20 +16,101 @@ import { isPinned, isSpecialPin, movePin, togglePin } from '../../pins.js';
 import { inLibrary, removeLibraryFolder, toggleLibrary, useFoldersAvailable, useLibrary } from '../../library.js';
 import { moveToFolderDialog, renameFolderDialog } from './FolderDialogs.jsx';
 
+// Einträge im Menü einer Zeile. Sie entstehen erst beim Öffnen (Menu.jsx): Die Suche in der Bibliothek und das Abonnement
+// darauf kosten so nur das offene Menü etwas, nicht jede der oft über tausend Zeilen bei jeder Änderung.
+function LibRowMenuItems({ entry, open, pinned, onClick, saved, onPlay, onDownload }) {
+  const inside = inLibrary(useLibrary(), entry.id);
+  const folders = useFoldersAvailable();
+  const folder = entry.type === 'folder';
+  return (
+    <>
+      {folder && (
+        <>
+          <button role="menuitem" onClick={() => renameFolderDialog(entry)}>
+            Umbenennen
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => {
+              removeLibraryFolder(entry.id);
+              notice('Ordner gelöscht, die Playlists stehen wieder in der Bibliothek', 3000);
+            }}
+          >
+            Ordner löschen
+          </button>
+        </>
+      )}
+      {onPlay && !folder && entry.type !== 'artist' && (
+        <>
+          <button role="menuitem" onClick={() => onPlay(entry, 'play')}>
+            Abspielen
+          </button>
+          <button role="menuitem" onClick={() => onPlay(entry, 'shuffle')}>
+            Zufällig abspielen
+          </button>
+          <button role="menuitem" onClick={() => onPlay(entry, 'next')}>
+            Als Nächstes
+          </button>
+          {onDownload && (
+            <button role="menuitem" onClick={() => onDownload(entry, saved)}>
+              {saved ? 'Download entfernen' : 'Herunterladen'}
+            </button>
+          )}
+        </>
+      )}
+      {/* Die Favoriten gehören immer dazu und stehen immer bei den Angehefteten */}
+      {!isSpecialPin(entry.id) && !folder && (
+        <>
+          <button
+            role="menuitem"
+            onClick={() => {
+              notice(toggleLibrary(entry) ? 'Zur Bibliothek hinzugefügt' : 'Aus der Bibliothek entfernt');
+            }}
+          >
+            {inside ? 'Aus Bibliothek entfernen' : 'Zur Bibliothek hinzufügen'}
+          </button>
+          <button role="menuitem" onClick={() => togglePin(entry)}>
+            {pinned ? 'Lösen' : 'Anheften'}
+          </button>
+        </>
+      )}
+      {/* Dasselbe wie Ziehen, ohne Geste (für Bedienungshilfen und unruhige Hände) */}
+      {pinned && (
+        <>
+          <button role="menuitem" onClick={() => movePin(entry.id, -1)}>
+            Nach vorne
+          </button>
+          <button role="menuitem" onClick={() => movePin(entry.id, 1)}>
+            Nach hinten
+          </button>
+        </>
+      )}
+      {entry.type === 'playlist' && folders && (
+        <button role="menuitem" onClick={() => moveToFolderDialog({ id: entry.id, name: entry.name })}>
+          In Ordner verschieben …
+        </button>
+      )}
+      {entry.type === 'playlist' && <ShareItem target={{ type: 'playlist', id: entry.id, name: entry.name }} />}
+      <button role="menuitem" onClick={(e) => (folder ? onClick?.(e) : open(entry))}>
+        Öffnen
+      </button>
+    </>
+  );
+}
+
 // Eine Zeile der Bibliothek auf dem Handy. Lange drücken öffnet wie bei Spotify ein kleines Menü zum Anheften;
 // der Knopf dafür liegt unsichtbar am rechten Rand, damit das Menü dort aufgeht.
 // drag: Eigenschaften zum Verschieben angehefteter Kacheln (usePinDrag)
 // live: 'playing' oder 'paused', wenn gerade aus diesem Album oder dieser Playlist gehört wird; saved: liegt
 // vollständig auf dem Handy; onPlay(entry, next) spielt den Eintrag ab oder reiht ihn als Nächstes ein
+// row: Stelle in der langen Liste (useRowWindow.jsx)
 // Gemerkt wie die Titelzeilen: In einer Liste mit 800 Alben zeichnet nur neu, was sich an der Zeile selbst ändert
-export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, initial, onDownload, bare }) {
-  const inside = inLibrary(useLibrary(), entry.id);
-  const folders = useFoldersAvailable();
+export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, coverSize = 240, current, drag, live, saved, onPlay, onDownload, bare, row }) {
   const folder = entry.type === 'folder';
   return (
     <div
       {...drag}
-      data-initial={initial || undefined}
+      data-row={row}
       className={['card-wrap lib-row', pinned && 'pinned', current && 'on', drag?.className].filter(Boolean).join(' ')}
       onContextMenu={(e) => {
         drag?.onContextMenu?.(e);
@@ -67,76 +148,7 @@ export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, 
           className="icon-btn lib-row-menu"
           head={{ imageId: entry.imageId, title: entry.name, subtitle: entry.sub, round: entry.type === 'artist' }}
         >
-          {folder && (
-            <>
-              <button role="menuitem" onClick={() => renameFolderDialog(entry)}>
-                Umbenennen
-              </button>
-              <button
-                role="menuitem"
-                onClick={() => {
-                  removeLibraryFolder(entry.id);
-                  notice('Ordner gelöscht, die Playlists stehen wieder in der Bibliothek', 3000);
-                }}
-              >
-                Ordner löschen
-              </button>
-            </>
-          )}
-          {onPlay && !folder && entry.type !== 'artist' && (
-            <>
-              <button role="menuitem" onClick={() => onPlay(entry, 'play')}>
-                Abspielen
-              </button>
-              <button role="menuitem" onClick={() => onPlay(entry, 'shuffle')}>
-                Zufällig abspielen
-              </button>
-              <button role="menuitem" onClick={() => onPlay(entry, 'next')}>
-                Als Nächstes
-              </button>
-              {onDownload && (
-                <button role="menuitem" onClick={() => onDownload(entry, saved)}>
-                  {saved ? 'Download entfernen' : 'Herunterladen'}
-                </button>
-              )}
-            </>
-          )}
-          {/* Die Favoriten gehören immer dazu und stehen immer bei den Angehefteten */}
-          {!isSpecialPin(entry.id) && !folder && (
-            <>
-              <button
-                role="menuitem"
-                onClick={() => {
-                  notice(toggleLibrary(entry) ? 'Zur Bibliothek hinzugefügt' : 'Aus der Bibliothek entfernt');
-                }}
-              >
-                {inside ? 'Aus Bibliothek entfernen' : 'Zur Bibliothek hinzufügen'}
-              </button>
-              <button role="menuitem" onClick={() => togglePin(entry)}>
-                {pinned ? 'Lösen' : 'Anheften'}
-              </button>
-            </>
-          )}
-          {/* Dasselbe wie Ziehen, ohne Geste (für Bedienungshilfen und unruhige Hände) */}
-          {pinned && (
-            <>
-              <button role="menuitem" onClick={() => movePin(entry.id, -1)}>
-                Nach vorne
-              </button>
-              <button role="menuitem" onClick={() => movePin(entry.id, 1)}>
-                Nach hinten
-              </button>
-            </>
-          )}
-          {entry.type === 'playlist' && folders && (
-            <button role="menuitem" onClick={() => moveToFolderDialog({ id: entry.id, name: entry.name })}>
-              In Ordner verschieben …
-            </button>
-          )}
-          {entry.type === 'playlist' && <ShareItem target={{ type: 'playlist', id: entry.id, name: entry.name }} />}
-          <button role="menuitem" onClick={(e) => (folder ? onClick?.(e) : open(entry))}>
-            Öffnen
-          </button>
+          <LibRowMenuItems entry={entry} open={open} pinned={pinned} onClick={onClick} saved={saved} onPlay={onPlay} onDownload={onDownload} />
         </Menu>
       )}
     </div>
@@ -166,8 +178,8 @@ export function useGrowing(items, key, first = 40, step = 120) {
 export const initialOf = initialOfName;
 
 // Buchstabenleiste am rechten Rand (Handy, alphabetische Sortierung): Antippen oder mit dem Finger darüberfahren
-// springt zum ersten Eintrag mit diesem Buchstaben. Die Zeilen tragen dafür data-initial.
-export function AlphaRail({ letters }) {
+// springt zum ersten Eintrag mit diesem Buchstaben. find(Buchstabe) liefert dessen Zeile.
+export function AlphaRail({ letters, find }) {
   const [active, setActive] = useState(null);
   const last = useRef(null);
   const pick = (e) => {
@@ -179,7 +191,7 @@ export function AlphaRail({ letters }) {
     setActive(letter);
     tap(5);
     // Zweimal: Zeilen außerhalb des Bildes haben nur eine geschätzte Höhe, erst der zweite Sprung sitzt genau
-    const jump = () => document.querySelector(`.lib-row[data-initial="${letter}"]`)?.scrollIntoView({ block: 'start' });
+    const jump = () => find(letter)?.scrollIntoView({ block: 'start' });
     jump();
     requestAnimationFrame(jump);
   };

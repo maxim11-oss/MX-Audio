@@ -32,8 +32,9 @@ function visible(root) {
   return out;
 }
 
+// list (wahlweise): Ref, die den Knoten der Liste ebenfalls braucht (useRowWindow.jsx)
 export class ListMotion extends Component {
-  root = createRef();
+  root = this.props.list || createRef();
 
   getSnapshotBeforeUpdate(before) {
     const { k, hold } = this.props;
@@ -75,13 +76,13 @@ export class ListMotion extends Component {
   }
 
   render() {
-    const { k, hold, ...rest } = this.props; // eslint-disable-line no-unused-vars
+    const { k, hold, list, ...rest } = this.props; // eslint-disable-line no-unused-vars
     return <div ref={this.root} {...rest} />;
   }
 }
 
-// Titelliste einer Playlist: Die Zeilen entstehen beim Sortieren neu (TrackList.jsx, Schlüssel mit Platznummer),
-// deshalb blendet die Liste als Ganzes weich um, statt hart umzuspringen
+// Titelliste einer Playlist: Beim Sortieren steht im Bild meist ein ganz anderer Ausschnitt (TrackList.jsx zeichnet nur
+// die Zeilen im und um das Bild), deshalb blendet die Liste als Ganzes weich um, statt hart umzuspringen
 export class ListFade extends Component {
   root = createRef();
 

@@ -45,7 +45,7 @@ function AlbumMenuItems({ album, host }) {
 // rows: als Liste mit kleinem Cover (Bibliothek auf dem Handy, wenn so gewählt)
 // Jede Karte ist für sich gemerkt: Wechselt der Titel oder wird pausiert, zeichnet sich nur die Karte neu, deren
 // Anzeige sich ändert (state: 'busy' oder 'failed' beim Abspielknopf). Die Handler holt sie bei Bedarf aus host.
-const AlbumCard = memo(function AlbumCard({ album, current, playing, state, host }) {
+const AlbumCard = memo(function AlbumCard({ album, current, playing, state, size, host }) {
   return (
     <div
       className="card-wrap album-card"
@@ -55,7 +55,7 @@ const AlbumCard = memo(function AlbumCard({ album, current, playing, state, host
     >
       <button className="card" onClick={(e) => host.current.open({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) }, e.currentTarget.querySelector('.cover'))}>
         <span className="card-art">
-          <Cover id={imageOf(album)} size={360} />
+          <Cover id={imageOf(album)} size={size} />
           {current && (
             <span className={playing ? 'eq card-eq' : 'eq card-eq still'} role="img" aria-label="läuft gerade">
               <i />
@@ -122,7 +122,7 @@ export function AlbumGrid({ albums, open, swipe, rows }) {
       {albums.map((album) => {
         const current = albumId === album.Id;
         const state = playState?.id === album.Id ? (playState.failed ? 'failed' : 'busy') : null;
-        return <AlbumCard key={album.Id} album={album} current={current} playing={current && playing} state={state} host={host} />;
+        return <AlbumCard key={album.Id} album={album} current={current} playing={current && playing} state={state} size={rows ? 128 : 360} host={host} />;
       })}
     </div>
   );

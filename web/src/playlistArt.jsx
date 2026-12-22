@@ -203,7 +203,7 @@ export function patchMembers(id, { add = [], remove = [], create = false } = {})
 // Das Mosaik lädt erst, wenn die Kachel ins Bild kommt.
 export function PlaylistArt({ id, imageId, size = 240, className }) {
   if (imageId) return <Cover id={imageId} size={size} className={className} />;
-  return <Mosaic id={id} />;
+  return <Mosaic id={id} size={size} />;
 }
 
 // Kennungen der Cover einer Playlist: [Ref für die Kachel, Ids oder null (noch unbekannt)]
@@ -257,13 +257,16 @@ function useMosaic(id) {
   return [node, ids];
 }
 
-function Mosaic({ id }) {
+function Mosaic({ id, size }) {
   const [node, ids] = useMosaic(id);
   if (ids?.length) {
+    // Am PC dieselbe Größe wie im Kopf der Seite (ListArt): Dort steht das Mosaik beim Öffnen dann sofort. Auf dichten
+    // Handys nimmt der Kopf ohnehin schärfere Bilder, da genügt je Kachel die halbe Breite des Ganzen.
+    const tile = window.devicePixelRatio > 2 ? (ids.length > 1 ? size / 2 : size) : 260;
     return (
       <span ref={node} className={`${artClass(ids)} pm-art`}>
         {ids.map((cid) => (
-          <Tile key={cid} id={cid} lazy />
+          <Tile key={cid} id={cid} size={tile} lazy />
         ))}
       </span>
     );
@@ -276,17 +279,19 @@ function Mosaic({ id }) {
   );
 }
 
+// Ein Viertel der Mappe: im Raster am Handy rund 50 Punkte breit
+const folderTile = () => (window.devicePixelRatio > 2 ? 120 : 260);
 // Ordner: eine Mappe mit Reiter, darin die Cover der ersten vier Playlists (lists: [{ id, imageId }])
 export function FolderArt({ lists = [] }) {
   return (
     <span className="liked-art folder-art" aria-hidden="true">
-      <span className="folder-in">{lists.length ? lists.slice(0, 4).map((list) => (list.imageId ? <Tile key={list.id} id={list.imageId} lazy /> : <FolderTile key={list.id} id={list.id} />)) : <Icon name="folder" size={22} />}</span>
+      <span className="folder-in">{lists.length ? lists.slice(0, 4).map((list) => (list.imageId ? <Tile key={list.id} id={list.imageId} size={folderTile()} lazy /> : <FolderTile key={list.id} id={list.id} />)) : <Icon name="folder" size={22} />}</span>
     </span>
   );
 }
 function FolderTile({ id }) {
   const [node, ids] = useMosaic(id);
-  return <span ref={node}>{ids?.length > 0 && <Tile id={ids[0]} lazy />}</span>;
+  return <span ref={node}>{ids?.length > 0 && <Tile id={ids[0]} size={folderTile()} lazy />}</span>;
 }
 
 // ── Zuletzt benutzte Playlists (für die Auswahl "Zur Playlist hinzufügen") ──
