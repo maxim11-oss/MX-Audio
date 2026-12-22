@@ -1,7 +1,7 @@
 // Fenster langer Listen (web/src/rowWindow.js): welche Zeilen stehen, wie hoch die Lücken sind
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AHEAD, BLOCK, blocksBetween, KEEP, piecesOf, planWindow } from '../web/src/rowWindow.js';
+import { AHEAD, BLOCK, blocksBetween, cellPieces, GRID_BLOCK, gridRowOf, gridRows, KEEP, piecesOf, planWindow } from '../web/src/rowWindow.js';
 
 const list = { total: 3000, rowHeight: 60 };
 const at = (top, shown, more = {}) => planWindow(shown, { ...list, top, bottom: top + 800, ...more });
@@ -57,4 +57,39 @@ test('Abstand zwischen den Einträgen (gap) zählt nicht doppelt', () => {
   // Zeile 60 samt 4 Abstand: Die Lücke bekommt ihren Abstand danach von der Liste
   const [gap] = piecesOf({ from: 1, to: 4 }, { ...list, space: 4 });
   assert.equal(gap.height + 4, BLOCK * 60);
+});
+
+test('Raster: Die Kacheln neben dem Angehefteten füllen dessen letzte Reihe auf', () => {
+  assert.deepEqual(gridRows({ total: 6, cols: 3, lead: 0 }), { head: 0, rows: 2 });
+  assert.deepEqual(gridRows({ total: 6, cols: 3, lead: 3 }), { head: 0, rows: 2 });
+  assert.deepEqual(gridRows({ total: 7, cols: 3, lead: 1 }), { head: 2, rows: 2 });
+  assert.deepEqual(gridRows({ total: 1, cols: 3, lead: 1 }), { head: 1, rows: 0 }, 'weniger Kacheln als Platz');
+});
+
+test('Raster: Reihe einer Kachel, -1 neben dem Angehefteten', () => {
+  assert.deepEqual([0, 1, 2, 4, 5].map((i) => gridRowOf(i, { head: 2, cols: 3 })), [-1, -1, 0, 0, 1]);
+});
+
+test('Raster: Stücke beginnen am linken Rand, nichts fehlt und nichts verschiebt sich', () => {
+  const total = 301;
+  for (const cols of [1, 2, 3, 5]) {
+    for (let lead = 0; lead <= 6; lead++) {
+      const { head, rows } = gridRows({ total, cols, lead });
+      const pieces = piecesOf({ from: 4, to: 7 }, { total: rows, rowHeight: 160, held: [0], size: GRID_BLOCK });
+      const cells = cellPieces(pieces, { total, cols, head });
+      let next = 0;
+      for (const piece of cells) {
+        if (piece.height !== undefined) {
+          next = Math.min(total, next + (piece.height / 160) * cols);
+          continue;
+        }
+        assert.equal(piece.from, next, `${cols} Spalten, ${lead} davor`);
+        assert.ok(piece.to <= total && piece.to >= piece.from);
+        if (piece.from >= head && piece.to > head) assert.equal((lead + piece.from) % cols, 0, 'Anfang einer Reihe');
+        next = piece.to;
+      }
+      assert.equal(next, total);
+      assert.equal(height(pieces, 160), rows * 160);
+    }
+  }
 });

@@ -152,25 +152,6 @@ export const LibRow = memo(function LibRow({ entry, open, pinned, onClick, art, 
   );
 });
 
-// Lange Listen der Bibliothek: Der erste Schwung steht sofort, der Rest kommt in kleinen Portionen nach, ohne
-// dass man scrollen muss (anders als useChunked: Buchstabenleiste und schnelles Wischen brauchen bald alle
-// Zeilen). key steht für die Ansicht (Chip, Sortierung, Suche); wechselt sie, beginnt die Liste wieder klein.
-export function useGrowing(items, key, first = 40, step = 120) {
-  const [state, setState] = useState({ key, count: first });
-  let count = state.count;
-  if (state.key !== key) {
-    count = first;
-    setState({ key, count: first });
-  }
-  const total = items.length;
-  useEffect(() => {
-    if (count >= total) return undefined;
-    const timer = setTimeout(() => setState((now) => (now.key === key ? { key, count: now.count + step } : now)), 40);
-    return () => clearTimeout(timer);
-  }, [count, total, key]);
-  return count >= total ? items : items.slice(0, count);
-}
-
 // Sortieren nach Namen und Buchstabenleiste: überall derselbe Schlüssel (sortName.js)
 export const initialOf = initialOfName;
 

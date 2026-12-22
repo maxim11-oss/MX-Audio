@@ -21,7 +21,7 @@ import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, 
 import { drawPieces, useRowWindow } from '../../useRowWindow.jsx';
 import { useLive } from './PlayButtons.jsx';
 import { FAVORITES_ENTRY, FAVORITES_DOWNLOAD } from './FavoritesDetail.jsx';
-import { LibRow, useGrowing, initialOf, AlphaRail, pinnedFirst, NO_ROWS, SIDE_VIEWS, LIB_SORTS, LIB_FILTERS, LIB_EMPTY, LibraryBar, usePinDrag } from './LibraryParts.jsx';
+import { LibRow, initialOf, AlphaRail, pinnedFirst, NO_ROWS, SIDE_VIEWS, LIB_SORTS, LIB_FILTERS, LIB_EMPTY, LibraryBar, usePinDrag } from './LibraryParts.jsx';
 import { imageOf, Status, PLAYED, ALBUM_LAYOUTS, remembered, remember } from './shared.jsx';
 import { useLoad, usePlaylistsVersion, peekAll } from './loading.jsx';
 import { LOCAL_FROM } from './LocalDownloads.jsx';
@@ -282,11 +282,10 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
     if (railOn) rest.forEach((entry, i) => initials.has(initialOf(entry)) || initials.set(initialOf(entry), i));
     return { rest, railOn, initials, letters: [...initials.keys()] };
   }, [entries, pins, q, side, sort, openFolder]);
-  // Untereinander stehen nur die Zeilen im und um das Bild im Dokument (useRowWindow.jsx), das Raster wächst wie bisher
+  // Untereinander stehen nur die Zeilen im und um das Bild im Dokument (useRowWindow.jsx), im Raster ebenso nur die Kacheln
   const all = listed?.rest || NO_ROWS;
   const inRows = side ? shape !== 'grid' : layout !== 'grid';
-  const { list, long, style, pieces, reveal } = useRowWindow({ total: all.length, kind: `library ${side ? shape : 'page'}`, scroller: side ? '.side-lib' : '.page-wrap', off: !inRows, first: true });
-  const grown = useGrowing(inRows ? NO_ROWS : all, `${filter}|${sort}|${q}|${openFolder}`);
+  const { list, long, style, pieces, reveal } = useRowWindow({ total: all.length, kind: `library ${side ? shape : layout}`, scroller: side ? '.side-lib' : '.page-wrap', grid: !inRows, first: true });
   // "Heruntergeladen" bleibt immer erreichbar, auch wenn die Liste offline nicht lädt
   const downloads = offlineAvailable && (filter === 'all' || filter === 'playlists') && (!query.trim() || 'heruntergeladen'.includes(query.trim().toLowerCase())) && (
     <LibRow
@@ -387,7 +386,7 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
           return <LibRow key={`${entry.type}-${id}`} entry={entry} open={open} pinned current={current === id} coverSize={rowCover} drag={drag.props(id)} bare={bare} {...rowExtras(entry)} />;
         })}
         {!openFolder && localRow}
-        {inRows ? drawPieces(pieces, (i) => restRow(all[i], i), 'div') : grown.map(restRow)}
+        {drawPieces(pieces, (i) => restRow(all[i], i), 'div')}
       </ListMotion>
       {railOn && letters.length > 4 && <AlphaRail letters={letters} find={(letter) => reveal(initials.get(letter))} />}
       {q && !pinnedShown.length && !rest.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}

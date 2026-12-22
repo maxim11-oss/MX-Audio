@@ -7,3 +7,10 @@
   /* Die Seitenleiste ist eine Flex-Spalte: Neben den festen Lücken drückte der Browser sonst alle Zeilen auf 0 Pixel */
   flex-shrink: 0;
 }
+
+/* Raster: Es stehen ohnehin nur die Kacheln um das Bild da. Sie erst beim Hereinscrollen zu zeichnen, kostete mehr, als es
+   sparte, und verfälschte die gemessene Höhe einer Reihe */
+.long.long.long.long.cells > .lib-row {
+  content-visibility: visible;
+  contain-intrinsic-size: none;
+}

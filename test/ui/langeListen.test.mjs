@@ -221,3 +221,102 @@ test('Handy: Bibliothek, Buchstabenleiste, Playlist und Zurück', { skip }, asyn
   assert.ok(Math.abs(now.top - before.top) < 3, `${before.top} → ${now.top}`);
   assert.deepEqual([pc.errors, phone.errors], [[], []]);
 });
+
+// Kacheln im Raster: Jede steht in ihrer Spalte, auch wenn darüber nur ein Platzhalter liegt
+const GRID = 'main .grid:not(.rows):has(> .lib-row)';
+const tiles = (page) => page.run((sel, root) => {
+  const box = document.querySelector(sel).getBoundingClientRect();
+  const list = document.querySelector(root);
+  const kids = [...list.children];
+  const place = (n) => n.getBoundingClientRect();
+  const cells = kids.filter((n) => 'row' in n.dataset);
+  const lead = kids.findIndex((n) => 'row' in n.dataset || 'gap' in n.dataset);
+  const css = getComputedStyle(list);
+  const cols = css.gridTemplateColumns.split(' ').filter((t) => parseFloat(t) > 0).length;
+  const step = parseFloat(css.gridTemplateColumns) + (parseFloat(css.columnGap) || 0);
+  const left = Math.min(...cells.map((n) => place(n).left));
+  return {
+    cols,
+    lead,
+    dom: cells.length,
+    wrong: cells.filter((n) => Math.round((place(n).left - left) / step) !== (lead + Number(n.dataset.row)) % cols).length,
+    gaps: kids.filter((n) => 'gap' in n.dataset && place(n).bottom > box.top + 1 && place(n).top < box.bottom - 1).length,
+    first: Number(cells.find((n) => place(n).bottom > box.top + 130)?.dataset.row ?? -1),
+    top: Math.round(document.querySelector(sel).scrollTop)
+  };
+}, PAGE, GRID);
+
+test('Handy: Bibliothek als Raster', { skip }, async () => {
+  await phone.tap('js:[...document.querySelectorAll(".bottom-nav button")].find((b) => b.innerText.includes("Bibliothek"))');
+  await phone.waitFor(`!!document.querySelector('button[aria-label="Als Raster zeigen"]')`, 'Bibliothek', 15000);
+  await phone.tap('button[aria-label="Als Raster zeigen"]');
+  await phone.waitFor(`!!document.querySelector('${GRID}')`, 'Raster', 15000);
+  await sleep(700);
+  for (const top of [0, 6000, 15000, 1e9, 3000]) {
+    await scrollTo(phone, top);
+    const now = await tiles(phone);
+    assert.ok(now.cols > 1, `${now.cols} Spalten`);
+    assert.deepEqual([now.gaps, now.wrong], [0, 0], `Lücken und falsche Spalten bei ${top}`);
+    assert.ok(now.dom >= 20 && now.dom < 130, `${now.dom} Kacheln bei ${top}`);
+  }
+  // Buchstabenleiste (der Test davor hat alphabetisch sortiert)
+  await phone.tap(`js:[...document.querySelectorAll('.alpha-rail span')].find((s) => s.textContent === 'R')`);
+  await sleep(500);
+  const names = await phone.run((sel, root) => {
+    const { top, bottom } = document.querySelector(sel).getBoundingClientRect();
+    return [...document.querySelectorAll(`${root} > .lib-row[data-row]`)].filter((n) => n.getBoundingClientRect().bottom > top + 4 && n.getBoundingClientRect().top < bottom).slice(0, 6).map((n) => n.querySelector('strong').textContent);
+  }, PAGE, GRID);
+  assert.ok(names.some((name) => name.startsWith('R')), names.join(', '));
+  assert.equal((await tiles(phone)).gaps, 0);
+  // Zurück führt an dieselbe Kachel
+  await scrollTo(phone, 9000);
+  const before = await tiles(phone);
+  await phone.run((sel) => document.querySelector(sel).click(), `${GRID} > [data-row="${before.first + 4}"] .card`);
+  await phone.waitFor(`!!document.querySelector('.dd-head h1, .view-artist h1')`, 'Detailseite', 15000);
+  await sleep(900);
+  await phone.eval('history.back()');
+  await phone.waitFor(`!!document.querySelector('${GRID}')`, 'Raster', 15000);
+  await sleep(1500);
+  const now = await tiles(phone);
+  assert.equal(now.first, before.first);
+  assert.ok(Math.abs(now.top - before.top) < 4, `${before.top} → ${now.top}`);
+  // Eins mehr angeheftet: Alle folgenden Kacheln rücken eine Spalte weiter
+  await scrollTo(phone, 0);
+  const { lead } = await tiles(phone);
+  await phone.run((sel) => document.querySelector(sel).click(), `${GRID} > [data-row="1"] .lib-row-menu`);
+  await sleep(300);
+  await phone.eval(`[...document.querySelectorAll('[role=menuitem]')].find((b) => b.offsetParent && b.textContent.trim() === 'Anheften').click()`);
+  await sleep(900);
+  for (const top of [0, 12000]) {
+    await scrollTo(phone, top);
+    const pinned = await tiles(phone);
+    assert.deepEqual([pinned.lead, pinned.gaps, pinned.wrong], [lead + 1, 0, 0], `angeheftet, bei ${top}`);
+  }
+  assert.deepEqual(phone.errors, []);
+});
+
+// Nach dem Filtern gleiten die Einträge an ihren Platz. Wer währenddessen misst, bekam eine falsche Zeilenhöhe, und die
+// Bibliothek war danach nur noch halb so lang. Nur mit Bewegung zu sehen, darum ist sie hier an.
+test('Handy: Filtern und zurück lässt die Bibliothek gleich lang, als Raster und als Liste', { skip }, async () => {
+  const chip = (text) => phone.run((t) => [...document.querySelectorAll('button[aria-pressed]')].find((b) => b.offsetParent && b.textContent.trim() === t).click(), text);
+  const length = () => phone.eval(`document.querySelector('${PAGE}').scrollHeight`);
+  await phone.media([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  for (const name of ['Raster', 'Liste']) {
+    if (await phone.eval(`!!document.querySelector('button[aria-label="Als ${name} zeigen"]')`)) await phone.tap(`button[aria-label="Als ${name} zeigen"]`);
+    await sleep(900);
+    for (const top of [0, 7000]) {
+      await scrollTo(phone, top);
+      const before = await length();
+      assert.ok(before > 10000, `${name}: ${before} px`);
+      await chip('Künstler');
+      await sleep(700);
+      assert.ok((await length()) < 5000, `${name}: gefiltert`);
+      await chip('Künstler');
+      await sleep(700);
+      const now = await length();
+      assert.ok(Math.abs(now - before) < 5, `${name} bei ${top}: ${before} → ${now} px`);
+    }
+  }
+  await phone.media([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  assert.deepEqual(phone.errors, []);
+});
