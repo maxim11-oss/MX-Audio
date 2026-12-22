@@ -19,6 +19,7 @@ import { Seek } from './nowplaying/Seek.jsx';
 import { canSaveQueue, saveQueueAsPlaylist } from './nowplaying/queueSave.js';
 import { sliderKey, volumeText } from './nowplaying/sliderKeys.js';
 import { useNarrow } from './narrow.js';
+import { drawPieces, useRowWindow } from './useRowWindow.jsx';
 import { isTablet, touchWide, useTablet } from './tablet.js';
 import { DeviceLine, DevicesButton, openDevices } from './Devices.jsx';
 import { openInMusic } from './musicNav.js';
@@ -131,6 +132,14 @@ function QueueMenuItems({ t, i }) {
   );
 }
 
+// Eine der beiden Listen in der Spalte. Mit der Maus stehen nur die Zeilen im und um das Bild im Dokument; am Tablet (off)
+// alle gezeigten, weil das Ziehen mit dem Finger die Plätze aller Zeilen braucht (queueGestures.js).
+// at: Platz der n-ten Zeile in der ganzen Warteschlange; nth: umgekehrt
+function QueueList({ count, at, nth, draw, dragging, off }) {
+  const { list, long, style, pieces } = useRowWindow({ total: count, kind: 'queue', scroller: '.queue-body', off, hold: dragging === null ? null : nth(dragging), rowOf: (row) => nth(Number(row.dataset.q)) });
+  return <ol ref={list} className={long.trim() || undefined} style={style}>{drawPieces(pieces, (n) => draw(at(n)))}</ol>;
+}
+
 // docked: als rechte Spalte neben dem Inhalt (PC) statt als schwebendes Fenster
 function Queue({ onClose, docked = false }) {
   // Nur die Ausschnitte, die die Liste braucht: Lautstärke, Pause oder Fortschritt zeichnen sie nicht neu
@@ -222,10 +231,9 @@ function Queue({ onClose, docked = false }) {
     const upcoming = queue.length - index - 1;
     const upcomingShown = Math.min(upcoming, shown.queue);
     const pastShown = Math.min(index, shown.past);
-    const upRows = [];
-    for (let i = index + 1; i <= index + upcomingShown; i++) upRows.push(row(queue[i], i));
-    const pastRows = [];
-    for (let i = index - 1; i >= index - pastShown; i--) pastRows.push(row(queue[i], i));
+    const draw = (i) => row(queue[i], i);
+    const after = (n) => index + 1 + n;
+    const before = (n) => index - 1 - n;
     return (
       <aside ref={ref} className="queue docked" aria-label="Warteschlange" tabIndex={-1} onKeyDown={escape}>
         <header>
@@ -261,7 +269,7 @@ function Queue({ onClose, docked = false }) {
                       </button>
                     </span>
                   </div>
-                  <ol>{upRows}</ol>
+                  <QueueList key="queue" count={upcomingShown} at={after} nth={(i) => i - index - 1} draw={draw} dragging={dragging} off={fingers} />
                   {upcoming > upcomingShown && (
                     <button className="link queue-more" onClick={() => more('queue')}>
                       Weitere {upcoming - upcomingShown} Titel
@@ -272,7 +280,7 @@ function Queue({ onClose, docked = false }) {
             </>
           ) : index > 0 ? (
             <>
-              <ol>{pastRows}</ol>
+              <QueueList key="past" count={pastShown} at={before} nth={(i) => index - 1 - i} draw={draw} dragging={dragging} off={fingers} />
               {index > pastShown && (
                 <button className="link queue-more" onClick={() => more('past')}>
                   Weitere {index - pastShown} Titel

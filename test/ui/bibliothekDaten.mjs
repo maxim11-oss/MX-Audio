@@ -41,8 +41,9 @@ function coverImage(n) {
 const ARTISTS = ['Lena Morgenrot', 'Kanal Nord', 'The Paper Lanterns', 'Odile Brandt', 'Halbmond', 'Ravi Costa', 'Neon Hafen', 'Selma Wild', 'Trio Kaltfront', 'Marlow & Finch', 'Juno Adler', 'Vierter Stock', 'Echo Park West', 'Pina Solano'];
 const WORDS = ['Nachtfahrt', 'Glas', 'Südwind', 'Papierhimmel', 'Kupfer', 'Zweite Haut', 'Langer Sommer', 'Fernlicht', 'Kieselweg', 'Morgen um vier', 'Brandung', 'Leises Haus', 'Orbit', 'Kreidezeit', 'Hinterhof', 'Winterlicht', 'Salz', 'Atlas', 'Rückenwind', 'Zimmer 12'];
 
-// extra: zusätzliche Alben (Leistungsmessung mit großer Bibliothek)
-export function makeData({ albums = 60, longList = 420 } = {}) {
+// albums, longList (Titel der ersten Playlist), songs (verschiedene Titel), favorites (so viele davon mit Herz, sonst
+// jeder neunte): für Leistungsmessungen mit großer Bibliothek
+export function makeData({ albums = 60, longList = 420, songs = 700, favorites = 0 } = {}) {
   const now = Date.now();
   const iso = (days) => new Date(now - days * 86400000).toISOString();
   const artists = ARTISTS.map((Name, i) => ({ Id: pad('af', i + 1), Name, Type: 'MusicArtist', ImageTags: { Primary: 't' }, UserData: {} }));
@@ -54,9 +55,9 @@ export function makeData({ albums = 60, longList = 420 } = {}) {
   const track = (n, albumAt = n % albums) => {
     const album = albumList[albumAt];
     const Name = `${WORDS[(n * 3 + 5) % WORDS.length]}${n % 4 === 1 ? ' (Live)' : n % 7 === 2 ? ' im Regen' : ''}`;
-    return { Id: pad('ac', n + 1), Name, Type: 'Audio', MediaType: 'Audio', Album: album.Name, AlbumId: album.Id, AlbumArtist: album.AlbumArtist, AlbumArtists: album.AlbumArtists, AlbumPrimaryImageTag: 't', Artists: [album.AlbumArtist], ArtistItems: album.AlbumArtists, IndexNumber: (n % 10) + 1, ParentIndexNumber: 1, RunTimeTicks: (150 + ((n * 37) % 190)) * TICK, ProductionYear: album.ProductionYear, ImageTags: {}, DateCreated: iso(n % 300), UserData: { IsFavorite: n % 9 === 0, PlayCount: n % 13, LastPlayedDate: n < 200 ? iso(n / 4) : undefined }, Container: 'flac' };
+    return { Id: pad('ac', n + 1), Name, Type: 'Audio', MediaType: 'Audio', Album: album.Name, AlbumId: album.Id, AlbumArtist: album.AlbumArtist, AlbumArtists: album.AlbumArtists, AlbumPrimaryImageTag: 't', Artists: [album.AlbumArtist], ArtistItems: album.AlbumArtists, IndexNumber: (n % 10) + 1, ParentIndexNumber: 1, RunTimeTicks: (150 + ((n * 37) % 190)) * TICK, ProductionYear: album.ProductionYear, ImageTags: {}, DateCreated: iso(n % 300), UserData: { IsFavorite: favorites ? n < favorites : n % 9 === 0, PlayCount: n % 13, LastPlayedDate: n < 200 ? iso(n / 4) : undefined }, Container: 'flac' };
   };
-  const tracks = Array.from({ length: 700 }, (_, i) => track(i));
+  const tracks = Array.from({ length: songs }, (_, i) => track(i));
   // [Name, Anzahl, erstes Album, Zahl verschiedener Alben, eigenes Bild]
   const specs = [
     ['Nachtfahrt', longList, 0, 40], ['Sommer 2026', 38, 4, 12, true], ['Küche laut', 24, 9, 9], ['Regentage', 17, 14, 8], ['Neue Ideen', 0, 0, 0],
@@ -73,7 +74,7 @@ export function makeData({ albums = 60, longList = 420 } = {}) {
     DateCreated: iso(i * 9),
     CanDelete: true,
     UserData: { LastPlayedDate: i < 12 && i !== 4 ? iso(i * 1.5) : undefined },
-    items: Array.from({ length: count }, (_, k) => ({ ...track((i * 40 + k * 3) % 700, (first + (k % Math.max(1, spread))) % albums), Id: tracks[(i * 40 + k * 3) % 700].Id, PlaylistItemId: pad('ae', i * 1000 + k + 1) })),
+    items: Array.from({ length: count }, (_, k) => ({ ...track((i * 40 + k * 3) % songs, (first + (k % Math.max(1, spread))) % albums), Id: tracks[(i * 40 + k * 3) % songs].Id, PlaylistItemId: pad('ae', i * 1000 + k + 1) })),
   }));
   const folder = (name, key, days) => ({ type: 'folder', id: `folder-${key}`, name, addedAt: now - days * 86400000 });
   const inFolder = { 6: 'unterwegs1', 8: 'unterwegs1', 13: 'unterwegs1', 16: 'unterwegs1', 7: 'arbeit0001', 12: 'arbeit0001' };
@@ -90,10 +91,11 @@ export function makeData({ albums = 60, longList = 420 } = {}) {
   return { artists, albums: albumList, tracks, lists, library, pins };
 }
 
-// flags.white = ein Bild statt aller Cover, flags.slow = ms Wartezeit für alle Daten, flags.down = Verbindung reißt ab, flags.log = Schreibzugriffe
+// flags.white = ein Bild statt aller Cover, flags.slow = ms Wartezeit für alle Daten, flags.slowImages = dasselbe für Bilder
+// (flags.images zählt die ausgelieferten), flags.down = Verbindung reißt ab, flags.log = Schreibzugriffe
 export function installBigLibrary(options) {
   const data = makeData(options);
-  const flags = { slow: 0, down: false, log: [] };
+  const flags = { slow: 0, slowImages: 0, images: 0, down: false, log: [] };
   const known = new Map([...data.artists, ...data.albums, ...data.tracks, ...data.lists].map((item) => [item.Id, item]));
   const images = new Map();
   const image = (key) => {
@@ -167,6 +169,9 @@ export function installBigLibrary(options) {
       const hit = jellyfin && answer(req, url);
       if (!hit) return listener(req, res);
       if (hit.image) {
+        if (flags.slowImages) await new Promise((resolve) => setTimeout(resolve, flags.slowImages));
+        if (req.destroyed || res.destroyed) return undefined;
+        flags.images += 1;
         res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': hit.image.length, 'Cache-Control': 'max-age=3600' });
         return res.end(hit.image);
       }
