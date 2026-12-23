@@ -7,6 +7,16 @@
 
 export const NEWS = [
   {
+    version: '0.10.26',
+    date: '2026-12-24',
+    items: [
+      'Rückblick am PC: Woche, Monat und Jahr füllen jetzt im Querformat das ganze Fenster. Auch die gespeicherten Bilder sind dann quer.',
+      'Handy: Der Titelwechsel im großen Player läuft flüssiger.',
+      'Große Playlists und die Bibliothek öffnen schneller.',
+      'Android: Beim Wischen nutzt die App bis zu 120 Hz, wenn dein Handy das kann. In Ruhe bleibt es sparsam.',
+    ],
+  },
+  {
     version: '0.10.25',
     date: '2026-12-23',
     items: [
