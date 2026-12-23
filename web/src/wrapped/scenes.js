@@ -1,10 +1,10 @@
+import { horizon, wideAlbum, wideAlbumPlaces, wideArtist, wideBands, wideDayHole, wideDays, wideIntro, wideLineup, wideMinutes, wideSong, wideSongs, wideSummary } from './wide.js';
 import { block, body, drawBlock, drawLine, drawPoster, fitLine, plain, row } from './type.js';
 import { BLACK, INK, melt, SOFT } from './color.js';
 import { between, clamp, count, driftAt, floorOf, framed, glide, ground, M, mix, out, outline, part, picture, punch, roll, rollEnd, say, scenery, slam, soft, times, tint, vinyl, W } from './draw.js';
 
 // Der Rückblick als Folge von Szenen. Jede Szene ist eine reine Zeichnung zu einem Zeitpunkt: draw(f) mit f.t in Sekunden.
-// Die App spielt sie ab (usePlayer.js), das Bild zum Speichern ist dieselbe Zeichnung an ihrem Ende. So sieht das
-// geteilte Bild immer aus wie das gesehene.
+// Die App spielt sie ab (usePlayer.js), das Bild zum Speichern ist das Endbild im gewählten Format.
 //
 // Übergänge: Läuft eine Szene direkt nach ihrer Vorgängerin an, steht deren Name in f.from. Dann übernimmt sie einen
 // Gegenstand von deren Platz (Cover, Platte, Foto), und enter(f) sagt, wie das alte Bild verschwindet:
@@ -24,6 +24,7 @@ const signLine = (f, text) => fitLine(f.ctx, text, W - 2 * M, Math.min(f.H * sig
 const sunOf = (f) => ({ week: { x: 540, y: 26, r: 205 }, month: { x: 792, y: 74, r: 112 }, year: { x: 540, y: -400, r: 100 } })[f.info.kind];
 
 export function drawIntro(f) {
+  if (f.width > W) return wideIntro(f);
   const { ctx, info, H, t } = f;
   const y = H * LINE;
   const line = signLine(f, info.label);
@@ -44,6 +45,7 @@ export function drawIntro(f) {
 }
 
 function drawMinutes(f) {
+  if (f.width > W) return wideMinutes(f);
   const { ctx, info, H, t } = f;
   const y = H * LINE;
   const base = y - signOf(f).y;
@@ -99,6 +101,7 @@ function dayPlaces(f) {
 }
 
 function drawDays(f) {
+  if (f.width > W) return wideDays(f);
   const { ctx, info, H, t } = f;
   const { values, peak, day, date, duration } = info.days;
   const month = info.kind === 'month';
@@ -172,6 +175,7 @@ function songPlaces(f) {
   return { title, start, foot, cover: { x: W / 2, y: f.top + 112 + room / 2, size, angle: f.info.kind === 'week' ? -0.055 : 0.05 } };
 }
 export function drawSong(f) {
+  if (f.width > W) return wideSong(f);
   const { ctx, info, art, H, t } = f;
   const song = info.tracks[0];
   const { title, start, foot, cover } = songPlaces(f);
@@ -202,6 +206,7 @@ function bands(f) {
   });
 }
 export function drawSongs(f) {
+  if (f.width > W) return wideSongs(f);
   const { ctx, info, art, t } = f;
   const list = bands(f);
   const morph = f.from === 'song';
@@ -237,11 +242,13 @@ export function drawSongs(f) {
 // Abgang: Die Bahnen fahren nacheinander nach links hinaus. px: Leinwandpunkte je Einheit
 function leaveSongs(f, image, t) {
   const { ctx } = f;
-  const px = image.width / W;
-  const cuts = [0, ...bands(f).map((b) => b.y), f.H];
+  const { width } = f;
+  const px = image.width / width;
+  const list = width > W ? wideBands(f) : bands(f);
+  const cuts = [0, ...list.map((b) => b.y), f.H];
   for (let i = 0; i < cuts.length - 1; i++) {
-    const x = part(t, i * 0.05, 0.42) ** 2.2 * W * 1.05;
-    if (x < W) ctx.drawImage(image, 0, cuts[i] * px, image.width, (cuts[i + 1] - cuts[i]) * px, -x, cuts[i], W, cuts[i + 1] - cuts[i]);
+    const x = part(t, i * 0.05, 0.42) ** 2.2 * width * 1.05;
+    if (x < width) ctx.drawImage(image, 0, cuts[i] * px, image.width, (cuts[i + 1] - cuts[i]) * px, -x, cuts[i], width, cuts[i + 1] - cuts[i]);
   }
   return t < 0.42 + cuts.length * 0.05;
 }
@@ -259,6 +266,7 @@ function albumPlaces(f) {
   return { title, head, sleeve: { x: size * 0.36, y, size, angle: -0.07 }, record: { x: alone ? W / 2 : W - size * 0.23, y, r: size * (alone ? 0.56 : 0.485) } };
 }
 export function drawAlbum(f) {
+  if (f.width > W) return wideAlbum(f);
   const { ctx, info: { album, albumLead }, art, H, t } = f;
   const { title, head, sleeve, record } = albumPlaces(f);
   const mood = tint(f, 'album');
@@ -288,14 +296,17 @@ export function drawAlbum(f) {
 
 // ── Uhr: Die Platte wird zum Zifferblatt. Ein Zeiger läuft den Tag ab und sucht die stärkste Stunde ──
 const DIAL = 318;
-const dialPlace = (f) => ({ x: W / 2, y: f.top + 130 + (floorOf(f) - f.H * 0.2 - f.top - 130) / 2, r: DIAL });
+const dialPlace = (f) => f.width > W
+  ? { x: f.width * 0.275, y: (f.H + f.top) / 2, r: DIAL * Math.min(0.86, f.width * 0.00042) }
+  : { x: W / 2, y: f.top + 130 + (floorOf(f) - f.H * 0.2 - f.top - 130) / 2, r: DIAL };
 function drawClock(f) {
   const { ctx, info, H, t } = f;
   const { peak, hours } = info;
   const { accent } = tint(f, 'uhr');
   const foot = floorOf(f);
   const dial = dialPlace(f);
-  const reach = Math.min(525, dial.y - f.top - 110) - DIAL - 20;
+  const scale = dial.r / DIAL;
+  const reach = (f.width > W ? 510 : Math.min(525, dial.y - f.top - 110)) - DIAL - 20;
   const max = hours[peak];
   const start = 0.5;
   const lap = 1.7;
@@ -307,6 +318,7 @@ function drawClock(f) {
   const grow = f.from === 'album' ? 1 : out(part(t, 0, 0.6));
   ctx.save();
   ctx.translate(dial.x, dial.y);
+  ctx.scale(scale, scale);
   hours.forEach((value, hour) => {
     const passed = out(clamp((hand - hour) / 2.2));
     const best = done && hour === peak;
@@ -329,33 +341,42 @@ function drawClock(f) {
   ctx.restore();
   const face = f.from === 'album' ? part(t, 0.45, 0.3) : 1;
   if (face < 1) {
-    const { record } = albumPlaces(f);
+    const { record } = f.width > W ? wideAlbumPlaces(f) : albumPlaces(f);
     vinyl(ctx, mix(record.x, dial.x, k), mix(record.y, dial.y, k), mix(record.r, dial.r, k), { face: f.art.album, label: tint(f, 'album').sun, turn: t * 2 });
   }
   ctx.globalAlpha = face;
   ctx.fillStyle = '#0e0c0e';
   ctx.beginPath();
-  ctx.arc(dial.x, dial.y, DIAL * grow, 0, TAU);
+  ctx.arc(dial.x, dial.y, dial.r * grow, 0, TAU);
   ctx.fill();
   ctx.globalAlpha = 1;
   const ink = part(t, 0.4, 0.3);
   if (ink > 0) {
     ctx.save();
     ctx.globalAlpha = ink;
+    ctx.translate(dial.x, dial.y);
+    ctx.scale(scale, scale);
     ctx.textAlign = 'center';
     ctx.fillStyle = SOFT;
     body(ctx, 36, 700);
     [0, 6, 12, 18].forEach((hour) => {
       const a = (hour * TAU) / 24;
-      ctx.fillText(String(hour), dial.x + Math.sin(a) * (DIAL - 44), dial.y + 13 - Math.cos(a) * (DIAL - 44));
+      ctx.fillText(String(hour), Math.sin(a) * (DIAL - 44), 13 - Math.cos(a) * (DIAL - 44));
     });
     const big = 1 + punch(t, lock, 0.14);
-    ctx.translate(dial.x, dial.y);
     ctx.scale(big, big);
     body(ctx, 162, 900);
     ctx.fillStyle = INK;
     ctx.fillText(`${String(Math.floor(hand + 0.001) % 24).padStart(2, '0')}:00`, 0, 58, 440);
     ctx.restore();
+  }
+  if (f.width > W) {
+    const x = f.width * 0.53;
+    const width = f.width * 0.42;
+    say(f, info.listenerLead, x, dial.y - 120, INK, { size: 58, at: lock - 0.2 });
+    slam(f, info.listener, dial.y + 80, 146, accent, lock, x, width);
+    say(f, info.peakText, x, dial.y + 175, INK, { size: 50, at: lock + 0.3, width });
+    return;
   }
   say(f, info.listenerLead, M, foot - 96 - H * 0.085 - 40, INK, { size: 58, at: lock - 0.2 });
   slam(f, info.listener, foot - 96, H * 0.085, accent, lock);
@@ -365,6 +386,7 @@ function drawClock(f) {
 // ── Künstler: Blende auf, das Foto füllt das Bild ──
 const PHOTO = 0.68;
 export function drawArtist(f) {
+  if (f.width > W) return wideArtist(f);
   const { ctx, info, art, H, t } = f;
   const artist = info.artists[0];
   const foot = floorOf(f);
@@ -389,6 +411,7 @@ export function drawArtist(f) {
 // ── Line-up: Das Foto schrumpft auf seinen Platz auf der Bühne, die anderen steigen dahinter auf ──
 const STAGE = [[540, -60, 480], [196, -10, 296], [884, -10, 296], [318, -258, 214], [762, -258, 214]];
 export function drawLineup(f) {
+  if (f.width > W) return wideLineup(f);
   const { ctx, info, art, H, t } = f;
   const { artists } = info;
   const foot = floorOf(f);
@@ -487,6 +510,7 @@ export function lists(f, at, foot, line) {
 }
 
 function drawSummary(f) {
+  if (f.width > W) return wideSummary(f);
   const { ctx, t, H, info, art } = f;
   const foot = H - Math.max(f.bottom, 76);
   const rows = Math.max(info.artists.length, info.tracks.length, 1);
@@ -515,15 +539,16 @@ function drawSummary(f) {
 const names = (entries) => entries.map((e) => `${e.name}, ${times(e.plays)}`).join('. ');
 const fading = (f, duration = 0.32) => ({ alpha: 1 - soft(part(f.t, 0, duration)) });
 // Gleiche Landschaft: Nur der alte Text unter dem Horizont blendet aus
-const below = (f) => ({ ...fading(f, 0.28), hole: (ctx) => ctx.rect(0, 0, W, f.H * LINE + 20) });
+const below = (f) => ({ ...fading(f, 0.28), hole: (ctx) => ctx.rect(0, 0, f.width, (f.width > W ? horizon : f.H * LINE) + 20) });
 
 // Blende: Der stärkste Tag öffnet sich zum Cover
 function openDay(f) {
   if (f.from !== 'tage') return fading(f);
-  const { y, places } = dayPlaces(f);
-  const p = places[f.info.days.peak];
   const k = part(f.t, 0, 0.62) ** 2.4;
   if (k >= 1) return null;
+  if (f.width > W) return { alpha: 1, hole: wideDayHole(f, k) };
+  const { y, places } = dayPlaces(f);
+  const p = places[f.info.days.peak];
   return {
     alpha: 1,
     hole: (ctx) => {
@@ -538,7 +563,7 @@ function openDial(f) {
   if (f.from !== 'hoerzeiten') return fading(f);
   const k = part(f.t, 0, 0.7) ** 2.2;
   const dial = dialPlace(f);
-  return k >= 1 ? null : { alpha: 1, hole: (ctx) => outline(ctx, { x: dial.x, y: dial.y, size: 2 * (DIAL + k * f.H), round: true }) };
+  return k >= 1 ? null : { alpha: 1, hole: (ctx) => outline(ctx, { x: dial.x, y: dial.y, size: 2 * (dial.r + k * (f.width > W ? f.width : f.H)), round: true }) };
 }
 
 // settle: ab hier läuft nur noch die Kamera aus · hold: so lange bleibt es danach stehen · enter: Übergang, siehe oben ·
@@ -563,7 +588,7 @@ export function paint(f, scene, before) {
   f.ctx.globalAlpha = 1;
   scene.draw(f);
   if (!before) return false;
-  const { ctx, t, H } = f;
+  const { ctx, t, H, width } = f;
   if (before.scene.leave) {
     // Eigener Abgang der vorigen Szene
     ctx.save();
@@ -576,22 +601,27 @@ export function paint(f, scene, before) {
   ctx.save();
   if (over.hole) {
     ctx.beginPath();
-    ctx.rect(0, 0, W, H);
+    ctx.rect(0, 0, width, H);
     over.hole(ctx);
     ctx.clip('evenodd');
   }
   ctx.globalAlpha = over.alpha;
-  ctx.drawImage(before.image, 0, 0, W, H);
+  ctx.drawImage(before.image, 0, 0, width, H);
   ctx.restore();
   return true;
 }
 
-// Fertiges Bild, 1080 × 1920, mit kleinem Absender unten
-export function still(canvas, scene, info, art) {
-  canvas.width = W;
-  canvas.height = EXPORT_HEIGHT;
-  const ctx = canvas.getContext('2d');
-  scene.draw({ ctx, H: EXPORT_HEIGHT, t: 60, top: 48, bottom: 138, from: '', info, art });
+// Endbild ohne Bedienung. Der Chat bekommt immer das Hochformat mit kleinem Absender.
+export function still(canvas, scene, info, art, format = 'portrait') {
+  const wide = format === 'landscape';
+  canvas.width = wide ? EXPORT_HEIGHT : W;
+  canvas.height = wide ? W : EXPORT_HEIGHT;
+  const ctx = canvas.getContext('2d', { alpha: !wide });
+  const summary = scene.id === 'uebersicht' || scene.id === 'summary';
+  const top = wide ? 84 : 48;
+  const bottom = wide ? (summary ? 88 : 0) : 138;
+  scene.draw({ ctx, width: canvas.width, H: canvas.height, t: 60, top, bottom, from: '', info, art });
+  if (wide) return canvas;
   body(ctx, 32, 800);
   ctx.fillStyle = SOFT;
   ctx.textAlign = 'left';

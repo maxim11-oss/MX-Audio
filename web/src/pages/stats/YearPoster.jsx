@@ -4,7 +4,7 @@ import { isNative } from '../../api.js';
 import { saveImage, shareImage } from '../../native/shareImage.js';
 
 // make zeichnet das Schlussbild; null, solange die Bilder dafür noch laden
-export function YearPoster({ make }) {
+export function YearPoster({ make, format }) {
   const [file, setFile] = useState(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -15,7 +15,7 @@ export function YearPoster({ make }) {
     let src;
     if (!make) return undefined;
     const prepare = async () => {
-      const canvas = make();
+      const canvas = make(format);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!active) return;
       if (!blob) throw new Error('PNG');
@@ -28,7 +28,7 @@ export function YearPoster({ make }) {
       active = false;
       if (src) URL.revokeObjectURL(src);
     };
-  }, [make]);
+  }, [make, format]);
   const title = 'Mein Jahr in Musik';
   const canShare = isNative || (file && navigator.canShare?.({ files: [file] }));
   const exportImage = async (share) => {

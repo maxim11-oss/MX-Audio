@@ -263,3 +263,46 @@ dialog.stat-story:focus-visible {
     font-size: 0.875rem;
   }
 }
+
+/* Nur breite PC-Fenster. Der Abspieler folgt dem tatsächlichen Seitenverhältnis der Bühne. */
+@media (min-width: 900px) and (min-aspect-ratio: 4 / 3) {
+  html:not(.touch) .story-stage {
+    --edge: clamp(1.25rem, 3vw, 4rem);
+    width: 100vw;
+    height: 100dvh;
+    aspect-ratio: auto;
+    border-radius: 0;
+    background: #000;
+  }
+  /* Dieselben Ziffernbreiten wie auf der losgelösten Leinwand für den Export. */
+  html:not(.touch) .story-stage canvas {
+    font-variant-numeric: normal;
+  }
+  html:not(.touch) .story-top {
+    padding-top: clamp(1rem, 2.5vh, 2rem);
+  }
+  html:not(.touch) .story-progress {
+    gap: 7px;
+  }
+  html:not(.touch) .story-row {
+    margin-top: 0.6rem;
+    gap: 0.4rem;
+  }
+  html:not(.touch) .story-period {
+    gap: 1.5rem;
+  }
+  html:not(.touch) .story-period button {
+    font-size: 1rem;
+  }
+  html:not(.touch) .story-foot {
+    justify-content: center;
+    gap: 0.75rem;
+    padding-bottom: clamp(1rem, 3vh, 2.5rem);
+    pointer-events: none;
+  }
+  html:not(.touch) .story-foot button {
+    flex: none;
+    min-width: 9rem;
+    padding-inline: 1.5rem;
+  }
+}

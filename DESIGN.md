@@ -213,10 +213,13 @@ gibt es noch nicht.
 - **SongDNA-Netz:** Das Mausrad scrollt die Seite; Umschalt + Rad oder seitliches Wischen schiebt das Netz.
 - **Seitenleiste:** Einträge mit Symbol und Text, gedämpft; aktiver Eintrag weiß.
 
-- **Wochen- und Monatsrückblick** (`StatStory.jsx`, `wrapped/`): eigene Bildsprache, gilt nur dort. Kein Fenster, die Szene
-  steht allein auf Schwarz. Schrift Archivo mit Breitenachse, große Zeilen füllen die volle Breite. Farbe kommt nur aus
-  Covern und Fotos (`wrapped/color.js`), feste Farbwelten sind abgelehnt. Fotos laufen weich in den Grund aus. Das geteilte
-  Bild ist dieselbe Zeichnung wie die Szene an ihrem Ende; wer die Bewegung ändert, ändert das Endbild nicht.
+- **Wochen-, Monats- und Jahresrückblick** (`StatStory.jsx`, `Recap.jsx`, `wrapped/`): eigene Bildsprache, gilt nur dort.
+  Am PC ab 900 px Breite und einem Seitenverhältnis von mindestens 4:3 füllt die Szene das Fenster. Meer, Dünen und Berge
+  laufen über die volle Breite, Cover, Zahlen und Ranglisten stehen nebeneinander. In schmalen Fenstern und auf Touch-Geräten
+  bleibt die Hochkantansicht auf Schwarz. Schrift Archivo mit Breitenachse. Farbe kommt nur aus Covern und Fotos
+  (`wrapped/color.js`, `wrapped/palette.js`). Fotos laufen weich in den Grund aus. Speichern und Jahresposter folgen der Ansicht
+  (quer 1920 × 1080, hochkant 1080 × 1920). Für Freunde zeigt die Vorschau immer das Hochkantbild, aus dem die App
+  wie bisher die kompakte Chatkarte erzeugt.
 
 ## Do's and Don'ts
 

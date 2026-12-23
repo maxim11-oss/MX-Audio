@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { isNative } from '../api.js';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
@@ -21,10 +21,7 @@ function chatImage(canvas) {
   throw new Error('Bild zu groß');
 }
 
-export default function CardShare({ card, onClose }) {
-  const [src] = useState(() => card.canvas.toDataURL('image/png'));
-  // Der Hintergrund trägt die Farbe der Karte
-  const [tone] = useState(() => paletteOf(card.canvas)?.deep);
+export default function CardShare({ card, format, onClose }) {
   const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState([]);
   const [text, setText] = useState('');
@@ -33,9 +30,13 @@ export default function CardShare({ card, onClose }) {
   // Jahresrückblick: im Chat geht standardmäßig der ganze Rückblick mit (der Freund spielt ihn ab), sonst nur diese Karte
   const [whole, setWhole] = useState(Boolean(card.recap));
   // Was beim ganzen Rückblick im Chat zu sehen ist: das Schlussbild „Mein Jahr in Musik“ (Vorschau zeigt, was ankommt)
-  const [poster] = useState(() => card.poster?.() || null);
-  const [posterSrc] = useState(() => poster?.toDataURL('image/jpeg', 0.9) || null);
-  const showPoster = picking && whole && posterSrc;
+  const showPoster = picking && whole && Boolean(card.poster);
+  const orientation = picking ? 'portrait' : format;
+  const current = useMemo(() => card.make(orientation), [card, orientation]);
+  const poster = useMemo(() => orientation === 'portrait' && card.poster?.('portrait'), [card, orientation]);
+  const canvas = showPoster ? poster : current;
+  const src = useMemo(() => canvas.toDataURL('image/png'), [canvas]);
+  const tone = useMemo(() => paletteOf(canvas)?.deep, [canvas]);
   const { friends, loaded } = useFriends();
   const available = useSocialAvailable();
   const [height, setHeight] = useState(window.visualViewport?.height);
@@ -59,7 +60,7 @@ export default function CardShare({ card, onClose }) {
     setBusy(true);
     try {
       if (isNative) {
-        const blob = await new Promise((resolve) => card.canvas.toBlob(resolve));
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve));
         if (!blob) throw new Error();
         await saveImage(blob, card.name);
       } else {
@@ -79,13 +80,8 @@ export default function CardShare({ card, onClose }) {
     setBusy(true);
     setError('');
     try {
-      let image;
-      let recap = null;
-      if (whole && card.recap) {
-        // Vorschau im Chat: das Schlussbild; dazu die Zahlen zum Abspielen
-        image = chatImage(poster || card.canvas);
-        recap = recapForFriend(card.recap);
-      } else image = chatImage(card.canvas);
+      const image = chatImage(canvas);
+      const recap = whole && card.recap ? recapForFriend(card.recap) : null;
       const failed = [];
       for (const friend of recipients) {
         try {
@@ -104,13 +100,13 @@ export default function CardShare({ card, onClose }) {
   };
 
   return (
-    <Dialog className="wrapped-share" label="Karte teilen" onClose={back} closeOnBackdrop focusSelf>
+    <Dialog className={format === 'landscape' ? 'wrapped-share ws-wide' : 'wrapped-share'} label="Karte teilen" onClose={back} closeOnBackdrop focusSelf>
       <div className="ws-body" data-picking={picking} style={{ maxHeight: height, background: tone }}>
         <div className="ws-head">
           {picking ? 'In MX Audio senden' : 'Karte teilen'}
           <button onClick={back} aria-label={picking ? 'Zurück' : 'Schließen'} disabled={busy}><Icon name="chevron-down" /></button>
         </div>
-        <div className="ws-preview"><img key={showPoster ? 'poster' : 'card'} src={showPoster ? posterSrc : src} alt={showPoster ? 'Dein ganzer Rückblick' : 'Deine Rückblick-Karte'} /></div>
+        <div className="ws-preview"><img key={showPoster ? 'poster' : orientation} src={src} alt={showPoster ? 'Dein ganzer Rückblick' : 'Deine Rückblick-Karte'} /></div>
         {error && <div role="alert">{error}</div>}
         {picking ? (
           <div className="ws-compose">

@@ -84,17 +84,17 @@ function RecapView({ recap, onClose, owner = null }) {
     return { info: found, scenes: yearScenes(found) };
   }, [recap, owner, filled]);
   const art = useArt(info);
-  const { index, last, scene, go, gestures, refs } = usePlayer({
+  const { index, last, scene, go, gestures, format, refs } = usePlayer({
     scenes, info, art, calm, onClose,
     stopped: paused || !!sharing || !art,
     onPause: () => setPaused((p) => !p),
     share: () => share(),
     takesKey: () => !sharing && !document.querySelector('.recap-poster[open]'),
   });
-  const poster = useMemo(() => (art ? () => still(document.createElement('canvas'), scenes.at(-1), info, art) : null), [scenes, info, art]);
+  const poster = useMemo(() => (art ? (orientation) => still(document.createElement('canvas'), scenes.at(-1), info, art, orientation) : null), [scenes, info, art]);
   // Teilen: diese Karte als Bild, oder (im Chat) der ganze Rückblick zum Abspielen beim Freund (recap)
   const share = guest || !art ? () => {} : () => setSharing({
-    canvas: still(document.createElement('canvas'), scene, info, art),
+    make: (orientation) => still(document.createElement('canvas'), scene, info, art, orientation),
     name: `MX Audio Jahr ${info.fileTitle} ${scene.name}.png`,
     recap,
     poster,
@@ -102,7 +102,7 @@ function RecapView({ recap, onClose, owner = null }) {
 
   return (
     <Dialog className="stat-story recap" label={info.whose} onClose={onClose} focusSelf>
-      {sharing && <CardShare card={sharing} onClose={() => setSharing(null)} />}
+      {sharing && <CardShare card={sharing} format={format} onClose={() => setSharing(null)} />}
       <div ref={refs.stage} className="story-stage recap-stage" data-slide={scene.id}>
         <div className="recap-content" aria-live="polite"><Words scene={scene} info={info} /></div>
         <canvas ref={refs.canvas} className="recap-tap" aria-hidden="true" {...gestures} />
@@ -124,7 +124,7 @@ function RecapView({ recap, onClose, owner = null }) {
         </div>
         {index === last && (
           <div className="story-foot" ref={refs.foot}>
-            {!guest && <YearPoster make={poster} />}
+            {!guest && <YearPoster key={format} make={poster} format={format} />}
             <button className="story-plain recap-replay" onClick={() => { setPaused(calm); go(0); }}>Nochmal</button>
           </div>
         )}

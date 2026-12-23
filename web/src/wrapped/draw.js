@@ -3,7 +3,7 @@ import { body, cut, drawLine, FACE, fitLine } from './type.js';
 import { BLACK, INK, melt, rgba } from './color.js';
 
 // Werkzeug für die Szenen des Rückblicks (scenes.js, year.js). f ist ein Bild zu einem Zeitpunkt: { ctx, t, H, top, bottom,
-// info, art, from }. Breite immer 1080, Höhe je nach Gerät 1920 bis 2500; f.top und f.bottom belegt die Bedienung.
+// info, art, from }. Kurze Seite 1080, quer ist f.width variabel; f.top und f.bottom belegt die Bedienung.
 export const W = 1080;
 export const M = 56;
 
@@ -105,7 +105,7 @@ export function say(f, text, x, y, color, { at = 0, size = 46, weight = 700, wid
   ctx.save();
   if (g < 1) {
     ctx.beginPath();
-    ctx.rect(0, y - size, W, size * 1.32);
+    ctx.rect(0, y - size, f.width, size * 1.32);
     ctx.clip();
   }
   body(ctx, size, weight);
@@ -121,9 +121,9 @@ export function say(f, text, x, y, color, { at = 0, size = 46, weight = 700, wid
 }
 
 // Eine Zeile über die volle Breite, schlägt aus leichter Vergrößerung ein. y ist die Unterkante samt Unterlängen
-export function slam(f, text, y, cap, color, at = 0) {
-  const line = fitLine(f.ctx, text, W - 2 * M, cap);
-  const x = line.width < W - 2 * M - 4 ? M : (W - line.width) / 2;
+export function slam(f, text, y, cap, color, at = 0, left = M, width = W - 2 * M) {
+  const line = fitLine(f.ctx, text, width, cap);
+  const x = line.width < width - 4 ? left : left + (width - line.width) / 2;
   y -= line.down > line.cap * 0.1 ? line.down : 0;
   const g = part(f.t, at, 0.42);
   if (g <= 0) return line;
@@ -178,16 +178,16 @@ export function roll(ctx, line, x, y, t, color) {
 
 export function ground(f, color = BLACK) {
   f.ctx.fillStyle = typeof color === 'string' ? color : rgba(color);
-  f.ctx.fillRect(0, 0, W, f.H);
+  f.ctx.fillRect(0, 0, f.width, f.H);
 }
 
 // Landschaft mit dem Horizont auf y, unten weich ins Schwarz. mood: Stimmung aus images.js, between: was hinter dem
 // Vordergrund steht. sun: { x, y, r } mit y über dem Horizont, halb versunken bei 0
 export function scenery(f, mood, y, { shade = 0, sun = null, between = null, push = driftAt(f.t), deep = 0.27 } = {}) {
-  const { ctx, H } = f;
+  const { ctx, H, width } = f;
   ground(f);
   const { land, palette } = f.art.moods[mood];
-  paintLandscape(ctx, land, W, y, push, () => {
+  paintLandscape(ctx, width > W ? land.panorama : land.portrait, width, y, push, () => {
     if (sun) {
       ctx.fillStyle = palette.sun;
       ctx.beginPath();
@@ -198,10 +198,11 @@ export function scenery(f, mood, y, { shade = 0, sun = null, between = null, pus
   });
   if (shade) {
     ctx.fillStyle = rgba(BLACK, shade);
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, width, H);
   }
-  melt(ctx, BLACK, f.top + 230, 0, W, 0.72);
-  melt(ctx, BLACK, y + 30, y + H * deep, W, 1, H);
+  // Quer stehen die großen Zahlen weit oben: Die Abdunklung reicht dort nur bis unter die Bedienung
+  melt(ctx, BLACK, f.top + (width > W ? 70 : 230), 0, width, 0.72);
+  melt(ctx, BLACK, y + 30, y + H * deep, width, 1, H);
 }
 
 export const tint = (f, mood) => f.art.moods[mood].palette;

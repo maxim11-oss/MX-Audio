@@ -22,6 +22,7 @@ let level = 0;
 
 export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, share, takesKey }) {
   const [index, setIndex] = useState(0);
+  const [format, setFormat] = useState('portrait');
   const last = scenes.length - 1;
   const scene = scenes[Math.min(index, last)];
   const stage = useRef(null);
@@ -78,16 +79,21 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
       const box = stage.current;
       const [wide, high] = [box.clientWidth, box.clientHeight];
       if (!wide || !high) return;
-      const width = Math.round(Math.min(1440, wide * Math.min(window.devicePixelRatio || 1, 2.5)));
+      // Hochkant wie beim Export 1080 Einheiten breit, quer 1080 hoch. Auch auf HiDPI höchstens 5 MP.
+      const landscape = wide > high;
+      setFormat(landscape ? 'landscape' : 'portrait');
+      const limit = landscape ? Math.sqrt(5000000 * wide / high) : 1440;
+      const width = Math.round(Math.min(limit, wide * Math.min(window.devicePixelRatio || 1, 2.5)));
       const height = Math.round((width * high) / wide);
       if (c.full?.[0] !== width || c.full[1] !== height) {
         c.full = [width, height];
         c.before = null;
       }
-      c.unit = W / wide;
-      c.H = high * c.unit;
-      c.top = (top.current?.offsetHeight || 0) * c.unit;
-      c.bottom = (foot.current?.offsetHeight || 0) * c.unit;
+      const unit = W / Math.min(wide, high);
+      c.width = landscape ? wide * unit : W;
+      c.H = high * unit;
+      c.top = (top.current?.offsetHeight || 0) * unit;
+      c.bottom = (foot.current?.offsetHeight || 0) * unit;
       c.dirty = true;
     };
     // Die Leinwand auf die volle oder die gesenkte Zahl Bildpunkte stellen; danach ist sie leer
@@ -130,9 +136,9 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
       if (still && !c.dirty && !(sharp && el.width !== c.full[0])) return undefined;
       c.dirty = false;
       fit(sharp ? 1 : LEVELS[level]);
-      const k = el.width / W;
+      const k = el.width / c.width;
       ctx.setTransform(k, 0, 0, k, 0, 0);
-      if (!paint({ ctx, H: c.H, t: calm ? DONE : c.t, top: c.top, bottom: c.bottom, from: c.from, info, art }, scene, c.before)) c.before = null;
+      if (!paint({ ctx, width: c.width, H: c.H, t: calm ? DONE : c.t, top: c.top, bottom: c.bottom, from: c.from, info, art }, scene, c.before)) c.before = null;
       return undefined;
     };
     tick(previous);
@@ -183,9 +189,9 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
       const near = scenes[index + by];
       if (!near || !art || !c.H) return false;
       const ctx = match();
-      const k = ctx.canvas.width / W;
+      const k = ctx.canvas.width / c.width;
       ctx.setTransform(k, 0, 0, k, 0, 0);
-      paint({ ctx, H: c.H, t: calm ? DONE : c.stopped ? near.settle : 0, top: c.top, bottom: c.bottom, from: '', info, art }, near, null);
+      paint({ ctx, width: c.width, H: c.H, t: calm ? DONE : c.stopped ? near.settle : 0, top: c.top, bottom: c.bottom, from: '', info, art }, near, null);
       return true;
     },
     step: (by, swiped) => {
@@ -198,5 +204,5 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
       go((i) => i + by);
     },
   });
-  return { index, last, scene, go, gestures, refs: { stage, canvas, ghost, top, foot, bar } };
+  return { index, last, scene, go, gestures, format, refs: { stage, canvas, ghost, top, foot, bar } };
 }

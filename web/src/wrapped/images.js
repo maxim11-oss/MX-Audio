@@ -68,13 +68,15 @@ export async function moodsOf(kind, tracks, album, hero, artists = []) {
     artist: read(hero) || main,
   };
   const trackColors = tracks.map((image) => read(image) || { band: '#2b282c' });
+  const stage = document.querySelector('.story-stage');
+  const wide = stage && stage.clientWidth > stage.clientHeight;
   const lands = new Map();
   const moods = {};
   for (const [name, palette] of Object.entries(palettes)) {
     if (!lands.has(palette.key)) {
       // Dazwischen kommt die Oberfläche zum Zug, sonst steht das Handy beim Öffnen am Stück
       await breathe();
-      lands.set(palette.key, landscape(kind, palette));
+      lands.set(palette.key, landscape(kind, palette, wide));
     }
     moods[name] = { palette, land: lands.get(palette.key) };
   }

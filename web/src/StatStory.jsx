@@ -20,7 +20,7 @@ import './stat-story.css';
 export { storyInfo };
 
 // Woche oder Kalendermonat als Rückblick, der von selbst läuft (Szenen: wrapped/scenes.js). Ohne Fensterrahmen: Am Handy
-// füllt die Szene den Bildschirm, am PC steht sie allein auf Schwarz. Tippen rechts weiter, links zurück, Halten hält an.
+// füllt die Szene den Bildschirm, am PC folgt sie dem Fenster. Tippen rechts weiter, links zurück, Halten hält an.
 
 const storyTitle = (kind) => (kind === 'month' ? 'Monatsrückblick' : 'Wochenrückblick');
 
@@ -127,7 +127,7 @@ function Player({ kind, story, periods, close, onClose }) {
   const [calm] = useState(prefersCalm);
   const [sharing, setSharing] = useState(null);
   const [paused, setPaused] = useState(calm);
-  const { index, last, scene, go, gestures, refs } = usePlayer({
+  const { index, last, scene, go, gestures, format, refs } = usePlayer({
     scenes, info, art, calm, onClose,
     stopped: paused || !!sharing,
     onPause: () => !calm && setPaused((p) => !p),
@@ -136,7 +136,7 @@ function Player({ kind, story, periods, close, onClose }) {
     takesKey: (e) => !sharing && (e.target === document.body || Boolean(e.target.closest?.('dialog.stat-story'))),
   });
   const share = () => setSharing({
-    canvas: still(document.createElement('canvas'), scene, info, art),
+    make: (orientation) => still(document.createElement('canvas'), scene, info, art, orientation),
     name: `MX Audio ${info.fileTitle} ${scene.name}.png`,
   });
 
@@ -146,7 +146,7 @@ function Player({ kind, story, periods, close, onClose }) {
   };
   return (
     <>
-      {sharing && <CardShare card={sharing} onClose={() => setSharing(null)} />}
+      {sharing && <CardShare card={sharing} format={format} onClose={() => setSharing(null)} />}
       <div className="story-stage" ref={refs.stage}>
         <canvas ref={refs.canvas} role="img" aria-label={scene.text(info)} {...gestures} />
         <canvas ref={refs.ghost} className="story-ghost" aria-hidden="true" />
@@ -168,7 +168,7 @@ function Player({ kind, story, periods, close, onClose }) {
         </div>
         {index === last && (
           <div className="story-foot" ref={refs.foot}>
-            <Export kind={kind} scene={scene} story={story} />
+            <Export kind={kind} scene={scene} story={story} format={format} />
             <button className="story-plain" onClick={replay}>Nochmal</button>
           </div>
         )}
@@ -182,7 +182,7 @@ let shares;
 const canShare = () => (shares ??= isNative || Boolean(navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] })));
 
 // Bild der Szene teilen oder speichern. Das Bild entsteht erst beim Antippen
-function Export({ kind, scene, story }) {
+function Export({ kind, scene, story, format }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   useEffect(() => {
@@ -196,7 +196,7 @@ function Export({ kind, scene, story }) {
     const name = `MX Audio ${story.info.fileTitle} ${scene.name}.png`;
     const title = `${storyTitle(kind)} · ${scene.name}`;
     try {
-      const image = still(document.createElement('canvas'), scene, story.info, story.art);
+      const image = still(document.createElement('canvas'), scene, story.info, story.art, format);
       const blob = await new Promise((resolve) => image.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('kein Bild');
       if (share) {

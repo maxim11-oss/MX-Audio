@@ -45,6 +45,8 @@ dialog.wrapped-share {
 @media (prefers-reduced-motion: no-preference) {
   .ws-preview img { animation: ws-in .36s cubic-bezier(.22,.85,.23,1); }
   @keyframes ws-in { from { transform: scale(1.16) translateY(3%); opacity: .5; } }
+  .ws-wide .ws-preview img { animation-name: ws-wide-in; }
+  @keyframes ws-wide-in { from { transform: scale(.96); opacity: .5; } }
 }
 @media (prefers-reduced-motion: reduce) { .ws-preview img { transition: none; } }
 /* Ganzer Rückblick oder nur diese Karte: zwei gleich breite Knöpfe, der gewählte hell */
@@ -53,3 +55,23 @@ dialog.wrapped-share {
   flex: 1; min-height: 44px; border: 1px solid #fff3; border-radius: 22px; background: none; color: inherit; font: inherit; font-size: 15px; font-weight: 600;
 }
 .ws-what button[aria-pressed=true] { border-color: #fff2d6; background: #fff2d6; color: #141014; }
+dialog.wrapped-share.ws-wide {
+  width: min(94vw, 880px);
+}
+.ws-wide .ws-body {
+  height: min(96dvh, 640px);
+}
+.ws-wide [data-picking=false] .ws-preview img {
+  width: min(100cqw, 177.7778cqh);
+  aspect-ratio: 16 / 9;
+}
+/* Der Zurück-Knopf bleibt beim Wechsel zum Hochbild an seinem Platz. */
+.ws-wide [data-picking=true] {
+  display: grid;
+  grid-template-columns: 44% minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.ws-wide .ws-head, .ws-wide [role=alert] { grid-column: 1 / -1; }
+.ws-wide [role=alert] { grid-row: 3; }
+.ws-wide [data-picking=true] .ws-preview img { width: min(100cqw, 56.25cqh); }
+.ws-wide .ws-compose { align-self: safe center; max-height: 100%; overflow: auto; }

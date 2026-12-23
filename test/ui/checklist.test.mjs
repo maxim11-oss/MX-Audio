@@ -953,22 +953,10 @@ test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', UI, 
         if (i !== cards - 1) await page.run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })));
       }
       await page.waitFor('!!document.querySelector(".recap-export button:enabled")', 'Jahresposter');
-      const poster = await page.run(async () => {
-        let captured;
-        const original = HTMLAnchorElement.prototype.click;
-        try {
-          HTMLAnchorElement.prototype.click = function () { captured = this.href; };
-          document.querySelector('.recap-export button').click();
-          const blob = await (await fetch(captured)).blob();
-          const image = await createImageBitmap(blob);
-          return [blob.type, image.width, image.height];
-        } finally {
-          HTMLAnchorElement.prototype.click = original;
-        }
-      });
-      assert.deepEqual(poster, ['image/png', 1080, 1920]);
+      const expected = width === 1280 ? [1920, 1080] : [1080, 1920];
+      assert.deepEqual(await savedImage(page, '.recap-export button'), ['image/png', ...expected]);
       await page.click('.recap-preview');
-      await page.waitFor('document.querySelector(".recap-poster img")?.naturalWidth === 1080', 'Vorschau bereit');
+      await checkPreview(page, '.recap-poster img', expected);
       if (process.env.SHOTS) {
         await page.screenshot(`${process.env.SHOTS}/poster-${width}.png`);
         if (width === 420) {
@@ -1147,28 +1135,53 @@ test('Offline gehört, wieder online, Stopp schlägt fehl, nach Neustart genau e
   }
 });
 
-async function swipeAndTestShare(page, selector) {
+// Den Download vor dem Speichern abfangen, auch wenn erst noch ein PNG erzeugt wird.
+async function savedImage(page, selector) {
+  await page.run(() => document.addEventListener('click', function intercept(e) {
+    if (!e.target.matches('a[download]')) return;
+    e.preventDefault();
+    window.savedCard = e.target.href;
+    document.removeEventListener('click', intercept, true);
+  }, true));
+  await page.click(selector);
+  await page.waitFor('!!window.savedCard', 'Bild gespeichert');
+  return page.run(async () => {
+    const blob = await (await fetch(window.savedCard)).blob();
+    delete window.savedCard;
+    const image = await createImageBitmap(blob);
+    return [blob.type, image.width, image.height];
+  });
+}
+
+async function checkPreview(page, selector, [width, height]) {
+  await page.waitFor(`document.querySelector("${selector}")?.naturalWidth > 0`, 'Vorschau geladen');
+  assert.deepEqual(await page.run((s) => {
+    const img = document.querySelector(s);
+    return [img.naturalWidth, img.naturalHeight];
+  }, selector), [width, height]);
+}
+
+async function swipeAndTestShare(page, selector, expected) {
   const { x, y } = await page.center(selector);
   // Ziehen mit gedrückter Taste: ohne button: 'left' gilt die Bewegung als losgelassen und die Erfassung endet
   await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y: y + 145, button: 'left', buttons: 1, clickCount: 1 });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y + 70, button: 'left', buttons: 1 });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
-  await page.waitFor('document.querySelector(".wrapped-share[open] .ws-preview img")?.naturalWidth === 1080', 'Karte teilen');
+  await checkPreview(page, '.wrapped-share[open] .ws-preview img', expected);
   await page.click('.ws-actions .ws-send');
+  await checkPreview(page, '.ws-preview img', [1080, 1920]);
   await page.click('.ws-compose textarea');
   await page.cdp('Input.insertText', { text: 'Unser Song 🔥' });
   await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End' });
   await page.click('.ws-head button[aria-label="Zurück"]');
   await page.click('.ws-actions .ws-send');
+  await checkPreview(page, '.ws-preview img', [1080, 1920]);
   assert.equal(await page.eval('document.querySelector(".ws-compose textarea").value'), 'Unser Song 🔥');
   await page.click('.ws-head button[aria-label="Zurück"]');
-  await page.run(() => document.addEventListener('click', function intercept(e) {
-    if (!e.target.matches('a[download]')) return;
-    e.preventDefault();
-    document.removeEventListener('click', intercept, true);
-  }, true));
-  await page.click('.ws-actions button:first-child');
+  await page.waitFor('!!document.querySelector(".ws-actions")', 'Zurück zur Speicheransicht');
+  await checkPreview(page, '.ws-preview img', expected);
+  assert.deepEqual(await savedImage(page, '.ws-actions button:first-child'), ['image/png', ...expected]);
   await page.waitFor('!document.querySelector(".wrapped-share")', 'Nach Speichern wieder im Rückblick');
   assert.ok(await page.eval(`document.querySelector("${selector}")?.getBoundingClientRect().height > 0`));
 }
@@ -1215,8 +1228,28 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
         await key('ArrowRight');
         await page.waitFor(`${label}?.includes("1 Stunde")`, 'Letzte volle Woche, Minuten');
       }
+      // Die laufende Szene wechselt das Format, auch im angehaltenen Zustand.
+      await page.click('.story-row [aria-label="Anhalten"]');
+      const current = await page.eval(label);
+      for (const [width, height] of [[1280, 720], [820, 1080], [1024, 700]]) {
+        await page.resize(width, height);
+        await page.waitFor(`(() => {
+          const canvas = document.querySelector('.story-stage canvas');
+          return ${width > height ? 'canvas.width > canvas.height' : 'canvas.width < canvas.height'};
+        })()`, 'Leinwand nach Größenwechsel');
+        const layout = await page.run(() => {
+          const stage = document.querySelector('.story-stage');
+          const canvas = stage.querySelector('canvas');
+          return [stage.clientWidth, stage.clientHeight, canvas.clientWidth, canvas.clientHeight, canvas.width / canvas.height];
+        });
+        if (width > height) assert.deepEqual(layout.slice(0, 4), [width, height, width, height]);
+        else assert.ok(Math.abs(layout[0] / layout[1] - 9 / 16) < 0.002);
+        assert.ok(Math.abs(layout[4] - layout[2] / layout[3]) < 0.01);
+        assert.equal(await page.eval(label), current);
+      }
+      await page.resize(1280, 720);
       const beforeShare = await page.eval(label);
-      await swipeAndTestShare(page, '.story-stage canvas');
+      await swipeAndTestShare(page, '.story-stage canvas', [1920, 1080]);
       assert.equal(await page.eval(label), beforeShare);
       await key('End');
       await page.waitFor('!!document.querySelector(".story-foot")', 'Übersicht angesprungen');
@@ -1224,6 +1257,7 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
       await page.waitFor(`${label}?.includes("Dein Top-Album, Album, Eine Band, 7 Mal")`, 'Album ohne Cover');
       await key('End');
       await page.waitFor('!!document.querySelector(".story-foot")', 'Zurück zur Übersicht');
+      assert.deepEqual(await savedImage(page, '.story-foot button'), ['image/png', 1920, 1080]);
       // Gleiche Aufnahmen zählen zusammen
       assert.match(await page.eval(label), /Ein Song, 7 Mal/);
       // Das gezeichnete Bild ist nicht leer und lässt sich auslesen, also auch speichern
@@ -1266,7 +1300,7 @@ test('Jahr mit einem langen Songtitel, fehlendem Cover und reduzierter Bewegung'
     await page.waitFor('document.querySelector(".recap-dial .recap-name")?.innerText === "Minute"', 'Eine Minute');
     await page.click('.recap-tap');
     await page.waitFor('!!document.querySelector(".recap-ranking .cover-empty")', 'Ersatzbild');
-    await swipeAndTestShare(page, '.recap-tap');
+    await swipeAndTestShare(page, '.recap-tap', [1080, 1920]);
     assert.equal(await text(page, '.recap-ranking h2'), title);
     assert.ok(await page.eval('document.querySelector(".recap-content").scrollWidth <= 360'));
     await page.click('.recap-tap');
