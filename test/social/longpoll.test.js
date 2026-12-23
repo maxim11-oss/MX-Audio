@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { startMock, startService, dispose, befriend, assertNoPlayback, pause, USERS } from './helpers.js';
 
 const { alice, bob, carol } = USERS;
-const HOLD = 700;
+// Auf dem Bau-Server (CI) dauert jede Anfrage unter Last ein Vielfaches: dort länger halten, die Prüfungen bleiben gleich
+const HOLD = process.env.CI ? 5000 : 700;
 let mock;
 const services = [];
 before(async () => {

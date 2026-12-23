@@ -42,7 +42,12 @@ jobs:
           packages: platform-tools
 
       - run: npm ci
-      - run: npm test
+      # Nur zwei Testdateien zugleich: Mehr überlastete den Bau-Server, Anfragen brauchten Sekunden, und Tests mit
+      # Zeitgrenzen scheiterten ohne echten Fehler (22.12.2026). Danach steht package.json wieder wie im Commit.
+      - run: |
+          sed -i 's/node --test /node --test --test-concurrency=2 /' package.json
+          npm test
+          git checkout package.json
       - run: npm run android:sync
 
       # Der Schlüssel liegt als Secret im Repo (MXAUDIO_KEYSTORE_BASE64 und MXAUDIO_KEYSTORE_PASSWORD),
