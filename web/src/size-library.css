@@ -147,6 +147,68 @@
   }
 }
 
+/* Mehr Luft und weniger Symbole (24.12.2026, Maxim: „mehr Abstand wie bei Spotify, räum die Icons auf“).
+   Sortierzeile: nur das Wort der gewählten Sortierung in Grau (wie Spotify „Zuletzt“), ohne Pfeil der Auswahlliste und
+   ohne eigenes Sortiersymbol; rechts bleibt allein der Umschalter der Ansicht. Raster: kein Stecknadel-Symbol unter den
+   Kacheln (Angeheftetes steht ohnehin vorn), kleinere Schrift, mehr Abstand zwischen den Reihen. */
+@media (min-width: 761px) {
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .side-chips {
+    padding-bottom: 12px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar {
+    padding: 0 0 4px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar .lib-sort > svg {
+    display: none;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar .lib-sort select {
+    appearance: none;
+    padding: 0 4px;
+    color: var(--dim);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar .lib-sort select:hover,
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar .lib-sort select:focus-visible {
+    color: var(--ink);
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar > .icon-btn,
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar .lib-view {
+    color: var(--dim);
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar > .icon-btn:hover,
+  html:not(.touch) .side-nav:not(.collapsed) .side-library .lib-bar .lib-view:hover {
+    color: var(--ink);
+  }
+
+  /* Raster: Reihen 24 px auseinander, Spalten wie bisher; Name 15 px, Untertitel 13 px */
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid {
+    gap: 24px 12px;
+    padding-top: 12px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .lib-row {
+    contain-intrinsic-size: auto 196px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card > .cover,
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card > .liked-art,
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card > .mix-art {
+    margin-bottom: 10px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card strong {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card small {
+    margin-top: 2px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  html:not(.touch) .side-nav:not(.collapsed) .side-lib.view-grid .card small > .pin-mark {
+    display: none;
+  }
+}
+
 /* Schmale Leiste: das runde Plus ist ebenfalls 36 px */
 @media (min-width: 761px) and (max-width: 1500px) {
   html:not(.touch) .side-nav:not(.collapsed) .create-btn {
