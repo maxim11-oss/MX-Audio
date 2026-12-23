@@ -161,6 +161,10 @@ html:not(.touch) .shell .now-panel-card {
   .np .np-aura canvas {
     opacity: 0.16;
   }
+  .np-aura,
+  .np-aura::after {
+    --np-boden: inherit;
+  }
   .np-aura::after {
     background: linear-gradient(180deg, transparent 45%, var(--np-boden) 92%);
   }

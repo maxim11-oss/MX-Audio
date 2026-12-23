@@ -4,8 +4,11 @@
 export const BLOCK = 10;
 // Erst ab so vielen Zeilen lohnt das Fenster, kürzere Listen stehen ganz da
 export const WINDOW_FROM = 60;
-// So viele Zeilen stehen im ersten Zeichnen, bevor die Stelle der Liste bekannt ist
-export const FIRST_ROWS = 40;
+// So viele Zeilen stehen im ersten Zeichnen, bevor die Stelle der Liste bekannt ist. Mehr als auf ein Handy passen, aber
+// nicht mehr als nötig: Sie entstehen alle, bevor die Seite aufgeht. Reichen sie nicht bis zum Rand, kommt der Rest sofort.
+export const FIRST_ROWS = 20;
+// Erst danach folgt der Vorlauf unter dem Bild (AHEAD): Dann ist die Seite schon hereingekommen
+export const AHEAD_AFTER_MS = 300;
 // Vorlauf über und unter dem Bild, und ab wann ein Block wieder geht. Der Abstand dazwischen verhindert, dass beim Hin und
 // Her an einer Grenze immer dieselben Zeilen entstehen und verschwinden.
 export const AHEAD = 1200;

@@ -46,13 +46,20 @@
 
 /* ── 3. Farbe des großen Players gleitet ───────────────────────────────────── */
 /* Als Farbe angemeldet, lässt sich der Wert überblenden. Nur der Player selbst liest beide (player-phone.css,
-   player-tablet.css, wumms.css), deshalb inherits: false: Beim Überblenden rechnet nur dieses eine Element neu. */
+   player-tablet.css, wumms.css), deshalb inherits: false: Beim Überblenden rechnet nur dieses eine Element neu.
+   Was daraus abgeleitet wird (--np-boden, licht.css), darf auch nicht vererbt werden: Sonst ändert sich in jedem Bild ein
+   geerbter Wert, und der ganze Player rechnet eine Sekunde lang mit. */
 @property --np-top {
   syntax: '<color>';
   inherits: false;
   initial-value: #121212;
 }
 @property --np-glow {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #121212;
+}
+@property --np-boden {
   syntax: '<color>';
   inherits: false;
   initial-value: #121212;

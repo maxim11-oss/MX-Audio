@@ -520,7 +520,9 @@ function PlaylistSuggestions({ id, name, have }) {
     });
   };
 
-  const isNew = useMemo(() => newPlaylistTracks(have), [have]);
+  // Erst mit den Empfehlungen: Der Vergleich geht über die ganze Playlist und hielt sonst schon das Öffnen auf
+  const loaded = Boolean(rows);
+  const isNew = useMemo(() => (loaded ? newPlaylistTracks(have) : null), [loaded, have]);
   const shown = rows?.filter(isNew);
   // Antippen spielt den Titel wie bei Spotify; danach laufen die übrigen Empfehlungen weiter
   const player = usePlayerActions();

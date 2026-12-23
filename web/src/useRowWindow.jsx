@@ -4,7 +4,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import './list-window.css';
-import { BLOCK, blockOf, blocksOf, cellPieces, FIRST_ROWS, GRID_BLOCK, gridRowOf, gridRows, piecesOf, planWindow, WINDOW_FROM } from './rowWindow.js';
+import { AHEAD_AFTER_MS, BLOCK, blockOf, blocksOf, cellPieces, FIRST_ROWS, GRID_BLOCK, gridRowOf, gridRows, piecesOf, planWindow, WINDOW_FROM } from './rowWindow.js';
 
 // Zuletzt gemessene Zeilenhöhe je Art der Liste: So stimmt die Höhe beim nächsten Öffnen schon im ersten Zeichnen, und
 // die Seite findet beim Zurückgehen genau an ihre Stelle. knownGrid: dasselbe für die Form eines Rasters.
@@ -101,6 +101,8 @@ export function useRowWindow({ total, kind, scroller, off = false, hold = null, 
     }
     for (let i = 0; i < starts.length - 1; i++) if (starts[i][0] !== -1) measured.current.set(starts[i][0], starts[i + 1][1] - starts[i][1]);
   };
+  // Liste gerade aufgegangen: nur ergänzen, was im Bild fehlt. Der Vorlauf wartet, bis die Seite steht (AHEAD_AFTER_MS)
+  const opening = useRef(true);
   const update = useRef(null);
   update.current = (box, now = false) => {
     const node = list.current;
@@ -110,7 +112,7 @@ export function useRowWindow({ total, kind, scroller, off = false, hold = null, 
     if (!start) return;
     const top = box.getBoundingClientRect().top - topOf(start);
     const { next, urgent } = planWindow(state.shown, { top, bottom: top + box.clientHeight, total: state.rows, rowHeight: state.rowHeight, measured: measured.current, size: state.size });
-    if (next === state.shown) return;
+    if (next === state.shown || (opening.current && !urgent)) return;
     remember();
     // Die Zeile mit dem Fokus bleibt: Sonst fiele er auf die Seite, und Pfeiltasten und offene Menüs wären weg
     const row = node.contains(document.activeElement) ? own().find((item) => item.contains(document.activeElement)) : null;
@@ -180,6 +182,18 @@ export function useRowWindow({ total, kind, scroller, off = false, hold = null, 
   useLayoutEffect(() => {
     if (on) update.current(list.current?.closest(scroller), true);
   }, [on, scroller, total, rowHeight, grid, cells?.cols, cells?.head]);
+
+  useLayoutEffect(() => {
+    if (!on) return undefined;
+    const timer = setTimeout(() => {
+      opening.current = false;
+      update.current(list.current?.closest(scroller));
+    }, AHEAD_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      opening.current = true;
+    };
+  }, [on, scroller]);
 
   // Zeile i ins Dokument holen, damit sie den Fokus bekommen kann (Pfeiltasten, Pos1, Ende)
   const reveal = useCallback((i) => {

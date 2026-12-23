@@ -70,16 +70,22 @@ export const sameName = (a, b) => {
   return left !== '' && left === fold(b);
 };
 
+// Länge zuerst: "Crosby, Stills, Nash & Young" vor "Crosby, Stills & Nash"
+const longestFirst = (names) => names.map(clean).filter(Boolean).sort((a, b) => b.length - a.length);
+const WHOLE_SORTED = longestFirst(WHOLE_NAMES);
+
 // "A, B & C" → [{ name: 'A', sep: '' }, { name: 'B', sep: ', ' }, { name: 'C', sep: ' & ' }]
 // known: Namen, die ganz bleiben sollen (zusätzlich zu den fest eingebauten). Ein ganzer Name zählt nur, wenn
 // danach ein Trenner oder das Ende folgt. Ohne Trenner im Text kommt genau ein Name zurück.
 export function splitArtistNames(text, known = []) {
   const source = String(text ?? '').trim();
   if (!source) return [];
-  const whole = [...known, ...WHOLE_NAMES]
-    .map(clean)
-    .filter(Boolean)
-    .sort((a, b) => b.length - a.length);
+  // Fast jeder Titel hat genau einen Namen. Beim Öffnen einer großen Playlist läuft das für jeden davon
+  if (!SEPARATOR_AT.test(source)) {
+    const name = clean(source);
+    return name ? [{ name, sep: '' }] : [];
+  }
+  const whole = known.length ? longestFirst([...known, ...WHOLE_NAMES]) : WHOLE_SORTED;
   const out = [];
   let pos = 0;
   let sep = '';
@@ -205,14 +211,14 @@ const isWhole = (name) => WHOLE_FOLDED.has(fold(name));
 // Eindeutige Trenner (", " "; " " feat. ") zerlegen auch ohne Beweis: Jellyfin legt aus "Kanye West, Ty Dolla $ign"
 // einen einzigen Künstler an, obwohl es zwei sind. In Maxims Bibliothek (12.12.: 732 solche Namen) ist jeder ein
 // Sammeleintrag, bis auf "Tyler, The Creator" (WHOLE_NAMES). " & " bleibt dabei ganz: "Lucry & Suena".
-function clearParts(name) {
+const clearParts = memo((name) => {
   const out = [];
   for (const part of artistParts(name)) {
     if (out.length && part.sep.trim() === '&') out[out.length - 1] += part.sep + part.name;
     else out.push(part.name);
   }
   return out.length > 1 ? out : null;
-}
+});
 
 // list: [{ id, name }]. An eindeutigen Trennern wird immer zerlegt (clearParts), sonst nur mit Beweis: Ein Teil des
 // Sammelnamens steht noch einmal als eigener Eintrag in der Liste oder ist (nur bei "/" und ";") der Albumkünstler.

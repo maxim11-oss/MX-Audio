@@ -3,9 +3,11 @@ package local.musikapp;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private final SmoothTouch smooth = new SmoothTouch(this);
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -37,7 +39,14 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         // Nur im Vordergrund steuern die Tasten ein anderes Gerät; das Web schaltet es danach wieder ein
         VolumeKeysPlugin.release();
+        smooth.stop();
         super.onPause();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        smooth.touched(event);
+        return super.dispatchTouchEvent(event);
     }
 
     @Override

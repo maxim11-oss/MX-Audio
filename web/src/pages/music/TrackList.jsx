@@ -330,7 +330,14 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
     anchor.current = null;
   }, [items.length]);
   // Einträge mit Missing stehen nur als Platzhalter in der Liste (fehlende Titel einer importierten Playlist)
-  const tracks = useMemo(() => items.map((item) => (item.Missing ? null : toTrack(item))), [items]);
+  // Erst umrechnen, wenn eine Zeile oder die Auswahl den Titel braucht: Bei langen Playlists stand das Öffnen sonst still
+  const trackAt = useMemo(() => {
+    const made = new Map();
+    return (i) => {
+      if (!made.has(i)) made.set(i, !items[i] || items[i].Missing ? null : toTrack(items[i]));
+      return made.get(i);
+    };
+  }, [items]);
   // Schlüssel hängen am Titel, nicht an der Stelle: Beim Suchen, Sortieren und Entfernen behalten die Zeilen ihr Cover
   const keys = useMemo(() => queueKeys(items.map((item) => ({ id: item.Missing ? `missing-${item.Artist}-${item.Name}` : item.Id }))), [items]);
   // Die Köpfe der ersten Titel liegen beim Abspielen schon auf der Platte des Servers (server/headCache.js)
@@ -405,8 +412,8 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
       clear();
     }
   };
-  const chosen = [...selected].sort((a, b) => a - b).filter((n) => tracks[n]);
-  const chosenTracks = chosen.map((n) => tracks[n]);
+  const chosen = [...selected].sort((a, b) => a - b).filter((n) => trackAt(n));
+  const chosenTracks = chosen.map((n) => trackAt(n));
   const forPlaylist = chosen.map((n) => items[n]).filter((item) => !item.spotify && !item.local);
   const [who, setWho] = useState(null); // { item, anchor }: wer den Titel wie oft gehört hat (PlaysWho.jsx)
   const closeWho = useCallback(() => setWho(null), []);
@@ -484,12 +491,12 @@ export function TrackList({ items, numbered, showAlbum, showPlays: playsProp, pl
           <TrackRow
             key={keys[i]}
             item={item}
-            track={tracks[i]}
+            track={trackAt(i)}
             i={i}
             number={numbered ? (item.IndexNumber ?? i + 1) : i + 1}
             current={current}
             playing={current && playing}
-            favorite={isFavorite(tracks[i])}
+            favorite={isFavorite(trackAt(i))}
             downloaded={downloadedIds.has(item.Id)}
             selected={selected.has(i)}
             bulk={selected.has(i) && chosen.length > 1}
