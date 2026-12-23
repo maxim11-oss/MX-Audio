@@ -116,6 +116,9 @@ function cleanTrack(track) {
     hasLyrics: Boolean(track.hasLyrics),
     gainDb: gain(track.gainDb),
     albumGainDb: gain(track.albumGainDb),
+    // Von der App ausgesucht statt selbst angemacht: angehängt (Name des Songs, zu dem es passt) oder Vorschlag aus Smart Shuffle
+    ...(typeof track.radioFrom === 'string' && track.radioFrom && { radioFrom: text(track.radioFrom, 100) }),
+    ...(track.suggested === true && { suggested: true }),
   };
 }
 

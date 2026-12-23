@@ -42,3 +42,24 @@ export function pickMore(items, queue, limit = MORE_LIMIT) {
 
 // Herkunft eines angehängten Titels (t.radioFrom = Name des Songs, zu dem der Mix gehört), sonst null
 export const moreOrigin = (t) => (t?.radioFrom ? { label: 'Radio', name: `Radio zu ${t.radioFrom}` } : null);
+
+// ── Ausschnitt einer langen Reihe ────────────────────────────
+// Beim Umziehen (castWindow) und beim Merken (useSession) geht nur ein Ausschnitt mit. So viele selbst angemachte Titel sollen
+// darin stehen, sonst fehlt der nächsten Auswahl nach vielen angehängten Titeln die Grundlage (matchingTracks).
+export const OWN_KEPT = 30;
+const isOwn = (t) => Boolean(t) && !t.radioFrom && !t.suggested;
+
+// Die Stellen des Ausschnitts: höchstens limit ab start. Stehen dort zu wenige eigene Titel, kommen die letzten davor dazu;
+// ist kein Platz, weichen dafür die ältesten angehängten vor dem laufenden (at). fits: Kann der Titel überhaupt mit?
+export function sliceWithOwn(list, at, start, limit, fits = Boolean) {
+  const base = list.slice(start, start + limit).map((_, n) => start + n);
+  const usable = (n) => isOwn(list[n]) && Boolean(fits(list[n]));
+  const missing = OWN_KEPT - base.filter(usable).length;
+  if (start <= 0 || missing <= 0) return base;
+  const earlier = [];
+  for (let n = start - 1; n >= 0 && earlier.length < missing; n--) if (usable(n)) earlier.unshift(n);
+  const room = limit - base.length;
+  const drop = new Set(base.filter((n) => n < at && !isOwn(list[n])).slice(0, Math.max(0, earlier.length - room)));
+  const free = room + drop.size;
+  return [...(free ? earlier.slice(-free) : []), ...base.filter((n) => !drop.has(n))];
+}

@@ -38,7 +38,8 @@
   /* Buchstabenleiste am rechten Rand, zwischen Chips und Mini-Player */
   .alpha-rail {
     position: fixed;
-    top: 132px;
+    /* Unter der Sortierzeile: Darüber lag sie auf dem Knopf für Liste und Raster */
+    top: 152px;
     right: 0;
     bottom: 152px;
     z-index: 5;

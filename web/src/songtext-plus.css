@@ -10,10 +10,11 @@
 .ly-none {
   --ly-size: clamp(1.75rem, 2.75vw, 2.75rem);
   --ly-pad: 0.75rem;
-  /* Auch auf der hellsten Fläche am Handy (weißes Cover, #4d4d4d) mindestens 4,5:1 */
-  --ly-next: 0.82;
-  --ly-far: 0.7;
-  --ly-past: 0.63;
+  /* Man sieht auf einen Blick, welche Zeile läuft: Nur sie ist weiß, alle anderen stehen höchstens halb so stark da. Mit
+     0,82 und mehr war das nicht zu unterscheiden. Wer blättert, liest alles hell (data-free unten) */
+  --ly-next: 0.5;
+  --ly-far: 0.42;
+  --ly-past: 0.34;
 }
 .lyrics-dock :is(.np-lyrics, .ly-wait, .ly-none) {
   --ly-size: 1.6875rem;
@@ -22,11 +23,6 @@ html.touch .np-side :is(.np-lyrics, .ly-wait, .ly-none) {
   --ly-pad: 0px;
 }
 /* Der treibende Hintergrund am PC wird bei hellen Covern heller als alle anderen Flächen */
-.np.flow :is(.np-lyrics, .ly-wait, .ly-none) {
-  --ly-next: 0.92;
-  --ly-far: 0.8;
-  --ly-past: 0.73;
-}
 .np.flow :is(.queue-now-row small, .np-queue small, .np-queue .mono, .queue-end) {
   color: color-mix(in srgb, var(--ink) 88%, transparent);
 }
@@ -140,7 +136,7 @@ html.touch .np-side :is(.np-lyrics, .ly-wait, .ly-none) {
   font-size: 0.875rem;
   line-height: 1.4;
   color: var(--ink);
-  opacity: var(--ly-next);
+  opacity: 0.86;
 }
 .ly-text {
   max-width: 34em;
@@ -217,7 +213,7 @@ html.touch .np-side .ly-wait {
 .ly-none small {
   font-size: 0.9375rem;
   line-height: 1.4;
-  opacity: var(--ly-next);
+  opacity: 0.86;
 }
 .ly-none .link {
   min-height: 44px;

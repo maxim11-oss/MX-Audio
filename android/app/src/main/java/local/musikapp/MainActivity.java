@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShareImagePlugin.class);
         registerPlugin(StatsWidgetPlugin.class);
         registerPlugin(AutoPlugin.class);
+        registerPlugin(ScreenshotPlugin.class);
         super.onCreate(savedInstanceState);
         // Ersetzt das Plugin gleichen Namens aus dem Paket: Es würde die App beenden, wenn Musik im Hintergrund beginnt
         getBridge().registerPlugin(SafeMediaSessionPlugin.class);

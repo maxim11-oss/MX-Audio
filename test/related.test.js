@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import express from 'express';
 import { createRelated } from '../server/related.js';
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mx-related-'));
@@ -52,4 +53,21 @@ test('Verwandte: „zu viele Anfragen“ (Status 200 mit error) wird nicht als �
   await assert.rejects(related.find('Feng'), /Quota/);
   busy = false;
   assert.deepEqual(await related.find('Feng'), ['fakemink']);
+});
+
+test('Verwandte: mit wait kommt, was schon da ist; der Rest wird fertig geholt und gemerkt', async (t) => {
+  const { fetchImpl } = deezer([{ id: 1, name: 'Feng', nb_fan: 5 }, { id: 2, name: 'Yeat', nb_fan: 5 }], { 1: ['fakemink'], 2: ['Ken Carson'] });
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const related = createRelated(folder(), { fetchImpl: async (url) => {
+    if (url.includes('q=Yeat')) await held;
+    return fetchImpl(url);
+  } });
+  const server = express().use('/', related.router).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once('listening', resolve));
+  const get = async (query) => (await (await fetch(`http://127.0.0.1:${server.address().port}/?${query}`, { signal: AbortSignal.timeout(3000) })).json()).related;
+  assert.deepEqual(await get('artist=Feng&artist=Yeat&wait=50'), [['fakemink'], []]);
+  release();
+  assert.deepEqual(await get('artist=Feng&artist=Yeat'), [['fakemink'], ['Ken Carson']]);
 });

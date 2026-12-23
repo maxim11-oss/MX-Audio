@@ -70,7 +70,7 @@ const jellyfin = {
     fetch(JELLYFIN + pathname, { ...init, headers: { ...init.headers, Authorization: `MediaBrowser Token="${token}"` }, signal: timeoutSignal(15000) }),
 };
 // Die Titellängen liegen auf der Platte: Nach einem Neustart müssen nicht alle je gehörten Titel neu geholt werden
-const stats = createStats(jellyfin.admin, { lengthsFile: path.join(DATA_DIR, 'lengths.json') });
+const stats = createStats(jellyfin.admin, { lengthsFile: path.join(DATA_DIR, 'lengths.json'), namesFor: (viewer) => friends.namesFor(viewer) });
 
 async function lidarr(pathAndQuery, { method = 'GET', body, timeout = 30000 } = {}) {
   const response = await fetch(`${LIDARR}/api/v1/${pathAndQuery}`, {
@@ -370,7 +370,7 @@ async function lookupTrack(me, id) {
 }
 
 const friends = createFriends({ store, directory, hooks, enforce: limits.enforce, lookupTrack, stats, isHidden: (id) => hidden.has(id) });
-const chat = createChat({ store, directory, friends, enforce: limits.enforce, lookupTrack, holdMs: WAIT_MS });
+const chat = createChat({ store, friends, enforce: limits.enforce, lookupTrack, holdMs: WAIT_MS });
 const shares = createShares({ store, jf: jellyfin, directory, friends, enforce: limits.enforce, sweepEvery: Number(process.env.SWEEP_MS) || undefined });
 // Gemeinsam hören (jam.js): nur unter Freunden, nur im Arbeitsspeicher
 const jam = createJam({ friends, holdMs: WAIT_MS });
@@ -483,7 +483,7 @@ const server = http.createServer(async (req, res) => {
     // Hinter einem Reverse Proxy kommt der Pfad mit oder ohne Vorsilbe an
     const pathname = url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname;
     const route = `${req.method} ${pathname}`;
-    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, folders: true, jam: true, recap: true, live: true });
+    if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, folders: true, jam: true, recap: true, live: true, names: true });
 
     // Falsche Anmeldungen zählen je Adresse und Zugang (nur Zugänge in gültiger Form, die Jellyfin ablehnt). Wer
     // einen Zugang zu oft falsch benutzt, wartet; ein von Jellyfin schon bestätigter Zugang wird nie gesperrt, auch

@@ -85,7 +85,9 @@ test('Playlist-Suche hat nach einem Tipp keinen Rahmen und per Tab genau einen',
     await phone.waitFor(`getComputedStyle(document.querySelector('.view-playlist')).opacity === "1"`);
     // Erst tippen, wenn AddSongs selbst zuhört. Deferred hört vorher nur einmal und lädt den Dialog nach.
     await listening(phone, 'app:playlist-add-songs');
-    await phone.tap('.view-playlist button[aria-label="Titel hinzufügen"]');
+    // Am Handy steht „Titel hinzufügen“ im Menü der Playlist
+    await phone.tap('.view-playlist .actions button[aria-label="Weitere Aktionen"]');
+    await phone.tap(`js:[...document.querySelectorAll('.sheet [role="menuitem"]')].find((row) => row.textContent === 'Titel hinzufügen')`);
     const field = 'dialog.pl-add[open] .pl-search input[type="search"]';
     await phone.tap(field);
     await phone.waitFor(`document.activeElement === document.querySelector('${field}')`, 'Suchfeld hat den Fokus');

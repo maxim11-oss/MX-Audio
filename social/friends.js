@@ -1,6 +1,7 @@
 import { ID, fail, notFound, pairKey, otherOf, norm } from './store.js';
 import { LIMITS, MAX_FRIENDS, MAX_OPEN_REQUESTS, cleanText } from './limits.js';
 import { commonListening } from './gemeinsam.js';
+import { createNames } from './names.js';
 
 // Konten, Profile und Beziehungen. Wer fragt, kommt immer aus whoIs() des Dienstes (me); Felder im Body
 // zählen nie als Identität. Nicht erlaubter Zugriff ist immer ein einheitliches 404.
@@ -11,7 +12,7 @@ const TOP_DAYS = 30;
 const TOP_MAX = 10;
 const SEARCH_MIN = 2;
 const SEARCH_MAX = 8;
-const DEFAULTS = Object.freeze({ bio: '', favoriteTrackId: null, showNow: true, showRecent: false, showTop: true, pinnedPlaylistIds: [] });
+const DEFAULTS = Object.freeze({ displayName: '', bio: '', favoriteTrackId: null, showNow: true, showRecent: false, showTop: true, pinnedPlaylistIds: [] });
 const bad = () => fail(400, 'Ungültige Anfrage.');
 
 // Alle Jellyfin-Konten mit aktiv/deaktiviert, über den API-Schlüssel des Dienstes und kurz gemerkt
@@ -36,7 +37,12 @@ export function createDirectory(fetchAdmin, ttl = 30_000) {
       throw err;
     }
   }
-  return { all, get: async (id) => (await all()).get(id) || null, invalidate: () => (cache = null) };
+  // Die zuletzt geladene Liste, ohne zu warten (null vor dem ersten Laden); eine alte wird nebenbei erneuert
+  function peek() {
+    if (!cache || Date.now() - cache.at >= ttl) all().catch(() => {});
+    return cache?.map || null;
+  }
+  return { all, peek, get: async (id) => (await all()).get(id) || null, invalidate: () => (cache = null) };
 }
 
 // hooks.onEnd(me, anderes Konto): läuft, wenn eine Beziehung endet (Thread löschen, Freigaben entziehen)
@@ -53,6 +59,7 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
   const blockedWith = (id) => entries(id).filter(([, r]) => r.state === 'blocked').map(([other]) => other);
   const byName = (a, b) => a.name.localeCompare(b.name);
   const profileOf = (id) => ({ ...DEFAULTS, ...social.profiles[id] });
+  const names = createNames({ store, directory, isFriends });
 
   // Aktives Konto und bestätigter Freund, sonst 404
   async function requireFriend(meId, id) {
@@ -68,7 +75,9 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
   const befriended = (me, other) => hooks.onFriend?.(me, other);
 
   // ── eigenes Profil ──
-  const ownView = (me) => ({ id: me.id, name: me.name, ...profileOf(me.id) });
+  // name: wie Freunde es sehen, accountName: der Jellyfin-Name (daran erkennt die App, dass der Dienst Anzeigenamen kennt)
+  const ownName = async (me) => (names.wish(me.id) && (await names.namesFor(me.id).catch(() => null))?.(me.id)) || me.name;
+  const ownView = async (me) => ({ id: me.id, name: await ownName(me), accountName: me.name, ...profileOf(me.id) });
 
   async function updateMe(me, body) {
     // Den Lieblingstitel zuerst nachschlagen: Speichert inzwischen ein anderes Gerät, geht dessen Änderung sonst verloren
@@ -79,7 +88,9 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
       // Mit dem eigenen Zugang geprüft: Der Titel muss es in der Bibliothek geben
       if (!(await lookupTrack(me, favorite))) throw fail(400, 'Dieser Titel wurde nicht gefunden.');
     }
+    const accounts = 'displayName' in body ? await directory.all() : null;
     const next = profileOf(me.id);
+    if (accounts) next.displayName = names.check(accounts, me, body.displayName);
     if ('bio' in body) {
       if (typeof body.bio !== 'string') throw bad();
       next.bio = cleanText(body.bio);
@@ -112,6 +123,9 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
     const q = cleanText(query ?? '').slice(0, 64).toLocaleLowerCase();
     if ([...q].length < SEARCH_MIN) return [];
     const all = await directory.all();
+    // Gesucht und gezeigt wird der Kontoname; Freunde findet man auch unter ihrem Anzeigenamen (displayName)
+    const nameOf = await names.namesFor(me.id, all);
+    const hits = (name) => name.toLocaleLowerCase().includes(q);
     const state = (id) => {
       const r = rel(me.id, id);
       if (!r) return 'none';
@@ -120,20 +134,21 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
       return 'blocked';
     };
     return [...all.values()]
-      .filter((user) => user.active && user.id !== me.id && user.name.toLocaleLowerCase().includes(q))
+      .filter((user) => user.active && user.id !== me.id && (hits(user.name) || hits(nameOf(user.id))))
       .filter((user) => !(rel(me.id, user.id)?.state === 'blocked' && rel(me.id, user.id).by.includes(user.id)))
       .sort((a, b) => Number(b.name.toLocaleLowerCase().startsWith(q)) - Number(a.name.toLocaleLowerCase().startsWith(q)) || byName(a, b))
       .slice(0, SEARCH_MAX)
-      .map((user) => ({ id: user.id, name: user.name, relation: state(user.id) }));
+      .map((user) => ({ id: user.id, name: user.name, relation: state(user.id), ...(nameOf(user.id) !== user.name && { displayName: nameOf(user.id) }) }));
   }
 
   // ── Beziehungen ──
   async function list(me) {
     const all = await directory.all();
+    const nameOf = await names.namesFor(me.id, all);
     const out = { friends: [], incoming: [], outgoing: [], blocked: [] };
     for (const [id, r] of entries(me.id)) {
       const user = all.get(id);
-      const base = { id, name: user?.name || 'Unbekannt' };
+      const base = { id, name: nameOf(id) || 'Unbekannt' };
       if (r.state === 'friends') out.friends.push({ ...base, active: Boolean(user?.active), since: r.since });
       else if (r.state === 'pending') {
         if (r.from === me.id) out.outgoing.push({ ...base, at: r.at });
@@ -231,13 +246,10 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
   // ── Profile anderer ──
   async function profile(me, id) {
     if (typeof id !== 'string' || !ID.test(id)) throw notFound();
-    let user = me;
-    if (id !== me.id) {
-      await requireFriend(me.id, id);
-      user = await directory.get(id);
-    }
+    if (id !== me.id) await requireFriend(me.id, id);
+    const name = id === me.id ? await ownName(me) : (await names.namesFor(me.id))(id);
     const p = profileOf(id);
-    const out = { id, name: user.name, bio: p.bio, favoriteTrackId: p.favoriteTrackId, pinnedPlaylistIds: p.pinnedPlaylistIds, showNow: p.showNow, showRecent: p.showRecent, showTop: p.showTop };
+    const out = { id, name, bio: p.bio, favoriteTrackId: p.favoriteTrackId, pinnedPlaylistIds: p.pinnedPlaylistIds, showNow: p.showNow, showRecent: p.showRecent, showTop: p.showTop };
     if (id !== me.id) out.since = rel(me.id, id).since;
     // Was gerade läuft, steht nur da, wenn das Konto es zeigt und seine Hördaten teilt (das eigene Profil sieht man ganz)
     // Höchstens 2 s: Die Abfragen an Playback Reporting laufen nacheinander (stats.js), und rechnet gerade eine große
@@ -291,5 +303,5 @@ export function createFriends({ store, directory, hooks, enforce, lookupTrack, s
     return { visible: true, ...out, artists: out.artists.map((artist) => ({ ...artist, hasImage: pictured.has(artist.id) })) };
   }
 
-  return { requireFriend, isFriends, friendIds, blockedWith, ownView, updateMe, search, list, request, accept, decline, remove, block, unblock, profile, recent, top, common, profileOf };
+  return { requireFriend, isFriends, friendIds, blockedWith, ownView, updateMe, search, list, request, accept, decline, remove, block, unblock, profile, recent, top, common, profileOf, namesFor: names.namesFor, nameNow: names.nameNow };
 }

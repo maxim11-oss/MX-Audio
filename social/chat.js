@@ -38,7 +38,7 @@ function cardImage(value) {
   throw bad();
 }
 
-export function createChat({ store, directory, friends, enforce, lookupTrack, holdMs = 25_000 }) {
+export function createChat({ store, friends, enforce, lookupTrack, holdMs = 25_000 }) {
   const { social } = store;
   const waiters = new Map(); // Konto → Set({ key, finish }), je offenem Chat eines Geräts einer
   const drop = (id, entry) => {
@@ -168,14 +168,14 @@ export function createChat({ store, directory, friends, enforce, lookupTrack, ho
 
   // Alle Threads mit Nachrichten zu bestätigten Freunden, neueste zuerst
   async function threads(me) {
-    const all = await directory.all();
+    const nameOf = await friends.namesFor(me.id);
     return friends
       .friendIds(me.id)
       .map((id) => ({ id, t: social.threads[pairKey(me.id, id)] }))
       .filter(({ t }) => t?.last > 0 && t.lastAt)
       .map(({ id, t }) => ({
         friendId: id,
-        name: all.get(id)?.name || 'Unbekannt',
+        name: nameOf(id) || 'Unbekannt',
         last: { id: t.last, from: t.lastFrom, at: t.lastAt, type: t.lastType, preview: t.lastPreview },
         unread: t.unread?.[me.id] || 0,
       }))

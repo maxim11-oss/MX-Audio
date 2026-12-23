@@ -108,6 +108,15 @@ Ab Version 6 meldet `/health` zusätzlich `"social":true`. Alles Neue liegt unte
 - Limits je Konto: 120 Anfragen/min, 20 Nachrichten/min, 10 Freundschaftsanfragen/h, 5 Freigaben/h (429 mit
   `Retry-After`). Falsche Anmeldungen zählen zusätzlich je Adresse (20 in 10 Minuten, danach 429).
 
+### Anzeigename (`displayName` in `/v1/me`, `names.js`)
+
+Ein Konto kann sich für seine Freunde einen Namen geben (`PUT /v1/me` mit `displayName`, leer heißt Kontoname). Freunde
+sehen ihn in allen Antworten im gewohnten Feld `name`, auch mit älteren Apps; wer kein Freund ist, sieht den Jellyfin-Namen.
+Suche und Anfragen laufen über den Kontonamen, Zuordnungen und Rechte über die Kennung (`UPLOAD_USERS` über Kontonamen).
+Höchstens 32 Zeichen, ohne Steuer-, unsichtbare und Schreibrichtungszeichen (400). Wer so heißt oder fast so aussieht wie
+ein anderes Konto oder dessen Anzeigename, bekommt 409. Entsteht später ein Konto mit diesem Namen, gilt wieder der
+Kontoname. `/health` meldet `"names":true`, `/v1/me` nennt zusätzlich `accountName`; fehlt das, blendet die App das Feld aus.
+
 ### „Was wir gemeinsam hören“ (`/v1/profiles/:id/common`)
 
 Im Profil eines Freundes: bis zu 3 Songs und Künstler (die App zeigt drei, der Dienst liefert 6 Künstler, damit

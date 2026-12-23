@@ -1,5 +1,6 @@
 // Bausteine, die Playlistseite und Favoriten teilen: Suche und Sortieren über der Liste, Kopf beim Laden
 import { Icon } from '../../icons.jsx';
+import { useNarrow } from '../../narrow.js';
 import Menu from '../../Menu.jsx';
 import { ListArt } from '../../playlistArt.jsx';
 import { Cover } from '../../Cover.jsx';
@@ -19,14 +20,21 @@ export function ListFilter({ query, onQuery }) {
 }
 
 // sorts: wählbare Sortierungen; noch einmal dieselbe dreht die Richtung
+// Am Handy nur das Symbol; gewählt ist etwas anderes als die eigene Reihenfolge, steht es als Wort daneben
 export function SortMenu({ sort, onSort, sorts = Object.keys(PLAYLIST_SORTS), children }) {
+  const narrow = useNarrow();
   return (
     <div className="pl-sort">
       <Menu
         label={`Sortieren: ${PLAYLIST_SORTS[sort.by].label}`}
-        className="chip-action"
+        className={narrow ? 'lib-sort-btn' : 'chip-action'}
         face={
-          <>
+          narrow ? (
+            <>
+              <Icon name="sort-line" size={24} />
+              {sort.by !== 'custom' && <span>{PLAYLIST_SORTS[sort.by].label}</span>}
+            </>
+          ) : <>
             <Icon name="sort" size={16} />
             <span>
               <span className="pl-sort-word">Sortieren: </span>

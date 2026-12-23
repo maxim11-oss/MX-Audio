@@ -1,6 +1,6 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mixesChecked, playedFor, startAll, UI } from './helpers.mjs';
+import { mixesChecked, playedFor, sleep, startAll, UI } from './helpers.mjs';
 
 
 let stack, browser, stopAll, phone;
@@ -58,6 +58,15 @@ test('Liedzeile bleibt bei Wiederholung stehen, wechselt ohne Layoutsprung und �
     const metrics = await phone.run(layout);
     assert.ok(Math.abs(metrics.center) < 2 && Math.abs(metrics.square) < 1 && metrics.width > 150 && metrics.bottom <= height, JSON.stringify(metrics));
   }
+  // Android vergrößert die Schrift (Anzeige-Einstellung): Die zweite Zeile bleibt ganz
+  await phone.eval('document.documentElement.style.setProperty("text-size-adjust", "130%")');
+  await sleep(300);
+  const zoomed = await phone.run(() => {
+    const line = document.querySelector('.np-live-line.in');
+    return { missing: line.scrollHeight - line.clientHeight, over: line.getBoundingClientRect().height - document.querySelector('.np-live').getBoundingClientRect().height, size: getComputedStyle(line).fontSize };
+  });
+  assert.ok(zoomed.missing <= 1 && zoomed.over <= 1, JSON.stringify(zoomed));
+  await phone.eval('document.documentElement.style.removeProperty("text-size-adjust")');
   await phone.media([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   await seek(11);
   await phone.waitFor('document.querySelector(".np-live-hit").textContent === "Erste Zeile"');

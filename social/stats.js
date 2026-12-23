@@ -89,7 +89,8 @@ function writeLengths(file, lengths) {
 
 // request(pfad, init) fragt Jellyfin und bringt Adresse und Anmeldung selbst mit
 // options.lengthsFile: Datei für die gemerkten Titellängen (optional, siehe oben)
-export function createStats(request, { lengthsFile = null } = {}) {
+// options.namesFor(Konto): liefert (Kennung) → Name, wie dieses Konto andere sieht (Anzeigenamen, names.js; optional)
+export function createStats(request, { lengthsFile = null, namesFor = null } = {}) {
   // Ein einzelner Serverfehler von Jellyfin soll die Auswertung nicht kippen: einmal neu versuchen
   async function jf(pathname, init) {
     const first = await request(pathname, init);
@@ -479,6 +480,12 @@ export function createStats(request, { lengthsFile = null } = {}) {
       return { users: users.filter((user) => !user.Policy?.IsDisabled).map((user) => ({ id: user.Id, name: user.Name })), playing, recent };
     }, { keep: 2 * 60 * 1000 });
 
+  // Freunde stehen mit ihrem Anzeigenamen da; klappt das nicht, bleiben die Kontonamen
+  async function named(viewer, users) {
+    const nameOf = await namesFor?.(viewer).catch(() => null);
+    return nameOf ? users.map((user) => ({ ...user, name: nameOf(user.id) || user.name })) : users;
+  }
+
   const nowEntry = (latest, current) =>
     latest && track(latest.itemId) ? { item: track(latest.itemId), playing: Boolean(current), paused: Boolean(current?.paused), secondsAgo: latest.secondsAgo } : null;
 
@@ -528,7 +535,8 @@ export function createStats(request, { lengthsFile = null } = {}) {
   // Top-Künstler und ihr Top-Titel bleiben leer (die Felder bleiben, ältere Apps lesen sie ungeprüft)
   async function compare(userId, range, hidden = new Set(), hideNow = new Set(), hideTop = new Set()) {
     if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
-    const [people, { users, playing, recent }] = await Promise.all([period(range, userId), now(userId)]);
+    const [people, { users: accounts, playing, recent }] = await Promise.all([period(range, userId), now(userId)]);
+    const users = await named(userId, accounts);
     const names = artistNames();
     const empty = { plays: 0, seconds: 0, tracks: 0, activeDays: 0, items: new Map(), artists: new Map() };
     const me = people.get(userId) || empty;
@@ -668,7 +676,7 @@ export function createStats(request, { lengthsFile = null } = {}) {
       usage(`SELECT UserId, COUNT(*) FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND ${rule.heard} AND ItemId IN (${list.map((id) => `'${id}'`).join(', ')}) GROUP BY 1`),
       now(userId),
     ]);
-    const names = new Map(users.map((user) => [user.id, user.name]));
+    const names = new Map((await named(userId, users)).map((user) => [user.id, user.name]));
     const people = rows
       .map(([id, count]) => ({ id: String(id), plays: Number(count) }))
       .filter((p) => p.plays > 0 && names.has(p.id) && (p.id === userId || !skip.has(p.id)))
@@ -686,7 +694,7 @@ export function createStats(request, { lengthsFile = null } = {}) {
     const target = ID.test(artistId || '') ? { key: 'artistId', id: artistId } : ID.test(albumId || '') ? { key: 'albumId', id: albumId } : null;
     if (!target) return { total: 0, people: [] };
     const [people, { users }] = await Promise.all([period(range, userId), now(userId)]);
-    const names = new Map(users.map((user) => [user.id, user.name]));
+    const names = new Map((await named(userId, users)).map((user) => [user.id, user.name]));
     const out = [];
     for (const [id, person] of people) {
       if (!names.has(id) || (id !== userId && hidden.has(id))) continue;

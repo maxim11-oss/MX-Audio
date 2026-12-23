@@ -67,3 +67,17 @@ export function createMediaFocus({ showTrack, showState, hidden, now: clock = ()
     },
   };
 }
+
+// Stelle für Benachrichtigung und Sperrbildschirm in Sekunden. Das Plugin gibt nur eine geänderte Stelle an Android
+// weiter: Beginnt nach einem Titel der nächste, steht beide Male 0 da, und der Balken liefe beim alten Titel weiter.
+// Deshalb weicht eine gleiche Stelle um eine Millisekunde ab.
+export function createPosition() {
+  let last = -1;
+  return (position, duration) => {
+    const end = Math.floor(duration * 1000);
+    let at = Math.min(Math.max(Math.round(position * 1000), 0), end);
+    if (at === last) at += at < end ? 1 : -1;
+    last = at;
+    return at / 1000;
+  };
+}

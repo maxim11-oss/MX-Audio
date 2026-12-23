@@ -254,6 +254,7 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
                   <Avatar id={user.id} name={user.name} />
                   <span className="soc-who">
                     <strong>{user.name}</strong>
+                    {user.displayName && <small>{user.displayName}</small>}
                   </span>
                   {relation === 'none' && (
                     <button className="secondary soc-small" disabled={busy === user.id} onClick={() => run(user.id, () => sendRequest(user.id), `Anfrage an ${user.name} geschickt`)}>

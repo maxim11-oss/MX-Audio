@@ -3,7 +3,7 @@
 import { App } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import { MediaSession } from '@capgo/capacitor-media-session';
-import { createMediaFocus } from './mediaFocus.js';
+import { createMediaFocus, createPosition } from './mediaFocus.js';
 import { COVER_RETRY, createCoverInline } from './coverInline.js';
 import { autoNow, autoState, setAutoPlayer, startAuto } from './auto.js';
 import { topDialog } from '../topDialog.js';
@@ -93,11 +93,12 @@ async function showTrack(track, artwork) {
   }
 }
 
+const freshPosition = createPosition();
 // position und duration in Sekunden; remote: es läuft auf einem anderen Gerät, hier muss nichts wach bleiben
 function showState({ state, playing, position, duration, remote }) {
   MediaSession.setPlaybackState({ playbackState: state }).catch(() => focus.refused());
   autoState({ playing, hasTrack: state !== 'none', position });
-  if (state !== 'none' && duration > 0) quiet(MediaSession.setPositionState({ duration, position: Math.min(Math.max(position, 0), duration), playbackRate: 1 }));
+  if (state !== 'none' && duration > 0) quiet(MediaSession.setPositionState({ duration, position: freshPosition(position, duration), playbackRate: 1 }));
   // Pausiert mit Titel: Prozessor noch eine Weile wach halten, damit Wiedergabe in der Benachrichtigung greift
   quiet(PlaybackLock.set({ playing: Boolean(playing && !remote), hold: state === 'paused' && !remote }));
 }

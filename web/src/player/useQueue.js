@@ -1,6 +1,7 @@
 // Warteschlange und Zufall: der Stand (Reihe, Stelle, Herkunft) und alles, was die Reihe ändert
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { jf } from '../api.js';
+import { api, jf } from '../api.js';
+import { askRelated, radioTracks } from '../recommendations.js';
 import { afterLook, lookFirst, playOnTarget, queueOnTarget } from '../devices.js';
 import { castWindow } from '../devicesClaim.js';
 import { noticeAction } from '../toast.js';
@@ -169,16 +170,19 @@ export function useQueueActions(R, p) {
     }, 7000);
   }, [queue, index, clearUpcoming]);
 
-  // Radio: Jellyfin stellt passende Titel zu einem Titel, Album oder Künstler zusammen
+  // Radio zu einem Titel, Album oder Künstler (recommendations.js). Zweimal kurz nacheinander gedrückt: Das letzte gilt.
+  const lastRadio = useRef(0);
   const startRadio = useCallback(
     async (itemId) => {
       if (String(itemId).startsWith('local:')) return setError('Radio gibt es nur für Titel aus Jellyfin.');
+      const own = ++lastRadio.current;
       try {
-        const mix = await jf(`Items/${itemId}/InstantMix`, { limit: 80 });
-        if (!mix.Items.length) return setError('Dazu findet Jellyfin keine passenden Titel.');
-        playTracks(mix.Items.map(toTrack), 0, { shuffle: false, from: { label: 'Radio', name: mix.Items[0]?.Name || '' } });
+        const list = await radioTracks(itemId, jf, askRelated(api));
+        if (own !== lastRadio.current) return;
+        if (!list.length) return setError('Dazu findet Jellyfin keine passenden Titel.');
+        playTracks(list.map(toTrack), 0, { shuffle: false, from: { label: 'Radio', name: list[0]?.Name || '' } });
       } catch (err) {
-        setError(err.message);
+        if (own === lastRadio.current) setError(err.message);
       }
     },
     [playTracks]

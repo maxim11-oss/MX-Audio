@@ -218,6 +218,8 @@ export const SIDE_VIEWS = [['compact'], ['list'], ['grid']];
 // 0.9.74 sortierte es mit um; das warf die eigene Reihenfolge durcheinander).
 export const LIB_SORTS = [['recent'], ['added'], ['name'], ['creator']];
 const LIB_SORT_LABELS = { recent: 'Zuletzt gespielt', added: 'Zuletzt hinzugefügt', name: 'Alphabetisch', creator: 'Ersteller' };
+// Am Handy steht neben dem Symbol nur ein Wort (wie bei Spotify); ausgeschrieben steht es im Blatt
+const LIB_SORT_SHORT = { recent: 'Zuletzt', added: 'Hinzugefügt', name: 'A–Z', creator: 'Ersteller' };
 // Die Chips der Bibliothek in Spotifys Reihenfolge (Genres nur in der großen Ansicht am Handy)
 export const LIB_FILTERS = [
   ['playlists', 'Playlists'],
@@ -288,9 +290,8 @@ export function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, vie
           className="lib-sort lib-sort-btn"
           face={
             <>
-              <Icon name="sort" size={16} />
-              <span>{LIB_SORT_LABELS[sort]}</span>
-              <Icon name="chevron-down" size={14} />
+              <Icon name="sort-line" size={20} />
+              <span>{LIB_SORT_SHORT[sort]}</span>
             </>
           }
         >
@@ -321,7 +322,7 @@ export function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, vie
       {onView && !searching && <ViewMenu view={view} onView={onView} />}
       {onLayout && !searching && (
         <button className="icon-btn" onClick={() => onLayout(layout === 'grid' ? 'list' : 'grid')} aria-label={layout === 'grid' ? 'Als Liste zeigen' : 'Als Raster zeigen'}>
-          <Icon name={layout === 'grid' ? 'list' : 'grid'} size={18} />
+          <Icon name={layout === 'grid' ? 'list' : 'grid'} size={narrow ? 24 : 18} />
         </button>
       )}
     </div>

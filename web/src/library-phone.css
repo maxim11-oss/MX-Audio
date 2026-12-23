@@ -5,6 +5,18 @@
     margin-inline: -4px;
     margin-bottom: 0.5rem;
   }
+  /* Lupe, Plus und Liste/Raster: gleich groß, gleich hell, eine Flucht am rechten Rand (die 24er Symbole sitzen in 44er
+     Tippflächen; 10 px davon ragen in den Seitenrand) */
+  .music-head > .icon-btn,
+  .lib-bar > .icon-btn {
+    width: 44px;
+    height: 44px;
+    color: var(--ink);
+  }
+  .music-head > .icon-btn:last-child,
+  .lib-bar > .icon-btn:last-child {
+    margin-right: -10px;
+  }
   /* Kleine Chips in einer Zeile, seitlich wischbar; beim Scrollen wächst darunter ein Schatten */
   .music .tabs.shelf {
     flex-wrap: nowrap;
@@ -43,9 +55,6 @@
   .lib-bar {
     margin-bottom: 0.25rem;
   }
-  .lib-bar .lib-sort > svg {
-    margin-left: 2px;
-  }
   .grid.rows:has(> .lib-row) {
     gap: 0.25rem;
   }
@@ -76,15 +85,15 @@
   }
 }
 
-/* Sortierung am Handy als Knopf mit eigenem Sheet (LibraryParts.jsx): Symbol, gewählte Sortierung, kleiner Pfeil.
+/* Sortierung am Handy als Knopf mit eigenem Sheet (LibraryParts.jsx): ein Symbol und ein Wort, wie bei Spotify.
    Ohne Rahmen und Fokusring, wie die übrige Leiste; die gewählte Zeile im Sheet grün mit Haken. */
 @media (max-width: 760px) {
   .lib-sort-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.5rem;
     min-height: 44px;
-    padding: 0 0.25rem 0 0;
+    padding: 0 0.5rem 0 0;
     border: 0;
     background: none;
     color: var(--ink);
@@ -95,9 +104,6 @@
     outline: 2px solid color-mix(in srgb, var(--ink) 60%, transparent);
     outline-offset: 2px;
     border-radius: 4px;
-  }
-  .lib-sort-btn > svg:last-child {
-    color: color-mix(in srgb, var(--ink) 60%, transparent);
   }
   .view-choice {
     display: flex;

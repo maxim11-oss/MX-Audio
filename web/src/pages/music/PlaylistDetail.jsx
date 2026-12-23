@@ -20,7 +20,7 @@ import { useTint } from '../../tint.js';
 import { ZoomableCover } from '../../CoverZoom.jsx';
 import { TrackViewMenu, useTrackView } from '../../trackView.jsx';
 import { loadPlaylist, peekPlaylist } from '../../offline.js';
-import { newPlaylistTracks, pickPlaylistTracks, playlistCandidates } from '../../recommendations.js';
+import { askRelated, newPlaylistTracks, pickPlaylistTracks, playlistCandidates, smartSuggestions } from '../../recommendations.js';
 import { useLoad, usePlaylistsVersion } from './loading.jsx';
 import { matchesQuery, tintStyle, ddStyle, titleStep, lengthText, useHeadPast, DetailBar } from './DetailHead.jsx';
 import { playlistSortKey, readPlaylistSort, sortPlaylistRows } from './playlistSort.js';
@@ -246,14 +246,15 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   // Eintrag über item.PlaylistItemId und bleibt deshalb bei jeder Sortierung richtig; Umsortieren per Ziehen gibt es
   // in dieser Ansicht nicht.
   const { rows, tracks, missing } = view;
-  // Smart Shuffle (smartShuffle.js): gemischt, nach je drei Titeln eine passende Empfehlung von Jellyfin, die noch
+  const busyMissing = searching || Boolean(asking);
+  // Smart Shuffle (smartShuffle.js): gemischt, nach je drei Titeln eine passende Empfehlung (smartSuggestions), die noch
   // nicht in der Playlist steht. Ohne Empfehlungen ist es schlichtes Mischen.
   const smartShuffle = async () => {
     const own = tracks.filter((item) => !item.local && !item.spotify).map(toTrack);
     if (!own.length) return;
     let suggestions = [];
     try {
-      suggestions = (await jf(`Items/${id}/InstantMix`, { limit: 60 })).Items.map(toTrack);
+      suggestions = (await smartSuggestions(id, tracks.map(toTrack), jf, askRelated(api))).map(toTrack);
     } catch {
       notice('Keine Empfehlungen erreichbar, nur gemischt', 2500);
     }
@@ -358,8 +359,9 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
             from={fromPlaylist(id, name)}
             pin={{ type: 'playlist', id, name, imageId: ownImage || null, sub: `Playlist · ${tracks.length} Titel` }}
             download={{ type: 'playlist', id, name, imageId: ownImage || null, sub: `Playlist · ${tracks.length} Titel` }}
+            libInMenu={narrowPage && mayEdit(id)}
             extra={
-              <>
+              !narrowPage && <>
                 <button className="secondary pm-act" onClick={() => editPlaylist({ id, name, imageId: ownImage || null })} aria-label="Bearbeiten" title="Bearbeiten">
                   <Icon name="edit" size={16} /> <span className="btn-text">Bearbeiten</span>
                 </button>
@@ -369,8 +371,23 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
                 <TrackViewMenu kind="playlist" />
               </>
             }
+            // Am Handy stehen in der Reihe nur Herunterladen, Menü, Zufall und Abspielen (wie bei Spotify); der Rest ist im Menü
+            top={
+              narrowPage && (
+                <>
+                  <button role="menuitem" onClick={() => addSongs({ id, name })}>Titel hinzufügen</button>
+                  <button role="menuitem" onClick={() => editPlaylist({ id, name, imageId: ownImage || null })}>Bearbeiten</button>
+                </>
+              )
+            }
             more={
               <>
+                {narrowPage && missing > 0 && !busyMissing && (
+                  <>
+                    <button role="menuitem" onClick={requestMissing}>Fehlende anfragen</button>
+                    {mayEdit(id) && <button role="menuitem" onClick={retry}>Fehlende suchen</button>}
+                  </>
+                )}
                 {tracks.length > 0 && <button role="menuitem" onClick={smartShuffle}>Smart Shuffle</button>}
                 {folders && <button role="menuitem" onClick={() => moveToFolderDialog({ id, name })}>In Ordner verschieben …</button>}
                 <ShareItem target={{ type: 'playlist', id, name }} />
@@ -398,12 +415,13 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
           )}
           {/* Knopfreihe wie bei Spotify (Hinzufügen, Mixen …), hier mit den Aktionen der Playlist */}
           <div className="chip-actions">
-            {missing > 0 && (
+            {/* Am Handy nur, solange etwas läuft (Fortschritt); gestartet wird es dort im Menü */}
+            {missing > 0 && (!narrowPage || busyMissing) && (
               <>
-                <button className="chip-action" onClick={requestMissing} disabled={searching || Boolean(asking)}>
+                {(!narrowPage || asking) && <button className="chip-action" onClick={requestMissing} disabled={searching || Boolean(asking)}>
                   <Icon name="rdt" size={16} /> {asking ? `Frage an … ${asking.done}/${asking.total}` : 'Fehlende anfragen'}
-                </button>
-                {mayEdit(id) && (
+                </button>}
+                {mayEdit(id) && (!narrowPage || searching) && (
                   <button className="chip-action" onClick={retry} disabled={searching || Boolean(asking)}>
                     <Icon name="search" size={16} /> {searching ? 'Suche …' : 'Fehlende suchen'}
                   </button>
@@ -415,7 +433,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
             <div className="chip-actions bib-tools">
               {rows.length > 8 && <ListFilter query={query} onQuery={setQuery} />}
               <SortMenu sort={sort} onSort={chooseSort}>
-                {sort.by !== 'custom' && (
+                {sort.by !== 'custom' && !narrowPage && (
                   <button className="ghost pl-sort-dir" onClick={() => chooseSort(sort.by)} aria-label={sort.desc ? 'Absteigend, Richtung ändern' : 'Aufsteigend, Richtung ändern'} title="Richtung ändern">
                     <Icon name={sort.desc ? 'chevron-down' : 'chevron-up'} size={16} />
                   </button>

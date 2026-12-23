@@ -16,11 +16,17 @@ after(async () => {
   assertNoPlayback(mock, assert);
   await mock.close();
 });
-const start = async (opts) => {
-  const service = await startService(mock, opts);
+// Steht der Dienst auf einem überlasteten Rechner länger als 30 s still, lehnt Node die schon wartende Anfrage danach mit 408
+// ab. Um diese Zeitlimits geht es hier nicht (dafür hardening.test.js), darum lange Fristen.
+const PATIENT = { HEADERS_TIMEOUT_MS: '1200000', REQUEST_TIMEOUT_MS: '1200000' };
+const start = async ({ env, ...opts } = {}) => {
+  const service = await startService(mock, { ...opts, env: { ...PATIENT, ...env } });
   services.push(service);
   return service;
 };
+// Protokolle aller Dienste, die dieser Lauf gestartet hat. Braucht startService unter Last einen zweiten Anlauf, hat schon der
+// erste die Datei gerettet, und nur in dessen Protokoll steht der Rückfall (service.logs kennt bloß den letzten Anlauf).
+const logFiles = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(`mx-social-log-${process.pid}-`));
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mx-social-store-'));
 const today = () => {
   const d = new Date();
@@ -43,7 +49,7 @@ test('beschädigte Hauptdatei: Rückfall auf das neueste Backup statt Absturz', 
   const dir = tempDir();
   const first = await start({ dir, env: { BACKUP_REFRESH_MS: '150' } });
   await befriend(first, 'alice', 'bob');
-  await first.put('alice', '/v1/me', { bio: 'gesichert' });
+  assert.equal((await first.put('alice', '/v1/me', { bio: 'gesichert' })).status, 200);
   // der letzte Stand wird nachgereicht: warten, bis die Kopie ihn enthält, statt fest zu schlafen
   const backupFile = path.join(dir, 'backup', `social-${today()}.json`);
   await waitFor(() => {
@@ -52,7 +58,7 @@ test('beschädigte Hauptdatei: Rückfall auf das neueste Backup statt Absturz', 
     } catch {
       return false;
     }
-  }, 'Sicherungskopie mit dem letzten Stand');
+  }, 'Sicherungskopie mit dem letzten Stand', 60000);
   const backup = path.join(dir, 'backup', `social-${today()}.json`);
   assert.equal(fs.existsSync(backup), true, 'tägliche Kopie angelegt');
   await first.stop();
@@ -60,8 +66,10 @@ test('beschädigte Hauptdatei: Rückfall auf das neueste Backup statt Absturz', 
   // Jetzt geht die Hauptdatei kaputt (abgeschnitten mitten im Text)
   const good = fs.readFileSync(path.join(dir, 'social.json'), 'utf8');
   fs.writeFileSync(path.join(dir, 'social.json'), good.slice(0, Math.floor(good.length / 2)));
+  const earlier = new Set(logFiles());
   const second = await start({ dir });
-  assert.match(second.logs.join(''), /Rückfall auf social-/);
+  const logs = logFiles().filter((f) => !earlier.has(f)).map((f) => fs.readFileSync(path.join(os.tmpdir(), f), 'utf8'));
+  assert.match(logs.join(''), new RegExp(`Rückfall auf social-${today()}`));
   assert.equal((await second.get('alice', '/v1/me')).body.bio, 'gesichert');
   assert.deepEqual((await second.get('alice', '/v1/friends')).body.friends.map((f) => f.id), [bob.id], 'Freundschaft ist wieder da');
   // Die Hauptdatei ist wieder heil, die kaputte liegt daneben

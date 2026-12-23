@@ -355,10 +355,6 @@ dialog.dev-sheet::backdrop {
   html.has-remote-bar .shell footer.player {
     display: none;
   }
-  /* Ohne Mini-Player reicht die Seite bis ganz unten: Der Abdeckstreifen dahinter läge dann über der Leiste unten */
-  html.has-remote-bar.has-nav .shell .stage::after {
-    display: none;
-  }
 }
 @keyframes dev-up {
   from {

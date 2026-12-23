@@ -76,10 +76,20 @@ export function createRelated(dataDir, { fetchImpl, now = Date.now } = {}) {
   }
 
   const router = express.Router();
+  // wait=700: höchstens so viele Millisekunden warten. Was länger braucht, kommt leer zurück, wird aber fertig geholt
+  // und gemerkt, das nächste Mal ist es da.
   // ?artist=A&artist=B → { related: [[…], […]] } in derselben Reihenfolge, leer für alles, was nicht zu holen war
   router.get('/', async (req, res) => {
     const names = [].concat(req.query.artist || []).slice(0, MOST).map((name) => String(name).slice(0, 200));
-    res.json({ related: await Promise.all(names.map((name) => find(name).catch(() => []))) });
+    const wait = Number(req.query.wait);
+    let timer = null;
+    const late = wait > 0 ? new Promise((resolve) => (timer = setTimeout(resolve, Math.min(wait, 15000), []))) : null;
+    const related = await Promise.all(names.map((name) => {
+      const found = find(name).catch(() => []);
+      return late ? Promise.race([found, late]) : found;
+    }));
+    clearTimeout(timer);
+    res.json({ related });
   });
   return { find, router };
 }

@@ -7,6 +7,9 @@ import { usePlayerValue, useProgress } from './player.jsx';
 // Songtext eines Titels aus der App-Schnittstelle (Jellyfin, sonst LrcLib). Zwei Stellen im großen Player
 // brauchen ihn (Songtext-Ansicht und Karte unter den Knöpfen); der Abruf wird gemerkt, damit er nur einmal läuft.
 const cache = new Map();
+// Schon angekommene Texte: Eine zweite Stelle zeigt sie sofort, ohne ein Bild lang „lädt“ (die Zeilen fliegen beim Öffnen)
+const arrived = new Map();
+const LOADING = { status: 'loading', lines: [], synced: false };
 
 function fetchLyrics(track, fresh) {
   const key = track.id;
@@ -17,20 +20,28 @@ function fetchLyrics(track, fresh) {
   const job = api(track.spotify || track.local ? `/music/lyrics?${byName}` : `/music/lyrics/${track.id}${fresh ? '?fresh=1' : ''}`).then((data) => {
     const lines = (data.Lyrics || []).map((line) => ({ at: line.Start == null ? null : line.Start / 1e7, text: line.Text }));
     const synced = lines.length > 0 && lines.every((line) => line.at !== null);
-    return { status: lines.length ? 'ready' : 'none', lines, synced };
+    const state = { status: lines.length ? 'ready' : 'none', lines, synced };
+    if (cache.get(key) === job) arrived.set(key, state);
+    return state;
   });
   // Ein Fehlschlag bleibt nicht in der Ablage hängen
   job.catch(() => cache.delete(key));
   cache.set(key, job);
-  if (cache.size > 12) cache.delete(cache.keys().next().value);
+  if (cache.size > 12) {
+    const oldest = cache.keys().next().value;
+    cache.delete(oldest);
+    arrived.delete(oldest);
+  }
   return job;
 }
 
 export function useLyricsData(track, attempt = 0) {
-  const [state, setState] = useState({ status: 'loading', lines: [], synced: false });
+  const [state, setState] = useState(() => arrived.get(track.id) || LOADING);
   useEffect(() => {
     let alive = true;
-    setState({ status: 'loading', lines: [], synced: false });
+    const known = attempt === 0 && arrived.get(track.id);
+    setState(known || LOADING);
+    if (known) return undefined;
     fetchLyrics(track, attempt > 0)
       .then((data) => alive && setState(data))
       .catch(() => alive && setState({ status: 'none', lines: [], synced: false, failed: true }));

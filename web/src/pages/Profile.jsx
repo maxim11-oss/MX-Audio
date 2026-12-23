@@ -569,8 +569,10 @@ function TrackRow({ item, player }) {
   );
 }
 
-// Profil bearbeiten als Dialog: Bio, Lieblingssong und angeheftete Playlists
+// Profil bearbeiten als Dialog: Anzeigename (nur wenn der Dienst ihn kennt, dann nennt er accountName), Bio, Lieblingssong und angeheftete Playlists
 function EditDialog({ profile, favorite, onClose, onSaved }) {
+  const canRename = profile.accountName !== undefined;
+  const [name, setName] = useState(profile.displayName || '');
   const [bio, setBio] = useState(profile.bio || '');
   const [song, setSong] = useState(profile.favoriteTrackId ? { id: profile.favoriteTrackId, name: favorite?.Name || 'Aktueller Lieblingstitel' } : null);
   const [picked, setPicked] = useState(() => new Set(profile.pinnedPlaylistIds || []));
@@ -608,7 +610,9 @@ function EditDialog({ profile, favorite, onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      await saveMe({ bio: bio.trim(), favoriteTrackId: song?.id || null, pinnedPlaylistIds: [...picked] });
+      // Den Namen nur schicken, wenn er geändert wurde: So hält ein inzwischen vergebener die Bio nicht auf
+      const renamed = canRename && name.trim() !== (profile.displayName || '');
+      await saveMe({ ...(renamed && { displayName: name.trim() }), bio: bio.trim(), favoriteTrackId: song?.id || null, pinnedPlaylistIds: [...picked] });
       onSaved();
       onClose();
     } catch (err) {
@@ -627,6 +631,13 @@ function EditDialog({ profile, favorite, onClose, onSaved }) {
           </button>
         </header>
         <div className="prof-edit-body">
+          {canRename && (
+            <label className="prof-field">
+              <strong>Anzeigename</strong>
+              <input className="prof-name" type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={32} placeholder={profile.accountName} autoComplete="off" spellCheck={false} />
+              <small className="dim">So sehen dich deine Freunde. Lass das Feld leer für deinen Kontonamen {profile.accountName}.</small>
+            </label>
+          )}
           <label className="prof-field">
             <strong>Bio</strong>
             <textarea ref={bioField} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={160} rows={3} placeholder="Ein, zwei Sätze über dich" />
@@ -689,13 +700,13 @@ function EditDialog({ profile, favorite, onClose, onSaved }) {
               </ul>
             )}
           </div>
-
-          {error && (
-            <p className="error soc-error" role="alert">
-              {error}
-            </p>
-          )}
         </div>
+        {/* Außerhalb des scrollenden Teils: So sieht man den Grund, wo immer man gerade steht */}
+        {error && (
+          <p className="error soc-error prof-edit-error" role="alert">
+            {error}
+          </p>
+        )}
         <footer className="prof-edit-foot">
           <button className="ghost" type="button" onClick={onClose}>
             Abbrechen

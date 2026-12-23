@@ -222,16 +222,17 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     if (changed) store.saveShares();
   }
 
-  async function view(share) {
-    const all = await directory.all();
+  // viewer: Freunde stehen mit ihrem Anzeigenamen da
+  async function view(share, viewer) {
+    const nameOf = await friends.namesFor(viewer.id);
     return {
       id: share.id,
       playlistId: share.playlistId,
       name: share.name,
       ownerId: share.owner,
-      ownerName: all.get(share.owner)?.name || 'Unbekannt',
+      ownerName: nameOf(share.owner) || 'Unbekannt',
       friendId: share.friend,
-      friendName: all.get(share.friend)?.name || 'Unbekannt',
+      friendName: nameOf(share.friend) || 'Unbekannt',
       at: share.at,
       canEdit: Boolean(share.canEdit),
       ...(share.revokePending ? { revokePending: true } : {}),
@@ -248,7 +249,7 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     // Schon geteilt: nur die Rolle anpassen, wenn sie ausdrücklich anders gewünscht ist
     if (share && !share.revokePending) {
       if (body.canEdit !== undefined && Boolean(share.canEdit) !== canEdit) return { share: (await role(me, share.id, { canEdit })).share, created: false };
-      return { share: await view(share), created: false };
+      return { share: await view(share, me), created: false };
     }
     const { owner, users } = await inspect(me, playlistId);
     if (!owner) throw notFound();
@@ -279,7 +280,7 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     store.saveShares();
     // Wurde die Playlist währenddessen abgeheftet, ist der Zugriff mit weg: dann trägt ihn jetzt die Freigabe
     if (viaPin && !grantedTo(playlistId, friendId)) await grant(me, playlistId, friendId, canEdit);
-    return { share: await view(share), created: true };
+    return { share: await view(share, me), created: true };
   }
 
   // Rolle einer Freigabe ändern (nur der Eigentümer): canEdit true = mitwirkend, false = hört nur mit
@@ -287,11 +288,11 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     const share = typeof id === 'string' && ID.test(id) ? data()[id] : null;
     if (!share || share.owner !== me.id || share.revokePending) throw notFound();
     if (typeof body?.canEdit !== 'boolean') throw bad();
-    if (Boolean(share.canEdit) === body.canEdit) return { share: await view(share) };
+    if (Boolean(share.canEdit) === body.canEdit) return { share: await view(share, me) };
     if (!(await grant(me, share.playlistId, share.friend, body.canEdit))) throw fail(502, 'Jellyfin hat die Änderung abgelehnt.');
     share.canEdit = body.canEdit;
     store.saveShares();
-    return { share: await view(share) };
+    return { share: await view(share, me) };
   }
 
   // ── Gemeinsame Playlists ──
@@ -319,16 +320,17 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
     const { ownerId, list } = await visible(me, playlistId);
     const mine = ownerId === me.id;
     const all = await directory.all();
+    const nameOf = await friends.namesFor(me.id, all);
     const added = addedOf(playlistId);
     return {
       playlistId,
-      owner: { id: ownerId, name: all.get(ownerId)?.name || 'Unbekannt', me: mine },
+      owner: { id: ownerId, name: nameOf(ownerId) || 'Unbekannt', me: mine },
       members: list
         .filter((share) => all.has(share.friend))
         .sort((a, b) => Number(Boolean(b.canEdit)) - Number(Boolean(a.canEdit)) || a.at - b.at)
         .map((share) => ({
           id: share.friend,
-          name: all.get(share.friend).name,
+          name: nameOf(share.friend),
           canEdit: Boolean(share.canEdit),
           added: Number(added[share.friend]) || 0,
           me: share.friend === me.id,
@@ -373,12 +375,13 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
   async function entries(me, playlistId) {
     const { ownerId, list } = await visible(me, playlistId);
     const all = await directory.all();
+    const nameOf = await friends.namesFor(me.id, all);
     const noted = store.entries.lists[playlistId] || {};
     const by = new Set([ownerId, ...Object.values(noted).map(([, id]) => id)]);
     return {
-      owner: { id: ownerId, name: all.get(ownerId)?.name || 'Unbekannt' },
+      owner: { id: ownerId, name: nameOf(ownerId) || 'Unbekannt' },
       solo: by.size === 1 && !list.some((share) => share.canEdit) && !Object.keys(addedOf(playlistId)).length,
-      people: Object.fromEntries([...by].filter((id) => all.has(id)).map((id) => [id, all.get(id).name])),
+      people: Object.fromEntries([...by].filter((id) => all.has(id)).map((id) => [id, nameOf(id)])),
       entries: noted,
     };
   }
@@ -386,8 +389,8 @@ export function createShares({ store, jf, directory, friends, enforce, log = con
   async function list(me) {
     const out = { outgoing: [], incoming: [] };
     for (const share of Object.values(data())) {
-      if (share.owner === me.id) out.outgoing.push(await view(share));
-      else if (share.friend === me.id && !share.revokePending) out.incoming.push(await view(share));
+      if (share.owner === me.id) out.outgoing.push(await view(share, me));
+      else if (share.friend === me.id && !share.revokePending) out.incoming.push(await view(share, me));
     }
     for (const group of Object.values(out)) group.sort((a, b) => b.at - a.at);
     return out;

@@ -129,18 +129,14 @@ Alle Tokens stehen in `:root` in `web/src/styles.css`.
 Noch nicht vereinheitlicht: Fehlerfarben (`#ff7a66`, `#ff8a7a`, `#ffb0a4`, `#ff5a5f`, `#e22134`), viele Weiß-Deckkräfte,
 `--faint` gegen `--dim`. Ein Vorschlag steht in `audit-2/design-vorschlag.md`.
 
-### Licht hinter der App
+### Grund: reines Schwarz
 
-`konzept/Licht.jsx` und `Farbfeld.jsx` zeichnen das Cover des laufenden Titels als weiches Farbfeld fest hinter alle
-Seiten, oben am stärksten, nach unten auslaufend. Werte in `konzept/licht.css`:
-
-- **Grund:** `--raum` ist Schwarz mit 9 % Coverfarbe und liegt am `html`-Element. Hülle und Seiten sind durchsichtig.
-- **Stärke:** `--licht-ohne` 0,3 (nichts läuft), `--licht-pause` 0,52, `--licht-an` 0,72. Mehr nicht, sonst fällt graue
-  Schrift unter 4,5:1. Auf Seiten mit eigenem Kopf (Album, Playlist, Künstler) tritt es am PC auf 0,36 zurück, am Handy ganz.
-- **Bewegung:** Es blendet beim Titelwechsel über. Es folgt kaum merklich dem Bass (Schalter „Lebendiger Player“), unter dem großen Player ruht es.
-  „Bewegung reduzieren“ schaltet die Blenden ab, „Farben aus dem Cover“ aus nimmt die Farbe weg.
-- **Flächen davor** sind durchscheinendes Weiß statt Grau (Kacheln 8,5 %, Tafeln am PC 3 %). Was oben kleben bleibt, trägt
-  deckend `--licht-oben`. Neue Seiten bekommen keinen eigenen deckenden Grund.
+Der Grund der App ist auf allen Geräten `#000`. Am PC sind auch Titelleiste, Seitenleiste, Inhalt, rechte Spalte und
+Player-Leiste `#000`, getrennt nur durch Abstand und eine feine Linie (`size-color.css`). Am Tablet stehen die Spalten in
+`#121212` auf Schwarz (`desktop.css`). Kein Licht, keine Tönung und kein durchscheinendes Weiß
+unter ganzen Flächen: Das gab es in 0.10.24 (`Licht.jsx`), machte das Schwarz grau und wurde auf Wunsch des Besitzers
+zurückgenommen. Coverfarbe steht nur im Verlauf oben auf der Seite (`wumms.css`), in Köpfen, im Mini-Player und im großen
+Player. Karten sind durchscheinendes Weiß (8,5 %).
 
 ### Coverfarbe auf Flächen
 
@@ -170,7 +166,7 @@ ist seit dem 9.12.2026 entfernt (Beschluss des Besitzers, Variante A).
 ## Layout
 
 PC: links eine Seitenleiste (Bereiche, angeheftete Alben und Playlists, mit Strg+B schmal oder breit), in der Mitte
-der Inhalt auf einer abgerundeten Fläche (8 px Abstand, 8 px Radius) vor dem Licht, rechts „Läuft gerade“, Songtext
+der Inhalt auf einer abgerundeten Fläche (8 px Abstand, 8 px Radius), rechts „Läuft gerade“, Songtext
 oder Warteschlange, unten die Player-Leiste. Kleinstes Fenster 980 × 640.
 
 Unter 761 px (Handy, Android-App): Leiste unten (Start, Suche, Bibliothek), Menü über das Konto-Zeichen oben links.

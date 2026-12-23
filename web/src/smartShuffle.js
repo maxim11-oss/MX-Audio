@@ -1,6 +1,6 @@
 // Smart Shuffle (wie bei Spotify): eine Playlist gemischt, und nach je EVERY Titeln (und am Ende) kommt eine passende Empfehlung,
-// die noch nicht in der Playlist steht. Die Empfehlungen holt PlaylistDetail.jsx bei Jellyfin (InstantMix der
-// Playlist); sie tragen suggested: true, damit die Warteschlange sie kennzeichnen kann.
+// die noch nicht in der Playlist steht. Die Empfehlungen sucht smartSuggestions (recommendations.js);
+// sie tragen suggested: true, damit die Warteschlange sie kennzeichnen kann.
 
 import { mainArtist, versionKey } from './songVersion.js';
 

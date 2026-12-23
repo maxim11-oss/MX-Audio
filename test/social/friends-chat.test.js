@@ -240,7 +240,7 @@ test('Entfernen und Blockieren löschen den Thread samt Datei, danach beginnt er
 
 test('Profil: Standardwerte, Prüfungen und Lieblingssong mit meinem Token', async () => {
   const s = await fresh();
-  assert.deepEqual((await s.get('alice', '/v1/me')).body, { id: alice.id, name: 'Alice', bio: '', favoriteTrackId: null, showNow: true, showRecent: false, showTop: true, pinnedPlaylistIds: [] });
+  assert.deepEqual((await s.get('alice', '/v1/me')).body, { id: alice.id, name: 'Alice', accountName: 'Alice', displayName: '', bio: '', favoriteTrackId: null, showNow: true, showRecent: false, showTop: true, pinnedPlaylistIds: [] });
   assert.equal((await s.put('alice', '/v1/me', { bio: 'ä'.repeat(160) })).status, 200);
   assert.equal((await s.put('alice', '/v1/me', { bio: 'ä'.repeat(161) })).status, 400);
   assert.equal((await s.put('alice', '/v1/me', { bio: 7 })).status, 400);

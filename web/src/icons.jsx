@@ -43,6 +43,8 @@ const paths = {
   stream: <path d="M5 9c4.500-1.600 9.500-1.600 14 0M6.500 13c3.500-1.200 7.500-1.200 11 0M8 17c2.600-.800 5.400-.800 8 0" />,
   filter: <path d="M4 5.500h16l-6.200 7.300v5.400l-3.600 1.800v-7.200z" />,
   sort: <><path d="M8 5v14M4.500 15.500L8 19l3.500-3.500" /><path d="M16 19V5M12.500 8.500L16 5l3.500 3.500" /></>,
+  // Sortieren am Handy: ein Strich mit je einer Spitze darüber und darunter
+  'sort-line': <><path d="M3.500 12h17" /><path d="M8.500 7.500L12 4l3.500 3.500M8.500 16.500L12 20l3.500-3.500" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
   check: <path d="M5 12.500l4.500 4.500L19 7.500" />,

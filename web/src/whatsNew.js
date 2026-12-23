@@ -7,6 +7,21 @@
 
 export const NEWS = [
   {
+    version: '0.10.25',
+    date: '2026-12-23',
+    items: [
+      'Songtext öffnen: Die laufende Zeile wächst an ihren Platz, die anderen klappen von ihr aus auf. Sie hebt sich jetzt auch klar vom Rest ab.',
+      'Handy: Die Leiste unten ist durchsichtig und klappt beim Herunterscrollen ein.',
+      'Handy: Playlists und Bibliothek sind aufgeräumt. Bearbeiten, Titel hinzufügen und fehlende Titel stehen im Menü mit den drei Punkten.',
+      'Handy: Bei großer Schrift wird die Songtextzeile über dem Titel nicht mehr abgeschnitten.',
+      'Das tiefe Schwarz ist zurück.',
+      'Radio und Smart Shuffle wählen Titel, die besser zur Musik passen, statt nur nach Genre.',
+      'Android: Bildschirmfotos aus der App landen auf Wunsch in einem eigenen Ordner (Einstellungen, App).',
+      'Android: In der Benachrichtigung sind wieder alle Knöpfe da, und der Fortschritt stimmt.',
+      'Profil: Du kannst dir einen eigenen Anzeigenamen geben, sobald der Vergleichsdienst eures Servers aktualisiert ist.',
+    ],
+  },
+  {
     version: '0.10.24',
     date: '2026-12-22',
     items: [

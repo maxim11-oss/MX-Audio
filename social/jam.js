@@ -49,7 +49,7 @@ export function nowChanged(old, next) {
   return Math.abs(expected - next.positionMs) > JUMP;
 }
 
-// friends: { isFriends(a, b) } aus friends.js; holdMs: so lange wartet eine Anfrage auf Neues
+// friends: { isFriends(a, b), nameNow(wer schaut, Kennung, Ersatz) } aus friends.js; holdMs: so lange wartet eine Anfrage auf Neues
 export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
   const jams = new Map(); // id → Jam
   const memberOf = new Map(); // Konto → Jam-Kennung (als Gastgeber oder Gast)
@@ -57,6 +57,8 @@ export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
 
   const deviceOf = (body) => (typeof body?.device === 'string' && DEVICE_ID.test(body.device) ? body.device : null);
   const person = (me) => ({ id: me.id, name: text(me.name, 80) });
+  // Freunde stehen mit ihrem Anzeigenamen da, andere Gäste mit dem Kontonamen
+  const seenBy = (me, { id, name }) => ({ id, name: friends.nameNow?.(me.id, id, name) ?? name });
 
   function bump(jam) {
     jam.version += 1;
@@ -96,11 +98,11 @@ export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
   function view(jam, me) {
     return {
       id: jam.id,
-      host: jam.host,
+      host: seenBy(me, jam.host),
       isHost: jam.host.id === me.id,
       self: me.id,
-      members: [...jam.members.values()].map(({ id, name }) => ({ id, name })),
-      queue: jam.queue.map(({ key, track, by }) => ({ key, track, by })),
+      members: [...jam.members.values()].map((guest) => seenBy(me, guest)),
+      queue: jam.queue.map(({ key, track, by }) => ({ key, track, by: seenBy(me, by) })),
       now: jam.now,
       version: jam.version,
       ended: Boolean(jam.ended),
@@ -137,7 +139,7 @@ export function createJam({ friends, holdMs = 25_000, now = Date.now } = {}) {
     const jam = mineOf(me);
     const open = [...jams.values()]
       .filter((other) => other !== jam && friends.isFriends(me.id, other.host.id))
-      .map((other) => ({ id: other.id, host: other.host, members: other.members.size, now: other.now ? { track: other.now.track, playing: other.now.playing } : null }));
+      .map((other) => ({ id: other.id, host: seenBy(me, other.host), members: other.members.size, now: other.now ? { track: other.now.track, playing: other.now.playing } : null }));
     return { jam: jam ? view(jam, me) : null, open };
   }
 

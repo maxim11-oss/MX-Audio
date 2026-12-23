@@ -109,11 +109,11 @@ export function MusicHead({
         <>
           {!showSearch && !(view && !searching) && (
             <button className="icon-btn" onClick={() => window.dispatchEvent(new Event(inShelf ? 'app:lib-search' : 'app:palette'))} aria-label={inShelf ? 'In Bibliothek suchen' : 'Schnellsuche'}>
-              <Icon name="search" size={22} />
+              <Icon name="search" size={24} />
             </button>
           )}
           {tab === 'library' && !view && !searching && (
-            <Menu label="Neu" icon="plus">
+            <Menu label="Neu" face={<Icon name="plus" size={24} />}>
               <button
                 role="menuitem"
                 onClick={() => newPlaylist()}

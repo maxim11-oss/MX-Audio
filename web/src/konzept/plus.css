@@ -232,18 +232,10 @@
   z-index: 1;
 }
 @media (max-width: 760px) {
-  /* Nach dem Antippen blieb die Zeile als deckender dunkler Kasten im Licht stehen (:hover klebt am Finger); press.css
+  /* Nach dem Antippen blieb die Zeile als deckender dunkler Kasten stehen (:hover klebt am Finger); press.css
      zeigt den Druck selbst */
   .tracks li:hover:not(.selected) {
     background: none;
-  }
-  /* Suchfeld wie am PC: dunkler als das Licht, aber nicht davor geklebt */
-  .music .music-head .search {
-    background: rgb(0 0 0 / 0.32);
-  }
-  /* Klebt der Kopf der Suche oben, trägt er wie die Filterleiste die Farbe des Lichts (licht.css) statt Schwarz */
-  .music > .music-head:has(.search) {
-    --bg: var(--licht-oben);
   }
   /* 44 px Tippfläche: das Menü der Zeile war 40 px breit */
   .tracks li > .icon-btn {

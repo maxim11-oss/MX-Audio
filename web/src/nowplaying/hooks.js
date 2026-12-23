@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MS } from '../motion.js';
+import { EASE, MS } from '../motion.js';
 import { EASE_OUT, dragToClose } from '../swipe.js';
 import { tap } from '../haptics.js';
 import { calm } from '../util.js';
+import { closeLyrics, measureLyrics, openLyrics } from './lyricsMotion.js';
 
 // Handy, wie bei Finamp: "Songtext" schaltet im Player selbst zwischen großem Cover und kleinem Cover mit dem
 // mitlaufenden Songtext darunter um; die Wahl bleibt gemerkt. Das Cover wandert dabei von seiner alten Stelle an die neue.
@@ -17,7 +18,8 @@ export function useInlineLyrics(coverBox) {
   // Vor dem Umschalten merken, wo das Cover steht: Es wandert danach von dort an seinen neuen Platz
   const flip = useRef(null);
   const toggleLyrics = () => {
-    flip.current = coverBox.current?.getBoundingClientRect() || null;
+    const box = coverBox.current;
+    flip.current = box ? { cover: box.getBoundingClientRect(), lyrics: measureLyrics(box.closest('.np')) } : null;
     setInlineLyrics((on) => {
       try {
         localStorage.setItem('musikapp.npLyrics', on ? 'off' : 'on');
@@ -35,15 +37,23 @@ export function useInlineLyrics(coverBox) {
     if (!from || !node || calm()) return;
     const to = node.getBoundingClientRect();
     if (!to.width) return;
+    const player = node.closest('.np');
+    const field = player.querySelector('.np-inline-lyrics');
+    // Das Feld blendet sonst als Ganzes ein (player-phone.css); hier bewegen sich die Zeilen einzeln
+    field?.getAnimations().forEach((animation) => animation.cancel());
+    const settle = field ? openLyrics(field, from.lyrics) : closeLyrics(player, from.lyrics);
     const move = node.animate(
       [
-        { transformOrigin: '0 0', transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(${from.width / to.width})` },
+        { transformOrigin: '0 0', transform: `translate3d(${from.cover.left - to.left}px, ${from.cover.top - to.top}px, 0) scale(${from.cover.width / to.width})` },
         { transformOrigin: '0 0', transform: 'translate3d(0, 0, 0) scale(1)' },
       ],
-      { duration: MS.slow, easing: EASE_OUT }
+      { duration: MS.slower, easing: EASE.emph }
     );
     // Bei schnellem Umschalten erst die alte Bewegung lösen, dann das neue Ziel messen.
-    return () => move.cancel();
+    return () => {
+      move.cancel();
+      settle();
+    };
   }, [inlineLyrics]);
   return [inlineLyrics, toggleLyrics];
 }

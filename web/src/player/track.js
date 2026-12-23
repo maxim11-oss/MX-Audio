@@ -21,6 +21,10 @@ export function castTrack(t) {
     hasLyrics: Boolean(t.hasLyrics),
     gainDb: Number.isFinite(t.gainDb) ? t.gainDb : null,
     albumGainDb: Number.isFinite(t.albumGainDb) ? t.albumGainDb : null,
+    // Von der App ausgesucht (weiterspielen.js, smartShuffle.js): zählt auch am anderen Gerät nicht als selbst angemacht.
+    // Ältere Dienste und Apps lassen die Felder weg.
+    ...(typeof t.radioFrom === 'string' && t.radioFrom && { radioFrom: castText(t.radioFrom, 100) }),
+    ...(t.suggested === true && { suggested: true }),
   };
 }
 

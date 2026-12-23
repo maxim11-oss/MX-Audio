@@ -84,7 +84,7 @@ export function PlayerProvider({ children }) {
   useRemote(R, {
     toggle, next, previous, seek, pauseNow, closeSession, isFavorite, toggleShuffle, setRepeat, toggleMute, setVolume, startRadio, sleepIn,
     playNextHere, addToQueueHere, removeFromQueue, moveInQueue, clearUpcoming, jumpTo, queue, index, track, shown, playing, duration, volume, shuffle,
-    repeat, origin, setOrigin, setQueue, setIndex, orderRef,
+    repeat, origin, queueOrigin, setOrigin, setQueue, setIndex, orderRef,
   });
   useProgressReports({ playing, track, report });
   const reportNative = useMediaSession(R, { shown, track, toggle, previous, next, seek, playing, duration, playTracks });

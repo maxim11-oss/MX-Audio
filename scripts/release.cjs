@@ -37,6 +37,13 @@ if (process.platform === 'win32') {
     console.error(`Für den Windows-Installer unter Linux fehlen ${electronWin} oder ${evs}.`);
     process.exit(1);
   }
+  // Liegt nur das ZIP einer anderen Electron-Version da, packte electron-builder es ungefragt als Programm ein
+  const electronVersion = require('../package.json').devDependencies.electron.split('#v')[1];
+  const electronZip = path.join(electronWin, `electron-v${electronVersion}-win32-x64.zip`);
+  if (!fs.existsSync(electronZip)) {
+    console.error(`Für den Windows-Installer fehlt ${electronZip} (github.com/castlabs/electron-releases, v${electronVersion}).`);
+    process.exit(1);
+  }
   run('npx', ['electron-builder', '--win', '--publish', 'never', `-c.electronDist=${electronWin}`], { PATH: `${evs}${path.delimiter}${process.env.PATH}` });
   run('npx', ['electron-builder', '--linux', '--publish', 'never']);
   run('node', [path.join('scripts', 'release-desktop.cjs')], {}, 'node scripts/release-desktop.cjs && npm run release:android');

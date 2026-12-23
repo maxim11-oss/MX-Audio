@@ -13,7 +13,6 @@ import ErrorBoundary from './ErrorBoundary.jsx';
 import { touchWide } from './tablet.js';
 import Deferred from './Deferred.jsx';
 import { WindowButtons } from './TitleBar.jsx';
-import Licht from './konzept/Licht.jsx';
 
 // Selten gebrauchte Fenster laden erst bei Bedarf und kurz nach dem Start gestaffelt im Leerlauf (Hauptdatei bleibt klein)
 const loadPalette = () => import('./Palette.jsx');
@@ -41,9 +40,10 @@ function WindowTitle() {
   return null;
 }
 
-// Seit 1.12. bleiben die Leisten stehen (HIDE_BARS aus): Beim Benutzen soll nichts wegrutschen und wiederkommen.
-const HIDE_BARS = false;
-// Eingeschaltet, am Handy wie bei Spotify und Apple Music: beim Herunterscrollen rutscht die Leiste unten weg und der
+// Am Handy klappt die Leiste unten beim Scrollen ein (23.12.2026). Am Tablet bleibt die Leiste oben seit
+// 1.12. stehen; HIDE_TABLET_BAR schaltet sie dort wieder dazu.
+const HIDE_TABLET_BAR = false;
+// Am Handy wie bei Spotify und Apple Music: beim Herunterscrollen rutscht die Leiste unten weg und der
 // Mini-Player nach unten, beim Hochscrollen oder oben angekommen kommt sie zurück. Am Tablet (Touch, ab 761 px)
 // gilt dieselbe Regel für die Leiste oben (tablet.css). Kleine Bewegungen zählen nicht, damit nichts flackert. Die Klasse wird direkt am Rahmen gesetzt, nicht über den Zustand der App:
 // Sonst zeichnete React mitten im Scrollen die ganze Oberfläche neu, nur um eine Klasse zu ändern.
@@ -54,7 +54,7 @@ function useHidingNav() {
     const shell = element?.closest('.shell');
     if (!element || !shell) return undefined;
     const phoneWidth = window.matchMedia('(max-width: 760px)');
-    const hides = () => HIDE_BARS && (phoneWidth.matches || touchWide());
+    const hides = () => phoneWidth.matches || (HIDE_TABLET_BAR && touchWide());
     let last = element.scrollTop;
     let moved = 0;
     let hidden = false;
@@ -68,7 +68,8 @@ function useHidingNav() {
       const delta = now - last;
       last = now;
       if (!hides()) return set(false);
-      if (now < 40) {
+      // Ganz oben, oder ein Sprung (Seitenwechsel, Zurück an die alte Stelle, Buchstabenleiste): Die Leiste ist da
+      if (now < 40 || Math.abs(delta) > element.clientHeight) {
         moved = 0;
         return set(false);
       }
@@ -205,10 +206,6 @@ export default function App() {
           Leiste stehen: Electron wertet Zieh- und Klickflächen (-webkit-app-region) in Dokumentreihenfolge aus, und
           die Ziehfläche der Leiste reicht mit ihrem rechten Innenabstand unter die Knöpfe. Stünden sie davor, schluckte sie jeden Klick. */}
       <WindowButtons />
-      {/* Licht aus dem Cover hinter allen Seiten (konzept/licht.css) */}
-      <Safe name="Licht">
-        <Licht />
-      </Safe>
     </PlayerProvider>
   );
 }

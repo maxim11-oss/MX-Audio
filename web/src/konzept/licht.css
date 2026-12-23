@@ -1,38 +1,23 @@
-/* ── D-plus, Etappe 2: Licht und Tiefe (21.12.2026) ──────────────────────────────────────────────────────────────
-   Das Cover des laufenden Titels liegt als weiches Licht hinter der ganzen App (Licht.jsx, Farbfeld.jsx). Vorher stand
-   die Coverfarbe nur als Verlauf oben im Inhalt und scrollte weg. Aufbau, Schwarz, Grün, Schrift und Formen bleiben.
+/* ── D-plus: Tiefe (21.12.2026) ───────────────────────────────────────────────────────────────────────────────────
+   Der Grund der App ist reines Schwarz (am Tablet mit Spalten in #121212, desktop.css). Vom 22. bis 23.12.2026 lag das Cover als Licht hinter der ganzen
+   App und machte aus dem Schwarz ein Grau: auf Wunsch des Besitzers zurückgenommen, nicht wieder einbauen. Farbe steht nur in
+   Köpfen, im Verlauf oben auf der Seite (wumms.css), im Mini-Player und im großen Player.
 
-   1. Raum: der schwarze Grund trägt einen Hauch der Coverfarbe
-   2. Licht
-   3. Flächen, die vorher schwarz deckten, lassen es durch; klebende Leisten bekommen seine Farbe
-   4. PC: Seitenleiste, Inhalt und rechte Spalte als Tafeln im Raum
+   1. Grund
+   2. Farbfeld (Farbfeld.jsx)
+   3. Karten und Köpfe
+   4. PC: Kopf und Cover
    5. Kopf der Albumseite am Handy: das eigene Cover als Farbfeld
-   6. Mini-Player und Player-Leiste
-   7. Großer Player am Handy */
+   6. Mini-Player
+   7. Großer Player am Handy
+   8. Großer Player am PC */
 
-/* ── 1. Raum ───────────────────────────────────────────────────────────────── */
+/* ── 1. Grund ──────────────────────────────────────────────────────────────── */
 :root {
-  /* Grund: Schwarz mit so wenig Coverfarbe, dass man sie erst neben reinem Schwarz bemerkt */
-  --raum: color-mix(in srgb, var(--cover-ambient, #000) 9%, #000);
-  /* Stärke des Lichts; oben auf der Seite ist das zugleich der Anteil der Coverfarbe. Höchstens 0,72: So hält auch die
-     graue Zweitschrift auf der hellsten Coverfarbe noch 4,5:1 (am Handy dafür eine Stufe heller, siehe 3.) */
-  --licht-ohne: 0.3;
-  --licht-pause: 0.52;
-  --licht-an: 0.72;
-  /* Farbe klebender Leisten ganz oben: Licht auf Raum, als deckende Farbe gerechnet */
-  --licht-oben: color-mix(in srgb, var(--cover-ambient, #000) 62%, #000);
-}
-html {
-  background: var(--raum);
-  transition: background-color var(--m-color) var(--m-ease-inout);
-}
-/* Der Grund liegt jetzt am html-Element; das Licht (z-index -1) liegt darüber und unter allem anderen */
-body,
-html:not(.touch) body {
-  background: transparent;
+  --raum: #000;
 }
 
-/* ── 2. Licht ──────────────────────────────────────────────────────────────── */
+/* ── 2. Farbfeld ───────────────────────────────────────────────────────────── */
 .farbfeld {
   position: absolute;
   inset: 0;
@@ -59,80 +44,16 @@ html:not(.touch) body {
     opacity: 0;
   }
 }
-.licht {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  contain: strict;
-  opacity: var(--licht-ohne);
-  transition: opacity var(--m-color) var(--m-ease-inout);
-}
-.licht.farbig {
-  opacity: var(--licht-pause);
-}
-.licht.farbig.spielt {
-  opacity: var(--licht-an);
-}
-/* --beat (0 bis 1, usePulse) hellt das Feld kaum merklich auf; am Licht selbst bleibt die lange Blende für Pause */
-.licht.farbig.spielt .farbfeld {
-  opacity: calc(0.9 + var(--beat, 0) * 0.1);
-  /* Licht.jsx schickt alle 120 ms einen Wert; dazwischen blendet der Browser allein über */
-  transition: opacity 140ms linear;
-}
-/* Album, Playlist, Künstler tragen oben ihre eigene Farbe. Dort tritt das Licht zurück: am Handy ganz (die Seite füllt den
-   Bildschirm), am PC bleibt ein Rest hinter Seitenleiste und Player-Leiste */
-body:has(.page-wrap .dd-head:not([hidden] *)) .licht {
-  opacity: 0.36;
-}
-@media (max-width: 760px) {
-  body:has(.page-wrap .dd-head:not([hidden] *)) .licht {
-    opacity: 0;
-  }
-}
 
-/* ── 3. Durchlassen ────────────────────────────────────────────────────────── */
-.shell,
-html:not(.touch) .shell {
-  background: transparent;
-}
-/* Der Verlauf oben auf jeder Seite (wumms.css) ist jetzt das Licht selbst */
+/* ── 3. Karten und Köpfe ───────────────────────────────────────────────────── */
 @media (max-width: 760px) {
-  .page-wrap {
-    background: none;
-  }
-  /* Zweitschrift auf dem Licht statt auf Schwarz: eine Stufe heller, wie am PC (size-color.css) */
+  /* Zweitschrift auf dem Farbverlauf oben: eine Stufe heller, wie am PC (size-color.css) */
   .shell {
     --dim: #c6c6c6;
     --faint: #bdbdbd;
   }
-  /* Leiste unten und der Streifen hinter dem Mini-Player decken weiter (dahinter laufen Karten durch), im Ton des Raums */
-  .bottom-nav,
-  .has-nav .shell .stage::after {
-    background: var(--raum);
-  }
-  html:not(.has-remote-bar):not(.has-player) .shell .bottom-nav::before {
-    background: linear-gradient(transparent, var(--raum));
-  }
-  /* Was oben kleben bleibt, trägt die Farbe des Lichts an dieser Stelle statt Schwarz: Statusleiste und Filterleiste */
-  .page-wrap::before {
-    background: linear-gradient(var(--licht-oben) var(--edge-top), transparent);
-  }
-  .page-wrap:has(.dd-head:not([hidden] *))::before {
-    background: linear-gradient(var(--bg) var(--edge-top), transparent);
-  }
-  .music .tabs.shelf {
-    --bg: var(--licht-oben);
-  }
 }
-@media (min-width: 761px) {
-  html:not(.touch) .page-wrap,
-  .page-wrap {
-    background: none;
-  }
-}
-
-/* Karten, die nie über anderem Inhalt liegen, werden durchscheinend statt grau: So stehen sie im Licht, nicht davor */
+/* Karten, die nie über anderem Inhalt liegen, werden durchscheinend statt grau: Sie nehmen den Farbverlauf der Seite an */
 .shell :is(.quick-tile, .week-reminder, .now-panel-card),
 html:not(.touch) .shell .now-panel-card {
   background: rgb(255 255 255 / 0.085);
@@ -157,31 +78,14 @@ html:not(.touch) .shell .now-panel-card {
   }
 }
 
-/* ── 4. Tafeln im Raum (PC und Tablet) ─────────────────────────────────────── */
+/* ── 4. PC und Tablet: Kopf und Cover ──────────────────────────────────────── */
 @media (min-width: 761px) {
-  html :is(.side, .stage, .shell .lyrics-dock, .now-panel, .queue.docked),
-  html:not(.touch) :is(.side, .stage, .shell .lyrics-dock, .now-panel, .queue.docked) {
-    background: rgb(255 255 255 / 0.03);
-    /* Oben fängt die Kante etwas mehr Licht als an den Seiten: Die Tafel steht vor dem Grund, ohne Schein und Schatten */
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(255 255 255 / 0.045);
-  }
-  html:not(.touch) body footer.player,
-  html footer.player {
-    background: transparent;
-  }
-  html:not(.touch) .music-head.top-head .search {
-    background: rgb(0 0 0 / 0.32);
-    border-color: rgb(255 255 255 / 0.1);
-  }
-  html:not(.touch) .music-head.top-head .search:is(:hover, :focus-within) {
-    background: rgb(0 0 0 / 0.45);
-  }
-  /* Der farbige Kopf läuft in die Tafel aus statt in deckendes Schwarz */
+  /* Der farbige Kopf läuft weich ins Schwarz aus */
   .music .dd-head.dd-head.dd-head::before {
     background: linear-gradient(var(--dd-top) 30rem, transparent 100%);
   }
   /* Weiße Cover hoben den Kopf so weit an, dass der weiße Titel darauf nur 3,95:1 hatte. Etwas dunkler trägt er 4,5:1, und
-     der Kopf steht ruhiger im Licht des laufenden Titels. „Kompakt“ ist klein und braucht dazu helleres Grau */
+     der Kopf steht ruhiger. „Kompakt“ ist klein und braucht dazu helleres Grau */
   .music .dd-head.dd-head.dd-head::after {
     filter: blur(48px) saturate(3.2) brightness(0.45);
   }
@@ -195,15 +99,6 @@ html:not(.touch) .shell .now-panel-card {
   }
   footer.player .player-cover .cover {
     box-shadow: 0 6px 16px rgb(0 0 0 / 0.45);
-  }
-}
-
-/* Tablet: Hier liegen Songtext, Warteschlange und „Läuft gerade“ über dem Inhalt statt daneben (tablet.css, gleiche
-   Breiten). Durchscheinend stünden zwei Listen ineinander, also deckend im Ton des Raums und mit Schatten */
-@media (min-width: 761px) and (max-width: 1180px) {
-  html.touch .shell :is(.lyrics-dock, .now-panel, .queue.docked) {
-    background: color-mix(in srgb, #fff 7%, var(--raum));
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06), -16px 0 40px -8px rgb(0 0 0 / 0.7);
   }
 }
 
@@ -306,8 +201,6 @@ html:not(.touch) .shell .now-panel-card {
 
 /* ── Bewegung reduzieren ───────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-  html,
-  .licht,
   .np-schleier,
   .farbfeld canvas.geht {
     transition: none;

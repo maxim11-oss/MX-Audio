@@ -413,6 +413,18 @@ html.touch .pl-list li button.pl-grip {
     order: 1;
     min-width: 0;
   }
+  /* Knopfreihe: Das erste Symbol steht in einer Flucht mit dem Titel darüber */
+  :is(.view-playlist, .view-favorites) .detail .actions {
+    margin-left: -11px;
+  }
+  /* Nur das Symbol, in einer Flucht mit dem rechten Rand */
+  .bib-tools .lib-sort-btn {
+    justify-content: center;
+    min-width: 44px;
+    margin-right: -10px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
   .bib-tools .chip-action {
     min-height: 44px;
   }

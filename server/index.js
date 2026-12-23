@@ -22,6 +22,7 @@ import { createCrashLog, installCrashHandlers } from './crashGuard.js';
 import { holdSignals } from './dna.js';
 import { heavy } from './heavy.js';
 import { keepConnections } from './keepAlive.js';
+import { pagePolicy } from './csp.js';
 import { apiHostAllowed, fetchSiteAllowed, hostOriginAllowed, tokenAllowed } from './guard.js';
 
 // Der eingebaute Server von MX Audio, nur für das eigene Fenster. Er lauscht ausschließlich auf 127.0.0.1
@@ -139,11 +140,10 @@ export function startServer({ dataDir, port, openExternal, desktop, token, playL
     app.use(express.static(config.webDir, { index: false, maxAge: '1h' }));
     app.get('/{*page}', (req, res) => {
       res.set('Cache-Control', 'no-store');
-      // Nur, was sicher nichts bricht: keine Plugins, keine fremde Basisadresse, Formulare nur an sich selbst.
-      // Eine volle CSP gibt es nicht (Spotify-Player, Jellyfin-Bilder von beliebigem Host, siehe Bericht).
-      res.set('Content-Security-Policy', "object-src 'none'; base-uri 'self'; form-action 'self'");
-      // Mit root: Das AppImage läuft aus /tmp/.mount_…, und Ordner mit Punkt im vollen Pfad weist Express sonst ab
-      res.sendFile('index.html', { root: config.webDir });
+      // Jedes Mal frisch von der Platte: Die Prüfsumme des Startskripts muss zu genau dieser Seite passen (csp.js)
+      const html = fs.readFileSync(path.join(config.webDir, 'index.html'), 'utf8');
+      res.set('Content-Security-Policy', pagePolicy(html));
+      res.type('html').send(html);
     });
   } else {
     app.get('/', (req, res) => res.type('text').send('Oberfläche fehlt. Bitte zuerst "npm run build" ausführen.'));

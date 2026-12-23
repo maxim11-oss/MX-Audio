@@ -50,7 +50,7 @@ Spotify spielt, ist ungeprüft (die castLabs-Unterschrift gibt es dort nicht).
   und Discord zeigt nichts. Dafür schaltet die App „Hört gerade zeigen“ und „Zuletzt gehört zeigen“ aus und danach
   wieder auf den alten Stand (`web/src/privateSession.js`). Die eigene Statistik zählt weiter.
 - **Smart Shuffle** (Menü einer Playlist): spielt sie gemischt und streut nach je drei Titeln und am Ende eine
-  passende Empfehlung von Jellyfin ein, die noch nicht in der Playlist steht; in der Warteschlange steht „Empfohlen“
+  passende Empfehlung ein, die noch nicht in der Playlist steht; in der Warteschlange steht „Empfohlen“
   dabei (`web/src/smartShuffle.js`)
 - **Jam** (MX Connect): mit Freunden gemeinsam hören. Wer eine Jam startet, ist Gastgeber; Freunde sehen sie in
   MX Connect und treten bei. Alle wünschen Titel über „Zur Jam hinzufügen“ im Titelmenü, die Wünsche landen beim

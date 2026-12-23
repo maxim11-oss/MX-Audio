@@ -1215,6 +1215,10 @@
   .np-sheet-head small {
     color: var(--dim);
   }
+  /* Das Cover fliegt beim Öffnen aus dem Player herein und liegt dabei über den Zeilen */
+  .np-side.open.lyrics-full .np-sheet-head {
+    z-index: 1;
+  }
   .np-side.open.lyrics-full .np-sheet-head small {
     color: rgb(255 255 255 / 0.7);
   }
@@ -1431,11 +1435,20 @@
     --line-step: 0.45rem;
     position: relative;
     flex: none;
-    height: max(44px, 2.6em);
+    display: grid;
+    align-content: center;
+    min-height: 44px;
     margin-block: auto;
     font: 600 clamp(1rem, 4.5vw, 1.125rem)/1.3 var(--body);
     color: rgb(255 255 255 / 0.84);
     text-align: center;
+  }
+  /* Hält immer genau zwei echte Zeilen frei. Eine Höhe in em reichte nicht: Vergrößert Android die Schrift, wachsen die
+     Zeilen, die em-Höhe aber nicht, und der zweiten Zeile fehlte unten ein Stück. */
+  .np-live::before {
+    content: 'A\A A';
+    white-space: pre;
+    visibility: hidden;
   }
   .np-live + .np-title-phone {
     margin-top: 0;
@@ -1447,6 +1460,7 @@
     position: absolute;
     inset: 0;
     display: grid;
+    grid-template-rows: max-content;
     align-content: center;
     padding: 0;
     border: 0;

@@ -646,7 +646,8 @@ dialog.soc-sheet > .prof {
   gap: 0.4rem;
   justify-items: start;
 }
-.prof-field textarea {
+.prof-field textarea,
+.prof-field .prof-name {
   width: 100%;
   padding: 0.6rem 0.8rem;
   background: var(--bg);
@@ -656,7 +657,8 @@ dialog.soc-sheet > .prof {
   font: 1rem/1.4 var(--body);
   resize: vertical;
 }
-.prof-field textarea:focus {
+.prof-field textarea:focus,
+.prof-field .prof-name:focus {
   outline: 1px solid var(--channel);
   outline-offset: 0;
   border-color: var(--channel);

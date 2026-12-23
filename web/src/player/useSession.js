@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { createChangeWriter, createLazyWriter } from '../saveLater.js';
 import { stored, storeText } from './storage.js';
+import { sliceWithOwn } from '../weiterspielen.js';
 
 const SESSION_KEY = 'musikapp.session';
 const SESSION_LIMIT = 500;
@@ -31,9 +32,9 @@ export function useSession(R, p) {
     positionWriter.current = createChangeWriter((text) => storeText(SESSION_POS_KEY, text));
   }
   useEffect(() => {
-    const start = Math.max(0, index - 50);
-    const slice = queue.slice(start, start + SESSION_LIMIT);
-    sessionWriter.current.plan(() => JSON.stringify({ queue: slice, index: index - start, position: positionRef.current, origin }));
+    const kept = sliceWithOwn(queue, index, Math.max(0, index - 50), SESSION_LIMIT);
+    const slice = kept.map((n) => queue[n]);
+    sessionWriter.current.plan(() => JSON.stringify({ queue: slice, index: kept.indexOf(index), position: positionRef.current, origin }));
   }, [queue, index, origin]);
   useEffect(() => {
     const savePosition = () => {

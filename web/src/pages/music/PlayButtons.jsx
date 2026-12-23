@@ -67,16 +67,17 @@ function LibraryIcon({ on, size = 24 }) {
   );
 }
 
+const switchLibrary = (entry) => {
+  tap();
+  notice(toggleLibrary(entry) ? 'Zur Bibliothek hinzugefügt' : 'Aus der Bibliothek entfernt');
+};
 export function LibraryButton({ entry }) {
   const inside = inLibrary(useLibrary(), entry.id);
   const label = inside ? 'Aus Bibliothek entfernen' : 'Zur Bibliothek hinzufügen';
   return (
     <button
       className={inside ? 'secondary lib-add on' : 'secondary lib-add'}
-      onClick={() => {
-        tap();
-        notice(toggleLibrary(entry) ? 'Zur Bibliothek hinzugefügt' : 'Aus der Bibliothek entfernt');
-      }}
+      onClick={() => switchLibrary(entry)}
       aria-pressed={inside}
       aria-label={label}
       title={label}
@@ -158,8 +159,11 @@ export function PlayButton({ from, start, disabled, text = 'Abspielen' }) {
   );
 }
 
-export function PlayButtons({ items, radioId, extra, more, pin, from, download }) {
+// top/more: Zeilen am Anfang und am Ende des Menüs.
+// libInMenu: Der Haken der Bibliothek steht als Zeile im Menü statt als eigener Knopf (eigene Playlists am Handy)
+export function PlayButtons({ items, radioId, extra, top, more, pin, from, download, libInMenu = false }) {
   const pins = usePins();
+  const library = useLibrary();
   const player = usePlayerActions();
   const [shuffle, toggleShuffle] = useShuffle();
   const tracks = items.map(toTrack);
@@ -169,7 +173,7 @@ export function PlayButtons({ items, radioId, extra, more, pin, from, download }
           Zufällig steht überall direkt links neben Abspielen (Reihenfolge per CSS, app.css) */}
       <PlayButton from={from} start={() => player.playTracks(tracks, 0, { shuffle, from })} disabled={!tracks.length} />
       <ShuffleButton on={shuffle} onClick={toggleShuffle} />
-      {pin && <LibraryButton entry={pin} />}
+      {pin && !libInMenu && <LibraryButton entry={pin} />}
       <DownloadButton desc={download} />
       {radioId && (
         <button className="secondary" onClick={() => player.startRadio(radioId)} title="Ähnliche Titel abspielen" aria-label="Radio">
@@ -178,6 +182,7 @@ export function PlayButtons({ items, radioId, extra, more, pin, from, download }
       )}
       {(tracks.length > 0 || more || pin) && (
         <Menu label={more || pin ? 'Weitere Aktionen' : 'Alle Titel einreihen oder in eine Playlist legen'}>
+          {top}
           {pin && (
             <button role="menuitem" onClick={() => togglePin(pin)}>
               {isPinned(pins, pin.id) ? 'Lösen' : 'Anheften'}
@@ -191,6 +196,11 @@ export function PlayButtons({ items, radioId, extra, more, pin, from, download }
             </>
           )}
           {more}
+          {pin && libInMenu && (
+            <button role="menuitem" onClick={() => switchLibrary(pin)}>
+              {inLibrary(library, pin.id) ? 'Aus Bibliothek entfernen' : 'Zur Bibliothek hinzufügen'}
+            </button>
+          )}
         </Menu>
       )}
       {extra}

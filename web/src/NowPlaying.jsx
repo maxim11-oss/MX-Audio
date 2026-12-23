@@ -6,6 +6,7 @@ import Dialog from './Dialog.jsx';
 import { Seek } from './nowplaying/Seek.jsx';
 import { Visualizer } from './nowplaying/Visualizer.jsx';
 import { Lyrics } from './nowplaying/Lyrics.jsx';
+import { measureLyrics, openLyrics } from './nowplaying/lyricsMotion.js';
 import { LiveLine } from './nowplaying/LiveLine.jsx';
 import { QueueActions, Upcoming } from './nowplaying/Upcoming.jsx';
 import { useSource } from './nowplaying/source.js';
@@ -81,13 +82,21 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
     tap();
     toggleLyrics();
   };
+  const lyricsFrom = useRef(null);
   const show = (next) => {
+    lyricsFrom.current = narrow && !sheet && next === 'lyrics' ? measureLyrics(coverBox.current?.closest('.np')) : null;
     setView(next);
     if (narrow) setSheet(true);
   };
   // Seite (Warteschlange, Songtext, Klang) schließen: per Knopf gleitet sie nach unten hinaus
   const side = useRef(null);
   const head = useRef(null);
+  // Songtext im Vollbild: Zeile und Cover fliegen vom Player an ihren Platz (nowplaying/lyricsMotion.js)
+  useLayoutEffect(() => {
+    const from = lyricsFrom.current;
+    if (!sheet || view !== 'lyrics' || !from) return undefined;
+    return openLyrics(side.current, from);
+  }, [sheet, view]);
   const stage = useRef(null);
   // Am Handy scrollt der Player senkrecht: oben die Bedienelemente, darunter Karten (PlayerDepth.jsx)
   const scroller = useRef(null);
@@ -131,7 +140,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Songtext, Warteschlange, Klang: Die Seite gleitet genauso herein, erst wenn sie gezeichnet ist
   useLayoutEffect(() => {
     // Die Warteschlange gleitet selbst herein (queueSheet), und zwar nur bis zur halben Höhe
-    if (!narrow || !sheet || view === 'queue') return undefined;
+    // Der Songtext gleitet nicht herein, er wächst aus dem Player (oben, lyricsFrom)
+    if (!narrow || !sheet || view === 'queue' || lyricsFrom.current) return undefined;
     return slideIn(side.current, MS.slow);
   }, [narrow, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   // Hereingleiten am Handy (slideIn in swipe.js): startet erst, wenn der Player einmal gezeichnet ist
@@ -321,7 +331,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           )}
           {sheet && narrow && (
             <header className="np-sheet-head" ref={head}>
-              <Cover id={track.imageId} size={96} />
+              {/* Im Songtext dasselbe Bild wie im Player: Es fliegt groß los und soll dabei scharf sein */}
+              <Cover id={track.imageId} size={view === 'lyrics' ? 700 : 96} eager={view === 'lyrics'} sync={view === 'lyrics'} />
               <p>
                 <strong>{track.name}</strong>
                 <small>{track.artist}</small>

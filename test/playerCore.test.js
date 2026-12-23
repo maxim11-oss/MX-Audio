@@ -84,7 +84,7 @@ test('derselbe Titel zweimal hintereinander: „Weiter“, Titelende und Antippe
   assert.equal(sameTrackAgain(queue[0], queue[1], queue), true);
 
   const { useQueueActions } = await loadWith('player/useQueue.js', {
-    'api.js': 'export const jf = async () => ({});',
+    'api.js': 'export const api = async () => ({}); export const jf = async () => ({});',
     'devices.js': 'export const afterLook = () => {}, lookFirst = afterLook, playOnTarget = afterLook, queueOnTarget = afterLook;',
     'toast.js': 'export const noticeAction = () => {};',
     'prefetchHeads.js': 'export const prefetchHeads = () => {};',

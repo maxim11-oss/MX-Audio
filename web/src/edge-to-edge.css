@@ -76,7 +76,7 @@
     scroll-margin-top: calc(64px + var(--edge-top));
   }
   .alpha-rail {
-    top: calc(132px + var(--edge-top));
+    top: calc(152px + var(--edge-top));
     bottom: calc(152px + var(--edge-bottom));
   }
   /* Farbverlauf von Album und Playlist reicht weiter nach oben, damit er auch hinter der Statusleiste anfängt */
