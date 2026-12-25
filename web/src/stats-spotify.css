@@ -15,124 +15,12 @@
   isolation: isolate;
 }
 
-/* Verlauf: oben die Coverfarbe, läuft nach unten ins Schwarz. Reicht nach oben hinter die Suche (wie der Kopf der
-   Albumseite) und seitlich bis an den Rand der Spalte */
-.stats.sx-tinted::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: -30rem;
-  inset-inline: calc(-1 * var(--dd-pad, 1.25rem));
-  height: 62rem;
-  background: linear-gradient(
-    var(--sx-tint, var(--tint-none)) 30rem,
-    color-mix(in srgb, var(--sx-tint, var(--tint-none)) 38%, var(--bg)) 44rem,
-    var(--bg) 62rem
-  );
-  pointer-events: none;
-}
-.page-wrap:has(.stats.sx-tinted:not([hidden] *)) {
-  background-image: none;
-}
-
 /* ── Chips: Wer und Zeitraum in einer Reihe, getrennt durch einen feinen Strich ── */
 .stats .stats-head {
   display: flex;
   align-items: center;
   gap: 8px 14px;
   min-width: 0;
-}
-.stats .stats-head > .stat-chips + .stat-chips {
-  padding-left: 14px;
-  border-left: 1px solid rgb(255 255 255 / 0.16);
-}
-.stats .stat-chips button {
-  background: var(--sx-glass);
-  transition: background-color var(--m-fast) var(--m-ease-out), color var(--m-fast) var(--m-ease-out);
-}
-html:not(.touch) .stats .stat-chips button:hover {
-  background: var(--sx-glass-hover);
-}
-.stats .stat-chips button[aria-pressed='true'],
-html:not(.touch) .stats .stat-chips button[aria-pressed='true']:hover {
-  background: var(--ink);
-  color: var(--on-ink);
-}
-
-/* ── Kopf wie das Profil ── */
-.stats .sx-hero {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas:
-    'face lead'
-    'face sub';
-  align-items: end;
-  column-gap: clamp(1rem, 3cqi, 1.75rem);
-  margin: clamp(1.5rem, 5cqi, 3rem) 0 clamp(1.5rem, 4cqi, 2rem);
-}
-.stats .sx-hero .sx-face {
-  grid-area: face;
-  width: clamp(6rem, 19cqi, 11.5rem);
-  border: 0;
-  background: color-mix(in srgb, var(--sx-tint, var(--tint-none)) 60%, #000);
-  box-shadow: 0 8px 40px rgb(0 0 0 / 0.5);
-  font: 700 clamp(2.4rem, 7.5cqi, 4.5rem) / 1 var(--body);
-  color: var(--ink);
-}
-html .stats .sx-hero .stat-lead.stat-lead {
-  grid-area: lead;
-  display: grid;
-  gap: 0.4rem;
-  margin: 0;
-  font: inherit;
-  letter-spacing: normal;
-}
-.stats .sx-hero .stat-lead small {
-  color: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.stats .sx-hero .stat-lead strong {
-  font: 800 clamp(2.6rem, 9cqi, 6rem) / 0.95 var(--body);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.045em;
-  /* „Minuten“ rutscht in die nächste Zeile, wenn es neben der Zahl nicht mehr passt (sonst lief die Zeile über den Rand) */
-  white-space: normal;
-}
-html .stats .sx-hero .stat-sub {
-  grid-area: sub;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  margin: 0.85rem 0 0;
-  color: rgb(255 255 255 / 0.72);
-  font-size: 0.875rem;
-}
-.stats .sx-hero .stat-sub b {
-  color: var(--ink);
-  font-weight: 700;
-}
-/* Fakten getrennt durch kleine Punkte wie „Profil • 12 Playlists“. Jeder Fakt trägt seinen Punkt vorn; die Zeile ist
-   um eine Punktbreite nach links verschoben und dort abgeschnitten. So fällt der Punkt am Zeilenanfang weg, auch wenn
-   die Zeile am Handy umbricht (vorher stand „• Wochen vergleichen“ mit losem Punkt allein in der zweiten Zeile) */
-html .stats .sx-hero .stat-sub {
-  --sx-sep: 1.1rem;
-  margin-inline-start: calc(-1 * var(--sx-sep));
-  clip-path: inset(-1rem -0.5rem -1rem calc(var(--sx-sep) - 4px));
-}
-.stats .sx-hero .stat-sub > *::before {
-  content: '•';
-  display: inline-block;
-  width: var(--sx-sep);
-  text-align: center;
-  color: rgb(255 255 255 / 0.72);
-  font-weight: 400;
-  text-decoration: none;
-}
-.stats .sx-hero .stat-sub .link {
-  color: var(--ink);
-  font-size: inherit;
-  font-weight: 700;
 }
 
 /* ── Rückblicke nebeneinander ── */
@@ -158,79 +46,6 @@ html .stats .sx-hero .stat-sub {
 }
 html:not(.touch) .stats .sx-recaps .recap-entry:hover {
   background: var(--sx-glass-hover);
-}
-
-/* ── Höhepunkte als Querkarten: Bild links, darüber was es ist, der Name, darunter die Zahl ── */
-html .stats .stat-tiles.stat-tiles {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 1.75rem 0 0.5rem;
-  columns: auto;
-}
-/* Nie eine Karte allein in der letzten Reihe: drei Karten stehen in einer Reihe, vier als 2 × 2 (sehr breit: 4).
-   Nur ab Tablet-Breite: Der Selektor ist stärker als die Handy-Regel unten und quetschte dort bei drei Karten
-   (Monat, Jahr) alle in eine Reihe, die Namen waren nur noch ein Buchstabe */
-@container stats (min-width: 760px) {
-  html .stats .stat-tiles.stat-tiles:not(:has(> :nth-child(4))):has(> :nth-child(3)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@container stats (min-width: 1170px) {
-  html .stats .stat-tiles.stat-tiles {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-html .stats .stat-tiles > .stat-tile {
-  grid-template-columns: 5.5rem minmax(0, 1fr);
-  grid-template-rows: auto auto 1fr;
-  column-gap: 1rem;
-  row-gap: 0.15rem;
-  align-content: center;
-  margin: 0;
-  padding: 0.75rem;
-  background: var(--sx-glass);
-  transition: background-color var(--m-fast) var(--m-ease-out);
-}
-html:not(.touch) .stats .stat-tiles > .stat-tile:hover {
-  background: var(--sx-glass-hover);
-}
-.stats .stat-tiles > .stat-tile > small {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: end;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-html .stats .stat-tiles > .stat-tile > strong {
-  grid-column: 2;
-  grid-row: 2;
-  display: block;
-  overflow: hidden;
-  font-size: 1.125rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.stats .stat-tiles > .stat-tile > .cover {
-  grid-column: 1;
-  grid-row: 1 / 4;
-  align-self: center;
-  width: 5.5rem;
-  height: auto;
-  aspect-ratio: 1;
-  margin: 0;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
-}
-.stats .stat-tiles > .stat-tile > span {
-  grid-column: 2;
-  grid-row: 3;
-  align-self: start;
-  overflow: hidden;
-  font-size: 0.8125rem;
-  line-height: 1.35;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 /* ── Abschnitte: mehr Luft, Überschriften wie bei Spotify ── */
@@ -279,15 +94,6 @@ html .stats .stat-tiles > .stat-tile > strong {
 .stats .bars-days span.on {
   color: var(--ink);
 }
-
-/* ── Handy ── */
-@media (max-width: 760px) {
-  /* Der Seitenkopf („Statistik“) steht sonst unter dem Verlauf, weil er nicht positioniert ist */
-  .music:has(.stats.sx-tinted:not([hidden] *)) .music-head {
-    position: relative;
-    z-index: 2;
-  }
-}
 /* Schmale Spalte (Handy, Tablet hochkant neben der Bibliothek) */
 @container stats (max-width: 759px) {
   html .stats .stats-head {
@@ -295,86 +101,16 @@ html .stats .stat-tiles > .stat-tile > strong {
     gap: 8px 10px;
   }
   /* Der Name steht schon im Profilbild und im Kopf: am Handy nur die Zahlen, damit die Zeile nicht umbricht */
-  .stats .sx-hero .stat-sub b {
-    display: none;
-  }
   .stats .stats-head::-webkit-scrollbar {
     display: none;
   }
-  .stats .stats-head > .stat-chips {
-    flex: none;
-    overflow: visible;
-  }
-  .stats .stats-head > .stat-chips + .stat-chips {
-    padding-left: 10px;
-  }
-  .stats .sx-hero {
-    grid-template-columns: auto minmax(0, 1fr);
-    margin: 1.5rem 0 1.25rem;
-    column-gap: 1rem;
-  }
-  .stats .sx-hero .sx-face {
-    width: 5.5rem;
-    align-self: center;
-    grid-row: 1;
-  }
   /* Die Zahl bleibt im Bildschirm: Größe nach der Breite (cqi statt vw: die Spalte ist am Tablet schmaler als der Bildschirm; rem wächst mit der Systemschrift mit), und „Minuten“ rutscht in die nächste Zeile, wenn fünf Stellen nicht neben das Profilbild passen
      (vorher lief „17.382 Minuten“ bei Monat und Jahr rechts aus dem Bild) */
-  .stats .sx-hero .stat-lead strong {
-    font-size: min(12cqi, 3.25rem);
-    white-space: normal;
-  }
-  html .stats .sx-hero .stat-sub {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  html .stats .stat-tiles.stat-tiles {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-    margin-top: 1.25rem;
-  }
-  html .stats .stat-tiles > .stat-tile {
-    grid-template-columns: 4rem minmax(0, 1fr);
-    padding: 0.5rem;
-    column-gap: 0.85rem;
-  }
-  .stats .stat-tiles > .stat-tile > .cover {
-    width: 4rem;
-  }
-  html .stats .stat-tiles > .stat-tile > strong {
-    font-size: 1rem;
-  }
   .stats .stat-block {
     margin-top: 2rem;
   }
   .stats .stat-block .section-title {
     font-size: 1.25rem;
-  }
-  /* Freunde, „Gerade bei deinen Freunden“: wie Spotifys Freundesaktivität Name und Zeit in einer Zeile, darunter der
-     Song über die ganze Breite (vorher hatte die Zeit eine eigene Spalte, vom Song blieb nur „Mr. Chow · f…“) */
-  .stats .feed-body {
-    grid-template-columns: minmax(0, 1fr) auto 3rem;
-    grid-template-areas:
-      'name when cover'
-      'song song cover';
-    column-gap: 0.75rem;
-    row-gap: 0.1rem;
-  }
-  .stats .feed-text {
-    display: contents;
-  }
-  .stats .feed-text strong {
-    grid-area: name;
-  }
-  .stats .feed-text small {
-    grid-area: song;
-  }
-  .stats .feed-when {
-    grid-area: when;
-    font-size: 0.8rem;
-  }
-  .stats .feed-body .cover {
-    grid-area: cover;
   }
 }
 
@@ -386,66 +122,12 @@ html .stats .stat-tiles > .stat-tile > strong {
     flex-wrap: wrap;
     overflow: visible;
   }
-  html .stats .stats-head > .stat-chips,
-  html .stats .stats-head > .stat-chips + .stat-chips {
-    flex: 1 1 100%;
-    padding-left: 0;
-    border-left: 0;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .stats :is(.stat-chips button, .recap-entry, .stat-tile, .bars-days span) {
+  .stats :is(.recap-entry, .bars-days span) {
     transition: none;
   }
 }
-
-/* Alle vier Bilder bleiben vollständig sichtbar, auch bei großer Systemschrift. */
-.stats .sx-group .sx-faces {
-  grid-area: face;
-  display: flex;
-  gap: clamp(4px, 1cqi, 10px);
-  align-self: center;
-}
-.stats .sx-group .sx-faces .stat-avatar {
-  position: relative;
-  flex: none;
-  overflow: hidden;
-  margin: 0;
-  width: clamp(2.5rem, 6cqi, 4.75rem);
-  height: auto;
-  aspect-ratio: 1;
-  border: 2px solid rgb(255 255 255 / 0.22);
-  font-size: clamp(1.05rem, 2cqi, 1.8rem);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.24);
-}
-.stats .sx-group .sx-faces .stat-avatar img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-@container stats (max-width: 759px) {
-  .stats .sx-hero.sx-group {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'face' 'lead' 'sub';
-    row-gap: 0.8rem;
-  }
-  .stats .sx-group .sx-faces {
-    justify-self: start;
-  }
-  .stats .sx-group .sx-faces .stat-avatar {
-    width: min(14cqi, 3.25rem);
-  }
-  html .stats .sx-hero.sx-group .stat-sub {
-    grid-row: 3;
-    margin-top: 0;
-  }
-  .stats .sx-group .stat-sub b {
-    display: inline;
-  }
-}
-
 
 /* ── Ruhiger Kopf (21.12.2026): „Ich“ und „Freunde“ als Text-Reiter, rechts der Zeitraum als Menü ── */
 .stats .stats-head {

@@ -154,19 +154,6 @@
     margin-block: -12px;
     padding-block: 12px;
   }
-
-  /* Statistik: Kacheln einer Reihe gleich hoch statt versetzt (am Handy bleiben es zwei Spalten) */
-  html.touch .stat-tiles.stat-tiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-    gap: 0.75rem;
-    columns: auto;
-  }
-  html.touch .stat-tiles.stat-tiles > .stat-tile {
-    height: 100%;
-    margin: 0;
-    align-content: start;
-  }
 }
 
 /* ── Tablet: Hülle ruhiger (Leiste oben, Bibliothek, rechte Spalte) ──

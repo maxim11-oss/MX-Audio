@@ -1250,19 +1250,6 @@ dialog::backdrop {
   flex-wrap: wrap;
   gap: 0.75rem;
 }
-.stat-lead {
-  margin-top: 1.75rem;
-  font: 400 clamp(2rem, 4.5vw, 3.6rem) / 1.05 var(--display);
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-.stat-lead em {
-  color: var(--accent);
-}
-.stat-sub {
-  margin-top: 0.6rem;
-  color: var(--dim);
-}
 .stat-block {
   margin-top: 2.5rem;
 }
@@ -1416,47 +1403,8 @@ dialog::backdrop {
 .rank button:hover {
   background: var(--panel);
 }
-.rank-pic {
-  display: block;
-  border-radius: 50%;
-}
-.rank-no {
-  color: var(--faint);
-  text-align: right;
-}
-.rank-name {
-  display: grid;
-  gap: 0.4rem;
-  min-width: 0;
-}
-.rank-name strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rank-value {
-  display: grid;
-  justify-items: end;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.rank-value small {
-  color: var(--dim);
-  font-size: 0.8rem;
-}
 
 /* ── Statistik: Vergleich mit Freunden ───────────────────── */
-.rank-row {
-  display: grid;
-  grid-template-columns: 1.5rem 2.75rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.9rem;
-  padding: 0.5rem 0.6rem;
-  border-radius: 8px;
-}
-.rank-row.me {
-  background: var(--panel);
-}
 .avatar {
   position: relative;
   display: grid;
@@ -1907,9 +1855,6 @@ dialog::backdrop {
   .heat-row i {
     aspect-ratio: 0.8;
   }
-  .rank-value small {
-    display: none;
-  }
   .tabs {
     max-width: 100%;
     overflow-x: auto;
@@ -2037,10 +1982,10 @@ dialog::backdrop {
 }
 
 /* ── Überschriften: überall fett in der Textschrift (Instrument Sans), wie bei Spotify; --display ist gleich --body ── */
-:is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .stat-lead, .music .connect h2, .set-body h3, .set-nav h2, .picker h2, .lyrics-dock h2, .queue h2, .dna-head h1) {
+:is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .music .connect h2, .set-body h3, .set-nav h2, .picker h2, .lyrics-dock h2, .queue h2, .dna-head h1) {
   font-weight: 700;
 }
 /* Enger gesetzt nur die großen Überschriften (ab etwa 1,2 rem), kleine Labels bleiben normal */
-:is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .stat-lead, .music .connect h2, .set-nav h2, .picker h2, .dna-head h1) {
+:is(.head-title, .section-title, .detail h1, .detail h2, .np-title h1, .music .connect h2, .set-nav h2, .picker h2, .dna-head h1) {
   letter-spacing: -0.02em;
 }

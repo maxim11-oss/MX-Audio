@@ -38,10 +38,12 @@ export function useLastfmChoice() {
   return [on, set];
 }
 
-// Wie im Spotify-Profil: eine Reihe Künstler und Alben, eine kurze Songliste
-// ROW: so viele Karten passen am Fernseher in die Reihe; wie viele man sieht, regelt stats-clean.css nach der Breite
-export const ROW = 10;
-export const SHORT = { artists: 6, albums: 6, tracks: 5, recent: 5 };
+// So viele zuletzt gehörte Titel zeigt die Statistik (nur mit Last.fm)
+export const RECENT = 5;
+
+// „diese Woche“, „dieses Jahr“, … für Sätze. since: erster Tag mit Hördaten, bei „Alles“
+const PERIODS = { 7: 'diese Woche', month: 'diesen Monat', year: 'dieses Jahr' };
+export const periodText = (range, since) => PERIODS[range] || (since ? `seit ${dayLabel(since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'insgesamt');
 
 export const minutesOf = (seconds) => number.format(Math.round(seconds / 60));
 

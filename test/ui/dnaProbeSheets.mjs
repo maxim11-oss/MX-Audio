@@ -30,13 +30,13 @@ try {
     const res = {};
     const closeDialog = async () => { await page.eval(`document.querySelector('dialog[open]')?.dispatchEvent(new Event('cancel', { cancelable: true })); document.querySelector('dialog[open]')?.close()`); await sleep(500); };
     // Top-Künstler: Alle anzeigen
-    await page.click('js:[...document.querySelectorAll(".stat-block > header .ghost")].find((b) => b.innerText.includes("Alle"))');
+    await page.click('js:document.querySelector(".top-block.of-artists > header .ghost")');
     await sleep(900);
     res.topList = await dialogCheck(page);
     await shot(page, `${tag}-stat-toplist`);
     await closeDialog();
     // Wochen vergleichen
-    await page.click('js:[...document.querySelectorAll(".stat-sub .link")].find((b) => b.innerText.includes("Wochen"))');
+    await page.click('js:document.querySelector(".sx-weeks")');
     await sleep(1200);
     res.weeks = await dialogCheck(page);
     await shot(page, `${tag}-stat-wochen`);

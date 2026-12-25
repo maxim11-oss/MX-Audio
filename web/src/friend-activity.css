@@ -351,3 +351,109 @@ html.touch .act-person:active .act-face {
     animation: soc-in-left var(--m-slower) var(--m-ease-emph) backwards;
   }
 }
+
+/* ── Seite „Freunde“: was läuft als große Cover, darunter wer es hört (25.12.2026) ── */
+.act-tiles {
+  display: flex;
+  gap: 0.875rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.act-tiles::-webkit-scrollbar {
+  display: none;
+}
+.act-tile {
+  position: relative;
+  flex: none;
+  width: 10.25rem;
+  scroll-snap-align: start;
+}
+.act-tile-open {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.act-tile-open > .cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.act-tile-foot {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 0.25rem 0.5rem;
+}
+.act-tile-foot .avatar {
+  width: 2.25rem;
+}
+.act-tile-play.play-btn {
+  position: absolute;
+  top: calc(10.25rem - 3.5rem);
+  right: 0.625rem;
+  display: grid;
+  place-items: center;
+  width: 2.875rem;
+  height: 2.875rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.act-tile-text {
+  display: grid;
+  min-width: 0;
+}
+.act-tile-text > *,
+.act-tile-text small > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.act-tile-text strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.act-tile-text small {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: rgb(255 255 255 / 0.72);
+  font-size: 0.8125rem;
+}
+.act-tile-text small.live {
+  color: var(--accent);
+}
+
+/* ── Spalte neben der Statistik am PC ── */
+.act-lines {
+  display: grid;
+}
+.act-line {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  min-height: 4.75rem;
+  padding: 0.5rem;
+  border-radius: 8px;
+  text-align: left;
+}
+.act-line .avatar {
+  width: 3.125rem;
+  font-size: 1.2rem;
+}
+.act-line .act-tile-text > span {
+  font-size: 0.875rem;
+}
+@media (hover: hover) {
+  .act-line:hover {
+    background: var(--white-07);
+  }
+}

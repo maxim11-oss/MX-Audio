@@ -47,12 +47,28 @@ test('/compare: Antwortform unverändert, serverweit für alle Konten', async ()
   assert.equal(res.body.group.plays, users.reduce((n, u) => n + u.plays, 0), 'Wiedergaben aller Konten zusammen');
   assert.equal(res.body.group.seconds, users.reduce((n, u) => n + u.seconds, 0));
   for (const album of res.body.group.albums) {
-    assert.deepEqual(Object.keys(album).sort(), ['artist', 'hasImage', 'id', 'listeners', 'name', 'plays']);
+    assert.deepEqual(Object.keys(album).sort(), ['artist', 'hasImage', 'id', 'listeners', 'name', 'plays', 'seconds']);
     assert.equal(album.listeners.reduce((n, l) => n + l.plays, 0), album.plays, 'Beiträge ergeben die Summe');
   }
+  // Seit 25.12. mit Hörzeit; hier kennt die Attrappe keine Sekunden, dann steht dort 0
+  assert.ok([...res.body.group.artists, ...res.body.group.albums].every((entry) => entry.seconds === 0));
   for (const artist of res.body.group.artists) assert.equal(artist.listeners.reduce((n, l) => n + l.plays, 0), artist.plays);
   // Auch ein Konto ohne Freunde und ohne Profil sieht den Vergleich
   assert.equal((await s.get('carol', '/compare')).status, 200);
+});
+
+test('/compare: Künstler und Alben bringen die Hörzeit aller Konten zusammen', async () => {
+  const before = mock.state.perItem;
+  const track = '9'.repeat(32);
+  mock.addTrack({ id: track, name: 'Lied', artist: 'Band', artistId: 'e'.repeat(32), album: 'Platte', albumId: 'c'.repeat(32) });
+  mock.state.perItem = [[alice.id, track, 5, 900], [bob.id, track, 3, 500]];
+  try {
+    const { group } = (await s.get('alice', '/compare?range=90')).body;
+    assert.deepEqual(group.artists.map((a) => [a.plays, a.seconds]), [[8, 1400]]);
+    assert.deepEqual(group.albums.map((a) => [a.plays, a.seconds]), [[8, 1400]]);
+  } finally {
+    mock.state.perItem = before;
+  }
 });
 
 test('/compare: wer showNow=false hat, bekommt dort kein now-Feld', async () => {

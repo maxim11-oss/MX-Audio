@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import '../../backdrop.css';
 
 // Verlauf hinter dem Kopf in der Farbe eines Covers. Wechselt die Farbe (anderer Zeitraum, Ich/Freunde), blendet die
 // neue über die alte: Beide liegen kurz übereinander, bewegt wird nur die Deckkraft.

@@ -1,0 +1,36 @@
+/* Coverfarbe hinter dem Kopf (pages/stats/Backdrop.jsx): oben satt, nach unten ins Durchsichtige. Statistik, „Alle
+   anzeigen“ und am Handy die Seite „Freunde“ */
+.sx-backdrop {
+  position: absolute;
+  z-index: -1;
+  top: -30rem;
+  inset-inline: calc(-1 * var(--dd-pad, 1.25rem));
+  height: 62rem;
+  background: linear-gradient(var(--sx-tint) 30rem, color-mix(in srgb, var(--sx-tint) 38%, transparent) 44rem, transparent 62rem);
+  pointer-events: none;
+  animation: sx-in var(--m-slower) var(--m-ease-out);
+}
+.sx-backdrop.out {
+  opacity: 0;
+  animation: sx-out var(--m-slower) var(--m-ease-out);
+}
+@keyframes sx-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sx-out {
+  from {
+    opacity: 1;
+  }
+}
+.page-wrap:has(.sx-tinted:not([hidden] *)) {
+  background-image: none;
+}
+@media (max-width: 760px) {
+  /* Der Seitenkopf („Statistik“) steht sonst unter dem Verlauf, weil er nicht positioniert ist */
+  .music:has(.sx-tinted:not([hidden] *)) .music-head {
+    position: relative;
+    z-index: 2;
+  }
+}

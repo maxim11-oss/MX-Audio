@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Cover } from '../Cover.jsx';
-import { Bars, isLive, useFriendsNow } from '../FriendActivity.jsx';
+import { Bars, FriendActivity, isLive, useFriendsNow } from '../FriendActivity.jsx';
 import { Icon } from '../icons.jsx';
 import { useNarrow } from '../narrow.js';
 import { MyAvatar } from '../MyAvatar.jsx';
 import { Avatar } from '../ShareSheet.jsx';
 import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, takeOwnProfile, takeWantedChat, takeWantedProfile, unblockUser, useFriends, useMyProfile, useSocialAvailable, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
+import { byLastMessage, clock, previewOf } from '../threadText.js';
+import { useTint } from '../tint.js';
 import { notice } from '../toast.js';
+import { PlaylistSheet } from './music/PlaylistDialogs.jsx';
+import { Backdrop } from './stats/Backdrop.jsx';
 import Chat from './Chat.jsx';
 import Profile from './Profile.jsx';
 import Dialog from '../Dialog.jsx';
@@ -35,17 +39,6 @@ function useSingle() {
 
 // Breit bleibt die Auswahl stehen, wenn man den Bereich kurz verlässt
 let kept = [];
-
-const clock = (at) => {
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return '';
-  const today = new Date();
-  if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === yesterday.toDateString()) return 'Gestern';
-  return date.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(date.getFullYear() !== today.getFullYear() ? { year: '2-digit' } : {}) });
-};
 
 export default function Social({ open }) {
   const single = useSingle();
@@ -114,7 +107,7 @@ export default function Social({ open }) {
   const full = !single && top?.type === 'profile';
   return (
     <div className={single ? 'soc single' : full ? 'soc full' : 'soc'}>
-      {!full && <FriendList selected={!single ? top : null} onChat={(id) => select({ type: 'chat', id })} onProfile={(id) => select({ type: 'profile', id })} onOwn={() => myId && select({ type: 'profile', id: myId })} own={me.profile?.name} ownOpen={Boolean(myId) && !single && top?.type === 'profile' && top.id === myId} />}
+      {!full && <FriendList open={open} single={single} selected={!single ? top : null} onChat={(id) => select({ type: 'chat', id })} onProfile={(id) => select({ type: 'profile', id })} onOwn={() => myId && select({ type: 'profile', id: myId })} own={me.profile?.name} ownOpen={Boolean(myId) && !single && top?.type === 'profile' && top.id === myId} />}
       {!single && (
         <div className="soc-detail">
           {top ? (
@@ -173,7 +166,7 @@ function NowLine({ now }) {
   );
 }
 
-function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
+function FriendList({ open, single, selected, onChat, onProfile, onOwn, own, ownOpen }) {
   const { friends, incoming, outgoing, blocked, loaded } = useFriends();
   const { threads } = useThreads();
   const unread = useUnread();
@@ -198,44 +191,59 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
     setBusy(null);
   };
 
-  const last = new Map(threads.map((thread) => [thread.friendId, thread]));
-  const ordered = [...friends].sort((a, b) => (last.get(b.id)?.last.at || 0) - (last.get(a.id)?.last.at || 0) || a.name.localeCompare(b.name));
+  const ordered = byLastMessage(friends, threads);
   const state = (user) => (friends.some((f) => f.id === user.id) ? 'friends' : outgoing.some((o) => o.id === user.id) ? 'outgoing' : incoming.some((i) => i.id === user.id) ? 'incoming' : blocked.some((b) => b.id === user.id) ? 'blocked' : user.relation || 'none');
 
-  const preview = (thread) => {
-    if (!thread?.last) return 'Noch keine Nachrichten';
-    const { type, from } = thread.last;
-    const text = thread.last.preview || 'Nachricht';
-    const body = type === 'track' ? `Titel: ${text}` : type === 'playlist' ? `Playlist: ${text}` : text;
-    return `${from === thread.friendId ? '' : 'Du: '}${body}`;
+  // Die Kontosuche liegt hinter der Lupe; ohne Freunde steht das Feld gleich da
+  const [searching, setSearching] = useState(false);
+  const searchShown = searching || (loaded && !friends.length);
+  const toggleSearch = () => {
+    if (searching) {
+      setText('');
+      clearSearch();
+    }
+    setSearching(!searching);
   };
+  useEffect(() => {
+    if (searching) field.current?.focus();
+  }, [searching]);
+
+  // Am Handy trägt der Kopf die Farbe des Titels, den gerade jemand hört, sonst des zuletzt gehörten
+  const heard = [...playing.values()].filter((now) => now.item.hasImage);
+  const tintFrom = single ? (heard.find(isLive) || heard[0])?.item.albumId || null : null;
+  const measured = useTint(tintFrom);
+  const [tint, setTint] = useState(measured);
+  if ((measured || !tintFrom) && tint !== measured) setTint(measured);
 
   return (
-    <div className="soc-list" ref={root}>
-      <button className="soc-me" onClick={onOwn} aria-current={ownOpen ? 'true' : undefined}>
-        <MyAvatar name={own || '?'} />
-        <span className="soc-who">
-          <strong>{own || 'Dein Profil'}</strong>
-          <small>Dein Profil</small>
-        </span>
-        <Icon name="edit" size={16} />
-      </button>
+    <div className={tint ? 'soc-list sx-tinted' : 'soc-list'} ref={root}>
+      {single && <Backdrop color={tint} />}
+      <FriendActivity Frame={PlaylistSheet} open={open} title="Was deine Freunde hören" look="covers" />
 
-      <label className="search soc-search">
-        <Icon name="search" size={18} />
-        <input
-          ref={field}
-          className="bare"
-          type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            searchUsers(e.target.value);
-          }}
-          placeholder="Konto suchen"
-          aria-label="Konto suchen"
-        />
-      </label>
+      <header className="soc-head">
+        <h2 className="section-title">Nachrichten</h2>
+        <button className="icon-btn" onClick={toggleSearch} aria-expanded={searchShown} aria-label={searching ? 'Suche schließen' : 'Konto suchen'} title={searching ? 'Suche schließen' : 'Konto suchen'}>
+          <Icon name={searching ? 'close' : 'search'} size={22} />
+        </button>
+      </header>
+
+      {searchShown && (
+        <label className="search soc-search">
+          <Icon name="search" size={18} />
+          <input
+            ref={field}
+            className="bare"
+            type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              searchUsers(e.target.value);
+            }}
+            placeholder="Konto suchen"
+            aria-label="Konto suchen"
+          />
+        </label>
+      )}
 
       {text.trim().length >= 2 && (
         <section className="soc-block" aria-label="Suchergebnisse">
@@ -318,11 +326,6 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
       )}
 
       <section className="soc-block" aria-label="Freunde">
-        {friends.length > 0 && (
-          <h3>
-            Freunde<span className="soc-num">{friends.length}</span>
-          </h3>
-        )}
         {!loaded && available === false && (
           <p className="error soc-error" role="alert">
             Freunde sind gerade nicht erreichbar. Die App versucht es von selbst wieder.
@@ -340,14 +343,13 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
             <Icon name="friends" size={32} />
             <h2>Noch niemand hier</h2>
             <p>Mit Freunden siehst du, was sie gerade hören, schickst Titel hin und her und teilst Playlists.</p>
-            <button className="primary" onClick={() => field.current?.focus()}>
+            <button className="primary" onClick={() => (searching ? field.current?.focus() : setSearching(true))}>
               Freund suchen
             </button>
           </div>
         )}
         <ul>
-          {ordered.map((friend) => {
-            const thread = last.get(friend.id);
+          {ordered.map(({ friend, thread }) => {
             const count = unread.byFriend[friend.id] || 0;
             const now = playing.get(friend.id);
             const live = isLive(now);
@@ -361,7 +363,7 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
                   <span className="soc-who">
                     <strong>{friend.name}</strong>
                     {live && <NowLine now={now} />}
-                    <small className={thread ? undefined : 'dim'}>{preview(thread)}</small>
+                    <small className={thread ? undefined : 'dim'}>{previewOf(thread)}</small>
                   </span>
                   <span className="soc-meta">
                     {thread && <time className="dim">{clock(thread.last.at)}</time>}
@@ -379,6 +381,15 @@ function FriendList({ selected, onChat, onProfile, onOwn, own, ownOpen }) {
           })}
         </ul>
       </section>
+
+      <button className="soc-me" onClick={onOwn} aria-current={ownOpen ? 'true' : undefined}>
+        <MyAvatar name={own || '?'} />
+        <span className="soc-who">
+          <strong>{own || 'Dein Profil'}</strong>
+          <small>Dein Profil</small>
+        </span>
+        <Icon name="edit" size={16} />
+      </button>
 
       {blocked.length > 0 && (
         <section className="soc-block" aria-label="Blockiert">

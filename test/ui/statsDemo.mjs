@@ -92,7 +92,7 @@ export function demoFriends(range) {
   const users = PEOPLE.map(([name, k, me], i) => ({
     id: uid(i), name, me: Boolean(me), plays: Math.round(own.plays * k), seconds: Math.round(own.seconds * k), tracks: Math.round(own.tracks * k), activeDays: 5,
     topArtists: [i, i + 2, i + 4].map((n, r) => ({ id: id('a', n), name: ARTISTS[n], plays: Math.round(own.plays * k * (0.2 - r * 0.05)) })),
-    now: i ? { playing: i === 1, paused: false, secondsAgo: i * 2600, item: { name: TRACKS[i + 2][0], artist: ARTISTS[ALBUMS[TRACKS[i + 2][1]][1]], albumId: id('b', TRACKS[i + 2][1]), hasImage: true } } : null,
+    now: i ? { playing: i === 1, paused: false, secondsAgo: i * 2600, item: { id: id('c', i + 2), name: TRACKS[i + 2][0], artist: ARTISTS[ALBUMS[TRACKS[i + 2][1]][1]], albumId: id('b', TRACKS[i + 2][1]), hasImage: true } } : null,
     match: me ? null : [0, 78, 61, 34][i],
     shared: me ? null : { artists: [0, 2, 5, 7].slice(0, 5 - i).map((n) => ({ id: id('a', n), name: ARTISTS[n], mine: 30 - n, theirs: 22 - n })), tracks: [0, 2, 6].slice(0, 4 - i).map((n) => ({ id: id('c', n), name: TRACKS[n][0], artist: ARTISTS[ALBUMS[TRACKS[n][1]][1]], albumId: id('b', TRACKS[n][1]), hasImage: true, mine: 12 - n, theirs: 9 - n })) },
   }));
@@ -100,7 +100,7 @@ export function demoFriends(range) {
     const who = users.slice(0, 2 + (n % 3));
     return who.map((u, i) => ({ id: u.id, name: u.name, plays: Math.max(1, Math.round((plays * (who.length - i)) / ((who.length * (who.length + 1)) / 2))) }));
   };
-  const all = (list) => list.map((e, i) => ({ ...e, plays: Math.round(e.plays * 2.4), listeners: listeners(Math.round(e.plays * 2.4), i) }));
+  const all = (list) => list.map((e, i) => ({ ...e, plays: Math.round(e.plays * 2.4), ...(e.seconds && { seconds: Math.round(e.seconds * 2.4) }), listeners: listeners(Math.round(e.plays * 2.4), i) }));
   return {
     range, sharing: true, users,
     group: {

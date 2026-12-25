@@ -412,8 +412,7 @@
 }
 
 /* Wer wie viel (pages/music/PlaysWho.jsx): Zahlen und Profilbilder antippbar, mit der Maus unterstrichen */
-.stat-who,
-.stat-listeners.who {
+.stat-who {
   cursor: pointer;
   border-radius: 4px;
 }
@@ -422,13 +421,5 @@
     color: var(--ink);
     text-decoration: underline;
     text-underline-offset: 3px;
-  }
-  .stat-listeners.who:hover {
-    opacity: 0.8;
-  }
-}
-@media (hover: hover) {
-  .sx-faces.stat-who:hover {
-    opacity: 0.85;
   }
 }

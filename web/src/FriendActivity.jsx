@@ -120,9 +120,67 @@ function Person({ face, name, now, text, when: since, live, ring, label, onClick
   );
 }
 
-// Die Reihe. Frame: Rahmen des Blatts (PlaylistSheet in Music.jsx: am Handy von unten, sonst ein Dialog).
+// Als Cover (Seite „Freunde“): was läuft, groß, darunter wer es hört. Der Knopf auf dem Cover spielt den Titel gleich ab
+function Tile({ entry, onClick }) {
+  const { item } = entry.now;
+  const live = isLive(entry.now);
+  const player = usePlayerActions();
+  const play = () => {
+    tap();
+    jf(`Items/${item.id}`)
+      .then((data) => player.playTracks([toTrack(data)], 0, { shuffle: false, from: { label: 'Von', name: entry.name } }))
+      .catch(() => notice('Der Titel lässt sich gerade nicht abspielen.', 3000));
+  };
+  return (
+    <div className="act-tile">
+      <button className="act-tile-open" onClick={onClick} aria-label={`${entry.name}: ${item.name} von ${item.artist}, ${when(entry.now)}`}>
+        <Cover key={item.id} id={coverOf(item)} size={360} />
+        <span className="act-tile-foot">
+          <span className={live ? 'soc-face live' : 'soc-face'}>
+            <Avatar id={entry.id} name={entry.name} />
+          </span>
+          <span className="act-tile-text">
+            <strong>{item.name}</strong>
+            <small className={live ? 'live' : undefined}>
+              {live && <Bars />}
+              <span>{live ? entry.name : `${entry.name}, ${entry.now.playing ? 'pausiert' : shortAgo(entry.now.secondsAgo)}`}</span>
+            </small>
+          </span>
+        </span>
+      </button>
+      <button className="play-btn act-tile-play" onClick={play} aria-label={`${item.name} abspielen`}>
+        <Icon name="play" size={20} />
+      </button>
+    </div>
+  );
+}
+
+// Als Zeile (Spalte neben der Statistik am PC): Profilbild mit Ring und Cover, Name, Titel, Künstler oder seit wann
+function Line({ entry, onClick }) {
+  const { item } = entry.now;
+  const live = isLive(entry.now);
+  return (
+    <button className="act-line" onClick={onClick} aria-label={`${entry.name}: ${item.name} von ${item.artist}, ${when(entry.now)}`}>
+      <span className={live ? 'soc-face live' : 'soc-face'}>
+        <Avatar id={entry.id} name={entry.name} />
+        <Cover key={item.id} id={coverOf(item)} size={96} className="soc-face-cover" />
+      </span>
+      <span className="act-tile-text">
+        <strong>{entry.name}</strong>
+        <span>{item.name}</span>
+        <small className={live ? 'live' : undefined}>
+          {live && <Bars />}
+          <span>{live ? item.artist : entry.now.playing ? 'Pausiert' : shortAgo(entry.now.secondsAgo)}</span>
+        </small>
+      </span>
+    </button>
+  );
+}
+
+// look: 'row' Profilbilder mit einem selbst vorn (Startseite, Seitenmenü), 'covers' große Cover, 'list' Zeilen; die beiden
+// letzten nur mit den Freunden. Frame: Rahmen des Blatts (PlaylistSheet in Music.jsx: am Handy von unten, sonst ein Dialog).
 // title: Überschrift darüber (Startseite). leave(action): was beim Wegnavigieren vorher geschlossen werden muss (Seitenmenü)
-export function FriendActivity({ Frame, open, title, leave = (action) => action() }) {
+export function FriendActivity({ Frame, open, title, look = 'row', leave = (action) => action() }) {
   const root = useRef(null);
   const { me, others } = useActivity(root);
   const available = useSocialAvailable();
@@ -138,7 +196,7 @@ export function FriendActivity({ Frame, open, title, leave = (action) => action(
   useEffect(() => {
     if (wanted && !loaded) loadMe().catch(() => {});
   }, [wanted, loaded]);
-  const own = available === true && Boolean(me);
+  const own = look === 'row' && available === true && Boolean(me);
   const playingHere = usePlayerValue((p) => Boolean(p.playing));
   const visible = profile ? profile.showNow : Boolean(me && 'now' in me);
   const user = picked && picked !== 'me' ? others.find((entry) => entry.id === picked) : null;
@@ -146,13 +204,26 @@ export function FriendActivity({ Frame, open, title, leave = (action) => action(
     setPicked(null);
     leave(action);
   };
+  const pick = (id) => {
+    tap();
+    setPicked(id);
+    load();
+  };
   const shown = own || others.length > 0;
+  const Item = look === 'covers' ? Tile : Line;
   return (
     <>
       {/* Die Marke zeigt, ob die Stelle zu sehen ist; sie steht neben dem Inhalt, sonst verlöre die Überschrift ihren Abstand */}
       <div ref={root} className="act-mark" />
       {shown && others.length > 0 && title && <h2 className="section-title">{title}</h2>}
-      {shown && (others.length > 0 || !title) && (
+      {look !== 'row' && others.length > 0 && (
+        <section className={look === 'covers' ? 'act-tiles' : 'act-lines'} aria-label="Was deine Freunde hören">
+          {others.map((entry) => (
+            <Item key={entry.id} entry={entry} onClick={() => pick(entry.id)} />
+          ))}
+        </section>
+      )}
+      {look === 'row' && shown && (others.length > 0 || !title) && (
         <section className="act-row" aria-label="Was deine Freunde hören">
           {own && (
             <Person
@@ -165,11 +236,7 @@ export function FriendActivity({ Frame, open, title, leave = (action) => action(
               // sofort, der Dienst erst mit dem nächsten Abgleich
               live={visible && (playingHere || isLive(me.now))}
               label={`Deine Höraktivität: ${visible ? 'ein' : 'aus'}`}
-              onClick={() => {
-                tap();
-                setPicked('me');
-                load();
-              }}
+              onClick={() => pick('me')}
             />
           )}
           {others.map((entry) => (
@@ -182,11 +249,7 @@ export function FriendActivity({ Frame, open, title, leave = (action) => action(
               text={entry.now.item.name}
               when={isLive(entry.now) ? 'Jetzt' : entry.now.playing ? 'Pausiert' : shortAgo(entry.now.secondsAgo)}
               label={`${entry.name}: ${entry.now.item.name} von ${entry.now.item.artist}, ${when(entry.now)}`}
-              onClick={() => {
-                tap();
-                setPicked(entry.id);
-                load();
-              }}
+              onClick={() => pick(entry.id)}
             />
           ))}
         </section>

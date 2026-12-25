@@ -50,3 +50,8 @@ export function rememberStats(range, data) {
     }
   }
 }
+
+// Der letzte Vergleich je Zeitraum, nur in dieser Sitzung: „Alle anzeigen“ steht damit sofort da
+const lastFriends = new Map();
+export const rememberFriends = (range, data) => lastFriends.set(range, data);
+export const rememberedFriends = (range) => lastFriends.get(range) || null;

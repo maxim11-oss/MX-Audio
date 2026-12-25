@@ -145,16 +145,14 @@ export const timeOf = (entry, data) => {
 
 export const sources = (entry) => (entry.server && entry.lastfm ? `Dieser Server ${entry.server} · Last.fm ${entry.lastfm}` : entry.lastfm ? 'bei Last.fm gezählt' : 'über diesen Server gezählt');
 
-// Bild-Kennung für Cover und Farbe: Bibliotheks-ID mit Bild, sonst eine Bild-Adresse (Last.fm, Katalog)
-// Welches Bild dem Kopf der Statistik seine Farbe gibt. Bekommt die Ranglisten des Zeitraums (Einträge wie auf der
-// Seite) und gibt eine Bildkennung für useTint zurück: Jellyfin-Kennung oder https-Adresse (Last.fm), sonst null.
-//   albums[i]: { id, hasImage } vom Server oder { image } nur von Last.fm
+// Welches Bild dem Kopf der Statistik seine Farbe gibt: das Cover des Top-Titels, sonst das des Top-Albums, sonst das Bild
+// des Top-Künstlers (Maxim 25.12.). Liefert eine Bildkennung für useTint: Jellyfin-Kennung oder https-Adresse, sonst null.
 //   tracks[i].item: Jellyfin-Titel mit AlbumId und AlbumPrimaryImageTag (fehlt bei reinen Last.fm-Titeln)
-//   artist: Top-Künstler mit Bild aus der Bibliothek, { id, hasImage } oder { image }
+//   albums[i], artist: { id, hasImage } vom Server oder { image } nur von Last.fm
 export function heroImage({ albums, tracks, artist }) {
-  // TODO(human): Reihenfolge festlegen, welches Bild die Farbe gibt (Top-Album, Top-Song, Top-Künstler) und was
-  // passiert, wenn eins fehlt. Vorläufig nur das Top-Album.
-  return albums[0]?.hasImage ? albums[0].id : null;
+  const own = (entry) => (entry?.hasImage ? entry.id : entry?.image) || null;
+  const song = tracks[0]?.item;
+  return (song?.AlbumPrimaryImageTag && song.AlbumId) || own(albums[0]) || own(artist);
 }
 
 export function recapImage(kind, entry) {

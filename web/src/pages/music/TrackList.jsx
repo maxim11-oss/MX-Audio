@@ -181,7 +181,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
             {count != null && (
               <>
                 <span className="wide-only"> {count === 1 ? 'Wiedergabe' : 'Wiedergaben'}</span>
-                <span className="narrow-only">×</span>
+                <span className="narrow-only">{'\u00a0'}Mal</span>
               </>
             )}
           </span>

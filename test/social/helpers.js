@@ -161,8 +161,8 @@ export async function startMock() {
     url: `http://127.0.0.1:${server.address().port}`,
     state,
     // Einen weiteren Titel (und seine Künstler, mit Bild) in die Bibliothek legen: { id, name, artist, artistId, ms, albumId }
-    addTrack({ id, name, artist, artistId, ms = 200000, albumId = hex('b', 1) }) {
-      catalog.set(id, { Id: id, Type: 'Audio', Name: name, Artists: [artist], AlbumArtist: artist, ArtistItems: [{ Id: artistId, Name: artist }], AlbumId: albumId, RunTimeTicks: ms * 1e4 });
+    addTrack({ id, name, artist, artistId, ms = 200000, album, albumId = hex('b', 1) }) {
+      catalog.set(id, { Id: id, Type: 'Audio', Name: name, Artists: [artist], AlbumArtist: artist, ArtistItems: [{ Id: artistId, Name: artist }], Album: album, AlbumId: albumId, RunTimeTicks: ms * 1e4 });
       catalog.set(artistId, { Id: artistId, Type: 'MusicArtist', Name: artist, ImageTags: { Primary: 'x' } });
     },
     // Eine Playlist des Eigentümers anlegen (Standard: Alice)

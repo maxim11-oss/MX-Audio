@@ -3,7 +3,7 @@
 import { closePage, launchBrowser, layoutCheck, openStats, shot, sleep, startStack } from './dnaProbe.mjs';
 import { demoDevice, pick, tab } from './statsDemo.mjs';
 
-const VIEWS = { handy: { width: 390, height: 844, mobile: true }, pc: { width: 1280, height: 800 }, tablet: { width: 820, height: 1180, mobile: true, tablet: true } };
+const VIEWS = { handy: { width: 390, height: 844, mobile: true }, pc: { width: 1280, height: 800 }, breit: { width: 1920, height: 1080 }, tablet: { width: 820, height: 1180, mobile: true, tablet: true } };
 const only = (process.argv[2] || 'handy,pc').split(',');
 const parts = (process.argv[3] || '').split(',').filter(Boolean);
 const stack = await startStack({ buildDir: process.env.BUILD || null });
@@ -88,17 +88,23 @@ try {
       await sleep(500);
       await shot(page, `${name}-uhrzeit`);
     });
+    // „Alle anzeigen“: Titel, Künstler und Alben
+    const all = async (who) => {
+      await page.eval(`[...document.querySelectorAll('.top-block .ghost')].find((e) => e.offsetParent).click()`);
+      await sleep(1500);
+      await shot(page, `${name}-${who}-alle-titel`);
+      for (const kind of ['Künstler', 'Alben']) {
+        await page.click(`js:[...document.querySelectorAll('.top-page .stat-tabs button')].find((b) => b.innerText.trim() === '${kind}')`);
+        await sleep(1300);
+        await shot(page, `${name}-${who}-alle-${kind === 'Alben' ? 'alben' : 'kuenstler'}`);
+      }
+      await page.eval('history.back()');
+      await sleep(900);
+    };
     await step('liste', async () => {
       await page.eval(`document.querySelector('.page-wrap').scrollTop = 0`);
-      await page.eval(`document.querySelectorAll('.stat-tile')[0].click()`);
-      await sleep(1300);
-      await shot(page, `${name}-liste-titel`);
-      await close();
-      await page.eval(`document.querySelectorAll('.stat-tile')[1].click()`);
-      await sleep(1300);
-      await shot(page, `${name}-liste-kuenstler`);
-      await close();
-      await page.click('js:[...document.querySelectorAll(".stat-sub .link")].find((b) => b.innerText.includes("Wochen"))');
+      await all('ich');
+      await page.click('.sx-weeks');
       await sleep(1300);
       await shot(page, `${name}-wochen`);
       await close();
@@ -113,10 +119,7 @@ try {
       await check('freunde');
       await whole('freunde');
       await page.eval(`document.querySelector('.page-wrap').scrollTop = 0`);
-      await page.eval(`[...document.querySelectorAll('.stat-tile')].find((e) => e.offsetParent).click()`);
-      await sleep(1300);
-      await shot(page, `${name}-freunde-liste`);
-      await close();
+      await all('freunde');
       await tab(page, 'Ich');
     });
     await step('lastfm', async () => {

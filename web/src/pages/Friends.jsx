@@ -2,63 +2,17 @@ import '../side-pages.css';
 import { useState } from 'react';
 import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
-import { ago, count, playsText } from '../format.js';
+import { count, playsText } from '../format.js';
 import Waiting from '../Waiting.jsx';
 import { Avatar } from '../ShareSheet.jsx';
 import { showProfile, useFriends } from '../social.js';
+import { Ranking } from './stats/GroupStats.jsx';
 
 const minutes = (seconds) => `${count(Math.round(seconds / 60))}\u00a0Min.`;
 
-// Der Name eines Freundes als Tipp-Ziel für sein Profil; Konten, die keine Freunde sind, haben kein Profil zum Öffnen
-function Who({ user, known, className }) {
-  if (!known.has(user.id)) return user.name;
-  return (
-    <button className={className} onClick={() => showProfile(user.id)} aria-label={`Profil von ${user.name}`}>
-      {user.name}
-    </button>
-  );
-}
-
-// Was bei den anderen gerade läuft oder zuletzt lief, wie die Freundesaktivität bei Spotify: Profilbild,
-// Name, Titel und Künstler, rechts wann und das Cover. Bild und Name öffnen das Profil, der Rest das Album.
-function Listening({ users, open }) {
-  const { friends } = useFriends();
-  const known = new Set(friends.map((friend) => friend.id));
-  return (
-    <ul className="friend-feed">
-      {users.map((user) => {
-        const album = () => user.now.item.albumId && open({ type: 'album', id: user.now.item.albumId });
-        const live = user.now.playing && !user.now.paused;
-        const face = <Avatar id={user.id} name={user.name} />;
-        return (
-          <li key={user.id}>
-            {known.has(user.id) ? (
-              <button className="feed-face" onClick={() => showProfile(user.id)} aria-label={`Profil von ${user.name}`}>
-                {face}
-              </button>
-            ) : (
-              <span className="feed-face">{face}</span>
-            )}
-            <button className="feed-body" onClick={album} title="Album öffnen">
-              <span className="feed-text">
-                <strong>{user.name}</strong>
-                <small>
-                  {user.now.item.name} · {user.now.item.artist}
-                </small>
-              </span>
-              <small className={live ? 'feed-when live' : 'feed-when'}>{user.now.playing ? (user.now.paused ? 'pausiert' : 'hört gerade') : ago(Date.now() - user.now.secondsAgo * 1000)}</small>
-              <Cover id={user.now.item.hasImage ? user.now.item.albumId : null} size={96} />
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-// Alle Konten dieses Jellyfin-Servers nebeneinander: was gerade läuft, wer am meisten hört und wie ähnlich
-// der Geschmack ist. Was läuft, wird alle halbe Minute neu geholt, solange die Ansicht zu sehen ist.
-// lead=false: Die gemeinsame Statistik steht schon darüber (Stats.jsx GroupStats), Platz und eigene Zahlen fallen weg
+// Unter der gemeinsamen Statistik: wie ähnlich der Geschmack ist und ob man die eigenen Hördaten teilt.
+// lead: Die gemeinsame Statistik (GroupStats) fehlt, weil es für sie noch zu wenig gibt; dann stehen Platz, eigene Zahlen
+// und die Rangliste hier
 export default function Friends({ period, open, lead = true, data, error, retry, onSharing }) {
   const [busy, setBusy] = useState(false);
   const [sharingError, setSharingError] = useState(null);
@@ -81,7 +35,6 @@ export default function Friends({ period, open, lead = true, data, error, retry,
   const me = users.find((user) => user.me);
   const others = users.filter((user) => !user.me);
   const place = users.indexOf(me) + 1;
-  const listening = others.filter((user) => user.now);
 
   return (
     <div>
@@ -93,53 +46,16 @@ export default function Friends({ period, open, lead = true, data, error, retry,
         <>
           {lead && (
             <>
-          <p className="stat-lead">
+          <p className="stat-place">
             <em>Platz {place}</em> von {users.length} {period}.
           </p>
           <p className="stat-sub">
             {/* Geschützte Leerzeichen: Am Handy bricht die Zeile nur an den Punkten, nicht in „34 | verschiedene Titel“ */}
             Du: {minutes(me.seconds)}{'\u00a0'}Musik{'\u00a0'}· {playsText(me.plays)}{'\u00a0'}· {count(me.tracks)}{'\u00a0'}verschiedene{'\u00a0'}Titel
           </p>
+              <Ranking users={users} />
             </>
           )}
-
-          {listening.length > 0 && (
-            <section className="stat-block">
-              <header>
-                <h2 className="section-title">Gerade bei deinen Freunden</h2>
-              </header>
-              <Listening users={listening} open={open} />
-            </section>
-          )}
-
-          <section className="stat-block">
-            <header>
-              <h2 className="section-title">Rangliste</h2>
-            </header>
-            <ol className="rank">
-              {users.map((user, i) => (
-                <li key={user.id} className={`rank-row${user.me ? ' me' : ''}`}>
-                  <span className="mono rank-no">{i + 1}</span>
-                  {known.has(user.id) ? (
-                    <button className="rank-pic" onClick={() => showProfile(user.id)} aria-label={`Profil von ${user.name}`} title={`Profil von ${user.name}`}>
-                      <Avatar id={user.id} name={user.name} />
-                    </button>
-                  ) : (
-                    <Avatar id={user.id} name={user.name} />
-                  )}
-                  <span className="rank-name">
-                    <strong>{user.me ? 'Du' : <Who user={user} known={known} className="rank-who" />}</strong>
-                  </span>
-                  <span className="rank-value">
-                    {minutes(user.seconds)}
-                    <small>
-                      {playsText(user.plays)} · {count(user.tracks)} Titel
-                    </small>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
 
           <section className="stat-block">
             <header>
@@ -165,7 +81,7 @@ export default function Friends({ period, open, lead = true, data, error, retry,
                   {user.shared.artists.length > 0 && (
                     <div className="chips">
                       {user.shared.artists.map((artist) => (
-                        <button key={artist.id} onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title={`du ${artist.mine} · ${user.name} ${playsText(artist.theirs)}`}>
+                        <button key={artist.id} onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title={`Du ${artist.mine}, ${user.name} ${playsText(artist.theirs)}`}>
                           {artist.name}
                         </button>
                       ))}

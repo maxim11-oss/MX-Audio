@@ -1,5 +1,5 @@
 import { landscape, paintLandscape } from './wrapped/landscape.js';
-import { playsText, span } from './format.js';
+import { playsText, span, timesText } from './format.js';
 import { WEEKDAYS, dayLabel } from './pages/stats/common.js';
 import { yearRing } from './pages/stats/recapDays.js';
 
@@ -229,10 +229,10 @@ export function drawYearSlide(key, recap, cover) {
         font(ctx, 800, 54);
         ctx.fillStyle = cream;
         ctx.textAlign = 'left';
-        ctx.fillText(fit(ctx, `0${i + 2}   ${item.name}`, 739), 78, top);
+        ctx.fillText(fit(ctx, `0${i + 2}   ${item.name}`, 650), 78, top);
         ctx.textAlign = 'right';
         ctx.fillStyle = accent;
-        ctx.fillText(`${item.plays.toLocaleString('de')}×`, 1002, top, 174);
+        ctx.fillText(timesText(item.plays), 1002, top, 260);
         if (item.artist) {
           ctx.textAlign = 'left';
           font(ctx, 600, 36);

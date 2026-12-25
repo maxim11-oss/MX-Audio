@@ -1,6 +1,6 @@
 // Die Ebene, die über der Reiteransicht liegt: Suche oder eine geöffnete Ansicht (Album, Künstler, Playlist …).
 import { DnaPairPane, DnaPersonPane, DnaSongPane } from '../../dna.jsx';
-import { SpotifyAlbum, SpotifyLiked, SpotifyPlaylist } from './lazy.js';
+import { SpotifyAlbum, SpotifyLiked, SpotifyPlaylist, StatsTop } from './lazy.js';
 import { AlbumPane, ArtistPane, FavoritesPane, GenrePane, PlaylistPane, SearchPane } from './panes.js';
 import { History } from './Home.jsx';
 import { LocalPane, Downloads } from './LocalDownloads.jsx';
@@ -19,6 +19,7 @@ export function topView({ view, searching, term, tab, open, onRequestTerm }) {
   else if (view?.type === 'spotify-liked') top = <SpotifyLiked ui={SPOTIFY_UI} />;
   else if (view?.type === 'favorites') top = <FavoritesPane />;
   else if (view?.type === 'history') top = <History />;
+  else if (view?.type === 'stats-top') top = <StatsTop key={view.id} view={view} open={open} />;
   else if (view?.type === 'wanted') top = <WantedAlbum key={view.id} artist={view.artist} title={view.title} album={view.album} open={open} />;
   else if (view?.type === 'downloads')
     top = <Downloads open={open} />;

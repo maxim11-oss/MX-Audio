@@ -199,11 +199,6 @@
 .music :is(.tracks, .detail, .request-list, .request-lead, .widget-note, .playlist-new) {
   max-width: var(--measure);
 }
-/* Statistik über die ganze Spalte (Maxim 14.12., Fernseher): Mit Lesebreite endete der Verlauf mitten im Bild an
-   einer harten Kante, rechts daneben blieb alles schwarz */
-.music .stats .tracks {
-  max-width: none;
-}
 /* Albumseite: der Kopf als Plattenhülle, ohne Kasten. Großes Cover mit echter Tiefe, der Titel in voller
    Display-Größe, der Künstler in der Textschrift, die Fakten mono */
 .view-album .album-head {
@@ -991,22 +986,6 @@ dialog.settings {
   .bars-max {
     top: -1.5rem;
   }
-  .stat-albums {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: 40%;
-    gap: 0.75rem;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-    margin-inline: -1.25rem;
-    padding-inline: 1.25rem;
-    scroll-padding-inline: 1.25rem;
-  }
-  .stat-albums .card {
-    scroll-snap-align: start;
-  }
 }
 
 /* Handy: Mini-Player als schwebende Karte in der Farbe des Covers, Alben in drei Spalten, Album- und
@@ -1097,8 +1076,7 @@ dialog.settings {
 /* Lange Namen ohne Leerzeichen sprengen weder Kopf noch Seitenleiste */
 .detail h1,
 .detail h2,
-.section-title,
-.stat-lead {
+.section-title {
   overflow-wrap: anywhere;
 }
 .side-link span {
@@ -1150,7 +1128,6 @@ dialog.settings {
   .tracks li.selected,
   .tracks li.on,
   .tabs button[aria-pressed='true'],
-  .stat-chips button[aria-pressed='true'],
   .pl-chips button.on,
   .search-chips button[aria-pressed='true'],
   .toolbar-filters .secondary[aria-pressed='true'],

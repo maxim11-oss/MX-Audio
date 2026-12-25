@@ -438,18 +438,19 @@ export function createStats(request, { lengthsFile = null, namesFor = null } = {
       const [totals, perItem] = await Promise.all([
         usage(`SELECT UserId, COUNT(*), SUM(${rule.seconds}), COUNT(DISTINCT ItemId), COUNT(DISTINCT date(DateCreated)) ${where} GROUP BY 1`),
         // Alle Konten zusammen: Mit 20000 fehlten bei vielen verschiedenen Titeln die selten gehörten
-        usage(`SELECT UserId, ItemId, COUNT(*) ${where} GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 200000`),
+        usage(`SELECT UserId, ItemId, COUNT(*), SUM(${rule.seconds}) ${where} GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 200000`),
       ]);
       await describe([...new Set(perItem.map((row) => row[1]))], userId);
       const people = new Map();
       for (const [id, plays, seconds, tracks, activeDays] of totals) {
-        people.set(id, { plays: Number(plays), seconds: Number(seconds), tracks: Number(tracks), activeDays: Number(activeDays), items: new Map(), artists: new Map() });
+        people.set(id, { plays: Number(plays), seconds: Number(seconds), tracks: Number(tracks), activeDays: Number(activeDays), items: new Map(), times: new Map(), artists: new Map() });
       }
-      for (const [id, itemId, plays] of perItem) {
+      for (const [id, itemId, plays, seconds] of perItem) {
         const person = people.get(id);
         const item = known.get(itemId);
         if (!person || !item) continue;
         person.items.set(itemId, Number(plays));
+        person.times.set(itemId, Number(seconds) || 0);
         if (item.artistId) person.artists.set(item.artistId, (person.artists.get(item.artistId) || 0) + Number(plays));
       }
       return people;
@@ -538,7 +539,7 @@ export function createStats(request, { lengthsFile = null, namesFor = null } = {
     const [people, { users: accounts, playing, recent }] = await Promise.all([period(range, userId), now(userId)]);
     const users = await named(userId, accounts);
     const names = artistNames();
-    const empty = { plays: 0, seconds: 0, tracks: 0, activeDays: 0, items: new Map(), artists: new Map() };
+    const empty = { plays: 0, seconds: 0, tracks: 0, activeDays: 0, items: new Map(), times: new Map(), artists: new Map() };
     const me = people.get(userId) || empty;
 
     const list = users
@@ -610,18 +611,21 @@ export function createStats(request, { lengthsFile = null, namesFor = null } = {
     // Wiedergaben, Top-Künstler und Top-Alben, zusammengezählt aus den Titeln, mit wer wie viel beigetragen hat
     const artistsTogether = new Map();
     const albumsTogether = new Map();
-    const add = (map, key, base, user, plays) => {
-      const entry = map.get(key) || { ...base, plays: 0, listeners: new Map() };
+    const add = (map, key, base, user, plays, seconds) => {
+      const entry = map.get(key) || { ...base, plays: 0, seconds: 0, listeners: new Map() };
       entry.plays += plays;
+      entry.seconds += seconds;
       entry.listeners.set(user.id, { id: user.id, name: user.name, plays: (entry.listeners.get(user.id)?.plays || 0) + plays });
       map.set(key, entry);
     };
     for (const user of list) {
-      for (const [itemId, plays] of (people.get(user.id) || empty).items) {
+      const { items, times } = people.get(user.id) || empty;
+      for (const [itemId, plays] of items) {
         const item = known.get(itemId);
         if (!item) continue;
-        if (item.artistId) add(artistsTogether, item.artistId, { id: item.artistId, name: item.artistName }, user, plays);
-        if (item.albumId) add(albumsTogether, item.albumId, { id: item.albumId, name: item.album, artist: item.albumArtist, hasImage: item.hasImage }, user, plays);
+        const seconds = times.get(itemId) || 0;
+        if (item.artistId) add(artistsTogether, item.artistId, { id: item.artistId, name: item.artistName }, user, plays, seconds);
+        if (item.albumId) add(albumsTogether, item.albumId, { id: item.albumId, name: item.album, artist: item.albumArtist, hasImage: item.hasImage }, user, plays, seconds);
       }
     }
     const ranked = (map, count) =>

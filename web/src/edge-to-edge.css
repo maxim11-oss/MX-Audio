@@ -22,10 +22,6 @@
   padding-top: calc(32px + var(--edge-top));
   padding-bottom: calc(32px + var(--edge-bottom));
 }
-/* Statistik-Seiten (Kopf mit Statusleiste steht schon in phone.css): unten Luft für die Gestenleiste */
-.stat-page {
-  padding-bottom: calc(2rem + var(--edge-bottom));
-}
 
 /* ── Handy ──────────────────────────────────────────────────── */
 @media (max-width: 760px) {

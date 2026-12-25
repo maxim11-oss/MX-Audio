@@ -283,7 +283,7 @@ test('Abspielknopf: hält an und spielt an derselben Stelle weiter; die Biblioth
   await closePage(page);
 });
 
-test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach Neustart; Kacheln gleich hoch, Minuten in einer Zeile', UI, async () => {
+test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach Neustart; die Minuten stehen in einer Zeile', UI, async () => {
   const page = await browser.newPage();
   await fakeLastfm(page);
   await openStats(page);
@@ -291,18 +291,12 @@ test('Statistik: Schalter „Last.fm“ wechselt die Ranglisten und bleibt nach 
   const lastfmShown = () => page.run(() => document.querySelector('main').innerText.includes('Nur Bei Lastfm'));
   assert.equal(await chip(), 'true');
   await page.waitFor(`!!document.querySelector('.sx-hero') && document.querySelector('main').innerText.includes('Nur Bei Lastfm')`, 'Künstler, den nur Last.fm kennt');
-  await page.still('.stat-tiles .stat-tile');
-
-  const tiles = await page.run(() => {
-    // Je Reihe (.stat-tiles) alle Kacheln gleich hoch; die Minuten (.stat-big) in einer Zeile
-    const rows = [...document.querySelectorAll('.stat-tiles')].map((row) => [...row.querySelectorAll('.stat-tile')].map((t) => Math.round(t.getBoundingClientRect().height)));
-    const big = document.querySelector('.stat-tile .stat-big');
-    return { rows, minutesLines: big ? Math.round(big.getBoundingClientRect().height / parseFloat(getComputedStyle(big).lineHeight)) : null };
+  await page.still('.stat-lead strong');
+  const lines = await page.run(() => {
+    const big = document.querySelector('.stat-lead strong');
+    return Math.round(big.getBoundingClientRect().height / parseFloat(getComputedStyle(big).lineHeight));
   });
-  assert.ok(tiles.rows.length > 0, 'keine Kacheln');
-  for (const row of tiles.rows) assert.ok(row.every((h) => Math.abs(h - row[0]) <= 1), `Kacheln ungleich hoch: ${row.join(', ')}`);
-  // Die Minuten-Kachel fiel am 5.12. weg (Minuten stehen im Kopfsatz, f97f1cc); gibt es sie wieder, gilt die Prüfung
-  if (tiles.minutesLines !== null) assert.equal(tiles.minutesLines, 1, 'Minuten brechen um');
+  assert.equal(lines, 1, 'Minuten brechen um');
 
   const answered = `!!document.querySelector('.sx-hero, .stats-empty')`;
   await page.click('.stat-fm-row input');
@@ -330,14 +324,14 @@ test('Statistik: die Woche geht von Montag bis Sonntag', UI, async () => {
   await page.fake('*/api/music/stats*', () => ({ range: '7', days: 7, plays: 3, seconds: 720, tracks: 2, activeDays: 1, since: null, perDay: [], heat: [], topTracks: [], topArtists: [{ id: IDS.kanye, name: 'Kanye West', plays: 3, seconds: 720, hasImage: false }], topAlbums: [] }));
   await openStats(page);
   await pickRange(page, 'Woche');
-  await page.waitFor(`document.querySelector('.stat-lead')?.innerText.includes('diese Woche') && document.querySelectorAll('.bars button').length === 7`, 'sieben Tage');
+  await page.waitFor(`document.querySelector('.stat-lead')?.innerText.includes('Minuten') && document.querySelectorAll('.bars button').length === 7`, 'sieben Tage');
   const days = await page.run(() => [...document.querySelectorAll('.bars button')].map((b) => b.getAttribute('aria-label').slice(0, 2)));
   assert.deepEqual(days, ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']);
   if (process.env.SHOTS) await page.screenshot(`${process.env.SHOTS}/woche.png`);
   await closePage(page);
 });
 
-test('Statistik am Tablet hochkant: große Zahl und Karten passen in die schmale Spalte; Fehler und lange Wartezeit zeigen „Erneut versuchen“', UI, async () => {
+test('Statistik am Tablet hochkant: große Zahl und Ranglisten passen in die schmale Spalte; Fehler und lange Wartezeit zeigen „Erneut versuchen“', UI, async () => {
   // Tablet hochkant (820 px) mit Bibliothek links: die Spalte der Statistik ist nur gut 500 px breit. Mit den Regeln nach
   // Bildschirmbreite lief „180.000 Minuten“ über den Rand, und drei Karten standen gequetscht in einer Reihe.
   const page = await browser.newPage({ width: 820, height: 1180, mobile: true });
@@ -351,16 +345,16 @@ test('Statistik am Tablet hochkant: große Zahl und Karten passen in die schmale
   try {
     await openStats(page);
     await page.waitFor(`!!document.querySelector('.sx-hero')`, 'Kopf der Statistik');
-    await page.still('.stats-head, .stat-lead strong, .stat-tiles .stat-tile');
+    await page.still('.stats-head, .stat-lead strong, .top-block');
     const fit = await page.run(() => {
       const width = document.documentElement.clientWidth;
       const hero = document.querySelector('.stat-lead strong').getBoundingClientRect();
-      const tiles = [...document.querySelectorAll('.stat-tiles .stat-tile')].map((t) => Math.round(t.getBoundingClientRect().width));
+      const tiles = [...document.querySelectorAll('.top-block')].map((t) => Math.round(t.getBoundingClientRect().width));
       return { width, heroRight: Math.round(hero.right), hscroll: document.documentElement.scrollWidth > width + 1, tiles };
     });
     assert.ok(fit.heroRight <= fit.width, `Zahl läuft über den Rand: ${JSON.stringify(fit)}`);
     assert.equal(fit.hscroll, false, 'waagerechte Scrollleiste');
-    assert.ok(fit.tiles.every((w) => w > 350), `Karten zu schmal (nicht untereinander): ${fit.tiles.join(', ')}`);
+    assert.ok(fit.tiles.length === 3 && fit.tiles.every((w) => w > 350), `Ranglisten zu schmal (nicht untereinander): ${fit.tiles.join(', ')}`);
     // Reiter und Zeitraum-Knopf vollständig im Bild
     const chips = await page.run(() => [...document.querySelectorAll('.stats-head .stat-tabs button, .stats-head .stat-range')].map((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; }));
     assert.ok(chips.length === 3 && chips.every(Boolean), 'Reiter oder Zeitraum liegt außerhalb des Bildes');
@@ -980,11 +974,11 @@ test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', UI, 
     assert.equal(years, 1);
     await page.resize(420, 933, true);
     await page.click('js:[...document.querySelectorAll(".stat-tabs button")].find(e => e.innerText === "Freunde")');
-    await page.waitFor('document.querySelectorAll(".sx-faces .stat-avatar").length === 4', 'Vier Profilbilder', 10000);
+    await page.waitFor('document.querySelectorAll(".sx-ranking .avatar").length === 4', 'Vier Profilbilder', 10000);
     assert.equal(comparisons, 2);
     assert.ok(await page.run(() => {
-      const boxes = [...document.querySelectorAll('.sx-faces .stat-avatar')].map(e => e.getBoundingClientRect());
-      return boxes.every((r, i) => r.width > 0 && r.left >= 0 && r.right <= innerWidth && (!i || r.left > boxes[i - 1].right));
+      const boxes = [...document.querySelectorAll('.sx-ranking .avatar')].map(e => e.getBoundingClientRect());
+      return boxes.every((r, i) => r.width > 0 && r.left >= 0 && r.right <= innerWidth && (!i || r.top > boxes[i - 1].bottom));
     }));
   } finally {
     await closePage(page);
@@ -1015,9 +1009,9 @@ test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde
     const c = column.getBoundingClientRect();
     const r = stats.getBoundingClientRect();
     const left = r.left - c.left - column.clientLeft;
-    const rows = [...stats.querySelectorAll('.stat-albums:not(.stat-people)')].filter((row) => row.offsetParent);
+    const blocks = [...stats.querySelectorAll('.top-block')].filter((block) => block.offsetParent);
     return { width: r.width, gap: Math.round(column.clientWidth - left * 2 - r.width), overflow: column.scrollWidth - column.clientWidth,
-      rows: rows.map((row) => new Set([...row.children].filter((c) => c.offsetParent).map((c) => c.offsetTop)).size), cards: rows.map((row) => [...row.children].filter((c) => c.offsetParent).length) };
+      tops: new Set(blocks.map((block) => block.offsetTop)).size, cards: blocks.map((block) => [...block.querySelectorAll('.top-row')].filter((c) => c.offsetParent).length) };
   });
   // Bild samt Ring liegt in jedem Vorfahren, der abschneidet, und deckt sich mit keinem Nachbarn
   const faces = (selector) => page.run((s) => {
@@ -1025,7 +1019,7 @@ test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde
     const bad = [];
     for (const el of all) {
       const r = el.getBoundingClientRect();
-      const ring = el.classList.contains('live') ? parseFloat(getComputedStyle(el).boxShadow.split('px').at(-2).trim().split(' ').at(-1)) || 2 : 0;
+      const ring = el.closest('.live') ? 4 : 0; // outline 2 px mit 2 px Abstand (freunde-plus.css)
       const scrolls = { x: false, y: false };
       // Ein offenes <dialog> liegt über allem, was darunter abschneidet
       for (let p = el.parentElement; p && p !== document.body; p = p.matches('dialog') ? null : p.parentElement) {
@@ -1048,62 +1042,45 @@ test('Statistik am 4K-Fernseher über die ganze Spalte; Profilbilder der Freunde
         if (Math.abs(n.top + n.height / 2 - r.top - r.height / 2) > 1) bad.push('steht schief');
       }
     }
-    // Die Hörer verdecken weder Namen noch Zahl (die Zahl bricht nicht um und kann aus ihrer Spalte ragen)
-    for (const row of document.querySelectorAll('.stat-rank li')) {
-      const people = row.querySelector('.stat-listeners')?.getBoundingClientRect();
-      if (!people) continue;
-      for (const text of row.querySelectorAll('.stat-rank-text > *')) {
-        const range = document.createRange();
-        range.selectNodeContents(text);
-        const box = range.getBoundingClientRect();
-        const right = text.matches('strong, small') ? Math.min(box.right, text.getBoundingClientRect().right) : box.right;
-        if (right > people.left && box.left < people.right && box.bottom > people.top && box.top < people.bottom) bad.push(`verdeckt „${text.textContent}“`);
-      }
-    }
     return { count: all.length, bad };
   }, selector);
   try {
     await openStats(page);
     for (const who of ['Ich', 'Freunde']) {
       await page.click(`js:[...document.querySelectorAll(".stat-tabs button")].find(e => e.innerText === "${who}")`);
-      await page.waitFor('[...document.querySelectorAll(".stat-albums")].filter(e => e.offsetParent).length > 1', who);
+      await page.waitFor('[...document.querySelectorAll(".top-block")].filter(e => e.offsetParent).length === 3', who);
       for (const [width, height] of [[3200, 1800], [1920, 1080], [1280, 720]]) {
         await page.resize(width, height);
-        await page.still('.stats, .stat-albums > *');
+        await page.still('.stats, .top-row');
         await shot(`tv-${who}-${width}`);
         const got = await wide();
         assert.ok(Math.abs(got.gap) <= 1, `${who} bei ${width}: ${got.gap} px leer neben der Statistik`);
         assert.ok(got.overflow <= 0, `${who} bei ${width}: ragt ${got.overflow} px hinaus`);
-        // Ab 1000 px Spalte stehen die Karten in einer Reihe, darunter (auch bei offener rechter Spalte) 3 × 2
-        assert.ok(got.width < 1000 || got.rows.every((n) => n === 1), `${who} bei ${width}: Karten in ${got.rows} Reihen`);
-        assert.ok(got.cards.every((n) => n >= 6), `${who} bei ${width}: nur ${got.cards} Karten`);
+        // Ab 700 px stehen die Ranglisten nebeneinander, je fünf Plätze (Titel gibt es in diesen Daten nur einen). Darunter
+        // (1280 px mit offener rechter Spalte) untereinander, Künstler und Alben als Reihe mit zehn
+        const beside = got.width >= 700;
+        assert.ok(beside || width === 1280, `${who} bei ${width}: Statistik nur ${got.width} px breit`);
+        assert.equal(got.tops, beside ? 1 : 3, `${who} bei ${width}: Anordnung der Ranglisten`);
+        assert.deepEqual(got.cards, beside ? [1, 5, 5] : [1, 10, 10], `${who} bei ${width}: Plätze`);
       }
       await page.resize(3200, 1800);
     }
+    // „Alle anzeigen“ ist eine eigene Seite im Zurück-Stapel; die Profilbilder der Rangliste samt Ring bleiben ganz
     for (const [width, height, mobile] of [[836, 1121, false], [420, 933, true], [360, 640, true], [3200, 1800, false]]) {
       await page.resize(width, height, mobile);
-      await page.click('js:[...document.querySelectorAll(".stat-tile")].find(e => e.offsetParent && e.innerText.includes("Top-Künstler"))');
-      await page.waitFor('document.querySelectorAll(".stat-page .stat-rank li").length === 10', 'Eure Top-Künstler');
-      await page.still('.stat-page, .stat-page .stat-avatar');
+      await page.still('.sx-ranking li');
+      const ranking = await faces('.sx-ranking .avatar');
+      assert.equal(ranking.count, 3);
+      assert.deepEqual(ranking.bad, [], `Profilbilder bei ${width} × ${height}`);
+      await page.click('js:[...document.querySelectorAll(".top-block.of-artists .ghost")].find(e => e.offsetParent)');
+      await page.waitFor('document.querySelectorAll(".top-page .top-row").length === 12', 'Eure Top-Künstler');
+      await page.still('.top-page .top-row');
       await shot(`eure-${width}`);
-      const top = await faces('.stat-friends .stat-avatar');
-      const listeners = await faces('.stat-listeners .stat-avatar');
-      assert.equal(top.count, 3);
-      assert.ok(listeners.count >= 15);
-      assert.deepEqual([...top.bad, ...listeners.bad], [], `Profilbilder bei ${width} × ${height}`);
-      await page.click('.stat-page-head [aria-label="Zurück"]');
-      await page.waitFor('!document.querySelector(".stat-page")', 'geschlossen');
-    }
-    // „Minuten mit Freunden“ bei „Ich“: am Handy eine wischbare Reihe, am Tablet mit content-visibility; der Ring bleibt ganz
-    await page.click('js:[...document.querySelectorAll(".stat-tabs button")].find(e => e.innerText === "Ich")');
-    await page.waitFor('[...document.querySelectorAll(".stat-people .stat-avatar.live")].some(e => e.offsetParent)', 'Minuten mit Freunden');
-    for (const [width, height] of [[420, 933], [1280, 800]]) {
-      await page.resize(width, height, true);
-      await page.run(() => document.documentElement.classList.add('touch'));
-      await page.run(() => document.querySelector('.stat-people').scrollIntoView({ block: 'center' }));
-      await page.still('.stat-people .stat-avatar');
-      await shot(`minuten-${width}`);
-      assert.deepEqual((await faces('.stat-people .stat-avatar')).bad, [], `Minuten mit Freunden bei ${width}`);
+      assert.equal(await page.run(() => document.querySelector('.top-page h1').innerText), 'Eure Top-Künstler');
+      await page.click('js:[...document.querySelectorAll(".top-page .stat-tabs button")].find(e => e.innerText === "Alben")');
+      await page.waitFor('document.querySelector(".top-page h1").innerText === "Eure Top-Alben" && document.querySelectorAll(".top-page .top-row").length === 12', 'Eure Top-Alben');
+      await page.run(() => history.back());
+      await page.waitFor('!document.querySelector(".top-page") && [...document.querySelectorAll(".sx-ranking")].some(e => e.offsetParent)', 'zurück auf der Statistik');
     }
   } finally {
     await closePage(page);

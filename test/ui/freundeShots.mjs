@@ -150,7 +150,7 @@ async function openSocial(page) {
 const closeAll = (page) => page.eval(`(async () => { for (let i = 0; i < 4; i++) { const d = [...document.querySelectorAll('dialog[open]')].at(-1); if (!d) break; d.dispatchEvent(new Event('cancel', { cancelable: true })); await new Promise((r) => setTimeout(r, 450)); } })()`);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const stack = await startStack();
+  const stack = await startStack({ buildDir: process.env.BUILD || null });
   const browser = await launchBrowser();
   const { alice, bob, carol } = stack.users;
   const run = async (page, view, name, fn) => {

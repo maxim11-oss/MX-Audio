@@ -5,7 +5,7 @@ import { jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
 import { Bars, isLive } from '../FriendActivity.jsx';
-import { ago, serverTime } from '../format.js';
+import { ago, serverTime, timesText } from '../format.js';
 import { Icon } from '../icons.jsx';
 import Menu from '../Menu.jsx';
 import { PlaylistArt } from '../playlistArt.jsx';
@@ -504,7 +504,7 @@ function Plays({ n, who }) {
   if (!Number.isFinite(n)) return null;
   return (
     <span className={who ? 'prof-plays stat-who' : 'prof-plays'} title={`${n} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`} {...(who || {})}>
-      {n.toLocaleString('de-DE')}×
+      {timesText(n)}
     </span>
   );
 }
@@ -522,7 +522,7 @@ const pairPeople = (entry, mine, friend) => [
 function Pair({ entry, friend, who }) {
   const fmt = (n) => n.toLocaleString('de-DE');
   return (
-    <span className="prof-pair stat-who" title={`Du ${fmt(entry.mine)}×, ${friend.name} ${fmt(entry.theirs)}×`} {...who}>
+    <span className="prof-pair stat-who" title={`Du ${timesText(entry.mine)}, ${friend.name} ${timesText(entry.theirs)}`} {...who}>
       <span className={entry.mine >= entry.theirs ? 'most' : undefined}>
         <span className="soc-sr">Du </span>
         {fmt(entry.mine)}

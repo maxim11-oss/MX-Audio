@@ -44,3 +44,6 @@ export const keep = (text) => String(text).replace(/ /g, ' ');
 
 // „1 Wiedergabe“, „2 Wiedergaben“
 export const playsText = (n) => keep(`${count(n)} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`);
+
+// Kurzform für enge Stellen: „1 Mal“, „11 Mal“ (kein Malzeichen, Maxim 25.12.)
+export const timesText = (n) => keep(`${count(n)} Mal`);

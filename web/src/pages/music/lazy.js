@@ -8,6 +8,7 @@ const loadSettings = () => import('../Settings.jsx');
 const loadSocial = () => import('../Social.jsx');
 export const Settings = lazy(loadSettings);
 export const Social = lazy(loadSocial);
+export const StatsTop = lazy(() => import('../stats/TopPage.jsx'));
 // Die Statistik ohne Suspense: React zeigt aufgelöste Suspense-Inhalte frühestens 300 ms nach dem Platzhalter, und die
 // Statistik als Startreiter stand deshalb erst dann da (das Laden selbst dauert wenige Millisekunden). Ein gewöhnliches
 // Aktualisieren der Ansicht kennt diese Wartezeit nicht. Wer in der Statistik startet, holt den Teil schon beim Laden der App.
@@ -61,7 +62,7 @@ export const loadLibrary = (fresh) => loadImport().then((module) => module.loadL
 // Nach dem Start einzeln nacheinander im Leerlauf, damit der Start nicht blockiert und der erste Klick sofort reagiert
 export function preloadPages() {
   const timers = [];
-  [loadStats, loadSettings, loadSocial, loadSpotify, loadRequests, loadImport].forEach((load, i) => {
+  [loadStats, () => import('../stats/TopPage.jsx'), loadSettings, loadSocial, loadSpotify, loadRequests, loadImport].forEach((load, i) => {
     const run = () => afterFirstScreen().then(() => load().catch(() => {}));
     timers.push(setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 3000 }) : run()), 2500 + i * 400));
   });

@@ -1,0 +1,566 @@
+/* ── Statistik: Minuten, Top-Titel, Top-Künstler, Top-Alben (25.12.2026) ─────
+   Maxims Vorgabe nach Spotify: vorn nur diese vier Sachen, ohne Kästen. Kommt nach stats-plus.css. Dasselbe Bauteil
+   (Tops.jsx) ist am Handy eine Liste und zwei wischbare Reihen, breit drei Spalten; auf „Alle anzeigen“ (TopPage.jsx)
+   eine lange Liste. Bewegt werden nur transform und opacity. */
+
+/* ── Kopf: die Zahl riesig, daneben „Minuten“. --sx-chars ist ihre Länge („35.845“ = 6), so passt jede genau hinein ── */
+.stats .sx-hero {
+  margin: 1.25rem 0 2.25rem;
+}
+.stats .stat-lead {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0;
+}
+.stats .stat-lead strong {
+  /* Rechts bleibt Platz für „Minuten“ */
+  font-size: min(6.5rem, calc((100cqi - 6.5rem) / (var(--sx-chars, 6) * 0.58)));
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+  /* Die Ziffern stehen bündig mit der Zeile darunter, nicht um ihren Seitenrand eingerückt */
+  text-indent: -0.04em;
+  white-space: nowrap;
+}
+.stats .stat-unit {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.stats .stat-sub {
+  min-height: 1.5rem;
+  margin-top: 0.6rem;
+  color: rgb(255 255 255 / 0.78);
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.stats .stat-place {
+  margin: 1.5rem 0 0;
+  font: 700 2rem/1.1 var(--body);
+  letter-spacing: -0.02em;
+}
+.stats .stat-place em {
+  font-style: normal;
+}
+@container stats (min-width: 760px) {
+  .music .stats.stats .top-block .section-title.section-title {
+    font-size: 1.5rem;
+  }
+  .stats .sx-hero {
+    margin: 1.75rem 0 2.75rem;
+  }
+  .stats .stat-lead strong {
+    font-size: min(10rem, calc((100cqi - 10rem) / (var(--sx-chars, 6) * 0.58)));
+  }
+  .stats .stat-unit {
+    font-size: 1.75rem;
+  }
+}
+
+/* ── Platz einer Rangliste: Nummer, Bild, Name, Zahl ── */
+.tops-box {
+  container: tops / inline-size;
+}
+.tops {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.25rem;
+}
+.top-block {
+  min-width: 0;
+}
+.top-block > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+.music .stats.stats .top-block .section-title.section-title {
+  margin: 0;
+  font: 700 1.375rem/1.25 var(--body);
+  letter-spacing: -0.02em;
+}
+.stats .top-block > header .ghost {
+  gap: 0.25em;
+  min-height: 44px;
+  margin-right: -0.5rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.72);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.top-list,
+.sx-ranking {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.top-hit {
+  display: grid;
+  grid-template-columns: 1.5rem 3.125rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  min-height: 3.875rem;
+  padding: 0.25rem 0;
+  border-radius: 8px;
+  color: var(--ink);
+  text-align: left;
+}
+.top-hit:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.top-no {
+  color: rgb(255 255 255 / 0.72);
+  font-size: 1rem;
+  text-align: center;
+}
+.top-pic .cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.top-pic.round .cover {
+  border-radius: 50%;
+}
+.top-text {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.top-text :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.top-text strong {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.top-text small {
+  color: rgb(255 255 255 / 0.68);
+  font-size: 0.875rem;
+}
+.top-amount {
+  color: rgb(255 255 255 / 0.72);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.top-row.on strong {
+  color: var(--accent);
+}
+/* Die Zahl zeigt beim Antippen, wer wie oft gehört hat: Die Tippfläche ist so hoch wie die Zeile */
+.top-amount.stat-who {
+  margin: -0.75rem 0;
+  padding: 0.75rem 0;
+}
+
+/* Handy und schmale Spalte: Künstler und Alben als Reihe zum Wischen */
+@container tops (width < 700px) {
+  .few .of-tracks .top-row:nth-child(n + 4) {
+    display: none;
+  }
+  .top-block:is(.of-artists, .of-albums) .top-list {
+    display: flex;
+    gap: 1rem;
+    margin-inline: calc(-1 * var(--dd-pad, 1.25rem));
+    padding-inline: var(--dd-pad, 1.25rem);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--dd-pad, 1.25rem);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .top-block:is(.of-artists, .of-albums) .top-list::-webkit-scrollbar {
+    display: none;
+  }
+  .top-block:is(.of-artists, .of-albums) .top-row {
+    flex: none;
+    width: 8rem;
+    scroll-snap-align: start;
+  }
+  .top-block.of-albums .top-row {
+    width: 9.25rem;
+  }
+  .top-block:is(.of-artists, .of-albums) .top-hit {
+    display: block;
+    padding: 0;
+  }
+  .top-block:is(.of-artists, .of-albums) .top-no {
+    display: none;
+  }
+  .top-block:is(.of-artists, .of-albums) .top-pic {
+    display: block;
+    margin-bottom: 0.6rem;
+  }
+  .top-block:is(.of-artists, .of-albums) .top-text {
+    gap: 0;
+  }
+  .top-block.of-artists .top-hit {
+    text-align: center;
+  }
+  .top-block:is(.of-artists, .of-albums) .top-amount {
+    display: block;
+    margin: 0;
+    padding: 0 0 0.6rem;
+  }
+}
+
+/* Breit: drei Spalten, Platz 1 mit großem Bild, darunter 2 bis 5 */
+@container tops (width >= 700px) {
+  .tops {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2.25rem;
+    align-items: start;
+  }
+  .top-more {
+    display: none;
+  }
+  .tops .top-row:nth-child(n + 6) {
+    display: none;
+  }
+  .tops .top-hit {
+    grid-template-columns: 1rem 2.75rem minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    min-height: 3.625rem;
+  }
+  .tops .top-row:first-child .top-hit {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 1rem;
+    align-items: center;
+    margin-bottom: 0.75rem;
+    padding: 0;
+  }
+  .tops .top-row:first-child .top-no {
+    display: none;
+  }
+  .tops .top-row:first-child .top-pic {
+    grid-column: 1 / -1;
+    width: min(100%, 9.75rem);
+  }
+  .tops .top-row:first-child .top-pic .cover {
+    border-radius: 6px;
+  }
+  .tops .top-row:first-child .top-pic.round .cover {
+    border-radius: 50%;
+  }
+  /* Künstler haben nur eine Zeile Text: gleich hoch wie die Nachbarn, damit die Plätze darunter auf einer Linie stehen */
+  .tops .top-row:first-child .top-text {
+    align-content: center;
+    min-height: 3.4rem;
+  }
+  .tops .top-row:first-child strong {
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .tops .top-row:first-child .top-amount {
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 700;
+  }
+}
+@container tops (width >= 1100px) {
+  .tops {
+    gap: 3.5rem;
+  }
+  .tops .top-row:first-child .top-pic {
+    width: min(100%, 13rem);
+  }
+}
+
+/* ── Rangliste der Freunde ── */
+.sx-ranking {
+  margin-bottom: 2.25rem;
+}
+.sx-ranking .top-hit {
+  grid-template-columns: 1.5rem 3.5rem minmax(0, 1fr) auto;
+  min-height: 4.75rem;
+}
+.sx-ranking .top-no {
+  color: var(--ink);
+  font-weight: 600;
+}
+.sx-ranking .avatar {
+  width: 3.25rem;
+  font-size: 1.25rem;
+}
+.sx-ranking .soc-face {
+  width: 3.25rem;
+}
+.sx-ranking .soc-face-cover {
+  right: -0.3rem;
+}
+.sx-ranking .top-text strong {
+  font-weight: 600;
+}
+.sx-ranking .top-amount {
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+@container stats (min-width: 760px) {
+  .sx-ranking {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    gap: 0 3rem;
+  }
+}
+
+/* ── „Alle anzeigen“ ── */
+.top-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.5rem;
+}
+.top-title h1 {
+  margin: 0;
+  overflow: hidden;
+  font: 700 clamp(1.5rem, 5cqi, 3rem)/1.15 var(--body);
+  letter-spacing: -0.03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.play-btn.top-play {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.top-all {
+  margin-top: 1rem;
+}
+.top-page .top-hit {
+  min-height: 4.125rem;
+}
+.top-page .top-list:not(.rest) .top-row:first-child .top-hit {
+  grid-template-columns: 1.5rem 4.75rem minmax(0, 1fr) auto;
+  min-height: 6.25rem;
+}
+.top-page .top-list:not(.rest) .top-row:first-child :is(strong, .top-no) {
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.top-page .top-list:not(.rest) .top-row.on:first-child strong {
+  color: var(--accent);
+}
+.top-page .top-list:not(.rest) .top-row:first-child .top-amount {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+/* Über die ganze Spalte (Maxim 14.12., Fernseher), nicht nur in Lesebreite */
+.music .stats .tracks {
+  max-width: none;
+}
+@media (min-width: 761px) {
+  .top-page .top-title {
+    margin-block: 0.75rem 0.5rem;
+  }
+}
+@media (max-width: 760px) {
+  /* Titel und Abspielknopf stehen neben dem Zurück-Pfeil in einer Zeile */
+  .top-page .top-title {
+    position: relative;
+    z-index: 3;
+    margin-top: -3.75rem;
+    padding-left: 3.25rem;
+    pointer-events: none;
+  }
+  .top-page .top-title > .play-btn {
+    pointer-events: auto;
+  }
+}
+
+/* ── Spalte der Freunde neben der Statistik ── */
+.sx-cols.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 19rem;
+  gap: var(--dd-pad, 1.25rem);
+  /* Die Spalte reicht auch neben einer kurzen Liste bis nach unten */
+  min-height: var(--sx-room, 0);
+}
+.sx-main {
+  min-width: 0;
+}
+.sx-aside {
+  margin-right: calc(-1 * var(--dd-pad, 1.25rem));
+  margin-top: calc(-1 * var(--sx-above, 1.25rem));
+  margin-bottom: calc(-1 * var(--sx-below, 0px));
+  padding: 1.25rem 1rem;
+  border-left: 1px solid var(--line);
+  background: var(--bg);
+}
+.music .stats.stats .sx-aside .section-title.section-title {
+  margin: 0 0.5rem 0.5rem;
+  font: 700 1rem/1.4 var(--body);
+  letter-spacing: -0.01em;
+}
+.sx-aside > section:not(.act-lines) {
+  margin-top: 2rem;
+}
+.sx-aside ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.aside-chat {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 8px;
+  text-align: left;
+}
+.aside-chat .avatar {
+  width: 2.75rem;
+}
+.aside-chat strong {
+  font-weight: 600;
+}
+.aside-chat.unread small {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ── Unter den Ranglisten ── */
+.stats .sx-recaps {
+  margin-top: 2.5rem;
+}
+.sx-weeks {
+  display: block;
+  min-height: 44px;
+  margin-top: 0.5rem;
+  color: rgb(255 255 255 / 0.72);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+/* ── Laden, Fehler, nichts gehört: die Umrisse der Zahl und der Titel ── */
+.stats .sx-wait {
+  margin: 1.5rem 0 2.25rem;
+}
+.stats .sx-wait .widget-note {
+  margin: 0;
+  padding: 0;
+  font-size: 1rem;
+}
+.stats .widget-note.failure .link,
+.stats .sx-wait .widget-note .link {
+  display: block;
+  min-height: 44px;
+  margin-top: 0.75rem;
+  padding: 0 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+/* „Vergleich wird berechnet …“ steht frei unter den Reitern, nicht an ihnen */
+.stats .sx-body > div:not(.sx-hero) > .widget-note:first-child {
+  margin: 1.5rem 0;
+}
+.sx-bone {
+  display: block;
+  border-radius: 4px;
+  background: var(--white-07);
+}
+.sx-bone-number {
+  width: min(70%, 16rem);
+  height: 5rem;
+  margin-bottom: 0.75rem;
+  border-radius: 8px;
+}
+.sx-bones {
+  display: grid;
+  gap: 0.75rem;
+}
+.sx-bones > span {
+  display: grid;
+  grid-template-columns: 3.125rem minmax(0, 14rem);
+  align-items: center;
+  gap: 0.875rem;
+}
+.sx-bones .sx-bone:first-child {
+  aspect-ratio: 1;
+}
+.sx-bones .sx-bone:last-child {
+  height: 1rem;
+}
+
+@media (hover: hover) {
+  .stats .top-block > header .ghost:hover,
+  .sx-weeks:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+  .top-page .top-hit:not(:disabled):hover,
+  .aside-chat:hover {
+    background: var(--white-07);
+  }
+  .tops .top-hit:not(:disabled):hover strong,
+  .sx-ranking .top-hit:not(:disabled):hover strong {
+    text-decoration: underline;
+  }
+}
+
+/* Die Umrisse atmen langsam; neue Listen kommen Platz für Platz herein */
+@media (prefers-reduced-motion: no-preference) {
+  .sx-bone {
+    animation: sx-breathe 1.6s ease-in-out infinite alternate;
+  }
+  .top-row {
+    animation: top-in var(--m-slower) var(--m-ease-emph) backwards;
+  }
+  .top-row:nth-child(2) {
+    animation-delay: 35ms;
+  }
+  .top-row:nth-child(3) {
+    animation-delay: 70ms;
+  }
+  .top-row:nth-child(4) {
+    animation-delay: 105ms;
+  }
+  .top-row:nth-child(n + 5) {
+    animation-delay: 140ms;
+  }
+}
+@keyframes top-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes sx-breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+/* Der neue Zeitraum rechnet noch */
+.top-all {
+  transition: opacity var(--m-base) var(--m-ease-out);
+}
+.top-all.late {
+  opacity: 0.38;
+}
