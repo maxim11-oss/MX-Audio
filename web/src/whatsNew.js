@@ -7,6 +7,17 @@
 
 export const NEWS = [
   {
+    version: '0.10.27',
+    date: '2026-12-25',
+    items: [
+      'Statistik neu: Vorn stehen deine Minuten, Top-Titel, Top-Künstler und Top-Alben. „Alle anzeigen“ öffnet die ganze Rangliste, die du auch gleich abspielen kannst.',
+      'Statistik „Freunde“: eure Minuten zusammen, eine Rangliste und was ihr gemeinsam am meisten hört.',
+      'Freunde neu: Große Cover zeigen, was gerade läuft, und spielen es mit einem Tipp ab. Darunter stehen eure Nachrichten.',
+      'Android: Beim Zurückgehen bewegt sich die Seite mit. Ab Android 14 folgt sie beim Wischen deinem Finger.',
+      'PC: Die Bibliothek links hat mehr Luft und weniger Symbole.',
+    ],
+  },
+  {
     version: '0.10.26',
     date: '2026-12-24',
     items: [
