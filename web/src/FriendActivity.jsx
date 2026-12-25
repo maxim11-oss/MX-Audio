@@ -160,7 +160,7 @@ function Line({ entry, onClick }) {
   const { item } = entry.now;
   const live = isLive(entry.now);
   return (
-    <button className="act-line" onClick={onClick} aria-label={`${entry.name}: ${item.name} von ${item.artist}, ${when(entry.now)}`}>
+    <button className="act-line" onClick={onClick} title={`${entry.name}: ${item.name}`} aria-label={`${entry.name}: ${item.name} von ${item.artist}, ${when(entry.now)}`}>
       <span className={live ? 'soc-face live' : 'soc-face'}>
         <Avatar id={entry.id} name={entry.name} />
         <Cover key={item.id} id={coverOf(item)} size={96} className="soc-face-cover" />

@@ -367,7 +367,7 @@ html.touch .act-person:active .act-face {
 .act-tile {
   position: relative;
   flex: none;
-  width: 10.25rem;
+  width: var(--tile, 10.25rem);
   scroll-snap-align: start;
 }
 .act-tile-open {
@@ -395,7 +395,7 @@ html.touch .act-person:active .act-face {
 }
 .act-tile-play.play-btn {
   position: absolute;
-  top: calc(10.25rem - 3.5rem);
+  top: calc(var(--tile, 10.25rem) - 3.5rem);
   right: 0.625rem;
   display: grid;
   place-items: center;

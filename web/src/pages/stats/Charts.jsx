@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { keep, playsText, span } from '../../format.js';
 import { WEEKDAYS, WEEKDAYS_LONG, number, dayLabel } from './common.js';
 import { timeline } from './statsMath.js';
-import { axisMarks, gridLines } from './scale.js';
+import { axisMarks, scaleOf } from './scale.js';
 
 // Das Diagramm baut sich auf, wenn man bei ihm ankommt, nicht schon außerhalb des Bildes. Danach steht es still.
 function useSeen() {
@@ -35,7 +35,7 @@ export function TimeChart({ stats }) {
   const max = Math.max(1, ...bars.map((b) => b.seconds));
   const best = bars.reduce((a, b) => (b.seconds > a.seconds ? b : a), bars[0]);
   const shown = active ?? best;
-  const lines = useMemo(() => gridLines(max), [max]);
+  const { top, lines } = useMemo(() => scaleOf(max), [max]);
   const marks = useMemo(() => axisMarks(bars), [bars]);
   const [box, seen] = useSeen();
   // Auf dem Handy sind die Säulen nur ein paar Pixel breit: Finger und Stift wählen den Tag unter sich,
@@ -98,7 +98,7 @@ export function TimeChart({ stats }) {
                   onBlur={() => setActive(null)}
                   aria-label={`${b.label}: ${span(b.seconds)}, ${playsText(b.plays)}`}
                 >
-                  <i style={{ height: `${(b.seconds / max) * 100}%`, '--n': i / bars.length }} />
+                  <i style={{ height: `${(b.seconds / top) * 100}%`, '--n': i / bars.length }} />
                 </button>
               ))}
             </div>

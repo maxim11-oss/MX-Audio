@@ -1,23 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { axisMarks, gridLines } from '../web/src/pages/stats/scale.js';
+import { axisMarks, scaleOf } from '../web/src/pages/stats/scale.js';
 
 const days = (from, count, step = 1) =>
   Array.from({ length: count }, (_, i) => ({ date: new Date(Date.UTC(...from) + i * step * 86400000).toISOString().slice(0, 10) }));
 
-test('Hilfslinien stehen bei runden Werten an ihrer wahren Stelle', () => {
-  assert.deepEqual(gridLines(260 * 60), [
-    { at: 120 / 260, label: '2 Std.' },
-    { at: 240 / 260, label: '4 Std.' },
-  ]);
-  assert.deepEqual(gridLines(21 * 60).map((l) => l.label), ['10 Min.', '20 Min.']);
+test('Skala: runde Werte, die oberste Linie steht ganz oben über dem Höchstwert', () => {
+  assert.deepEqual(scaleOf(962 * 60), {
+    top: 20 * 3600,
+    lines: [{ at: 0.25, label: '5 Std.' }, { at: 0.5, label: '10 Std.' }, { at: 0.75, label: '15 Std.' }, { at: 1, label: '20 Std.' }],
+  });
+  assert.deepEqual(scaleOf(21 * 60).lines.map((l) => l.label), ['10 Min.', '20 Min.', '30 Min.']);
 });
 
-test('eine bis drei Hilfslinien, nie über dem Höchstwert', () => {
+test('eine bis vier Linien, keine Säule ragt über die Skala', () => {
   for (let minutes = 1; minutes <= 60000; minutes = Math.ceil(minutes * 1.07)) {
-    const lines = gridLines(minutes * 60);
-    assert.ok(lines.length >= 1 && lines.length <= 3, `${minutes} Min.: ${lines.length} Linien`);
-    assert.ok(lines.every((l) => l.at > 0 && l.at <= 1), `${minutes} Min.`);
+    const { top, lines } = scaleOf(minutes * 60);
+    assert.ok(lines.length >= 1 && lines.length <= 4, `${minutes} Min.: ${lines.length} Linien`);
+    assert.ok(top >= minutes * 60, `${minutes} Min.`);
+    assert.equal(lines.at(-1).at, 1);
   }
 });
 

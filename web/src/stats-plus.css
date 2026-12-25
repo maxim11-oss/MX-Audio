@@ -96,8 +96,9 @@ html:not(.touch) .stats .sx-chart .bars button:hover i {
   border-radius: 2px 2px 0 0;
   background: var(--white-30);
 }
-.stats .sx-chart .bars button.later i {
-  background: var(--white-10);
+/* Tage, die noch kommen, bleiben leer: Ein Strich sähe aus wie ein Tag ohne Musik */
+.stats .sx-chart .bars button.later:not(.on) i {
+  background: none;
 }
 .stats .sx-chart .bars button.on i,
 html:not(.touch) .stats .sx-chart .bars button.on:hover i,

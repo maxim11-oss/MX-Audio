@@ -6,6 +6,8 @@ import { count, playsText } from '../format.js';
 import Waiting from '../Waiting.jsx';
 import { Avatar } from '../ShareSheet.jsx';
 import { showProfile, useFriends } from '../social.js';
+import { openArtist } from '../ArtistLinks.jsx';
+import { tasteOf } from './stats/statsMath.js';
 import { Ranking } from './stats/GroupStats.jsx';
 
 const minutes = (seconds) => `${count(Math.round(seconds / 60))}\u00a0Min.`;
@@ -62,7 +64,7 @@ export default function Friends({ period, open, lead = true, data, error, retry,
               <h2 className="section-title">Gemeinsamer Geschmack</h2>
             </header>
             <div className="tastes">
-              {[...others].sort((a, b) => (b.match ?? -1) - (a.match ?? -1)).map((user) => (
+              {[...others].sort((a, b) => (b.match ?? -1) - (a.match ?? -1)).map((user) => ({ user, taste: tasteOf(user, data) })).map(({ user, taste }) => (
                 <article key={user.id} className="taste">
                   <header className="taste-head">
                     {known.has(user.id) ? (
@@ -77,19 +79,19 @@ export default function Friends({ period, open, lead = true, data, error, retry,
                       <small>{user.match === null ? 'Noch zu wenig Gehörtes für einen Vergleich' : `${user.match} % gleicher Geschmack`}</small>
                     </span>
                   </header>
-                  {user.match !== null && user.shared.artists.length === 0 && <p className="dim">Bisher kein Künstler, den ihr beide hört.</p>}
-                  {user.shared.artists.length > 0 && (
+                  {user.match !== null && taste.artists.length === 0 && <p className="dim">Bisher kein Künstler, den ihr beide hört.</p>}
+                  {taste.artists.length > 0 && (
                     <div className="chips">
-                      {user.shared.artists.map((artist) => (
-                        <button key={artist.id} onClick={() => open({ type: 'artist', id: artist.id, name: artist.name })} title={`Du ${artist.mine}, ${user.name} ${playsText(artist.theirs)}`}>
+                      {taste.artists.map((artist) => (
+                        <button key={artist.name} onClick={() => openArtist(artist, open)} title={`Du ${artist.mine}, ${user.name} ${playsText(artist.theirs)}`}>
                           {artist.name}
                         </button>
                       ))}
                     </div>
                   )}
-                  {user.shared.tracks.length > 0 && (
+                  {taste.tracks.length > 0 && (
                     <ol className="plain-tracks with-art">
-                      {user.shared.tracks.map((track) => (
+                      {taste.tracks.map((track) => (
                         <li key={track.id}>
                           <button onClick={() => track.albumId && open({ type: 'album', id: track.albumId })} title="Album öffnen">
                             <Cover id={track.hasImage ? track.albumId : null} size={96} />
@@ -98,16 +100,16 @@ export default function Friends({ period, open, lead = true, data, error, retry,
                               <small>{track.artist}</small>
                             </span>
                             <span className="dim taste-plays">
-                              du {track.mine} · {user.name} {track.theirs}
+                              Du {track.mine} · {user.name} {track.theirs}
                             </span>
                           </button>
                         </li>
                       ))}
                     </ol>
                   )}
-                  {user.topArtists.length > 0 && (
+                  {taste.top.length > 0 && (
                     <p className="dim taste-top">
-                      {user.name} hört am meisten {user.topArtists.slice(0, 3).map((artist) => artist.name).join(', ')}
+                      {user.name} hört am meisten {taste.top.join(', ')}
                     </p>
                   )}
                 </article>

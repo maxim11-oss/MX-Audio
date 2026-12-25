@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { amountText, groupTops, keyOf, myTops } from '../web/src/pages/stats/tops.js';
-import { heroImage } from '../web/src/pages/stats/statsMath.js';
+import { heroImage, namesIn, splitGroups, tasteOf } from '../web/src/pages/stats/statsMath.js';
 import { byLastMessage, previewOf } from '../web/src/threadText.js';
 
 const names = (list) => list.map((entry) => entry.name);
@@ -73,4 +73,34 @@ test('Freunde nach jüngster Nachricht, ohne Nachricht nach Namen', () => {
   const friends = ['Dora', 'Ben', 'Anna', 'Cara'].map((name) => ({ id: name, name }));
   const threads = [{ friendId: 'Ben', last: { at: 100 } }, { friendId: 'Cara', last: { at: 200 } }];
   assert.deepEqual(byLastMessage(friends, threads).map(({ friend }) => friend.name), ['Cara', 'Ben', 'Anna', 'Dora']);
+});
+
+test('Sammelnamen: „/“ trennt ab drei Namen oder wenn einer bekannt ist, „AC/DC“ bleibt ganz', () => {
+  const known = new Set(['fakemink']);
+  assert.deepEqual(namesIn('fakemink/Skepta', known), ['fakemink', 'Skepta']);
+  assert.deepEqual(namesIn('A$AP Rocky/Imogen Heap/Clams Casino', known), ['A$AP Rocky', 'Imogen Heap', 'Clams Casino']);
+  assert.deepEqual(namesIn('AC/DC', known), ['AC/DC']);
+  assert.deepEqual(namesIn('Don Toliver Feat. Teezo Touchdown', known), ['Don Toliver', 'Teezo Touchdown']);
+});
+
+test('Gemeinsamer Geschmack: jeder Künstler einmal, Wiedergaben zusammengezählt', () => {
+  const user = {
+    shared: {
+      artists: [{ id: '1', name: 'Don Toliver', mine: 5, theirs: 3 }, { id: '2', name: 'Don Toliver Feat. Teezo Touchdown', mine: 2, theirs: 4 }],
+      tracks: [{ id: 't', name: 'Lied', artist: 'Don Toliver/Skepta', mine: 1, theirs: 1 }],
+    },
+    topArtists: [{ id: '1', name: 'Don Toliver', plays: 9 }, { id: '2', name: 'Don Toliver Feat. Teezo Touchdown', plays: 5 }, { id: '3', name: 'Joji', plays: 2 }, { id: '4', name: 'reezy', plays: 1 }],
+  };
+  const taste = tasteOf(user, { users: [user], group: { artists: [] } });
+  assert.deepEqual(taste.artists, [{ id: '1', name: 'Don Toliver', mine: 7, theirs: 7 }, { id: null, name: 'Teezo Touchdown', mine: 2, theirs: 4 }]);
+  assert.equal(taste.tracks[0].artist, 'Don Toliver, Skepta');
+  assert.deepEqual(taste.top, ['Don Toliver', 'Teezo Touchdown', 'Joji']);
+});
+
+test('Top-Künstler der Freunde: Hörer eines Sammeleintrags zählen bei jedem Künstler, die Eingabe bleibt unberührt', () => {
+  const list = [{ id: '1', name: 'Anna', plays: 5, listeners: [{ id: 'x', plays: 5 }] }, { id: '2', name: 'Anna/Ben', plays: 3, listeners: [{ id: 'x', plays: 1 }, { id: 'y', plays: 2 }] }];
+  const [anna, ben] = splitGroups(list);
+  assert.deepEqual([anna.plays, anna.listeners], [8, [{ id: 'x', plays: 6 }, { id: 'y', plays: 2 }]]);
+  assert.deepEqual([ben.name, ben.plays], ['Ben', 3]);
+  assert.equal(list[0].listeners[0].plays, 5);
 });

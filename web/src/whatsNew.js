@@ -7,6 +7,16 @@
 
 export const NEWS = [
   {
+    version: '0.10.29',
+    date: '2026-12-25',
+    items: [
+      'PC: In der Statistik lässt sich die Spalte mit deinen Freunden bis auf die Profilbilder einklappen. Sie bleibt jetzt auch beim Scrollen stehen.',
+      'Statistik „Freunde“: Künstler, die zusammen auf einem Titel sind, stehen einzeln da und jeder nur noch einmal.',
+      'Hörzeit pro Tag: Die Skala reicht jetzt über den stärksten Tag hinaus, kommende Tage bleiben leer.',
+      'PC: Auf der Seite „Freunde“ ist das zweite Cover nicht mehr angeschnitten.',
+    ],
+  },
+  {
     version: '0.10.28',
     date: '2026-12-25',
     items: [

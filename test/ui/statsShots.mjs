@@ -109,6 +109,32 @@ try {
       await shot(page, `${name}-wochen`);
       await close();
     });
+    // Spalte der Freunde: beim Scrollen noch da, eingeklappt, nach dem Neuladen immer noch eingeklappt
+    await step('spalte', async () => {
+      const at = () => page.eval(`JSON.stringify([...document.querySelectorAll('.sx-aside, .sx-aside-in, .sx-main')].map((e) => { const b = e.getBoundingClientRect(); return [e.className, Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; }))`);
+      await page.eval(`document.querySelector('.page-wrap').scrollTop = 900`);
+      await sleep(500);
+      console.log('gescrollt', await at());
+      await shot(page, `${name}-spalte-gescrollt`);
+      await page.click('.sx-fold');
+      await sleep(600);
+      await page.eval(`document.querySelector('.page-wrap').scrollTop = 0`);
+      await sleep(400);
+      await shot(page, `${name}-spalte-zu`);
+      await page.reload();
+      await openStats(page);
+      await page.waitFor(`!!document.querySelector('.sx-aside.folded .act-line')`, 'bleibt eingeklappt');
+      await page.click('.sx-fold');
+      await page.waitFor(`!!document.querySelector('.sx-aside:not(.folded)')`, 'wieder offen');
+    });
+    await step('geschmack', async () => {
+      await tab(page, 'Freunde');
+      await sleep(1500);
+      await page.eval(`document.querySelector('.tastes').scrollIntoView()`);
+      await sleep(500);
+      await shot(page, `${name}-geschmack`);
+      await tab(page, 'Ich');
+    });
     await step('freunde', async () => {
       await pick(page, '7');
       await sleep(800);

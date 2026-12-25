@@ -212,7 +212,8 @@ gibt es noch nicht.
   Doppelklick spielt, Strg und Umschalt erweitern die Auswahl, Pfeiltasten wandern.
 - **Statistik und Freunde:** Vorn stehen nur Minuten, Top-Titel, Top-Künstler und Top-Alben, ohne Kästen
   (`stats-tops.css`), alles Weitere darunter. „Alle anzeigen“ ist eine eigene Seite im Zurück-Stapel. Wiedergaben heißen
-  „11 Mal“ (`timesText`), nie mit Malzeichen. Der grüne Ring um ein Profilbild heißt: hört gerade.
+  „11 Mal“ (`timesText`), nie mit Malzeichen. Die Spalte der Freunde am PC bleibt beim Scrollen stehen und lässt sich bis
+  auf die Profilbilder einklappen. Der grüne Ring um ein Profilbild heißt: hört gerade.
 - **SongDNA-Netz:** Das Mausrad scrollt die Seite; Umschalt + Rad oder seitliches Wischen schiebt das Netz.
 - **Seitenleiste:** Einträge mit Symbol und Text, gedämpft; aktiver Eintrag weiß.
 

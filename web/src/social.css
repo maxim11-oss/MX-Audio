@@ -949,6 +949,10 @@ dialog.wrapped-zoom { padding: 0; border: none; background: transparent; max-hei
   padding-inline: var(--dd-pad);
   scroll-padding-inline: var(--dd-pad);
 }
+/* PC: Zwei Freunde passen genau nebeneinander; ab dem dritten schaut die nächste Kachel an und lädt zum Schieben ein */
+.soc:not(.single) .soc-list > .act-tiles:not(:has(> :nth-child(3))) {
+  --tile: 9.5rem;
+}
 .soc-head {
   display: flex;
   align-items: center;

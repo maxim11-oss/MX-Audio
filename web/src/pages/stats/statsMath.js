@@ -107,22 +107,36 @@ export function combine(server, lastfm, key) {
 
 // Sammeleinträge wie „Jay-Z & Kanye West“ oder „Kanye West, Ty Dolla $ign“ sind keine eigenen Künstler: Ihre
 // Wiedergaben (und Hörzeit) zählen für jeden Beteiligten, wie bei Spotify. „Mumford & Sons“ bleibt ganz (artistNames.js).
+// Schlecht getaggte Dateien trennen mit „/“ („fakemink/Skepta“): zerlegt wird das ab drei Namen oder wenn einer davon
+// bekannt ist, „AC/DC“ bleibt ganz.
+export function namesIn(name, known) {
+  const exists = (part) => known.has(fold(part));
+  const slashed = String(name || '').split('/').map((part) => part.trim()).filter(Boolean);
+  const pieces = slashed.length > 2 || (slashed.length === 2 && slashed.some(exists)) ? slashed : [name];
+  return pieces.flatMap((piece) => groupedArtist(piece, exists) || [piece]);
+}
+
 export function splitGroups(list) {
   const names = new Set(list.map((a) => fold(a.name)));
   const out = new Map();
   const add = (entry) => {
     const key = fold(entry.name);
     const known = out.get(key);
-    if (!known) return void out.set(key, { ...entry });
+    if (!known) return void out.set(key, { ...entry, ...(entry.listeners && { listeners: entry.listeners.map((l) => ({ ...l })) }) });
     known.plays += entry.plays;
     if (entry.seconds) known.seconds = (known.seconds || 0) + entry.seconds;
     if (!known.id && entry.id) Object.assign(known, { id: entry.id, hasImage: entry.hasImage });
     known.image ??= entry.image;
+    for (const listener of entry.listeners || []) {
+      const same = known.listeners?.find((l) => l.id === listener.id);
+      if (same) same.plays += listener.plays;
+      else known.listeners = [...(known.listeners || []), { ...listener }];
+    }
   };
   for (const entry of list) {
-    const parts = groupedArtist(entry.name, (name) => names.has(fold(name)));
-    if (!parts) add(entry);
-    else for (const name of parts) add({ name, plays: entry.plays, ...(entry.seconds ? { seconds: entry.seconds } : {}) });
+    const parts = namesIn(entry.name, names);
+    if (parts.length < 2) add(entry);
+    else for (const name of parts) add({ name, plays: entry.plays, ...(entry.seconds ? { seconds: entry.seconds } : {}), ...(entry.listeners && { listeners: entry.listeners }) });
   }
   return [...out.values()].sort((a, b) => b.plays - a.plays);
 }
@@ -228,11 +242,35 @@ export function groupLists(answer) {
   }
   return {
     tracks: group.top || [],
-    artists,
+    artists: splitGroups(artists),
     albums: group.albums || [],
     count: group.tracks || 0,
     plays: group.plays ?? users.reduce((n, u) => n + u.plays, 0),
     seconds: group.seconds ?? users.reduce((n, u) => n + u.seconds, 0),
+  };
+}
+
+// „Gemeinsamer Geschmack“: gemeinsame Künstler, Titel und Lieblingskünstler eines Freundes mit einzelnen Namen statt
+// Sammeleinträgen. Ein Künstler ohne eigene Kennung (id null) wird beim Klick über den Namen gesucht.
+export function tasteOf(user, answer) {
+  const users = answer?.users || [];
+  const everyone = [...(answer?.group?.artists || []), ...users.flatMap((u) => [...(u.topArtists || []), ...(u.shared?.artists || [])])];
+  const known = new Set(everyone.map((a) => fold(a.name)));
+  const artists = new Map();
+  for (const entry of user.shared?.artists || []) {
+    const parts = namesIn(entry.name, known);
+    for (const name of parts) {
+      const own = parts.length < 2 ? entry : everyone.find((a) => a.id && fold(a.name) === fold(name));
+      const same = artists.get(fold(name));
+      if (!same) artists.set(fold(name), { id: own?.id || null, name, mine: entry.mine, theirs: entry.theirs });
+      else Object.assign(same, { id: same.id || own?.id || null, mine: same.mine + entry.mine, theirs: same.theirs + entry.theirs });
+    }
+  }
+  const top = new Map((user.topArtists || []).flatMap((a) => namesIn(a.name, known)).map((name) => [fold(name), name]));
+  return {
+    artists: [...artists.values()],
+    tracks: (user.shared?.tracks || []).map((track) => ({ ...track, artist: namesIn(track.artist, known).join(', ') })),
+    top: [...top.values()].slice(0, 3),
   };
 }
 

@@ -94,7 +94,7 @@ export function demoFriends(range) {
     topArtists: [i, i + 2, i + 4].map((n, r) => ({ id: id('a', n), name: ARTISTS[n], plays: Math.round(own.plays * k * (0.2 - r * 0.05)) })),
     now: i ? { playing: i === 1, paused: false, secondsAgo: i * 2600, item: { id: id('c', i + 2), name: TRACKS[i + 2][0], artist: ARTISTS[ALBUMS[TRACKS[i + 2][1]][1]], albumId: id('b', TRACKS[i + 2][1]), hasImage: true } } : null,
     match: me ? null : [0, 78, 61, 34][i],
-    shared: me ? null : { artists: [0, 2, 5, 7].slice(0, 5 - i).map((n) => ({ id: id('a', n), name: ARTISTS[n], mine: 30 - n, theirs: 22 - n })), tracks: [0, 2, 6].slice(0, 4 - i).map((n) => ({ id: id('c', n), name: TRACKS[n][0], artist: ARTISTS[ALBUMS[TRACKS[n][1]][1]], albumId: id('b', TRACKS[n][1]), hasImage: true, mine: 12 - n, theirs: 9 - n })) },
+    shared: me ? null : { artists: [0, 2, 5, 7].slice(0, 5 - i).map((n) => ({ id: id('a', n), name: ARTISTS[n], mine: 30 - n, theirs: 22 - n })).concat(i === 1 ? [{ id: id('9', 1), name: 'Nordlicht/Mara Voss', mine: 3, theirs: 2 }, { id: id('9', 2), name: 'Kupferstadt Feat. Pelle Sand', mine: 2, theirs: 2 }] : []), tracks: [0, 2, 6].slice(0, 4 - i).map((n) => ({ id: id('c', n), name: TRACKS[n][0], artist: ARTISTS[ALBUMS[TRACKS[n][1]][1]], albumId: id('b', TRACKS[n][1]), hasImage: true, mine: 12 - n, theirs: 9 - n })) },
   }));
   const listeners = (plays, n) => {
     const who = users.slice(0, 2 + (n % 3));

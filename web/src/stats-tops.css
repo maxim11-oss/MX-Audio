@@ -407,6 +407,64 @@
   border-left: 1px solid var(--line);
   background: var(--bg);
 }
+/* Eingeklappt: nur Knopf und Profilbilder */
+.sx-cols.folded {
+  grid-template-columns: minmax(0, 1fr) 3.5rem;
+}
+.sx-aside.folded {
+  padding-inline: 0.625rem;
+}
+/* plus.css blendet die Coverfarbe am rechten Rand aus. Neben dem schmalen Streifen sähe man das als dunklen Schatten */
+html:not(.touch) .stats:has(.sx-cols.folded) .sx-backdrop {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* Die Seite links ist länger als die Spalte: Der Inhalt bleibt beim Scrollen stehen */
+.sx-aside-in {
+  position: sticky;
+  top: 1.25rem;
+  max-height: calc(var(--sx-view, 100vh) - 2.5rem);
+  /* Platz für den grünen Ring und das kleine Cover, die über das Bild hinausragen */
+  margin: -0.25rem;
+  padding: 0.25rem;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.sx-aside-in::-webkit-scrollbar {
+  display: none;
+}
+.icon-btn.sx-fold {
+  float: right;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-top: -0.4rem;
+  color: rgb(255 255 255 / 0.72);
+}
+/* Das Zeichen der Bibliothek links, gespiegelt */
+.sx-fold svg {
+  transform: scaleX(-1);
+}
+.sx-aside.folded .sx-fold {
+  float: none;
+  display: grid;
+  margin: -0.4rem auto 0.5rem;
+}
+.sx-aside.folded :is(.section-title, .act-tile-text, .aside-chat .top-text) {
+  display: none;
+}
+.sx-aside.folded :is(.act-line, .aside-chat) {
+  grid-template-columns: 3.125rem;
+  justify-content: center;
+  padding-inline: 0;
+}
+.sx-aside.folded .aside-chat {
+  position: relative;
+}
+.sx-aside.folded .aside-chat .soc-count {
+  position: absolute;
+  top: 0.2rem;
+  right: 0;
+}
 .music .stats.stats .sx-aside .section-title.section-title {
   margin: 0 0.5rem 0.5rem;
   font: 700 1rem/1.4 var(--body);
@@ -422,17 +480,17 @@
 }
 .aside-chat {
   display: grid;
-  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.875rem;
+  gap: 1rem;
   width: 100%;
-  min-height: 3.75rem;
+  min-height: 4.25rem;
   padding: 0.4rem 0.5rem;
   border-radius: 8px;
   text-align: left;
 }
 .aside-chat .avatar {
-  width: 2.75rem;
+  width: 3.125rem;
 }
 .aside-chat strong {
   font-weight: 600;

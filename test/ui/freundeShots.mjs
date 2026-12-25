@@ -15,6 +15,7 @@ const wanted = (...names) => !ONLY.length || names.some((n) => ONLY.includes(n))
 const VIEWS = {
   handy: { width: 390, height: 844, mobile: true },
   pc: { width: 1280, height: 800, mobile: false },
+  breit: { width: 1920, height: 1080, mobile: false },
   tablet: { width: 1180, height: 820, mobile: true, tablet: true },
 };
 

@@ -28,7 +28,7 @@ import { Bones, WaitHead } from './stats/Bones.jsx';
 import { Hero } from './stats/Hero.jsx';
 import { LateNote, useLate } from './stats/Late.jsx';
 import { StatsHead } from './stats/StatsHead.jsx';
-import { FriendsAside, useRoomBeside } from './stats/FriendsAside.jsx';
+import { FriendsAside, useFolded, useRoomBeside } from './stats/FriendsAside.jsx';
 import { myTops } from './stats/tops.js';
 import { Tops } from './stats/Tops.jsx';
 import { EASE, MS } from '../motion.js';
@@ -194,12 +194,13 @@ export default function Stats({ open, onSearch, active, shown }) {
   // Breites Fenster: rechts daneben, was die Freunde hören, und die letzten Nachrichten
   const root = useRef(null);
   const beside = useRoomBeside(root);
+  const [folded, toggleFolded] = useFolded();
   const again = () => setFresh((n) => n + 1);
 
   return (
     <div ref={root} className={`stats${tinted ? ' sx-tinted' : ''}`} style={tint ? { '--sx-tint': tint } : undefined}>
       <Backdrop color={tinted ? tint || (tintFrom ? null : 'var(--tint-none)') : null} />
-      <div className={beside ? 'sx-cols beside' : 'sx-cols'}>
+      <div className={`sx-cols${beside ? ' beside' : ''}${beside && folded ? ' folded' : ''}`}>
       <div className="sx-main">
       <StatsHead label="Statistik von" tabs={WHO} tab={who} onTab={setWho} range={range} onRange={setRange} />
 
@@ -324,7 +325,7 @@ export default function Stats({ open, onSearch, active, shown }) {
       </div>
       </div>
       </div>
-      {beside && <FriendsAside open={open} />}
+      {beside && <FriendsAside open={open} folded={folded} onFold={toggleFolded} />}
       </div>
     </div>
   );

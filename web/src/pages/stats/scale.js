@@ -1,17 +1,18 @@
 import { dayLabel } from './common.js';
 
-// Hilfslinien der Hörzeit: höchstens drei runde Werte, die unter dem Höchstwert liegen. Die Säulen selbst füllen
-// weiter die ganze Höhe (Höchstwert = 100 %), die Linien stehen an ihrer wahren Stelle.
+// Skala der Hörzeit: höchstens vier runde Werte. Die oberste Linie liegt auf oder über dem Höchstwert, damit keine
+// Säule über die Skala hinausragt. top: Sekunden, die der vollen Höhe entsprechen.
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3000, 6000, 12000, 30000];
 
-export function gridLines(maxSeconds) {
+export function scaleOf(maxSeconds) {
   const max = maxSeconds / 60;
-  const step = STEPS.find((s) => max / s < 4) ?? Math.ceil(max / 3);
-  const lines = [];
-  for (let m = step; m <= max; m += step) {
-    lines.push({ at: m / max, label: m < 60 ? `${m} Min.` : `${(m / 60).toLocaleString('de', { maximumFractionDigits: 1 })} Std.` });
-  }
-  return lines;
+  const step = STEPS.find((s) => max / s <= 4) ?? Math.ceil(max / 4);
+  const count = Math.max(1, Math.ceil(max / step));
+  const lines = Array.from({ length: count }, (_, i) => {
+    const m = step * (i + 1);
+    return { at: (i + 1) / count, label: m < 60 ? `${m} Min.` : `${(m / 60).toLocaleString('de', { maximumFractionDigits: 1 })} Std.` };
+  });
+  return { top: step * count * 60, lines };
 }
 
 // Marken unter den Säulen, jede an ihrer Säule. Bis zu einem Monat: jeder siebte Tag. Länger: der Anfang eines Monats,
