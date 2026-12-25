@@ -231,6 +231,8 @@ gibt es noch nicht.
 - **Don't** einen hellen Standard einführen; MX Audio bleibt dunkel.
 - **Don't** Überschriften mit einem kleinen Etikett darüber versehen. Die Art der Seite (Album, Single, EP, Playlist,
   Künstler, Genre) steht vorn in der Metazeile darunter, getrennt mit „·“.
+- **Do** am Handy beim Zurück die Seite bewegen (`backMotion.js`): Sie folgt dem Finger bis 90 % Größe, dahinter steht die
+  echte vorige Seite, dann fliegt das Cover in seine Karte oder die Seite gleitet weg. Am PC und Tablet nicht.
 - **Don't** neue Hover-Bewegung per `scale()`; Zustände zeigen sich über Farbe. Offen (Symbolknöpfe, nicht Textknöpfe):
   `top-home` und die Play-Knöpfe der Leiste vergrößern sich noch beim Hover (`spotify-desktop.css`,
   `player-bar-desktop.css`); die laufende Songtextzeile am Handy wächst auf 1,08 (`player-phone.css`), das ist

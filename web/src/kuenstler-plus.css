@@ -135,7 +135,7 @@
   }
 
   /* ── 3. Handy: Leiste (gleiche Werte wie die der Albumseite) ─────────────── */
-  .music:has(> .view-artist) > .music-head {
+  .music:has(> .view-artist:not(.back-page)) > .music-head {
     position: sticky;
     top: 10px;
     z-index: 9;

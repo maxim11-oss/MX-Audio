@@ -1,0 +1,62 @@
+/* ── Zurück am Handy (backMotion.js) ─────────────────────────────────────────
+   Die alte Seite liegt fest über der vorigen und folgt dem Finger. Lage und Innenabstand setzt useBackStack.js. */
+.music > .back-page.back-page {
+  position: fixed;
+  z-index: 12;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 28px;
+  background-color: var(--bg);
+  background-repeat: no-repeat;
+  background-attachment: local;
+  /* Schwarz auf Schwarz: Die feine Kante trennt die Seite von der dahinter */
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09);
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
+.back-page::before {
+  content: '';
+  display: block;
+  height: var(--back-above, 0px);
+}
+/* Die Titelleiste steht so da wie beim Greifen (pinPage in useBackStack.js) */
+.music > [data-bar='off'][data-bar] .dd-bar.dd-bar {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+.music > [data-bar='on'][data-bar] .dd-bar.dd-bar {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+/* Der Kopf der alten Seite (Zurück-Knopf) geht als Bild mit */
+.back-page > .music-head.back-head {
+  position: absolute;
+  z-index: 20;
+  margin: 0;
+}
+.back-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  background: rgb(0 0 0 / 0.5);
+  pointer-events: none;
+}
+/* Bis die Bewegung zu Ende ist, geht kein Tipp in eine halb gewechselte Seite */
+.going-back .shell {
+  pointer-events: none;
+}
+/* Eine Seite, die schon beim Wischen zu sehen war, blendet danach nicht noch einmal ein */
+.music > [data-stands],
+.music .pane[data-stands] {
+  animation: none;
+}
+/* Fenster folgen dem Finger */
+.back-follows {
+  transform-origin: 50% 50%;
+  will-change: translate, scale;
+}
+dialog.back-follows {
+  border-radius: 28px;
+}

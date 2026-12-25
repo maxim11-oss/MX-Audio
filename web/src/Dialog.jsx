@@ -86,6 +86,7 @@ export default function Dialog({ className, label, onClose, closeOnBackdrop = fa
     <dialog
       ref={ref}
       className={className}
+      data-exit={exit}
       aria-label={label}
       onCancel={(e) => {
         // React reicht cancel auch an die Fenster darüber im Baum weiter: Nur das eigene zählt, sonst schlösse Esc (oder

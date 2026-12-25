@@ -1,10 +1,12 @@
 // Der Stapel geöffneter Ebenen der Musikseite (Album, Künstler, Playlist …) samt Browser-Verlauf, Scrollstellen und
 // dem mitwandernden Cover. Die Reihenfolge der Hooks und Effekte ist dieselbe wie vorher in Music().
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { isNative } from '../../api.js';
 import { takeMusicView } from '../../musicNav.js';
 import { morph } from '../../morph.js';
 import { blend, blendsOpen, closeFlight, fliesOpen, openFlight, stopFlight } from '../../konzept/platte.js';
+import { setLevels, stopBack } from '../../backMotion.js';
 import { touchWide } from '../../tablet.js';
 import { rememberSearch } from './Search.jsx';
 
@@ -31,6 +33,62 @@ function scrollBack(element, target) {
   for (const child of element.children) watch.observe(child);
   HANDS.forEach((name) => window.addEventListener(name, stop, { capture: true, passive: true }));
   return stop;
+}
+
+// Die alte Seite fest über die vorige legen, auf den Pixel dort, wo sie gerade steht: Sie wird selbst zur Fläche, die
+// scrollt. Den Platz des Kopfs füllt ein Abstandhalter (::before in back-motion.css), kein Innenabstand: Klebende Leisten
+// zählen ab dem Innenabstand und säßen sonst zu tief. Liefert, was sie wieder in die Seite zurücklegt
+function pinPage(page, box) {
+  const wrap = box.getBoundingClientRect();
+  const rect = page.getBoundingClientRect();
+  const top = box.scrollTop;
+  const above = rect.top - wrap.top + top;
+  const head = page.parentElement.querySelector(':scope > .music-head');
+  const place = head?.getBoundingClientRect();
+  const copy = head?.cloneNode(true);
+  // Prüfpunkt im Inhalt; die Titelleiste behält ihren Stand, denn für useHeadPast ist die Seite so lange nicht im Bild
+  const mark = page.querySelector('h1') || page.firstElementChild;
+  const markTop = mark?.getBoundingClientRect().top;
+  const pad = parseFloat(getComputedStyle(box).paddingTop) || 0;
+  const bar = page.querySelector('.dd-bar.on') ? 'on' : 'off';
+  // Unten reichlich Platz: Reichte er nicht bis zur Scrollstelle, stünde der Inhalt zu tief
+  const style = {
+    left: `${wrap.left}px`,
+    top: `${wrap.top}px`,
+    width: `${wrap.width}px`,
+    height: `${wrap.height}px`,
+    padding: `${pad}px ${wrap.right - rect.right}px ${box.clientHeight}px ${rect.left - wrap.left}px`,
+    backgroundImage: getComputedStyle(box).backgroundImage,
+  };
+  return {
+    pin: () => {
+      page.dataset.bar = bar;
+      Object.assign(page.style, style);
+      page.style.setProperty('--back-above', `${above - pad}px`);
+      if (copy) {
+        copy.classList.add('back-head');
+        copy.inert = true;
+        Object.assign(copy.style, { top: `${place.top - wrap.top + top}px`, left: `${place.left - wrap.left}px`, width: `${place.width}px` });
+        page.append(copy);
+      }
+      page.scrollTop = top;
+      // Außenabstände, die vorher aus der Seite herausragten, zählen jetzt innen: den Unterschied ausgleichen
+      const off = mark ? markTop - mark.getBoundingClientRect().top : 0;
+      if (Math.abs(off) > 0.5) {
+        page.style.setProperty('--back-above', `${above - pad + off}px`);
+        page.scrollTop = top;
+      }
+    },
+    free: () => {
+      for (const key of Object.keys(style)) page.style[key] = '';
+      page.style.transform = '';
+      page.style.removeProperty('--back-above');
+      // Erst wenn der Beobachter die Seite wieder sieht, sonst blitzte die Leiste auf
+      setTimeout(() => page.classList.contains('back-page') || delete page.dataset.bar, 150);
+      copy?.remove();
+    },
+    top,
+  };
 }
 
 export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, term, root }) {
@@ -61,7 +119,68 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
   const terms = useRef([]);
   const termNow = useRef('');
   termNow.current = term;
+  // Zurück mit Bewegung (Handy, backMotion.js): Solange peeking gilt, zeichnet Music.jsx schon die vorige Seite und
+  // darüber die alte. Der Stapel selbst ändert sich erst in onPop; geglitten sagt dort, dass alles schon zu sehen ist.
+  const [peeking, setPeeking] = useState(false);
+  const pinned = useRef(null);
+  const slid = useRef(false);
+  const keepStill = useRef(null);
+  useEffect(() => {
+    const page = () => root.current?.querySelector(":scope > [class^='view-']");
+    setLevels({
+      ready: () => {
+        const levels = stackNow.current;
+        const [under, top] = levels.slice(-2);
+        const twin = levels.length > 1 && under.type === top.type && under.id === top.id;
+        return levels.length > 0 && !twin && !slid.current && !termNow.current && window.history.state?.musicDepth === levels.length && Boolean(page());
+      },
+      // Fliegt das Cover beim Zurückgehen ohnehin heim (konzept/platte.js)?
+      flies: () => {
+        const card = origins.current[stackNow.current.length - 1];
+        return fliesOpen(stackNow.current.at(-1)) && Boolean(card?.isConnected);
+      },
+      show: () => {
+        stopFlight();
+        const node = page();
+        const box = scroller();
+        if (!node || !box) return {};
+        const target = stackNow.current.length - 1;
+        const flat = pinPage(node, box);
+        flushSync(() => setPeeking(true));
+        flat.pin();
+        // Was jetzt schon dasteht, blendet nicht erst ein (back-motion.css)
+        for (const shown of root.current.querySelectorAll(":scope > [class^='view-']:not(.back-page), .pane:not([hidden])")) shown.dataset.stands = '';
+        keepStill.current?.();
+        keepStill.current = scrollBack(box, scrolls.current[target] || 0) || null;
+        pinned.current = flat;
+        const origin = fliesOpen(stackNow.current.at(-1)) ? origins.current[target] : null;
+        return { page: node, origin: () => (origin?.isConnected ? origin : null) };
+      },
+      hide: () => {
+        keepStill.current?.();
+        keepStill.current = null;
+        flushSync(() => setPeeking(false));
+        const flat = pinned.current;
+        pinned.current = null;
+        flat?.free();
+        const box = scroller();
+        if (flat && box) box.scrollTop = flat.top;
+      },
+      leave: () => {
+        pinned.current = null;
+        slid.current = true;
+        window.history.back();
+      },
+    });
+    return () => setLevels(null);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- liest nur Ablagen
+  // Die Marke erst abnehmen, wenn die Ansicht nicht mehr zu sehen ist, sonst blendete sie vor aller Augen noch einmal ein
+  useLayoutEffect(() => {
+    for (const node of root.current?.querySelectorAll('[data-stands]') || []) if (!node.getClientRects().length) delete node.dataset.stands;
+  }, [stack, tab, shelf]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const open = useCallback((view, from) => {
+    stopBack();
     // Läuft noch ein Öffnen, steht dessen Seite vielleicht erst bevor: jetzt zeigen, damit die Ebenen stimmen
     stopFlight();
     if (termNow.current) rememberSearch(termNow.current, view);
@@ -120,7 +239,13 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
 
   useEffect(() => {
     const onPop = (e) => {
-      stopFlight();
+      // Nach dem Zurückgleiten landet gerade noch das Cover; sonst endet hier, was noch läuft
+      const wasSlid = slid.current;
+      slid.current = false;
+      if (!wasSlid) {
+        stopBack();
+        stopFlight();
+      }
       const target = e.state?.musicDepth || 0;
       // Jemand ist vorwärts gegangen (Vor-Taste, Wischgeste), ohne dass es eine Ebene dort gibt: sofort wieder zurück,
       // sonst stünde der Verlauf eine Ebene weiter als die Ansicht und Zurück wirkte erst beim zweiten Druck
@@ -145,6 +270,7 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
       tabTo.current = null;
       const searched = plain.current ? '' : terms.current[target];
       const update = () => {
+        setPeeking(false);
         setStack((current) => current.slice(0, target));
         if (searched) {
           setQuery(searched);
@@ -159,7 +285,11 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
         arriving.current = null;
         if (entry) revive(entry);
       } else {
-        if (fliesOpen(stackNow.current.at(-1))) closeFlight(update, () => origins.current[target], stackNow.current.at(-1));
+        if (wasSlid) {
+          // Steht schon da, samt Scrollstelle
+          restore.current = null;
+          flushSync(update);
+        } else if (fliesOpen(stackNow.current.at(-1))) closeFlight(update, () => origins.current[target], stackNow.current.at(-1));
         else if (blendsOpen(stackNow.current.at(-1))) blend(update);
         else morph(update, { name: 'cover', to: () => origins.current[target], target: HEAD_COVER });
         // Der Fokus kehrt auf die Karte (oder den Link) zurück, von der man kam (sonst fiele er auf die Seite);
@@ -243,5 +373,5 @@ export function useBackStack({ tab, shelf, stack, setStack, setQuery, setTerm, t
     return () => window.removeEventListener('app:music-open', onOpen);
   }, [open]);
 
-  return { scrolls, restore, scroller, depth, tabScroll, tabTo, origins, plain, terms, termNow, open, stashed, trail, arriving, revive };
+  return { scrolls, restore, scroller, depth, tabScroll, tabTo, origins, plain, terms, termNow, open, stashed, trail, arriving, revive, peeking };
 }

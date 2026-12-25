@@ -290,7 +290,7 @@ html.touch .pl-list li button.pl-grip {
   }
   /* Zurück bleibt beim Scrollen oben stehen, darunter kommt die Leiste mit Titel und Play. Gleiche Werte wie auf der
      Albumseite, damit beide Seiten sich gleich verhalten. */
-  .music:has(> :is(.view-playlist, .view-favorites)) > .music-head {
+  .music:has(> :is(.view-playlist, .view-favorites):not(.back-page)) > .music-head {
     position: sticky;
     top: 10px;
     z-index: 9;

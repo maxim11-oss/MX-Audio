@@ -97,7 +97,7 @@ export default function Music() {
 
   const { status, loadStatus, social, unreadTotal } = useMusicAccount(tab, setTab);
 
-  const { scrolls, scroller, depth, tabScroll, tabTo, origins, plain, terms, termNow, open, stashed, trail, arriving, revive } = useBackStack({
+  const { scrolls, scroller, depth, tabScroll, tabTo, origins, plain, terms, termNow, open, stashed, trail, arriving, revive, peeking } = useBackStack({
     tab, shelf, stack, setStack, setQuery, setTerm, term, root,
   });
   const onRequest = useCallback((text) => handlers.current.request(text), []);
@@ -142,9 +142,12 @@ export default function Music() {
   if (status.error) return <div className="page"><Status error={status.error} /></div>;
   if (!status.connected) return <Connect server={status.server} onConnected={loadStatus} />;
 
-  const view = stack[stack.length - 1];
+  // Zurück mit Bewegung (backMotion.js): gezeichnet wird schon die vorige Ebene, die alte (going) liegt darüber
+  const going = peeking ? stack[stack.length - 1] : null;
+  const view = stack[stack.length - (going ? 2 : 1)];
+  const termHere = going ? terms.current[stack.length - 1] || '' : term;
   const requesting = tab === 'requests' && !view && lidarrReady;
-  const searching = Boolean(term) && !requesting;
+  const searching = Boolean(termHere) && !requesting;
   const { back, chooseShelf, go, chooseFromNav, backRoot: onBackRoot, request, disconnect, toggleSidebar, commands: ownCommands } = makeNavActions({
     stack, tab, shelf, query, narrow, ownLibrary, locked, view, searching,
     setTab, setShelf, setSeen, setQuery, setTerm, setSidebar, setSettingsOpen, setShortcutsOpen,
@@ -168,7 +171,12 @@ export default function Music() {
   // Steht am Handy gerade die Liste der Bibliothek da, durchsucht die Lupe im Kopf diese Liste
   const inShelf = tab === 'library' && !view && !searching && LIST_SHELVES.includes(shelf);
   // Was über der Reiteransicht liegt: Suche oder eine geöffnete Ebene
-  const top = topView({ view, searching, term, tab, open, onRequestTerm });
+  const top = topView({ view, searching, term: termHere, tab, open, onRequestTerm });
+  // Beide Ebenen in einer Liste: So behält jede ihr Element, wenn sie nach oben kommt oder wieder allein dasteht
+  const sheets = [
+    top && { key: searching ? 'search' : `${view.type}-${view.id}`, name: searching ? 'pane' : `view-${view.type.replace('spotify-', '')}`, body: top },
+    going && { key: `${going.type}-${going.id}`, name: `view-${going.type.replace('spotify-', '')} back-page`, body: topView({ view: going, searching: false, term: '', tab, open, onRequestTerm }) },
+  ].filter(Boolean);
 
   // Die Klasse "pane" blendet eine Ansicht beim Erscheinen sanft ein. Die Bibliothek trägt sie nicht selbst,
   // weil dort schon das gewählte Regal einblendet.
@@ -196,7 +204,7 @@ export default function Music() {
       {headSlot(
         <MusicHead
           narrow={narrow} view={view} searching={searching} stack={stack} back={back} setQuery={setQuery} setTerm={setTerm} go={go}
-          here={here} status={status} setMenuOpen={setMenuOpen} showSearch={showSearch} searchRef={search} query={query}
+          here={here} status={status} setMenuOpen={setMenuOpen} showSearch={showSearch} searchRef={search} query={going ? termHere : query}
           requesting={requesting} tab={tab} social={social} unreadTotal={unreadTotal} setSettingsSection={setSettingsSection}
           setSettingsOpen={setSettingsOpen} inShelf={inShelf} mayUpload={mayUpload}
         />
@@ -213,14 +221,14 @@ export default function Music() {
         ))}
       </nav>
 
-      {top && (
-        <div className={searching ? 'pane' : `view-${view.type.replace('spotify-', '')}`} key={searching ? 'search' : `${view.type}-${view.id}`}>
+      {sheets.map(({ key, name, body }) => (
+        <div className={name} key={key}>
           {/* Fällt eine Ansicht aus, bleiben Seitenleiste, Suche und Zurück bedienbar; die nächste Ansicht beginnt frisch (key oben) */}
           <ErrorBoundary name="Ansicht">
-            <Suspense fallback={null}>{top}</Suspense>
+            <Suspense fallback={null}>{body}</Suspense>
           </ErrorBoundary>
         </div>
-      )}
+      ))}
       {pane('discover', <DiscoverPane open={open} onRequest={onRequest} />)}
       {narrow && pane('search', <SearchHomePane open={open} onTerm={onTerm} />)}
       {pane(

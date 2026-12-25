@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.PluginHandle;
 
 public class MainActivity extends BridgeActivity {
     private final SmoothTouch smooth = new SmoothTouch(this);
@@ -20,9 +21,13 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(StatsWidgetPlugin.class);
         registerPlugin(AutoPlugin.class);
         registerPlugin(ScreenshotPlugin.class);
+        registerPlugin(BackGesturePlugin.class);
         super.onCreate(savedInstanceState);
         // Ersetzt das Plugin gleichen Namens aus dem Paket: Es würde die App beenden, wenn Musik im Hintergrund beginnt
         getBridge().registerPlugin(SafeMediaSessionPlugin.class);
+        // Zurückwischen: über dem Empfänger des App-Plugins anmelden, das jetzt geladen ist
+        PluginHandle back = getBridge().getPlugin("BackGesture");
+        if (back != null) ((BackGesturePlugin) back.getInstance()).listen();
         // Der nächste Titel startet von selbst, auch wenn die App gerade im Hintergrund läuft
         getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
         // Nicht noch einmal, wenn Android die Oberfläche nur wiederherstellt

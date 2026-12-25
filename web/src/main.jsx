@@ -57,6 +57,7 @@ import './songtext-plus.css';
 import './kuenstler-plus.css';
 import './bibliothek-plus.css';
 import './queue-drag.css';
+import './back-motion.css';
 import App from './App.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { installErrorLog } from './errorLog.js';

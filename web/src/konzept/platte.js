@@ -279,6 +279,27 @@ export function closeFlight(update, origin, view) {
   land(run, glide(ghost, from, box, HOME_MS), ghost, target);
 }
 
+// Heimflug nach dem Zurückwischen (backMotion.js): Die Seite selbst schrumpft dort auf die Karte zu, hier fliegt nur das
+// Cover, von da, wo der Finger es gelassen hat. null, wenn Cover oder Karte nicht zu sehen sind
+export function flyHome(card) {
+  const head = document.querySelector(`.back-page .detail > ${ART}`);
+  if (!head || !card.isConnected || !onScreen(head.getBoundingClientRect()) || !onScreen(card.getBoundingClientRect())) return null;
+  const from = rectOf(head.getBoundingClientRect());
+  const to = rectOf(card.getBoundingClientRect());
+  const run = begin();
+  const ghost = build(head);
+  head.style.visibility = 'hidden';
+  card.style.visibility = 'hidden';
+  run.onStop(() => {
+    ghost.remove();
+    head.style.visibility = '';
+    card.style.visibility = '';
+  });
+  document.body.append(ghost);
+  const moving = glide(ghost, from, to, HOME_MS);
+  return { from, to, ms: HOME_MS, easing: CURVE, land: () => land(run, moving, ghost, card) };
+}
+
 // PC: nur ein kurzer weicher Wechsel. Der Inhalt beginnt halb sichtbar statt schwarz, sonst zuckte die Seite dunkel.
 // Beim Öffnen (imageId) wartet er kurz auf die Coverfarbe, damit der Kopf nicht erst grau und dann farbig erscheint
 export function blend(update, imageId) {

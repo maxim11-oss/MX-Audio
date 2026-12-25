@@ -2,6 +2,7 @@
 // Wird in jedem Durchlauf von Music() neu gebaut (nach den frühen Rückgaben), liest also immer den aktuellen Stand;
 // die festen Verweise (Refs) gehören Music und werden dort belegt. Kein Hook.
 import { api } from '../../api.js';
+import { slideBack } from '../../backMotion.js';
 import { FAVORITES_ENTRY } from './FavoritesDetail.jsx';
 import { openImport } from './lazy.js';
 import { SHELVES, AREAS } from './nav.js';
@@ -14,7 +15,8 @@ export function makeNavActions(ctx) {
     scrolls, origins, terms, termNow, tabScroll, tabTo, plain, stashed, trail, arriving,
   } = ctx;
 
-  const back = () => window.history.back();
+  // Am Handy gleitet die Seite dabei weg (backMotion.js)
+  const back = () => slideBack() || window.history.back();
   // Alle geöffneten Ebenen auf einmal verlassen, ohne das Cover zurückwandern zu lassen
   const leave = () => {
     plain.current = true;

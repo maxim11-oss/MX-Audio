@@ -74,7 +74,7 @@
 @media (max-width: 760px) {
   /* Zurück bleibt beim Scrollen oben stehen (wie die Leiste darunter); sticky zählt ab dem Innenabstand der Seite,
      also unter der Statusleiste (edge-to-edge.css) */
-  .music:has(> .view-album) > .music-head {
+  .music:has(> .view-album:not(.back-page)) > .music-head {
     position: sticky;
     top: 10px;
     z-index: 9;

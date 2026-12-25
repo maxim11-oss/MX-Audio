@@ -7,6 +7,7 @@ import { createMediaFocus, createPosition } from './mediaFocus.js';
 import { COVER_RETRY, createCoverInline } from './coverInline.js';
 import { autoNow, autoState, setAutoPlayer, startAuto } from './auto.js';
 import { topDialog } from '../topDialog.js';
+import { cancelBack, commitBack, dragBack, slideBack } from '../backMotion.js';
 
 // Hält Prozessor und WLAN wach, solange Musik läuft (android/app/src/main/java/.../PlaybackLockPlugin.java)
 const PlaybackLock = registerPlugin('PlaybackLock');
@@ -16,7 +17,8 @@ const quiet = (promise) => promise?.catch?.(() => {});
 // Fläche, die am Tablet im Hochformat über dem Inhalt liegt (rechte Spalte, Bibliothek), dann eine Ebene zurück,
 // dann wie bei Spotify Suche, Chip und Bereich zurücksetzen. Ganz oben geht die App in den Hintergrund, statt
 // sich zu beenden, damit die Musik weiterläuft.
-App.addListener('backButton', ({ canGoBack }) => {
+App.addListener('backButton', ({ canGoBack }) => commitBack(() => goBack(canGoBack)));
+function goBack(canGoBack) {
   // Aufklappmenüs (Menu.jsx, popover="auto"). Das Popover des Musikvideos (youtube.js) ist "manual" und bleibt.
   try {
     const popover = document.querySelector('[popover="auto"]:popover-open');
@@ -40,10 +42,16 @@ App.addListener('backButton', ({ canGoBack }) => {
   }
   // Flächen über dem Inhalt am Tablet (PlayerBar.jsx, Music.jsx): Wer eine schließt, ruft preventDefault
   if (!window.dispatchEvent(new CustomEvent('app:close-panel', { cancelable: true }))) return;
-  if (canGoBack && window.history.state?.musicDepth) window.history.back();
+  if (canGoBack && window.history.state?.musicDepth) {
+    if (!slideBack()) window.history.back();
+  }
   // Ganz oben: erst die Musikseite fragen (Suche leeren, Chip zurück, zum Start), dann in den Hintergrund
   else if (window.dispatchEvent(new Event('app:back-root', { cancelable: true }))) quiet(App.minimizeApp());
-});
+}
+// Zurückwischen: Die Seite folgt dem Finger (backMotion.js). Das Loslassen meldet backButton
+const BackGesture = registerPlugin('BackGesture');
+quiet(BackGesture.addListener('progress', ({ progress, edge }) => dragBack(progress, edge)));
+quiet(BackGesture.addListener('cancel', cancelBack));
 
 // Die Knöpfe in der Benachrichtigung rufen, was der Player oder das andere Gerät zuletzt hinterlegt hat
 for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']) {
