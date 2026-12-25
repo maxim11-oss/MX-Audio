@@ -7,6 +7,14 @@
 
 export const NEWS = [
   {
+    version: '0.10.28',
+    date: '2026-12-25',
+    items: [
+      'Handy: Beim Öffnen von Alben, Playlists und Favoriten blitzt nichts anderes mehr auf. Das Cover bleibt stehen, bis alles geladen ist.',
+      'Handy: Favoriten zeigen oben jetzt dasselbe Herz wie in der Bibliothek.',
+    ],
+  },
+  {
     version: '0.10.27',
     date: '2026-12-25',
     items: [

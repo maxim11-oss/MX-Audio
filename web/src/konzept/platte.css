@@ -3,7 +3,7 @@
    Inhalts. Bewegt werden nur transform (translate) und opacity. */
 .platte {
   position: fixed;
-  z-index: 5;
+  z-index: 11;
   transform-origin: 0 0;
   pointer-events: none;
   will-change: transform;
@@ -37,7 +37,9 @@
 }
 .platte-farbe {
   position: fixed;
-  z-index: 4;
+  /* Über allem, was eine Seite selbst anhebt: Künstlerseite 5, ihre Titelleiste 8, Zurück 9 (kuenstler-plus.css). Lag sie
+     darunter, stand die alte Seite beim Öffnen vor der Fläche und verschwand dann mit einem Ruck */
+  z-index: 10;
   overflow: hidden;
   border-radius: var(--radius);
 }
@@ -57,8 +59,9 @@
 }
 
 /* ── Auftritt des Inhalts ──────────────────────────────────────────────────── */
-/* Text, Knöpfe und Liste kommen als ein Stück mit der Fläche hoch und sind mit der Landung des Covers da. Das Attribut
-   bleibt an der Seite: Nähme man es weg, begänne das gewöhnliche Einblenden (app.css) von vorn, die Seite blinkte */
+/* Text, Knöpfe und Liste kommen als ein Stück mit der Fläche hoch und sind mit der Landung des Covers da (appear in
+   platte.js, nur für das, was dann schon steht). Als Regel hier liefe es für jede später geladene Liste noch einmal.
+   Das Attribut bleibt an der Seite: Nähme man es weg, begänne das gewöhnliche Einblenden (app.css) von vorn, sie blinkte */
 @media (prefers-reduced-motion: no-preference) {
   .music > [data-auftritt] {
     animation: none;
@@ -66,14 +69,5 @@
   /* Die Farbe des Kopfs steht schon, wenn die Fläche sie freigibt: kein zweites Aufblenden darunter */
   .music [data-auftritt] :is(.detail, .album-main)::before {
     animation: none;
-  }
-  .music [data-auftritt] :is(.detail.dd-head > div, .tracks) {
-    animation: platte-auf 240ms var(--m-ease-out) backwards;
-  }
-}
-@keyframes platte-auf {
-  from {
-    opacity: 0;
-    translate: 0 28px;
   }
 }

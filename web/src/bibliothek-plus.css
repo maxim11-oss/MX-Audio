@@ -34,6 +34,16 @@
 .dd-head > .mix-art.list-art {
   gap: 2px;
 }
+/* Favoriten: im Kopf dasselbe Herz auf demselben Verlauf wie auf der Kachel (phone.css), kein Mosaik */
+.mix-art.list-art.liked-art {
+  grid-template: none;
+  place-items: center;
+  background: linear-gradient(135deg, #450af5, #8e8ee5 60%, #c4efd9);
+}
+.mix-art.list-art.liked-art svg {
+  width: 38%;
+  height: 38%;
+}
 .mix-art.list-art img {
   transition: opacity var(--m-base) var(--m-ease-out);
 }

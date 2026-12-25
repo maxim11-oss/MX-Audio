@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { EASE } from '../motion.js';
+import { knownArt } from '../playlistArt.jsx';
 import { measureCover } from '../tint.js';
 import { fieldTone } from './Farbfeld.jsx';
 
@@ -19,9 +20,12 @@ const CURVE = EASE.out;
 // Nach dieser Zeit verdeckt die Fläche die alte Seite (sie wächst OVER über den Rand hinaus)
 const COVERED_MS = 180;
 const OVER = 0.16;
-// So lange dürfen Seite und Bild auf sich warten lassen, danach geht es ohne Flug bzw. mit dem kleinen Bild weiter
+const APPEAR_MS = 240;
+// So lange darf die Seite auf sich warten lassen, danach geht es ohne Flug weiter
 const WAIT_PAGE_MS = 900;
-const WAIT_IMAGE_MS = 1200;
+// So lange bleibt das Doppel über dem Kopf stehen, bis das große Bild da ist. Ging es früher, war dort im langsamen Netz ein
+// leeres Feld. Wer scrollt, zurückgeht oder den Bereich wechselt, beendet es sofort (begin, land)
+const WAIT_IMAGE_MS = 8000;
 // So lange wartet der Start auf die Coverfarbe (meist schon gemessen); danach ist die Fläche grau
 const WAIT_COLOR_MS = 50;
 const ART = ':is(.cover, .mix-art, .liked-art)';
@@ -83,7 +87,9 @@ function glide(ghost, from, box, ms) {
 
 // Die Fläche in der Coverfarbe. Sie liegt im Seitenbereich, damit Leiste und Player darüber bleiben, und fängt beim
 // Öffnen Tipper ab, bis die neue Seite steht (platte.css)
-function cloth(imageId, source) {
+function cloth(view, source) {
+  // Ohne eigenes Bild zählt bei Playlists das Mosaik, wie im Kopf der Seite
+  const imageId = view?.imageId || (view?.type === 'playlist' && knownArt(view.id)?.length ? knownArt(view.id) : null);
   const wrap = document.querySelector('.music')?.closest('.page-wrap');
   if (!wrap) return null;
   const stage = rectOf(wrap.getBoundingClientRect());
@@ -94,8 +100,9 @@ function cloth(imageId, source) {
   Object.assign(layer.style, { left: `${stage.left}px`, top: `${stage.top}px`, width: `${stage.width}px`, height: `${stage.height}px` });
   const full = { left: stage.left - stage.width * OVER, top: stage.top - stage.height * OVER, width: stage.width * (1 + 2 * OVER), height: stage.height * (1 + 2 * OVER) };
   // Rechnet nebenbei das weiche Farbfeld im Kopf fertig, sonst blendete es erst nach der Landung auf
-  const art = [imageId].flat()[0];
-  const tone = Promise.race([art ? fieldTone(art).catch(() => null) : null, new Promise((r) => setTimeout(r, WAIT_COLOR_MS))]).then((found) => {
+  // Nur die Albumseite hat das Farbfeld; Playlists tragen die gemessene Farbe selbst (tint.js)
+  const color = !imageId ? null : view.type === 'album' ? fieldTone(imageId) : measureCover(imageId).then((found) => found?.color);
+  const tone = Promise.race([color?.catch(() => null), new Promise((r) => setTimeout(r, WAIT_COLOR_MS))]).then((found) => {
     if (found) sheet.style.backgroundColor = found;
   });
   return {
@@ -165,6 +172,19 @@ function begin() {
   return { alive: () => state.alive, onStop: (tidy) => state.cleanup.push(tidy), stop };
 }
 
+// Text, Knöpfe und Liste der neuen Seite kommen als ein Stück mit der Fläche hoch
+function appear(page) {
+  for (const part of page.querySelectorAll('.detail.dd-head > div, .tracks')) part.animate([{ opacity: 0, translate: '0 28px' }, {}], { duration: APPEAR_MS, easing: CURVE });
+}
+
+// Das Bild unter dem Doppel steht sofort ganz da: Sein eigenes Einblenden (Cover.jsx, ListArt) wäre ein kurzes Dunkelwerden
+async function settleImages(target) {
+  await imagesReady(target);
+  // Erst nach dem nächsten Bild ist data-wait ab und das Einblenden begonnen
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  for (const animation of target.getAnimations({ subtree: true })) if (animation instanceof CSSTransition) animation.finish();
+}
+
 async function land(run, moving, ghost, target) {
   // Verschwindet das Cover unterwegs (Album lädt nicht, Fehlermeldung), fliegt auch das Doppel nicht weiter
   const watch = () => {
@@ -175,7 +195,7 @@ async function land(run, moving, ghost, target) {
   watch();
   await moving.finished.catch(() => {});
   if (!run.alive()) return;
-  await imagesReady(target);
+  await settleImages(target);
   if (!run.alive()) return;
   target.style.visibility = '';
   // Das echte Cover steht jetzt darunter; das Doppel tritt kurz zurück
@@ -195,7 +215,7 @@ export function openFlight(update, view, given) {
   }
   const from = rectOf(rect);
   const ghost = build(source);
-  const sheet = cloth(view.imageId, source);
+  const sheet = cloth(view, source);
 
   // Die neue Seite kommt genau einmal: unter der Fläche, oder sofort, wenn vorher etwas den Lauf beendet
   let shown = false;
@@ -205,7 +225,10 @@ export function openFlight(update, view, given) {
     source.style.visibility = '';
     flushSync(update);
     const page = pageOf();
-    if (page) page.dataset.auftritt = '';
+    if (page) {
+      page.dataset.auftritt = '';
+      appear(page);
+    }
     sheet?.open(ms);
   };
   let hidden = null;
@@ -257,7 +280,7 @@ export function closeFlight(update, origin, view) {
   const run = begin();
   // Das Doppel vor dem Wechsel bauen, danach ist das Cover im Kopf weg
   const ghost = head && onScreen(head.getBoundingClientRect()) ? build(head) : null;
-  const sheet = ghost && cloth(view?.imageId, head);
+  const sheet = ghost && cloth(view, head);
   if (sheet) {
     run.onStop(sheet.remove);
     sheet.show();

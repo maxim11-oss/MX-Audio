@@ -113,6 +113,8 @@ export function AlbumDetail({ id, open, preview }) {
             {data && album.ProductionYear && <> · {album.ProductionYear}</>}
             {data && <> · {tracks.length} Titel · {lengthText(tracks)}</>}
           </p>
+          {/* Beim Laden steht die Zeile leer da, sonst rutschte darunter alles nach */}
+          {!data && <p className="album-by">{'\u00a0'}</p>}
           {(artist || album.AlbumArtist) && (
             <p className="album-by">
               von{' '}

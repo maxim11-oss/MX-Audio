@@ -24,7 +24,7 @@ import { askRelated, newPlaylistTracks, pickPlaylistTracks, playlistCandidates, 
 import { useLoad, usePlaylistsVersion } from './loading.jsx';
 import { matchesQuery, tintStyle, ddStyle, titleStep, lengthText, useHeadPast, DetailBar } from './DetailHead.jsx';
 import { playlistSortKey, readPlaylistSort, sortPlaylistRows } from './playlistSort.js';
-import { ListFilter, NoHits, PendingHead, SortMenu } from './PlaylistParts.jsx';
+import { ListFilter, NoHits, pendingHead, SortMenu } from './PlaylistParts.jsx';
 import { ListFade } from './ListMotion.jsx';
 import { Status } from './shared.jsx';
 import { loadLibrary } from './lazy.js';
@@ -241,7 +241,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
     return { rows, tracks, missing: rows.length - tracks.length };
   }, [shown, sort.by, sort.desc]);
   const listItems = useMemo(() => (view ? (query ? view.rows.filter((item) => matchesQuery(item, query)) : view.rows) : null), [view, query]);
-  if (!shown) return <PendingHead name={name} imageId={ownImage} art={art} tint={tint} error={error} />;
+  if (!shown) return pendingHead({ name, imageId: ownImage, art, tint, error });
   // Angezeigte Reihenfolge: Abspielen (Knopf oben und ab einer Zeile) und Suche folgen ihr. Entfernen trifft den
   // Eintrag über item.PlaylistItemId und bleibt deshalb bei jeder Sortierung richtig; Umsortieren per Ziehen gibt es
   // in dieser Ansicht nicht.

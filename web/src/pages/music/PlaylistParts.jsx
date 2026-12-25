@@ -3,7 +3,7 @@ import { Icon } from '../../icons.jsx';
 import { useNarrow } from '../../narrow.js';
 import Menu from '../../Menu.jsx';
 import { ListArt } from '../../playlistArt.jsx';
-import { Cover } from '../../Cover.jsx';
+import { ZoomableCover } from '../../CoverZoom.jsx';
 import { ddStyle, tintStyle, titleStep } from './DetailHead.jsx';
 import { PLAYLIST_SORTS } from './playlistSort.js';
 import { Status } from './shared.jsx';
@@ -59,13 +59,19 @@ export const NoHits = ({ query }) => <p className="widget-note bib-nohits" role=
 
 // Solange die Titel laden (oder wenn das nicht klappt), stehen Bild, Name und Farbe schon da, wo sie bleiben: Die Seite
 // füllt sich, statt zu springen, und bei einer Störung ist klar, welche Playlist gemeint ist.
-export function PendingHead({ name, imageId, art, tint, error, icon = 'musik' }) {
+// Eine gewöhnliche Funktion und derselbe Aufbau wie im fertigen Kopf (PlaylistDetail, FavoritesDetail; null hält Plätze
+// frei): So behält React Kopf, Bild und Titel, wenn die Titel da sind. Als eigene Komponente baute es alles neu, das
+// Bild war kurz weg und blendete ein zweites Mal ein.
+// face (wahlweise): fertiges Bild statt Cover oder Mosaik
+export function pendingHead({ name, imageId, art, tint, error, face }) {
   return (
     <>
+      {null}
       <header className="detail tinted dd-head bib-pending" style={{ ...tintStyle(tint), ...ddStyle(tint, imageId || art) }}>
-        {imageId ? <Cover id={imageId} size={520} eager /> : art?.length ? <ListArt ids={art} /> : <span className="mix-art list-art pm-art empty pm-art-head">{error && <Icon name={icon} size={48} />}</span>}
+        {face || (imageId ? <ZoomableCover id={imageId} size={520} label={`Cover von ${name} groß anzeigen`} /> : art?.length ? <ListArt ids={art} /> : <span className="mix-art list-art pm-art empty pm-art-head">{error && <Icon name="musik" size={48} />}</span>)}
         <div>
           <h1 className={titleStep(name)}>{name}</h1>
+          {null}
           <p className="dd-meta">Playlist</p>
           <p className="detail-meta">Playlist</p>
           <div className="actions" aria-hidden="true" />

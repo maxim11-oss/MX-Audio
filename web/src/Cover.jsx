@@ -71,18 +71,20 @@ export function Cover({ id, size = 300, className = '', eager = false, sync = fa
   // Weich einblenden statt aufploppen: ein Bild, das erst aus dem Netz kommt, steht bis zum Laden unsichtbar über
   // seinem dunklen Grund. Liegt es schon im Speicher (zurück auf eine Seite, Neuzeichnen), ist es sofort da.
   // Das große Cover (sync) blendet nie, dort sähe es wie Blinken aus.
+  // Kommt dasselbe Cover nur in anderer Größe (Albumseite, sobald die Daten da sind), bleibt das alte Bild stehen, bis das
+  // neue geladen ist; das macht der Browser von selbst. Gemerkt wird deshalb die Kennung, nicht die Adresse.
   const img = useRef(null);
   const [shown, setShown] = useState(null);
   useLayoutEffect(() => {
-    if (img.current?.complete && img.current.naturalWidth) setShown(src);
-  }, [src]);
+    if (img.current?.complete && img.current.naturalWidth) setShown(id);
+  }, [src, id]);
   // Geht das Cover aus dem Dokument, bevor es geladen ist (schnell vorbeigewischt), wird die Anfrage abgebrochen: Sonst
   // warten die Bilder an der neuen Stelle hinter Hunderten, die niemand mehr sieht
   useEffect(() => {
     const node = img.current;
     return () => queueMicrotask(() => node && !node.isConnected && !node.complete && node.removeAttribute('src'));
   }, [src]);
-  const pending = !sync && shown !== src;
+  const pending = !sync && shown !== id;
   // Anklickbar: auch mit Tastatur (Enter, Leertaste) wie ein Knopf
   const openable = onOpen
     ? {
@@ -107,7 +109,7 @@ export function Cover({ id, size = 300, className = '', eager = false, sync = fa
       loading={eager || useLocal ? 'eager' : 'lazy'}
       decoding={sync ? 'sync' : 'async'}
       data-wait={pending ? '' : undefined}
-      onLoad={() => setShown(src)}
+      onLoad={() => setShown(id)}
       onError={onError}
       {...openable}
     />

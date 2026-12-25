@@ -52,13 +52,14 @@ scheduleWarmPlaylists();
 // Fehlende Titel importierter Playlists im Hintergrund nachtragen, sobald sie hochgeladen sind (jetztDaStart.js)
 scheduleJetztDa();
 
-// Touch-Tablet: Beim Antippen einer Karte (Album, Playlist, Künstler) die Farbe ihres Covers schon holen, bevor die
+// Handy und Touch-Tablet: Beim Antippen einer Karte (Album, Playlist, Künstler) die Farbe ihres Covers schon holen, bevor die
 // Seite aufgeht (tint.js). Die Kennung steht in der Adresse des Cover-Bildes der Karte.
 function warmFromCard(e) {
-  if (!touchWide()) return;
-  const image = e.target.closest?.('button, a')?.querySelector('img.cover');
-  const id = image?.src.match(/\/Items\/([^/?]+)\/Images\/Primary/)?.[1];
-  if (id) warmTint(id);
+  if (!touchWide() && !window.matchMedia('(max-width: 760px)').matches) return;
+  const images = e.target.closest?.('button, a')?.querySelectorAll('img.cover, .list-art img') || [];
+  const ids = [...images].map((image) => image.src.match(/\/Items\/([^/?]+)\/Images\/Primary/)?.[1]).filter(Boolean);
+  // Ein Cover, oder die vier eines Mosaiks: So fragt auch der Kopf der Playlist nach der Farbe
+  if (ids.length) warmTint(ids);
 }
 
 export default function Music() {
