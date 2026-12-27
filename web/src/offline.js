@@ -209,7 +209,7 @@ export const IMAGE_CHANGED = 'app:offline-image';
 const imageUrls = new Map();
 const imageJobs = new Map();
 // images: { [Id]: true (nur klein, aus älteren Versionen) | 2 (klein und scharf) }
-// imageTags: { [Id]: ImageTag beim Herunterladen } (nur Playlists)
+// imageTags: { [Id]: ImageTag beim Herunterladen } (Playlists und Alben)
 const staleImage = (data, id) => offlineCoverOutdated(data.imageTags?.[id], imageTag(id));
 const variantFor = (id, size) => {
   if (!id || !offlineAvailable) return null;

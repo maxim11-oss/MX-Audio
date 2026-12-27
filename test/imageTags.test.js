@@ -1,4 +1,4 @@
-// Versionskennungen der Playlist-Cover (web/src/imageTags.js). Aufruf: node --test test/imageTags.test.js
+// Versionskennungen von Playlist- und Albumcovern (web/src/imageTags.js). Aufruf: node --test test/imageTags.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { imageTag, noteImageTags, offlineCoverOutdated } from '../web/src/imageTags.js';
@@ -20,8 +20,18 @@ test('ein alter Stand überschreibt keine neuere Kennung', () => {
   assert.equal(imageTag('c'), 'neu');
 });
 
-test('nur Playlists, auch bei unerwarteten Antworten', () => {
-  assert.deepEqual(noteImageTags({ Id: 'e', Type: 'MusicAlbum', ImageTags: { Primary: '1' } }), []);
+test('übernimmt geänderte Albumcover und behält die neue Kennung bei alten Antworten', () => {
+  const album = (tag) => ({ Id: 'album', Type: 'MusicAlbum', ImageTags: { Primary: tag } });
+  assert.deepEqual(noteImageTags({ Items: [album('alt')] }, { old: true }), ['album']);
+  assert.deepEqual(noteImageTags(album('neu')), ['album']);
+  assert.deepEqual(noteImageTags(album('neu')), []);
+  assert.deepEqual(noteImageTags({ Items: [album('alt')] }, { old: true }), []);
+  assert.equal(imageTag('album'), 'neu');
+  assert.equal(offlineCoverOutdated('alt', imageTag('album')), true);
+});
+
+test('ignoriert andere Typen und unerwartete Antworten', () => {
+  assert.deepEqual(noteImageTags({ Id: 'e', Type: 'Audio', ImageTags: { Primary: '1' } }), []);
   assert.deepEqual(noteImageTags(null), []);
   assert.deepEqual(noteImageTags({ Items: [null] }), []);
 });

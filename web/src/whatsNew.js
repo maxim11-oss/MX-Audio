@@ -7,6 +7,13 @@
 
 export const NEWS = [
   {
+    version: '0.10.30',
+    date: '2026-12-27',
+    items: [
+      'Geänderte Albumcover aus Jellyfin erscheinen jetzt beim Laden der aktuellen Albumdaten, auch wenn das alte Cover schon gespeichert war.',
+    ],
+  },
+  {
     version: '0.10.29',
     date: '2026-12-25',
     items: [

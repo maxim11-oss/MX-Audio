@@ -17,7 +17,7 @@ const idsOf = (imageId) => {
 };
 
 if (typeof window !== 'undefined') {
-  // Neues Bild unter derselben Kennung (geändertes Playlist-Cover): neu messen
+  // Neues Bild unter derselben Kennung (geändertes Cover): neu messen
   window.addEventListener(IMAGE_TAG_CHANGED, (e) => {
     for (const key of known.keys()) if (key.split(' ').includes(e.detail)) known.delete(key);
   });

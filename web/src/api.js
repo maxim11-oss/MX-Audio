@@ -150,7 +150,7 @@ function memoryPut(path, data) {
   memory.set(path, data);
   if (memory.size > MEMORY_LIMIT) memory.delete(memory.keys().next().value);
 }
-// Playlist-Cover-Kennungen aus einer Antwort merken und Bescheid sagen (erst nach dem laufenden Zeichnen)
+// Cover-Kennungen aus einer Antwort merken und Bescheid sagen (erst nach dem laufenden Zeichnen)
 function announceImageTags(data, options) {
   const changed = noteImageTags(data, options);
   if (changed.length) queueMicrotask(() => changed.forEach((id) => window.dispatchEvent(new CustomEvent(IMAGE_TAG_CHANGED, { detail: id }))));
