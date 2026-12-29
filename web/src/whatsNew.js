@@ -7,6 +7,14 @@
 
 export const NEWS = [
   {
+    version: '0.10.31',
+    date: '2026-12-29',
+    items: [
+      'Am Handy reagieren Mini-Player, Cover und Warteschlange flüssiger aufs Wischen. Beim Titelwechsel gleitet der Mini-Player in Wischrichtung weiter.',
+      'Der große Player und die Warteschlange bleiben beim erneuten Greifen an ihrer aktuellen Position. Auch die Android-Zurückgeste braucht weniger Arbeit pro Bewegung.',
+    ],
+  },
+  {
     version: '0.10.30',
     date: '2026-12-27',
     items: [

@@ -28,12 +28,13 @@ function pageRun(edge) {
     return null;
   }
   const width = window.innerWidth;
+  const height = window.innerHeight;
   const shade = document.createElement('div');
   shade.className = 'back-shade';
   shade.setAttribute('aria-hidden', 'true');
   page.before(shade);
   root.classList.add('going-back');
-  let now = pageAt(0, edge, width, window.innerHeight);
+  let now = pageAt(0, edge, width, height);
   let over = false;
   let leaving = false;
   let moving = null;
@@ -53,13 +54,13 @@ function pageRun(edge) {
     }
   };
   const animate = (to, ms, easing) => {
-    shade.animate([{ opacity: getComputedStyle(shade).opacity }, { opacity: 0 }], { duration: ms, easing: 'linear', fill: 'both' });
+    shade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'linear', fill: 'both' });
     moving = page.animate([{ transform: place(now), opacity: 1 }, to], { duration: ms, easing, fill: 'both' });
     return moving.finished;
   };
   const self = {
     move(progress) {
-      now = pageAt(progress, edge, width, window.innerHeight);
+      now = pageAt(progress, edge, width, height);
       page.style.transform = place(now);
     },
     cancel() {

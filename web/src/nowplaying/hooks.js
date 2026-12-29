@@ -77,7 +77,7 @@ export function useCoverCarousel({ track, index, inlineLyrics, stage }) {
     motion.current?.cancel();
     node.classList.add('moving');
     const run = node.animate(
-      [{ transform: `translate3d(${x}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
+      [{ transform: `translate3d(${x}, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
       { duration, easing: EASE_OUT }
     );
     motion.current = run;
@@ -109,7 +109,8 @@ export function useCoverCarousel({ track, index, inlineLyrics, stage }) {
       return;
     }
     if (before.index !== index - dir) setGhost({ dir, imageId: before.imageId });
-    const start = dir * (node.offsetWidth + 24) + (from || 0);
+    // Der Browser kennt die Breite des Streifens. Wie bei .np-slot bleibt nur der Abstand dazu.
+    const start = `calc(${dir * 100}% + ${dir * 24 + (from || 0)}px)`;
     glide(node, start, MS.slow);
   }, [trackId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Wischen über das Cover: Die Geste gibt beim Loslassen ab (swipe.js, handoff). Wechselt der Titel nicht
@@ -124,7 +125,7 @@ export function useCoverCarousel({ track, index, inlineLyrics, stage }) {
       if (left == null || calm()) return;
       const node = strip.current;
       if (!node) return;
-      glide(node, left, MS.base);
+      glide(node, `${left}px`, MS.base);
     });
   };
   return { strip, ghost, swipeTo };

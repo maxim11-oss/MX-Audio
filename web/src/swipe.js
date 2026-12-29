@@ -15,6 +15,7 @@ import { EASE, MS } from './motion.js';
 // soll das überstehen.
 const states = new WeakMap();
 const timers = new WeakMap();
+const entering = new WeakMap();
 // Elemente, die gerade hinausgleiten: Eine neue Geste darf die ausstehende Aktion nicht abbrechen
 const leaving = new WeakSet();
 
@@ -48,7 +49,8 @@ const reset = (element) => {
 };
 
 // Hinaus in Wischrichtung, Aktion, dann von der Gegenseite wieder herein
-const leave = (element, dir, action) => {
+const leave = (element, { moved, width }, action) => {
+  const dir = Math.sign(moved);
   states.delete(element);
   leaving.add(element);
   if (calm()) {
@@ -56,20 +58,29 @@ const leave = (element, dir, action) => {
     action();
     return;
   }
-  const width = element.offsetWidth || 200;
+  // Auch hinter dem üblichen Ziel noch ein kurzes Stück in Wischrichtung auslaufen.
+  const distance = Math.max(width * 0.4, Math.abs(moved) + 14);
   element.style.willChange = 'transform, opacity';
   element.style.transition = `transform ${MS.fast}ms ${EASE_IN}, opacity ${MS.fast}ms ${EASE_IN}`;
-  element.style.transform = `translate3d(${dir * width * 0.4}px, 0, 0)`;
+  element.style.transform = `translate3d(${dir * distance}px, 0, 0)`;
   element.style.opacity = '0';
   later(element, MS.fast + 20, () => {
     action();
+    // Explizite Startposition statt eines erzwungenen Layouts zwischen zwei Style-Änderungen.
     element.style.transition = 'none';
-    element.style.transform = `translate3d(${-dir * 14}px, 0, 0)`;
-    void element.offsetWidth;
-    element.style.transition = `transform ${MS.base}ms ${EASE_OUT}, opacity ${MS.base}ms ${EASE_OUT}`;
     element.style.transform = '';
     element.style.opacity = '';
-    later(element, MS.base + 40, () => settle(element));
+    leaving.delete(element);
+    const run = element.animate(
+      [{ transform: `translate3d(${-dir * 14}px, 0, 0)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: MS.base, easing: EASE_OUT }
+    );
+    entering.set(element, run);
+    run.onfinish = run.oncancel = () => {
+      if (entering.get(element) !== run) return;
+      entering.delete(element);
+      settle(element);
+    };
   });
 };
 
@@ -82,13 +93,13 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
       if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
       const element = e.currentTarget;
       // Läuft noch ein Hinausgleiten, bleibt es dabei; ein Zurückfedern dagegen lässt sich neu greifen
-      if (leaving.has(element)) return;
-      states.set(element, { x: e.clientX, y: e.clientY, moved: 0, active: false, samples: [] });
+      if (e.isPrimary === false || leaving.has(element)) return;
+      states.set(element, { pointer: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, active: false, samples: [] });
     },
     onPointerMove(e) {
       const element = e.currentTarget;
       const state = states.get(element);
-      if (!state) return;
+      if (!state || e.pointerId !== state.pointer) return;
       const dx = e.clientX - state.x;
       const dy = e.clientY - state.y;
       const along = axis === 'x' ? dx : dy;
@@ -102,7 +113,17 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
         if (Math.abs(along) < 10) return;
         // Beim bloßen Antippen muss das Aufräumen der letzten Geste weiterlaufen.
         clearTimeout(timers.get(element));
+        const arrival = entering.get(element);
+        if (arrival) {
+          entering.delete(element);
+          arrival.cancel();
+        }
         state.active = true;
+        // Einmal messen, bevor die Geste Styles schreibt.
+        if (axis === 'x' && exit === true) state.width = element.offsetWidth || 300;
+        element.style.transition = 'none';
+        element.style.willChange = state.width ? 'transform, opacity' : 'transform';
+        element.classList.add('swiping');
         element.setPointerCapture?.(e.pointerId);
       }
       // In Richtungen ohne Aktion bewegt sich das Element nur zäh
@@ -111,12 +132,9 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
       // Für die Geschwindigkeit nur die letzten ~100 ms behalten
       state.samples.push({ t: e.timeStamp, a: along });
       while (state.samples.length > 2 && e.timeStamp - state.samples[0].t > 100) state.samples.shift();
-      element.style.transition = 'none';
-      element.style.willChange = axis === 'x' && exit ? 'transform, opacity' : 'transform';
       element.style.transform = axis === 'x' ? `translate3d(${state.moved}px, 0, 0)` : `translate3d(0, ${Math.max(0, state.moved)}px, 0)`;
       // Mit Weg wird das Element leicht blasser, bevor es hinausgleitet
-      if (axis === 'x' && exit === true && allowed) element.style.opacity = String(1 - Math.min(1, Math.abs(state.moved) / (element.offsetWidth || 300)) * 0.5);
-      if (!element.classList.contains('swiping')) element.classList.add('swiping');
+      if (state.width) element.style.opacity = allowed ? String(1 - Math.min(1, Math.abs(state.moved) / state.width) * 0.5) : '';
       const armed = Boolean(allowed) && Math.abs(state.moved) >= threshold;
       if (armed !== element.classList.contains('armed')) {
         element.classList.toggle('armed', armed);
@@ -126,7 +144,7 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
     onPointerUp(e) {
       const element = e.currentTarget;
       const state = states.get(element);
-      if (!state) return;
+      if (!state || e.pointerId !== state.pointer) return;
       if (!state.active) {
         states.delete(element);
         return;
@@ -143,7 +161,7 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
       const first = state.samples[0];
       const last = state.samples[state.samples.length - 1];
       const speed = last && first && last.t > first.t ? (last.a - first.a) / (last.t - first.t) : 0;
-      const flick = exit && Math.abs(state.moved) > 24 && Math.abs(speed) > 0.5 && Math.sign(speed) === Math.sign(state.moved);
+      const flick = exit && e.timeStamp - last.t <= 100 && Math.abs(state.moved) > 24 && Math.abs(speed) > 0.5 && Math.sign(speed) === Math.sign(state.moved);
       const action = axis === 'x' ? (state.moved > 0 ? onRight : onLeft) : state.moved > 0 ? onDown : undefined;
       const fire = action && (Math.abs(state.moved) >= threshold || flick) && (axis === 'x' || state.moved > 0);
       if (fire && axis === 'x' && exit === 'handoff') {
@@ -151,14 +169,15 @@ export function swipe({ axis = 'x', onLeft, onRight, onDown, threshold = 72, exi
         states.delete(element);
         settle(element);
         action(from);
-      } else if (fire && axis === 'x' && exit) leave(element, Math.sign(state.moved), action);
+      } else if (fire && axis === 'x' && exit) leave(element, state, action);
       else {
         reset(element);
         if (fire) action();
       }
     },
     onPointerCancel(e) {
-      if (states.has(e.currentTarget)) reset(e.currentTarget);
+      const state = states.get(e.currentTarget);
+      if (state && state.pointer === e.pointerId) reset(e.currentTarget);
     },
   };
 }
@@ -192,6 +211,7 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
   };
 
   const start = (e) => {
+    if (g) end({ type: 'touchcancel' });
     if (e.touches.length !== 1 || !enabled(e) || (exclude && e.target.closest(exclude))) {
       g = null;
       return;
@@ -232,6 +252,7 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
       g.origin = new DOMMatrixReadOnly(getComputedStyle(node).transform).m42 || 0;
       node.style.transition = 'none';
       node.style.willChange = 'transform';
+      node.style.transform = `translate3d(0, ${g.origin}px, 0)`;
     }
     if (e.cancelable) e.preventDefault();
     g.raw = dy;
@@ -253,7 +274,7 @@ export function dragToClose(host, { target, exclude, enabled = () => true, scrol
     const height = node.offsetHeight || window.innerHeight;
     const first = s.pts[0];
     const last = s.pts[s.pts.length - 1];
-    const speed = last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;
+    const speed = e.timeStamp - last.t <= 100 && last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;
     const cancelled = e.type === 'touchcancel';
     const close = !cancelled && s.shown > 24 && (s.shown > height * 0.25 || speed > 0.5);
 
@@ -310,9 +331,10 @@ export function slideIn(node, ms = MS.slow, onStart = null) {
   const start = () => {
     if (started) return;
     started = true;
+    // Das Cover misst seine Start- und Zielfläche, solange der Player noch stillsteht.
+    onStart?.(ms);
     node.style.transition = `transform ${ms}ms ${EASE_OUT}`;
     node.style.transform = 'translate3d(0, 0, 0)';
-    onStart?.(ms);
   };
   const first = requestAnimationFrame(() => {
     second = requestAnimationFrame(start);
@@ -343,9 +365,10 @@ export function slideOut(node, done) {
     return;
   }
   takeSheet(node);
+  const height = node.offsetHeight || window.innerHeight;
   node.style.willChange = 'transform';
   node.style.transition = `transform ${MS.base}ms ${EASE_IN}`;
-  node.style.transform = `translate3d(0, ${node.offsetHeight || window.innerHeight}px, 0)`;
+  node.style.transform = `translate3d(0, ${height}px, 0)`;
   setTimeout(done, MS.base + 20);
 }
 

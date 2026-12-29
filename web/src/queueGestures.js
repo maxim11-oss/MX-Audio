@@ -112,10 +112,10 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .queue-grip, [role="menu"]', snap = 'half', animateIn = true, onClose }) {
   const height = () => sheet.offsetHeight || window.innerHeight;
-  const half = () => Math.round(height() / 3);
-  const at = (name) => (name === 'full' ? 0 : name === 'half' ? half() : height());
+  const half = (h) => Math.round(h / 3);
+  const at = (name, h) => (name === 'full' ? 0 : name === 'half' ? half(h) : h);
   // Der Player dahinter wird mit dem Sheet dunkler: halb 0,4, voll 0,6, geschlossen 0
-  const shade = (y) => clamp(1 - y / height(), 0, 1) * 0.6;
+  const shade = (y, h) => clamp(1 - y / h, 0, 1) * 0.6;
   const box = () => (typeof scroller === 'function' ? scroller() : scroller ? sheet.querySelector(scroller) : null);
   const here = () => new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42 || 0;
 
@@ -126,53 +126,60 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
   let begin = 0;
   let begin2 = 0;
   let fallback = 0;
+  let frame = 0;
   let g = null;
 
   // --sheet-y: wie weit das Sheet unten steht. Den Abstand für die Statusleiste braucht es nur, solange es darunter
   // liegt (queue-sheet.css); er wächst mit derselben Kurve wie die Bewegung (@property in queue-sheet.css)
-  const paint = (y, ms = 0, curve = EASE_OUT) => {
-    sheet.style.willChange = 'transform';
-    sheet.style.transition = ms ? `transform ${ms}ms ${curve}, --sheet-y ${ms}ms ${curve}` : 'none';
+  const position = (y, h) => {
     sheet.style.transform = `translate3d(0, ${y}px, 0)`;
     sheet.style.setProperty('--sheet-y', `${Math.round(y)}px`);
-    if (scrim) {
-      scrim.style.transition = ms ? `opacity ${ms}ms ${curve}` : 'none';
-      scrim.style.opacity = String(shade(y));
-    }
+    if (scrim) scrim.style.opacity = String(shade(y, h));
+  };
+  const prepare = (ms = 0, curve = EASE_OUT) => {
+    sheet.style.willChange = 'transform';
+    sheet.style.transition = ms ? `transform ${ms}ms ${curve}, --sheet-y ${ms}ms ${curve}` : 'none';
+    if (scrim) scrim.style.transition = ms ? `opacity ${ms}ms ${curve}` : 'none';
+  };
+  const paintDrag = () => {
+    frame = 0;
+    if (g?.mode === 'v') position(g.shown, g.height);
+  };
+  const stopDrag = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    g = null;
   };
   // Angekommen: die Lage übernimmt das Stylesheet (data-snap), die eigenen Werte entfallen
-  const rest = (name) => {
+  const rest = (name, h) => {
     current = name;
     sheet.dataset.snap = name;
     sheet.style.transition = '';
     sheet.style.transform = '';
     sheet.style.willChange = '';
-    sheet.style.setProperty('--sheet-y', `${at(name)}px`);
+    sheet.style.setProperty('--sheet-y', `${at(name, h)}px`);
   };
-  const go = (name) => {
-    const ms = MS.slow;
+  const go = (name, h = height()) => {
+    stopDrag();
     clearTimeout(timer);
     current = name;
-    if (calm()) {
-      paint(at(name));
-      rest(name);
-      return;
-    }
-    paint(at(name), ms, EASE_OUT);
-    timer = setTimeout(() => rest(name), ms + 30);
+    const ms = calm() ? 0 : MS.slow;
+    prepare(ms);
+    position(at(name, h), h);
+    if (ms) timer = setTimeout(() => rest(name, h), ms + 30);
+    else rest(name, h);
   };
   const dismiss = () => {
     if (closing || gone) return;
     closing = true;
+    stopDrag();
     clearTimeout(timer);
-    if (calm()) {
-      paint(height());
-      onClose?.();
-      return;
-    }
-    const ms = Math.round(130 + 110 * clamp((height() - here()) / height(), 0, 1));
-    paint(height(), ms, EASE_IN);
-    timer = setTimeout(() => onClose?.(), ms);
+    const h = height();
+    const ms = calm() ? 0 : Math.round(130 + 110 * clamp((h - here()) / h, 0, 1));
+    prepare(ms, EASE_IN);
+    position(h, h);
+    if (ms) timer = setTimeout(() => onClose?.(), ms);
+    else onClose?.();
   };
   const toggle = () => {
     if (closing) return;
@@ -182,6 +189,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
 
   // ── Gesten ──
   const start = (e) => {
+    if (g?.mode === 'v') go(g.from, g.height);
     if (closing || e.touches.length !== 1 || e.target.closest(exclude)) {
       g = null;
       return;
@@ -192,7 +200,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
       y: t.clientY,
       mode: null,
       lock: 0,
-      from: current,
+      from: current === 'closed' ? snap : current,
       grab: Boolean(head && e.target.closest(head)),
       shown: 0,
       pts: [{ t: e.timeStamp, y: t.clientY }],
@@ -225,18 +233,25 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
       // Zwischen Aufsetzen und Richtungsentscheidung kann das Blatt noch weitergleiten.
       g.y0 = here();
       g.lock = dy;
-      sheet.style.willChange = 'transform';
+      // Erst messen, dann schreiben. Alle weiteren Bewegungen bis zum nächsten Bild bündeln.
+      g.height = height();
+      prepare();
+      // Beim Greifen eine laufende Transition sofort an ihrer sichtbaren Position anhalten.
+      g.shown = g.y0;
+      position(g.shown, g.height);
+    } else {
+      g.shown = clamp(g.y0 + (dy - g.lock), 0, g.height);
+      if (!frame) frame = requestAnimationFrame(paintDrag);
     }
     if (e.cancelable) e.preventDefault();
-    g.shown = clamp(g.y0 + (dy - g.lock), 0, height());
-    paint(g.shown);
     g.pts.push({ t: e.timeStamp, y: t.clientY });
     while (g.pts.length > 2 && e.timeStamp - g.pts[0].t > 100) g.pts.shift();
   };
   const end = (e) => {
     const s = g;
-    g = null;
+    stopDrag();
     if (!s || s.mode !== 'v') return;
+    if (e.type === 'touchcancel') return go(s.from, s.height);
     // Nach dem Ziehen kein Klick auf das, was unter dem Finger lag
     const swallow = (click) => {
       click.stopPropagation();
@@ -247,12 +262,12 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
 
     const first = s.pts[0];
     const last = s.pts[s.pts.length - 1];
-    const speed = last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0; // px/ms, nach unten positiv
-    const h = half();
-    const projected = e.type === 'touchcancel' ? s.shown : s.shown + speed * 160;
+    const speed = e.timeStamp - last.t <= 100 && last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0; // px/ms, nach unten positiv
+    const h = half(s.height);
+    const projected = s.shown + speed * 160;
     let target;
     if (projected < h * 0.6) target = 'full';
-    else if (s.from === 'full' || projected < h + (height() - h) * 0.3) target = 'half';
+    else if (s.from === 'full' || projected < h + (s.height - h) * 0.3) target = 'half';
     else target = 'closed';
     if (target === 'closed') {
       tap(8);
@@ -260,7 +275,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
       return;
     }
     if (target !== s.from) tap(8);
-    go(target);
+    go(target, s.height);
   };
 
   // Scrollt die Liste bei halber Höhe nach unten (Finger wischt hoch), fährt das Sheet auf Vollbild
@@ -279,9 +294,11 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
 
   // Hereingleiten: erst unter den Rand, dann (wenn gezeichnet) auf den Rastpunkt, damit die Bewegung nicht ruckelt
   if (animateIn && !calm()) {
-    paint(height());
+    const h = height();
+    prepare();
+    position(h, h);
     const run = () => {
-      if (gone || closing || current !== 'closed') return;
+      if (gone || closing || g?.mode === 'v' || current !== 'closed') return;
       clearTimeout(fallback);
       go(snap);
     };
@@ -290,8 +307,10 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
     });
     fallback = setTimeout(run, 150);
   } else {
-    paint(at(snap));
-    rest(snap);
+    const h = height();
+    prepare();
+    position(at(snap, h), h);
+    rest(snap, h);
   }
 
   return {
@@ -299,6 +318,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
     toggle,
     destroy() {
       gone = true;
+      stopDrag();
       cancelAnimationFrame(begin);
       cancelAnimationFrame(begin2);
       clearTimeout(fallback);
