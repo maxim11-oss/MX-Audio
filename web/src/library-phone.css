@@ -5,6 +5,27 @@
     margin-inline: -4px;
     margin-bottom: 0.5rem;
   }
+  /* Beim Scrollen bleibt nur das Profilbild links oben stehen, an derselben Stelle wie in der Suche. Titel, Lupe und
+     Plus blenden aus, die Chips laufen mit weg. Der Streifen darunter steht in edge-to-edge.css. */
+  .music:has(> div:not([hidden]) > .tabs.shelf) > .music-head:has(> .head-title) {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    /* 6 px Luft wie in der Suche; die Ränder gleichen sie aus, ohne Scrollen steht alles wie bisher */
+    margin-block: -6px 2px;
+    padding-block: 6px;
+    pointer-events: none;
+  }
+  .music:has(> div:not([hidden]) > .tabs.shelf) > .music-head > :is(.profile-btn, .icon-btn) {
+    pointer-events: auto;
+  }
+  @supports (animation-timeline: scroll()) {
+    .music:has(> div:not([hidden]) > .tabs.shelf) > .music-head > :is(.head-title, .icon-btn) {
+      animation: lib-head-out linear both;
+      animation-timeline: scroll(nearest);
+      animation-range: 0 3rem;
+    }
+  }
   /* Lupe, Plus und Liste/Raster: gleich groß, gleich hell, eine Flucht am rechten Rand (die 24er Symbole sitzen in 44er
      Tippflächen; 10 px davon ragen in den Seitenrand) */
   .music-head > .icon-btn,
@@ -17,7 +38,7 @@
   .lib-bar > .icon-btn:last-child {
     margin-right: -10px;
   }
-  /* Kleine Chips in einer Zeile, seitlich wischbar; beim Scrollen wächst darunter ein Schatten */
+  /* Kleine Chips in einer Zeile, seitlich wischbar */
   .music .tabs.shelf {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -38,13 +59,6 @@
   /* Antippbar auf 44 px (30 px sichtbar), Nachbarn haben 8 px Abstand */
   .music .tabs.shelf button::after {
     inset: -7px -4px;
-  }
-  @supports (animation-timeline: scroll()) {
-    .music .tabs.shelf {
-      animation: lib-shadow linear both;
-      animation-timeline: scroll(nearest);
-      animation-range: 0 48px;
-    }
   }
 
   /* Sortierzeile und Liste: Rand, Cover und Abstände */
@@ -79,9 +93,12 @@
     text-overflow: ellipsis;
   }
 }
-@keyframes lib-shadow {
+
+/* Ausgeblendet auch nicht mehr antippbar */
+@keyframes lib-head-out {
   to {
-    box-shadow: 0 8px 14px rgb(0 0 0 / 0.75);
+    opacity: 0;
+    visibility: hidden;
   }
 }
 

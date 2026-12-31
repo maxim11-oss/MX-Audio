@@ -49,3 +49,51 @@ test('Handy: Symbole oben rechts sind gleich groß und enden an derselben Kante'
   assert.equal(new Set(rows.flat().map((icon) => icon.width)).size, 1);
   assert.ok(Math.abs(rows[0].at(-1).right - rows[1].at(-1).right) < 1, JSON.stringify(rows));
 });
+
+// Was oben stehen bleibt, liegt auf einem Streifen in der Farbe der Seite: kein Kasten, und kein Inhalt scheint durch
+const strip = () => phone.run(() => {
+  const wrap = document.querySelector('.page-wrap');
+  const heads = [...document.querySelectorAll('.music-head, .search-chips')].filter((e) => e.offsetParent);
+  const before = getComputedStyle(wrap, '::before');
+  return {
+    heads: heads.map((e) => { const { backgroundColor, boxShadow } = getComputedStyle(e); return `${backgroundColor} ${boxShadow}`; }),
+    bottom: Math.max(...heads.map((e) => e.getBoundingClientRect().bottom)) - wrap.getBoundingClientRect().top,
+    solid: parseFloat(before.height) - parseFloat(before.getPropertyValue('--edge-fade')),
+    opacity: before.opacity,
+    sameTint: before.backgroundImage === getComputedStyle(wrap).backgroundImage && before.backgroundImage !== 'none',
+    attachment: getComputedStyle(wrap).backgroundAttachment,
+  };
+});
+const CLEAR = 'rgba(0, 0, 0, 0) none';
+
+test('Handy: Profilbild der Bibliothek und Suchfeld stehen beim Scrollen ohne Kasten auf dem Verlauf', UI, async () => {
+  const check = (seen, count) => {
+    assert.deepEqual(seen.heads, Array(count).fill(CLEAR));
+    assert.ok(Math.abs(seen.solid - seen.bottom) <= 1, JSON.stringify(seen));
+    assert.deepEqual([seen.opacity, seen.sameTint, seen.attachment], ['1', true, 'scroll']);
+  };
+  await scroll(0, 500);
+  await sleep(200);
+  check(await strip(), 1);
+  // In der Bibliothek bleibt nur das Profilbild, Kategorien und Titel sind weg
+  const left = () => phone.run(() => {
+    const seen = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.getBoundingClientRect().bottom > 0).length;
+    return [seen('.music-head > .profile-btn'), seen('.music-head > :is(.head-title, .icon-btn)'), seen('.music .tabs.shelf')];
+  });
+  assert.deepEqual(await left(), [1, 0, 0]);
+  await scroll(0);
+  await sleep(200);
+  assert.deepEqual(await left(), [1, 3, 1]);
+  await phone.waitFor(`!${HIDDEN}`, 'Leiste da');
+  await phone.tap('js:[...document.querySelectorAll(".bottom-nav button")].find((b) => b.innerText.includes("Suche"))');
+  await phone.waitFor(`!!document.querySelector('.music-head .search input')`, 'Suchfeld');
+  await phone.run(() => {
+    const input = document.querySelector('.music-head .search input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'a');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await phone.waitFor(`!!document.querySelector('.search-chips')`, 'Treffer', 15000);
+  await scroll(0, 200);
+  await sleep(200);
+  check(await strip(), 2);
+});

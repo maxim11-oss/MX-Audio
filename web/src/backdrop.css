@@ -25,6 +25,7 @@
   }
 }
 .page-wrap:has(.sx-tinted:not([hidden] *)) {
+  --page-tint: none;
   background-image: none;
 }
 @media (max-width: 760px) {

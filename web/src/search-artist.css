@@ -132,26 +132,15 @@
   .music > .music-head:has(.search) {
     position: sticky;
     top: 0;
-    z-index: 5;
+    /* Durchsichtig auf dem Streifen oben (edge-to-edge.css, 5) */
+    z-index: 6;
     margin-bottom: 0;
     padding-block: 6px;
-    /* Oben durchsichtig auf der Coverfarbe (sonst ein schwarzer Kasten), Hintergrund erst beim Scrollen */
-    background: transparent;
-  }
-  @supports (animation-timeline: scroll()) {
-    .music > .music-head:has(.search) {
-      animation: lib-shadow-fill linear both;
-      animation-timeline: scroll(nearest);
-      animation-range: 0 48px;
-    }
-  }
-  @supports not (animation-timeline: scroll()) {
-    .music > .music-head:has(.search) {
-      background: var(--bg);
-    }
   }
   .music > .music-head:has(.search) ~ .pane > .tabs.shelf.search-chips {
-    top: var(--search-head, 56px);
+    position: sticky;
+    z-index: 6;
+    top: 56px;
   }
 }
 /* Tablet: kleinere Künstlerkreise (drei statt zwei nebeneinander), Chips rund wie links in der Bibliothek */

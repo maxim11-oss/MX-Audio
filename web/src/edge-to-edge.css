@@ -34,6 +34,9 @@
      Statusleiste läuft er weich aus: Eine harte Kante wirkte wie eine Lücke, an der der Inhalt abgeschnitten wird. */
   .page-wrap::before {
     --edge-fade: 28px;
+    /* So hoch wie das, was unter der Statusleiste stehen bleibt (Suchfeld mit Chips, Profilbild) */
+    --edge-head: 0px;
+    --edge-solid: calc(var(--edge-top) + var(--edge-head));
     content: '';
     display: block;
     position: sticky;
@@ -43,10 +46,12 @@
        und darüber blieb ein heller Spalt. */
     top: calc(-1 * var(--edge-top));
     z-index: 5;
-    height: calc(var(--edge-top) + var(--edge-fade));
+    height: calc(var(--edge-solid) + var(--edge-fade));
     margin-top: calc(-1 * var(--edge-top));
-    margin-bottom: calc(-1 * var(--edge-fade));
-    background: linear-gradient(var(--bg) var(--edge-top), transparent);
+    margin-bottom: calc(-1 * (var(--edge-head) + var(--edge-fade)));
+    background: var(--bg);
+    -webkit-mask: linear-gradient(#000 var(--edge-solid), transparent);
+    mask: linear-gradient(#000 var(--edge-solid), transparent);
     opacity: 0;
     pointer-events: none;
   }
@@ -57,17 +62,27 @@
       animation-range: 0 3rem;
     }
   }
+  /* Start, Suche, Bibliothek: derselbe stehende Verlauf wie die Seite (wumms.css), der Streifen selbst ist unsichtbar */
+  .page-wrap:has(.music-head > :is(.head-title, .search))::before {
+    background: var(--page-tint) no-repeat var(--bg);
+  }
+  /* Suche und Bibliothek: Suchfeld und Profilbild stehen von Anfang an fast oben, der Streifen ist deshalb immer da */
+  .page-wrap:has(.music-head > .search)::before,
+  .page-wrap:has(.music-head > .head-title):has(.music > div:not([hidden]) > .tabs.shelf)::before {
+    --edge-fade: 16px;
+    --edge-head: 56px;
+    opacity: 1;
+    animation: none;
+  }
+  .page-wrap:has(.music-head > .search):has(.pane > .search-chips)::before {
+    --edge-head: 98px;
+  }
   @keyframes edge-strip {
     to {
       opacity: 1;
     }
   }
-  /* Chips der Bibliothek bleiben unter der Statusleiste stehen; Sprungziel der Buchstabenleiste und die Leiste selbst
-     rücken mit. Die Chips brauchen dafür kein eigenes top: sticky zählt schon ab dem Innenabstand (.page-wrap), ein
-     zusätzliches --edge-top ließ eine Lücke über ihnen. */
-  .music .tabs.shelf {
-    top: 0;
-  }
+  /* Sprungziel der Buchstabenleiste und die Leiste selbst rücken mit der Statusleiste */
   .lib-row {
     scroll-margin-top: calc(64px + var(--edge-top));
   }

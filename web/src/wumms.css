@@ -9,7 +9,13 @@
    Handy neu (vorher ganz schwarz; ohne Cover bleibt es schwarz), PC kräftiger und länger (vorher 60 %, 20rem). */
 @media (max-width: 760px) {
   .page-wrap {
-    background: linear-gradient(color-mix(in srgb, var(--cover-ambient, transparent) 75%, transparent), transparent 24rem) no-repeat local;
+    --page-tint: linear-gradient(color-mix(in srgb, var(--cover-ambient, transparent) 75%, transparent), transparent 24rem);
+    background: var(--page-tint) no-repeat local;
+  }
+  /* Start, Suche, Bibliothek: Der Verlauf bleibt beim Scrollen stehen. Der Streifen oben (edge-to-edge.css) zeichnet
+     denselben, so verschwindet der Inhalt darunter, ohne dass ein schwarzer Kasten auf der Farbe steht. */
+  .page-wrap:has(.music-head > :is(.head-title, .search)) {
+    background-attachment: scroll;
   }
 }
 @media (min-width: 761px) {
@@ -60,28 +66,10 @@
   }
 }
 
-/* 5. Filterleiste der Bibliothek am Handy (Fix 18.12.2026): Sie bleibt beim Scrollen oben stehen und hatte dafür
-   immer den schwarzen Seitenhintergrund, dazu die Pillenform von .tabs. Auf der schwarzen Seite fiel das nicht auf,
-   auf der Coverfarbe aus Punkt 1 stand sie als schwarzer Balken über den Rand. Jetzt ohne Form und Rahmen; oben
-   durchsichtig, der Hintergrund kommt erst beim Scrollen (zusammen mit dem Schatten aus library-phone.css). */
+/* 5. Filterleiste der Bibliothek am Handy: ohne Form und Rahmen */
 @media (max-width: 760px) {
   .music .tabs.shelf {
     border: 0;
     border-radius: 0;
-  }
-  @supports (animation-timeline: scroll()) {
-    .music .tabs.shelf {
-      background: transparent;
-      animation-name: lib-shadow-fill;
-    }
-  }
-}
-@keyframes lib-shadow-fill {
-  from {
-    background: transparent;
-  }
-  to {
-    background: var(--bg);
-    box-shadow: 0 8px 14px rgb(0 0 0 / 0.75);
   }
 }

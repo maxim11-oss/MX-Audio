@@ -4,12 +4,9 @@
 
 @media (max-width: 760px) {
   /* ── Bibliothek ── */
-  /* Die Chips bleiben beim Scrollen oben stehen, damit man jederzeit zwischen Playlists, Alben und Künstlern wechselt */
   .music .tabs.shelf {
-    position: sticky;
-    z-index: 4;
     margin-bottom: 0.4rem;
-    background: var(--bg);
+    background: none;
   }
   .dl-mark {
     display: inline-grid;

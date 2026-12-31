@@ -274,11 +274,6 @@
   .view-artist .grid.round.swipe {
     grid-auto-columns: 29%;
   }
-  /* Die Auswahl gehört zu ihrer Reihe; mitlaufend stand sie noch über „Fans mögen auch“ und „Über“ */
-  .view-artist .tabs.shelf.shelf {
-    position: static;
-    animation: none;
-  }
   .view-artist .artist-more {
     min-height: 44px;
     color: var(--ink);
