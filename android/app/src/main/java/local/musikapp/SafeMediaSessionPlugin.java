@@ -6,6 +6,7 @@ import android.util.Base64;
 import android.util.Log;
 import com.capgo.mediasession.MediaSessionPlugin;
 import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
@@ -65,6 +66,15 @@ public class SafeMediaSessionPlugin extends MediaSessionPlugin {
             if (src.startsWith("data:") && putArtwork(cover)) call.getData().remove("artwork");
             super.setMetadata(call);
         });
+    }
+
+    /**
+     * Knöpfe der Benachrichtigung, des Sperrbildschirms und am Kopfhörer. Läuft es auf einem anderen Gerät und ist die App im
+     * Hintergrund, gehen sie ohne das Web dorthin: Schläft es, kämen sie erst beim nächsten Öffnen an.
+     */
+    @Override
+    public void actionCallback(String action, JSObject data) {
+        if (!VolumeKeysPlugin.press(action, data.optDouble("seekTime"))) super.actionCallback(action, data);
     }
 
     /** Das fertige Bild in das private Feld des Plugins. false: Es heißt anders, dann entschlüsselt das Plugin selbst */

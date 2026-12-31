@@ -1,10 +1,12 @@
 // Aufruf: node --test test/devicesFlow.test.js
 // MX Connect mit mehreren Geräten: echte App-Seite (web/src/devices.js) gegen den echten Dienst-Teil, Netz und Dienst
 // gestört (Prüfstand in devicesBench.mjs). Jede Prüfung hat ihr eigenes Konto; sie laufen nebeneinander.
-import { describe, test } from 'node:test';
+import { describe, test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBench, sleep, song, until } from './devicesBench.mjs';
 
+// Hängt etwas, endet nur dieser eine Test
+const test = (name, fn) => nodeTest(name, { timeout: 25000 }, fn);
 const songs = (...ids) => ids.map((id) => song(id));
 const bench = async (t, ...names) => {
   const b = createBench();
@@ -207,5 +209,111 @@ describe('MX Connect', { concurrency: true }, () => {
     pc.m.setDeviceName(' ');
     assert.equal(pc.m.getDeviceName(), pc.m.defaultDeviceName);
     assert.equal(pc.storage.has('musikapp.deviceName'), false);
+  });
+
+  test('Verbindung stirbt still und das Netz kommt wieder: Das Handy meldet sich weiter und nimmt Befehle an', async (t) => {
+    const b = createBench();
+    t.after(() => b.stop());
+    const [pc, phone] = await Promise.all([b.gear('PC'), b.gear('Handy', { native: true })]);
+    pc.play(songs('a', 'b'));
+    phone.stall(true);
+    // Diese Meldung bekommt nie eine Antwort
+    phone.m.setDeviceName('Neuer Name');
+    await sleep(500);
+    phone.stall(false);
+    phone.window.dispatchEvent(new Event('online'));
+    await until(() => b.names(pc.id).includes('Neuer Name'), 'Handy meldet sich wieder', 9000);
+    await pc.m.refreshDevices();
+    await pc.m.castTo(phone.id);
+    assert.deepEqual([pc.player.playing, phone.player.playing], [false, true]);
+  });
+
+  test('Befehl ohne Antwort: Das Umziehen endet mit einer Meldung, statt ewig zu warten', async (t) => {
+    const [, pc, phone] = await bench(t, 'PC', 'Handy');
+    pc.play(songs('a'));
+    await pc.m.refreshDevices();
+    pc.stall(true);
+    const began = Date.now();
+    await assert.rejects(pc.m.castTo(phone.id));
+    assert.ok(Date.now() - began < 20000);
+    assert.equal(pc.player.playing, true);
+  });
+
+  test('Holen: Die offene Dauer-Anfrage ist still abgerissen, der Titel kommt trotzdem gleich an', async (t) => {
+    const [, pc, phone] = await bench(t, 'PC', 'Handy');
+    pc.play(songs('a', 'b'));
+    await until(() => target(phone) === pc.id, 'Handy zeigt den PC');
+    phone.stall(true);
+    phone.stall(false);
+    const began = Date.now();
+    await phone.m.pullFrom(pc.id);
+    assert.ok(Date.now() - began < 3000);
+    await until(() => phone.player.playing && !pc.player.playing, 'nur das Handy spielt', 3000);
+    assert.equal(phone.player.queue.length, 2);
+  });
+
+  test('Holen: Antwortet die Quelle nicht, spielt es hier mit ihrem gemeldeten Stand weiter', async (t) => {
+    const [, pc, phone] = await bench(t, 'PC', 'Handy');
+    pc.play(songs('a', 'b', 'c'), 1);
+    await until(() => target(phone) === pc.id, 'Handy zeigt den PC');
+    await phone.m.refreshDevices();
+    const wake = pc.sleep();
+    await phone.m.pullFrom(pc.id);
+    assert.deepEqual([phone.player.playing, phone.player.queue.map((track) => track.id)], [true, ['b', 'c']]);
+    assert.equal(phone.player.queue[0].durationMs, 200_000);
+    // An der Stelle, an der es dort inzwischen wäre
+    assert.ok(Math.abs(phone.window.musikapp.state().position - pc.window.musikapp.state().position) < 1);
+    // Wacht der PC danach auf, spielt nur noch das Handy, und es fängt nicht noch einmal an
+    phone.ran.length = 0;
+    wake(0);
+    await until(() => !pc.player.playing, 'PC ist still', 4000);
+    await sleep(500);
+    assert.equal(phone.player.playing, true);
+    assert.equal(phone.ran.includes('load'), false);
+  });
+
+  test('Holen ohne eigenes Netz: Hier beginnt nichts, die Quelle spielt allein weiter', async (t) => {
+    const [, pc, phone] = await bench(t, 'PC', 'Handy');
+    pc.play(songs('a', 'b'));
+    await until(() => target(phone) === pc.id, 'Handy zeigt den PC');
+    phone.goOffline(true);
+    await assert.rejects(phone.m.pullFrom(pc.id));
+    assert.deepEqual([pc.player.playing, phone.player.playing], [true, false]);
+  });
+
+  test('Von einem Gerät auf ein drittes: Antwortet die Quelle nicht, bekommt das Ziel ihren gemeldeten Stand', async (t) => {
+    const [, pc, phone, tablet] = await bench(t, 'PC', 'Handy', 'Tablet');
+    pc.play(songs('a', 'b'));
+    await until(() => target(phone) === pc.id, 'Handy zeigt den PC');
+    pc.sleep();
+    await phone.m.handoffTo(pc.id, tablet.id);
+    assert.deepEqual([tablet.player.playing, tablet.player.queue[tablet.player.index].id], [true, 'a']);
+    assert.equal(target(phone), tablet.id);
+  });
+
+  test('Schicken, während der Dienst neu startet: Es klappt trotzdem', async (t) => {
+    const [b, pc, phone] = await bench(t, 'PC', 'Handy');
+    pc.play(songs('a'));
+    await pc.m.refreshDevices();
+    b.restart(700);
+    await pc.m.castTo(phone.id);
+    assert.deepEqual([pc.player.playing, phone.player.playing], [false, true]);
+  });
+
+  test('Handy im Hintergrund: Beginnt der PC von sich aus, folgt die Benachrichtigung ihm', async (t) => {
+    const b = createBench();
+    t.after(() => b.stop());
+    const [pc, phone] = await Promise.all([b.gear('PC'), b.gear('Handy', { native: true })]);
+    phone.play(songs('a'));
+    await sleep(600);
+    phone.document.hidden = true;
+    phone.document.dispatchEvent(new Event('visibilitychange'));
+    await sleep(600);
+    pc.play(songs('b', 'c'));
+    await until(() => !phone.player.playing, 'Handy hält an', 4000);
+    await until(() => phone.m.followed()?.track?.id === 'b', 'Handy folgt dem PC', 3000);
+    // Auch pausiert im Hintergrund, ohne dass das Handy eben noch gespielt hat
+    pc.play(songs('b', 'c'), 1);
+    await until(() => phone.m.followed()?.track?.id === 'c', 'Handy folgt dem nächsten Titel', 3000);
   });
 });

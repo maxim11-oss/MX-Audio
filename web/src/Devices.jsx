@@ -426,9 +426,17 @@ function useVolumeKeys() {
     setDirect(null);
     if (!isNative || !steerId) return undefined;
     let alive = true;
-    api(`/music/devices/${encodeURIComponent(steerId)}/direct`, { method: 'GET', timeout: 10000 })
-      .then((target) => alive && setDirect(target?.url && target?.token ? target : null))
-      .catch(() => {});
+    // Ohne den direkten Weg wirken die Knöpfe im Hintergrund nicht: nach einem Aussetzer noch einmal versuchen
+    (async () => {
+      for (const wait of [0, 2000, 10000, 30000]) {
+        await sleep(wait);
+        if (!alive) return;
+        const target = await api(`/music/devices/${encodeURIComponent(steerId)}/direct`, { method: 'GET', timeout: 10000 }).catch(() => null);
+        if (!target?.url || !target.token) continue;
+        if (alive) setDirect({ ...target, cover: cover('{id}', 512) });
+        return;
+      }
+    })();
     return () => {
       alive = false;
     };

@@ -18,17 +18,19 @@ export const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
 let nativeServer = null;
 const localServer = () => (nativeServer ??= import('./native/server.js'));
 
-async function request(path, method, body, timeout = TIMEOUT) {
+async function request(path, method, body, limit) {
   if (isNative) {
     const { handle } = await localServer();
-    return handle(method, path, body);
+    // Das native HTTP von Capacitor kennt keine Zeitgrenze (auch kein AbortSignal bei POST und PUT): Nach einem Funkwechsel
+    // käme sonst nie eine Antwort. Ohne eigene Angabe bleibt es beim Warten, der erste Abgleich darf dauern.
+    return limit ? withTimeout(handle(method, path, body), limit) : handle(method, path, body);
   }
   // Ohne Zeitgrenze bliebe eine Ansicht bei einem hängenden Server für immer auf "Lädt …" stehen
   const res = await fetch(`/api${path}`, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(timeout),
+    signal: AbortSignal.timeout(limit || TIMEOUT),
   });
   return { status: res.status, data: await res.json().catch(() => (res.ok ? GARBLED : null)) };
 }
@@ -190,7 +192,11 @@ const alwaysAllowed = /^\/music\/(status|connect|discover|disconnect)(\?|$)/;
 const needsJellyfin = (path) => ((path.startsWith('/music/') && !alwaysAllowed.test(path)) || path.startsWith('/videos/'));
 // Am PC gibt es nichts Heruntergeladenes
 const OFFLINE = isNative ? 'Offline: Jellyfin ist gerade nicht erreichbar. Heruntergeladenes spielt trotzdem.' : 'Jellyfin ist gerade nicht erreichbar. Läuft der Server, und bist du im richtigen Netz?';
-const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), ms))]);
+function withTimeout(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => (timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), ms)));
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 // Ein kurzer Blick, ob Jellyfin antwortet (für offline.js); true oder false
 export async function pingJellyfin(ms = 2500) {

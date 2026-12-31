@@ -1,6 +1,6 @@
 // Prüfstand für MX Connect ohne Browser (test/devicesFlow.test.js): Jedes Gerät bekommt eine eigene Fassung von
 // web/src/devices.js mit eigenem window, Speicher und Player. Dazwischen steht der echte Dienst-Teil (social/devices.js).
-// Netz und Dienst lassen sich je Gerät stören: gear.goOffline(), gear.lag, gear.sleep(), bench.restart(). gear.skew stellt seine Uhr vor.
+// Netz und Dienst lassen sich je Gerät stören: gear.goOffline(), gear.lag, gear.sleep(), gear.stall(), bench.restart(). gear.skew stellt seine Uhr vor.
 import { registerHooks } from 'node:module';
 import { createDevices } from '../social/devices.js';
 
@@ -105,7 +105,26 @@ export function createBench() {
         if (on) gear.cut();
         else win.dispatchEvent(new Event('online'));
       },
-      async api(path, { method = 'GET', body } = {}) {
+      // Die Verbindung stirbt still (Funkwechsel): Offene und neue Anfragen bekommen nie eine Antwort, auch nicht, wenn
+      // das Netz wieder da ist; erst danach begonnene gehen durch
+      stalled: false,
+      line: 0,
+      stall(on) {
+        gear.stalled = on;
+        gear.line += 1;
+      },
+      // Wie api.js: Ohne timeout wartet am Handy niemand auf das Ende
+      api(path, options = {}) {
+        const line = gear.line;
+        const dead = gear.stalled;
+        const answer = gear.ask(path, options).then((data) => (dead || line !== gear.line ? new Promise(() => {}) : data));
+        if (!options.timeout) return answer;
+        let timer;
+        const late = new Promise((_, reject) => (timer = setTimeout(() => reject(fail(0, 'Der Server braucht zu lange für eine Antwort.')), options.timeout)));
+        return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+      },
+      async ask(path, { method = 'GET', body } = {}) {
+        if (gear.stalled) return new Promise(() => {});
         const url = new URL(path, 'http://x');
         const [, , , id, action] = url.pathname.split('/');
         gear.calls.push(`${method} ${id ? `${id === gear.id ? 'ich' : 'andere'}${action ? `/${action}` : ''}` : 'liste'}${body?.name && action ? ` ${body.name}` : ''}`);

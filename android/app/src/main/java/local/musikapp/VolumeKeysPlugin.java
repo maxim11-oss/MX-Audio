@@ -12,14 +12,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginHandle;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import java.io.OutputStream;
 import java.lang.reflect.Field;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Lässt die Lautstärketasten des Handys ein anderes Gerät regeln (wie bei Spotify Connect).
@@ -34,8 +27,8 @@ import java.util.concurrent.Executors;
  *
  * Direkt senden (Maxim 18.12.): Im Hintergrund schläft das Web, die Meldungen an die Listener blieben liegen und das
  * andere Gerät änderte die Lautstärke erst beim nächsten Öffnen der App. Gibt das Web mit setRemote eine Adresse und
- * einen Zugang mit, schickt das Plugin den Befehl setVolume selbst an den Vergleichsdienst (der letzte Wert gewinnt)
- * und meldet dem Web nichts, damit beim Öffnen nichts doppelt ankommt.
+ * einen Zugang mit, schickt das Plugin den Befehl setVolume selbst an den Vergleichsdienst (ConnectDirect) und meldet dem
+ * Web nichts, damit beim Öffnen nichts doppelt ankommt. Die Knöpfe der Benachrichtigung gehen denselben Weg (press).
  */
 @CapacitorPlugin(name = "VolumeKeys")
 public class VolumeKeysPlugin extends Plugin {
@@ -61,15 +54,12 @@ public class VolumeKeysPlugin extends Plugin {
     private VolumeProviderCompat provider;
     private final Runnable retry = this::applyRemote;
 
-    // Direkter Weg zum Vergleichsdienst (POST …/devices/{id}/cmd); null: über das Web wie bisher
-    private volatile String commandUrl;
-    private volatile String commandToken;
-    private final ExecutorService net = Executors.newSingleThreadExecutor();
-    // Beim Gedrückthalten kommen viele Werte: nur der jüngste geht raus, ältere Aufträge verfallen
-    private volatile int pendingLevel = -1;
+    // Direkter Weg zum anderen Gerät, solange eines gesteuert wird
+    private ConnectDirect direct;
 
     @Override
     public void load() {
+        direct = new ConnectDirect(getContext(), this::findService, this::findSession);
         instance = this;
     }
 
@@ -79,17 +69,13 @@ public class VolumeKeysPlugin extends Plugin {
         call.resolve();
     }
 
-    /** on: ein anderes Gerät wird gesteuert; volume: dessen Lautstärke 0–1. */
+    /** on: ein anderes Gerät wird gesteuert; volume: dessen Lautstärke 0–1; url, token, cover: der direkte Weg dorthin. */
     @PluginMethod
     public void setRemote(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
         Double volume = call.getDouble("volume");
         int level = volume == null || volume.isNaN() ? 50 : clamp((int) Math.round(volume * 100));
-        String url = call.getString("url");
-        String token = call.getString("token");
-        boolean direct = on && url != null && token != null && (url.startsWith("https://") || url.startsWith("http://"));
-        commandUrl = direct ? url : null;
-        commandToken = direct ? token : null;
+        direct.set(on ? call.getString("url") : null, call.getString("token"), call.getString("cover"));
         main.post(() -> {
             remoteOn = on;
             remoteLevel = level;
@@ -126,14 +112,14 @@ public class VolumeKeysPlugin extends Plugin {
                     // Der Regler von Android bewegt sich sofort mit, der echte Stand kommt danach vom Web
                     int level = clamp(getCurrentVolume() + (up ? STEP : -STEP));
                     setCurrentVolume(level);
-                    if (!sendDirect(level)) report(up ? "up" : "down");
+                    if (!direct.volume(level)) report(up ? "up" : "down");
                 }
 
                 @Override
                 public void onSetVolumeTo(int volume) {
                     int level = clamp(volume);
                     setCurrentVolume(level);
-                    if (!sendDirect(level)) reportLevel(level);
+                    if (!direct.volume(level)) reportLevel(level);
                 }
             };
             session.setPlaybackToRemote(provider);
@@ -148,20 +134,31 @@ public class VolumeKeysPlugin extends Plugin {
 
     // Die Sitzung des Media-Session-Plugins (@capgo/capacitor-media-session): Sie liegt in privaten Feldern
     // (MediaSessionPlugin.service, MediaSessionService.mediaSession). Ohne sie bleibt alles wie bisher.
-    private MediaSessionCompat findSession() {
+    private Object findService() {
         try {
             PluginHandle handle = getBridge().getPlugin("MediaSession");
             Object plugin = handle == null ? null : handle.getInstance();
-            if (plugin == null) return null;
-            Object service = read(plugin, "service");
-            if (service == null) return null;
+            return plugin == null ? null : read(plugin, "service");
+        } catch (Throwable err) {
+            return missing(err);
+        }
+    }
+
+    private MediaSessionCompat findSession() {
+        Object service = findService();
+        if (service == null) return null;
+        try {
             Object session = read(service, "mediaSession");
             return session instanceof MediaSessionCompat ? (MediaSessionCompat) session : null;
         } catch (Throwable err) {
-            if (!warned) Log.w(TAG, "Mediensitzung nicht gefunden, Lautstärketasten im Hintergrund bleiben am Handy", err);
-            warned = true;
-            return null;
+            return missing(err);
         }
+    }
+
+    private <T> T missing(Throwable err) {
+        if (!warned) Log.w(TAG, "Mediensitzung nicht gefunden, Lautstärketasten im Hintergrund bleiben am Handy", err);
+        warned = true;
+        return null;
     }
 
     private static Object read(Object owner, String name) throws ReflectiveOperationException {
@@ -178,43 +175,13 @@ public class VolumeKeysPlugin extends Plugin {
         throw new NoSuchFieldException(name);
     }
 
-    /** Schickt die Lautstärke selbst an das andere Gerät. false: kein direkter Weg bekannt, das Web soll es tun. */
-    private boolean sendDirect(int level) {
-        String url = commandUrl;
-        String token = commandToken;
-        if (url == null || token == null) return false;
-        pendingLevel = level;
-        net.execute(() -> {
-            int value = pendingLevel;
-            if (value < 0) return;
-            pendingLevel = -1;
-            post(url, token, value);
-        });
-        return true;
-    }
-
-    private static void post(String address, String token, int level) {
-        HttpURLConnection http = null;
-        try {
-            http = (HttpURLConnection) new URL(address).openConnection();
-            http.setRequestMethod("POST");
-            http.setConnectTimeout(5000);
-            http.setReadTimeout(8000);
-            http.setInstanceFollowRedirects(false);
-            http.setDoOutput(true);
-            http.setRequestProperty("Content-Type", "application/json");
-            http.setRequestProperty("Authorization", "Bearer " + token);
-            byte[] body = String.format(Locale.ROOT, "{\"name\":\"setVolume\",\"arg\":%.2f}", level / 100.0).getBytes(StandardCharsets.UTF_8);
-            try (OutputStream out = http.getOutputStream()) {
-                out.write(body);
-            }
-            int status = http.getResponseCode();
-            if (status >= 300) Log.w(TAG, "Lautstärke an das andere Gerät: Antwort " + status);
-        } catch (Exception err) {
-            Log.w(TAG, "Lautstärke an das andere Gerät nicht gesendet", err);
-        } finally {
-            if (http != null) http.disconnect();
-        }
+    /**
+     * Ein Knopf der Benachrichtigung, während ein anderes Gerät gesteuert wird. Nur im Hintergrund: Vorn ist das Web wach
+     * und zeigt den neuen Stand sofort überall. false: Das Web soll es tun.
+     */
+    static boolean press(String action, double seekTime) {
+        VolumeKeysPlugin plugin = instance;
+        return plugin != null && !plugin.inFront && plugin.direct.press(action, seekTime);
     }
 
     private static int clamp(int level) {
@@ -248,6 +215,19 @@ public class VolumeKeysPlugin extends Plugin {
         plugin.notifyListeners("volumeSet", data);
     }
 
+    // Vom Öffnen bis die App nicht mehr zu sehen ist
+    private volatile boolean inFront = true;
+
+    @Override
+    protected void handleOnStart() {
+        inFront = true;
+    }
+
+    @Override
+    protected void handleOnStop() {
+        inFront = false;
+    }
+
     @Override
     protected void handleOnDestroy() {
         // Startet die App sofort wieder, hat sich die neue Oberfläche vielleicht schon eingetragen
@@ -257,9 +237,7 @@ public class VolumeKeysPlugin extends Plugin {
         }
         main.removeCallbacks(retry);
         remoteOn = false;
-        commandUrl = null;
-        commandToken = null;
         applyRemote();
-        net.shutdown();
+        direct.close();
     }
 }

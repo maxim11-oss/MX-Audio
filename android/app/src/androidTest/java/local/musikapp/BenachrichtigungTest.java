@@ -16,9 +16,22 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.service.notification.StatusBarNotification;
+import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -128,6 +141,53 @@ public class BenachrichtigungTest {
             assertEquals("Kaputt", metadata().getString(MediaMetadata.METADATA_KEY_TITLE));
             assertEquals(Color.TRANSPARENT, middle(metadata().getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)));
             js(scenario, call("setPlaybackState", "{playbackState:'none'}"));
+        }
+    }
+
+    // MX Connect im Hintergrund: Die Knöpfe gehen ohne das Web an das andere Gerät, und der neue Titel steht danach da. Das Web
+    // meldet hier gar keine eigenen Aktionen, käme also nie an die Reihe.
+    @Test
+    public void knoepfeSteuernDasAndereGeraetImHintergrund() throws Exception {
+        List<String> seen = Collections.synchronizedList(new ArrayList<>());
+        try (ServerSocket server = new ServerSocket(0, 10, InetAddress.getByName("127.0.0.1")); ActivityScenario<MainActivity> scenario = open()) {
+            Thread service = new Thread(() -> {
+                while (!server.isClosed()) {
+                    try (Socket socket = server.accept()) {
+                        BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+                        String first = in.readLine();
+                        int length = 0;
+                        for (String line = in.readLine(); line != null && !line.isEmpty(); line = in.readLine()) {
+                            if (line.toLowerCase(Locale.ROOT).startsWith("content-length:")) length = Integer.parseInt(line.substring(15).trim());
+                        }
+                        char[] body = new char[length];
+                        for (int n = 0; n < length; ) n += in.read(body, n, length - n);
+                        if (first.startsWith("POST")) seen.add(first.split(" ")[1] + " " + new String(body));
+                        String json = "{\"devices\":[{\"id\":\"geraet-0001\",\"name\":\"PC\",\"playing\":true,\"position\":7,\"duration\":240,\"track\":{\"name\":\"Zwei\",\"artist\":\"A\",\"album\":\"B\",\"imageId\":null}}]}";
+                        socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + json.length() + "\r\nConnection: close\r\n\r\n" + json).getBytes(StandardCharsets.UTF_8));
+                    } catch (IOException err) {
+                        // Ende des Tests
+                    }
+                }
+            });
+            service.start();
+            js(scenario, call("setMetadata", "{title:'Eins',artist:'A · PC',album:'B',artwork:[]}") + call("setPlaybackState", "{playbackState:'playing'}") + call("setPositionState", "{duration:240,position:5,playbackRate:1}"));
+            js(scenario, "Capacitor.nativePromise('VolumeKeys','setRemote',{on:true,volume:0.5,url:'http://127.0.0.1:" + server.getLocalPort() + "/devices/geraet-0001/cmd',token:'probe'});");
+            Thread.sleep(700);
+            scenario.moveToState(Lifecycle.State.CREATED);
+            MediaSession.Token token = shown().extras.getParcelable(Notification.EXTRA_MEDIA_SESSION);
+            MediaController controller = new MediaController(context, token);
+            controller.getTransportControls().pause();
+            Thread.sleep(250);
+            assertEquals(PlaybackState.STATE_PAUSED, controller.getPlaybackState().getState());
+            controller.getTransportControls().skipToNext();
+            Thread.sleep(1500);
+            assertEquals(Arrays.asList("/devices/geraet-0001/cmd {\"name\":\"pause\"}", "/devices/geraet-0001/cmd {\"name\":\"next\"}"), new ArrayList<>(seen));
+            assertEquals("Zwei", controller.getMetadata().getString(MediaMetadata.METADATA_KEY_TITLE));
+            assertEquals("A · PC", controller.getMetadata().getString(MediaMetadata.METADATA_KEY_ARTIST));
+            assertEquals(PlaybackState.STATE_PLAYING, controller.getPlaybackState().getState());
+            scenario.moveToState(Lifecycle.State.RESUMED);
+            js(scenario, "Capacitor.nativePromise('VolumeKeys','setRemote',{on:false});" + call("setPlaybackState", "{playbackState:'none'}"));
+            Thread.sleep(300);
         }
     }
 }

@@ -99,8 +99,9 @@ function showState({ state, playing, position, duration, remote }) {
   MediaSession.setPlaybackState({ playbackState: state }).catch(() => focus.refused());
   autoState({ playing, hasTrack: state !== 'none', position });
   if (state !== 'none' && duration > 0) quiet(MediaSession.setPositionState({ duration, position: freshPosition(position, duration), playbackRate: 1 }));
-  // Pausiert mit Titel: Prozessor noch eine Weile wach halten, damit Wiedergabe in der Benachrichtigung greift
-  quiet(PlaybackLock.set({ playing: Boolean(playing && !remote), hold: state === 'paused' && !remote }));
+  // Pausiert mit Titel oder gerade an ein anderes Gerät abgegeben: Prozessor noch eine Weile wach halten, damit die Knöpfe in
+  // der Benachrichtigung greifen
+  quiet(PlaybackLock.set({ playing: Boolean(playing && !remote), hold: state === 'paused' || Boolean(remote && state !== 'none') }));
 }
 
 // Eigene Wiedergabe oder die eines anderen Geräts (mediaFocus.js)
