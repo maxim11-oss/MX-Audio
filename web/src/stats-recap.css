@@ -40,18 +40,39 @@ html:not(.touch) .recap-entry:hover {
   font-size: 0.875rem;
 }
 
-/* Woche, Monat und Jahr tragen die Farbe ihres Bildes (--entry aus StatStory.jsx, dunkel genug für weiße Schrift) */
+/* Der Rand greift die Höhenstufen des Auftakts auf. Für die Statistik wird kein WebGL-Kontext angelegt. */
 .stats .sx-recaps button.recap-entry {
-  background: var(--entry, var(--panel-2));
-  border: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   border-radius: 14px;
-  transition: background-color var(--m-slow) var(--m-ease-out);
+  background: #121216;
+}
+.stats .sx-recaps button.recap-entry::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -18% -3% -25% auto;
+  width: min(45%, 240px);
+  transform: rotate(-17deg);
+  background: var(--field);
+  mask-image: linear-gradient(90deg, transparent, #000 81%);
+}
+.stats .sx-recaps button.recap-entry > svg {
+  background: #111119;
+  border-radius: 50%;
+  box-sizing: content-box;
+  padding: 10px;
+}
+.stats .sx-recaps button.recap-entry .recap-entry-text {
+  text-shadow: 0 1px 5px #09090c, 0 0 12px #09090c;
 }
 html:not(.touch) .stats .sx-recaps button.recap-entry:hover {
-  background: color-mix(in srgb, #fff 9%, var(--entry, var(--panel-2)));
+  background: #1b1b20;
+  box-shadow: inset 0 0 0 2px currentColor;
 }
 .stats .sx-recaps button.recap-entry .recap-entry-text small {
-  color: rgb(255 255 255 / 0.86);
+  color: inherit;
 }
 .stats .sx-recaps button.recap-year.recap-entry {
   padding: 1rem;
@@ -69,7 +90,7 @@ html:not(.touch) .stats .sx-recaps button.recap-entry:hover {
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
-  font-size: 10px;
+  font-size: 13px;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
@@ -95,7 +116,7 @@ dialog.recap-poster[open] {
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 12px;
   justify-items: center;
-  background: #000;
+  background: #121216;
   box-sizing: border-box;
 }
 .recap-poster img {

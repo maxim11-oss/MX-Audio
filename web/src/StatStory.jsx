@@ -5,13 +5,12 @@ import { api, isNative } from './api.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
-import { measureCover } from './tint.js';
 import { calm as prefersCalm } from './util.js';
 import Waiting from './Waiting.jsx';
 import { canShareImages, saveImage, shareImage } from './native/shareImage.js';
 import { loadStats } from './pages/stats/retry.js';
 import { recentStats } from './pages/stats/remembered.js';
-import { scenesFor, still } from './wrapped/scenes.js';
+import { entryStyle, scenesFor, still } from './wrapped/scenes.js';
 import { storyInfo } from './wrapped/info.js';
 import { loadStoryArt } from './wrapped/images.js';
 import { loadFonts } from './wrapped/type.js';
@@ -53,27 +52,13 @@ function useStory(kind, range, now, attempt) {
   return state;
 }
 
-// Der Einstieg trägt die Farbe seines Bildes, wie der Rückblick dahinter
-export function useEntryTint(id) {
-  const [color, setColor] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    measureCover(id || null).then((found) => alive && setColor(found?.color || null));
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-  return color ? { '--entry': color } : undefined;
-}
-
 // Der Einstieg auf der Statistikseite
 export default function StatStory({ kind, data }) {
   const [open, setOpen] = useState(false);
   const album = data?.topAlbums?.find((item) => item.hasImage);
-  const tint = useEntryTint(album?.id);
   return (
     <>
-      <button className="recap-entry story-entry" style={tint} onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <button className="recap-entry story-entry" style={entryStyle(kind)} onClick={() => setOpen(true)} aria-haspopup="dialog">
         <span className="story-entry-pic ready" aria-hidden="true">
           {album ? <Cover id={album.id} size={160} /> : <Icon name="stats" size={28} />}
         </span>
@@ -148,7 +133,7 @@ function Player({ kind, story, periods, close, onClose }) {
     <>
       {sharing && <CardShare card={sharing} format={format} onClose={() => setSharing(null)} />}
       <div className="story-stage" ref={refs.stage}>
-        <canvas ref={refs.canvas} role="img" aria-label={scene.text(info)} {...gestures} />
+        <canvas ref={refs.canvas} role="img" aria-live="polite" aria-label={scene.text(info)} {...gestures} />
         <canvas ref={refs.ghost} className="story-ghost" aria-hidden="true" />
         <div className="story-top" ref={refs.top}>
           <ol className="story-progress" aria-hidden="true">

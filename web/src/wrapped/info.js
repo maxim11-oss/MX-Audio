@@ -15,13 +15,13 @@ export function storyPeriod(kind, now, previous) {
   const { start, end } = kind === 'month' ? monthSpan(now) : weekSpan('7', now, previous);
   if (kind === 'month') {
     const title = `${MONTHS[start.getMonth()]} ${start.getFullYear()}`;
-    return { start, end, short: title, label: MONTHS[start.getMonth()].slice(0, 3).toUpperCase(), lines: ['Dein Monat', 'in Musik.'], dates: title, dateText: title, fileTitle: title };
+    return { start, end, short: title, dates: title, dateText: title, fileTitle: title };
   }
   const { week, year } = isoWeek(start);
   const last = new Date(end);
   last.setDate(last.getDate() - 1);
   const dates = dateRange(start, last);
-  return { start, end, short: `KW ${week}`, label: `KW ${week}`, lines: ['Deine Woche', 'in Musik.'], dates, dateText: `KW ${week}, ${dates}`, fileTitle: `KW ${week} ${year}` };
+  return { start, end, short: `KW ${week}`, dates, dateText: `KW ${week}, ${dates}`, fileTitle: `KW ${week} ${year}` };
 }
 
 // Hörtyp nach der stärksten Stunde
@@ -67,8 +67,6 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
     name: t.item?.Name || t.name || '',
     sub: t.item?.AlbumArtist || t.item?.Artists?.[0] || t.artist || '',
     plays: t.plays,
-    album: t.item?.Album || '',
-    year: t.item?.ProductionYear || null,
     image: t.item?.AlbumPrimaryImageTag ? t.item.AlbumId : null,
   }));
   const artists = (data.topArtists || []).slice(0, 5).map((a) => ({
@@ -84,6 +82,8 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
     ...period,
     title: month ? `Dein ${MONTHS[start.getMonth()]}` : 'Deine Woche',
     minutes,
+    minutesLead: 'Deine Hörzeit',
+    unit: minutes <= 1 ? 'Minute' : 'Minuten',
     days: listeningDays(data.perDay, start, month),
     minutesText: count(minutes),
     // Unter einer Stunde steht nur die eine Zahl groß da
@@ -92,7 +92,6 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
     playsText: [data.plays > 0 && plural(data.plays, 'Wiedergabe', 'Wiedergaben'), data.tracks > 0 && plural(data.tracks, 'Titel', 'Titel')].filter(Boolean).join(', '),
     daysLead: 'Dein stärkster Hörtag',
     albumLead: 'Dein Top-Album',
-    lineupTitle: 'Dein Line-up',
     week,
     hours,
     peak,
@@ -102,8 +101,6 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
     songLead: `Dein Titel ${of}`,
     songsLead: 'Deine Top-Titel',
     artistLead: `Dein Künstler ${of}`,
-    lineupLead: `Dein Line-up, ${period.short}`,
-    facts: [minutes === 1 ? 'Minute' : 'Minuten', data.plays > 0 && plural(data.plays, 'Wiedergabe', 'Wiedergaben'), data.tracks > 0 && plural(data.tracks, 'Titel', 'Titel')].filter(Boolean).join(', '),
     tracks,
     artists,
     album: album?.name?.trim() ? { name: album.name, artist: album.artist, plays: album.plays, image: album.hasImage ? album.id : null } : null,

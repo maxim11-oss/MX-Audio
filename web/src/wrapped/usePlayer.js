@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { paint, W } from './scenes.js';
+import { releaseContours } from './contours.js';
+import { paint, stageLayout, transitionDuration, W } from './scenes.js';
 import { useStorySwipe } from './useStorySwipe.js';
 
 // Der Abspieler für Woche, Monat (StatStory.jsx) und Jahr (pages/stats/Recap.jsx): Uhr, Zeichnen, Übergänge, Tasten und
@@ -10,8 +11,10 @@ import { useStorySwipe } from './useStorySwipe.js';
 
 // So weit in der Zeit steht jede Szene still
 const DONE = 60;
-// Danach bewegt sich in keiner Szene mehr etwas
-const RESTING = 14;
+
+// Beim Wischen ist der erste Teil des Übergangs schon am Rand zu sehen.
+// Nach dem Loslassen setzt die Verformung an genau dieser Stelle fort.
+const swipeStart = (info) => transitionDuration(info) * .55;
 
 // Schafft das Gerät die Bilder nicht flüssig, läuft die Bewegung mit weniger Bildpunkten. Sobald etwas stillsteht, wird
 // wieder in voller Schärfe gezeichnet. Gilt fürs Gerät, deshalb über den einzelnen Rückblick hinaus.
@@ -34,14 +37,14 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
   const holding = useRef(false);
   const heldTimer = useRef(0);
   // Uhr der laufenden Szene. Kein React-Zustand: 60 Mal je Sekunde
-  const clock = useRef({ t: 0, scene: null, index: 0, before: null, from: '', dirty: true, stopped, spare: null, slow: 0, idle: 0 });
+  const clock = useRef({ t: 0, scene: null, before: null, dirty: true, stopped, slow: 0, idle: 0 });
 
   const go = useCallback((to) => setIndex((now) => Math.max(0, Math.min(last, typeof to === 'function' ? to(now) : to))), [last]);
   const next = useCallback(() => go((i) => i + 1), [go]);
   const back = useCallback(() => {
     // Wie bei Storys: mitten in der Szene erst an ihren Anfang, sonst eine zurück
     const c = clock.current;
-    if (c.t > 1.2 && !calm && !c.stopped) Object.assign(c, { t: 0, before: null, from: '', dirty: true });
+    if (c.t > 1.2 && !calm && !c.stopped) Object.assign(c, { t: 0, before: null, dirty: true });
     else go((i) => i - 1);
   }, [go, calm]);
 
@@ -56,24 +59,14 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
     const c = clock.current;
     if (c.scene?.id !== scene.id) {
       c.before = null;
-      c.from = '';
-      if (c.scene && !calm && !c.swiped) {
-        // Das letzte Bild der vorigen Szene liegt beim Übergang über der neuen
-        c.spare ??= document.createElement('canvas');
-        c.spare.width = el.width;
-        c.spare.height = el.height;
-        c.spare.getContext('2d').drawImage(el, 0, 0);
-        // Gegenstände wandern nur weiter, wenn die vorige Szene schon an ihrem Platz stand
-        const settled = index === c.index + 1 && c.t > c.scene.settle * 0.8;
-        c.from = settled ? c.scene.id : '';
-        c.before = { image: c.spare, scene: settled ? c.scene : {} };
+      if (c.scene && !calm && !c.stopped) {
+        // Zwei Höhenfelder lassen sich unmittelbar ineinander überführen.
+        c.before = { scene: c.scene, t: c.t, layout: stageLayout(c) };
       }
-      c.t = c.stopped && !calm ? scene.settle : 0;
-      if (c.stopped) Object.assign(c, { before: null, from: '' });
+      c.t = c.stopped && !calm ? scene.settle : c.before && c.swiped ? swipeStart(info) : 0;
     }
     c.swiped = false;
     c.scene = scene;
-    c.index = index;
     const size = () => {
       const box = stage.current;
       const [wide, high] = [box.clientWidth, box.clientHeight];
@@ -89,6 +82,8 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
         c.before = null;
       }
       const unit = W / Math.min(wide, high);
+      // Auch bei langsamer Grafik bleibt für Text mindestens ein Bildpunkt je CSS-Pixel.
+      c.minScale = Math.min(1, wide / width);
       c.width = landscape ? wide * unit : W;
       c.H = high * unit;
       c.top = (top.current?.offsetHeight || 0) * unit;
@@ -106,9 +101,12 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
     size();
     const watch = new ResizeObserver(size);
     watch.observe(stage.current);
+    if (top.current) watch.observe(top.current);
     if (foot.current) watch.observe(foot.current);
     const total = scene.settle + scene.hold;
     const end = index === last;
+    // Nur laufende Muster über die letzte Textbewegung hinaus weiterzeichnen.
+    const resting = scene.motion ?? scene.settle;
     let frame;
     let previous = performance.now();
     c.slow = 0;
@@ -121,7 +119,7 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
       if (bar.current) bar.current.style.transform = `scaleX(${end || (calm && c.stopped) ? 1 : Math.min(1, c.t / total)})`;
       if (run && !end && c.t >= total) return next();
       if (!c.H) return undefined;
-      const still = calm || !run || c.t > RESTING;
+      const still = calm || !run || c.t > resting;
       if (!still) {
         c.slow = Math.max(0, c.slow + (step > SLOW ? 1 : -0.5));
         if (c.slow >= 8 && level < LEVELS.length - 1) {
@@ -132,12 +130,14 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
       // Ein kurzes Antippen hält auch kurz an: Erst nach einem Moment Ruhe lohnt das scharfe Bild
       c.idle = still ? c.idle + step : 0;
       const sharp = calm || c.stopped || c.idle > 0.3;
-      if (still && !c.dirty && !(sharp && el.width !== c.full[0])) return undefined;
+      const quality = sharp ? 1 : LEVELS[level];
+      if (still && !c.dirty && quality === c.quality) return undefined;
+      c.quality = quality;
       c.dirty = false;
-      fit(sharp ? 1 : LEVELS[level]);
+      fit(Math.max(c.minScale, quality));
       const k = el.width / c.width;
       ctx.setTransform(k, 0, 0, k, 0, 0);
-      if (!paint({ ctx, width: c.width, H: c.H, t: calm ? DONE : c.t, top: c.top, bottom: c.bottom, from: c.from, info, art }, scene, c.before)) c.before = null;
+      if (!paint({ ctx, quality, width: c.width, H: c.H, t: calm ? DONE : c.t, top: c.top, bottom: c.bottom, info, art }, scene, c.before)) c.before = null;
       return undefined;
     };
     tick(previous);
@@ -161,7 +161,10 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
-  useEffect(() => () => clearTimeout(heldTimer.current), []);
+  useEffect(() => () => {
+    clearTimeout(heldTimer.current);
+    releaseContours();
+  }, []);
 
   const match = () => {
     const el = ghost.current;
@@ -190,7 +193,9 @@ export function usePlayer({ scenes, info, art, calm, stopped, onPause, onClose, 
       const ctx = match();
       const k = ctx.canvas.width / c.width;
       ctx.setTransform(k, 0, 0, k, 0, 0);
-      paint({ ctx, width: c.width, H: c.H, t: calm ? DONE : c.stopped ? near.settle : 0, top: c.top, bottom: c.bottom, from: '', info, art }, near, null);
+      const t = calm ? DONE : c.stopped ? near.settle : swipeStart(info);
+      const before = calm || c.stopped ? null : { scene: c.scene, t: c.t, layout: stageLayout(c) };
+      paint({ ctx, quality: c.quality, width: c.width, H: c.H, t, top: c.top, bottom: c.bottom, info, art }, near, before);
       return true;
     },
     step: (by, swiped) => {

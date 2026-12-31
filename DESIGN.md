@@ -217,13 +217,22 @@ gibt es noch nicht.
 - **SongDNA-Netz:** Das Mausrad scrollt die Seite; Umschalt + Rad oder seitliches Wischen schiebt das Netz.
 - **Seitenleiste:** Einträge mit Symbol und Text, gedämpft; aktiver Eintrag weiß.
 
-- **Wochen-, Monats- und Jahresrückblick** (`StatStory.jsx`, `Recap.jsx`, `wrapped/`): eigene Bildsprache, gilt nur dort.
-  Am PC ab 900 px Breite und einem Seitenverhältnis von mindestens 4:3 füllt die Szene das Fenster. Meer, Dünen und Berge
-  laufen über die volle Breite, Cover, Zahlen und Ranglisten stehen nebeneinander. In schmalen Fenstern und auf Touch-Geräten
-  bleibt die Hochkantansicht auf Schwarz. Schrift Archivo mit Breitenachse. Farbe kommt nur aus Covern und Fotos
-  (`wrapped/color.js`, `wrapped/palette.js`). Fotos laufen weich in den Grund aus. Speichern und Jahresposter folgen der Ansicht
-  (quer 1920 × 1080, hochkant 1080 × 1920). Für Freunde zeigt die Vorschau immer das Hochkantbild, aus dem die App
-  wie bisher die kompakte Chatkarte erzeugt.
+- **Wochen-, Monats- und Jahresrückblick** (`StatStory.jsx`, `Recap.jsx`, `wrapped/`). Auf fast schwarzem Grund
+  bewegen sich farbige Höhenlinien mit feinen Säumen und Filmkorn. Beim Wechsel verformt sich das Feld. Eine Welle
+  wechselt die Farbskala. Der Text steht in der ruhigen Fläche, in Archivo mit variabler Breite. Hochkant wandert
+  er unter das Motiv, quer bekommt er eine eigene Spalte. Vorlesetexte behalten auch lange Namen vollständig.
+  - Die Woche beginnt mit sieben kurzen Impulsen und der Kalenderwoche. Im Monat umschließt eine Schleife das
+    MX-Zeichen. Die Woche hat sieben Pegel, der Monat einen Kalender mit den tatsächlichen Hörtagen.
+  - Im Jahr öffnet sich ein Globus. Die Titel laufen als Hüllenstapel, die Künstler als Sammelkarten aus einer
+    aufreißenden Folie. Platz eins und Rangliste gehören zusammen. Quer bleiben die übrigen Künstler im Fächer liegen.
+    Hörtage, Serie, stärkster Wochentag und Genre erscheinen, wenn die Statistik sie liefert.
+  - In `scenes.js` stehen Datenbedingung, Vorlesetext, Feldform, Zeichenfunktion, Dauer und Farben je Szene.
+    Fehlende Daten lassen keine Lücken. Eine Schallplatte ersetzt fehlende Bilder. Bei reduzierter Bewegung steht das
+    Endbild sofort. Ohne WebGL oder bei Kontextverlust zeichnet Canvas 2D die Konturen. Nur die Bewegung darf bei
+    langsamen Geräten Auflösung verlieren.
+  - Einstiege, Teilen und Chat verwenden die Farben des Rückblicks. Speichern und Jahresposter folgen der Ansicht
+    (quer 1920 × 1080, hochkant 1080 × 1920). Die Chatkarte entsteht aus der Hochkantvorschau. Beim Abspielen
+    eines geteilten Jahres stehen der Name des Freundes und neutrale Texte im Bild.
 
 ## Do's and Don'ts
 

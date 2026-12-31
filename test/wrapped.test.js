@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dateRange, storyInfo } from '../web/src/wrapped/info.js';
 import { plain } from '../web/src/wrapped/type.js';
-import { scenesFor } from '../web/src/wrapped/scenes.js';
+import { programs, scenesFor } from '../web/src/wrapped/scenes.js';
 import { genitive, inDays, yearInfo, yearScenes } from '../web/src/wrapped/year.js';
-import { contrasting, huesOf, paletteFrom } from '../web/src/wrapped/palette.js';
 import { recapDays } from '../web/src/pages/stats/recapDays.js';
 import { recapForFriend } from '../web/src/pages/stats/statsMath.js';
 
@@ -40,9 +39,9 @@ test('Stunden landen beim richtigen Wochentag (Server zählt ab Sonntag)', () =>
 
 test('Nur Szenen mit Daten', () => {
   const ids = (data) => scenesFor(storyInfo('week', data, monday, true)).map((scene) => scene.id);
-  assert.deepEqual(ids({ seconds: 0, plays: 1 }), ['auftakt', 'uebersicht']);
+  assert.deepEqual(ids({ seconds: 0, plays: 1 }), ['intro', 'summary']);
   const artists = ['A', 'B', 'C'].map((name) => ({ name, plays: 3, seconds: 600 }));
-  assert.deepEqual(ids({ seconds: 600, plays: 9, topTracks: [track('Eins', 3), track('Zwei', 2, 'c')], topArtists: artists }), ['auftakt', 'minuten', 'song', 'kuenstler', 'lineup', 'uebersicht']);
+  assert.deepEqual(ids({ seconds: 600, plays: 9, topTracks: [track('Eins', 3), track('Zwei', 2, 'c')], topArtists: artists }), ['intro', 'minutes', 'track', 'artist', 'summary']);
 });
 
 test('Namen für die große Schrift', () => {
@@ -66,7 +65,7 @@ test('Hörtage folgen dem Kalender und das Top-Album bleibt auch ohne Bild', () 
   assert.equal(month.days.peak, 11);
   for (const info of [week, month]) {
     assert.equal(info.album.image, null);
-    assert.deepEqual(scenesFor(info).map((scene) => scene.id), ['auftakt', 'tage', 'album', 'uebersicht']);
+    assert.deepEqual(scenesFor(info).map((scene) => scene.id), ['intro', 'days', 'album', 'summary']);
   }
 });
 
@@ -113,25 +112,20 @@ test('Jahr: Kennung ohne Bild lädt nichts, die Szene zeichnet eine Platte', () 
 
 test('Jahr: nur Szenen mit Daten', () => {
   const ids = (recap) => yearScenes(yearInfo(recap)).map((scene) => scene.id);
-  assert.deepEqual(ids(yearOf()), ['intro', 'minutes', 'track', 'streak', 'artist', 'rhythm', 'album', 'summary']);
+  assert.deepEqual(ids(yearOf()), ['intro', 'minutes', 'activity', 'track', 'streak', 'album', 'rhythm', 'artist', 'summary']);
   const empty = recapDays([], new Date(2026, 11, 21));
   assert.deepEqual(ids(yearOf({ ...empty, seconds: 0, weekday: null, artists: [], albums: [], tracks: [] })), ['intro', 'summary']);
 });
 
-test('Landschaft nimmt die Farbe des Bildes, Grau bleibt grau', () => {
-  const filled = (...rgb) => Uint8ClampedArray.from({ length: 36 * 36 * 4 }, (_, i) => [...rgb, 255][i % 4]);
-  const blue = paletteFrom(huesOf(filled(20, 80, 200)));
-  const red = paletteFrom(huesOf(filled(200, 30, 30)));
-  const grey = paletteFrom(huesOf(filled(120, 120, 120)));
-  assert.ok(blue.h > 220 && blue.h < 300);
-  assert.equal(grey.grey, true);
-  assert.equal(contrasting([grey, blue, red], blue), red);
-  assert.equal(contrasting([grey, null], blue), blue);
-  // Heller Himmel (165 von 255): weiße Schrift davor braucht mindestens 3:1 (große Schrift)
+test('Alle Schriftfarben haben mindestens 4,5:1 Kontrast zum Grund des Konturfeldes', () => {
   const light = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-  for (const { ramp } of [blue, red, grey]) {
-    const [r, g, b] = ramp.slice(165 * 3, 165 * 3 + 3);
-    assert.ok(1.05 / (0.2126 * light(r) + 0.7152 * light(g) + 0.0722 * light(b) + 0.05) >= 3);
+  const luminance = (hex) => {
+    const [r, g, b] = hex.match(/../g).map((part) => light(parseInt(part, 16)));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const { id: name, ink, ramp: [paper] } of Object.values(programs).flat()) {
+    const [low, high] = [paper, ink].map((hex) => luminance(hex.slice(1))).sort((a, b) => a - b);
+    assert.ok((high + 0.05) / (low + 0.05) >= 4.5, name);
   }
 });
 

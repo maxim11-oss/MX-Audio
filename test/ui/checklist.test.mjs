@@ -926,7 +926,7 @@ test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', UI, 
     await page.click('.recap-entry:not(.story-entry)');
     await page.waitFor('!!document.querySelector(".recap-content")', 'Vollbild');
     const cards = await page.eval('document.querySelectorAll(".recap-progress li").length');
-    assert.equal(cards, 8);
+    assert.equal(cards, 9);
     for (const [width, height] of [[1280, 720], [420, 933], [360, 640]]) {
       await page.resize(width, height, width < 600);
       await page.click('.recap-controls [aria-label="Pausieren"]');
@@ -1146,8 +1146,10 @@ async function swipeAndTestShare(page, selector, expected) {
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
   await checkPreview(page, '.wrapped-share[open] .ws-preview img', expected);
+  if (process.env.SHOTS) await page.screenshot(`${process.env.SHOTS}/teilen-${expected[0]}.png`);
   await page.click('.ws-actions .ws-send');
   await checkPreview(page, '.ws-preview img', [1080, 1920]);
+  if (process.env.SHOTS) await page.screenshot(`${process.env.SHOTS}/freunde-${expected[0]}.png`);
   await page.click('.ws-compose textarea');
   await page.cdp('Input.insertText', { text: 'Unser Song 🔥' });
   await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End' });
@@ -1180,8 +1182,16 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
       if (period === 'Monat') await pickRange(page, 'Monat');
       const title = period === 'Monat' ? 'Monatsrückblick' : 'Wochenrückblick';
       await page.waitFor(`document.querySelector(".story-entry strong")?.textContent === "${title}"`, period + ' gezeichnet');
+      if (process.env.SHOTS) {
+        await page.run(() => document.querySelector('.story-entry').scrollIntoView({ block: 'center' }));
+        await page.screenshot(`${process.env.SHOTS}/einstieg-${period}.png`);
+      }
       await page.click('.story-entry');
       await page.waitFor('!!document.querySelector(".story-stage canvas")', period + ' geöffnet');
+      if (process.env.SHOTS) {
+        await sleep(1180);
+        await page.screenshot(`${process.env.SHOTS}/auftakt-${period}.png`);
+      }
       // Auftakt, Minuten, Song, Album, Übersicht: Uhr, Künstler und Ranglisten haben hier keine Daten
       assert.equal(await page.eval('document.querySelectorAll(".story-progress li").length'), 5);
       assert.ok(await page.run(() => {
@@ -1219,8 +1229,7 @@ test('Woche und Monat zeigen nur belegte Karten, gleiche Aufnahmen zählen gemei
           const canvas = stage.querySelector('canvas');
           return [stage.clientWidth, stage.clientHeight, canvas.clientWidth, canvas.clientHeight, canvas.width / canvas.height];
         });
-        if (width > height) assert.deepEqual(layout.slice(0, 4), [width, height, width, height]);
-        else assert.ok(Math.abs(layout[0] / layout[1] - 9 / 16) < 0.002);
+        assert.deepEqual(layout.slice(0, 4), [width, height, width, height]);
         assert.ok(Math.abs(layout[4] - layout[2] / layout[3]) < 0.01);
         assert.equal(await page.eval(label), current);
       }

@@ -5,7 +5,6 @@ import { saveImage } from '../native/shareImage.js';
 import { Avatar } from '../ShareSheet.jsx';
 import { sendWrapped, useFriends, useSocialAvailable, watchLists } from '../social.js';
 import { recapForFriend } from '../pages/stats/statsMath.js';
-import { paletteOf } from './palette.js';
 import './card-share.css';
 
 function chatImage(canvas) {
@@ -39,9 +38,9 @@ export default function CardShare({ card, format, onClose }) {
   const [views] = useState(() => new Map());
   if (!views.has(view)) {
     const canvas = showPoster ? card.poster('portrait') : card.make(orientation);
-    views.set(view, { canvas, file: encode(canvas), tone: paletteOf(canvas)?.deep });
+    views.set(view, { canvas, file: encode(canvas) });
   }
-  const { canvas, file, tone } = views.get(view);
+  const { canvas, file } = views.get(view);
   // Das alte Bild bleibt stehen, bis das neue da ist, außer es hat das falsche Format
   const [shown, setShown] = useState(null);
   const preview = shown?.orientation === orientation ? shown : null;
@@ -113,7 +112,7 @@ export default function CardShare({ card, format, onClose }) {
 
   return (
     <Dialog className={format === 'landscape' ? 'wrapped-share ws-wide' : 'wrapped-share'} label="Karte teilen" onClose={back} closeOnBackdrop focusSelf>
-      <div className="ws-body" data-picking={picking} style={{ maxHeight: height, background: tone }}>
+      <div className="ws-body" data-picking={picking} style={{ maxHeight: height }}>
         <div className="ws-head">
           {picking ? 'In MX Audio senden' : 'Karte teilen'}
           <button onClick={back} aria-label={picking ? 'Zurück' : 'Schließen'} disabled={busy}><Icon name="chevron-down" /></button>

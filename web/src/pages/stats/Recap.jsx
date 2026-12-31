@@ -1,10 +1,9 @@
 import CardShare from '../../wrapped/CardShare.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePlayer } from '../../wrapped/usePlayer.js';
-import { still } from '../../wrapped/scenes.js';
+import { entryStyle, still } from '../../wrapped/scenes.js';
 import { yearInfo, yearScenes } from '../../wrapped/year.js';
 import { loadStoryArt } from '../../wrapped/images.js';
-import { useEntryTint } from '../../StatStory.jsx';
 import { YearPoster } from './YearPoster.jsx';
 import { Cover } from '../../Cover.jsx';
 import Dialog from '../../Dialog.jsx';
@@ -15,19 +14,24 @@ import Art from '../../Art.jsx';
 import { NONE } from './common.js';
 import { useLibraryImages } from './useLibraryImages.js';
 import { recapImage, buildRecap } from './statsMath.js';
+// Auch direkt aus dem Chat, bevor die Statistik einmal geöffnet wurde.
+import '../../wrapped/archivo.css';
+import '../../stat-story.css';
+import '../../stats-recap.css';
 
-// ── „Dein Jahr“: dieselbe Bühne wie Woche und Monat (wrapped/usePlayer.js), Szenen in wrapped/year.js ──
+// ── „Dein Jahr“: dieselbe Bühne wie Woche und Monat (wrapped/usePlayer.js), Ablauf in wrapped/scenes.js ──
 
 // Was die Szene zeigt, noch einmal als Text: für Vorleseprogramme und wer die Leinwand nicht sehen kann
 function Words({ scene, info }) {
-  if (scene.id === 'intro') return <h2>{info.title}</h2>;
+  if (scene.id === 'intro') return <h2>{scene.text(info)}</h2>;
   if (scene.id === 'minutes') {
     return (
       <div className="recap-dial">
         <p>{info.minutesLead}</p>
         <h2>{info.minutesText}</h2>
         <p className="recap-name">{info.unit}</p>
-        {info.best && <p>{info.best.lead}: {info.best.text}</p>}
+        {info.minutes >= 60 && <p>{info.timeText}</p>}
+        {info.songsText && <p>{info.songsText}</p>}
       </div>
     );
   }
@@ -35,11 +39,13 @@ function Words({ scene, info }) {
   if (!entries) return <p>{scene.text(info)}</p>;
   return (
     <div className="recap-ranking">
-      <p>{scene.id === 'track' ? info.songsLead : info.artistLead}</p>
+      <p>{scene.id === 'track' ? info.songLead : info.artistLead}</p>
       {!entries[0].image && <span className="cover-empty">Kein Bild</span>}
       <h2>{entries[0].name}</h2>
-      <p>{[entries[0].sub, playsText(entries[0].plays)].filter(Boolean).join(' · ')}</p>
-      {entries.length > 1 && <ol start={2}>{entries.slice(1).map((e, i) => <li key={i}>{[e.name, e.sub, playsText(e.plays)].filter(Boolean).join(' · ')}</li>)}</ol>}
+      <p>{[entries[0].sub || entries[0].time, entries[0].plays > 0 && playsText(entries[0].plays)].filter(Boolean).join(' · ')}</p>
+      {entries.length > 1 && <ol start={2}>{entries.slice(1).map((entry, i) => (
+        <li key={i}>{[entry.name, entry.sub, entry.time, entry.plays && playsText(entry.plays)].filter(Boolean).join(', ')}</li>
+      ))}</ol>}
     </div>
   );
 }
@@ -136,11 +142,10 @@ export function RecapEntry({ data, fm }) {
   const topArtist = useMemo(() => (recap ? recap.artists.slice(0, 1) : NONE), [recap]);
   const top = useLibraryImages('artists', topArtist);
   const face = topArtist[0] && top(topArtist[0]);
-  const tint = useEntryTint(recapImage('artist', face));
   if (!recap) return null;
   return (
     <>
-      <button className="recap-entry recap-year" style={tint} onClick={() => setShown(recap)}>
+      <button className="recap-entry recap-year" style={entryStyle('year')} onClick={() => setShown(recap)}>
         {face && (
           <span className="recap-entry-pic">
             {face.id ? <Cover id={recapImage('artist', face)} size={160} className="round" /> : <Art src={face.image} round />}
