@@ -7,6 +7,16 @@
 
 export const NEWS = [
   {
+    version: '0.10.32',
+    date: '2027-01-01',
+    items: [
+      'Der Rückblick für Woche, Monat und Jahr ist komplett neu: bewegte Farbfelder, große Schrift, Hüllenstapel und Sammelkarten. Dazu kommen fünf eigene Szenen wie „Dein Revier“, „Gipfeltreffen“ und „Unser Server“.',
+      'MX Connect: Titel von einem anderen Gerät holen oder auf eins schicken klappt jetzt auch nach einem Wechsel zwischen WLAN und mobilem Netz. Läuft die Musik am PC, steuert die Benachrichtigung am Handy sie zuverlässig.',
+      'Handy: In Suche und Bibliothek steht oben kein schwarzer Kasten mehr. In der Bibliothek bleibt beim Scrollen nur dein Profilbild stehen.',
+      'Handy: Die Bibliothek lädt nicht mehr bei jedem Start komplett neu, die App ist dadurch schneller bereit.',
+    ],
+  },
+  {
     version: '0.10.31',
     date: '2026-12-29',
     items: [
