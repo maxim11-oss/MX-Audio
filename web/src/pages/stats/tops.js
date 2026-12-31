@@ -2,7 +2,7 @@ import { mergeVersions } from '../../sameSong.js';
 import { timesText } from '../../format.js';
 import { fold } from './coverKey.js';
 import { minutesOf } from './common.js';
-import { combine, groupLists, splitGroups, timeOf } from './statsMath.js';
+import { combine, groupLists, mergedNames, timeOf } from './statsMath.js';
 
 // Die drei Ranglisten der Statistik (Titel, Künstler, Alben), dieselben für die Seite selbst und für „Alle anzeigen“.
 // Titel stehen nach Wiedergaben, Künstler und Alben nach Hörzeit, denn genau diese Zahl steht rechts daneben.
@@ -18,8 +18,7 @@ const byTime = (list) => (list.some((entry) => entry.time > 0) ? [...list].sort(
 const withTime = (list, data) => byTime(list.map((entry) => ({ ...entry, time: timeOf(entry, data) })));
 
 export function myTops(data, fm) {
-  const artists = combine(splitGroups((data?.topArtists || []).map((a) => ({ ...a }))), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name));
-  const albums = combine((data?.topAlbums || []).map((a) => ({ ...a })), (fm?.albums || []).map((a) => ({ name: a.name, artist: a.artist, plays: a.plays, image: a.image })), (a) => `${fold(a.name)}|${fold(a.artist)}`);
+  const { artists, albums } = mergedNames(data, fm);
   // Single und Album zählen als ein Song (sameSong.js), wie Herz und Wiedergaben-Spalte
   const server = mergeVersions(data?.topTracks || [], (t) => t.item).map((t) => ({ name: t.item.Name, artist: t.item.Artists?.join(', ') || t.item.AlbumArtist || '', plays: t.plays, item: t.item }));
   // Last.fm kennt oft nur einen der Künstler („Kalman Chodakiewitz“ statt „Petite Meller, Kalman …“):

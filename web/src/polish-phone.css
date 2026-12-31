@@ -7,9 +7,7 @@
   /* Die Chips bleiben beim Scrollen oben stehen, damit man jederzeit zwischen Playlists, Alben und Künstlern wechselt */
   .music .tabs.shelf {
     position: sticky;
-    top: 0;
     z-index: 4;
-    padding-block: 9px;
     margin-bottom: 0.4rem;
     background: var(--bg);
   }
@@ -31,17 +29,10 @@
   .lib-search input::-webkit-search-cancel-button {
     display: none;
   }
-  /* Sprungziel der Buchstabenleiste: unter den festen Chips, nicht dahinter */
-  .lib-row {
-    scroll-margin-top: 64px;
-  }
   /* Buchstabenleiste am rechten Rand, zwischen Chips und Mini-Player */
   .alpha-rail {
     position: fixed;
-    /* Unter der Sortierzeile: Darüber lag sie auf dem Knopf für Liste und Raster */
-    top: 152px;
     right: 0;
-    bottom: 152px;
     z-index: 5;
     display: flex;
     flex-direction: column;

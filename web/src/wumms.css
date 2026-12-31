@@ -22,11 +22,9 @@
 @media (max-width: 760px) {
   .head-title {
     font: 700 2rem/1.1 var(--display);
-    letter-spacing: -0.025em;
   }
   .section-title {
     font-size: 1.6rem;
-    letter-spacing: -0.02em;
   }
 }
 @media (min-width: 761px) {
@@ -44,21 +42,6 @@
     /* Satter Ton aus Farbton und Sättigung des Covers (--hue, --sat setzt player.css aus --cover-…), mit fester
        Helligkeit von 30 %: kräftig, und weiße Schrift bleibt darauf sicher lesbar. Graue Cover bleiben grau. */
     --np-glow: hsl(var(--hue) calc(62% * var(--sat)) 30%);
-    background: linear-gradient(
-      180deg,
-      var(--np-glow) 0%,
-      color-mix(in srgb, var(--np-glow) 85%, var(--np-top)) 38%,
-      color-mix(in srgb, var(--np-top) 60%, var(--fixed-panel)) 66%,
-      var(--fixed-panel) 94%
-    );
-  }
-  /* Die Schicht über dem bewegten Feld (player-phone.css) dunkelte schon in der Mitte zur Hälfte ab und schluckte die
-     Farbe; jetzt erst unten hinter Regler und Knöpfen */
-  .np-aura::after {
-    background: linear-gradient(180deg, rgb(18 18 18 / 0) 0%, rgb(18 18 18 / 0.22) 50%, var(--fixed-panel) 90%);
-  }
-  .np .np-cover .cover {
-    box-shadow: 0 18px 44px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.35);
   }
   .np .np-title-phone h1 {
     font: 700 1.75rem/1.15 var(--body);

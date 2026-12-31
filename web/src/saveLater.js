@@ -1,6 +1,8 @@
 // Speichern ohne den Haupt-Thread zu stören: Schreibvorgänge warten auf eine Leerlaufphase und werden
 // zusammengelegt; unveränderter Inhalt wird gar nicht erst geschrieben.
 
+import { sleep } from './util.js';
+
 // Führt fn in einer Leerlaufphase aus (spätestens nach timeout ms), sonst nach fallback ms; gibt die Absage zurück
 export function idleLater(fn, timeout = 2000, fallback = 300) {
   if (typeof requestIdleCallback === 'function') {
@@ -10,6 +12,9 @@ export function idleLater(fn, timeout = 2000, fallback = 300) {
   const id = setTimeout(fn, fallback);
   return () => clearTimeout(id);
 }
+
+// Kurze Pause zwischen zwei Abfragen eines Hintergrundlaufs, danach erst in der nächsten Leerlaufphase weiter
+export const breather = () => sleep(400).then(() => new Promise((resolve) => idleLater(resolve, 3000, 0)));
 
 // Ein Schreiber für einen Text: plan() merkt vor (jeder neue Plan ersetzt den alten), geschrieben wird einmal im
 // Leerlauf, flush() schreibt sofort (z. B. beim Verlassen der Seite). Der Text entsteht erst beim Schreiben

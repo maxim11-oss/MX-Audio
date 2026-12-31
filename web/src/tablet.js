@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isNative } from './api.js';
+import { isNarrow } from './narrow.js';
 
 // Tablet: Android-App auf einem Gerät, dessen kürzere Bildschirmseite mindestens 600 CSS-px misst (Xiaomi Pad:
 // 950 px), oder im Browser ein Touch-Bildschirm (grober Zeiger) mit PC-Breite. Das Tablet bekommt das PC-Layout
@@ -29,6 +30,9 @@ export function isTablet() {
 export function touchWide() {
   return document.documentElement.classList.contains('touch') && window.matchMedia('(min-width: 761px)').matches;
 }
+
+// Bedienung mit dem Finger: Handy-Breite oder Touch-Gerät. Nur der PC mit Maus fällt heraus.
+export const handheld = () => isNarrow() || document.documentElement.classList.contains('touch');
 
 // Hochformat am Touch-Tablet (html.touch, 761 bis 1180 px): Die rechte Spalte („Läuft gerade“, Songtext, Warteschlange)
 // liegt dort als Fläche über dem Inhalt (tablet.css) und nimmt der Bibliothek links keinen Platz weg.

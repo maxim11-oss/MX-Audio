@@ -1,5 +1,7 @@
+import { sleep } from '../../util.js';
+
 // Nur lesende Statistikabfragen einmal wiederholen, solange der Zeitraum noch offen ist.
-export async function loadStats(read, active, wait = () => new Promise((resolve) => setTimeout(resolve, 1500))) {
+export async function loadStats(read, active, wait = () => sleep(1500)) {
   try {
     return await read();
   } catch (error) {

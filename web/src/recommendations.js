@@ -4,6 +4,7 @@ import { foldText } from './searchText.js';
 import { oneVersion, versionIndex } from './sameSong.js';
 import { versionKey } from './songVersion.js';
 import { toTrack } from './player/track.js';
+import { sleep } from './util.js';
 
 const GENRES = { fields: 'Genres', enableTotalRecordCount: false };
 const AUDIO = { ...GENRES, includeItemTypes: 'Audio', recursive: true };
@@ -244,14 +245,12 @@ export async function matchingTracks(queue, lookup, related, limit = 60, known =
 export const askRelated = (api, wait = 700) => async (names) =>
   (await api(`/related?${new URLSearchParams([...names.map((name) => ['artist', name]), ['wait', wait]])}`, { timeout: 15000 })).related;
 
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 // Die Auswahl, sonst Jellyfins Mix (nur nach Genre). Wer auf Abspielen drückt, soll nicht warten: Dauert die Auswahl
 // länger als ask ms, wird der Mix schon mitgeholt; nach patience ms zählt, was zuerst fertig ist.
 // fits: Reicht die Auswahl allein? merge(picked, mix): was sonst gespielt wird.
 async function pickOrMix(picking, askMix, { fits, merge, ask = 500, patience = 1500 }) {
   const ready = picking.catch(() => []);
-  let picked = await Promise.race([ready, pause(ask)]);
+  let picked = await Promise.race([ready, sleep(ask)]);
   if (picked && fits(picked)) return picked;
   const mix = askMix();
   mix.catch(() => {});
@@ -259,7 +258,7 @@ async function pickOrMix(picking, askMix, { fits, merge, ask = 500, patience = 1
     if (list.length) return [];
     throw err;
   }));
-  picked ||= await Promise.race([ready, pause(Math.max(0, patience - ask))]);
+  picked ||= await Promise.race([ready, sleep(Math.max(0, patience - ask))]);
   if (picked) return fits(picked) ? picked : withMix(picked);
   const late = ready.then((list) => (fits(list) ? list : withMix(list)));
   const early = mix.then((rows) => {

@@ -21,8 +21,7 @@ export function topView({ view, searching, term, tab, open, onRequestTerm }) {
   else if (view?.type === 'history') top = <History />;
   else if (view?.type === 'stats-top') top = <StatsTop key={view.id} view={view} open={open} />;
   else if (view?.type === 'wanted') top = <WantedAlbum key={view.id} artist={view.artist} title={view.title} album={view.album} open={open} />;
-  else if (view?.type === 'downloads')
-    top = <Downloads open={open} />;
+  else if (view?.type === 'downloads') top = <Downloads />;
   else if (view?.type === 'local') top = <LocalPane />;
   else if (view?.type === 'dna-song') top = <DnaSongPane key={view.id} id={view.songId} name={view.name} imageId={view.imageId} tintId={view.tintId} open={open} />;
   else if (view?.type === 'dna-person') top = <DnaPersonPane key={view.id} keyName={view.key} name={view.name} imageId={view.imageId} tintId={view.tintId} open={open} />;

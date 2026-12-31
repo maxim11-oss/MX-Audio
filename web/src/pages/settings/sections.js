@@ -1,3 +1,6 @@
+import { storedText } from '../../player/storage.js';
+import { foldText } from '../../searchText.js';
+
 // Bereiche der Einstellungen, der zuletzt offene Bereich und die Suche
 // Gespeichert wird wie vorher: dieselben Handler, dieselben Schlüssel (musikapp.crossfade, …).
 
@@ -56,16 +59,19 @@ export function groupEntries(list) {
 export const SECTION_KEY = 'musikapp.settingsSection';
 
 export const readSection = () => {
-  try {
-    const saved = localStorage.getItem(SECTION_KEY);
-    return SECTIONS.some(([id]) => id === saved) ? saved : null;
-  } catch {
-    return null;
-  }
+  const saved = storedText(SECTION_KEY);
+  return SECTIONS.some(([id]) => id === saved) ? saved : null;
 };
 
-// Für die Suche: klein, ohne Akzente und Umlautpunkte („Überblenden“ findet man auch mit „uberblenden“)
-export const fold = (text) =>
-  String(text || '')
-    .toLowerCase()
-    .replace(/ß/g, 'ss')
+export const sectionName = (id) => SECTIONS.find(([key]) => key === id)[1];
+
+// Suche: Einträge, in denen jedes Wort vorkommt (Titel, Erklärung, words, Name des Bereichs); null ohne Suchtext.
+// Akzente und Umlautpunkte zählen nicht („Überblenden“ findet man auch mit „uberblenden“).
+export function findEntries(entries, query) {
+  const terms = foldText(query).split(' ').filter(Boolean);
+  if (!terms.length) return null;
+  return entries.filter((entry) => {
+    const text = foldText(`${entry.title} ${entry.hint} ${entry.words || ''} ${sectionName(entry.section)}`);
+    return terms.every((term) => text.includes(term));
+  });
+}

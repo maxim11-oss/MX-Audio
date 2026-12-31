@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { quiet } from './quiet.js';
+import { sleep } from './util.js';
 
 // Spotify in MX Audio: Abfragen an Spotifys Web-API und der Player, der die Musik im eigenen Fenster
 // abspielt (Web Playback SDK). Der Ton ist geschützt und läuft an Klangregler und Anzeige vorbei.
@@ -197,7 +198,7 @@ export async function play(uri, positionMs = 0) {
       if (mine !== wanted) return undefined;
       if (err.status === 403) throw fail(PROBLEMS.account_error, 403);
       if ((err.status !== 404 && err.status !== 502) || attempt >= waits.length) throw err.status === 404 ? fail('Spotify findet MX Audio nicht als Abspielgerät. Versuch es gleich noch einmal.', 404) : err;
-      if (waits[attempt]) await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
+      if (waits[attempt]) await sleep(waits[attempt]);
       else {
         player?.disconnect();
         player = null;

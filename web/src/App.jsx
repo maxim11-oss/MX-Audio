@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { PlayerProvider, usePlayer } from './player.jsx';
+import { PlayerProvider, usePlayerValue } from './player.jsx';
 import PlayerSlot from './PlayerSlot.jsx';
 import UpdateNotice from './UpdateNotice.jsx';
 import VideoLayer from './VideoLayer.jsx';
@@ -33,7 +33,8 @@ const Safe = ({ name, children }) => (
 
 // Im Fenstertitel steht der laufende Titel
 function WindowTitle() {
-  const { track, playing } = usePlayer();
+  const track = usePlayerValue((p) => p.track);
+  const playing = usePlayerValue((p) => p.playing);
   useEffect(() => {
     document.title = track && playing ? `${track.name} · ${track.artist}` : 'MX Audio';
   }, [track, playing]);

@@ -12,6 +12,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "StatsWidget")
 public class StatsWidgetPlugin extends Plugin {
 
+    /** Was die Widgets zuletzt gezeichnet haben, mit dem Wochentag: Heute ist hervorgehoben */
+    private String drawn;
+
     /** placed: liegt ein Widget auf dem Startbildschirm; coverId: welches Cover schon gespeichert ist */
     @PluginMethod
     public void status(PluginCall call) {
@@ -21,13 +24,20 @@ public class StatsWidgetPlugin extends Plugin {
         call.resolve(result);
     }
 
-    /** cover fehlt: das gespeicherte Cover gilt weiter. coverId leer: kein Cover */
+    /** cover fehlt: das gespeicherte Cover gilt weiter. coverId leer: kein Cover. Gezeichnet wird nur, was sich geändert hat */
     @PluginMethod
     public void set(PluginCall call) {
-        Context context = getContext();
+        Context context = getContext().getApplicationContext();
         String week = call.getString("week");
         if (week == null) {
             call.reject("Woche fehlt");
+            return;
+        }
+        String cover = call.getString("cover");
+        call.getData().remove("cover");
+        String next = StatsWidgetData.today() + call.getData().toString();
+        if (cover == null && next.equals(drawn)) {
+            call.resolve();
             return;
         }
         int accent;
@@ -36,23 +46,26 @@ public class StatsWidgetPlugin extends Plugin {
         } catch (IllegalArgumentException e) {
             accent = 0xFF1ED760;
         }
+        drawn = null;
         try {
             String coverId = call.getString("coverId", "");
-            String cover = call.getString("cover");
             if (coverId.isEmpty() || cover != null) StatsWidgetData.saveCover(context, coverId, cover);
             StatsWidgetData.save(context, week, call.getInt("seconds", 0), call.getString("days", ""), call.getString("song", ""), call.getInt("plays", 0), accent);
+            StatsWidget.refreshAll(context);
+            drawn = next;
         } catch (Exception e) {
             call.reject("Widget nicht aktualisiert: " + e.getMessage());
             return;
         }
-        StatsWidget.refreshAll(context);
         call.resolve();
     }
 
     @PluginMethod
     public void clear(PluginCall call) {
-        StatsWidgetData.clear(getContext());
-        StatsWidget.refreshAll(getContext());
+        Context context = getContext().getApplicationContext();
+        drawn = null;
+        StatsWidgetData.clear(context);
+        StatsWidget.refreshAll(context);
         call.resolve();
     }
 }

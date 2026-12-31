@@ -1,7 +1,9 @@
 import { flushSync } from 'react-dom';
 import { EASE } from '../motion.js';
 import { knownArt } from '../playlistArt.jsx';
+import { handheld } from '../tablet.js';
 import { measureCover } from '../tint.js';
+import { calm, sleep } from '../util.js';
 import { fieldTone } from './Farbfeld.jsx';
 
 // Album oder Playlist öffnen am Handy und Touch-Tablet (D-plus, 22.12.2026): Die Karte selbst wird zur Seite. Cover und
@@ -30,12 +32,9 @@ const WAIT_IMAGE_MS = 8000;
 const WAIT_COLOR_MS = 50;
 const ART = ':is(.cover, .mix-art, .liked-art)';
 const TYPES = new Set(['album', 'playlist', 'favorites', 'spotify-album', 'spotify-playlist', 'spotify-liked']);
-const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-const phone = window.matchMedia('(max-width: 760px)');
-const handheld = () => phone.matches || document.documentElement.classList.contains('touch');
 
 export const blendsOpen = (view) => TYPES.has(view?.type) && !handheld();
-export const fliesOpen = (view) => TYPES.has(view?.type) && handheld() && !calm.matches && typeof Element.prototype.animate === 'function';
+export const fliesOpen = (view) => TYPES.has(view?.type) && handheld() && !calm() && typeof Element.prototype.animate === 'function';
 
 // Nicht jeder Aufrufer reicht das Cover mit (Seitenleiste, Bibliothek): Dann zählt das Bild im zuletzt gedrückten Knopf
 let press = { node: null, at: 0 };
@@ -102,7 +101,7 @@ function cloth(view, source) {
   // Rechnet nebenbei das weiche Farbfeld im Kopf fertig, sonst blendete es erst nach der Landung auf
   // Nur die Albumseite hat das Farbfeld; Playlists tragen die gemessene Farbe selbst (tint.js)
   const color = !imageId ? null : view.type === 'album' ? fieldTone(imageId) : measureCover(imageId).then((found) => found?.color);
-  const tone = Promise.race([color?.catch(() => null), new Promise((r) => setTimeout(r, WAIT_COLOR_MS))]).then((found) => {
+  const tone = Promise.race([color?.catch(() => null), sleep(WAIT_COLOR_MS)]).then((found) => {
     if (found) sheet.style.backgroundColor = found;
   });
   return {
@@ -153,7 +152,7 @@ function whenHead(alive) {
 
 const imagesReady = (target) => {
   const images = target.matches('img') ? [target] : [...target.querySelectorAll('img')];
-  return Promise.race([Promise.all(images.map((image) => (image.complete ? null : image.decode().catch(() => {})))), new Promise((r) => setTimeout(r, WAIT_IMAGE_MS))]);
+  return Promise.race([Promise.all(images.map((image) => (image.complete ? null : image.decode().catch(() => {})))), sleep(WAIT_IMAGE_MS)]);
 };
 
 // Ein Lauf zur Zeit: Der nächste Klick, Scrollen oder eine neue Fenstergröße räumt den alten sofort weg
@@ -248,7 +247,7 @@ export function openFlight(update, view, given) {
     sheet?.grow(from);
     document.body.append(ghost);
     source.style.visibility = 'hidden';
-    await new Promise((r) => setTimeout(r, COVERED_MS));
+    await sleep(COVERED_MS);
     if (!run.alive()) return;
     show(Math.max(120, end - performance.now()));
     const target = await whenHead(run.alive);
@@ -329,7 +328,7 @@ export function blend(update, imageId) {
   const run = begin();
   run.onStop(() => {
     flushSync(update);
-    if (calm.matches) return;
+    if (calm()) return;
     const shown = [...document.querySelectorAll(".music > [class^='view-'], .music .pane:not([hidden])")].filter((e) => e.offsetParent);
     for (const element of shown) {
       for (const old of element.getAnimations()) old.cancel();
@@ -340,5 +339,5 @@ export function blend(update, imageId) {
     run.stop();
     return;
   }
-  Promise.race([measureCover(imageId), new Promise((r) => setTimeout(r, 80))]).then(run.stop, run.stop);
+  Promise.race([measureCover(imageId), sleep(80)]).then(run.stop, run.stop);
 }

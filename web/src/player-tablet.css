@@ -69,15 +69,9 @@
     opacity: 1;
   }
 }
-@media (min-width: 761px) and (orientation: landscape) {
-  html.touch .np:not(.np-kino) {
-    padding: 1.25rem 2rem;
-  }
-}
 @media (min-width: 761px) and (orientation: portrait) {
   html.touch .np:not(.np-kino) {
     grid-template-rows: minmax(0, 1fr);
-    padding: 1.25rem 2rem 1.5rem;
     overflow: hidden;
   }
 }
@@ -143,10 +137,8 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    max-width: 46rem;
     height: 100%;
     max-height: none;
-    gap: 1rem;
     margin: 0 auto;
   }
 }
@@ -163,7 +155,6 @@
      höher als der Bildschirm, Radio und Schlummern ragten unten heraus. Die Spalte (Cover und alles darunter) wird etwas
      schmaler, die Abstände kleiner, der Titel zeigt wie am PC höchstens zwei Zeilen. */
   html.touch .np:not(.np-kino) .np-main .np-stage {
-    width: min(100%, 44dvh);
     gap: 0.6rem;
   }
   html.touch .np:not(.np-kino) .np-main .np-stage .player-clamp {
@@ -549,10 +540,6 @@
     border-radius: 1px;
     background: var(--ink);
   }
-  html.touch .np .np-side .tabs button {
-    min-height: 48px;
-    padding-inline: 1.1rem;
-  }
 }
 @media (min-width: 761px) and (orientation: landscape) {
   /* Oben rechts liegt der Schließen-Knopf; die Reiter bleiben links davon */
@@ -595,28 +582,6 @@
   html.touch .np .np-nolyrics {
     gap: 1.5rem;
     padding: 0.75rem 0 2rem;
-  }
-  html.touch .np .np-nolyrics-card {
-    align-items: flex-start;
-    gap: 0.25rem;
-    padding: 0;
-    background: none;
-    text-align: left;
-  }
-  html.touch .np .np-nolyrics-icon {
-    display: none;
-  }
-  html.touch .np .np-nolyrics-card .link {
-    margin: 0;
-    padding: 0;
-    color: color-mix(in srgb, var(--ink) 70%, transparent);
-    font-weight: 600;
-    text-decoration: none;
-  }
-  html.touch .np .np-nolyrics-title {
-    margin: 0;
-    color: var(--ink);
-    letter-spacing: 0;
   }
 }
 

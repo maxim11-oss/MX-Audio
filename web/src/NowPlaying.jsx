@@ -26,7 +26,7 @@ import { useCoverColorsOn } from './konzept/useCoverColorsOn.js';
 import { prepareCoverFlight } from './konzept/coverFlight.js';
 import { clearMotion, slideIn, slideOut, swipe as fingerSwipe } from './swipe.js';
 import { useNarrow } from './narrow.js';
-import { isTablet, touchWide, useTablet } from './tablet.js';
+import { handheld, isTablet, useTablet } from './tablet.js';
 import './tablet-player.css';
 import { tap } from './haptics.js';
 import { useQueueSheet } from './queueGestures.js';
@@ -47,7 +47,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const opened = useRef(track?.id);
   // Am Handy und am Touch-Tablet gleitet der Player von unten herein. Damit das flüssig bleibt, entsteht beim Öffnen
   // nur der erste Bildschirm; Karten, Farbfeld, Schein und Bass-Puls kommen erst, wenn er oben steht (settled).
-  const [settled, setSettled] = useState(() => !(window.matchMedia('(max-width: 760px)').matches || touchWide()) || calm());
+  const [settled, setSettled] = useState(() => !handheld() || calm());
   const source = useSource(track?.spotify || track?.local || !settled ? null : track?.id);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
@@ -64,7 +64,9 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   const coverBox = useRef(null);
   const aura = useRef(null);
   const flowBox = useRef(null);
-  usePulse(p.analyser, (lively || flowing) && p.playing && !sheet, [coverBox, flowBox]);
+  // past: Am Handy sind Cover und Bedienelemente nach oben hinausgescrollt; dann ruht auch der Puls
+  const [past, setPast] = useState(false);
+  usePulse(p.analyser, (lively || flowing) && p.playing && !sheet && !past, [coverBox, flowBox]);
   const [inlineLyrics, toggleLyrics] = useInlineLyrics(coverBox);
   // Wischen neben dem Cover (Titelblock, Songtext): nach links zeigt den Songtext, nach rechts wieder das große Cover
   const area = useRef(null);
@@ -101,7 +103,6 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // Am Handy scrollt der Player senkrecht: oben die Bedienelemente, darunter Karten (PlayerDepth.jsx)
   const scroller = useRef(null);
   const controls = useRef(null);
-  const [past, setPast] = useState(false);
   // Erst abräumen, dann den Zustand sofort umschalten, damit die Seite nicht noch einmal aufblitzt
   const dropSheet = () => {
     flushSync(() => setSheet(false));
@@ -394,8 +395,5 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   );
 }
 
-// Andere Dateien holen diese Teile weiterhin hier ab (PlayerBar.jsx, NowPanel.jsx, …); sie wohnen jetzt in nowplaying/
+// Der Songtext der rechten Spalte kommt mit derselben Datei (PlayerBar.jsx, loadNow)
 export { Lyrics } from './nowplaying/Lyrics.jsx';
-export { QueueActions } from './nowplaying/Upcoming.jsx';
-export { sourceLine, useSource } from './nowplaying/source.js';
-export { saveQueueAsPlaylist } from './nowplaying/queueSave.js';

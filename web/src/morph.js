@@ -1,4 +1,6 @@
 import { flushSync } from 'react-dom';
+import { handheld } from './tablet.js';
+import { calm } from './util.js';
 
 // Ein Wechsel, bei dem ein Bild sichtbar mitwandert: das Cover aus dem Raster in den Kopf des Albums, das kleine
 // Cover der Player-Leiste in den großen Player – und wieder zurück. Der Browser blendet dabei alt und neu über
@@ -7,12 +9,10 @@ import { flushSync } from 'react-dom';
 //   to     – liefert das Element, das es im neuen Zustand trägt
 //   target – Auswahl des Ziels, das seinen Namen aus dem Stylesheet hat; es gibt ihn ab, solange ein anderes
 //            Element ihn trägt, denn jeder Name darf nur einmal auf der Seite stehen
-const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 // Am Handy keine View Transitions: Der Browser fotografiert dafür die ganze Seite ab, das ruckelt auf dem Telefon
 // und klappt mit dem großen Player (Vollbild-Dialog) nicht. Dort tragen leichte CSS-Animationen den Wechsel
 // (Ansichten blenden ein, der große Player gleitet von unten herein, siehe phone.css). Dasselbe gilt am Touch-
 // Tablet (html.touch, main.jsx): Der WebView fotografiert dort die ganze Seite genauso ungern ab.
-const phone = window.matchMedia('(max-width: 760px)');
 // Die Linux-App wechselt ebenfalls ohne: Beim Abfotografieren der Seite scheitert dort die Grafik
 // (SurfaceSavedFrame "copy output result is empty" im Protokoll) und das Bild flackert.
 const linuxApp = /Linux/.test(navigator.userAgent) && /Electron\//.test(navigator.userAgent);
@@ -40,7 +40,7 @@ function passClick(transition) {
 }
 
 export function morph(update, { name, from, to, target } = {}) {
-  if (!document.startViewTransition || linuxApp || calm.matches || phone.matches || document.documentElement.classList.contains('touch')) {
+  if (!document.startViewTransition || linuxApp || calm() || handheld()) {
     update();
     return;
   }

@@ -5,7 +5,7 @@ import { jf } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
 import { Bars, isLive } from '../FriendActivity.jsx';
-import { ago, serverTime, timesText } from '../format.js';
+import { ago, count, playsText, plural, serverTime, timesText } from '../format.js';
 import { Icon } from '../icons.jsx';
 import Menu from '../Menu.jsx';
 import { PlaylistArt } from '../playlistArt.jsx';
@@ -27,7 +27,6 @@ import { songWho, useWho, whoProps } from './music/PlaysWho.jsx';
 // verschwinden bei fremden Profilen; beim eigenen steht dort ein kurzer Hinweis mit der passenden Aktion.
 
 const since = (at) => new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
-const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export default function Profile({ id, single, full, onBack, onMessage, onGone, open }) {
   const state = useProfile(id);
@@ -116,6 +115,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
   const hasCommon = commonArtists.length > 0 || commonTracks.length > 0 || Boolean(tip);
   const first = profile.name;
   const now = profile.now;
+  const play = (track) => playTrackById(player, track.id, track, { label: 'Von ' + first, name: first });
   const share = (patch) => saveMe(patch).then(() => loadProfile(id)).catch((err) => notice(socialErrorText(err), 3000));
 
   const confirm = async () => {
@@ -137,8 +137,8 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
 
   // Nur Zahlen, die es wirklich gibt: Playlists im Profil, bei dir die Freunde, bei Freunden seit wann
   const facts = [
-    playlists.length > 0 && count(playlists.length, 'öffentliche Playlist', 'öffentliche Playlists'),
-    isMe && friends.length > 0 && count(friends.length, 'Freund', 'Freunde'),
+    playlists.length > 0 && plural(playlists.length, 'öffentliche Playlist', 'öffentliche Playlists'),
+    isMe && friends.length > 0 && plural(friends.length, 'Freund', 'Freunde'),
     !isMe && profile.since && `Freunde seit ${since(profile.since)}`,
   ].filter(Boolean);
 
@@ -230,7 +230,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
               {isMe && <Visible name="Hört gerade" checked={profile.showNow !== false} onChange={(on) => share({ showNow: on })} />}
             </div>
             {hasNow ? (
-              <button className="prof-now" onClick={() => playTrackById(player, now.item.id, now.item, { label: 'Von ' + first, name: first })} title="Abspielen">
+              <button className="prof-now" onClick={() => play(now.item)} title="Abspielen">
                 <Cover key={now.item.id} id={now.item.hasImage ? now.item.albumId : null} size={240} />
                 <span className="track-title">
                   <strong className={isLive(now) ? 'live' : undefined}>
@@ -319,17 +319,9 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
             </div>
             <ol className="px-tracks">
               {top.tracks.map((track, i) => (
-                <li key={track.id}>
-                  <button onClick={() => playTrackById(player, track.id, track, { label: 'Von ' + first, name: first })} title="Abspielen">
-                    <span className="px-no">{i + 1}</span>
-                    <Cover id={track.hasImage ? track.albumId : null} size={96} />
-                    <span className="track-title">
-                      <strong>{track.name}</strong>
-                      <small>{track.artist}</small>
-                    </span>
-                    <Plays n={track.plays} who={whoProps(showWho, { key: track.id, load: songWho(track.id) })} />
-                  </button>
-                </li>
+                <SongLine key={track.id} track={track} no={i + 1} onPlay={play}>
+                  <Plays n={track.plays} who={whoProps(showWho, { key: track.id, load: songWho(track.id) })} />
+                </SongLine>
               ))}
             </ol>
           </section>
@@ -370,16 +362,9 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
                 <h4>Titel</h4>
                 <ul className="px-tracks px-plain">
                   {commonTracks.map((track) => (
-                    <li key={track.id}>
-                      <button onClick={() => playTrackById(player, track.id, track, { label: 'Von ' + first, name: first })} title="Abspielen">
-                        <Cover id={track.hasImage ? track.albumId : null} size={96} />
-                        <span className="track-title">
-                          <strong>{track.name}</strong>
-                          <small>{track.artist}</small>
-                        </span>
-                        <Pair entry={track} friend={{ id, name: first }} who={whoProps(showWho, { key: `common-${track.id}`, people: pairPeople(track, me.profile, { id, name: first }) })} />
-                      </button>
-                    </li>
+                    <SongLine key={track.id} track={track} onPlay={play}>
+                      <Pair entry={track} friend={{ id, name: first }} who={whoProps(showWho, { key: `common-${track.id}`, people: pairPeople(track, me.profile, { id, name: first }) })} />
+                    </SongLine>
                   ))}
                 </ul>
               </>
@@ -388,16 +373,9 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
               <>
                 <h4>Tipp von {first}</h4>
                 <ul className="px-tracks px-plain">
-                  <li>
-                    <button onClick={() => playTrackById(player, tip.id, tip, { label: 'Von ' + first, name: first })} title="Abspielen">
-                      <Cover id={tip.hasImage ? tip.albumId : null} size={96} />
-                      <span className="track-title">
-                        <strong>{tip.name}</strong>
-                        <small>{tip.artist}</small>
-                      </span>
-                      <Plays n={tip.plays} />
-                    </button>
-                  </li>
+                  <SongLine track={tip} onPlay={play}>
+                    <Plays n={tip.plays} />
+                  </SongLine>
                 </ul>
               </>
             )}
@@ -419,16 +397,9 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
             ) : (
               <ul className="prof-recent">
                 {recent.map((entry, i) => (
-                  <li key={`${entry.track.id}-${i}`}>
-                    <button onClick={() => playTrackById(player, entry.track.id, entry.track, { label: 'Von ' + first, name: first })} title="Abspielen">
-                      <Cover id={entry.track.hasImage ? entry.track.albumId : null} size={96} />
-                      <span className="track-title">
-                        <strong>{entry.track.name}</strong>
-                        <small>{entry.track.artist}</small>
-                      </span>
-                      <span className="prof-when">{ago(serverTime(entry.at))}</span>
-                    </button>
-                  </li>
+                  <SongLine key={`${entry.track.id}-${i}`} track={entry.track} onPlay={play}>
+                    <span className="prof-when">{ago(serverTime(entry.at))}</span>
+                  </SongLine>
                 ))}
               </ul>
             )}
@@ -499,11 +470,28 @@ function Loading({ id, isMe, name }) {
   );
 }
 
+// Ein Titel in einer Liste des Profils; ein Tipp spielt ihn ab. no: Platz davor, children: was rechts steht
+function SongLine({ track, no, onPlay, children }) {
+  return (
+    <li>
+      <button onClick={() => onPlay(track)} title="Abspielen">
+        {no && <span className="px-no">{no}</span>}
+        <Cover id={track.hasImage ? track.albumId : null} size={96} />
+        <span className="track-title">
+          <strong>{track.name}</strong>
+          <small>{track.artist}</small>
+        </span>
+        {children}
+      </button>
+    </li>
+  );
+}
+
 // Wiedergaben dieses Monats, klein und gedämpft rechts in der Zeile (ältere Antworten ohne Zahl: nichts)
 function Plays({ n, who }) {
   if (!Number.isFinite(n)) return null;
   return (
-    <span className={who ? 'prof-plays stat-who' : 'prof-plays'} title={`${n} ${n === 1 ? 'Wiedergabe' : 'Wiedergaben'}`} {...(who || {})}>
+    <span className={who ? 'prof-plays stat-who' : 'prof-plays'} title={playsText(n)} {...(who || {})}>
       {timesText(n)}
     </span>
   );
@@ -520,16 +508,15 @@ const pairPeople = (entry, mine, friend) => [
 // Beide Zahlen in zwei festen Spalten: deine, dann die des Freundes (die Bilder dazu stehen einmal über den Spalten).
 // Die größere ist weiß. Antippen zeigt sie groß wie überall (Wer wie oft gehört hat).
 function Pair({ entry, friend, who }) {
-  const fmt = (n) => n.toLocaleString('de-DE');
   return (
     <span className="prof-pair stat-who" title={`Du ${timesText(entry.mine)}, ${friend.name} ${timesText(entry.theirs)}`} {...who}>
       <span className={entry.mine >= entry.theirs ? 'most' : undefined}>
         <span className="soc-sr">Du </span>
-        {fmt(entry.mine)}
+        {count(entry.mine)}
       </span>
       <span className={entry.theirs >= entry.mine ? 'most' : undefined}>
         <span className="soc-sr">{friend.name} </span>
-        {fmt(entry.theirs)}
+        {count(entry.theirs)}
       </span>
     </span>
   );

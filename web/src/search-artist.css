@@ -80,9 +80,6 @@
 .artist-more {
   padding-left: 0;
 }
-.follow {
-  display: none;
-}
 .artist-about {
   overflow: hidden;
   border-radius: 8px;
@@ -117,26 +114,6 @@
 
 @media (max-width: 760px) {
   /* Kopf der Künstlerseite: kuenstler-plus.css */
-
-  /* Aktionsreihe: Folgen links, Zufällig und der große Abspielknopf rechts (Reihenfolge aus app.css) */
-  .detail .actions > .follow {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 32px;
-    margin-right: 0.5rem;
-    padding: 0 1rem;
-    border: 1px solid color-mix(in srgb, var(--ink) 55%, transparent);
-    border-radius: 999px;
-    background: none;
-    color: var(--ink);
-    font-size: 0.85rem;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  .detail .actions > .follow[aria-pressed='true'] {
-    border-color: var(--ink);
-  }
 
   /* Diskografie-Chips ohne Zusatzabstand vor der Reihe */
   .tabs.shelf + .grid.swipe {

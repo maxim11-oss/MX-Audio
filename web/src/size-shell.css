@@ -85,11 +85,6 @@
     max-height: calc(100vh - var(--bar-h) - 16px);
   }
 
-  /* ── Zone unter den Flächen: Player-Leiste 100 px hoch (Spotify 90, Maxim wollte sie größer) ─ */
-  html:not(.touch) footer.player {
-    height: 100px;
-  }
-
   /* ── Rechte Spalte: Innenabstände 20 px ─────────────────── */
   html:not(.touch) .panel-head,
   html:not(.touch) .lyrics-dock header {
@@ -101,9 +96,6 @@
   html:not(.touch) .now-panel-body {
     gap: 1.25rem;
     padding: 0.25rem 1.25rem 1.25rem;
-  }
-  html:not(.touch) .now-panel-source {
-    margin-top: -0.9rem;
   }
   html:not(.touch) .now-panel-next {
     padding: 1.25rem;

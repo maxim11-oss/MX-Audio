@@ -33,15 +33,3 @@ export function recapDays(perDay, now = new Date()) {
   const format = (time) => new Date(time).toLocaleDateString('de', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
   return { weekdays, months, streak, count: days.size, daily, best, period: `${format(start)} – ${format(end)}` };
 }
-
-// Gemeinsame Geometrie für die Story und das exportierte Poster. Oben beginnt der älteste Tag.
-export function yearRing(daily) {
-  const peak = Math.max(1, ...daily);
-  return daily.map((seconds, i) => {
-    const angle = i * 2 * Math.PI / daily.length;
-    const x = Math.sin(angle);
-    const y = -Math.cos(angle);
-    const radius = seconds ? 158 + 39 * Math.sqrt(seconds / peak) : 152;
-    return { x1: x * 146, y1: y * 146, x2: x * radius, y2: y * radius, active: seconds > 0 };
-  });
-}

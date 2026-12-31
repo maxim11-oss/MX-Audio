@@ -8,6 +8,7 @@ import { localImage } from '../offline.js';
 import { openStats } from '../statsLink.js';
 import { currentAccent, visibleAccent } from '../theme.js';
 import { widgetWeek } from '../widgetWeek.js';
+import { base64 } from './base64.js';
 import { jellyfinSession } from './files.js';
 
 const StatsWidget = registerPlugin('StatsWidget');
@@ -22,13 +23,7 @@ async function image(id) {
   if (!src) return null;
   const res = await fetch(src);
   if (!res.ok) throw new Error(`Cover: ${res.status}`);
-  const blob = await res.blob();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',')[1] || null);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+  return (await base64(await res.blob())) || null;
 }
 
 // always: auch ohne Widget auf dem Startbildschirm, damit ein neues gleich Zahlen hat

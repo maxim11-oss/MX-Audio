@@ -1,5 +1,6 @@
 // Kleinteile, die fast alle Ansichten der Musikseite brauchen
 import { RETRY } from './loading.jsx';
+import { storedText } from '../../player/storage.js';
 
 export const TRACK_SORT = 'ParentIndexNumber,IndexNumber,SortName';
 export const imageOf = (item) => (item.ImageTags?.Primary ? item.Id : null);
@@ -44,18 +45,8 @@ export const PLAYED = { includeItemTypes: 'Audio', recursive: true, filters: 'Is
 
 export const ALBUM_LAYOUTS = [['grid'], ['list']];
 
+// Eine gemerkte Wahl (Text), sofern es sie noch gibt
 export function remembered(key, choices, fallback) {
-  try {
-    const value = localStorage.getItem(key);
-    return choices.some(([id]) => id === value) ? value : fallback;
-  } catch {
-    return fallback;
-  }
-}
-export function remember(key, value) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Ohne Speicher beginnt die App beim nächsten Mal auf dem ersten Reiter
-  }
+  const value = storedText(key);
+  return choices.some(([id]) => id === value) ? value : fallback;
 }

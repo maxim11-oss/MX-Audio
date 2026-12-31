@@ -1,4 +1,5 @@
 // Aufbereitung des Songtexts für die Anzeige. Rein, ohne React, damit es sich testen lässt.
+import { activeLineAt } from './lyricsLine.js';
 
 // Ab dieser Länge (Sekunden) ist eine Stelle ohne Gesang ein Zwischenspiel mit eigener Zeile, darunter nur ein Absatz
 export const PAUSE_MIN = 4;
@@ -59,4 +60,51 @@ export function withEarly(lines, base, position, early, lead = 0.25) {
   const line = early && lines[early.index];
   if (!line || early.index <= base || position < early.position) return base;
   return line.at - lead - position < 0.6 ? early.index : base;
+}
+
+// Vorlauf wie in activeLineAt
+const LEAD = 0.25;
+
+// Die laufende Zeile als Speicher für useSyncExternalStore: get() liefert ihren Index (-1 davor oder ohne Zeiten), Bescheid
+// gibt es bei jeder neuen Stelle und wenn der Wecker auf den Beginn der nächsten Zeile klingelt. progress: Speicher der Stelle
+// (player/progress.js). early: Ablage der vorgezogenen Zeile; sie überdauert eine Pause.
+export function lineStore(progress, { lines, synced }, playing, early) {
+  return {
+    get() {
+      if (!synced) return -1;
+      const { position } = progress.get();
+      const base = activeLineAt(lines, position, LEAD);
+      return early.current?.lines === lines ? withEarly(lines, base, position, early.current, LEAD) : base;
+    },
+    subscribe(listener) {
+      if (!synced) return () => {};
+      let timer;
+      let position;
+      const arm = () => {
+        clearTimeout(timer);
+        ({ position } = progress.get());
+        const index = activeLineAt(lines, position, LEAD) + 1;
+        if (!playing || !lines[index]) return;
+        const wait = (lines[index].at - LEAD - position) * 1000;
+        // Weiter weg kommt vorher noch eine neue Stelle
+        if (wait > 600) return;
+        const from = position;
+        timer = setTimeout(() => {
+          early.current = { lines, index, position: from };
+          listener();
+        }, wait);
+      };
+      arm();
+      const off = progress.subscribe(() => {
+        // Nur die Dauer hat sich geändert: Der Wecker läuft weiter, neu gestellt käme er zu spät
+        if (Object.is(progress.get().position, position)) return;
+        arm();
+        listener();
+      });
+      return () => {
+        off();
+        clearTimeout(timer);
+      };
+    },
+  };
 }

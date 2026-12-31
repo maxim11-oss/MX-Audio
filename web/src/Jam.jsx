@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { jf } from './api.js';
 import { deviceId, useDevices } from './devices.js';
+import { plural } from './format.js';
 import { followHere, jamState, joinJam, leaveJam, refreshJam, reportJam, startJam, useJam, wishTrack } from './jam.js';
 import { correctionGap, DRIFT_S, expectedSeconds, freshWishes, hostMoved, hostReport, leads, overdue, pace, syncPlan } from './jamSync.js';
 import { castTrack, toTrack, usePlayerActions, usePlayerValue } from './player.jsx';
@@ -366,7 +367,7 @@ export function JamSection() {
                 ? 'Du bist auf einem anderen Gerät dabei.'
                 : `Du hörst mit${others.length ? `, zusammen mit ${names(others)}` : ''}. Wünsche über „Zur Jam hinzufügen“ im Titelmenü.`}
           </small>
-          {jam.queue.length > 0 && <small>{jam.queue.length === 1 ? '1 Wunsch wartet' : `${jam.queue.length} Wünsche warten`}</small>}
+          {jam.queue.length > 0 && <small>{plural(jam.queue.length, 'Wunsch wartet', 'Wünsche warten')}</small>}
         </div>
         {!jam.isHost && !here ? (
           <button className="jam-btn" onClick={act(followHere)}>

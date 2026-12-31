@@ -2,6 +2,8 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fromEntry } from '../../playsFrom.js';
 import { api, jf } from '../../api.js';
+import { store, storedList } from '../../player/storage.js';
+import { tracksOf } from '../../tracksOf.js';
 import { fillRecent, missingIds } from '../../recentFill.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
@@ -16,7 +18,7 @@ import { PlaylistArt } from '../../playlistArt.jsx';
 import { TrackList } from './TrackList.jsx';
 import { PlayButtons } from './PlayButtons.jsx';
 import { useTint } from '../../tint.js';
-import { TRACK_SORT, imageOf, Status } from './shared.jsx';
+import { imageOf, Status } from './shared.jsx';
 import { useLoad } from './loading.jsx';
 import { AlbumGrid, ArtistGrid, allArtistSongs, ArtistRow } from './Grids.jsx';
 import { SpotifySearch } from './lazy.js';
@@ -41,21 +43,8 @@ export const SPOTIFY_UI = { TrackList, PlayButtons, Status };
 // Höchstens zehn Einträge, der neueste zuerst; liegt nur im Speicher dieses Geräts.
 const RECENT_KEY = 'musikapp.recentSearch';
 const RECENT_TYPES = { album: 'Album', artist: 'Künstler', playlist: 'Playlist', genre: 'Genre' };
-function readRecent() {
-  try {
-    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
-function writeRecent(list) {
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
-  } catch {
-    // Ohne Speicher gibt es keine Liste der letzten Suchen
-  }
-}
+const readRecent = () => storedList(RECENT_KEY);
+const writeRecent = (list) => store(RECENT_KEY, list);
 export function rememberSearch(term, view) {
   const entry = RECENT_TYPES[view?.type] ? { type: view.type, id: view.id, name: view.name, imageId: view.imageId || null } : { term };
   const same = (e) => (entry.term ? e.term?.toLowerCase() === entry.term.toLowerCase() : e.id === entry.id);
@@ -197,13 +186,8 @@ function TopResult({ hit, term, songs, open }) {
       if (kind === 'song') {
         player.playTracks(songs.map(toTrack), Math.max(0, songs.indexOf(item)), { from: { label: 'Aus der Suche', name: term } });
       } else {
-        const data =
-          kind === 'artist'
-            ? await allArtistSongs(item.Id)
-            : kind === 'album'
-              ? await jf('Items', { parentId: item.Id, includeItemTypes: 'Audio', sortBy: TRACK_SORT })
-              : await jf(`Playlists/${item.Id}/Items`, { limit: 5000 });
-        player.playTracks(data.Items.map(toTrack), 0, { from: fromEntry({ type: kind, id: item.Id, name: item.Name }) });
+        const items = kind === 'artist' ? (await allArtistSongs(item.Id)).Items : await tracksOf({ type: kind, id: item.Id });
+        player.playTracks(items.map(toTrack), 0, { from: fromEntry({ type: kind, id: item.Id, name: item.Name }) });
       }
       setState(null);
     } catch {

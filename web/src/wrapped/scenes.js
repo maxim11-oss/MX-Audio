@@ -1,7 +1,8 @@
 import { horizon, wideAlbum, wideAlbumPlaces, wideArtist, wideBands, wideDayHole, wideDays, wideIntro, wideLineup, wideMinutes, wideSong, wideSongs, wideSummary } from './wide.js';
 import { block, body, drawBlock, drawLine, drawPoster, fitLine, plain, row } from './type.js';
 import { BLACK, INK, melt, SOFT } from './color.js';
-import { between, clamp, count, driftAt, floorOf, framed, glide, ground, M, mix, out, outline, part, picture, punch, roll, rollEnd, say, scenery, slam, soft, times, tint, vinyl, W } from './draw.js';
+import { count } from '../format.js';
+import { between, clamp, driftAt, floorOf, framed, glide, ground, M, mix, out, outline, part, picture, punch, roll, rollEnd, say, scenery, slam, soft, times, tint, vinyl, W } from './draw.js';
 
 // Der Rückblick als Folge von Szenen. Jede Szene ist eine reine Zeichnung zu einem Zeitpunkt: draw(f) mit f.t in Sekunden.
 // Die App spielt sie ab (usePlayer.js), das Bild zum Speichern ist das Endbild im gewählten Format.

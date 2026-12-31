@@ -14,6 +14,11 @@ test('Schreibweise des Namens ändert den Schlüssel nicht', () => {
   assert.equal(coverKey('tracks', { name: 'Intro', artist: 'The XX' }), coverKey('tracks', { name: 'intro', artist: 'xx' }));
 });
 
+test('Künstler in japanischer und koreanischer Schrift teilen kein Bild', () => {
+  assert.notEqual(coverKey('artists', { name: '宇多田ヒカル' }), coverKey('artists', { name: '방탄소년단' }));
+  assert.equal(coverKey('artists', { name: 'A$AP Rocky' }), coverKey('artists', { name: 'ASAP Rocky' }));
+});
+
 test('Album „Queen“ und Künstler „Queen“ teilen kein Bild', () => {
   assert.notEqual(coverKey('albums', { name: 'Queen', artist: 'Queen' }), coverKey('artists', { name: 'Queen' }));
 });

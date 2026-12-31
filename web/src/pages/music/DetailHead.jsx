@@ -70,3 +70,16 @@ export function DetailBar({ title, tint, past, items, from, onPlay }) {
     </div>
   );
 }
+
+// Schlichter Kopf ohne Cover (Genre, Verlauf, Heruntergeladen, Lokale Musik). Dieselbe Zeile steht zweimal da:
+// detail-meta gilt am Handy, dd-meta am PC. dd-head: am PC derselbe Kopf wie Alben (runder Abspielknopf, detail-desktop.css).
+export const PlainHead = ({ title, meta, children }) => (
+  <header className="detail plain dd-head">
+    <div>
+      <h1>{title}</h1>
+      <p className="detail-meta">{meta}</p>
+      <p className="dd-meta">{meta}</p>
+      {children}
+    </div>
+  </header>
+);

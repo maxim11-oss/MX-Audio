@@ -20,12 +20,21 @@ export function Row({ title, hint, stack, children }) {
   );
 }
 
+// Ein üblicher Eintrag der Einstellungen: Titel und Erklärung stehen einmal da und gelten für die Zeile und die Suche.
+// words: weitere Wörter nur für die Suche. add: siehe pages/Settings.jsx
+export const row = (add, section, id, { title, hint, words, stack }, control) =>
+  add(section, id, title, hint, <Row title={title} hint={hint} stack={stack}>{control}</Row>, { words });
+
+// Dasselbe mit einem Schalter (er muss direkt in der Zeile stehen, sonst ist sie keine Tippfläche)
+export const toggle = (add, section, id, text, checked, onChange) =>
+  row(add, section, id, text, <Switch checked={checked} onChange={onChange} label={text.title} />);
+
 // Heikle Aktion: fragt einmal nach, statt beim ersten Klick auszuführen
-export function ConfirmButton({ label = 'Trennen', confirmLabel = 'Wirklich trennen', onConfirm, disabled }) {
+export function ConfirmButton({ label = 'Trennen', confirmLabel = 'Wirklich trennen', className = 'secondary', onConfirm, disabled }) {
   const [asking, setAsking] = useState(false);
   if (!asking) {
     return (
-      <button className="secondary" disabled={disabled} onClick={() => setAsking(true)}>
+      <button className={className} disabled={disabled} onClick={() => setAsking(true)}>
         {label}
       </button>
     );

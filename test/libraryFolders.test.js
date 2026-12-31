@@ -10,8 +10,7 @@ import {
   renameFolder,
   deleteFolder,
   moveToFolder,
-  folderOf,
-  playlistsIn
+  folderOf
 } from '../web/src/libraryFolders.js';
 
 test('cleanName: Leerraum wird zu einem Leerzeichen, Länge beschränkt', () => {
@@ -90,15 +89,4 @@ test('folderOf: Gibt null für Playlist mit gelöschtem Ordner zurück', () => {
   const stale = [{ type: 'playlist', id: 'p1', folder: folderId }];
   assert.equal(folderOf(stale, stale[0]), null);
   assert.equal(folderOf(list, list[0]), null);
-});
-
-test('playlistsIn: Gibt Playlists in Reihenfolge zurück', () => {
-  const folderId = 'folder-abc123';
-  const list = [
-    { type: 'folder', id: folderId, name: 'Ordner' },
-    { type: 'playlist', id: 'p1', folder: folderId },
-    { type: 'playlist', id: 'p2' },
-    { type: 'playlist', id: 'p3', folder: folderId }
-  ];
-  assert.deepEqual(playlistsIn(list, folderId), ['p1', 'p3']);
 });

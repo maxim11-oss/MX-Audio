@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import Dialog from '../../Dialog.jsx';
 import { isNative } from '../../api.js';
-import { saveImage, shareImage } from '../../native/shareImage.js';
+import { canShareImages, saveImage, shareImage } from '../../native/shareImage.js';
+
+const NAME = 'MX Audio – Mein Jahr.png';
+const TITLE = 'Mein Jahr in Musik';
 
 // make zeichnet das Schlussbild; null, solange die Bilder dafür noch laden
 export function YearPoster({ make, format }) {
@@ -21,7 +24,7 @@ export function YearPoster({ make, format }) {
       if (!blob) throw new Error('PNG');
       src = URL.createObjectURL(blob);
       setUrl(src);
-      setFile(new File([blob], 'MX Audio – Mein Jahr.png', { type: 'image/png' }));
+      setFile(blob);
     };
     prepare().catch(() => { if (active) setNote('Das Bild konnte nicht erstellt werden.'); });
     return () => {
@@ -29,25 +32,14 @@ export function YearPoster({ make, format }) {
       if (src) URL.revokeObjectURL(src);
     };
   }, [make, format]);
-  const title = 'Mein Jahr in Musik';
-  const canShare = isNative || (file && navigator.canShare?.({ files: [file] }));
   const exportImage = async (share) => {
     setBusy(true);
     setNote('');
     try {
-      if (share) {
-        if (isNative) await shareImage(file, file.name, title);
-        else await navigator.share({ files: [file], title });
-      } else if (isNative) {
-        await saveImage(file, file.name);
-        setNote('In der Galerie gespeichert.');
-      } else {
-        const url = URL.createObjectURL(file);
-        const link = Object.assign(document.createElement('a'), { href: url, download: file.name });
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      if (share) await shareImage(file, NAME, TITLE);
+      else {
+        await saveImage(file, NAME);
+        if (isNative) setNote('In der Galerie gespeichert.');
       }
     } catch (error) {
       if (error?.name !== 'AbortError') setNote(share ? 'Teilen fehlgeschlagen.' : 'Speichern fehlgeschlagen.');
@@ -58,7 +50,7 @@ export function YearPoster({ make, format }) {
   return (
     <div className="recap-export">
       <button className="story-solid" disabled={!file || busy} onClick={() => exportImage(false)}>Speichern</button>
-      {canShare && <button className="story-plain" disabled={!file || busy} onClick={() => exportImage(true)}>Teilen</button>}
+      {canShareImages() && <button className="story-plain" disabled={!file || busy} onClick={() => exportImage(true)}>Teilen</button>}
       <button className="story-plain recap-preview" disabled={!file} onClick={() => setPreview(true)}>Vorschau</button>
       {preview && (
         <Dialog className="recap-poster" label="Jahresposter" onClose={() => setPreview(false)} closeOnBackdrop>

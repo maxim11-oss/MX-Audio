@@ -14,11 +14,6 @@
 .set-row.stack .set-control {
   width: 100%;
 }
-.set-found {
-  margin: 1.25rem 0 0.75rem;
-  color: var(--dim);
-  font-size: 0.9rem;
-}
 
 /* ── Einstellungen am PC ─────────────────────────────────────
    Links die Leiste (Suche, Bereiche, unten die Versionskarte), rechts ein fester Kopf mit Name und Zweck des

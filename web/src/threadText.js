@@ -1,9 +1,11 @@
+import { timeOfDay } from './format.js';
+
 // Zeile zu einem Chat, gleich auf der Seite „Freunde“ und in der Spalte neben der Statistik
 export const clock = (at) => {
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return '';
   const today = new Date();
-  if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  if (date.toDateString() === today.toDateString()) return timeOfDay(date);
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   if (date.toDateString() === yesterday.toDateString()) return 'Gestern';

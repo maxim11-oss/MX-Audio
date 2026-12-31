@@ -104,3 +104,18 @@ test('Top-Künstler der Freunde: Hörer eines Sammeleintrags zählen bei jedem K
   assert.deepEqual([ben.name, ben.plays], ['Ben', 3]);
   assert.equal(list[0].listeners[0].plays, 5);
 });
+
+test('Namen in jeder Schrift bleiben getrennt, Björk und Bjork zählen zusammen', () => {
+  const data = {
+    topArtists: [{ id: 'a', name: '宇多田ヒカル', plays: 10 }, { id: 'b', name: 'Björk', plays: 6 }, { id: 'c', name: '!!!', plays: 3 }],
+    topTracks: [
+      { item: { Id: 't', Name: 'カワキヲアメク', Artists: ['美波'] }, plays: 5 },
+      { item: { Id: 'u', Name: '無能', Artists: ['美波'] }, plays: 4 },
+    ],
+  };
+  const fm = { artists: [{ name: 'Bjork', plays: 9 }, { name: '방탄소년단', plays: 7 }, { name: '???', plays: 2 }] };
+  const { artists, tracks } = myTops(data, fm);
+  assert.equal(artists.length, 5);
+  assert.deepEqual(Object.fromEntries(artists.map((a) => [a.name, a.plays])), { 宇多田ヒカル: 10, Björk: 9, 방탄소년단: 7, '!!!': 3, '???': 2 });
+  assert.deepEqual(names(tracks), ['カワキヲアメク', '無能']);
+});

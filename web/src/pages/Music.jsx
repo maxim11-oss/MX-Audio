@@ -24,7 +24,7 @@ import PhoneMenu from './PhoneMenu.jsx';
 import { useNarrow } from '../narrow.js';
 import ShareSheet from '../ShareSheet.jsx';
 import { warmTint } from '../tint.js';
-import { touchWide } from '../tablet.js';
+import { handheld } from '../tablet.js';
 import { STATS_OPEN, takeStatsWish } from '../statsLink.js';
 import { CreditsHost } from '../credits.jsx';
 import { Connect } from './music/Connect.jsx';
@@ -55,7 +55,7 @@ scheduleJetztDa();
 // Handy und Touch-Tablet: Beim Antippen einer Karte (Album, Playlist, Künstler) die Farbe ihres Covers schon holen, bevor die
 // Seite aufgeht (tint.js). Die Kennung steht in der Adresse des Cover-Bildes der Karte.
 function warmFromCard(e) {
-  if (!touchWide() && !window.matchMedia('(max-width: 760px)').matches) return;
+  if (!handheld()) return;
   const images = e.target.closest?.('button, a')?.querySelectorAll('img.cover, .list-art img') || [];
   const ids = [...images].map((image) => image.src.match(/\/Items\/([^/?]+)\/Images\/Primary/)?.[1]).filter(Boolean);
   // Ein Cover, oder die vier eines Mosaiks: So fragt auch der Kopf der Playlist nach der Farbe
@@ -67,7 +67,7 @@ export default function Music() {
   // Auf dem Handy kürzere Texte, wo der Platz knapp ist
   const narrow = useNarrow();
   // Die Seite „Bibliothek“ zeigt am Handy und am Tablet die eigene Bibliothek mit Chips (wie Spotify), am PC die große
-  const ownLibrary = narrow || touchWide();
+  const ownLibrary = handheld();
   useEffect(preloadPages, []);
   const { tab, setTab, shelf, setShelf } = useMusicNav(narrow, ownLibrary);
   // Erster Bildschirm (startGate.js): Startseite und Statistik melden ihn selbst, jeder andere Startreiter gilt als fertig,
@@ -318,10 +318,6 @@ export default function Music() {
             onDisconnect={() => {
               setSettingsOpen(false);
               disconnect();
-            }}
-            onShortcuts={() => {
-              setSettingsOpen(false);
-              setShortcutsOpen(true);
             }}
             onRequests={() => {
               setSettingsOpen(false);

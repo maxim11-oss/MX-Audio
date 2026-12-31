@@ -4,6 +4,7 @@ import Dialog from './Dialog.jsx';
 import { tap } from './haptics.js';
 import { Icon } from './icons.jsx';
 import { useNarrow } from './narrow.js';
+import { sleep } from './util.js';
 import { cachedMembers, loadMembers, patchMembers, recentPlaylists } from './playlistArt.jsx';
 import {
   FAVORITES,
@@ -208,7 +209,7 @@ export default function AddToPlaylist({ tracks, anchor, onClose }) {
     }
     let live = true;
     const done = () => live && setSharesChecked(true);
-    Promise.race([refreshLists(), new Promise((resolve) => setTimeout(resolve, 2500))]).then(done, done);
+    Promise.race([refreshLists(), sleep(2500)]).then(done, done);
     return () => {
       live = false;
     };

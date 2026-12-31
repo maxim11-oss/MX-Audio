@@ -1,31 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EASE, MS } from '../motion.js';
-import { EASE_OUT, dragToClose } from '../swipe.js';
+import { dragToClose } from '../swipe.js';
 import { tap } from '../haptics.js';
+import { storedText, storeText } from '../player/storage.js';
 import { calm } from '../util.js';
 import { closeLyrics, measureLyrics, openLyrics } from './lyricsMotion.js';
 
 // Handy, wie bei Finamp: "Songtext" schaltet im Player selbst zwischen großem Cover und kleinem Cover mit dem
 // mitlaufenden Songtext darunter um; die Wahl bleibt gemerkt. Das Cover wandert dabei von seiner alten Stelle an die neue.
 export function useInlineLyrics(coverBox) {
-  const [inlineLyrics, setInlineLyrics] = useState(() => {
-    try {
-      return localStorage.getItem('musikapp.npLyrics') === 'on';
-    } catch {
-      return false;
-    }
-  });
+  const [inlineLyrics, setInlineLyrics] = useState(() => storedText('musikapp.npLyrics') === 'on');
   // Vor dem Umschalten merken, wo das Cover steht: Es wandert danach von dort an seinen neuen Platz
   const flip = useRef(null);
   const toggleLyrics = () => {
     const box = coverBox.current;
     flip.current = box ? { cover: box.getBoundingClientRect(), lyrics: measureLyrics(box.closest('.np')) } : null;
     setInlineLyrics((on) => {
-      try {
-        localStorage.setItem('musikapp.npLyrics', on ? 'off' : 'on');
-      } catch {
-        // Ohne Speicher gilt die Wahl bis zum Schließen
-      }
+      storeText('musikapp.npLyrics', on ? 'off' : 'on');
       return !on;
     });
   };
@@ -78,7 +69,7 @@ export function useCoverCarousel({ track, index, inlineLyrics, stage }) {
     node.classList.add('moving');
     const run = node.animate(
       [{ transform: `translate3d(${x}, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
-      { duration, easing: EASE_OUT }
+      { duration, easing: EASE.out }
     );
     motion.current = run;
     run.onfinish = run.oncancel = () => {
@@ -105,7 +96,7 @@ export function useCoverCarousel({ track, index, inlineLyrics, stage }) {
     stage.current?.style.setProperty('--swap', `${dir * 10}px`);
     // Kleines Cover mit Songtext darunter: ohne Nachbarn, das Bild blendet nur über
     if (inlineLyrics) {
-      motion.current = node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MS.base, easing: EASE_OUT });
+      motion.current = node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MS.base, easing: EASE.out });
       return;
     }
     if (before.index !== index - dir) setGhost({ dir, imageId: before.imageId });

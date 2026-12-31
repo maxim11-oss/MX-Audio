@@ -26,7 +26,7 @@ import { useAudioEvents } from './player/useAudioEvents.js';
 
 // Die nach außen sichtbare API des Players bleibt hier an einer Stelle: Kontexte und Hooks (player/contexts.jsx),
 // Titel-Umwandlung (player/track.js), Klangregler und Überblendzeiten (player/audioConfig.js)
-export { usePlayer, usePlayerValue, usePlayerActions, useProgress, useProgressStore, useProgressValue, PlayerMirror, MirrorProgress, REPEAT_NEXT, REPEAT_LABEL } from './player/contexts.jsx';
+export { usePlayer, usePlayerValue, usePlayerActions, useProgress, useProgressStore, PlayerMirror, MirrorProgress, REPEAT_NEXT, REPEAT_LABEL } from './player/contexts.jsx';
 export { castTrack, toTrack } from './player/track.js';
 export { EQ_BANDS, EQ_PRESETS, CROSSFADE_CHOICES } from './player/audioConfig.js';
 

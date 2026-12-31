@@ -1,4 +1,6 @@
 
+import { stored } from '../../player/storage.js';
+import { sleep } from '../../util.js';
 
 // Letzter Stand je Zeitraum, auch über einen Neustart (localStorage): Die Seite steht damit sofort da und frischt
 // im Hintergrund auf, statt bei jedem Öffnen auf die Auswertung zu warten
@@ -21,16 +23,10 @@ export const statsSettled = new Promise((resolve) => {
 export const markStatsSettled = () => settle();
 // Was zusätzlich zur Statistik geladen wird, kommt ms nach den Zahlen der Woche (fehlen sie, nach spätestens 4 s)
 export const afterStats = (ms) =>
-  Promise.race([statsSettled, new Promise((resolve) => setTimeout(resolve, 4000))]).then(() => new Promise((resolve) => setTimeout(resolve, ms)));
+  Promise.race([statsSettled, sleep(4000)]).then(() => sleep(ms));
 
 export function rememberedStats(range) {
-  if (!lastStats) {
-    try {
-      lastStats = JSON.parse(localStorage.getItem(STATS_KEY) || '{}');
-    } catch {
-      lastStats = {};
-    }
-  }
+  lastStats ||= stored(STATS_KEY, null) || {};
   return lastStats[range] || null;
 }
 

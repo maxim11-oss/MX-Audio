@@ -9,6 +9,7 @@ import android.app.SearchManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.provider.MediaStore;
 import android.support.v4.media.MediaBrowserCompat;
 import android.support.v4.media.MediaBrowserCompat.MediaItem;
@@ -193,6 +194,35 @@ public class AutoBrowserServiceTest {
                 List<MediaItem> items = children(browser, AutoBrowserService.ROOT);
                 assertEquals(List.of("Zuletzt gehört", "Lieblingssongs", "Playlists", "Alben"), titles(items));
                 for (MediaItem item : items) assertTrue(item.isBrowsable());
+            } finally {
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(browser::disconnect);
+            }
+        }
+    }
+
+    // Titel, Dauer und Cover kommen mit der Benachrichtigung (SafeMediaSessionPlugin); nur mit Text steht kein altes Cover da
+    @Test
+    public void autoZeigtDasCoverDesLetztenTitels() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            long end = System.currentTimeMillis() + 30_000;
+            while (!AutoPlugin.ready() && System.currentTimeMillis() < end) Thread.sleep(250);
+            assertTrue("Web hört auf das Auto", AutoPlugin.ready());
+            Thread.sleep(1000);
+            MediaBrowserCompat browser = connect();
+            try {
+                MediaControllerCompat controller = new MediaControllerCompat(context, browser.getSessionToken());
+                String quick = BenachrichtigungTest.track("Rot", "#ff0000") + BenachrichtigungTest.track("Blau", "#0000ff");
+                scenario.onActivity((activity) -> activity.getBridge().getWebView().evaluateJavascript(quick, null));
+                Thread.sleep(2000);
+                MediaMetadataCompat shown = controller.getMetadata();
+                assertEquals("Blau", shown.getString(MediaMetadataCompat.METADATA_KEY_TITLE));
+                assertEquals(240000, shown.getLong(MediaMetadataCompat.METADATA_KEY_DURATION));
+                assertEquals(Color.BLUE, BenachrichtigungTest.middle(shown.getBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART)));
+                String text = "Capacitor.nativePromise('MediaSession','setMetadata',{title:'Ohne',artist:'A',album:'B',artwork:[]});";
+                scenario.onActivity((activity) -> activity.getBridge().getWebView().evaluateJavascript(text, null));
+                Thread.sleep(500);
+                assertEquals("Ohne", controller.getMetadata().getString(MediaMetadataCompat.METADATA_KEY_TITLE));
+                assertEquals(Color.TRANSPARENT, BenachrichtigungTest.middle(controller.getMetadata().getBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART)));
             } finally {
                 InstrumentationRegistry.getInstrumentation().runOnMainSync(browser::disconnect);
             }

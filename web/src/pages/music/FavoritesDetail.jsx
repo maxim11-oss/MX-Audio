@@ -6,12 +6,12 @@ import { useNarrow } from '../../narrow.js';
 import { toTrack, usePlayerActions } from '../../player.jsx';
 import { noticeAction } from '../../toast.js';
 import { ListArt, artOf } from '../../playlistArt.jsx';
-import { touchWide } from '../../tablet.js';
+import { handheld } from '../../tablet.js';
 import { useTint } from '../../tint.js';
 import { loadFavorites, peekFavorites } from '../../offline.js';
 import { useLoad, usePlaylistsVersion, useReturns } from './loading.jsx';
 import { matchesQuery, tintStyle, ddStyle, titleStep, lengthText, useHeadPast, DetailBar } from './DetailHead.jsx';
-import { PLAYLIST_SORTS, playlistSortKey, readPlaylistSort, sortPlaylistRows } from './playlistSort.js';
+import { PLAYLIST_SORTS, sortPlaylistRows, usePlaylistSort } from './playlistSort.js';
 import { ListFilter, NoHits, pendingHead, SortMenu } from './PlaylistParts.jsx';
 import { ListFade } from './ListMotion.jsx';
 import { TrackViewMenu } from '../../trackView.jsx';
@@ -38,21 +38,11 @@ export function FavoritesDetail() {
   const past = narrow ? titlePast : headPast;
   const [query, setQuery] = useState('');
   // Jellyfin merkt sich nicht, wann ein Herz dazukam: Statt einer eigenen Reihenfolge gilt „Titel“
-  const [stored, setSort] = useState(() => readPlaylistSort('favorites'));
-  const sort = stored.by === 'custom' ? { by: 'title', desc: false } : stored;
-  const chooseSort = (by) => {
-    const next = { id: 'favorites', by, desc: sort.by === by ? !sort.desc : false };
-    setSort(next);
-    try {
-      localStorage.setItem(playlistSortKey('favorites'), JSON.stringify({ by: next.by, desc: next.desc }));
-    } catch {
-      // Ohne Speicher gilt die Wahl nur, bis die Seite schließt
-    }
-  };
+  const [sort, chooseSort] = usePlaylistSort('favorites', 'title');
   const rows = useMemo(() => (data ? sortPlaylistRows(data.Items, { by: sort.by, desc: sort.desc }) : null), [data, sort.by, sort.desc]);
   // Mosaik aus den Titeln, die oben in der Liste stehen: Jellyfins Reihenfolge (sortBy=SortName) ist nicht die
   // angezeigte, sonst zeigt das Bild Alben, die weiter unten liegen
-  const heart = narrow || touchWide();
+  const heart = handheld();
   const art = useMemo(() => (heart ? [] : artOf(rows)), [rows, heart]);
   const measured = useTint(art);
   const tint = heart ? HEART_TINT : measured;
@@ -71,7 +61,6 @@ export function FavoritesDetail() {
         {art.length > 0 ? <ListArt ids={art} /> : face}
         <div>
           <h1 ref={titleRef} className={titleStep('Favoriten')}>Favoriten</h1>
-          {null}
           <p className="dd-meta">
             Playlist · {rows.length} Titel{rows.length > 0 && ` · ${lengthText(rows)}`}
           </p>

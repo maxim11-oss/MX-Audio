@@ -1,6 +1,6 @@
 import { isNative } from '../../api.js';
 import { useScreenshotFolder } from '../../native/screenshots.js';
-import { Row, Switch } from '../../settings/parts.jsx';
+import { Row, Switch, toggle } from '../../settings/parts.jsx';
 import { ErrorLog, Remote } from '../../settings/program.jsx';
 
 function ScreenshotFolder({ title, hint }) {
@@ -16,17 +16,13 @@ function ScreenshotFolder({ title, hint }) {
 export function appEntries(add, { desktop, chooseDesktop }) {
   // Start mit dem System (Updates stehen seit dem Umbau unter „Updates und Neues“, news.jsx)
   if (!isNative && desktop?.canAutostart) {
-    const hint = 'Im Hintergrund, ohne Fenster.';
-    const title = desktop.platform === 'linux' ? 'Beim Anmelden starten' : 'Mit Windows starten';
-    add(
+    toggle(
+      add,
       'app',
       'autostart',
-      title,
-      hint,
-      <Row title={title} hint={hint}>
-        <Switch checked={desktop.autostart} onChange={(on) => chooseDesktop({ autostart: on })} label={title} />
-      </Row>,
-      { words: 'autostart' }
+      { title: desktop.platform === 'linux' ? 'Beim Anmelden starten' : 'Mit Windows starten', hint: 'Im Hintergrund, ohne Fenster.', words: 'autostart' },
+      desktop.autostart,
+      (on) => chooseDesktop({ autostart: on })
     );
   }
   // Fernbedienung

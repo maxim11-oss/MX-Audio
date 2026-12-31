@@ -3,6 +3,7 @@ import { Eq } from '../../Eq.jsx';
 import { memo, useRef, useState } from 'react';
 import { fromAlbum } from '../../playsFrom.js';
 import { jf } from '../../api.js';
+import { tracksOf } from '../../tracksOf.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
 import Menu, { openContextMenu } from '../../Menu.jsx';
@@ -43,10 +44,9 @@ function AlbumMenuItems({ album, host }) {
 }
 
 // swipe: auf dem Handy eine Reihe zum Wischen statt eines Rasters (Startseite, "Mehr von …")
-// rows: als Liste mit kleinem Cover (Bibliothek auf dem Handy, wenn so gewählt)
 // Jede Karte ist für sich gemerkt: Wechselt der Titel oder wird pausiert, zeichnet sich nur die Karte neu, deren
 // Anzeige sich ändert (state: 'busy' oder 'failed' beim Abspielknopf). Die Handler holt sie bei Bedarf aus host.
-const AlbumCard = memo(function AlbumCard({ album, current, playing, state, size, host }) {
+const AlbumCard = memo(function AlbumCard({ album, current, playing, state, host }) {
   return (
     <div
       className="card-wrap album-card"
@@ -56,7 +56,7 @@ const AlbumCard = memo(function AlbumCard({ album, current, playing, state, size
     >
       <button className="card" onClick={(e) => host.current.open({ type: 'album', id: album.Id, name: album.Name, imageId: imageOf(album) }, e.currentTarget.querySelector('.cover'))}>
         <span className="card-art">
-          <Cover id={imageOf(album)} size={size} />
+          <Cover id={imageOf(album)} size={360} />
           {current && (
             <Eq className="card-eq" still={!playing} label="läuft gerade" />
           )}
@@ -79,7 +79,7 @@ const AlbumCard = memo(function AlbumCard({ album, current, playing, state, size
   );
 });
 
-export function AlbumGrid({ albums, open, swipe, rows }) {
+export function AlbumGrid({ albums, open, swipe }) {
   // Nur was die Karten brauchen: Die Reihe zeichnet nicht bei jeder Änderung am Player neu
   const albumId = usePlayerValue((p) => p.track?.albumId);
   const playing = usePlayerValue((p) => p.playing);
@@ -92,8 +92,8 @@ export function AlbumGrid({ albums, open, swipe, rows }) {
     play: async (album) => {
       setPlayState({ id: album.Id });
       try {
-        const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: 'ParentIndexNumber,IndexNumber,SortName' });
-        playTracks(data.Items.map(toTrack), 0, { from: fromAlbum(album.Id, album.Name) });
+        const items = await tracksOf({ type: 'album', id: album.Id });
+        playTracks(items.map(toTrack), 0, { from: fromAlbum(album.Id, album.Name) });
         setPlayState(null);
       } catch {
         // Ohne Antwort bleibt alles, wie es war; das Album lässt sich weiter öffnen
@@ -103,8 +103,7 @@ export function AlbumGrid({ albums, open, swipe, rows }) {
     // Aus dem Menü: alle Titel hinter den laufenden stellen oder ans Ende der Warteschlange
     queue: async (album, where) => {
       try {
-        const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: TRACK_SORT });
-        const tracks = data.Items.map(toTrack);
+        const tracks = (await tracksOf({ type: 'album', id: album.Id })).map(toTrack);
         if (!tracks.length) return notice('Hier ist nichts zum Abspielen.');
         (where === 'next' ? playNext : addToQueue)(tracks);
         notice(where === 'next' ? 'Als Nächstes eingereiht' : 'Zur Warteschlange hinzugefügt');
@@ -115,15 +114,23 @@ export function AlbumGrid({ albums, open, swipe, rows }) {
     },
   };
   return (
-    <div className={swipe ? 'grid swipe' : rows ? 'grid rows' : 'grid'}>
+    <div className={swipe ? 'grid swipe' : 'grid'}>
       {albums.map((album) => {
         const current = albumId === album.Id;
         const state = playState?.id === album.Id ? (playState.failed ? 'failed' : 'busy') : null;
-        return <AlbumCard key={album.Id} album={album} current={current} playing={current && playing} state={state} size={rows ? 128 : 360} host={host} />;
+        return <AlbumCard key={album.Id} album={album} current={current} playing={current && playing} state={state} host={host} />;
       })}
     </div>
   );
 }
+
+const ArtistCard = ({ artist, open }) => (
+  <button className="card" onClick={(e) => open({ type: 'artist', id: artist.Id, name: artist.Name, imageId: imageOf(artist) }, e.currentTarget.querySelector('.cover'))}>
+    <Cover id={imageOf(artist)} size={360} />
+    <strong>{artist.Name}</strong>
+    {artist.oftWith && <small>Oft mit {artist.oftWith}</small>}
+  </button>
+);
 
 export function ArtistGrid({ artists, open }) {
   const { shown, more } = useChunked(artists);
@@ -131,11 +138,7 @@ export function ArtistGrid({ artists, open }) {
     <>
       <div className="grid round">
         {shown.map((artist) => (
-          <button key={artist.Id} className="card" onClick={(e) => open({ type: 'artist', id: artist.Id, name: artist.Name, imageId: imageOf(artist) }, e.currentTarget.querySelector('.cover'))}>
-            <Cover id={imageOf(artist)} size={360} />
-            <strong>{artist.Name}</strong>
-            {artist.oftWith && <small>Oft mit {artist.oftWith}</small>}
-          </button>
+          <ArtistCard key={artist.Id} artist={artist} open={open} />
         ))}
       </div>
       {more}
@@ -155,11 +158,7 @@ export function ArtistRow({ artists, open }) {
   return (
     <div className="grid round swipe">
       {artists.map((artist) => (
-        <button key={artist.Id} className="card" onClick={(e) => open({ type: 'artist', id: artist.Id, name: artist.Name, imageId: imageOf(artist) }, e.currentTarget.querySelector('.cover'))}>
-          <Cover id={imageOf(artist)} size={360} />
-          <strong>{artist.Name}</strong>
-          {artist.oftWith && <small>Oft mit {artist.oftWith}</small>}
-        </button>
+        <ArtistCard key={artist.Id} artist={artist} open={open} />
       ))}
     </div>
   );

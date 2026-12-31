@@ -1,6 +1,7 @@
 import { recapDays } from './recapDays.js';
 import { mergeVersions } from '../../sameSong.js';
 import { groupedArtist } from '../../artistNames.js';
+import { dayKey } from '../../format.js';
 import { mondayOf, rangeSpan } from '../../../../server/week.js';
 import { WEEKDAYS_LONG, dayLabel } from './common.js';
 import { fold } from './coverKey.js';
@@ -16,7 +17,7 @@ export function timeline(stats) {
   const last = week ? week.end : new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
   const days = [];
   for (let day = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12); day <= last; day.setDate(day.getDate() + 1)) {
-    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    const date = dayKey(day);
     days.push({ date, later: day.getTime() - 12 * 3600000 > today.getTime(), plays: byDate.get(date)?.plays || 0, seconds: byDate.get(date)?.seconds || 0 });
   }
   if (days.length <= 100) {
@@ -51,7 +52,7 @@ export function weeksOf(perDay, count) {
   const key = (offset) => {
     const day = new Date(today);
     day.setDate(day.getDate() - offset * 7);
-    return monday(`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`);
+    return monday(dayKey(day));
   };
   const seconds = new Map();
   const plays = new Map();
@@ -74,18 +75,6 @@ export function weeksOf(perDay, count) {
     return { start, seconds: seconds.get(start) || 0, plays: plays.get(start) || 0 };
   });
   return { weeks, previousSoFar: soFar };
-}
-
-// Von wann bis wann, wie bei Spotify „26. Okt. – 1. Nov.“
-export function rangeLine(range, since) {
-  const short = (date) => date.toLocaleDateString('de', { day: 'numeric', month: 'short' });
-  if (range === 'all') return since ? `Seit ${dayLabel(since, { day: 'numeric', month: 'long', year: 'numeric' })}` : 'Seit Beginn';
-  const today = new Date();
-  const span = rangeSpan(range);
-  if (span) return `${short(span.start)} – ${short(range === 'year' ? today : new Date(span.end - 43200000))}`;
-  const from = new Date(today);
-  from.setDate(today.getDate() - (Number(range) - 1));
-  return `${short(from)} – ${short(today)}`;
 }
 
 // Führt zwei Ranglisten zusammen. Was über diesen Server lief, wird auch zu Last.fm gemeldet – die Zahlen
@@ -141,6 +130,12 @@ export function splitGroups(list) {
   return [...out.values()].sort((a, b) => b.plays - a.plays);
 }
 
+// Künstler und Alben aus beiden Quellen (data: Antwort des Servers, fm: Last.fm, beides darf fehlen)
+export const mergedNames = (data, fm) => ({
+  artists: combine(splitGroups(data?.topArtists || []), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name)),
+  albums: combine(data?.topAlbums || [], (fm?.albums || []).map((a) => ({ name: a.name, artist: a.artist, plays: a.plays, image: a.image })), (a) => `${fold(a.name)}|${fold(a.artist)}`),
+});
+
 // Hörzeit mit Last.fm: Last.fm kennt keine Längen. Was dort mehr gezählt ist als über den Server lief (der Server
 // scrobbelt selbst mit), wird mit der durchschnittlichen Titellänge vom Server angesetzt.
 export const AVERAGE_TRACK = 210;
@@ -156,8 +151,6 @@ export const timeOf = (entry, data) => {
   const average = data?.plays > 0 ? data.seconds / data.plays : AVERAGE_TRACK;
   return (entry.seconds || 0) + Math.max(0, (entry.lastfm || 0) - (entry.server || 0)) * average;
 };
-
-export const sources = (entry) => (entry.server && entry.lastfm ? `Dieser Server ${entry.server} · Last.fm ${entry.lastfm}` : entry.lastfm ? 'bei Last.fm gezählt' : 'über diesen Server gezählt');
 
 // Welches Bild dem Kopf der Statistik seine Farbe gibt: das Cover des Top-Titels, sonst das des Top-Albums, sonst das Bild
 // des Top-Künstlers (Maxim 25.12.). Liefert eine Bildkennung für useTint: Jellyfin-Kennung oder https-Adresse, sonst null.
@@ -177,8 +170,7 @@ export function recapImage(kind, entry) {
 
 // Aus den beiden Quellen die Zahlen für die Karten. Fehlendes bleibt null/leer, die Karte entfällt dann.
 export function buildRecap(data, fm) {
-  const artists = combine(splitGroups((data.topArtists || []).map((a) => ({ ...a }))), splitGroups((fm?.artists || []).map((a) => ({ name: a.name, plays: a.plays }))), (a) => fold(a.name));
-  const albums = combine((data.topAlbums || []).map((a) => ({ ...a })), (fm?.albums || []).map((a) => ({ name: a.name, artist: a.artist, plays: a.plays, image: a.image })), (a) => `${fold(a.name)}|${fold(a.artist)}`);
+  const { artists, albums } = mergedNames(data, fm);
   const server = mergeVersions(data.topTracks, (t) => t.item).map((t) => ({ name: t.item.Name, artist: t.item.Artists?.[0] || t.item.AlbumArtist || '', plays: t.plays, item: t.item }));
   const lastfm = (fm?.tracks || []).map((t) => {
     const same = server.find((s) => fold(s.name) === fold(t.name) && fold(s.item.Artists?.join(' ') || s.artist).includes(fold(t.artist)));

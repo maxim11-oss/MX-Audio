@@ -63,6 +63,3 @@ export function moveToFolder(list, playlistId, folderId) {
   });
   return changed ? next : list;
 }
-
-// Kennungen der Playlists in einem Ordner, in der Reihenfolge der Bibliothek
-export const playlistsIn = (list, folderId) => list.filter((entry) => entry.type === 'playlist' && entry.folder === folderId).map((entry) => entry.id);

@@ -44,9 +44,6 @@
   font-style: normal;
 }
 @container stats (min-width: 760px) {
-  .music .stats.stats .top-block .section-title.section-title {
-    font-size: 1.5rem;
-  }
   .stats .sx-hero {
     margin: 1.75rem 0 2.75rem;
   }

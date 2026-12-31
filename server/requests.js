@@ -1,5 +1,6 @@
 import express from 'express';
 import { createSweep } from '../social/sweep.js';
+import { offline } from './offline.js';
 
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -60,10 +61,8 @@ export function createRequests(store, preset, social) {
     return data;
   }
 
-  const fail = (res, err) => {
-    const unreachable = err.name === 'TimeoutError' || err.cause;
-    res.status(502).json({ error: unreachable ? 'Lidarr antwortet nicht.' : err.message });
-  };
+  const failText = (err) => (offline(err) ? 'Lidarr antwortet nicht.' : err.message);
+  const fail = (res, err) => res.status(502).json({ error: failText(err) });
 
   // Ordner und Profile, mit denen neue Künstler angelegt werden: so, wie die meisten vorhandenen eingestellt sind
   let defaults = null;
@@ -136,9 +135,15 @@ export function createRequests(store, preset, social) {
       const d = await loadDefaults();
       res.json({ configured: true, shared: viaServer, ready: Boolean(d.rootFolderPath && d.qualityProfileId && d.metadataProfileId) });
     } catch (err) {
-      res.json({ configured: true, shared: viaServer, ready: false, error: err.cause || err.name === 'TimeoutError' ? 'Lidarr antwortet nicht.' : err.message });
+      res.json({ configured: true, shared: viaServer, ready: false, error: failText(err) });
     }
   });
+
+  // Öffentliche Suche von Apple Music (mit id: die Titel eines Albums)
+  async function itunes(params) {
+    const res = await fetch(`https://itunes.apple.com/${params.id ? 'lookup' : 'search'}?${new URLSearchParams({ country: 'DE', ...params })}`, { signal: AbortSignal.timeout(8000) });
+    return res.ok ? (await res.json()).results || [] : [];
+  }
 
   // Das Album zu einem Titel, den es in der Bibliothek nicht gibt (Statistik → Titel antippen): Cover, Jahr und
   // Titelliste aus der öffentlichen Suche von Apple Music. Geht auch ohne Lidarr; angefragt wird über /track.
@@ -147,10 +152,6 @@ export function createRequests(store, preset, social) {
     const title = bare(req.query.title);
     const albumName = bare(req.query.album);
     if (!artist || (!title && !albumName)) return res.status(400).json({ error: 'Künstler und Titel fehlen.' });
-    const itunes = async (params) => {
-      const r = await fetch(`https://itunes.apple.com/${params.id ? 'lookup' : 'search'}?${new URLSearchParams({ country: 'DE', ...params })}`, { signal: AbortSignal.timeout(8000) });
-      return r.ok ? (await r.json()).results || [] : [];
-    };
     try {
       let collection = null;
       if (title) {
@@ -257,10 +258,7 @@ export function createRequests(store, preset, social) {
   const bare = (text) => String(text || '').replace(/\s*[([].*?[)\]]/g, '').replace(/\s+-\s+(single|ep)$/i, '').trim();
   async function albumOfTrack(artist, title) {
     try {
-      const url = `https://itunes.apple.com/search?${new URLSearchParams({ term: `${artist} ${bare(title)}`, entity: 'song', limit: '10', country: 'DE' })}`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-      if (!res.ok) return null;
-      const songs = (await res.json()).results || [];
+      const songs = await itunes({ term: `${artist} ${bare(title)}`, entity: 'song', limit: '10' });
       const hit = songs.find((s) => plain(s.artistName).includes(plain(artist)) && plain(s.trackName).startsWith(plain(bare(title))));
       return hit ? bare(hit.collectionName) : null;
     } catch {

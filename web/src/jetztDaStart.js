@@ -3,7 +3,8 @@
 import { api, isNative, reachability } from './api.js';
 import { loadPlaylist } from './offline.js';
 import { rankedLists } from './warmPlaylists.js';
-import { idleLater } from './saveLater.js';
+import { breather, idleLater } from './saveLater.js';
+import { storedText, storeText } from './player/storage.js';
 import { openInMusic } from './musicNav.js';
 import { noticeAction } from './toast.js';
 import { INTERVAL, due, run, summary, target } from './jetztDa.js';
@@ -13,23 +14,9 @@ const KEY = 'musikapp.jetztDa';
 const START_DELAY = 2 * 60 * 1000;
 // Wie oft nachgesehen wird, ob ein Lauf fällig ist (gelaufen wird höchstens alle INTERVAL)
 const CHECK_EVERY = 30 * 60 * 1000;
-const BREATHER = 400;
 const NOTE_MS = 10000;
 
-const readLast = () => {
-  try {
-    return Number(localStorage.getItem(KEY)) || 0;
-  } catch {
-    return 0;
-  }
-};
-const writeLast = (at) => {
-  try {
-    localStorage.setItem(KEY, String(at));
-  } catch {
-    // Ohne Speicher gilt der Abstand nur bis zum nächsten Start
-  }
-};
+const readLast = () => Number(storedText(KEY)) || 0;
 
 // Am Handy läuft nichts im Hintergrund; am PC darf das Fenster auch verborgen sein
 const allowed = () => (!isNative || document.visibilityState === 'visible') && navigator.onLine !== false && reachability() !== false;
@@ -42,7 +29,7 @@ const deps = {
   present: async (id) => new Set(((await loadPlaylist(id))?.Items || []).filter((item) => item.Type === 'Audio').map((item) => item.Id)),
   api,
   stop: () => !allowed(),
-  pause: () => new Promise((resolve) => setTimeout(() => idleLater(resolve, 3000, 0), BREATHER)),
+  pause: breather,
 };
 
 let running = false;
@@ -60,7 +47,7 @@ async function tick() {
   running = true;
   try {
     const { results, complete } = await run(deps);
-    if (complete) writeLast(Date.now());
+    if (complete) storeText(KEY, String(Date.now()));
     for (const entry of results) window.dispatchEvent(new CustomEvent('app:playlists-changed', { detail: { id: entry.id, wanted: true } }));
     if (results.length) {
       if (document.visibilityState === 'visible') tell(results);

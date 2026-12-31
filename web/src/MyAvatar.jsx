@@ -152,11 +152,11 @@ export function useUserImage(id) {
   return useSyncExternalStore(watch, () => others.get(id)?.src || null);
 }
 
-// Der runde Platzhalter oder das Bild; className/Größe regeln die Stellen selbst wie beim übrigen .avatar
-export function MyAvatar({ name, className = '' }) {
+// Der runde Platzhalter oder das Bild; die Größe regeln die Stellen selbst wie beim übrigen .avatar
+export function MyAvatar({ name }) {
   const { src } = useMyAvatar();
   return (
-    <span className={`avatar${className ? ` ${className}` : ''}`} aria-hidden="true">
+    <span className="avatar" aria-hidden="true">
       {src ? <img src={src} alt="" draggable="false" /> : initial(name)}
     </span>
   );

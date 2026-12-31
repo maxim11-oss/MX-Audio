@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { api, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
@@ -8,7 +7,8 @@ import { Icon } from './icons.jsx';
 import { loadPlaylist } from './offline.js';
 import { toTrack } from './player.jsx';
 import { ListArt, artOf, knownArt } from './playlistArt.jsx';
-import { liftItem, moved } from './pages/music/dragSort.js';
+import { useRowGrip } from './rowGrip.js';
+import { moved } from './pages/music/dragSort.js';
 
 // Vollbild "Playlist bearbeiten" (am PC ein zentrierter Dialog). Geöffnet über das Ereignis
 // app:playlist-edit mit detail { id, name, imageId }. Gespeichert wird erst mit "Speichern".
@@ -71,7 +71,6 @@ function Editor({ id, name: startName, imageId, onClose }) {
   const [confirming, setConfirming] = useState(false);
   const base = useRef({ name: startName, text: '', all: [] }); // Stand auf dem Server
   const done = useRef({ details: false, image: false, remove: false });
-  const lift = useRef(null);
   const file = useRef(null);
 
   useEffect(() => {
@@ -94,9 +93,10 @@ function Editor({ id, name: startName, imageId, onClose }) {
   }, [id, imageId, startName]);
 
   const audio = base.current.all.filter((entry) => entry.Type === 'Audio' && entry.PlaylistItemId);
-  const keptBase = audio.filter((entry) => items.some((item) => item.PlaylistItemId === entry.PlaylistItemId));
+  const kept = new Set(items.map((item) => item.PlaylistItemId));
+  const keptBase = audio.filter((entry) => kept.has(entry.PlaylistItemId));
   const reordered = keptBase.some((entry, i) => entry.PlaylistItemId !== items[i]?.PlaylistItemId);
-  const removed = audio.filter((entry) => !items.some((item) => item.PlaylistItemId === entry.PlaylistItemId));
+  const removed = audio.filter((entry) => !kept.has(entry.PlaylistItemId));
   const dirty = loaded && (name.trim() !== base.current.name || text.trim() !== base.current.text || picture || removed.length > 0 || reordered);
   const canSave = dirty && name.trim() && !busy;
 
@@ -115,38 +115,12 @@ function Editor({ id, name: startName, imageId, onClose }) {
 
   const move = (from, to) => setItems((list) => moved(list, from, to));
 
-  // Ziehen am Griff: die gezogene Zeile folgt dem Finger, die übrigen rücken beiseite (dragSort.js)
-  const grip = (i) => ({
-    onPointerDown(e) {
-      if (e.button > 0 || lift.current) return;
-      const row = e.currentTarget.closest('li');
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        /* ohne Zeiger-Erfassung weiter */
-      }
-      lift.current = liftItem({ items: [...row.parentElement.children], from: i, x: e.clientX, y: e.clientY, vertical: true, onSlot: () => tap(6) });
-      setDragging(i);
-      tap(10);
-    },
-    onPointerMove: (e) => lift.current?.move(e.clientX, e.clientY),
-    onPointerUp: () => release(false),
-    onPointerCancel: () => release(true),
-    onKeyDown(e) {
-      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-      e.preventDefault();
-      move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
-    },
-  });
-  const release = (cancelled) =>
-    lift.current?.drop((from, to) => {
-      lift.current = null;
-      flushSync(() => {
-        setDragging(null);
-        move(from, to);
-      });
-      if (from !== to) tap(15);
-    }, cancelled);
+  const grip = useRowGrip({ move, setDragging });
+  const arrows = (i) => (e) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
+  };
 
   const save = async () => {
     setBusy('Speichert …');
@@ -182,10 +156,9 @@ function Editor({ id, name: startName, imageId, onClose }) {
   async function applyOrder() {
     const removedIds = new Set(removed.map((entry) => entry.PlaylistItemId));
     const current = base.current.all.filter((entry) => !removedIds.has(entry.PlaylistItemId)).map((entry) => entry.PlaylistItemId);
-    const isTrack = new Set(items.map((item) => item.PlaylistItemId));
     const order = items.map((item) => item.PlaylistItemId);
     let next = 0;
-    const target = current.map((entryId) => (isTrack.has(entryId) ? order[next++] : entryId));
+    const target = current.map((entryId) => (kept.has(entryId) ? order[next++] : entryId));
     for (let at = 0; at < target.length; at++) {
       if (current[at] === target[at]) continue;
       setBusy(`Sortiert ${at + 1} von ${target.length} …`);
@@ -294,7 +267,7 @@ function Editor({ id, name: startName, imageId, onClose }) {
                         <strong>{track.name}</strong>
                         <small>{track.artist}</small>
                       </span>
-                      <button className="pl-grip" aria-label={`${track.name} verschieben (Pfeil hoch oder runter)`} disabled={Boolean(busy)} {...grip(i)}>
+                      <button className="pl-grip" aria-label={`${track.name} verschieben (Pfeil hoch oder runter)`} disabled={Boolean(busy)} {...grip()} onKeyDown={arrows(i)}>
                         <Icon name="menu" size={20} />
                       </button>
                     </li>

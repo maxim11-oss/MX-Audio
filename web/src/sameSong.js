@@ -112,23 +112,6 @@ export function sumVersions(groups, counts) {
   return Object.fromEntries(Object.entries(groups).map(([id, versions]) => [id, versions.reduce((sum, v) => sum + (Number(counts?.[v]) || 0), 0)]));
 }
 
-// Was das Herz zeigt. local: Ids -> true/false, was dieses Gerät gerade gesetzt hat und Jellyfin noch nicht bestätigt hat.
-// own: hat genau dieser Titel ein Herz. others: andere Versionen desselben Songs mit Herz. Der Song gilt als gespeichert
-// (shown), sobald eine Version ein Herz hat: so steht er auch in den Favoriten.
-export function heartState(item, local, index) {
-  const own = local[item.id] ?? (item.spotify || item.local || !index.known ? Boolean(item.favorite) : index.has(item.id));
-  const others = item.spotify || item.local ? [] : index.others(item).filter((id) => local[id] ?? true);
-  return { own, others, shown: own || others.length > 0 };
-}
-
-// Was ein Druck auf das Herz tut. Grau: genau dieser Titel bekommt ein Herz, andere Versionen bleiben unberührt.
-// Grün: das Herz geht von allen Versionen weg (sonst bliebe der Song in den Favoriten). wanted erzwingt eine Richtung.
-export function heartPlan(item, local, index, wanted) {
-  const state = heartState(item, local, index);
-  const want = wanted ?? !state.shown;
-  return { wanted: want, ids: want ? [item.id] : [item.id, ...state.others], before: { [item.id]: state.own, ...Object.fromEntries(state.others.map((id) => [id, true])) } };
-}
-
 // Ranglisten (Statistik): Einträge derselben Aufnahme zu einem zusammenlegen, Wiedergaben addiert (Maxim 8.12.: „Party
 // With The Boys“ als Single 91 und auf NITROUS 20, in der Statistik stand nur die Single). itemOf liefert den
 // Jellyfin-Eintrag oder Titel eines Eintrags. Der Eintrag mit den meisten Wiedergaben steht für den Song, die

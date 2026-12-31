@@ -7,7 +7,7 @@ import { createMusic } from '../../../server/music.js';
 import { createRequests } from '../../../server/requests.js';
 import { createLastfm } from '../../../server/lastfm.js';
 import { createPins } from '../../../server/pins.js';
-import { createLibrary } from '../../../server/library.js';
+import { accountList } from '../../../server/accountList.js';
 import { createCredits } from '../../../server/credits.js';
 import { createDna } from '../../../server/dna.js';
 import { createSpotify } from '../../../server/spotify.js';
@@ -16,13 +16,14 @@ import { createVideos } from '../../../server/videos.js';
 import { createRelated } from '../../../server/related.js';
 import { createResponse } from './node/express.js';
 import { DATA_DIR } from './files.js';
+import { listStorage } from './listStorage.js';
 
 const store = new Store(DATA_DIR);
 const credits = createCredits(DATA_DIR);
 // Gleiche Regel wie isTablet() in tablet.js (kürzere Bildschirmseite ab 600 px); hier ohne Import, weil tablet.js
 // über api.js wieder hierher führt
 const device = Math.min(window.screen.width, window.screen.height) >= 600 ? 'Tablet' : 'Handy';
-const music = createMusic(store, '', credits, device, createDna(DATA_DIR, credits));
+const music = createMusic(store, '', credits, device, createDna(DATA_DIR, credits), { listStorage: listStorage() });
 credits.start(music.library);
 const requests = createRequests(store, { url: '', apiKey: '' }, music.social);
 requests.start();
@@ -38,7 +39,7 @@ const mounts = [
   ['/requests', requests.router],
   ['/lastfm', lastfm.router],
   ['/pins', createPins(music.social)],
-  ['/library', createLibrary(music.social)],
+  ['/library', accountList(music.social, 'library', 'items')],
   ['/import/lists', createWishlists(store, music.social).router],
   ['/import', spotify.router],
   ['/spotify', spotify.account],

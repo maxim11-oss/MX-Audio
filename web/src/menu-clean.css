@@ -45,9 +45,6 @@
     top: 19px;
     right: 14px;
   }
-  html.touch .hs-tile-open {
-    padding-right: 58px;
-  }
   html.touch .card-play {
     right: 0.5rem;
   }

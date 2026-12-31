@@ -6,6 +6,7 @@
 // Es gilt nur, wenn Build, Fenstergröße, Farbschema und Reiter zum Stand beim Speichern passen (siehe index.html).
 
 import { afterFirstScreen, afterFirstScreenIn, firstScreenReached } from './startGate.js';
+import { sleep } from './util.js';
 
 export const META_KEY = 'musikapp.snap';
 export const HTML_KEY = 'musikapp.snap.html';
@@ -161,7 +162,7 @@ function release() {
     })
     .map((img) => img.decode().catch(() => {}));
   // Höchstens 250 ms warten; meist ist alles schon dekodiert
-  Promise.race([Promise.all(waits), new Promise((resolve) => setTimeout(resolve, 250))]).then(() => requestAnimationFrame(done));
+  Promise.race([Promise.all(waits), sleep(250)]).then(() => requestAnimationFrame(done));
 }
 
 // Beim Start aufrufen (vor dem Zeichnen mit React)

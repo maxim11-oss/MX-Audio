@@ -2,14 +2,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { jf } from '../../api.js';
 import { Icon } from '../../icons.jsx';
-import { useNarrow } from '../../narrow.js';
+import { count, plural } from '../../format.js';
 import { GenreTiles, groupGenres } from '../../HomeShelf.jsx';
 import { compareNames } from '../../sortName.js';
 import { fetchAllPages } from '../../jfPages.js';
 import { isVariousArtists } from '../../albumKind.js';
-import { Status, ALBUM_LAYOUTS, remembered, remember } from './shared.jsx';
+import { Status } from './shared.jsx';
 import { useLoad, RETRY } from './loading.jsx';
 import { AlbumGrid, ArtistGrid } from './Grids.jsx';
+import { PlainHead } from './DetailHead.jsx';
 import { PlayButtons } from './PlayButtons.jsx';
 
 const PAGE = 60;
@@ -36,14 +37,10 @@ function albumFilterQuery(filter) {
   return query;
 }
 
+// Alle Alben am PC; am Handy und Touch-Tablet zeigt YourLibrary die Bibliothek (Music.jsx, ownLibrary)
 export function Albums({ open }) {
   const [sort, setSort] = useState('name');
   const [filter, setFilter] = useState({ genre: '', decade: '', favorites: false });
-  // Auf dem Handy stehen Sortieren und Filter in einer schmalen Zeile; die Filter klappen erst auf Wunsch auf
-  const narrow = useNarrow();
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [layout, setLayout] = useState(() => remembered('musikapp.albumLayout', ALBUM_LAYOUTS, 'grid'));
-  useEffect(() => remember('musikapp.albumLayout', layout), [layout]);
   const genres = useLoad(() => jf('MusicGenres', { sortBy: 'SortName' }), []);
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(null);
@@ -94,22 +91,11 @@ export function Albums({ open }) {
   if (error) return <Status error={error} />;
   if (total === null) return <Status shape="grid" />;
   if (total === 0 && !filtered) return <Status empty="Die Musikbibliothek in Jellyfin ist noch leer." />;
-  const count = <span className="dim">{total === 1 ? '1 Album' : `${total} Alben`}</span>;
-  const sorting = (
-    <label className="select">
-      Sortieren
-      <select value={sort} onChange={(e) => setSort(e.target.value)}>
-        {Object.entries(ALBUM_SORTS).map(([key, s]) => (
-          <option key={key} value={key}>
-            {s.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-  const active = [filter.genre, filter.decade, filter.favorites].filter(Boolean).length;
-  const filters = (
+  return (
     <>
+      <div className="toolbar">
+        <span className="dim">{plural(total, 'Album', 'Alben')}</span>
+        <div className="toolbar-filters">
           {genres.data?.Items.length > 0 && (
             <label className="select">
               Genre
@@ -137,46 +123,18 @@ export function Albums({ open }) {
           <button className="secondary" aria-pressed={filter.favorites} onClick={() => choose({ favorites: !filter.favorites })}>
             <Icon name={filter.favorites ? 'heart-full' : 'heart'} size={16} /> Nur Favoriten
           </button>
-    </>
-  );
-  return (
-    <>
-      {narrow ? (
-        <>
-          <div className="toolbar lib-bar">
-            <span className="lib-sort">
-              <Icon name="sort" size={16} />
-              {sorting}
-            </span>
-            <span className="lib-gap" />
-            <button
-              className={active ? 'icon-btn lit' : 'icon-btn'}
-              onClick={() => setFiltersOpen((current) => !current)}
-              aria-expanded={filtersOpen}
-              aria-label={active ? `Filter (${active} aktiv)` : 'Filter'}
-            >
-              <Icon name="filter" size={18} />
-              {active > 0 && <span className="badge">{active}</span>}
-            </button>
-            <button
-              className="icon-btn"
-              onClick={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
-              aria-label={layout === 'grid' ? 'Als Liste zeigen' : 'Als Raster zeigen'}
-            >
-              <Icon name={layout === 'grid' ? 'list' : 'grid'} size={18} />
-            </button>
-          </div>
-          {filtersOpen && <div className="lib-filters">{filters}</div>}
-        </>
-      ) : (
-        <div className="toolbar">
-          {count}
-          <div className="toolbar-filters">
-            {filters}
-            {sorting}
-          </div>
+          <label className="select">
+            Sortieren
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              {Object.entries(ALBUM_SORTS).map(([key, s]) => (
+                <option key={key} value={key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-      )}
+      </div>
       {total === 0 ? (
         <p className="widget-note">
           Keine Alben passen zu diesen Filtern.{' '}
@@ -185,7 +143,7 @@ export function Albums({ open }) {
           </button>
         </p>
       ) : (
-        <AlbumGrid albums={items} open={open} rows={narrow && layout === 'list'} />
+        <AlbumGrid albums={items} open={open} />
       )}
       {items.length < total && (
         <>
@@ -202,13 +160,13 @@ export function Albums({ open }) {
 export function Genres({ open }) {
   const { data, error } = useLoad(() => jf('MusicGenres', { sortBy: 'SortName', fields: 'ItemCounts' }), []);
   // Schreibweisen desselben Genres ("Hip Hop", "Hip-Hop") stehen wie in der Suche als ein Eintrag da, hier nach Namen
-  const count = useMemo(() => groupGenres(data?.Items || []).length, [data]);
+  const total = useMemo(() => groupGenres(data?.Items || []).length, [data]);
   if (!data) return <Status error={error} shape="grid" />;
   if (!data.Items.length) return <Status empty="Jellyfin kennt in deiner Bibliothek keine Genres." />;
   return (
     <>
       <div className="toolbar">
-        <span className="dim">{count === 1 ? '1 Genre' : `${count} Genres`}</span>
+        <span className="dim">{plural(total, 'Genre', 'Genres')}</span>
       </div>
       <GenreTiles genres={data.Items} open={open} order={compareNames} />
     </>
@@ -228,15 +186,9 @@ export function GenreDetail({ id, name, open }) {
   const [albums, tracks] = data ? [data[0], data[1]] : [null, null];
   return (
     <>
-      {/* dd-head: am PC derselbe Kopf wie Alben (runder Abspielknopf), siehe Heruntergeladen */}
-      <header className="detail plain dd-head">
-        <div>
-          <h1>{name}</h1>
-          <p className="detail-meta">{data ? `Genre · ${albums.TotalRecordCount === 1 ? '1 Album' : `${albums.TotalRecordCount} Alben`} · ${tracks.TotalRecordCount} Titel` : 'Genre'}</p>
-          <p className="dd-meta">{data ? `Genre · ${albums.TotalRecordCount === 1 ? '1 Album' : `${albums.TotalRecordCount} Alben`} · ${tracks.TotalRecordCount} Titel` : 'Genre'}</p>
-          <PlayButtons items={tracks?.Items || []} from={{ label: 'Aus dem Genre', name }} />
-        </div>
-      </header>
+      <PlainHead title={name} meta={data ? `Genre · ${plural(albums.TotalRecordCount, 'Album', 'Alben')} · ${count(tracks.TotalRecordCount)} Titel` : 'Genre'}>
+        <PlayButtons items={tracks?.Items || []} from={{ label: 'Aus dem Genre', name }} />
+      </PlainHead>
       {data ? albums.Items.length ? <AlbumGrid albums={albums.Items} open={open} /> : <Status empty="Zu diesem Genre gibt es keine Alben." /> : <Status error={error} shape="grid" />}
     </>
   );

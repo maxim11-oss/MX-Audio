@@ -2,23 +2,24 @@
 // Leiste oben am PC. Die Reihenfolge der Effekte ist dieselbe wie vorher in Music().
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { isNative } from '../../api.js';
-import { touchWide } from '../../tablet.js';
+import { storeText } from '../../player/storage.js';
+import { handheld, touchWide } from '../../tablet.js';
 import { useWindowFrame } from '../../TitleBar.jsx';
 import { SHELVES, SIDEBAR, TABS } from './nav.js';
-import { remember, remembered } from './shared.jsx';
+import { remembered } from './shared.jsx';
 
 export function useMusicNav(narrow, ownLibrary) {
   // Reiter und Regal vom letzten Mal
   const [tab, setTab] = useState(() => remembered('musikapp.tab', isNative ? [...TABS, ['search']] : [...TABS, ['spotify'], ['search']], 'discover'));
   // Auf Handy und Tablet beginnt die Bibliothek wie bei Spotify ohne gewählten Chip ("all"); am PC beim letzten Regal
-  const [shelf, setShelf] = useState(() => (window.matchMedia('(max-width: 760px)').matches || touchWide() ? 'all' : remembered('musikapp.shelf', SHELVES, 'albums')));
-  useEffect(() => remember('musikapp.tab', tab), [tab]);
+  const [shelf, setShelf] = useState(() => (handheld() ? 'all' : remembered('musikapp.shelf', SHELVES, 'albums')));
+  useEffect(() => storeText('musikapp.tab', tab), [tab]);
   // Den Bereich Suche gibt es nur auf dem Handy; am PC steht das Suchfeld immer oben
   useEffect(() => {
     if (!narrow && tab === 'search') setTab('discover');
   }, [narrow, tab]);
   useEffect(() => {
-    if (shelf !== 'all') remember('musikapp.shelf', shelf);
+    if (shelf !== 'all') storeText('musikapp.shelf', shelf);
   }, [shelf]);
   // Die gemischte Ansicht gibt es nur auf Handy und Tablet
   useEffect(() => {
@@ -29,7 +30,7 @@ export function useMusicNav(narrow, ownLibrary) {
 
 export function useSidebar(narrow) {
   const [sidebar, setSidebar] = useState(() => remembered('musikapp.sidebar', SIDEBAR, 'shown'));
-  useEffect(() => remember('musikapp.sidebar', sidebar), [sidebar]);
+  useEffect(() => storeText('musikapp.sidebar', sidebar), [sidebar]);
   const [side, setSide] = useState(null);
   useEffect(() => setSide(document.getElementById('side')), []);
   // Tablet (Touch, ab 761 px): Die Bibliothek steht dauerhaft ausgeklappt als feste Spalte; einklappen gibt es dort nicht

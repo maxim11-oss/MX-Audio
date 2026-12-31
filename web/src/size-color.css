@@ -25,7 +25,6 @@
     --dim: var(--tint-dim);
     --faint: var(--tint-faint);
     --line: var(--tint-line);
-    scrollbar-color: var(--tint-track) transparent;
   }
   html:not(.touch) body,
   html:not(.touch) .shell {

@@ -1,6 +1,7 @@
-import { registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { isNative } from '../api.js';
 import { quiet } from '../quiet.js';
+import { base64 } from './base64.js';
 
 // Der Ordner "MX Audio" im Gerätespeicher (android/app/src/main/java/local/musikapp/OfflineStorePlugin.java):
 // Kopien der Downloads, die das Neuinstallieren überleben. Nur in der Android-App und nur mit dem Zugriff auf alle
@@ -26,13 +27,7 @@ export async function storePut(name, blob) {
   if (!Store) return false;
   try {
     for (let at = 0, first = true; at < blob.size || first; at += CHUNK, first = false) {
-      const data = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(blob.slice(at, at + CHUNK));
-      });
-      await Store.append({ name, data, truncate: first });
+      await Store.append({ name, data: await base64(blob.slice(at, at + CHUNK)), truncate: first });
     }
     return true;
   } catch {
@@ -41,21 +36,15 @@ export async function storePut(name, blob) {
   }
 }
 
-// Ganze Datei als Blob lesen (oder null)
+// Ganze Datei als Blob lesen (oder null). Capacitor liefert sie als Datenstrom, ohne Umweg über Text
 export async function storeGet(name, type) {
-  if (!Store) return null;
+  const { granted, path } = await storeStatus();
+  if (!granted) return null;
   try {
-    const parts = [];
-    for (let offset = 0, size = Infinity; offset < size; offset += CHUNK) {
-      const res = await Store.read({ name, offset, length: CHUNK });
-      size = res.size;
-      const binary = atob(res.data);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      parts.push(bytes);
-      if (!bytes.length) break;
-    }
-    return new Blob(parts, { type });
+    const res = await fetch(Capacitor.convertFileSrc(`${path}/${name}`.split('/').map(encodeURIComponent).join('/')));
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return blob.slice(0, blob.size, type);
   } catch {
     return null;
   }

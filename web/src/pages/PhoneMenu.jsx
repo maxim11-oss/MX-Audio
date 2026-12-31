@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import Dialog from '../Dialog.jsx';
 import { FriendActivity } from '../FriendActivity.jsx';
+import { UnreadBadge } from '../friendParts.jsx';
 import { Icon } from '../icons.jsx';
 import { refreshUnread, useSocialAvailable, useUnread, wantOwnProfile } from '../social.js';
 import { MyAvatar } from '../MyAvatar.jsx';
@@ -65,7 +66,7 @@ export default function PhoneMenu({ account, onClose, go, settings, open, Frame 
                 <button onClick={() => dismiss(action)}>
                   <Icon name={icon} size={24} />
                   {label}
-                  {id === 'friends' && total > 0 && <b className="soc-count" aria-label={`${total} ungelesen`}>{total > 99 ? '99+' : total}</b>}
+                  {id === 'friends' && <UnreadBadge n={total} />}
                 </button>
               </li>
             ))}

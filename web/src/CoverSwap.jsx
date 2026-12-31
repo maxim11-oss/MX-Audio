@@ -66,7 +66,7 @@ function useCoverSrc(id, size) {
   return local || cover(id, size);
 }
 
-export function CoverSwap({ id, size = 300, className = '' }) {
+export function CoverSwap({ id, size = 300 }) {
   const src = useCoverSrc(id, size);
   // Ebenen: die letzte ist die oberste. Meist eine, beim Überblenden zwei.
   const [layers, setLayers] = useState(() => (src ? [{ src, n: 0 }] : []));
@@ -101,13 +101,13 @@ export function CoverSwap({ id, size = 300, className = '' }) {
 
   if (!layers.length) {
     return (
-      <span className={`cover cover-empty ${className}`}>
+      <span className="cover cover-empty">
         <Icon name="musik" />
       </span>
     );
   }
   return (
-    <span className={`cover cover-swap ${className}`}>
+    <span className="cover cover-swap">
       {layers.map((layer) => (
         <img
           key={layer.n}

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { isNarrow } from './narrow.js';
+import { storedText, storeText } from './player/storage.js';
 import { calm } from './util.js';
 
 // "Lebendiger Player" am Handy: Der Hintergrund des großen Players ist ein langsam drehendes Farbfeld aus der
@@ -7,20 +9,10 @@ import { calm } from './util.js';
 
 const KEY = 'musikapp.livePlayer';
 
-export function liveOn() {
-  try {
-    return localStorage.getItem(KEY) !== 'off';
-  } catch {
-    return true;
-  }
-}
+export const liveOn = () => storedText(KEY) !== 'off';
 
 export function setLive(on) {
-  try {
-    localStorage.setItem(KEY, on ? 'on' : 'off');
-  } catch {
-    // Ohne Speicher gilt die Wahl bis zum Neuladen
-  }
+  storeText(KEY, on ? 'on' : 'off');
   window.dispatchEvent(new CustomEvent('app:live-player', { detail: on }));
 }
 
@@ -37,8 +29,7 @@ export function useLive() {
 // Schreibt den Bass-Ausschlag (0 bis 1) als --beat an die übergebenen Elemente. 15 bis 30 Mal pro Sekunde, und nur
 // an diese Elemente statt an den ganzen Player: Eine geerbte Variable weiter oben ließe bei jedem Bild alle
 // Kinder neu berechnen.
-// every: eigener Takt in ms, wenn die Bewegung träge ist und CSS dazwischen überblendet (Licht hinter der App)
-export function usePulse(analyser, active, targets, every = 0) {
+export function usePulse(analyser, active, targets) {
   useEffect(() => {
     const write = (value) => {
       for (const target of targets) target.current?.style.setProperty('--beat', value);
@@ -54,11 +45,11 @@ export function usePulse(analyser, active, targets, every = 0) {
     let level = 0;
     let shown = -1;
     // Am Handy etwa 15 Schritte pro Sekunde (weniger Neuzeichnen im Android-WebView), am Tablet 20, sonst 30
-    const phone = window.matchMedia('(max-width: 760px)').matches;
-    const gap = every || (phone ? 66 : document.documentElement.classList.contains('touch') ? 50 : 32);
+    const phone = isNarrow();
+    const gap = phone ? 66 : document.documentElement.classList.contains('touch') ? 50 : 32;
     // Die Glättung unten ist auf 50 ms je Schritt abgestimmt; bei längeren Schritten pro Schritt mehr nachziehen,
     // damit der Schein zeitlich gleich schnell anspringt und abklingt
-    const smooth = (factor) => (phone || every ? 1 - (1 - factor) ** (gap / 50) : factor);
+    const smooth = (factor) => (phone ? 1 - (1 - factor) ** (gap / 50) : factor);
     // Erst warten, dann genau ein Bild anfordern: Wer jedes Bild anfordert und die meisten verwirft, hält den
     // Hauptthread trotzdem 60 Mal pro Sekunde wach. Etwas früher wecken, das Bild selbst kommt erst danach.
     const plan = () => {

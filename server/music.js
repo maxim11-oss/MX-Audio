@@ -6,7 +6,7 @@ import { Readable, Transform, pipeline } from 'node:stream';
 import { defuseCover } from './mediaHead.js';
 import { createCoalescer } from './coalesce.js';
 import { createSearchFallback } from './searchFallback.js';
-import { createVersions } from './versions.js';
+import { createVersions, fileStorage } from './versions.js';
 import { createHeadCache, createPrefetchQueue } from './headCache.js';
 import { heavy as sharedHeavy, sinceStart } from './heavy.js';
 import express from 'express';
@@ -17,6 +17,7 @@ import { mountFriends } from './friends.js';
 import { dropTranslations } from './lyricsClean.js';
 import { fitsSong, pickTimed } from './lyricsPick.js';
 import { sumVersions } from '../web/src/sameSong.js';
+import { offline } from './offline.js';
 import { HEADERS_MS, IDLE_MS, fetchWithDeadline, guardIdle } from './streamGuard.js';
 
 // Nur was der Player braucht, wird an Jellyfin durchgereicht
@@ -101,6 +102,7 @@ function discover(timeout = 1500) {
 // options.log: Zeile ins Wiedergabe-Protokoll (server/playLog.js), sonst die Konsole
 // options.dataDir: Datenordner für die Versionsliste, die Längen der Statistik und den Kopf-Zwischenspeicher der Lieder
 // (ohne: nur im Speicher und ohne Zwischenspeicher, am Handy)
+// options.listStorage: eigener Speicher für die Versionsliste statt der Datei (web/src/native/listStorage.js)
 export function createMusic(store, defaultUrl, credits, device = 'PC', dna = null, options = {}) {
   // Die Adresse des Jellyfin-Servers gibt man beim Verbinden an; bis dahin gilt der Vorschlag
   const base = () => store.data.server || defaultUrl;
@@ -117,6 +119,10 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       (token ? `, Token="${token}"` : '')
     );
   }
+
+  // Jeder Weg zu Jellyfin mit dem eigenen Zugang geht hier durch, außer Anmelden, Abmelden, den durchgereichten Listen
+  // und der Musik (die haben eigene Fristen, unten)
+  const ask = (path, { headers, timeout = 10000, ...init } = {}) => fetch(base() + path, { ...init, headers: { ...headers, Authorization: authHeader() }, signal: AbortSignal.timeout(timeout) });
 
   const router = express.Router();
 
@@ -164,10 +170,10 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
 
   // Die ganze Bibliothek als schlanke Liste: für die Wiedergabezahlen über alle Versionen eines Songs (plays, unten) und
   // für den Playlist-Import. Jellyfin braucht dafür bei 18.000 Titeln 17–22 s und verlangsamt in dieser Zeit alles
-  // andere. Darum liegt die Liste auf der Platte (versions.json) und ist nach dem Start sofort da; erneuert wird sie
+  // andere. Darum liegt die Liste auf dem Gerät (am PC versions.json) und ist nach dem Start sofort da; erneuert wird sie
   // nur noch um das, was sich seit dem letzten Stand geändert hat (server/versions.js).
   const versions = createVersions({
-    file: options.dataDir ? path.join(options.dataDir, 'versions.json') : null,
+    storage: options.listStorage || (options.dataDir ? fileStorage(path.join(options.dataDir, 'versions.json')) : undefined),
     // Server und Benutzer: nach einem Kontowechsel gilt eine fremde Liste nicht
     who: () => (store.data.jellyfin ? `${base()}|${store.data.jellyfin.userId}` : null),
     fetchItems: (params) => library('Items', params),
@@ -234,11 +240,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     if (!/^[0-9a-f]{32}$/.test(req.params.id)) return res.status(400).json({ error: 'Ungültiger Eintrag.' });
     const wanted = Boolean(req.body?.favorite);
     try {
-      const upstream = await fetch(`${base()}/UserFavoriteItems/${req.params.id}?userId=${store.data.jellyfin.userId}`, {
-        method: wanted ? 'POST' : 'DELETE',
-        headers: { Authorization: authHeader() },
-        signal: AbortSignal.timeout(8000),
-      });
+      const upstream = await ask(`/UserFavoriteItems/${req.params.id}?userId=${store.data.jellyfin.userId}`, { method: wanted ? 'POST' : 'DELETE', timeout: 8000 });
       if (!upstream.ok) return res.status(502).json({ error: upstream.status === 404 ? 'Den Titel gibt es in Jellyfin nicht mehr.' : `Jellyfin meldet Fehler ${upstream.status}.` });
       // Jellyfin antwortet mit dem neuen Stand (UserItemDataDto): Steht dort etwas anderes, ist das Herz nicht angekommen
       const data = await upstream.json().catch(() => null);
@@ -251,19 +253,14 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
 
   const ID = /^[0-9a-f]{32}$/;
   async function jellyfin(path, method, body, timeout = 10000) {
-    const upstream = await fetch(base() + path, {
-      method,
-      headers: { Authorization: authHeader(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(timeout),
-    });
+    const upstream = await ask(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, timeout });
     if (!upstream.ok) throw new Error(upstream.status === 403 ? 'Jellyfin erlaubt das diesem Konto nicht.' : `Jellyfin meldet Fehler ${upstream.status}.`);
     return upstream.status === 204 ? null : upstream.json().catch(() => null);
   }
-  const playlistFail = (res, err) => res.status(502).json({ error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
+  const fail = (res, err) => res.status(502).json({ error: offline(err) ? 'Jellyfin ist nicht erreichbar.' : err.message });
 
   // Playlists anlegen, ändern und löschen samt Covern (playlists.js). social entsteht erst weiter unten, deshalb die Hülle
-  const { playlists, syncPlaylistCovers } = createPlaylists({ router, store, base, authHeader, jellyfin, playlistFail, requireJellyfin, libraryTracks, social: { forward: (...args) => social.forward(...args) } });
+  const { playlists, syncPlaylistCovers } = createPlaylists({ router, store, ask, jellyfin, fail, requireJellyfin, libraryTracks, social: { forward: (...args) => social.forward(...args) } });
 
   // Profilbild des Kontos: Es liegt bei Jellyfin am Benutzer, so sieht man es auf jedem Gerät. Gelesen wird es als
   // Data-URL (data: null, wenn keins gesetzt ist), geschrieben als JPEG in Base64 (die App verkleinert auf 256 Pixel).
@@ -273,10 +270,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const other = req.query.user === undefined ? undefined : String(req.query.user);
     if (other !== undefined && !ID.test(other)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
     try {
-      const upstream = await fetch(`${base()}${userImage(other)}?maxWidth=256&maxHeight=256&quality=90`, {
-        headers: { Authorization: authHeader() },
-        signal: AbortSignal.timeout(10000),
-      });
+      const upstream = await ask(`${userImage(other)}?maxWidth=256&maxHeight=256&quality=90`);
       if (upstream.status === 404) return res.json({ data: null });
       if (!upstream.ok) return res.status(502).json({ error: `Jellyfin meldet Fehler ${upstream.status}.` });
       const type = upstream.headers.get('content-type')?.split(';')[0] || '';
@@ -288,7 +282,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       res.json({ data: `data:${type};base64,${btoa(binary)}` });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -297,8 +291,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     if (data.length < 100 || data.length > 400_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return res.status(400).json({ error: 'Ungültiges Bild.' });
     if (!data.startsWith('/9j/')) return res.status(400).json({ error: 'Das ist kein JPEG-Bild.' });
     try {
-      const send = (path) =>
-        fetch(`${base()}${path}`, { method: 'POST', headers: { Authorization: authHeader(), 'Content-Type': 'image/jpeg' }, body: data, signal: AbortSignal.timeout(20000) });
+      const send = (path) => ask(path, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: data, timeout: 20000 });
       let upload = await send(userImage());
       // Neuere Jellyfin-Fassungen führen den Weg über /UserImage
       if (upload.status === 404 || upload.status === 405) upload = await send(`/UserImage?userId=${store.data.jellyfin.userId}`);
@@ -306,20 +299,20 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       if (!upload.ok) throw new Error(`Jellyfin meldet Fehler ${upload.status}.`);
       res.json({ ok: true });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
   router.delete('/profile/image', requireJellyfin, async (req, res) => {
     try {
-      const send = (path) => fetch(`${base()}${path}`, { method: 'DELETE', headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(10000) });
+      const send = (path) => ask(path, { method: 'DELETE' });
       let removed = await send(userImage());
       if (removed.status === 404 || removed.status === 405) removed = await send(`/UserImage?userId=${store.data.jellyfin.userId}`);
       // 404 heißt: Es war keins gesetzt
       if (!removed.ok && removed.status !== 404) throw new Error(removed.status === 403 ? 'Jellyfin erlaubt das diesem Konto nicht.' : `Jellyfin meldet Fehler ${removed.status}.`);
       res.json({ ok: true });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -466,9 +459,9 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const { itemId, positionMs, paused } = req.body || {};
     if (!path || !/^[0-9a-f]{32}$/.test(String(itemId))) return res.status(400).json({ error: 'Ungültige Meldung.' });
     try {
-      const upstream = await fetch(base() + path, {
+      const upstream = await ask(path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: authHeader() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ItemId: itemId,
           PositionTicks: Math.round((Number(positionMs) || 0) * 10000),
@@ -476,7 +469,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
           CanSeek: true,
           PlayMethod: 'DirectStream',
         }),
-        signal: AbortSignal.timeout(8000),
+        timeout: 8000,
       });
       if (upstream.ok) return res.json({ ok: true });
       // Jellyfin hat die Meldung nicht angenommen. Der Player muss das wissen, sonst zählt er einen Titel, den Jellyfin
@@ -495,12 +488,11 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   // antwortet der Vergleichsdienst am Server, sofern er läuft.
   // Die Längen aller je gehörten Titel ändern sich praktisch nie: Sie liegen im Datenordner und werden nicht nach jedem
   // Start neu bei Jellyfin geholt (das waren allein 0,7–1 s der ersten Auswertung)
-  const stats = createStats((pathname, init = {}) => fetch(base() + pathname, { ...init, headers: { ...init.headers, Authorization: authHeader() }, signal: AbortSignal.timeout(20000) }), {
+  const stats = createStats((pathname, init) => ask(pathname, { ...init, timeout: 20000 }), {
     lengthsFile: options.dataDir ? path.join(options.dataDir, 'lengths.json') : null,
   });
   const social = createSocial(store, base);
   const rangeOf = (req) => (Object.hasOwn(RANGES, req.query.range) ? req.query.range : '30');
-  const statsFail = (res, err) => res.status(502).json({ error: err.name === 'TimeoutError' || err.cause ? 'Jellyfin ist nicht erreichbar.' : err.message });
 
   // Gleiche Anfragen (gleicher Zeitraum, gleiches Konto), die gleichzeitig kommen, teilen sich eine Auswertung: Die
   // Oberfläche fragt beim Start 7 Tage zweimal und 365 Tage daneben. Ergebnis wie bisher: Admin-Konto direkt, sonst der
@@ -528,7 +520,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     try {
       res.json(await statsFor(rangeOf(req)));
     } catch (err) {
-      statsFail(res, err);
+      fail(res, err);
     }
   });
   // Die Woche (7 Tage) ist die erste Seite der Statistik: Sie wird einmal vorgerechnet, sobald der Start-Schwung der
@@ -553,23 +545,31 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       const data = await social.call(`/plays?scope=all&ids=${encodeURIComponent(all.join(','))}${fresh}`);
       res.json(data && sumVersions(groups, data));
     } catch (err) {
-      statsFail(res, err);
+      fail(res, err);
     }
   });
+
+  // Den Vergleichsdienst fragen und seine Antwort durchreichen. Kein Dienst: 409. tooOld: Text (409), wenn er die Route
+  // noch nicht kennt; ein 404 zu einem Gerät ist dagegen eine echte Antwort. Ein 401 würde die App abmelden
+  // (web/src/api.js) und geht als 403 weiter.
+  async function askService(res, pathname, options, tooOld) {
+    try {
+      const data = await social.call(pathname, options);
+      if (!data) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst von MX Audio laufen.' });
+      res.json(data);
+    } catch (err) {
+      if (tooOld && err.status === 404 && !/Gerät/.test(err.message)) return res.status(409).json({ error: tooOld });
+      res.status(err.status === 401 ? 403 : err.status || 502).json({ error: err.message });
+    }
+  }
+  const TOO_OLD = 'Der Vergleichsdienst am Server ist dafür zu alt.';
 
   // Wer einen Song wie oft gehört hat, über alle Versionen (Single und Album) wie die Zahl in der Liste
   router.get('/plays/who', requireJellyfin, async (req, res) => {
     const id = String(req.query.id || '');
     if (!ID.test(id)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
-    try {
-      const { groups } = await versions.groups([id], 50);
-      const data = await social.call(`/plays/who?ids=${encodeURIComponent((groups[id] || [id]).join(','))}`);
-      if (!data) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst laufen.' });
-      res.json(data);
-    } catch (err) {
-      if (err.status === 404) return res.status(409).json({ error: 'Der Vergleichsdienst am Server ist dafür zu alt.' });
-      statsFail(res, err);
-    }
+    const { groups } = await versions.groups([id], 50);
+    return askService(res, `/plays/who?ids=${encodeURIComponent((groups[id] || [id]).join(','))}`, {}, TOO_OLD);
   });
 
   // Wer einen Künstler oder ein Album im Zeitraum wie oft gehört hat (Statistik „Ich“)
@@ -577,15 +577,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const artist = String(req.query.artist || '');
     const album = String(req.query.album || '');
     if (!ID.test(artist) && !ID.test(album)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
-    try {
-      const query = new URLSearchParams({ range: rangeOf(req), ...(ID.test(artist) ? { artist } : { album }) });
-      const data = await social.call(`/plays/in?${query}`);
-      if (!data) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst laufen.' });
-      res.json(data);
-    } catch (err) {
-      if (err.status === 404) return res.status(409).json({ error: 'Der Vergleichsdienst am Server ist dafür zu alt.' });
-      statsFail(res, err);
-    }
+    return askService(res, `/plays/in?${new URLSearchParams({ range: rangeOf(req), ...(ID.test(artist) ? { artist } : { album }) })}`, {}, TOO_OLD);
   });
 
   // Alle Konten dieses Servers nebeneinander: Rangliste, gemeinsamer Geschmack, was gerade läuft
@@ -598,34 +590,18 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       res.json(data);
     } catch (err) {
       if (err.status === 403) return res.status(409).json({ error: 'Für den Vergleich mit Freunden muss am Jellyfin-Server der Vergleichsdienst von MX Audio laufen.' });
-      statsFail(res, err);
+      fail(res, err);
     }
   });
 
   router.put('/friends/sharing', requireJellyfin, async (req, res) => {
     if (typeof req.body?.share !== 'boolean') return res.status(400).json({ error: 'Ungültige Anfrage.' });
-    try {
-      const data = await social.call('/sharing', { method: 'PUT', body: { share: req.body.share } });
-      if (!data) return res.status(409).json({ error: 'Das geht erst, wenn am Server der Vergleichsdienst läuft.' });
-      res.json(data);
-    } catch (err) {
-      statsFail(res, err);
-    }
+    return askService(res, '/sharing', { method: 'PUT', body: { share: req.body.share } });
   });
 
   // Geräte des eigenen Kontos (was wo läuft, und Befehle dorthin): alles reicht der Vergleichsdienst weiter,
   // weil nur er von jedem Gerät aus erreichbar ist (social/devices.js)
-  const deviceCall = (pathname, options) => async (req, res) => {
-    try {
-      const data = await social.call(pathname(req), options?.(req));
-      if (!data) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst von MX Audio laufen.' });
-      res.json(data);
-    } catch (err) {
-      // Ein älterer Dienst kennt die Geräte noch nicht
-      if (err.status === 404 && !/Gerät/.test(err.message)) return res.status(409).json({ error: 'Der Vergleichsdienst am Server ist zu alt für die Geräte-Steuerung.' });
-      res.status(err.status || 502).json({ error: err.message });
-    }
-  };
+  const deviceCall = (pathname, options) => (req, res) => askService(res, pathname(req), options(req), 'Der Vergleichsdienst am Server ist zu alt für die Geräte-Steuerung.');
   const deviceId = (req) => encodeURIComponent(req.params.id);
   router.get('/devices', requireJellyfin, deviceCall((req) => `/devices?self=${encodeURIComponent(String(req.query.self || ''))}`, () => ({ timeout: 10000 })));
   router.put('/devices/:id', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}`, (req) => ({ method: 'PUT', body: req.body || {}, timeout: 10000 })));
@@ -665,22 +641,14 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   });
 
   // Die wartende Datei bestätigen oder verwerfen
-  const pendingCall = (pathname, options) => async (req, res) => {
-    try {
-      const data = await social.call(`${pathname}?id=${encodeURIComponent(String(req.query.id || ''))}`, options(req));
-      if (!data) return res.status(409).json({ error: 'Dafür muss am Server der Vergleichsdienst von MX Audio laufen.' });
-      res.json(data);
-    } catch (err) {
-      res.status(err.status === 401 ? 403 : err.status || 502).json({ error: err.message });
-    }
-  };
+  const pendingCall = (pathname, options) => (req, res) => askService(res, `${pathname}?id=${encodeURIComponent(String(req.query.id || ''))}`, options(req));
   router.post('/upload/finish', requireJellyfin, pendingCall('/upload/finish', (req) => ({ method: 'POST', body: req.body || {}, timeout: 3 * 60 * 1000 })));
   router.delete('/upload/pending', requireJellyfin, pendingCall('/upload/pending', () => ({ method: 'DELETE' })));
 
   // Lehnt Jellyfin den gespeicherten Zugang ab? Nur ein klares 401 zählt; ohne Antwort bleibt er erhalten.
   let asking = null;
   const accessLost = () =>
-    (asking ??= fetch(`${base()}/Users/Me`, { headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(8000) })
+    (asking ??= ask('/Users/Me', { timeout: 8000 })
       .then((res) => {
         res.body?.cancel().catch(() => {});
         return res.status === 401;
@@ -812,8 +780,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   // Holt den Kopf eines Liedes für den Zwischenspeicher (Vorladen)
   async function loadHead(id) {
     if (!store.data.jellyfin || heads.has(id)) return;
-    const signal = AbortSignal.timeout(30000);
-    const upstream = await fetch(`${base()}/Audio/${id}/stream?static=true`, { headers: { Authorization: authHeader(), Range: `bytes=0-${heads.head - 1}` }, signal });
+    const upstream = await ask(`/Audio/${id}/stream?static=true`, { headers: { Range: `bytes=0-${heads.head - 1}` }, timeout: 30000 });
     const size = sizeOf(upstream);
     if (!(upstream.status === 206 || upstream.status === 200) || !Number.isSafeInteger(size) || size < 1 || !upstream.body) return void upstream.body?.cancel().catch(() => {});
     const need = Math.min(heads.head, size);
@@ -959,7 +926,8 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       if (res.destroyed) return;
     }
 
-    if (!req.headers.range && SHAREABLE.test(pathname)) return sharedJson(res, `${base()}|${store.data.jellyfin.token}|${pathname}?${query}`, `${base()}${pathname}?${query}`, headers);
+    // Ab hier nur noch Bilder und Musik
+    if (SHAREABLE.test(pathname)) return sharedJson(res, `${base()}|${store.data.jellyfin.token}|${pathname}?${query}`, `${base()}${pathname}?${query}`, { Authorization: headers.Authorization });
 
     const abort = new AbortController();
     res.on('close', () => abort.abort());
@@ -973,17 +941,6 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     if (upstream.status === 401) return rejected(res);
 
     res.status(upstream.status);
-    // Titellisten bekommen ihre Gastkünstler, bevor sie weitergehen
-    if (upstream.ok && upstream.headers.get('content-type')?.includes('application/json')) {
-      try {
-        const data = credits.enrichAll(await upstream.json());
-        // Frisch von Jellyfin und nirgends gemerkt: Am Handy (native/node/express.js) muss nichts kopiert werden
-        res.locals.fresh = true;
-        return res.json(data);
-      } catch {
-        return abort.signal.aborted ? undefined : res.status(502).json({ error: 'Jellyfin antwortet unverständlich.' });
-      }
-    }
     for (const name of PASS_HEADERS) {
       const value = upstream.headers.get(name);
       if (value) res.set(name, value);
@@ -1027,14 +984,19 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     }
   });
 
+  // Anders als jellyfin() (oben) scheitert das auch an einer kaputten Antwort: Sie darf nicht als „nichts da“ gelten
+  async function listOf(path, timeout) {
+    const upstream = await ask(path, { timeout });
+    if (!upstream.ok) throw new Error(`Jellyfin meldet Fehler ${upstream.status}.`);
+    return upstream.json();
+  }
+
   let artistCache = null;
   async function libraryArtists() {
     if (!store.data.jellyfin) return [];
     if (artistCache && Date.now() - artistCache.at < 10 * 60 * 1000) return artistCache.list;
     const query = new URLSearchParams({ userId: store.data.jellyfin.userId, limit: '20000', enableUserData: 'false' });
-    const upstream = await fetch(`${base()}/Artists/AlbumArtists?${query}`, { headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(30000) });
-    if (!upstream.ok) throw new Error(`Jellyfin meldet Fehler ${upstream.status}.`);
-    const list = (await upstream.json()).Items.map((item) => ({ id: item.Id, name: item.Name, hasImage: Boolean(item.ImageTags?.Primary) }));
+    const list = (await listOf(`/Artists/AlbumArtists?${query}`, 30000)).Items.map((item) => ({ id: item.Id, name: item.Name, hasImage: Boolean(item.ImageTags?.Primary) }));
     artistCache = { at: Date.now(), list };
     return list;
   }
@@ -1043,9 +1005,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   async function library(pathname, params) {
     if (!store.data.jellyfin) return null;
     const query = new URLSearchParams({ userId: store.data.jellyfin.userId, ...params });
-    const upstream = await fetch(`${base()}/${pathname}?${query}`, { headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(60000) });
-    if (!upstream.ok) throw new Error(`Jellyfin meldet Fehler ${upstream.status}.`);
-    return upstream.json();
+    return listOf(`/${pathname}?${query}`, 60000);
   }
 
   return { router, libraryArtists, library, social, syncPlaylistCovers, playlists };

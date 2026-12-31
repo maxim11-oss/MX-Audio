@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { cover, jf } from './api.js';
+import { store, stored, storedList } from './player/storage.js';
 import { Icon } from './icons.jsx';
 import { Cover } from './Cover.jsx';
 
@@ -59,22 +60,11 @@ let saveTimer = 0;
 function restore() {
   if (loaded) return;
   loaded = true;
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORE) || '{}');
-    for (const [id, value] of Object.entries(raw)) if (value && Array.isArray(value.ids)) mosaics.set(id, value);
-  } catch {
-    /* ohne Speicher weiter */
-  }
+  for (const [id, value] of Object.entries(stored(STORE, null) || {})) if (value && Array.isArray(value.ids)) mosaics.set(id, value);
 }
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      localStorage.setItem(STORE, JSON.stringify(Object.fromEntries(mosaics)));
-    } catch {
-      /* voll oder gesperrt */
-    }
-  }, 400);
+  saveTimer = setTimeout(() => store(STORE, Object.fromEntries(mosaics)), 400);
 }
 
 const bump = (id) => {
@@ -177,7 +167,6 @@ export function loadMembers(id, { fresh = false, count = 0 } = {}) {
   loading.set(id, job);
   return job;
 }
-export const playlistEntries = (id) => loadMembers(id).then((value) => value.rows);
 
 // Frisch gelesene Einträge übernehmen (exakt)
 export function setMembers(id, rows) {
@@ -201,8 +190,8 @@ export function patchMembers(id, { add = [], remove = [], create = false } = {})
 
 // Cover einer Playlist: eigenes Bild, sonst 2x2-Mosaik aus den ersten Alben, leer ein Notensymbol.
 // Das Mosaik lädt erst, wenn die Kachel ins Bild kommt.
-export function PlaylistArt({ id, imageId, size = 240, className }) {
-  if (imageId) return <Cover id={imageId} size={size} className={className} />;
+export function PlaylistArt({ id, imageId, size = 240 }) {
+  if (imageId) return <Cover id={imageId} size={size} />;
   return <Mosaic id={id} size={size} />;
 }
 
@@ -296,19 +285,5 @@ function FolderTile({ id }) {
 
 // ── Zuletzt benutzte Playlists (für die Auswahl "Zur Playlist hinzufügen") ──
 const RECENT = 'musikapp.plRecent';
-export function recentPlaylists() {
-  try {
-    const list = JSON.parse(localStorage.getItem(RECENT) || '[]');
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
-export function rememberPlaylists(ids) {
-  try {
-    const next = [...ids, ...recentPlaylists().filter((id) => !ids.includes(id))].slice(0, 12);
-    localStorage.setItem(RECENT, JSON.stringify(next));
-  } catch {
-    /* ohne Speicher weiter */
-  }
-}
+export const recentPlaylists = () => storedList(RECENT);
+export const rememberPlaylists = (ids) => store(RECENT, [...ids, ...recentPlaylists().filter((id) => !ids.includes(id))].slice(0, 12));

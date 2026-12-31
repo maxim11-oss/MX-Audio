@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { cover, isNative, jf, jfRemembered, pingJellyfin, pixels, reachability, setReachable, whenTroubled } from './api.js';
+import { cover, isNative, jf, jfRecent, jfRemembered, pingJellyfin, pixels, reachability, setReachable, whenTroubled } from './api.js';
 import { store, stored } from './player/storage.js';
 import { jellyfinSession } from './native/files.js';
 import { toTrack } from './player.jsx';
@@ -10,6 +10,7 @@ import { addedLater, nextJob, tryAgain } from './downloadQueue.js';
 import { audioType, copyState, entryState, reconcileIds } from './downloadCheck.js';
 import { backoffDelay, classifyDownloadError, estimateBytes, freeBytes, hasSpace } from './downloadSpace.js';
 import { oneVersion } from './sameSong.js';
+import { serial } from './serial.js';
 import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutText, storeRemove, storeRequestAccess, storeStatus, storeWipe } from './native/store.js';
 
 // ── Offline hören (vor allem am Handy) ───────────────────────
@@ -50,6 +51,12 @@ const PLAYLIST = (id) => [`Playlists/${id}/Items`, { limit: 5000 }];
 const FAVORITES = ['Items', { includeItemTypes: 'Audio', recursive: true, isFavorite: true, sortBy: 'SortName', limit: 2000 }];
 export const loadAlbum = (id) => Promise.all(ALBUM(id).map(([path, params]) => jf(path, params)));
 export const loadPlaylist = (id) => jf(...PLAYLIST(id));
+// Im Hintergrund (Abgleich, Vorladen) genügt eine Antwort, die jünger als eine Minute ist und nach der letzten Änderung an
+// Playlists oder Favoriten kam: Beim Start fragen Herz, Vorladen und Abgleich sonst dieselben Listen kurz nacheinander ab
+const FRESH_MS = 60 * 1000;
+let listsChangedAt = 0;
+const recent = ([path, params]) => jfRecent(path, params, Math.max(listsChangedAt, Date.now() - FRESH_MS));
+export const recentPlaylist = (id) => recent(PLAYLIST(id));
 // Derselbe Song auf Single und Album zählt einmal (sameSong.js); die erste Version nach Name steht für ihn
 const oneEach = (data) => data && { ...data, Items: oneVersion(data.Items), TotalRecordCount: oneVersion(data.Items).length };
 export const loadFavorites = () => jf(...FAVORITES).then(oneEach);
@@ -69,6 +76,7 @@ export function offlineSettings() {
   return { ...DEFAULTS, ...stored(SETTINGS, {}) };
 }
 export function setOfflineSetting(name, value) {
+  listsChangedAt = Date.now(); // Wer hier tippt, bekommt beim Abgleich den frischen Stand
   const next = { ...offlineSettings(), [name]: value };
   // Ohne Speicher gilt die Wahl bis zum Neuladen nicht
   store(SETTINGS, next);
@@ -515,10 +523,12 @@ function enqueue(set, tracks, manual) {
 // sync: Der Abgleich frischt sie auf, niemand hat gerade getippt
 async function keepSet(desc, { manual = false, auto = false, sync = false } = {}) {
   const k = setKey(desc.type, desc.id);
+  // Wer tippt, bekommt den frischen Stand
+  const get = auto || sync ? recent : ([path, params]) => jf(path, params);
   let items;
-  if (desc.type === 'album') items = (await loadAlbum(desc.id))[1].Items;
-  else if (desc.type === 'playlist') items = (await loadPlaylist(desc.id)).Items;
-  else items = (await loadFavorites()).Items;
+  if (desc.type === 'album') items = (await Promise.all(ALBUM(desc.id).map(get)))[1].Items;
+  else if (desc.type === 'playlist') items = (await get(PLAYLIST(desc.id))).Items;
+  else items = oneEach(await get(FAVORITES)).Items;
   // Erst jetzt nachsehen: Beim Warten kann sich die Liste geändert haben. Wer die Sammlung gerade entfernt hat, bekommt
   // sie vom Abgleich nicht zurück.
   const data = load();
@@ -730,19 +740,21 @@ async function backfillMirror() {
 export const allowFolder = () => storeRequestAccess();
 
 // ── Von selbst: Favoriten und Angeheftetes ──
+const autoPins = () => readPins().filter((pin) => pin.type === 'album' || pin.type === 'playlist');
 let syncTimer = null;
 function scheduleSync(ms = 15000) {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncAuto, ms);
 }
-async function syncAuto() {
-  clearTimeout(syncTimer);
-  syncTimer = setTimeout(syncAuto, 30 * 60 * 1000);
+// Nie zwei Abgleiche zugleich: Kommt während eines Laufs ein Anlass dazu, folgt danach genau einer
+const syncAuto = serial(syncSets);
+async function syncSets() {
+  scheduleSync(30 * 60 * 1000);
   if (!offlineAvailable || reachability() === false) return;
   resumeDownloads();
   const data = load();
   const settings = offlineSettings();
-  const wanted = settings.auto ? [{ type: 'favorites', id: null, name: 'Favoriten', sub: 'Automatisch' }, ...readPins().filter((pin) => pin.type === 'album' || pin.type === 'playlist').map((pin) => ({ type: pin.type, id: pin.id, name: pin.name, imageId: pin.imageId, sub: pin.sub }))] : [];
+  const wanted = settings.auto ? [{ type: 'favorites', id: null, name: 'Favoriten', sub: 'Automatisch' }, ...autoPins().map((pin) => ({ type: pin.type, id: pin.id, name: pin.name, imageId: pin.imageId, sub: pin.sub }))] : [];
   const wantedKeys = new Set(wanted.map((w) => setKey(w.type, w.id)));
   // Nicht mehr Gewolltes: automatisch geladene Sammlungen ohne Knopfdruck verschwinden
   let dirty = false;
@@ -813,6 +825,7 @@ let started = false;
 export function startOffline() {
   if (started) return;
   started = true;
+  window.addEventListener('app:playlists-changed', () => (listsChangedAt = Date.now()));
   whenTroubled(() => checkServer());
   checkServer();
   // Netz zurück: Haben Downloads zuletzt dauerhaft versagt, läuft der Abgleich nach kurzer, zufälliger Pause wieder an
@@ -856,7 +869,15 @@ function startAuto() {
   if (autoStarted) return;
   autoStarted = true;
   scheduleSync(10000);
-  window.addEventListener('app:pins-changed', () => scheduleSync(2000));
+  // Nur wenn ein Album oder eine Playlist dazukommt oder wegfällt; Umsortieren ändert an den Downloads nichts
+  const wanted = () => autoPins().map((pin) => setKey(pin.type, pin.id)).sort().join();
+  let known = wanted();
+  window.addEventListener('app:pins-changed', () => {
+    const now = wanted();
+    if (now === known) return;
+    known = now;
+    scheduleSync(2000);
+  });
   navigator.connection?.addEventListener?.('change', () => {
     checkServer();
     pump();

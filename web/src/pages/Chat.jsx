@@ -1,10 +1,12 @@
 import { fromPlaylist } from '../playsFrom.js';
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { jf } from '../api.js';
 import { arrivals, createOutbox } from '../chatOutbox.js';
 import { Cover } from '../Cover.jsx';
 import Dialog from '../Dialog.jsx';
-import { Bars, isLive, useFriendsNow } from '../FriendActivity.jsx';
+import { isLive, NowLine, useFriendsNow } from '../FriendActivity.jsx';
+import { timeOfDay } from '../format.js';
+import { LiveFace } from '../friendParts.jsx';
 import { Icon } from '../icons.jsx';
 import { useNarrow } from '../narrow.js';
 import { loadPlaylist } from '../offline.js';
@@ -41,7 +43,6 @@ export function reactionsOf(messages) {
   return out;
 }
 
-const time = (at) => new Date(at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 export default function Chat({ friendId, name, single, onBack, onProfile, open }) {
   const me = useMyProfile();
   const [meFailed, setMeFailed] = useState(false);
@@ -89,21 +90,10 @@ function Frame({ name, friendId, single, onBack, onProfile, children }) {
           </button>
         )}
         <button className="chat-who" onClick={() => onProfile(friendId)} title={`Profil von ${name}`}>
-          <span className={live ? 'soc-face live' : 'soc-face'}>
-            <Avatar id={friendId} name={name} />
-          </span>
+          <LiveFace id={friendId} name={name} live={live} />
           <span className="chat-who-text">
             <strong>{name}</strong>
-            {live ? (
-              <small key={now.item.id} className="soc-live">
-                <Bars />
-                <span>
-                  {now.item.name} · {now.item.artist}
-                </span>
-              </small>
-            ) : (
-              <small>Profil ansehen</small>
-            )}
+            {live ? <NowLine now={now} /> : <small>Profil ansehen</small>}
           </span>
         </button>
       </header>
@@ -131,7 +121,6 @@ function Thread({ account, friendId, name, single, onBack, onProfile, open }) {
   const unread = useUnread();
   const shares = useShares();
   const player = usePlayerActions();
-  const phoneLike = useNarrow() || document.documentElement.classList.contains('touch');
   const all = chat?.messages ?? NONE;
   // Angezeigt werden nur echte Nachrichten, Reaktionen hängen an ihnen
   const stored = useMemo(() => all.filter((m) => m.type !== 'reaction'), [all]);
@@ -238,52 +227,24 @@ function Thread({ account, friendId, name, single, onBack, onProfile, open }) {
   };
 
   // Senden
-  const [draft, setDraft] = useState(() => drafts.get(friendId) || '');
-  const field = useRef(null);
-  useEffect(() => {
-    drafts.set(friendId, draft);
-  }, [friendId, draft]);
-  useLayoutEffect(() => {
-    const element = field.current;
-    if (!element) return;
-    element.style.height = 'auto';
-    element.style.height = `${Math.min(element.scrollHeight, 140)}px`;
-  }, [draft]);
-  useEffect(() => {
-    if (!phoneLike) field.current?.focus({ preventScroll: true });
-  }, [friendId, phoneLike]);
   const [limitUntil, setLimitUntil] = useState(0);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (limitUntil <= Date.now()) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, [limitUntil]);
-  const wait = Math.max(0, Math.ceil((limitUntil - now) / 1000));
   const [attaching, setAttaching] = useState(false);
 
   const fail = (err) => {
-    if (err?.status === 429) {
-      setLimitUntil(Date.now() + (err.retryAfter || 30) * 1000);
-      setNow(Date.now());
-    }
+    if (err?.status === 429) setLimitUntil(Date.now() + (err.retryAfter || 30) * 1000);
   };
   const deliver = async (job) => {
     await job;
     const err = outbox.get(box).find((e) => e.state === 'failed')?.error;
     if (err) fail(err);
   };
-  const send = () => {
-    const text = draft.trim();
-    if (!text || wait > 0 || chat?.gone) return;
+  const send = (text) => {
     stick.current = true;
-    setDraft('');
     deliver(outbox.add(box, friendId, text, newest));
   };
   const failed = waiting.filter((e) => e.state === 'failed');
 
   const gone = chat?.gone;
-  const limited = wait > 0;
   const loadFailed = chat?.error && !stored.length && !chat?.loading;
   let day = null;
   return (
@@ -345,19 +306,13 @@ function Thread({ account, friendId, name, single, onBack, onProfile, open }) {
           </button>
         </div>
       ) : (
-        <form
-          className="chat-compose"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send();
-          }}
-        >
-          {chat?.error && messages.length > 0 && !limited && !failed.length && (
+        <Composer friendId={friendId} name={name} limitUntil={limitUntil} onSend={send} onAttach={() => setAttaching(true)}>
+          {chat?.error && messages.length > 0 && !failed.length && (
             <p className="error soc-error chat-problem" role="alert">
               {chat.error}
             </p>
           )}
-          {failed.length > 0 && !limited && (
+          {failed.length > 0 && (
             <div className="chat-failed" role="alert">
               <span>Nicht gesendet. {socialErrorText(failed[0].error)}</span>
               <button type="button" className="ghost" onClick={() => deliver(outbox.retry(box, friendId))}>
@@ -368,40 +323,89 @@ function Thread({ account, friendId, name, single, onBack, onProfile, open }) {
               </button>
             </div>
           )}
-          {limited && (
-            <p className="chat-problem chat-limit" role="status">
-              Du schreibst zu schnell. In {wait} s geht es weiter.
-            </p>
-          )}
-          {/* Senden nimmt dem Feld nicht den Fokus: Die Tastatur am Handy bleibt offen */}
-          <div className="chat-compose-row">
-            <button type="button" className="icon-btn" onClick={() => setAttaching(true)} aria-label="Titel oder Playlist anhängen" title="Titel oder Playlist anhängen" disabled={limited}>
-              <Icon name="plus" size={22} />
-            </button>
-            <textarea
-              ref={field}
-              rows={1}
-              value={draft}
-              maxLength={1000}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !phoneLike && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-              placeholder="Nachricht schreiben"
-              aria-label={`Nachricht an ${name}`}
-            />
-            <button type="submit" onMouseDown={(e) => e.preventDefault()} className={draft.trim() ? 'icon-btn chat-send ready' : 'icon-btn chat-send'} disabled={!draft.trim() || limited} aria-label="Senden" title="Senden">
-              <Icon name="send" size={22} />
-            </button>
-          </div>
-          {draft.length >= 900 && <small className="mono dim chat-count">{draft.length} / 1000</small>}
-        </form>
+        </Composer>
       )}
       {attaching && <Attach friendId={friendId} name={name} onClose={() => setAttaching(false)} onFail={fail} stick={stick} />}
     </Frame>
+  );
+}
+
+// Die Eingabezeile. Was man tippt und wie lange eine Sendesperre noch dauert, gehört ihr allein: Kein Buchstabe zeichnet
+// den Verlauf neu. children: Meldungen über dem Feld, während einer Sperre steht dort die Wartezeit.
+function Composer({ friendId, name, limitUntil, onSend, onAttach, children }) {
+  const phoneLike = useNarrow() || document.documentElement.classList.contains('touch');
+  const [draft, setDraft] = useState(() => drafts.get(friendId) || '');
+  const field = useRef(null);
+  useEffect(() => {
+    drafts.set(friendId, draft);
+  }, [friendId, draft]);
+  useLayoutEffect(() => {
+    const element = field.current;
+    element.style.height = 'auto';
+    element.style.height = `${Math.min(element.scrollHeight, 140)}px`;
+  }, [draft]);
+  useEffect(() => {
+    if (!phoneLike) field.current.focus({ preventScroll: true });
+  }, [phoneLike]);
+  // Zeichnet die Wartezeit neu, bis die Sperre abgelaufen ist
+  const [, tick] = useReducer((n) => n + 1, 0);
+  useEffect(() => {
+    if (limitUntil <= Date.now()) return undefined;
+    const timer = setInterval(() => {
+      if (Date.now() >= limitUntil) clearInterval(timer);
+      tick();
+    }, 500);
+    return () => clearInterval(timer);
+  }, [limitUntil]);
+  const wait = Math.max(0, Math.ceil((limitUntil - Date.now()) / 1000));
+  const limited = wait > 0;
+  const text = draft.trim();
+  const send = () => {
+    if (!text || limited) return;
+    setDraft('');
+    onSend(text);
+  };
+  return (
+    <form
+      className="chat-compose"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+    >
+      {limited ? (
+        <p className="chat-problem chat-limit" role="status">
+          Du schreibst zu schnell. In {wait} s geht es weiter.
+        </p>
+      ) : (
+        children
+      )}
+      {/* Senden nimmt dem Feld nicht den Fokus: Die Tastatur am Handy bleibt offen */}
+      <div className="chat-compose-row">
+        <button type="button" className="icon-btn" onClick={onAttach} aria-label="Titel oder Playlist anhängen" title="Titel oder Playlist anhängen" disabled={limited}>
+          <Icon name="plus" size={22} />
+        </button>
+        <textarea
+          ref={field}
+          rows={1}
+          value={draft}
+          maxLength={1000}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !phoneLike && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          placeholder="Nachricht schreiben"
+          aria-label={`Nachricht an ${name}`}
+        />
+        <button type="submit" onMouseDown={(e) => e.preventDefault()} className={text ? 'icon-btn chat-send ready' : 'icon-btn chat-send'} disabled={!text || limited} aria-label="Senden" title="Senden">
+          <Icon name="send" size={22} />
+        </button>
+      </div>
+      {draft.length >= 900 && <small className="mono dim chat-count">{draft.length} / 1000</small>}
+    </form>
   );
 }
 
@@ -435,11 +439,11 @@ function Message({ m, opens, closes, mine, friendId, name, player, shares, open,
   return (
     <div className={line}>
       {picking && <ReactionBar current={ownEmoji} onReact={onReact} onClose={() => onPick(false)} mine={mine} />}
-      <div className={['msg', mine && 'mine', card && 'card'].filter(Boolean).join(' ')} title={closes ? undefined : time(m.at)} {...press}>
+      <div className={['msg', mine && 'mine', card && 'card'].filter(Boolean).join(' ')} title={closes ? undefined : timeOfDay(m.at)} {...press}>
         {m.wrapped && <WrappedMessage key={friendId + ':' + m.id} friendId={friendId} id={m.id} owner={mine ? null : name} />}
         {m.type === 'text' && (!m.wrapped || m.text !== 'MX Audio · Rückblick') && <p className="msg-text">{m.text}</p>}
         {m.type === 'track' && <TrackCard m={m} name={name} player={player} open={open} />}
-        {m.type === 'playlist' && <PlaylistCard m={m} mine={mine} friendId={friendId} name={name} player={player} shares={shares} open={open} />}
+        {m.type === 'playlist' && <PlaylistCard m={m} mine={mine} name={name} player={player} shares={shares} open={open} />}
       </div>
       {reacts && (
         <button className="msg-reacts" onClick={() => onPick(true)} aria-label={`Reaktionen: ${reacts.map((r) => `${r.from === friendId ? name : 'du'} ${r.emoji}`).join(', ')}`}>
@@ -449,7 +453,7 @@ function Message({ m, opens, closes, mine, friendId, name, player, shares, open,
       )}
       {/* Innerhalb einer Gruppe nur für Screenreader; sichtbar steht die Zeit am Ende der Gruppe */}
       <time className={closes ? 'msg-time' : 'msg-time soc-sr'} dateTime={new Date(m.at).toISOString()}>
-        {m.state === 'sending' ? 'Wird gesendet …' : time(m.at)}
+        {m.state === 'sending' ? 'Wird gesendet …' : timeOfDay(m.at)}
       </time>
     </div>
   );

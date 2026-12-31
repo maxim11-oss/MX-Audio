@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { steer, steered } from '../devices.js';
 import { runUndo } from '../toast.js';
+import { roundVolume } from './audioConfig.js';
 import { isNavKey, ownsNavKey } from './keyGuard.js';
 
 export function useKeyboard(R, p) {
@@ -22,7 +23,7 @@ export function useKeyboard(R, p) {
       if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (typing) return;
         const step = e.key === 'ArrowUp' ? 0.05 : -0.05;
-        setVolume((v) => Math.max(0, Math.min(1, Math.round((v + step) * 100) / 100)));
+        setVolume((v) => roundVolume(v + step));
         e.preventDefault();
         return;
       }

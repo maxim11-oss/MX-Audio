@@ -4,6 +4,7 @@
 // Zwischenspeicher. Spätestens nach WAIT_MS gilt der erste Bildschirm als fertig, damit nichts ausbleibt.
 
 import { useEffect, useState } from 'react';
+import { sleep } from './util.js';
 
 export const WAIT_MS = 2500;
 
@@ -35,7 +36,7 @@ export const firstScreenDone = () => gate.open();
 
 // Wie afterFirstScreenIn, als Promise (ms nach dem Tor). Steht der erste Bildschirm schon, gilt keine Wartezeit mehr:
 // Später geöffnete Ansichten (Künstler, Albumspalte, Besetzung) sollen nicht bei jedem Öffnen warten.
-export const afterFirstScreenDelay = (ms) => (gate.isOpen() ? Promise.resolve() : gate.promise.then(() => new Promise((resolve) => setTimeout(resolve, ms))));
+export const afterFirstScreenDelay = (ms) => (gate.isOpen() ? Promise.resolve() : gate.promise.then(() => sleep(ms)));
 
 // Nach dem Tor noch ms warten, damit das Nachladen gestaffelt kommt. Liefert eine Funktion, die den Lauf abbricht.
 export function afterFirstScreenIn(ms, fn) {

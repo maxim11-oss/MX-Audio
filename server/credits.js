@@ -33,6 +33,22 @@ const several = (text) =>
     .map((name) => name.trim())
     .filter(Boolean);
 
+// Die Ausgabe eines Albums bei MusicBrainz, null ohne Treffer: mit der Release-Id aus Jellyfin
+// (ProviderIds.MusicBrainzAlbum); ohne sie, oder wenn MusicBrainz sie nicht (mehr) kennt, mit der Textsuche.
+// inc: welche Angaben mitkommen
+export async function fetchRelease({ musicbrainz, findRelease }, { mbid, album, artist, count }, inc) {
+  const load = (id) => musicbrainz(`release/${id}?inc=${inc}&fmt=json`);
+  if (mbid) {
+    try {
+      return await load(mbid);
+    } catch (err) {
+      if (err.status !== 404 && err.status !== 400) throw err;
+    }
+  }
+  const id = await findRelease(album, artist, count);
+  return id ? load(id) : null;
+}
+
 // Gastkünstler stehen in den Dateien selten als eigene Künstler. Die App ergänzt sie beim Durchreichen:
 // aus Zusätzen wie "(feat. X)" und aus den Besetzungsangaben von MusicBrainz, die er nach und nach
 // für jedes Album der Bibliothek holt und in data/credits.json ablegt.
@@ -157,23 +173,9 @@ export function createCredits(dataDir, { fetchImpl = null, now = Date.now, wait 
     return null;
   }
 
-  const RELEASE_INC = 'recordings+artist-credits';
-  // mbid: Release-Id aus Jellyfin (ProviderIds.MusicBrainzAlbum); ohne sie oder wenn MusicBrainz sie nicht kennt, Textsuche
   async function loadAlbum(album, tracks) {
     const credits = {};
-    let release = null;
-    const mbid = album.ProviderIds?.MusicBrainzAlbum;
-    if (mbid) {
-      try {
-        release = await musicbrainz(`release/${mbid}?inc=${RELEASE_INC}&fmt=json`);
-      } catch (err) {
-        if (err.status !== 404 && err.status !== 400) throw err;
-      }
-    }
-    if (!release) {
-      const id = await findRelease(album.Name, album.AlbumArtist, tracks.length);
-      if (id) release = await musicbrainz(`release/${id}?inc=${RELEASE_INC}&fmt=json`);
-    }
+    const release = await fetchRelease({ musicbrainz, findRelease }, { mbid: album.ProviderIds?.MusicBrainzAlbum, album: album.Name, artist: album.AlbumArtist, count: tracks.length }, 'recordings+artist-credits');
     if (release) {
       // Nur Titel, die sich über Disc/Position oder Namen und Länge sicher zuordnen lassen – eine falsch erkannte
       // Ausgabe soll keine fremden Gäste eintragen

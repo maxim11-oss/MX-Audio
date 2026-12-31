@@ -535,10 +535,6 @@ html:not(.touch) .music .pm-empty {
 .atp-header .atp-what {
   font-size: 0.875rem;
 }
-.atp-art {
-  overflow: visible;
-  background: none;
-}
 .atp-art > *,
 .atp-art .mix-art {
   border-radius: 4px;
@@ -547,10 +543,6 @@ html:not(.touch) .music .pm-empty {
   width: 100%;
   color: #fff;
   background: linear-gradient(135deg, #450af5, #8e8ee5 60%, #c4efd9);
-}
-.atp-check {
-  width: 24px;
-  height: 24px;
 }
 /* Gleich beim Antippen steht unter dem Namen, was „Fertig“ tun wird */
 .atp-row.turned small {

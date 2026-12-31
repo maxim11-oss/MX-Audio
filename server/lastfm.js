@@ -6,7 +6,8 @@ const PERIODS = ['7day', '1month', '3month', '6month', '12month', 'overall'];
 // Last.fm liefert für Künstler seit Jahren nur noch dieses Platzhalterbild
 const PLACEHOLDER = '2a96cbd8b46e442fc41c2b86b821562f';
 
-// Namen vergleichbar machen: Kleinschreibung, ohne Akzente, Satzzeichen und führendes "the"
+// Namen vergleichbar machen: Kleinschreibung, ohne Akzente, Satzzeichen und führendes "the". Buchstaben jeder Schrift
+// zählen, sonst gälten alle japanischen oder koreanischen Künstler als derselbe
 export const normalize = (name) =>
   String(name || '')
     .toLowerCase()
@@ -15,7 +16,9 @@ export const normalize = (name) =>
     // Schreibweisen wie Travi$ Scott oder A$AP Rocky meinen ein s
     .replace(/[$]/g, 's')
     .replace(/&/g, 'and')
-    .replace(/[^a-z0-9а-яё]+/g, ' ')
+    // Wieder zusammensetzen: Hangul und Kana (ガ) bleiben so ganz
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .replace(/^the /, '')
     .trim();
 

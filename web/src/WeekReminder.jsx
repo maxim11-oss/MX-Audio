@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { isoWeek, weekSpan } from '../../server/week.js';
 import { Icon } from './icons.jsx';
+import { storedText, storeText } from './player/storage.js';
 import { createTakt } from './takt.js';
 import './week-reminder.css';
 
@@ -9,20 +10,6 @@ const WeeklyStory = lazy(() => import('./StatStory.jsx').then((module) => ({ def
 const KEY = 'musikapp.weekReminder';
 const HOUR = 60 * 60000;
 const QUARTER = 15 * 60000;
-function dismissed() {
-  try {
-    return localStorage.getItem(KEY);
-  } catch {
-    return null;
-  }
-}
-function dismiss(key) {
-  try {
-    localStorage.setItem(KEY, key);
-  } catch {
-    // ohne Speicher kommt der Hinweis beim nächsten Start wieder, mehr nicht
-  }
-}
 
 function reminderWeek() {
   const now = new Date();
@@ -35,7 +22,7 @@ function reminderWeek() {
 
 export default function WeekReminder() {
   const [hint, setHint] = useState(reminderWeek);
-  const [hiddenKey, setHiddenKey] = useState(dismissed);
+  const [hiddenKey, setHiddenKey] = useState(() => storedText(KEY));
   const [open, setOpen] = useState(null);
   useEffect(() => {
     const refresh = () => {
@@ -57,7 +44,8 @@ export default function WeekReminder() {
     };
   }, []);
   const hide = () => {
-    dismiss(hint.key);
+    // Ohne Speicher kommt der Hinweis beim nächsten Start wieder
+    storeText(KEY, hint.key);
     setHiddenKey(hint.key);
   };
   return (

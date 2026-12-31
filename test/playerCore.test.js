@@ -182,7 +182,7 @@ test('Downloads: Während des Abgleichs entfernt, holt der Abgleich die Sammlung
   let answer;
   globalThis.__jf = async () => ({ Items: [] });
   const offline = await loadWith('offline.js', {
-    'api.js': 'export const isNative = true, jf = (...a) => globalThis.__jf(...a), cover = () => null, jfRemembered = () => undefined, pingJellyfin = async () => true, pixels = (n) => n, reachability = () => true, setReachable = () => {}, whenTroubled = () => {};',
+    'api.js': 'export const isNative = true, jf = (...a) => globalThis.__jf(...a), jfRecent = jf, cover = () => null, jfRemembered = () => undefined, pingJellyfin = async () => true, pixels = (n) => n, reachability = () => true, setReachable = () => {}, whenTroubled = () => {};',
     'player.jsx': 'export const toTrack = (item) => ({ id: item.Id });',
     'store.js': 'export const storeAvailable = false, storeGet = async () => null, storeGetText = storeGet, storeList = storeGet, storePut = storeGet, storePutText = storeGet, storeRemove = storeGet, storeRequestAccess = storeGet, storeStatus = storeGet, storeWipe = storeGet;',
     'files.js': 'export const jellyfinSession = () => null;',

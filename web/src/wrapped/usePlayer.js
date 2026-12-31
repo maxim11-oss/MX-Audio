@@ -8,7 +8,6 @@ import { useStorySwipe } from './useStorySwipe.js';
 // calm: „Bewegung reduzieren“, jede Szene steht sofort in ihrem Endbild · stopped: angehalten (auch solange geteilt wird)
 // takesKey(e): ob eine Taste dem Rückblick gilt
 
-export const prefersCalm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // So weit in der Zeit steht jede Szene still
 const DONE = 60;
 // Danach bewegt sich in keiner Szene mehr etwas

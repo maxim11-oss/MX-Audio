@@ -2,6 +2,7 @@
 import { useCallback, useEffect } from 'react';
 import { queueTargetIndex, upcomingShort } from '../devicesClaim.js';
 import { castState, plainOrder } from '../devicesHandover.js';
+import { roundVolume } from './audioConfig.js';
 import { REPEAT_NEXT } from './contexts.jsx';
 import { CAST_LIMIT, castTrack } from './track.js';
 import { fresh } from '../queueEntries.js';
@@ -122,10 +123,10 @@ export function useRemote(R, p) {
     shuffle: toggleShuffle,
     repeat: () => setRepeat((mode) => REPEAT_NEXT[mode]),
     mute: toggleMute,
-    volume: (step) => setVolume((v) => Math.max(0, Math.min(1, Math.round((v + step) * 100) / 100))),
+    volume: (step) => setVolume((v) => roundVolume(v + step)),
     radio: () => track && !track.spotify && startRadio(track.id),
     sleep: sleepIn,
-    setVolume: (value) => setVolume(Math.max(0, Math.min(1, Math.round(value * 100) / 100))),
+    setVolume: (value) => setVolume(roundVolume(value)),
     seek: (seconds) => seek(seconds),
     // Befehle eines anderen Geräts (devices.js): Titel kommen geprüft vom Dienst, hier nochmal in die Form des Players
     queueNext: (arg) => {

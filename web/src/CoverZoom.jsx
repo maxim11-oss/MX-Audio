@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
 import { EASE, MS } from './motion.js';
+import { calm } from './util.js';
 
 // Cover groß ansehen, wie bei Spotify: Klick aufs Cover im Kopf einer Album- oder Playlistseite zeigt es groß
 // auf abgedunkeltem Grund, darunter „Schließen“. Schließen auch mit Esc, mit Zurück am Handy und mit einem Klick
@@ -21,9 +22,6 @@ export function ZoomableCover({ id, size, label = 'Cover groß anzeigen' }) {
 // Öffnen etwas langsamer als Schließen; Zeiten und Kurven aus motion.js
 const OPEN_MS = MS.slow;
 const CLOSE_MS = MS.base;
-const EASE_OUT = EASE.out;
-const EASE_IN = EASE.inOut;
-const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Verschiebung und Maßstab, mit denen das große Cover genau über dem im Kopf liegt (Ursprung oben links). Die Ecken
 // des Kopf-Covers werden durch den Maßstab geteilt, damit sie nach dem Verkleinern wieder genauso rund sind.
@@ -50,11 +48,11 @@ function CoverZoom({ id, small, origin, onClose }) {
   useLayoutEffect(() => {
     const element = frame.current;
     origin.style.visibility = 'hidden';
-    const start = !still() && fromHead(element, origin);
+    const start = !calm() && fromHead(element, origin);
     if (start) {
-      element.animate([start, { transform: 'none', borderRadius: '0px' }], { duration: OPEN_MS, easing: EASE_OUT });
-      dialog.current?.animate({ opacity: [0, 1] }, { duration: OPEN_MS, easing: EASE_OUT, pseudoElement: '::backdrop' });
-      label.current?.animate({ opacity: [0, 1] }, { duration: MS.base, delay: OPEN_MS * 0.6, easing: EASE_OUT, fill: 'backwards' });
+      element.animate([start, { transform: 'none', borderRadius: '0px' }], { duration: OPEN_MS, easing: EASE.out });
+      dialog.current?.animate({ opacity: [0, 1] }, { duration: OPEN_MS, easing: EASE.out, pseudoElement: '::backdrop' });
+      label.current?.animate({ opacity: [0, 1] }, { duration: MS.base, delay: OPEN_MS * 0.6, easing: EASE.out, fill: 'backwards' });
     }
     return () => {
       // Läuft der Effekt gleich noch einmal (Entwicklungsfassung, StrictMode), muss er am ruhenden Bild messen: Sonst
@@ -71,11 +69,11 @@ function CoverZoom({ id, small, origin, onClose }) {
     // laufende Bewegung gemessen, sonst käme das Cover daneben an.
     const { transform, borderRadius } = getComputedStyle(frame.current);
     frame.current.getAnimations().forEach((animation) => animation.cancel());
-    const end = !still() && origin.isConnected && fromHead(frame.current, origin);
+    const end = !calm() && origin.isConnected && fromHead(frame.current, origin);
     if (!end) return onClose();
     label.current?.animate({ opacity: [1, 0] }, { duration: MS.fast, fill: 'forwards' });
     dialog.current?.animate({ opacity: [1, 0] }, { duration: CLOSE_MS, easing: EASE.in, fill: 'forwards', pseudoElement: '::backdrop' });
-    const move = frame.current.animate([{ transform, borderRadius }, end], { duration: CLOSE_MS, easing: EASE_IN, fill: 'forwards' });
+    const move = frame.current.animate([{ transform, borderRadius }, end], { duration: CLOSE_MS, easing: EASE.inOut, fill: 'forwards' });
     // Zu ist es, wenn die Bewegung fertig ist, spätestens aber kurz danach: Zeichnet der Browser gerade nicht (Fenster
     // im Hintergrund), bliebe die Großansicht sonst stehen
     let done = false;

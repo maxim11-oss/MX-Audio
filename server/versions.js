@@ -1,14 +1,16 @@
 import fs from 'node:fs';
+import { fetchAllPages } from '../web/src/jfPages.js';
 import { songKey, versionGroups } from '../web/src/sameSong.js';
 
 // Alle Titel der Bibliothek, schlank (Id, Name, Künstler, Länge, Album): für die Wiedergabezahlen über alle Versionen
 // eines Songs (web/src/sameSong.js) und für den Playlist-Import. Jellyfin braucht für die ganze Liste bei 18.000
-// Titeln 17–22 s und verlangsamt in dieser Zeit alles andere. Darum liegt die Liste auf der Platte (am PC im
-// Datenordner) und ist nach dem Start sofort da; Jellyfin wird nur noch nach dem gefragt, was sich seither geändert hat.
+// Titeln 17–22 s und verlangsamt in dieser Zeit alles andere. Darum wird die Liste auf jedem Gerät
+// gespeichert (am PC im Datenordner, am Handy in native/listStorage.js) und ist nach dem Start sofort da; Jellyfin wird
+// nur noch nach dem gefragt, was sich seither geändert hat.
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 export const TIMING = {
-  // Mit Datei: erste Nachfrage nach Änderungen frühestens 60 s nach dem Start (die Oberfläche feuert beim Start ~25
+  // Mit gespeicherter Liste: erste Nachfrage nach Änderungen frühestens 60 s nach dem Start (die Oberfläche feuert beim Start ~25
   // Anfragen), dann alle 10 Minuten
   incrementalFirst: MINUTE,
   incrementalEvery: 10 * MINUTE,
@@ -20,12 +22,16 @@ export const TIMING = {
   // Sicherheitsabstand für minDateLastSaved (Uhren, Speichern in Jellyfin kurz nach der Anfrage)
   overlap: HOUR,
 };
+// Ganze Listen kommen in Seiten, und jede wird sofort verkleinert: Eine einzige Antwort (rund 16 MB) hielt am Handy die
+// Oberfläche an
+const PAGE = 2000;
+// So viele Millisekunden rechnet das Ordnen nach Songs am Stück, dann ist die Oberfläche dran
+const SLICE = 8;
 const FILE_VERSION = 1;
 const FIELDS = ['Id', 'Name', 'Artists', 'AlbumArtist', 'RunTimeTicks', 'Album'];
 const slim = (item) => Object.fromEntries(FIELDS.map((name) => [name, item[name]]));
 
-// Wie store.js: erst wirklich auf das Laufwerk, dann umbenennen. Am Handy gibt es kein openSync (dort wird nichts
-// gespeichert, siehe music.js).
+// Wie store.js: erst wirklich auf das Laufwerk, dann umbenennen
 function writeAtomic(file, text) {
   const tmp = `${file}.tmp`;
   const handle = fs.openSync(tmp, 'w', 0o600);
@@ -38,78 +44,110 @@ function writeAtomic(file, text) {
   fs.renameSync(tmp, file);
 }
 
-// file: Pfad der Datei (null: nur im Speicher)
+// Speicher am PC: eine Datei
+export const fileStorage = (file) => ({
+  async load() {
+    try {
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
+  },
+  save: async (data) => writeAtomic(file, JSON.stringify(data)),
+  drop: async () => fs.rmSync(file, { force: true }),
+});
+// Ohne Speicher gilt die Liste nur bis zum Beenden
+const NO_STORAGE = { load: async () => null, save: async () => {}, drop: async () => {} };
+
+// storage: { load, save(data), drop }, alle mit Promise. Nach drop darf kein früheres save mehr etwas zurückschreiben.
 // who(): Kennzeichen des Kontos (Server und Benutzer) oder null, solange keiner verbunden ist
 // fetchItems(params): Jellyfin fragen, bringt { Items } (null: nicht verbunden); enrich: Gastkünstler einsetzen
 // heavy: Schlange für schwere Abfragen (heavy.js); sinceStart: Millisekunden seit dem Prozessstart
-export function createVersions({ file = null, who, fetchItems, enrich = (data) => data, heavy = (job) => job(), sinceStart = () => Infinity, timing = TIMING, now = Date.now }) {
+export function createVersions({ storage = NO_STORAGE, who, fetchItems, enrich = (data) => data, heavy = (job) => job(), sinceStart = () => Infinity, timing = TIMING, now = Date.now }) {
   let list = null; // { who, at, fullAt, map: Map(Id → Titel), items: [], tracks, songs }
   let generation = 0; // zählt Konto- und Abmeldewechsel hoch: Antworten eines alten Kontos werden verworfen
   let running = null; // { full, promise }
   let timer = null;
-  let savedAt = 0; // Zeitpunkt der Liste, den die Datei zuletzt trug
+  let savedAt = 0; // Zeitpunkt der Liste, die zuletzt gespeichert wurde
   let lastTry = 0; // letzter Versuch, ob geglückt oder nicht: bei Fehlern nicht im Sekundentakt nachfragen
 
-  function read() {
-    if (!file) return;
+  const build = (owner, at, fullAt, map) => ({ who: owner, at, fullAt, map, items: [...map.values()], tracks: null, songs: null });
+  async function read() {
+    const mine = generation;
     try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const saved = await storage.load();
+      // Inzwischen abgemeldet: Der alte Stand gilt nicht mehr
+      if (mine !== generation) return;
       if (saved?.v !== FILE_VERSION || typeof saved.who !== 'string' || !Array.isArray(saved.items) || !Number.isFinite(saved.at)) return;
       const items = saved.items.filter((item) => item && typeof item.Id === 'string');
       list = build(saved.who, saved.at, Number.isFinite(saved.fullAt) ? saved.fullAt : saved.at, new Map(items.map((item) => [item.Id, item])));
       savedAt = saved.at;
     } catch (err) {
-      if (err.code !== 'ENOENT') console.error(`${file} ist nicht lesbar und wird neu geladen: ${err.message}`);
+      console.error(`Titelliste ist nicht lesbar und wird neu geladen: ${err.message}`);
     }
   }
-  const build = (owner, at, fullAt, map) => ({ who: owner, at, fullAt, map, items: [...map.values()], tracks: null, songs: null });
-  read();
+  // Der gespeicherte Stand, einmal gelesen. Alles, was die Liste braucht, wartet zuerst darauf (scheitert nie); sonst
+  // gälte sie als nicht vorhanden, und Jellyfin müsste die ganze Bibliothek noch einmal schicken.
+  let reading = null;
+  const opened = () => (reading ??= read());
 
   function save() {
-    if (!file || !list) return;
-    try {
-      writeAtomic(file, JSON.stringify({ v: FILE_VERSION, who: list.who, at: list.at, fullAt: list.fullAt, items: list.items }));
-      savedAt = list.at;
-    } catch (err) {
-      console.error(`${file} nicht gespeichert: ${err.message}`);
-    }
+    const { who: owner, at, fullAt, items } = list;
+    return storage.save({ v: FILE_VERSION, who: owner, at, fullAt, items }).then(
+      () => (savedAt = at),
+      (err) => console.error(`Titelliste nicht gespeichert: ${err.message}`)
+    );
+  }
+  function drop() {
+    list = null;
+    storage.drop().catch((err) => console.error(`Titelliste nicht gelöscht: ${err.message}`));
   }
 
   // Die Liste eines anderen Kontos oder Servers gilt nicht
   function current() {
     const owner = who();
-    if (list && list.who !== owner) {
-      list = null;
-      if (file) fs.rmSync(file, { force: true });
-    }
+    if (list && list.who !== owner) drop();
     return owner ? list : null;
   }
 
   // Alles, was Jellyfin liefert, kommt mit Gastkünstlern in die Liste (credits.enrichAll)
   async function ask(extra) {
-    const data = await fetchItems({ includeItemTypes: 'Audio', recursive: 'true', enableUserData: 'false', enableImages: 'false', limit: '200000', ...extra });
-    return data ? enrich(data).Items.map(slim) : null;
+    const page = async (params) => {
+      const data = await fetchItems(params);
+      // Mittendrin abgemeldet: Eine halbe Liste darf nicht als ganze gelten
+      if (!data) throw new Error('Jellyfin ist nicht verbunden.');
+      return { Items: enrich(data).Items.map(slim), TotalRecordCount: data.TotalRecordCount };
+    };
+    // Feste Reihenfolge, sonst fehlen zwischen zwei Seiten Titel; das Datum trennt gleiche Namen
+    const params = { includeItemTypes: 'Audio', recursive: 'true', enableUserData: 'false', enableImages: 'false', sortBy: 'SortName,DateCreated', ...extra };
+    return (await fetchAllPages(page, params, PAGE)).Items;
   }
 
   async function load(full) {
     const owner = who();
     if (!owner) return null;
     const mine = generation;
+    await opened();
+    if (mine !== generation) return [];
     const before = current();
     const incremental = !full && before;
     const started = now();
     lastTry = started;
     const fetched = await (incremental ? ask({ minDateLastSaved: new Date(before.at - timing.overlap).toISOString() }) : heavy(() => ask({})));
     // Inzwischen abgemeldet oder anderes Konto: die Antwort gehört niemandem mehr
-    if (!fetched || mine !== generation || who() !== owner) return current()?.items || [];
-    if (incremental && !fetched.length) {
-      // Nichts geändert: nur der Zeitpunkt rückt vor, die Datei nur ab und zu (der Zeitpunkt darin soll nicht uralt werden)
+    if (mine !== generation || who() !== owner) return current()?.items || [];
+    // Wegen des Abstands (overlap) kommt derselbe Titel eine Stunde lang immer wieder: Es zählt nur, was wirklich anders ist
+    const fresh = incremental ? fetched.filter((item) => JSON.stringify(item) !== JSON.stringify(before.map.get(item.Id))) : fetched;
+    if (incremental && !fresh.length) {
+      // Nichts geändert: nur der Zeitpunkt rückt vor. Gespeichert wird er selten und nur, wenn der alte beim nächsten
+      // Start wieder dieselben Titel holen würde
       before.at = started;
-      if (started - savedAt > HOUR) save();
+      if (fetched.length && started - savedAt > HOUR) save();
       return before.items;
     }
     const map = incremental ? new Map(before.map) : new Map();
-    for (const item of fetched) map.set(item.Id, item);
+    for (const item of fresh) map.set(item.Id, item);
     list = build(owner, started, incremental ? before.fullAt : started, map);
     save();
     return list.items;
@@ -128,7 +166,8 @@ export function createVersions({ file = null, who, fetchItems, enrich = (data) =
   }
 
   // Wann ist die nächste Auffrischung dran, und welche?
-  function next() {
+  async function next() {
+    await opened();
     const mine = current();
     const sinceBoot = sinceStart();
     const retry = lastTry + timing.incrementalEvery - now();
@@ -137,9 +176,9 @@ export function createVersions({ file = null, who, fetchItems, enrich = (data) =
     const incremental = Math.max(0, timing.incrementalFirst - sinceBoot, mine.at + timing.incrementalEvery - now(), retry);
     return full <= incremental ? { full: true, wait: full } : { full: false, wait: incremental };
   }
-  function plan() {
+  async function plan() {
+    const { full, wait } = await next();
     clearTimeout(timer);
-    const { full, wait } = next();
     timer = setTimeout(async () => {
       if (who()) await refresh(full).catch(() => {});
       plan();
@@ -150,6 +189,7 @@ export function createVersions({ file = null, who, fetchItems, enrich = (data) =
   // Die Liste für die Wiedergabezahlen. Mit Liste wartet das nie auf Jellyfin. Ohne: bis zu 2 s, sonst gilt jeder
   // Eintrag für sich (leere Liste); vor Ablauf der Anlaufzeit wird dafür auch nichts angestoßen.
   async function items() {
+    await opened();
     const mine = current();
     if (mine) return mine.items;
     if (!running && sinceStart() < timing.coldFirst) return [];
@@ -157,18 +197,23 @@ export function createVersions({ file = null, who, fetchItems, enrich = (data) =
   }
 
   // Einmal je Stand der Liste: Titel nach Id und nach Song. Vorher ging jede Frage nach Wiedergaben alle 20.000 Titel durch,
-  // am Handy mitten in der Oberfläche.
-  function songsOf(mine) {
-    if (mine.songs) return mine.songs;
+  // am Handy mitten in der Oberfläche. In Stücken (SLICE), denn am Handy fragt schon die Startseite danach.
+  const songsOf = (mine) => (mine.songs ??= sortSongs(mine.items));
+  async function sortSongs(all) {
     const byKey = new Map();
-    for (const item of mine.items) {
+    let since = performance.now();
+    for (const item of all) {
+      if (performance.now() - since > SLICE) {
+        await new Promise((resolve) => setTimeout(resolve));
+        since = performance.now();
+      }
       const key = songKey(item);
       if (!key) continue;
       const same = byKey.get(key);
       if (same) same.push(item);
       else byKey.set(key, [item]);
     }
-    return (mine.songs = byKey);
+    return byKey;
   }
 
   return {
@@ -179,7 +224,7 @@ export function createVersions({ file = null, who, fetchItems, enrich = (data) =
       const all = await items().catch(() => []);
       const mine = current();
       if (!mine || mine.items !== all) return versionGroups(all, ids, cap);
-      const songs = songsOf(mine);
+      const songs = await songsOf(mine);
       const near = new Set();
       for (const id of ids) {
         const item = mine.map.get(id);
@@ -190,6 +235,7 @@ export function createVersions({ file = null, who, fetchItems, enrich = (data) =
     },
     // Für den Playlist-Import: title/artist/album; fresh stößt eine Auffrischung an und wartet darauf
     async tracks(fresh = false) {
+      await opened();
       if (!current()) await refresh(true);
       else if (fresh) await refresh(false);
       const mine = current();
@@ -199,12 +245,12 @@ export function createVersions({ file = null, who, fetchItems, enrich = (data) =
     },
     refresh,
     next,
-    // Abgemeldet oder anderes Konto: Liste und Datei verwerfen
+    // Abgemeldet oder anderes Konto: die Liste auch im Speicher verwerfen
     forget() {
       generation++;
-      list = null;
       running = null;
-      if (file) fs.rmSync(file, { force: true });
+      reading = Promise.resolve();
+      drop();
     },
   };
 }

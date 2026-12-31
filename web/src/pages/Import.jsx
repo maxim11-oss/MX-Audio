@@ -2,6 +2,7 @@ import '../side-pages.css';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import Dialog from '../Dialog.jsx';
+import { plural } from '../format.js';
 import { matchAll, tracksFromText } from '../importLib.js';
 import { openInMusic } from '../musicNav.js';
 import Waiting from '../Waiting.jsx';
@@ -166,7 +167,7 @@ export default function Import() {
         .catch(() => {});
       window.dispatchEvent(new Event('app:playlists-changed'));
       setBusy(null);
-      setDone(`„${name}“ ist angelegt, mit ${ids.length === 1 ? '1 Titel' : `${ids.length} Titeln`}.`);
+      setDone(`„${name}“ ist angelegt, mit ${plural(ids.length, 'Titel', 'Titeln')}.`);
       setTimeout(() => {
         close();
         openInMusic({ type: 'playlist', id: created.id, name });
@@ -198,7 +199,7 @@ export default function Import() {
     const copyMissing = async () => {
       try {
         await navigator.clipboard.writeText(missing.map(line).join('\n'));
-        setNote(missing.length === 1 ? '1 fehlender Titel kopiert.' : `${missing.length} fehlende Titel kopiert.`);
+        setNote(`${plural(missing.length, 'fehlender', 'fehlende')} Titel kopiert.`);
       } catch {
         setNote('Kopieren hat nicht geklappt.');
       }

@@ -1,62 +1,40 @@
 import { CROSSFADE_CHOICES } from '../../player.jsx';
-import { Row, Switch } from '../../settings/parts.jsx';
+import { row, toggle } from '../../settings/parts.jsx';
 
 // Einträge dieses Bereichs; add() trägt sie in die Liste der Einstellungen ein (siehe Settings.jsx)
 export function playbackEntries(add, { crossfade, setCrossfade, similar, setSimilar, normalize, setNormalize, desktop, narrow, chooseDesktop }) {
-  // Wiedergabe
-  const crossfadeHint = 'Aus heißt lückenlos, ohne Pause.';
-  add(
+  row(
+    add,
     'playback',
     'crossfade',
-    'Überblenden',
-    crossfadeHint,
-    <Row title="Überblenden" hint={crossfadeHint}>
-      <label className="select">
-        <select value={crossfade} onChange={(e) => setCrossfade(Number(e.target.value))} aria-label="Überblenden">
-          {CROSSFADE_CHOICES.map((seconds) => (
-            <option key={seconds} value={seconds}>
-              {seconds ? `${seconds} Sekunden` : 'Aus (lückenlos)'}
-            </option>
-          ))}
-        </select>
-      </label>
-    </Row>,
-    { words: 'crossfade lückenlos gapless übergang' }
+    { title: 'Überblenden', hint: 'Aus heißt lückenlos, ohne Pause.', words: 'crossfade lückenlos gapless übergang' },
+    <label className="select">
+      <select value={crossfade} onChange={(e) => setCrossfade(Number(e.target.value))} aria-label="Überblenden">
+        {CROSSFADE_CHOICES.map((seconds) => (
+          <option key={seconds} value={seconds}>
+            {seconds ? `${seconds} Sekunden` : 'Aus (lückenlos)'}
+          </option>
+        ))}
+      </select>
+    </label>
   );
-  // Klang
-  const normalizeHint = 'Alle Titel ähnlich laut.';
-  add(
-    'playback',
-    'normalize',
-    'Lautstärke angleichen',
-    normalizeHint,
-    <Row title="Lautstärke angleichen" hint={normalizeHint}>
-      <Switch checked={normalize} onChange={setNormalize} label="Lautstärke angleichen" />
-    </Row>,
-    { words: 'normalisieren replaygain' }
-  );
-  const similarHint = 'Am Ende der Warteschlange kommen ähnliche Titel dazu. Aus heißt: Dann ist Stille.';
-  add(
+  toggle(add, 'playback', 'normalize', { title: 'Lautstärke angleichen', hint: 'Alle Titel ähnlich laut.', words: 'normalisieren replaygain' }, normalize, setNormalize);
+  toggle(
+    add,
     'playback',
     'similar',
-    'Danach ähnliche Titel spielen',
-    similarHint,
-    <Row title="Danach ähnliche Titel spielen" hint={similarHint}>
-      <Switch checked={similar} onChange={setSimilar} label="Danach ähnliche Titel spielen" />
-    </Row>,
-    { words: 'weiterspielen radio autoplay ende warteschlange mix' }
+    { title: 'Danach ähnliche Titel spielen', hint: 'Am Ende der Warteschlange kommen ähnliche Titel dazu. Aus heißt: Dann ist Stille.', words: 'weiterspielen radio autoplay ende warteschlange mix' },
+    similar,
+    setSimilar
   );
   if (desktop?.available && !narrow) {
-    const hint = 'Das X schließt nur das Fenster, solange Musik läuft.';
-    add(
+    toggle(
+      add,
       'playback',
       'background',
-      'Beim Schließen weiterspielen',
-      hint,
-      <Row title="Beim Schließen weiterspielen" hint={hint}>
-        <Switch checked={desktop.background} onChange={(on) => chooseDesktop({ background: on })} label="Beim Schließen weiterspielen" />
-      </Row>,
-      { words: 'hintergrund fenster tray' }
+      { title: 'Beim Schließen weiterspielen', hint: 'Das X schließt nur das Fenster, solange Musik läuft.', words: 'hintergrund fenster tray' },
+      desktop.background,
+      (on) => chooseDesktop({ background: on })
     );
   }
 }

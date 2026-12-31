@@ -12,6 +12,7 @@
 // Derselbe Song auf Single und Album (sameSong.js): Hat eine Version ein Herz, ist der Song gespeichert; Entfernen
 // trifft jede Version, Setzen genau den gedrückten Titel.
 import { versionIndex } from './sameSong.js';
+import { serial } from './serial.js';
 
 const JELLYFIN_ID = /^[0-9a-f]{32}$/;
 
@@ -24,7 +25,6 @@ export function createHearts({ save, load, onLike, now = Date.now, grace = 5000 
   const listeners = new Set();
   let seq = 0;
   let chain = Promise.resolve();
-  let loading = null;
   let version = 0;
 
   function rebuild() {
@@ -63,23 +63,7 @@ export function createHearts({ save, load, onLike, now = Date.now, grace = 5000 
   }
   // Mehrere Aufrufe kurz hintereinander teilen sich eine Abfrage; wer während einer laufenden fragt, bekommt danach
   // eine frische (die laufende kann den neuesten Stand noch nicht kennen)
-  let again = false;
-  function reload() {
-    if (loading) {
-      again = true;
-      return loading;
-    }
-    loading = refresh()
-      .catch(() => {})
-      .finally(() => {
-        loading = null;
-        if (again) {
-          again = false;
-          reload();
-        }
-      });
-    return loading;
-  }
+  const reload = serial(() => refresh().catch(() => {}));
 
   // wanted: fest setzen statt umschalten. Liefert { ok, wanted, failed, error }.
   function toggle(item, wanted) {

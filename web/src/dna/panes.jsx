@@ -9,7 +9,8 @@ import { ask, faceOf, fromDna, pairView, personView, songPath, songView, useDna,
 import { remember, useFlight } from './flight.js';
 import { MiniNet, StrandLink } from './MiniNet.jsx';
 import { ghostNet, Net } from './Net.jsx';
-import { Backdrop, Face, PlayAll, SongRows, Title, groupOf, plural, tintStyle, titleClass } from './parts.jsx';
+import { plural } from '../format.js';
+import { Backdrop, Face, PlayAll, SongRows, Title, groupOf, tintStyle, titleClass } from './parts.jsx';
 
 // SongDNA, die Seiten: Song-Seite, Person-Seite, Paar-Seite und die Karte im Player. Daten: data.js, Netz: Net.jsx,
 // Wandern der Bilder beim Seitenwechsel: flight.js

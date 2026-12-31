@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { EASE, MS } from '../../motion.js';
-import { number } from './common.js';
-
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { count } from '../../format.js';
+import { calm } from '../../util.js';
 
 // Zählt eine Zahl zu ihrem neuen Wert hoch (oder herunter). Der Text steht ohne React im Element, damit nicht jedes Bild
 // die Seite neu zeichnet; die Breite ist fest (gleich breite Ziffern, --sx-chars vom Endwert).
@@ -12,7 +11,7 @@ export function useCount(value) {
   useLayoutEffect(() => {
     const from = last.current;
     last.current = value;
-    const show = (n) => node.current && (node.current.textContent = number.format(Math.round(n)));
+    const show = (n) => node.current && (node.current.textContent = count(Math.round(n)));
     if (calm() || from === value || document.hidden) return void show(value);
     const begin = performance.now();
     const time = 700;

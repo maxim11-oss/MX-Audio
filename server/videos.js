@@ -1,6 +1,6 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import { createMemo } from './memo.js';
 
 // Musikvideos von YouTube zum laufenden Titel. Gesucht wird ohne API-Schlüssel über die normale Suchseite
 // von YouTube; gespielt wird später mit dem eingebetteten Player von YouTube (nichts wird heruntergeladen).
@@ -113,38 +113,16 @@ function rank(video, { artist, title, length }) {
 }
 
 export function createVideos(dataDir) {
-  const file = path.join(dataDir, 'videos.json');
-  let known = {};
-  try {
-    known = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    // Noch nichts gesucht
-  }
-  let timer = null;
-  const save = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const keys = Object.keys(known);
-      for (const key of keys.slice(0, Math.max(0, keys.length - LIMIT))) delete known[key];
-      try {
-        fs.writeFileSync(file, JSON.stringify(known));
-      } catch {
-        // Dann wird beim nächsten Start neu gesucht
-      }
-    }, 2000);
-  };
-  const running = new Map();
+  // „Keins gefunden“ gilt zwei Wochen, ein Treffer für immer
+  const memo = createMemo(path.join(dataDir, 'videos.json'), { field: 'videos', limit: LIMIT, keep: (videos) => (videos.length ? Infinity : FORGET_MISS) });
 
   // track: { artist, title, length (Sekunden) }; liefert bis zu drei Videos, das beste zuerst
-  async function find(track) {
+  function find(track) {
     // Gesucht wird mit dem ersten Künstler, geprüft gegen alle (siehe artistNames)
     const first = String(track.artist).split(/\s*[;,/]\s*/)[0];
     // Die Zahl vorn ist die Fassung der Regeln: Nach einer Änderung wird neu gesucht, was vorher nichts fand
     const key = `${RULES}|${loose(first)}|${loose(track.title)}`;
-    const entry = known[key];
-    if (entry && (entry.videos.length || Date.now() - entry.at < FORGET_MISS)) return entry.videos;
-    if (running.has(key)) return running.get(key);
-    const job = (async () => {
+    return memo.get(key, async () => {
       const wanted = { artist: track.artist, title: track.title, length: track.length };
       const song = core(track.title).replace(/[^\p{L}\p{N}\s'&.-]/gu, '').trim();
       const picks = new Map();
@@ -155,16 +133,11 @@ export function createVideos(dataDir) {
         }
         if ([...picks.values()].some((pick) => pick.level < 3)) break;
       }
-      const videos = [...picks.values()]
+      return [...picks.values()]
         .sort((a, b) => a.level - b.level)
         .slice(0, 3)
         .map(({ level, ...video }) => video);
-      known[key] = { at: Date.now(), videos };
-      save();
-      return videos;
-    })().finally(() => running.delete(key));
-    running.set(key, job);
-    return job;
+    });
   }
 
   const router = express.Router();

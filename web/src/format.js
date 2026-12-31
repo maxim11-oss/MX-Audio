@@ -37,7 +37,22 @@ export function span(seconds) {
   return rest ? `${hours} Std. ${rest} Min.` : `${hours} Std.`;
 }
 
-export const count = (n) => new Intl.NumberFormat('de').format(n);
+// Formatierer entstehen einmal im Modul: Sie anzulegen kostet rund fünfzigmal so viel wie eine Zahl zu schreiben
+const numbers = new Intl.NumberFormat('de');
+export const count = (n) => numbers.format(n);
+
+// „1 Titel“, „1.204 Titel“
+export const plural = (n, one, many) => `${count(n)} ${n === 1 ? one : many}`;
+
+// Uhrzeit „09:05“; ohne gültiges Datum leer
+const times = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
+export const timeOfDay = (at) => {
+  const date = new Date(at);
+  return Number.isNaN(date.getTime()) ? '' : times.format(date);
+};
+
+// Der Tag in Ortszeit („2026-12-21“)
+export const dayKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 // Zahl und Einheit bleiben zusammen (geschütztes Leerzeichen): Am Handy brach „5 Std. 43 Min.“ sonst mitten durch
 export const keep = (text) => String(text).replace(/ /g, ' ');

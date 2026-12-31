@@ -1,7 +1,8 @@
 // Querformat am PC. Die Höhe bleibt 1080, die Breite wächst mit dem Fenster.
 import { block, body, drawBlock, drawLine, fitLine, plain } from './type.js';
 import { BLACK, INK, melt, SOFT } from './color.js';
-import { between, clamp, count, driftAt, framed, glide, ground, mix, out, part, picture, punch, roll, rollEnd, say, scenery, slam, soft, times, tint, vinyl } from './draw.js';
+import { count } from '../format.js';
+import { between, clamp, driftAt, framed, glide, ground, mix, out, part, picture, punch, roll, rollEnd, say, scenery, slam, soft, times, tint, vinyl } from './draw.js';
 
 const TAU = Math.PI * 2;
 const days = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];

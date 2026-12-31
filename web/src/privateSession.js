@@ -5,7 +5,8 @@
 //
 // Gespeichert in localStorage: { until, showNow, showRecent } (Ende in Millisekunden, die Werte von vorher).
 // Läuft die Zeit ab, während die App zu ist, stellt sie die Werte beim nächsten Start wieder her.
-import { useSyncExternalStore } from 'react';
+import { createStore } from './createStore.js';
+import { forget, store, storedText } from './player/storage.js';
 import { loadMe, saveMe } from './social.js';
 import { beginSession, extendSession, readSession, SESSION_HOURS } from './privateSessionData.js';
 
@@ -13,52 +14,33 @@ export { SESSION_HOURS };
 
 const KEY = 'musikapp.privateSession';
 
-const listeners = new Set();
-const readStored = () => {
-  try {
-    return readSession(localStorage.getItem(KEY));
-  } catch {
-    return null;
-  }
-};
-let current = readStored();
+const readStored = () => readSession(storedText(KEY));
+const session = createStore(readStored());
 let timer = null;
 
-function put(session) {
-  current = session;
-  try {
-    if (session) localStorage.setItem(KEY, JSON.stringify({ until: session.until, showNow: session.showNow, showRecent: session.showRecent, restore: session.restore }));
-    else localStorage.removeItem(KEY);
-  } catch {
-    // Ohne Speicher gilt die Sitzung bis zum Neuladen
-  }
+const save = ({ until, showNow, showRecent, restore }) => store(KEY, { until, showNow, showRecent, restore });
+function put(next) {
+  if (next) save(next);
+  else forget(KEY);
+  session.set(next);
   plan();
-  listeners.forEach((listener) => listener());
 }
 
 function plan() {
   clearTimeout(timer);
-  if (!current) return;
+  if (!session.get()) return;
   // setTimeout verträgt höchstens ~24 Tage; die Sitzung ist viel kürzer
-  timer = setTimeout(() => endPrivateSession().catch(() => {}), Math.max(0, current.until - Date.now()));
+  timer = setTimeout(() => endPrivateSession().catch(() => {}), Math.max(0, session.get().until - Date.now()));
 }
 
-export const isPrivate = () => Boolean(current && current.until > Date.now());
-
-export function usePrivateSession() {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => (current && current.until > Date.now() ? current.until : 0)
-  );
-}
+const until = (now) => (now && now.until > Date.now() ? now.until : 0);
+export const isPrivate = () => Boolean(until(session.get()));
+export const usePrivateSession = () => session.use(until);
 
 // Einschalten. Ohne Vergleichsdienst gibt es nichts zu verbergen außer Discord; das gilt trotzdem.
 export async function startPrivateSession() {
-  if (current) {
-    put(extendSession(current));
+  if (session.get()) {
+    put(extendSession(session.get()));
     return;
   }
   let profile = null;
@@ -79,26 +61,22 @@ export async function startPrivateSession() {
 }
 
 export async function endPrivateSession() {
-  const session = current;
-  if (!session) return;
+  const ended = session.get();
+  if (!ended) return;
   put(null);
-  if (!session.restore) return;
+  if (!ended.restore) return;
   try {
-    await saveMe({ showNow: session.showNow, showRecent: session.showRecent });
+    await saveMe({ showNow: ended.showNow, showRecent: ended.showRecent });
   } catch {
     // Dienst gerade weg: beim nächsten Start erneut versuchen
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ until: 0, showNow: session.showNow, showRecent: session.showRecent, restore: true }));
-    } catch {
-      // nichts zu tun
-    }
+    save({ ...ended, until: 0 });
   }
 }
 
 // Beim Start: abgelaufene Sitzung beenden, laufende weiter planen
 export function resumePrivateSession() {
-  current = readStored();
-  if (current?.expired) {
+  session.set(readStored());
+  if (session.get()?.expired) {
     endPrivateSession().catch(() => {});
     return;
   }

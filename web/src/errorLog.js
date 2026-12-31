@@ -1,4 +1,5 @@
 import { isNative } from './api.js';
+import { forget, storedList } from './player/storage.js';
 
 // Merkt sich die letzten Anzeige-Fehler im Speicher des Geräts, damit nach einem schwarzen Bildschirm
 // nachzulesen ist, was passiert ist (Einstellungen, Programm, "Anzeige-Fehler"). Es verlässt nichts das Gerät.
@@ -29,21 +30,10 @@ export function describeError(error, componentStack) {
   ].join('\n');
 }
 
-export function readErrors() {
-  try {
-    const list = JSON.parse(localStorage.getItem(KEY) || '[]');
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
+export const readErrors = () => storedList(KEY);
 
 export function clearErrors() {
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    // Ohne Speicher gibt es nichts zu löschen
-  }
+  forget(KEY);
   window.dispatchEvent(new Event('app:errors'));
 }
 

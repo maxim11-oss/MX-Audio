@@ -31,6 +31,9 @@ export const rampTo = (param, value, context, tau = 0.015) => {
   param.setTargetAtTime(value, context.currentTime, tau);
 };
 
+// Lautstärke auf ganze Prozent, zwischen 0 und 1
+export const roundVolume = (value) => Math.max(0, Math.min(1, Math.round(value * 100) / 100));
+
 // Weicher Begrenzer am Ausgang (WaveShaper, ohne Verzögerung und ohne Lautstärkeänderung): bis 0,8 bleibt das Signal
 // unberührt, darüber läuft es sanft gegen 1. Beim Überblenden addieren sich zwei Titel (Gleichleistungskurve:
 // bis zu +3 dB), und ein angehobener Klangregler kann trotz Headroom einzelne Spitzen über 1 schieben; ohne

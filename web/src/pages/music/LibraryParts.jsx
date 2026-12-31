@@ -13,7 +13,7 @@ import { FolderArt, PlaylistArt } from '../../playlistArt.jsx';
 import { liftItem } from './dragSort.js';
 import { ViewMenu } from '../../TitleBar.jsx';
 import { useNarrow } from '../../narrow.js';
-import { isPinned, isSpecialPin, movePin, togglePin } from '../../pins.js';
+import { isSpecialPin, movePin, togglePin } from '../../pins.js';
 import { inLibrary, removeLibraryFolder, toggleLibrary, useFoldersAvailable, useLibrary } from '../../library.js';
 import { moveToFolderDialog, renameFolderDialog } from './FolderDialogs.jsx';
 
@@ -206,12 +206,6 @@ export function AlphaRail({ letters, find }) {
   );
 }
 
-// Angeheftetes zuerst (in der Reihenfolge der Pins), dann der Rest in seiner Sortierung
-export function pinnedFirst(entries, pins) {
-  const pinned = pins.map((pin) => entries.find((e) => e.id === pin.id) || pin);
-  return [...pinned, ...entries.filter((e) => !isPinned(pins, e.id))];
-}
-
 export const NO_ROWS = [];
 export const SIDE_VIEWS = [['compact'], ['list'], ['grid']];
 // Die Sortierung gilt für alles, was nicht angeheftet ist. Angeheftetes steht immer, wie es gezogen wurde (Version
@@ -277,7 +271,7 @@ export function LibraryBar({ sort, onSort, layout, onLayout, query, onQuery, vie
           </button>
         </label>
       ) : (
-        onQuery && !compact && (
+        !compact && (
           <button className="icon-btn" onClick={() => setSearching(true)} aria-label="In Bibliothek suchen" title="In Bibliothek suchen">
             <Icon name="search" size={18} />
           </button>

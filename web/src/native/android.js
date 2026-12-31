@@ -3,17 +3,19 @@
 import { App } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import { MediaSession } from '@capgo/capacitor-media-session';
+import { dataUrl } from './base64.js';
 import { createMediaFocus, createPosition } from './mediaFocus.js';
 import { COVER_RETRY, createCoverInline } from './coverInline.js';
-import { autoNow, autoState, setAutoPlayer, startAuto } from './auto.js';
+import { autoState, setAutoPlayer, startAuto } from './auto.js';
 import { topDialog } from '../topDialog.js';
+import { sleep } from '../util.js';
 import { cancelBack, commitBack, dragBack, slideBack } from '../backMotion.js';
 
 // Hält Prozessor und WLAN wach, solange Musik läuft (android/app/src/main/java/.../PlaybackLockPlugin.java)
 const PlaybackLock = registerPlugin('PlaybackLock');
 const quiet = (promise) => promise?.catch?.(() => {});
 
-// Zurück: zuerst ein offenes Menü, dann ein offenes Fenster, dann die schwebende Warteschlange (Handy), dann eine
+// Zurück: zuerst ein offenes Menü, dann ein offenes Fenster, dann eine
 // Fläche, die am Tablet im Hochformat über dem Inhalt liegt (rechte Spalte, Bibliothek), dann eine Ebene zurück,
 // dann wie bei Spotify Suche, Chip und Bereich zurücksetzen. Ganz oben geht die App in den Hintergrund, statt
 // sich zu beenden, damit die Musik weiterläuft.
@@ -32,12 +34,6 @@ function goBack(canGoBack) {
   const top = topDialog(document.querySelectorAll('dialog[open]'), document.activeElement);
   if (top) {
     if (top.dispatchEvent(new Event('cancel', { cancelable: true }))) top.close();
-    return;
-  }
-  // Die fest angedockte Warteschlange rechts (.queue.docked) bleibt dabei stehen; sie ist keine schwebende Fläche
-  const queue = document.querySelector('.queue:not(.docked)');
-  if (queue) {
-    queue.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     return;
   }
   // Flächen über dem Inhalt am Tablet (PlayerBar.jsx, Music.jsx): Wer eine schließt, ruft preventDefault
@@ -65,25 +61,22 @@ const inline = createCoverInline({
   load: async (url, signal) => {
     const res = await fetch(url, { signal });
     if (!res.ok) throw new Error(String(res.status));
-    const blob = await res.blob();
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(blob);
-    });
+    return dataUrl(await res.blob());
   },
 });
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Titel und Cover gehen einmal hinüber; SafeMediaSessionPlugin.java gibt sie auch an Android Auto weiter
 let latest = 0;
 async function showTrack(track, artwork) {
   const turn = ++latest;
-  const text = { title: track.name || '', artist: track.mainArtist || track.artist || '', album: track.album || '' };
-  const auto = { ...text, durationMs: Number.isFinite(track.durationMs) ? Math.round(track.durationMs) : 0 };
+  const text = {
+    title: track.name || '',
+    artist: track.mainArtist || track.artist || '',
+    album: track.album || '',
+    durationMs: Number.isFinite(track.durationMs) ? Math.round(track.durationMs) : 0,
+  };
   // Erst der Text, damit er sofort umspringt; das Cover folgt, sobald es geladen ist
   quiet(MediaSession.setMetadata({ ...text, artwork: [] }));
-  autoNow(auto, null);
   if (!artwork) return;
   // Im Hintergrund (Titel vom PC) bleibt eine Anfrage manchmal hängen: abbrechen und später noch einmal versuchen,
   // solange kein neuerer Titel übernommen hat
@@ -92,7 +85,6 @@ async function showTrack(track, artwork) {
     if (turn !== latest) return;
     if (src) {
       quiet(MediaSession.setMetadata({ ...text, artwork: [{ src, sizes: '512x512' }] }));
-      autoNow(auto, src);
       return;
     }
     if (attempt >= COVER_RETRY.length) return;

@@ -7,6 +7,7 @@ import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
 import { openInMusic } from './musicNav.js';
 import { toTrack, usePlayer } from './player.jsx';
+import { tracksOf } from './tracksOf.js';
 import { THEMES, applyTheme, coverColorsOn, currentTheme, setCoverColors } from './theme.js';
 
 const matches = (text, query) => text.toLowerCase().includes(query.toLowerCase());
@@ -89,8 +90,7 @@ export default function Palette({ onClose }) {
       list.push({
         key: `al-${album.Id}`, group: 'Alben', cover: album.ImageTags?.Primary ? album.Id : null, title: album.Name, sub: album.AlbumArtist, hint: 'Abspielen',
         run: async () => {
-          const data = await jf('Items', { parentId: album.Id, includeItemTypes: 'Audio', sortBy: 'ParentIndexNumber,IndexNumber,SortName' });
-          playTracks(data.Items.map(toTrack), 0, { from: fromAlbum(album.Id, album.Name) });
+          playTracks((await tracksOf({ type: 'album', id: album.Id })).map(toTrack), 0, { from: fromAlbum(album.Id, album.Name) });
         },
       });
     }

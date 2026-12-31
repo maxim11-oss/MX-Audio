@@ -1,19 +1,20 @@
 import CardShare from './wrapped/CardShare.jsx';
-import { prefersCalm, usePlayer } from './wrapped/usePlayer.js';
+import { usePlayer } from './wrapped/usePlayer.js';
 import { useEffect, useState } from 'react';
 import { api, isNative } from './api.js';
 import { Cover } from './Cover.jsx';
 import Dialog from './Dialog.jsx';
 import { Icon } from './icons.jsx';
 import { measureCover } from './tint.js';
+import { calm as prefersCalm } from './util.js';
 import Waiting from './Waiting.jsx';
-import { saveImage, shareImage } from './native/shareImage.js';
+import { canShareImages, saveImage, shareImage } from './native/shareImage.js';
 import { loadStats } from './pages/stats/retry.js';
 import { recentStats } from './pages/stats/remembered.js';
 import { scenesFor, still } from './wrapped/scenes.js';
 import { storyInfo } from './wrapped/info.js';
-import { loadArt } from './wrapped/images.js';
-import { forgetType, WRAPPED_FONTS } from './wrapped/type.js';
+import { loadStoryArt } from './wrapped/images.js';
+import { loadFonts } from './wrapped/type.js';
 import './wrapped/archivo.css';
 import './stat-story.css';
 
@@ -31,17 +32,16 @@ function useStory(kind, range, now, attempt) {
     let alive = true;
     setState(LOADING);
     (async () => {
-      const fonts = Promise.all(WRAPPED_FONTS.map((font) => document.fonts.load(font))).catch(() => null);
+      // Die Schrift lädt schon, während die Zahlen noch unterwegs sind
+      const fonts = loadFonts();
       const data = recentStats(range, 60000) || (await loadStats(() => api(`/music/stats?range=${range}`), () => alive));
       if (!alive) return;
       // Ältere Vergleichsdienste antworten bei einem unbekannten Zeitraum mit 30 Tagen.
       if (String(data.range) !== range) return setState({ ...LOADING, error: 'Der Vergleichsdienst unterstützt diesen Zeitraum noch nicht.' });
       if (!data.plays) return setState({ ...LOADING, empty: true });
       const info = storyInfo(kind, data, now, range === 'lastWeek');
-      const [art] = await Promise.all([loadArt(info), fonts]);
-      if (!alive) return;
-      forgetType();
-      setState({ ...LOADING, info, art, scenes: scenesFor(info) });
+      const art = await loadStoryArt(info, fonts);
+      if (alive) setState({ ...LOADING, info, art, scenes: scenesFor(info) });
     })().catch((err) => {
       console.warn('Rückblick:', err);
       if (alive) setState({ ...LOADING, error: 'Der Rückblick konnte gerade nicht geladen werden.' });
@@ -177,10 +177,6 @@ function Player({ kind, story, periods, close, onClose }) {
   );
 }
 
-// Kann dieses Gerät Bilder direkt teilen? Am PC im Browser meist nicht, dann bleibt Speichern
-let shares;
-const canShare = () => (shares ??= isNative || Boolean(navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] })));
-
 // Bild der Szene teilen oder speichern. Das Bild entsteht erst beim Antippen
 function Export({ kind, scene, story, format }) {
   const [busy, setBusy] = useState(false);
@@ -199,20 +195,10 @@ function Export({ kind, scene, story, format }) {
       const image = still(document.createElement('canvas'), scene, story.info, story.art, format);
       const blob = await new Promise((resolve) => image.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('kein Bild');
-      if (share) {
-        if (isNative) await shareImage(blob, name, title);
-        else await navigator.share({ files: [new File([blob], name, { type: 'image/png' })], title });
-      } else if (isNative) {
+      if (share) await shareImage(blob, name, title);
+      else {
         await saveImage(blob, name);
-        setNote('In der Galerie gespeichert');
-      } else {
-        const url = URL.createObjectURL(blob);
-        const link = Object.assign(document.createElement('a'), { href: url, download: name });
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-        setNote('Bild gespeichert');
+        setNote(isNative ? 'In der Galerie gespeichert' : 'Bild gespeichert');
       }
     } catch (err) {
       if (err?.name !== 'AbortError') {
@@ -226,8 +212,8 @@ function Export({ kind, scene, story, format }) {
   const hint = note && <p className="story-note" role="status">{note}</p>;
   return (
     <>
-      {canShare() && <button className="story-solid" onClick={() => run(true)} disabled={busy}>Teilen</button>}
-      <button className={canShare() ? 'story-plain' : 'story-solid'} onClick={() => run(false)} disabled={busy}>Speichern</button>
+      {canShareImages() && <button className="story-solid" onClick={() => run(true)} disabled={busy}>Teilen</button>}
+      <button className={canShareImages() ? 'story-plain' : 'story-solid'} onClick={() => run(false)} disabled={busy}>Speichern</button>
       {hint}
     </>
   );

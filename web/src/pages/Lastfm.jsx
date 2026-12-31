@@ -2,10 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Art from '../Art.jsx';
 import { Cover } from '../Cover.jsx';
+import { count } from '../format.js';
 import { RequestButton } from './Requests.jsx';
 import { LASTFM_SHOWN } from '../lastfmShown.js';
-
-const number = new Intl.NumberFormat('de');
 
 // Zustand der Last.fm-Verbindung; liefert das Formular, solange keine besteht
 export function useLastfm() {
@@ -269,7 +268,7 @@ export function Recommendations({ open, onRequest, ownOnly = false }) {
           </header>
           <ul className="request-list no-art">
             {data.missing.map((artist) => (
-              <ArtistRow key={artist.name} artist={artist} note={`${number.format(artist.plays)} Scrobbles`} onRequest={onRequest} ready={ready} />
+              <ArtistRow key={artist.name} artist={artist} note={`${count(artist.plays)} Scrobbles`} onRequest={onRequest} ready={ready} />
             ))}
           </ul>
         </section>

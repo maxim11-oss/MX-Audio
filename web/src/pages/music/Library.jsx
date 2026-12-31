@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DOWNLOADS_FROM, FAVORITES_FROM, fromEntry, fromPlaylist } from '../../playsFrom.js';
 import { isNative, jf } from '../../api.js';
+import { storeText } from '../../player/storage.js';
 import { afterFirstScreenDelay, firstScreenReached } from '../../startGate.js';
 import { Icon } from '../../icons.jsx';
-import { useNarrow } from '../../narrow.js';
 import { toTrack, usePlayerActions } from '../../player.jsx';
+import { plural } from '../../format.js';
 import { compareNames } from '../../sortName.js';
 import { tap } from '../../haptics.js';
 import { notice } from '../../toast.js';
@@ -17,18 +18,19 @@ import { useLibrary } from '../../library.js';
 import { folderOf } from '../../libraryFolders.js';
 import { localAvailable, useLocalMusic } from '../../localMusic.js';
 import { oneVersion } from '../../sameSong.js';
-import { downloadSet, loadAlbum, loadFavorites, loadPlaylist, offlineAvailable, removeSet, setKey, usage, useOffline } from '../../offline.js';
+import { downloadSet, offlineAvailable, removeSet, setKey, usage, useOffline } from '../../offline.js';
+import { tracksOf } from '../../tracksOf.js';
 import { drawPieces, useRowWindow } from '../../useRowWindow.jsx';
 import { useLive } from './PlayButtons.jsx';
 import { FAVORITES_ENTRY, FAVORITES_DOWNLOAD } from './FavoritesDetail.jsx';
-import { LibRow, initialOf, AlphaRail, pinnedFirst, NO_ROWS, SIDE_VIEWS, LIB_SORTS, LIB_FILTERS, LIB_EMPTY, LibraryBar, usePinDrag } from './LibraryParts.jsx';
-import { imageOf, Status, PLAYED, ALBUM_LAYOUTS, remembered, remember } from './shared.jsx';
+import { LibRow, initialOf, AlphaRail, NO_ROWS, SIDE_VIEWS, LIB_SORTS, LIB_FILTERS, LIB_EMPTY, LibraryBar, usePinDrag } from './LibraryParts.jsx';
+import { imageOf, Status, PLAYED, ALBUM_LAYOUTS, remembered } from './shared.jsx';
 import { useLoad, usePlaylistsVersion, peekAll } from './loading.jsx';
 import { LOCAL_FROM } from './LocalDownloads.jsx';
 import { newPlaylist } from './PlaylistDialogs.jsx';
 import { openImport } from './lazy.js';
 
-const countText = (n) => (n === 1 ? '1 Playlist' : `${n} Playlists`);
+const countText = (n) => plural(n, 'Playlist', 'Playlists');
 
 // Deine Bibliothek wie bei Spotify, am Handy als Seite und am PC links in der Seitenleiste (side):
 // Favoriten und Heruntergeladen, dann Angeheftetes in eigener Reihenfolge, dann der Rest sortiert. Ohne Chip
@@ -52,8 +54,7 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
   const playEntry = useCallback(
     async (entry, mode) => {
       try {
-        const items = entry.type === 'album' ? (await loadAlbum(entry.id))[1].Items : entry.type === 'favorites' ? (await loadFavorites()).Items : (await loadPlaylist(entry.id)).Items;
-        const tracks = items.map(toTrack);
+        const tracks = (await tracksOf(entry)).map(toTrack);
         if (!tracks.length) return notice('Hier ist nichts zum Abspielen.');
         tap();
         if (mode === 'next') {
@@ -92,17 +93,17 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
   }, holdMotion);
   const [ownFilter, setOwnFilter] = useState(() => (side ? remembered('musikapp.sideFilter', [['all'], ...LIB_FILTERS], 'all') : 'all'));
   useEffect(() => {
-    if (side) remember('musikapp.sideFilter', ownFilter);
+    if (side) storeText('musikapp.sideFilter', ownFilter);
   }, [side, ownFilter]);
   const filter = side ? ownFilter : outerFilter || 'all';
   const [sort, setSort] = useState(() => remembered('musikapp.libSort', LIB_SORTS, 'recent'));
-  useEffect(() => remember('musikapp.libSort', sort), [sort]);
+  useEffect(() => storeText('musikapp.libSort', sort), [sort]);
   const [layout, setLayout] = useState(() => remembered('musikapp.libLayout', ALBUM_LAYOUTS, 'list'));
-  useEffect(() => remember('musikapp.libLayout', layout), [layout]);
+  useEffect(() => storeText('musikapp.libLayout', layout), [layout]);
   // Ansicht der Bibliothek links am PC: kompakt, Liste oder Raster (nicht am Touch-Tablet und in der App)
   const switchable = side && !(isNative || touchWide());
   const [view, setView] = useState(() => remembered('musikapp.sideView', SIDE_VIEWS, 'list'));
-  useEffect(() => remember('musikapp.sideView', view), [view]);
+  useEffect(() => storeText('musikapp.sideView', view), [view]);
   const shape = switchable ? view : 'list';
   const bare = shape === 'compact';
   const [query, setQuery] = useState('');
@@ -271,6 +272,8 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
     entries.sort(sort === 'name' ? byName : sort === 'creator' ? (a, b) => compareNames(a.creator || a.name, b.creator || b.name) || byName(a, b) : newest(sort === 'added' ? 'added' : 'played'));
     return entries;
   }, [ready, data, filter, sort, library, details, openFolder]);
+  // Einmal je Antwort: Die Liste zeichnet beim Scrollen neu, und der Vergleich geht über alle Favoriten
+  const favoriteCount = useMemo(() => oneVersion(data?.[2]?.Items).length, [data]);
   const q = query.trim().toLowerCase();
   // Was nicht angeheftet ist und zur Suche passt, dazu die Anfangsbuchstaben für die Leiste am Rand
   const listed = useMemo(() => {
@@ -318,7 +321,7 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
       }
     />
   );
-  if (!data || data.length !== queries.length) {
+  if (!ready) {
     return (
       <>
         {chips}
@@ -327,13 +330,12 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
       </>
     );
   }
-  const favorites = { TotalRecordCount: oneVersion(data[2].Items).length };
   const hit = (entry) => !q || `${entry.name} ${entry.sub}`.toLowerCase().includes(q);
   const typeFits = (pin) => !isSpecialPin(pin.id) && (filter === 'all' || `${pin.type}s` === filter);
-  const showFavorites = favorites.TotalRecordCount > 0 && (filter === 'all' || filter === 'playlists') && hit({ name: 'Favoriten', sub: 'Playlist' });
+  const showFavorites = favoriteCount > 0 && (filter === 'all' || filter === 'playlists') && hit({ name: 'Favoriten', sub: 'Playlist' });
   // Favoriten und Heruntergeladen stehen bei den angehefteten Kacheln und lassen sich wie sie verschieben
   const specials = {
-    favorites: showFavorites && { entry: { ...FAVORITES_ENTRY, sub: `Playlist · ${favorites.TotalRecordCount} Titel` }, art: <span className="liked-art"><Icon name="heart-full" size={side ? 18 : 26} /></span> },
+    favorites: showFavorites && { entry: { ...FAVORITES_ENTRY, sub: `Playlist · ${favoriteCount} Titel` }, art: <span className="liked-art"><Icon name="heart-full" size={side ? 18 : 26} /></span> },
     downloads: downloads && { special: downloads },
   };
   const pinnedShown = openFolder ? [] : orderIds
@@ -397,63 +399,44 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
   );
 }
 
+// Alle Playlists am PC; am Handy und Touch-Tablet zeigt YourLibrary die Bibliothek (Music.jsx, ownLibrary)
 export function Playlists({ open }) {
   const version = usePlaylistsVersion();
-  // Auf dem Handy wie bei Spotify zuerst die zuletzt gehörten, am PC nach Namen
-  const [sort, setSort] = useState(() => remembered('musikapp.libSort', LIB_SORTS, 'recent'));
-  useEffect(() => remember('musikapp.libSort', sort), [sort]);
-  const [layout, setLayout] = useState(() => remembered('musikapp.libLayout', ALBUM_LAYOUTS, 'list'));
-  useEffect(() => remember('musikapp.libLayout', layout), [layout]);
-  const byRecent = useNarrow() && sort === 'recent';
-  const pins = usePins();
   const live = useLive();
   const { data, error } = useLoad(
-    () => jf('Items', { includeItemTypes: 'Playlist', recursive: true, ...(byRecent ? { sortBy: 'DatePlayed,SortName', sortOrder: 'Descending' } : { sortBy: 'SortName' }) }),
-    [byRecent],
+    () => jf('Items', { includeItemTypes: 'Playlist', recursive: true, sortBy: 'SortName' }),
+    [],
     undefined,
     version
   );
-  const narrow = useNarrow();
-
   // Neu laden (gebündelt, ohne Leerzustand), wenn anderswo eine Playlist entstanden ist oder Titel dazukamen: usePlaylistsVersion
 
   if (!data) return <Status error={error} />;
   return (
     <>
-      {narrow ? (
-        <LibraryBar sort={sort} onSort={setSort} layout={layout} onLayout={setLayout} />
-      ) : (
-        <div className="playlist-new pm-new-row">
-          <button className="secondary" onClick={() => newPlaylist()}>
-            <Icon name="plus" size={16} /> Neue Playlist
-          </button>
-          <button type="button" className="ghost" onClick={openImport}>
-            Aus Spotify oder CSV importieren
-          </button>
-        </div>
-      )}
+      <div className="playlist-new pm-new-row">
+        <button className="secondary" onClick={() => newPlaylist()}>
+          <Icon name="plus" size={16} /> Neue Playlist
+        </button>
+        <button type="button" className="ghost" onClick={openImport}>
+          Aus Spotify oder CSV importieren
+        </button>
+      </div>
       {data.Items.length === 0 ? (
         <Status empty="Noch keine Playlists. Leg oben eine an, importiere eine oder nimm im Menü eines Titels „Zur Playlist hinzufügen“." />
       ) : (
-        <div className={narrow && layout === 'list' ? 'grid rows' : 'grid'}>
-          {narrow
-            ? pinnedFirst(
-                data.Items.map((list) => ({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list), sub: `Playlist · ${list.ChildCount ?? 0} Titel` })),
-                pins.filter((pin) => pin.type === 'playlist')
-              ).map((entry) => <LibRow key={entry.id} entry={entry} open={open} pinned={isPinned(pins, entry.id)} coverSize={360} live={live(fromEntry(entry))} />)
-            : [
-                <button key="favorites" className="card" onClick={() => open(FAVORITES_ENTRY)}>
-                  <span className="liked-art"><Icon name="heart-full" size={56} /></span>
-                  <strong className={live(FAVORITES_FROM) ? 'lib-live' : undefined}>Favoriten</strong>
-                </button>,
-                ...data.Items.map((list) => (
-                <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
-                  <PlaylistArt id={list.Id} imageId={imageOf(list)} size={360} />
-                  <strong className={live(fromPlaylist(list.Id, list.Name)) ? 'lib-live' : undefined}>{list.Name}</strong>
-                  {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
-                </button>
-                )),
-              ]}
+        <div className="grid">
+          <button className="card" onClick={() => open(FAVORITES_ENTRY)}>
+            <span className="liked-art"><Icon name="heart-full" size={56} /></span>
+            <strong className={live(FAVORITES_FROM) ? 'lib-live' : undefined}>Favoriten</strong>
+          </button>
+          {data.Items.map((list) => (
+            <button key={list.Id} className="card" onClick={(e) => open({ type: 'playlist', id: list.Id, name: list.Name, imageId: imageOf(list) }, e.currentTarget.querySelector('.cover'))}>
+              <PlaylistArt id={list.Id} imageId={imageOf(list)} size={360} />
+              <strong className={live(fromPlaylist(list.Id, list.Name)) ? 'lib-live' : undefined}>{list.Name}</strong>
+              {list.ChildCount != null && <small>{list.ChildCount} Titel</small>}
+            </button>
+          ))}
         </div>
       )}
     </>

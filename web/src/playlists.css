@@ -5,8 +5,6 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
-  background: var(--fixed-raised);
-  color: #7f7f7f;
 }
 .card > .pm-art {
   min-width: 0;
@@ -271,14 +269,7 @@ form.pm-create input.pm-create-name:focus {
   order: 2;
 }
 .pm-empty {
-  display: grid;
   place-items: center;
-  padding: 3.5rem 1.25rem;
-}
-.pm-empty-btn {
-  min-height: 56px;
-  padding: 0 2rem;
-  font-size: 1.05rem;
 }
 
 /* ── Empfohlene Titel ── */
@@ -503,9 +494,6 @@ form.pm-create input.pm-create-name:focus {
 }
 .soc-collab span {
   display: grid;
-}
-.soc-collab small {
-  color: var(--dim);
 }
 
 /* In Ordner verschieben (FolderDialogs.jsx): schlichte Liste wie ein Menü */

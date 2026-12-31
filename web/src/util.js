@@ -10,3 +10,6 @@ export const initial = (name) => (String(name || '').trim()[0] || '?').toUpperCa
 
 // Text aus Jellyfin kann HTML enthalten (Absätze, Links aus MusicBrainz); hier zählt nur der reine Text
 export const plainText = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Kennung aus 24 Hex-Zeichen (Gerät, Nachricht)
+export const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('');

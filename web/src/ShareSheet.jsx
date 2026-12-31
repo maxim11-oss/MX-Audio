@@ -176,12 +176,13 @@ function Body({ target, Frame, onClose }) {
 
 // Eine Auswahl aus der eigenen Bibliothek, für „Anhängen“ im Chat und den Lieblingssong im Profil.
 // kind: 'track' (Suche ab 2 Zeichen) oder 'playlist' (alle Playlists). onPick(item) bekommt den Jellyfin-Eintrag.
-export function ItemPicker({ kind, onPick, disabled, label }) {
+export function ItemPicker({ kind, onPick, disabled }) {
   const [query, setQuery] = useState('');
   const [state, setState] = useState({ items: null, error: null });
   const [attempt, setAttempt] = useState(0);
   const q = query.trim();
   const wait = kind === 'track' && q.length < 2;
+  const label = kind === 'track' ? 'Titel suchen' : 'Playlists filtern';
 
   useEffect(() => {
     if (wait) {
@@ -210,7 +211,7 @@ export function ItemPicker({ kind, onPick, disabled, label }) {
     <div className="soc-pick">
       <label className="search soc-pick-search">
         <Icon name="search" size={18} />
-        <input className="bare" type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={label || (kind === 'track' ? 'Titel suchen' : 'Playlists filtern')} aria-label={label || (kind === 'track' ? 'Titel suchen' : 'Playlists filtern')} />
+        <input className="bare" type="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={label} aria-label={label} />
       </label>
       <div className="soc-pick-list">
         {state.error && (

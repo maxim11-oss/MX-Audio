@@ -1,16 +1,16 @@
 import CardShare from '../../wrapped/CardShare.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { prefersCalm, usePlayer } from '../../wrapped/usePlayer.js';
+import { usePlayer } from '../../wrapped/usePlayer.js';
 import { still } from '../../wrapped/scenes.js';
 import { yearInfo, yearScenes } from '../../wrapped/year.js';
-import { loadArt } from '../../wrapped/images.js';
-import { forgetType, WRAPPED_FONTS } from '../../wrapped/type.js';
+import { loadStoryArt } from '../../wrapped/images.js';
 import { useEntryTint } from '../../StatStory.jsx';
 import { YearPoster } from './YearPoster.jsx';
 import { Cover } from '../../Cover.jsx';
 import Dialog from '../../Dialog.jsx';
 import { Icon } from '../../icons.jsx';
 import { playsText } from '../../format.js';
+import { calm as prefersCalm } from '../../util.js';
 import Art from '../../Art.jsx';
 import { NONE } from './common.js';
 import { useLibraryImages } from './useLibraryImages.js';
@@ -52,13 +52,8 @@ function useArt(info) {
   latest.current = info;
   useEffect(() => {
     let alive = true;
-    const fonts = Promise.all(WRAPPED_FONTS.map((font) => document.fonts.load(font))).catch(() => null);
-    Promise.all([loadArt(latest.current), fonts])
-      .then(([found]) => {
-        if (!alive) return;
-        forgetType();
-        setArt(found);
-      })
+    loadStoryArt(latest.current)
+      .then((found) => alive && setArt(found))
       .catch((err) => console.warn('Jahresrückblick:', err));
     return () => {
       alive = false;

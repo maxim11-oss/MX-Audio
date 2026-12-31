@@ -1,7 +1,6 @@
 import { useMemo, useRef } from 'react';
-import { Cover } from '../../Cover.jsx';
 import { playsText } from '../../format.js';
-import { Avatar } from '../../ShareSheet.jsx';
+import { LiveFace } from '../../friendParts.jsx';
 import { showProfile, useFriends } from '../../social.js';
 import { Hero } from './Hero.jsx';
 import { minutesOf } from './common.js';
@@ -27,10 +26,7 @@ export function Ranking({ users }) {
           <li key={user.id} data-key={user.id}>
             <button className="top-hit" disabled={!friends.some((friend) => friend.id === user.id)} onClick={() => showProfile(user.id)}>
               <span className="top-no">{i + 1}</span>
-              <span className={live ? 'soc-face live' : 'soc-face'}>
-                <Avatar id={user.id} name={user.name} />
-                {user.now && <Cover key={user.now.item.id} id={user.now.item.hasImage ? user.now.item.albumId : null} size={96} className="soc-face-cover" />}
-              </span>
+              <LiveFace id={user.id} name={user.name} live={live} item={user.now?.item} />
               <span className="top-text">
                 <strong>{name}</strong>
                 <small>{user.topArtists[0]?.name ? `Am meisten ${user.topArtists[0].name}` : playsText(user.plays)}</small>

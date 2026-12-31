@@ -64,8 +64,8 @@ export function createSocial(store, base, { directPort = 4320 } = {}) {
     return result;
   }
 
-  // Liefert null, wenn es den Dienst nicht gibt
-  async function call(pathname, { method = 'GET', body, timeout = 30000 } = {}) {
+  // Eine Anfrage mit dem eigenen Zugang; null ohne Dienst oder Anmeldung. Wirft nur, wenn der Dienst nicht antwortet.
+  async function send(pathname, { method = 'GET', body, timeout = 30000 } = {}) {
     const url = (await locate())?.url;
     const token = store.data.jellyfin?.token;
     if (!url || !token) return null;
@@ -82,9 +82,15 @@ export function createSocial(store, base, { directPort = 4320 } = {}) {
       found = null;
       throw new Error('Der Vergleichsdienst antwortet nicht.');
     }
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw Object.assign(new Error(data?.error || `Der Vergleichsdienst meldet Fehler ${res.status}.`), { status: res.status });
-    return data;
+    return { ok: res.ok, status: res.status, data: await res.json().catch(() => null), retryAfter: res.headers.get('retry-after') };
+  }
+
+  // Nur das JSON; ein Fehlerstatus wird zum Fehler mit status. null, wenn es den Dienst nicht gibt
+  async function call(pathname, options) {
+    const res = await send(pathname, options);
+    if (!res) return null;
+    if (!res.ok) throw Object.assign(new Error(res.data?.error || `Der Vergleichsdienst meldet Fehler ${res.status}.`), { status: res.status });
+    return res.data;
   }
 
   // Ob der Dienst Freunde, Chat und Profile kann (Version 6 oder neuer mit social:true)
@@ -95,24 +101,8 @@ export function createSocial(store, base, { directPort = 4320 } = {}) {
   // Reicht eine Anfrage an /v1/* unverändert durch und liefert Status, JSON und Retry-After (Sekunden) zurück,
   // auch bei Fehlerstatus. null: Dienst fehlt, ist zu alt oder es gibt keine Anmeldung. Wirft nur, wenn der
   // Dienst nicht antwortet.
-  async function forward(pathname, { method = 'GET', body, timeout = 30000 } = {}) {
-    if (!(await available())) return null;
-    const url = (await locate()).url;
-    let res;
-    try {
-      res = await fetch(url + pathname, {
-        method,
-        headers: { Authorization: `Bearer ${store.data.jellyfin.token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(timeout),
-      });
-    } catch {
-      found = null;
-      throw new Error('Der Vergleichsdienst antwortet nicht.');
-    }
-    const data = await res.json().catch(() => null);
-    return { status: res.status, data, retryAfter: res.headers.get('retry-after') };
+  async function forward(pathname, options) {
+    return (await available()) ? send(pathname, options) : null;
   }
 
   // Eine Datei roh an den Dienst weiterreichen (stream: die laufende Anfrage der Oberfläche). Liefert Status und

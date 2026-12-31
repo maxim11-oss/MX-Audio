@@ -123,16 +123,12 @@ test('Hörserie über die Zeitumstellung, doppelte Tage, Lücken und ungültige 
   assert.equal(recapDays([]).streak, null);
 });
 
-test('365 Striche vom ersten bis zum letzten Tag, keine Werte außerhalb des Rückblicks', async () => {
-  const { recapDays, yearRing } = await import('../web/src/pages/stats/recapDays.js');
+test('365 Tage vom ersten bis zum letzten Tag, keine Werte außerhalb des Rückblicks', async () => {
+  const { recapDays } = await import('../web/src/pages/stats/recapDays.js');
   const result = recapDays([null, { date: '2024-01-01', seconds: 9999 }, { date: '2024-01-02', seconds: 50 },
     { date: '2024-02-29', seconds: 900 }, { date: '2024-12-31', seconds: 15 }, { date: '2025-01-01', seconds: 9999 }], new Date(2024, 11, 31));
   assert.equal(result.daily.length, 365);
   assert.equal(result.daily[0], 50);
   assert.equal(result.daily.at(-1), 15);
   assert.deepEqual(result.best, { date: '2024-02-29', seconds: 900 });
-  const lines = yearRing(result.daily);
-  assert.equal(lines.filter((line) => line.active).length, 3);
-  assert.ok(lines.every((line) => Number.isFinite(line.x2)));
-  assert.equal(lines[0].y2 < lines[1].y2, true);
 });

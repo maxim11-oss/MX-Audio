@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { ago, playsText } from '../format.js';
+import { ago, count, playsText } from '../format.js';
 import Friends from './Friends.jsx';
 import Art from '../Art.jsx';
 import { LastfmConnect, useLastfm } from './Lastfm.jsx';
-import { Switch } from '../settings/parts.jsx';
+import { ConfirmButton, Switch } from '../settings/parts.jsx';
 import { watchLists } from '../social.js';
-import { useTint } from '../tint.js';
+import { useSteadyTint } from '../friendParts.jsx';
 import StatStory from '../StatStory.jsx';
 import '../stats-recap.css';
 import '../stats-clean.css';
@@ -14,7 +14,7 @@ import '../stats-spotify.css';
 import '../stats-plus.css';
 import '../stats-tops.css';
 import { loadStats } from './stats/retry.js';
-import { number, periodText, RECENT, useLastfmChoice } from './stats/common.js';
+import { periodText, RECENT, useLastfmChoice } from './stats/common.js';
 import { TimeChart, Heatmap } from './stats/Charts.jsx';
 import { useLibraryImages } from './stats/useLibraryImages.js';
 import { StatSheet } from './stats/StatSheet.jsx';
@@ -32,6 +32,7 @@ import { FriendsAside, useFolded, useRoomBeside } from './stats/FriendsAside.jsx
 import { myTops } from './stats/tops.js';
 import { Tops } from './stats/Tops.jsx';
 import { EASE, MS } from '../motion.js';
+import { calm } from '../util.js';
 
 const WHO = [
   ['me', 'Ich'],
@@ -160,9 +161,7 @@ export default function Stats({ open, onSearch, active, shown }) {
   const listened = data ? (fm ? listenSeconds(data.seconds, data.plays, fm.plays) : { seconds: data.seconds, estimated: 0 }) : null;
 
   useEffect(() => watchLists(), []);
-  const [leaving, setLeaving] = useState(false);
   const disconnect = async () => {
-    setLeaving(false);
     await api('/lastfm/disconnect', { method: 'POST' });
     reloadLastfm();
   };
@@ -174,10 +173,7 @@ export default function Stats({ open, onSearch, active, shown }) {
   const live = friends?.users?.find((u) => !u.me && u.now?.playing && !u.now.paused && u.now.item.hasImage)?.now.item;
   const together = live || friends?.group?.top?.find((t) => t.hasImage);
   const tintFrom = who === 'me' ? (hasData ? heroImage({ ...lists, artist: first[0] ? artistPic(first[0]) : null }) : null) : together?.albumId || null;
-  const measured = useTint(tintFrom);
-  // Bis die Farbe des neuen Covers gemessen ist, bleibt die alte stehen (sonst blitzte der Kopf kurz schwarz auf)
-  const [tint, setTint] = useState(measured);
-  if ((measured || !tintFrom) && tint !== measured) setTint(measured);
+  const tint = useSteadyTint(tintFrom);
   const tinted = (who === 'me' && hasData) || groupReady;
 
   // Neue Zahlen und der Wechsel Ich/Freunde kommen weich herein
@@ -187,7 +183,7 @@ export default function Stats({ open, onSearch, active, shown }) {
   useLayoutEffect(() => {
     if (lastView.current === shownView) return;
     lastView.current = shownView;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (calm()) return;
     body.current?.animate({ opacity: [0.35, 1] }, { duration: MS.slow, easing: EASE.out });
   }, [shownView]);
 
@@ -227,7 +223,7 @@ export default function Stats({ open, onSearch, active, shown }) {
               <LateNote period={periodOf(range)} retry={again} />
             ) : (
               <>
-                {playsText(Math.max(data.plays, fm?.plays || 0))} · {number.format(Math.max(data.tracks, fm?.totals?.tracks || 0))} Titel
+                {playsText(Math.max(data.plays, fm?.plays || 0))} · {count(Math.max(data.tracks, fm?.totals?.tracks || 0))} Titel
               </>
             )}
           </Hero>
@@ -256,7 +252,7 @@ export default function Stats({ open, onSearch, active, shown }) {
           <Switch checked={withLastfm} onChange={setWithLastfm} label="Last.fm mitzählen" />
         </label>
       )}
-      {weeks && <StatSheet kind="minutes" lastfm={useFm} onClose={() => setWeeks(false)} />}
+      {weeks && <StatSheet lastfm={useFm} onClose={() => setWeeks(false)} />}
       {hasData && (
         <>
           {data.plays > 0 && <TimeChart key={view} stats={data} />}
@@ -293,22 +289,9 @@ export default function Stats({ open, onSearch, active, shown }) {
               {withLastfm && scrobbles?.error
                 ? `Quelle: gerade nur dieser Server (Jellyfin). Last.fm als ${lastfmStatus.username} ist verbunden, liefert aber nichts (Meldung oben).`
                 : withLastfm
-                ? `Quellen: dieser Server (Jellyfin) und Last.fm als ${lastfmStatus.username}${fm ? ` (${number.format(fm.scrobbles)} Scrobbles insgesamt)` : ''}. Je Eintrag gilt die höhere der beiden Zahlen. Hörzeit und Diagramme kennen nur diesen Server.`
+                ? `Quellen: dieser Server (Jellyfin) und Last.fm als ${lastfmStatus.username}${fm ? ` (${count(fm.scrobbles)} Scrobbles insgesamt)` : ''}. Je Eintrag gilt die höhere der beiden Zahlen. Hörzeit und Diagramme kennen nur diesen Server.`
                 : `Quelle: nur dieser Server (Jellyfin). Last.fm als ${lastfmStatus.username} ist verbunden, zählt aber gerade nicht mit.`}{' '}
-              {leaving ? (
-                <span className="set-confirm">
-                  <button className="secondary danger" onClick={disconnect}>
-                    Wirklich trennen
-                  </button>
-                  <button className="ghost" onClick={() => setLeaving(false)}>
-                    Abbrechen
-                  </button>
-                </span>
-              ) : (
-                <button className="link" onClick={() => setLeaving(true)}>
-                  Last.fm trennen
-                </button>
-              )}
+              <ConfirmButton className="link" label="Last.fm trennen" onConfirm={disconnect} />
             </p>
           ) : connecting ? (
             <LastfmConnect status={lastfmStatus} onConnected={reloadLastfm} purpose="Last.fm kennt auch, was du unterwegs und über andere Apps hörst." />

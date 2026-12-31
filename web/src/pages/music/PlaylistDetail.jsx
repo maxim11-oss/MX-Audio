@@ -9,6 +9,7 @@ import Dialog from '../../Dialog.jsx';
 import { matcher, placeWishlist } from '../../importLib.js';
 import { addArrived, arrivals } from '../../jetztDa.js';
 import { useNarrow } from '../../narrow.js';
+import { plural } from '../../format.js';
 import { ShareItem } from '../../ShareSheet.jsx';
 import { toTrack, usePlayerActions } from '../../player.jsx';
 import { useHeardPlays } from '../../heardPlays.js';
@@ -23,7 +24,7 @@ import { loadPlaylist, peekPlaylist } from '../../offline.js';
 import { askRelated, newPlaylistTracks, pickPlaylistTracks, playlistCandidates, smartSuggestions } from '../../recommendations.js';
 import { useLoad, usePlaylistsVersion } from './loading.jsx';
 import { matchesQuery, tintStyle, ddStyle, titleStep, lengthText, useHeadPast, DetailBar } from './DetailHead.jsx';
-import { playlistSortKey, readPlaylistSort, sortPlaylistRows } from './playlistSort.js';
+import { sortPlaylistRows, usePlaylistSort } from './playlistSort.js';
 import { ListFilter, NoHits, pendingHead, SortMenu } from './PlaylistParts.jsx';
 import { ListFade } from './ListMotion.jsx';
 import { Status } from './shared.jsx';
@@ -219,20 +220,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
   // Spalten „Hinzugefügt von“ und „Hinzugefügt am“
   const entries = usePlaylistEntries(id, (playlistColumns.by || playlistColumns.added) && !narrowPage, shown?.Items);
   const [query, setQuery] = useState('');
-  // Sortierung: wechselt die Playlist, wird die gemerkte der neuen gelesen
-  const [sortState, setSortState] = useState(() => readPlaylistSort(id));
-  const sort = sortState.id === id ? sortState : readPlaylistSort(id);
-  const chooseSort = (by) => {
-    // Dieselbe Sortierung noch einmal: Richtung drehen
-    const next = by === 'custom' ? { id, by, desc: false } : { id, by, desc: sort.by === by ? !sort.desc : false };
-    setSortState(next);
-    try {
-      if (next.by === 'custom') localStorage.removeItem(playlistSortKey(id));
-      else localStorage.setItem(playlistSortKey(id), JSON.stringify({ by: next.by, desc: next.desc }));
-    } catch {
-      // Ohne Speicher gilt die Wahl nur, bis die Seite schließt
-    }
-  };
+  const [sort, chooseSort] = usePlaylistSort(id);
   // Sortieren und Platzhalter einfügen kostet bei 5000 Titeln: nur neu, wenn sich Daten oder Sortierung ändern
   const view = useMemo(() => {
     if (!shown) return null;
@@ -304,7 +292,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
       setAsking({ done: i + 1, total: list.length });
     }
     setAsking(null);
-    const asked = albums.size === 1 ? '1 Album bei Lidarr angefragt' : `${albums.size} Alben bei Lidarr angefragt`;
+    const asked = `${plural(albums.size, 'Album', 'Alben')} bei Lidarr angefragt`;
     setNote(`${asked}${missed ? `, zu ${missed} Titeln kennt Lidarr kein Album` : ''}. Was geladen ist, holt „Fehlende erneut suchen“ in die Playlist.`);
   };
   const remove = async (item) => {
@@ -474,6 +462,8 @@ function PlaylistSuggestions({ id, name, have }) {
   const added = useRef([]);
   playlist.current = have;
   useEffect(() => {
+    // Nur nach dem Hinzufügen: Der Vergleich geht über die ganze Playlist
+    if (!added.current.length) return;
     const stillMissing = newPlaylistTracks(have);
     added.current = added.current.filter(stillMissing);
   }, [have]);

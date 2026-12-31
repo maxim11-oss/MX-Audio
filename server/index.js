@@ -8,7 +8,7 @@ import { createRequests } from './requests.js';
 import { createLastfm } from './lastfm.js';
 import { createRelated } from './related.js';
 import { createPins } from './pins.js';
-import { createLibrary } from './library.js';
+import { accountList } from './accountList.js';
 import { createCredits } from './credits.js';
 import { createDna } from './dna.js';
 import { createGenius } from './genius.js';
@@ -92,7 +92,7 @@ export function startServer({ dataDir, port, openExternal, desktop, token, playL
   app.use('/api/requests', requests.router);
   app.use('/api/lastfm', lastfm.router);
   app.use('/api/pins', createPins(music.social));
-  app.use('/api/library', createLibrary(music.social));
+  app.use('/api/library', accountList(music.social, 'library', 'items'));
   app.use('/api/import/mirror', mirror.router);
   app.use('/api/import/lists', createWishlists(store, music.social).router);
   app.use('/api/import', spotify.router);

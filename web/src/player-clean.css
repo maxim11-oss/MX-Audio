@@ -21,9 +21,6 @@
   .player .player-now strong {
     font-weight: 700;
   }
-  .player .player-now small {
-    color: color-mix(in srgb, var(--ink) 70%, transparent);
-  }
   .player .player-progress {
     height: 2px;
     background: #fff;

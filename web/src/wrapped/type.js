@@ -3,11 +3,12 @@
 // Gemessen wird die sichtbare Tinte statt der Laufweite, sonst wirkten die Kanten der Zeilen versetzt.
 
 export const FACE = "'Archivo Variable', 'Instrument Sans Variable', system-ui, sans-serif";
-export const WRAPPED_FONTS = ["900 100px 'Archivo Variable'", "700 40px 'Archivo Variable'"];
+const FONTS = ["900 100px 'Archivo Variable'", "700 40px 'Archivo Variable'"];
 const STEPS = ['extra-condensed', 'condensed', 'semi-condensed', 'normal', 'semi-expanded', 'expanded'];
 const UNIT = 200;
 
 const measured = new Map();
+export const loadFonts = () => Promise.all(FONTS.map((font) => document.fonts.load(font))).catch(() => null);
 // Nach dem Laden der Schrift aufrufen: Vorher gemessene Breiten gehören zur Ersatzschrift
 export const forgetType = () => measured.clear();
 
@@ -37,8 +38,8 @@ function measure(ctx, text, stretch) {
   return m;
 }
 
-// Eine Zeile auf die Breite bringen, höchstens maxCap hoch (Versalhöhe). exact: genau maxCap hoch, notfalls gestreckt
-export function fitLine(ctx, text, width, maxCap, exact = false) {
+// Eine Zeile auf die Breite bringen, höchstens maxCap hoch (Versalhöhe).
+export function fitLine(ctx, text, width, maxCap) {
   let best = null;
   for (const stretch of STEPS) {
     const m = measure(ctx, text, stretch);
@@ -49,15 +50,14 @@ export function fitLine(ctx, text, width, maxCap, exact = false) {
   }
   let { m, stretch, size, cap } = best;
   let sx = 1;
-  let sy = 1;
   if (cap > maxCap) {
     // Sehr kurzer Name: breiter geht die Schrift nicht, den Rest übernimmt eine begrenzte Streckung
     size = (maxCap / m.cap) * UNIT;
-    sx = Math.min(exact ? 3 : 1.7, width / ((m.width * size) / UNIT));
-  } else if (exact) sy = maxCap / cap;
-  cap = ((m.cap * size) / UNIT) * sy;
+    sx = Math.min(1.7, width / ((m.width * size) / UNIT));
+  }
+  cap = (m.cap * size) / UNIT;
   const k = size / UNIT;
-  return { text, stretch, size, sx, sy, cap, up: m.up * k * sy, down: m.down * k * sy, left: m.left * k * sx, width: m.width * k * sx };
+  return { text, stretch, size, sx, cap, up: m.up * k, down: m.down * k, left: m.left * k * sx, width: m.width * k * sx };
 }
 
 // Mehrere Namen in einer Zeile, in einer Größe, zusammen höchstens width breit (Line-up)
@@ -137,7 +137,7 @@ export function drawLine(ctx, line, x, y, color, grow = 1, text = line.text) {
   if (grow <= 0.002) return;
   ctx.save();
   ctx.translate(x + line.left, y);
-  ctx.scale(line.sx, line.sy * grow);
+  ctx.scale(line.sx, grow);
   poster(ctx, line.size, line.stretch);
   ctx.textAlign = 'left';
   ctx.fillStyle = color;

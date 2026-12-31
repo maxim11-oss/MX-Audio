@@ -1,6 +1,8 @@
 import { useLayoutEffect, useState } from 'react';
 import { FriendActivity } from '../../FriendActivity.jsx';
+import { UnreadBadge } from '../../friendParts.jsx';
 import { Icon } from '../../icons.jsx';
+import { storedText, storeText } from '../../player/storage.js';
 import { Avatar } from '../../ShareSheet.jsx';
 import { showChat, useFriends, useThreads, useUnread } from '../../social.js';
 import { byLastMessage, previewOf } from '../../threadText.js';
@@ -40,20 +42,10 @@ export function useRoomBeside(root) {
 // Eingeklappt bleibt nur ein schmaler Streifen mit den Profilbildern; die Wahl gilt auch nach einem Neustart
 const FOLDED = 'musikapp.friendsFolded';
 export function useFolded() {
-  const [folded, setFolded] = useState(() => {
-    try {
-      return localStorage.getItem(FOLDED) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [folded, setFolded] = useState(() => storedText(FOLDED) === '1');
   const toggle = () => {
     setFolded(!folded);
-    try {
-      localStorage.setItem(FOLDED, folded ? '0' : '1');
-    } catch {
-      // Ohne Speicher gilt die Wahl nur bis zum nächsten Start
-    }
+    storeText(FOLDED, folded ? '0' : '1');
   };
   return [folded, toggle];
 }
@@ -86,11 +78,7 @@ export function FriendsAside({ open, folded, onFold }) {
                       <strong>{friend.name}</strong>
                       <small>{previewOf(thread)}</small>
                     </span>
-                    {count > 0 && (
-                      <b className="soc-count" aria-label={`${count} ungelesen`}>
-                        {count > 99 ? '99+' : count}
-                      </b>
-                    )}
+                    <UnreadBadge n={count} />
                   </button>
                 </li>
               );

@@ -1,3 +1,4 @@
+import { count } from '../format.js';
 import { paintLandscape } from './landscape.js';
 import { body, cut, drawLine, FACE, fitLine } from './type.js';
 import { BLACK, INK, melt, rgba } from './color.js';
@@ -22,9 +23,7 @@ export const driftAt = (t, long = 9) => (1 - clamp(t / long)) ** 2;
 // Einschlag: Im Augenblick at springt das Bild ein kleines Stück heran und federt nicht, sondern sinkt zurück
 export const punch = (t, at, size = 0.045) => (t < at ? 0 : size * (1 - soft(part(t, at, 0.55))));
 
-const number = new Intl.NumberFormat('de');
-export const count = (n) => number.format(n);
-export const times = (n) => `${number.format(n)} Mal`;
+export const times = (n) => `${count(n)} Mal`;
 export const floorOf = (f) => f.H - Math.max(f.bottom, 112);
 
 const sizeOf = (image) => [image.naturalWidth || image.width, image.naturalHeight || image.height];
@@ -147,12 +146,12 @@ export function roll(ctx, line, x, y, t, color) {
   ctx.save();
   ctx.globalAlpha = clamp(t * 5);
   ctx.translate(x + line.left, y);
-  ctx.scale(line.sx, line.sy);
+  ctx.scale(line.sx, 1);
   ctx.font = `900 ${line.size}px ${FACE}`;
   if ('fontStretch' in ctx) ctx.fontStretch = line.stretch;
   ctx.textAlign = 'left';
   ctx.fillStyle = color;
-  const cap = line.cap / line.sy;
+  const { cap } = line;
   const step = cap * 1.16;
   ctx.beginPath();
   ctx.rect(-line.left / line.sx - 20, -cap * 1.06, line.width / line.sx + 40, cap * 1.12);

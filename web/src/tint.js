@@ -23,18 +23,22 @@ if (typeof window !== 'undefined') {
   });
 }
 
-async function load(id) {
-  // Heruntergeladen zuerst: So stimmt die Farbe auch ohne Netz
-  const src = localImage(id, 64) || (await imageReady(id, 64)) || cover(id, 64);
-  if (!src) return null;
+// Ein Bild für die Leinwand laden; null, wenn es nicht kommt. Ohne CORS bliebe die Leinwand gesperrt (in der App kommt
+// das Bild direkt von Jellyfin)
+export function loadImage(src, id) {
   return new Promise((resolve) => {
     const image = new Image();
-    // Ohne CORS bliebe die Leinwand gesperrt (in der App kommt das Bild direkt von Jellyfin)
     if (isNative || id.startsWith('https://')) image.crossOrigin = 'anonymous';
     image.onload = () => resolve(image);
     image.onerror = () => resolve(null);
     image.src = src;
   });
+}
+
+async function load(id) {
+  // Heruntergeladen zuerst: So stimmt die Farbe auch ohne Netz
+  const src = localImage(id, 64) || (await imageReady(id, 64)) || cover(id, 64);
+  return src ? loadImage(src, id) : null;
 }
 
 const SAMPLE = 36;

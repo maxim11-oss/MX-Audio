@@ -6,6 +6,7 @@ import { compareNames } from '../../sortName.js';
 import { localItems, refreshLocal, useLocalMusic } from '../../localMusic.js';
 import { sizeText, usage, useOffline } from '../../offline.js';
 import { useShuffle, ShuffleButton, PlayButton } from './PlayButtons.jsx';
+import { PlainHead } from './DetailHead.jsx';
 import { TrackList } from './TrackList.jsx';
 import { Status } from './shared.jsx';
 
@@ -27,17 +28,12 @@ export function LocalPane() {
   const meta = [`${items.length} Titel`, local?.scanning && 'wird eingelesen …', skipped > 0 && `${skipped} nicht abspielbar (Apple Lossless)`].filter(Boolean).join(' · ');
   return (
     <>
-      <header className="detail plain dd-head">
-        <div>
-          <h1>Lokale Musik</h1>
-          <p className="detail-meta">{meta}</p>
-          <p className="dd-meta">{meta}</p>
-          <div className="actions">
-            <PlayButton from={LOCAL_FROM} start={() => player.playTracks(tracks, 0, { shuffle, from: LOCAL_FROM })} disabled={!tracks.length} />
-            <ShuffleButton on={shuffle} onClick={toggleShuffle} />
-          </div>
+      <PlainHead title="Lokale Musik" meta={meta}>
+        <div className="actions">
+          <PlayButton from={LOCAL_FROM} start={() => player.playTracks(tracks, 0, { shuffle, from: LOCAL_FROM })} disabled={!tracks.length} />
+          <ShuffleButton on={shuffle} onClick={toggleShuffle} />
         </div>
-      </header>
+      </PlainHead>
       {items.length ? (
         <TrackList items={items} showAlbum table from={LOCAL_FROM} />
       ) : (
@@ -47,8 +43,6 @@ export function LocalPane() {
   );
 }
 
-// Die Bibliothek auf dem Handy ohne gewählten Chip, wie bei Spotify: oben die Favoriten, dann Playlists und
-// zuletzt gehörte Alben gemischt, nach dem letzten Hören oder nach Namen sortiert
 // Was offline da ist (Handy): Sammlungen, ganz oder teilweise heruntergeladen, und alle Titel zum Abspielen
 export function Downloads() {
   const { index, progress } = useOffline();
@@ -83,25 +77,12 @@ export function Downloads() {
   const left = progress.total - progress.done;
   return (
     <>
-      {/* dd-head: am PC derselbe Kopf wie Alben und Playlists (runder Abspielknopf, detail-desktop.css); am Handy
-          gilt weiter detail-meta, am PC dd-meta */}
-      <header className="detail plain dd-head">
-        <div>
-          <h1>Heruntergeladen</h1>
-          <p className="detail-meta">
-            {count} Titel · {sizeText(bytes)}
-            {left > 0 && ` · lädt noch ${left}`}
-          </p>
-          <p className="dd-meta">
-            {count} Titel · {sizeText(bytes)}
-            {left > 0 && ` · lädt noch ${left}`}
-          </p>
-          <div className="actions">
-            <PlayButton from={DOWNLOADS_FROM} start={() => player.playTracks(tracks, 0, { shuffle, from: DOWNLOADS_FROM })} disabled={!tracks.length} />
-            <ShuffleButton on={shuffle} onClick={toggleShuffle} />
-          </div>
+      <PlainHead title="Heruntergeladen" meta={`${count} Titel · ${sizeText(bytes)}${left > 0 ? ` · lädt noch ${left}` : ''}`}>
+        <div className="actions">
+          <PlayButton from={DOWNLOADS_FROM} start={() => player.playTracks(tracks, 0, { shuffle, from: DOWNLOADS_FROM })} disabled={!tracks.length} />
+          <ShuffleButton on={shuffle} onClick={toggleShuffle} />
         </div>
-      </header>
+      </PlainHead>
       {/* Wie bei Spotify: die heruntergeladenen Titel selbst, nicht die Sammlungen dahinter */}
       {items.length ? (
         <TrackList items={items} showAlbum table from={DOWNLOADS_FROM} />

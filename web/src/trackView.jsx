@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
+import { store, stored } from './player/storage.js';
 import './track-view.css';
 
 // Ansicht der Titeltabelle am PC, wie bei Spotify: „Kompakt“ (eine Zeile, Künstler als eigene Spalte) oder „Liste“
@@ -54,25 +55,15 @@ const listeners = new Set();
 
 function read(kind) {
   const { key, start } = KINDS[kind];
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) || '{}');
-    return { ...start, ...saved, widths: { ...(saved.widths || {}) } };
-  } catch {
-    return { ...start, widths: {} };
-  }
+  const saved = stored(key, null) || {};
+  return { ...start, ...saved, widths: { ...saved.widths } };
 }
 const stateOf = (kind) => (current[kind] ??= read(kind));
 
 // save: false beim Ziehen (jede Bewegung), gespeichert wird beim Loslassen
 export function setTrackView(kind, change, { save = true } = {}) {
   current[kind] = { ...stateOf(kind), ...change };
-  if (save) {
-    try {
-      localStorage.setItem(KINDS[kind].key, JSON.stringify(current[kind]));
-    } catch {
-      // Ohne Speicher gilt die Wahl nur bis zum Neuladen
-    }
-  }
+  if (save) store(KINDS[kind].key, current[kind]);
   listeners.forEach((fn) => fn());
 }
 

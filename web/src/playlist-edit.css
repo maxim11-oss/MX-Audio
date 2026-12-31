@@ -194,11 +194,6 @@
 .pl-list li {
   transition: transform var(--m-fast) var(--m-ease-out);
 }
-.pl-list li.dragging {
-  transition: none;
-  z-index: 2;
-  background: var(--panel-2);
-}
 .pl-list.is-dragging {
   user-select: none;
 }

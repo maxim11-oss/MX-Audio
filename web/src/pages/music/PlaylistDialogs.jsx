@@ -6,18 +6,17 @@ import { useNarrow } from '../../narrow.js';
 import { AddToPlaylistHost, openAddToPlaylist } from '../../AddToPlaylist.jsx';
 import { slideOut } from '../../swipe.js';
 import { tap } from '../../haptics.js';
-import { notice } from '../../toast.js';
-import { playlistsChanged, rememberPlaylists } from '../../playlistArt.jsx';
+import { playlistsChanged } from '../../playlistArt.jsx';
 import { addToLibrary } from '../../library.js';
 
-// Öffnen von außen: neue Playlist anlegen (ids: Titel, die gleich hineinkommen), Playlist bearbeiten, Titel hinzufügen
-export const newPlaylist = (ids) => window.dispatchEvent(new CustomEvent('app:playlist-new', { detail: ids?.length ? { ids } : null }));
+// Öffnen von außen: neue Playlist anlegen, Playlist bearbeiten, Titel hinzufügen
+export const newPlaylist = () => window.dispatchEvent(new Event('app:playlist-new'));
 export const editPlaylist = (detail) => window.dispatchEvent(new CustomEvent('app:playlist-edit', { detail }));
 export const addSongs = (detail) => window.dispatchEvent(new CustomEvent('app:playlist-add-songs', { detail }));
 
-// Rahmen für Erstellen und Auswählen: am Handy ein Bottom-Sheet von unten (full: fast Vollbild), am PC ein Dialog.
+// Rahmen für Erstellen und Auswählen: am Handy ein Bottom-Sheet von unten, am PC ein Dialog.
 // children bekommt die Funktion zum Schließen (am Handy gleitet das Sheet erst hinaus).
-export function PlaylistSheet({ label, onClose, full = false, children }) {
+export function PlaylistSheet({ label, onClose, children }) {
   const narrow = useNarrow();
   const sheet = useRef(null);
   const going = useRef(false);
@@ -43,7 +42,7 @@ export function PlaylistSheet({ label, onClose, full = false, children }) {
   }
   return (
     <Dialog className={['sheet-host pm-sheet-host', closing && 'closing'].filter(Boolean).join(' ')} label={label} onClose={close} closeOnBackdrop>
-      <div className={full ? 'sheet pm-sheet full' : 'sheet pm-sheet'} ref={sheet}>
+      <div className="sheet pm-sheet" ref={sheet}>
         <span className="sheet-grip" aria-hidden="true" />
         {children(close)}
       </div>
@@ -55,15 +54,15 @@ export function PlaylistSheet({ label, onClose, full = false, children }) {
 export function PlaylistCreate({ open }) {
   const [request, setRequest] = useState(null);
   useEffect(() => {
-    const onNew = (e) => setRequest({ ids: e.detail?.ids || [], key: Date.now() });
+    const onNew = () => setRequest(Date.now());
     window.addEventListener('app:playlist-new', onNew);
     return () => window.removeEventListener('app:playlist-new', onNew);
   }, []);
   if (!request) return null;
-  return <CreateForm key={request.key} ids={request.ids} open={open} onClose={() => setRequest(null)} />;
+  return <CreateForm key={request} open={open} onClose={() => setRequest(null)} />;
 }
 
-function CreateForm({ ids, open, onClose }) {
+function CreateForm({ open, onClose }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -93,21 +92,16 @@ function CreateForm({ ids, open, onClose }) {
     setBusy(true);
     setError(null);
     try {
-      const made = await api('/music/playlists', { method: 'POST', body: ids.length ? { name: value, ids } : { name: value } });
+      const made = await api('/music/playlists', { method: 'POST', body: { name: value } });
       const title = made.name || value;
       tap();
       // Selbst angelegte Playlists stehen gleich in der Bibliothek
       addToLibrary({ type: 'playlist', id: made.id });
       playlistsChanged({ id: made.id, name: title });
       close();
-      if (ids.length) {
-        rememberPlaylists([made.id]);
-        notice(`Zu „${title}“ hinzugefügt`);
-      } else {
-        // Direkt in die leere Playlist, dort gleich "Titel hinzufügen"
-        open({ type: 'playlist', id: made.id, name: title });
-        setTimeout(() => addSongs({ id: made.id, name: title }), 150);
-      }
+      // Direkt in die leere Playlist, dort gleich "Titel hinzufügen"
+      open({ type: 'playlist', id: made.id, name: title });
+      setTimeout(() => addSongs({ id: made.id, name: title }), 150);
     } catch (err) {
       setError(err.message);
       setBusy(false);

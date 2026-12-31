@@ -17,6 +17,7 @@ import { PlayButtons } from './PlayButtons.jsx';
 import { TrackList } from './TrackList.jsx';
 import { AlbumGrid } from './Grids.jsx';
 import { openArtist, openSearch } from '../../ArtistLinks.jsx';
+import { sourceLine } from '../../nowplaying/source.js';
 import { tidyArtists } from '../../artistNames.js';
 import { albumKind } from '../../albumKind.js';
 
@@ -157,19 +158,4 @@ export function AlbumDetail({ id, open, preview }) {
       )}
     </>
   );
-}
-
-// Gleiche Beschreibung wie sourceLine in NowPlaying.jsx, hier eine Kopie, damit Music nicht den ganzen großen Player in die Hauptdatei zieht
-function sourceLine(item, withBitrate = true) {
-  const source = item.MediaSources?.[0];
-  const stream = source?.MediaStreams?.find((s) => s.Type === 'Audio');
-  if (!source || !stream) return null;
-  return [
-    (stream.Codec || source.Container || '').toUpperCase(),
-    stream.SampleRate && `${(stream.SampleRate / 1000).toLocaleString('de')} kHz`,
-    stream.BitDepth && `${stream.BitDepth} Bit`,
-    withBitrate && source.Bitrate && `${Math.round(source.Bitrate / 1000)} kbit/s`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
 }

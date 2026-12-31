@@ -54,15 +54,6 @@
     to { opacity: 0.72; }
   }
 
-  /* ── Endlosanimationen aus (blinkender Doppelpunkt) ── */
-  .clock b {
-    animation: none;
-  }
-
-  /* ── Verschachtelte Einblendungen aus: nur die Seite selbst animiert ── */
-  .lib-filters {
-    animation: none;
-  }
 }
 
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {

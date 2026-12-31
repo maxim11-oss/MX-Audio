@@ -11,7 +11,9 @@ import { applyAccent, coverColorsOn, currentAccent, currentTheme } from '../them
 import { useSpotify } from './Spotify.jsx';
 import { LASTFM_SHOWN } from '../lastfmShown.js';
 import { loadMe, saveMe, socialErrorText, useMyProfile, useSocialAvailable } from '../social.js';
+import { storeText } from '../player/storage.js';
 import { notice } from '../toast.js';
+import { calm } from '../util.js';
 import { useMyAvatar } from '../MyAvatar.jsx';
 import { usage, useFolder, useOffline } from '../offline.js';
 import { useMirror } from '../settings/parts.jsx';
@@ -22,7 +24,7 @@ import { offlineEntries } from './settings/offline.jsx';
 import { playbackEntries } from './settings/playback.jsx';
 import { privacyEntries } from './settings/privacy.jsx';
 import { profileEntries } from './settings/profile.jsx';
-import { NEWS_SECTION, SECTIONS, SECTION_KEY, fold, groupEntries, readSection } from './settings/sections.js';
+import { NEWS_SECTION, SECTIONS, SECTION_KEY, findEntries, groupEntries, readSection, sectionName } from './settings/sections.js';
 import { installedVersion, newsEntries, updateShort } from './settings/news.jsx';
 import { serviceEntries } from './settings/services.jsx';
 import { useDesktopSettings } from './settings/useDesktopSettings.js';
@@ -36,7 +38,7 @@ import { useDesktopSettings } from './settings/useDesktopSettings.js';
 // initialSection: der Bereich, der beim Öffnen gewählt ist (etwa 'accounts' aus dem Seitenmenü am Handy)
 // onRequests / onImport: Musik anfragen und Playlist importieren stehen unter „Konto und Server“; die Knöpfe
 // schließen die Einstellungen und öffnen den jeweiligen Bereich
-export default function Settings({ account, onDisconnect, onShortcuts, onClose, initialSection, onRequests, onImport }) {
+export default function Settings({ account, onDisconnect, onClose, initialSection, onRequests, onImport }) {
   const { normalize, setNormalize, crossfade, setCrossfade, similar, setSimilar } = usePlayer();
   const narrow = useNarrow();
   // Am PC der gewählte Bereich: erst der gewünschte, dann der zuletzt offene, sonst der erste Bereich
@@ -57,7 +59,7 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const jump = (id, smooth = true) => {
     const name = SECTIONS.find(([key]) => key === id)?.[1];
     const head = [...(body.current?.querySelectorAll('h3') || [])].find((h) => h.textContent === name);
-    head?.scrollIntoView({ block: 'start', behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+    head?.scrollIntoView({ block: 'start', behavior: smooth && !calm() ? 'smooth' : 'auto' });
   };
   // Aus dem Seitenmenü direkt zu einem Bereich (etwa Konto)
   useEffect(() => {
@@ -191,27 +193,16 @@ export default function Settings({ account, onDisconnect, onShortcuts, onClose, 
   const choose = (id) => {
     setSection(id);
     setQuery('');
-    try {
-      localStorage.setItem(SECTION_KEY, id);
-    } catch {
-      // Ohne Speicher beginnt es beim nächsten Mal wieder beim ersten Bereich
-    }
+    storeText(SECTION_KEY, id);
     body.current?.scrollTo({ top: 0 });
   };
 
   const q = narrow ? '' : query.trim();
-  const terms = fold(q).split(/\s+/).filter(Boolean);
-  const sectionName = (id) => SECTIONS.find(([key]) => key === id)[1];
   const sectionAbout = (id) => SECTIONS.find(([key]) => key === id)[2];
   // Am PC steht „Updates und Neues“ nicht in der Liste, sondern als Versionskarte unten in der Leiste
   const navSections = narrow ? sections : sections.filter(([id]) => id !== NEWS_SECTION);
   const updateReady = desktop?.update?.state === 'ready';
-  const found = terms.length
-    ? entries.filter((entry) => {
-        const text = fold(`${entry.title} ${entry.hint} ${entry.words || ''} ${sectionName(entry.section)}`);
-        return terms.every((term) => text.includes(term));
-      })
-    : null;
+  const found = findEntries(entries, q);
 
   // Handy: eine Überschrift mit ihren Einträgen
   const renderSection = (id, list) => (

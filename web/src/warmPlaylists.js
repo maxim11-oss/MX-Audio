@@ -1,8 +1,8 @@
 import { api, jf, jfRemembered, jfRememberedSync, reachability } from './api.js';
-import { loadPlaylist } from './offline.js';
+import { recentPlaylist } from './offline.js';
 import { readLibrary } from './library.js';
 import { readPins } from './pins.js';
-import { idleLater } from './saveLater.js';
+import { breather, idleLater } from './saveLater.js';
 
 // Playlists vorladen: Jellyfin braucht für eine lange Playlist ein bis zwei Sekunden. Damit sie beim Öffnen sofort
 // steht, holt die App die zuletzt gespielten und angehefteten Playlists schon vorher, im Leerlauf und eine nach der
@@ -13,10 +13,9 @@ import { idleLater } from './saveLater.js';
 const START_DELAY = 4000; // frühestens so lange nach dem Start
 const HYDRATE_DELAY = 1500; // Gespeichertes in den Arbeitsspeicher holen (kein Netz)
 const MAX_PLAYLISTS = 15;
-const BREATHER = 400; // Pause zwischen zwei Playlists
 const REFRESH_DELAY = 1500;
 
-// Die Abfragen der Detailansicht: loadPlaylist (offline.js) lädt Playlists/{id}/Items mit limit 5000
+// Die Abfragen der Detailansicht: recentPlaylist (offline.js) lädt Playlists/{id}/Items mit limit 5000
 const PLAYLIST_ITEMS = (id) => [`Playlists/${id}/Items`, { limit: 5000 }];
 const INFO = (id) => [`Items/${id}`, { fields: 'Overview' }];
 // Dieselbe Abfrage wie die Bibliothek (Music.jsx, Library): die Liste aller Playlists mit Datum des letzten Hörens
@@ -85,11 +84,9 @@ let working = false;
 let paused = false;
 let needSeed = false; // die Auswahl der Playlists steht noch aus (erst wenn die App sichtbar und online ist)
 
-const breather = () => new Promise((resolve) => setTimeout(() => idleLater(resolve, 3000, 0), BREATHER));
-
 async function warmOne(id) {
   try {
-    await loadPlaylist(id);
+    await recentPlaylist(id);
     warmed.add(id);
     await playlistInfo(id).catch(() => {});
     const wanted = await api(`/import/lists/${id}`).catch(() => null);

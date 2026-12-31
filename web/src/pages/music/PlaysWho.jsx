@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../api.js';
+import { count } from '../../format.js';
 import { Avatar } from '../../ShareSheet.jsx';
 
 // Wer etwas wie oft gehört hat (Maxim 8.12.: „überall wo man die Wiedergaben hat“). Ein kleines Feld direkt an der
@@ -103,7 +104,7 @@ function WhoPopover({ anchor, el, load, people: given, unit = PLAYS, align = 'ri
       <p className="plays-who-sum">
         {data ? (
           <>
-            <strong>{data.total.toLocaleString('de-DE')}</strong> {data.total === 1 ? unit.one : unit.many}
+            <strong>{count(data.total)}</strong> {data.total === 1 ? unit.one : unit.many}
             {list.length > 1 && <span> · {list.length} Personen</span>}
           </>
         ) : (
@@ -117,7 +118,7 @@ function WhoPopover({ anchor, el, load, people: given, unit = PLAYS, align = 'ri
             <li key={person.id} className={person.me ? 'me' : undefined}>
               <Avatar id={person.id} name={person.name} />
               <span className="plays-who-name">{person.me ? 'Du' : person.name}</span>
-              <span className="plays-who-n">{person.plays.toLocaleString('de-DE')}</span>
+              <span className="plays-who-n">{count(person.plays)}</span>
               {/* Anteil am Meistgehörten, damit man die Verteilung ohne Rechnen sieht */}
               <span className="plays-who-bar" aria-hidden="true">
                 <i style={{ width: `${Math.max(4, (person.plays / top) * 100)}%` }} />

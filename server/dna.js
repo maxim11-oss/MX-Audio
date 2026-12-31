@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { fetchRelease } from './credits.js';
 import { fold, bare } from './fold.js';
 import { matchTracks, trackSeconds } from './match.js';
 import { sinceStart } from './heavy.js';
@@ -716,12 +717,18 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
   const file = path.join(dataDir, 'dna.json');
   let albums = {}; // Album-Id → { at, found, tracks: { Titel-Id: { people, uses, usedIn } } }
   let songs = {}; // Titel-Id → { at, albumId, people, uses, usedIn } aus Genius
-  try {
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    albums = saved.albums || {};
-    songs = saved.songs || {};
-  } catch (err) {
-    if (err.code !== 'ENOENT') console.error(`${file} ist nicht lesbar und wird neu aufgebaut: ${err.message}`);
+  // Gelesen wird die Datei erst mit der ersten Frage, nicht schon beim Start (am Handy im Thread der Oberfläche)
+  let read = false;
+  function open() {
+    if (read) return;
+    read = true;
+    try {
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      albums = saved.albums || {};
+      songs = saved.songs || {};
+    } catch (err) {
+      if (err.code !== 'ENOENT') console.error(`${file} ist nicht lesbar und wird neu aufgebaut: ${err.message}`);
+    }
   }
   // Am PC asynchron und gebündelt, in der App (Browser-Kontext) wie bisher gebündelt und synchron
   const writer = makeWriter(file, 'SongDNA');
@@ -875,6 +882,7 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     return built.index;
   }
   function getIndex(library) {
+    open();
     const stale = !list || Date.now() - list.at > indexAge;
     if (stale && !(list && sinceStart() < calm)) {
       const job = refresh(library);
@@ -903,21 +911,6 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
   }
 
   const RELEASE_INC = 'recordings+artist-credits+recording-level-rels+work-level-rels+artist-rels+recording-rels+work-rels';
-  // Release direkt per MBID aus Jellyfin (ProviderIds.MusicBrainzAlbum); ohne sie, oder wenn MusicBrainz sie nicht
-  // (mehr) kennt, wie bisher per Textsuche
-  async function fetchRelease(index, albumId, items) {
-    const mbid = index.albumMbids?.get(albumId);
-    if (mbid) {
-      try {
-        return await credits.musicbrainz(`release/${mbid}?inc=${RELEASE_INC}&fmt=json`);
-      } catch (err) {
-        if (err.status !== 404 && err.status !== 400) throw err;
-      }
-    }
-    const id = await credits.findRelease(items[0].album, items[0].albumArtist, items.length);
-    return id ? credits.musicbrainz(`release/${id}?inc=${RELEASE_INC}&fmt=json`) : null;
-  }
-
   // MusicBrainz pro Album einmal (und bei Bedarf nach 14/60 Tagen wieder); gleichzeitige Anfragen teilen sich den Abruf.
   // Alle Anfragen laufen durch die Warteschlange in credits.musicbrainz (höchstens 1 pro Sekunde).
   const loading = new Map();
@@ -928,7 +921,7 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     const have = albums[albumId];
     if (!isDue(have, items.length)) return Promise.resolve(false);
     const work = (async () => {
-      const release = await fetchRelease(index, albumId, items);
+      const release = await fetchRelease(credits, { mbid: index.albumMbids?.get(albumId), album: items[0].album, artist: items[0].albumArtist, count: items.length }, RELEASE_INC);
       const found = release ? parseRelease(release, items.map((track) => ({ id: track.id, name: track.name, disc: track.disc, pos: track.pos, seconds: track.seconds }))) : {};
       const entry = { at: Date.now(), n: (have?.n || 0) + 1, found: Boolean(release), tracks: found };
       entry.share = shareOf(entry, items.length);

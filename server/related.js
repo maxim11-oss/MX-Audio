@@ -1,6 +1,6 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import { createMemo } from './memo.js';
 
 // Verwandte Künstler: wen dieselben Leute hören. Die Genres in Jellyfin sind dafür zu grob („Hip-Hop“ steht an fakemink
 // und an reezy). Deezer gibt die Liste ohne Schlüssel heraus; hin geht nur der Künstlername.
@@ -15,26 +15,7 @@ const MOST = 8; // Künstler je Anfrage
 const fold = (text) => String(text || '').toLowerCase().replace(/\$/g, 's').normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^\p{L}\p{N}]+/gu, '');
 
 export function createRelated(dataDir, { fetchImpl, now = Date.now } = {}) {
-  const file = path.join(dataDir, 'related.json');
-  let known = new Map();
-  try {
-    known = new Map(Object.entries(JSON.parse(fs.readFileSync(file, 'utf8'))));
-  } catch {
-    // Noch nichts gefragt
-  }
-  let timer = null;
-  const save = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      for (const key of [...known.keys()].slice(0, Math.max(0, known.size - LIMIT))) known.delete(key);
-      try {
-        fs.writeFileSync(file, JSON.stringify(Object.fromEntries(known)));
-      } catch {
-        // Dann wird nach dem nächsten Start neu gefragt
-      }
-    }, 2000);
-    timer.unref?.();
-  };
+  const memo = createMemo(path.join(dataDir, 'related.json'), { field: 'names', limit: LIMIT, keep: (names) => (names.length ? KEEP : KEEP_MISS), now });
 
   async function ask(route) {
     // Teststand (test/ui): MX_NO_RELATED=1 verhindert jede echte Anfrage nach außen
@@ -47,32 +28,23 @@ export function createRelated(dataDir, { fetchImpl, now = Date.now } = {}) {
     return data.data;
   }
 
-  const running = new Map();
   // Namen der verwandten Künstler, der ähnlichste zuerst
-  function find(name) {
+  async function find(name) {
     const key = fold(name);
-    if (!key) return Promise.resolve([]);
-    const entry = known.get(key);
-    if (entry && now() - entry.at < (entry.names.length ? KEEP : KEEP_MISS)) return Promise.resolve(entry.names);
-    if (running.has(key)) return running.get(key);
-    const job = (async () => {
-      const hits = (await ask(`search/artist?${new URLSearchParams({ q: name, limit: '10' })}`)).filter((hit) => fold(hit.name) === key);
-      // Gleicher Name mehrmals: der bekannteste
-      const best = hits.sort((a, b) => (b.nb_fan || 0) - (a.nb_fan || 0))[0];
-      const names = best ? (await ask(`artist/${best.id}/related?limit=40`)).map((one) => one.name).filter((one) => one && fold(one) !== key) : [];
-      known.delete(key);
-      known.set(key, { at: now(), names });
-      save();
-      return names;
-    })()
+    if (!key) return [];
+    try {
+      return await memo.get(key, async () => {
+        const hits = (await ask(`search/artist?${new URLSearchParams({ q: name, limit: '10' })}`)).filter((hit) => fold(hit.name) === key);
+        // Gleicher Name mehrmals: der bekannteste
+        const best = hits.sort((a, b) => (b.nb_fan || 0) - (a.nb_fan || 0))[0];
+        return best ? (await ask(`artist/${best.id}/related?limit=40`)).map((one) => one.name).filter((one) => one && fold(one) !== key) : [];
+      });
+    } catch (err) {
       // Ein alter Stand ist besser als keiner
-      .catch((err) => {
-        if (entry?.names.length) return entry.names;
-        throw err;
-      })
-      .finally(() => running.delete(key));
-    running.set(key, job);
-    return job;
+      const names = memo.old(key);
+      if (names?.length) return names;
+      throw err;
+    }
   }
 
   const router = express.Router();

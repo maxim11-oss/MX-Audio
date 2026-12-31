@@ -33,7 +33,6 @@
 .px .prof-hero .avatar {
   width: clamp(7.5rem, 22cqi, 14rem);
   font-size: clamp(2.8rem, 8cqi, 5rem);
-  box-shadow: 0 8px 40px rgb(0 0 0 / 0.5);
 }
 .px .prof-hero h2 {
   font: 800 clamp(2.4rem, 11cqi, 6rem) / 1 var(--body);
@@ -45,10 +44,6 @@
   flex-wrap: wrap;
   color: rgb(255 255 255 / 0.75);
   font-size: 0.875rem;
-}
-.px .prof-facts span + span::before {
-  content: '•';
-  margin: 0 0.4rem;
 }
 
 /* Bio und Aktionen gehören zum Kopf, darum näher daran als die Abschnitte */
@@ -174,18 +169,7 @@ html:not(.touch) .px .px-tracks button:hover {
 }
 /* Feste Spalten, damit die Zahlen aller Zeilen untereinander stehen */
 .prof-pair {
-  display: inline-grid;
-  grid-template-columns: 22px 5ch 22px 5ch;
   align-items: center;
-  gap: 0.3rem;
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-}
-.prof-pair .prof-face {
-  width: 22px;
-  height: 22px;
-  border-width: 1px;
-  font-size: 0.65rem;
 }
 
 /* Handy und schmale Spalte: Bild links, Name rechts daneben wie in der Spotify-App; Karten kleiner */
@@ -236,7 +220,6 @@ html:not(.touch) .px .px-tracks button:hover {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: rgb(0 0 0 / 0.45);
 }
 .prof.full.px .prof-body {
   max-width: none;

@@ -1,7 +1,7 @@
 // Titelliste mit Zeilen, Spaltenkopf, Mehrfachauswahl und Menüs
 import { Eq } from '../../Eq.jsx';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { clock } from '../../format.js';
+import { clock, count as numberText } from '../../format.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
 import Menu, { openContextMenu } from '../../Menu.jsx';
@@ -177,7 +177,7 @@ const TrackRow = memo(function TrackRow({ item, track, i, number, current, playi
                 }
               : {})}
           >
-            {count == null ? '' : table ? count.toLocaleString('de-DE') : count}
+            {count == null ? '' : table ? numberText(count) : count}
             {count != null && (
               <>
                 <span className="wide-only"> {count === 1 ? 'Wiedergabe' : 'Wiedergaben'}</span>

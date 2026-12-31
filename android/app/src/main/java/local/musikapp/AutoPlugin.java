@@ -2,13 +2,10 @@ package local.musikapp;
 
 import android.app.SearchManager;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.support.v4.media.MediaBrowserCompat.MediaItem;
 import android.support.v4.media.MediaDescriptionCompat;
-import android.util.Base64;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -17,30 +14,25 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
 import org.json.JSONObject;
 
 /**
  * Brücke zwischen Android Auto (AutoBrowserService) und dem Player im Web (web/src/native/auto.js).
  *
  * Ereignisse ans Web:  children { requestId, parentId }   command { action, value?, seekTime?, search? }
- * Vom Web:             children({ requestId, items })   setNow({ title, artist, album, artwork, durationMs })
- *                      setState({ playing, hasTrack, positionMs })   started() (das Web hört zu)
+ * Vom Web:             children({ requestId, items })   setState({ playing, hasTrack, positionMs })
+ *                      started() (das Web hört zu)
  *                      say({ message }) kurze Meldung im Auto, etwa „Nichts gefunden“
- * artwork ist eine Data-URL (das Web hat das Cover schon für die Benachrichtigung geladen) oder fehlt.
+ * Titel und Cover kommen mit der Benachrichtigung (SafeMediaSessionPlugin).
  */
 @CapacitorPlugin(name = "Auto")
 public class AutoPlugin extends Plugin {
 
-    private static final int ARTWORK_MAX = 512;
     // MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE, dort als veraltet markiert
     private static final String PLAYLIST_TYPE = "vnd.android.cursor.item/playlist";
     private static volatile AutoPlugin instance;
     // Sprachsuche, die die App geöffnet hat, bis das Web zuhört
     private static Bundle voice;
-    private final ExecutorService decoder = Executors.newSingleThreadExecutor();
 
     @Override
     public void load() {
@@ -53,7 +45,6 @@ public class AutoPlugin extends Plugin {
             instance = null;
             AutoBrowserService.appClosed();
         }
-        decoder.shutdown();
         super.handleOnDestroy();
     }
 
@@ -147,24 +138,6 @@ public class AutoPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void setNow(PluginCall call) {
-        String title = call.getString("title", "");
-        String artwork = call.getString("artwork", null);
-        AutoBrowserService.setMeta(title, call.getString("artist", ""), call.getString("album", ""), null, Zahl.ganz(call, "durationMs", 0));
-        call.resolve();
-        if (artwork == null || !artwork.startsWith("data:")) return;
-        // Das Cover entschlüsseln dauert: nicht im Thread der Brücke
-        try {
-            decoder.execute(() -> {
-                Bitmap bitmap = decode(artwork);
-                if (bitmap != null) AutoBrowserService.setArtwork(title, bitmap);
-            });
-        } catch (RejectedExecutionException err) {
-            // Die App schließt sich gerade (handleOnDestroy)
-        }
-    }
-
-    @PluginMethod
     public void setState(PluginCall call) {
         AutoBrowserService.setState(
             Boolean.TRUE.equals(call.getBoolean("playing", false)),
@@ -172,22 +145,5 @@ public class AutoPlugin extends Plugin {
             Zahl.ganz(call, "positionMs", 0)
         );
         call.resolve();
-    }
-
-    private static Bitmap decode(String dataUrl) {
-        try {
-            int comma = dataUrl.indexOf(',');
-            if (comma < 0) return null;
-            byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = 1;
-            while (Math.max(bounds.outWidth, bounds.outHeight) / options.inSampleSize > ARTWORK_MAX) options.inSampleSize *= 2;
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-        } catch (IllegalArgumentException err) {
-            return null;
-        }
     }
 }

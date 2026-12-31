@@ -8,6 +8,9 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -90,6 +93,40 @@ public class BenachrichtigungTest {
             PlaybackState state = new MediaController(context, token).getPlaybackState();
             long now = state.getPosition() + android.os.SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime();
             assertTrue("Stelle " + now + " ms", now < 1500);
+            js(scenario, call("setPlaybackState", "{playbackState:'none'}"));
+        }
+    }
+
+    /** Titel wie aus native/android.js: erst der Text, dann das Cover als Data-URL in einer Farbe */
+    static String track(String title, String color) {
+        return call("setMetadata", "{title:'" + title + "',artist:'A',album:'B',durationMs:240000,artwork:[]}")
+            + "{const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');x.fillStyle='" + color + "';x.fillRect(0,0,512,512);"
+            + call("setMetadata", "{title:'" + title + "',artist:'A',album:'B',durationMs:240000,artwork:[{src:c.toDataURL('image/png')}]}") + "}";
+    }
+
+    static int middle(Bitmap cover) {
+        return cover == null ? Color.TRANSPARENT : cover.getPixel(cover.getWidth() / 2, cover.getHeight() / 2);
+    }
+
+    private MediaMetadata metadata() {
+        MediaSession.Token token = shown().extras.getParcelable(Notification.EXTRA_MEDIA_SESSION);
+        return new MediaController(context, token).getMetadata();
+    }
+
+    // Schnell weiter: Am Ende steht das Cover des letzten Titels. Ein kaputtes Bild nimmt das alte weg
+    @Test
+    public void coverGehoertZumLetztenTitel() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = open()) {
+            js(scenario, call("setPlaybackState", "{playbackState:'playing'}"));
+            Thread.sleep(700);
+            for (int round = 0; round < 5; round++) js(scenario, track("Rot", "#ff0000") + track("Blau", "#0000ff"));
+            Thread.sleep(2000);
+            assertEquals("Blau", metadata().getString(MediaMetadata.METADATA_KEY_TITLE));
+            assertEquals(Color.BLUE, middle(metadata().getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)));
+            js(scenario, call("setMetadata", "{title:'Kaputt',artist:'A',album:'B',artwork:[{src:'data:image/png;base64,AAAA'}]}"));
+            Thread.sleep(500);
+            assertEquals("Kaputt", metadata().getString(MediaMetadata.METADATA_KEY_TITLE));
+            assertEquals(Color.TRANSPARENT, middle(metadata().getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)));
             js(scenario, call("setPlaybackState", "{playbackState:'none'}"));
         }
     }

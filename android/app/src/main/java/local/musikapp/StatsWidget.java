@@ -22,7 +22,10 @@ public abstract class StatsWidget extends AppWidgetProvider {
     /** Adresse, mit der die App die Statistik öffnet (web/src/native/statsWidget.js) */
     static final Uri STATS = Uri.parse("mxaudio://statistik");
 
-    private static final Class<?>[] KINDS = { StatsWidgetCover.class, StatsWidgetDays.class };
+    // Erst bei Bedarf anlegen: Als festes Feld würde die Oberklasse beim Laden auf ihre eigenen Unterklassen warten
+    private static StatsWidget[] kinds() {
+        return new StatsWidget[] { new StatsWidgetCover(), new StatsWidgetDays() };
+    }
 
     /** Schärfer lohnt nicht und kostet nur Speicher */
     static final float MAX_DENSITY = 3;
@@ -47,18 +50,27 @@ public abstract class StatsWidget extends AppWidgetProvider {
     }
 
     private void show(Context context, AppWidgetManager manager, int id) {
+        // Die App zeichnet im Thread der Plugins, Wecker und Startbildschirm im Haupt-Thread: nacheinander, damit nie ein
+        // alter Stand zuletzt ankommt
+        synchronized (StatsWidget.class) {
+            draw(context, manager, id);
+        }
+    }
+
+    private void draw(Context context, AppWidgetManager manager, int id) {
         Bundle options = manager.getAppWidgetOptions(id);
         StatsWidgetData data = StatsWidgetData.load(context);
+        Bitmap cover = StatsWidgetData.cover(context);
         // Für beide Ausrichtungen ein passendes Bild; der Startbildschirm wechselt beim Drehen selbst. Quer gelten die
         // größte Breite und die kleinste Höhe, hochkant umgekehrt
-        RemoteViews wide = views(context, data, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH), options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT));
-        RemoteViews tall = views(context, data, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT));
+        RemoteViews wide = views(context, data, cover, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH), options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT));
+        RemoteViews tall = views(context, data, cover, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT));
         manager.updateAppWidget(id, new RemoteViews(wide, tall));
     }
 
-    private RemoteViews views(Context context, StatsWidgetData data, int widthDp, int heightDp) {
+    private RemoteViews views(Context context, StatsWidgetData data, Bitmap cover, int widthDp, int heightDp) {
         float density = context.getResources().getDisplayMetrics().density;
-        StatsWidgetPainter painter = new StatsWidgetPainter(context, data, pixels(widthDp, density), pixels(heightDp, density));
+        StatsWidgetPainter painter = new StatsWidgetPainter(context, data, cover, pixels(widthDp, density), pixels(heightDp, density));
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.stats_widget);
         views.setImageViewBitmap(R.id.stats_widget_image, paint(painter));
         views.setContentDescription(R.id.stats_widget_image, painter.spoken());
@@ -95,16 +107,12 @@ public abstract class StatsWidget extends AppWidgetProvider {
 
     /** Liegt mindestens ein Widget auf dem Startbildschirm? */
     static boolean placed(Context context) {
-        for (Class<?> kind : KINDS) if (ids(context, kind).length > 0) return true;
+        for (StatsWidget kind : kinds()) if (ids(context, kind.getClass()).length > 0) return true;
         return false;
     }
 
-    /** Alle Widgets mit dem neuen Stand zeichnen */
+    /** Alle Widgets mit dem neuen Stand zeichnen, gleich hier und nicht im Haupt-Thread */
     static void refreshAll(Context context) {
-        for (Class<?> kind : KINDS) {
-            int[] ids = ids(context, kind);
-            if (ids.length == 0) continue;
-            context.sendBroadcast(new Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE, null, context, kind).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids));
-        }
+        for (StatsWidget kind : kinds()) kind.onUpdate(context, AppWidgetManager.getInstance(context), ids(context, kind.getClass()));
     }
 }

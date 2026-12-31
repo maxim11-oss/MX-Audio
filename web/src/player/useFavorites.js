@@ -7,6 +7,7 @@ import { afterFirstScreen } from '../startGate.js';
 import { createHearts } from '../hearts.js';
 import { markLiked } from '../konzept/liked.js';
 import * as spotify from '../spotify.js';
+import { sleep } from '../util.js';
 
 const save = (id, on, item) => (item.spotify ? spotify.setSaved(id, on) : api(`/music/favorite/${id}`, { method: 'POST', body: { favorite: on } }));
 
@@ -50,7 +51,7 @@ export function useFavorites({ setError }) {
       if (!item?.id) return;
       if (item.local) return setError('Lokale Titel liegen nicht in Jellyfin und kommen deshalb nicht in die Favoriten.');
       // Vor dem ersten Laden: kurz auf die Liste warten, damit andere Versionen des Songs mitzählen
-      if (!hearts.loaded() && !item.spotify) await Promise.race([hearts.reload(), new Promise((r) => setTimeout(r, 1500))]);
+      if (!hearts.loaded() && !item.spotify) await Promise.race([hearts.reload(), sleep(1500)]);
       const result = await hearts.toggle(item, wanted);
       if (!result.ok) setError(`${result.wanted ? 'Das Herz' : 'Das Entfernen'} wurde nicht gespeichert${result.error?.message ? `: ${result.error.message}` : '.'}`);
       if (!item.spotify && result.saved) {

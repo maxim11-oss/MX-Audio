@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from 'react';
 import { socialAct, socialQuiet, socialRequest, socialErrorText } from './social.js';
+import { createStore } from './createStore.js';
+import { forget, storedText, storeText } from './player/storage.js';
 import { clockOffset, isStale, pace, retryWait } from './jamSync.js';
 import { deviceId } from './devices.js';
 import { notice } from './toast.js';
@@ -13,40 +14,23 @@ import { sleep } from './util.js';
 //   refreshJam()    eigene Jam und offene Jams der Freunde holen (Connect-Fenster)
 //   startJam()  joinJam(id)  leaveJam()  wishTrack(track)  reportJam(now, taken)
 
-let state = { available: null, jam: null, open: [], offset: 0, busy: false, here: false };
-const listeners = new Set();
-function set(patch) {
-  state = { ...state, ...patch };
-  listeners.forEach((listener) => listener());
-}
-const subscribe = (listener) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
-export const useJam = () => useSyncExternalStore(subscribe, () => state);
-export const jamState = () => state;
+const store = createStore({ available: null, jam: null, open: [], offset: 0, busy: false, here: false });
+const set = (patch) => store.set({ ...store.get(), ...patch });
+export const useJam = () => store.use();
+export const jamState = store.get;
 
 // Gemerkt, solange man auf diesem Gerät in einer Jam ist: Nur dann fragt die App beim Start nach (resumeJam), sonst erst im Connect-Fenster
 const KEY = 'musikapp.jam';
-let hereId = null;
-try {
-  hereId = localStorage.getItem(KEY);
-} catch {
-  // ohne Speicher eben ohne Fortsetzen nach dem Neustart
-}
+let hereId = storedText(KEY);
 function remember(jam) {
   hereId = jam?.id || null;
-  try {
-    if (jam) localStorage.setItem(KEY, jam.id);
-    else localStorage.removeItem(KEY);
-  } catch {
-    // dann eben nur, solange die App läuft
-  }
+  if (jam) storeText(KEY, jam.id);
+  else forget(KEY);
 }
 // Beim Start der App: klappt es ohne Netz nicht gleich, noch ein paar Mal
 export async function resumeJam() {
   for (const wait of [5000, 15000, 40000]) {
-    if (!hereId || state.jam) return;
+    if (!hereId || jamState().jam) return;
     if (await refreshJam()) return;
     await sleep(wait);
   }
@@ -55,7 +39,7 @@ export async function resumeJam() {
 let offsets = []; // Uhrabstand der letzten Antworten
 // Neuer Stand der eigenen Jam (oder null); startet bzw. beendet den Long-Poll
 function take(jam) {
-  if (jam && isStale(state.jam, jam)) return;
+  if (jam && isStale(jamState().jam, jam)) return;
   const here = Boolean(jam) && hereId === jam.id;
   if (!jam) remember(null);
   const patch = { jam: jam || null, available: true, here };
@@ -71,8 +55,8 @@ function take(jam) {
 }
 
 export function followHere() {
-  if (!state.jam) return;
-  remember(state.jam);
+  if (!jamState().jam) return;
+  remember(jamState().jam);
   set({ here: true });
 }
 
@@ -81,17 +65,17 @@ export async function refreshJam() {
   const data = await socialQuiet('/jam');
   // Ein älterer Dienst kennt /jam nicht: dann bleibt die Funktion verborgen
   if (!data) {
-    if (state.available === null) set({ available: false });
+    if (jamState().available === null) set({ available: false });
     return false;
   }
   set({ open: Array.isArray(data.open) ? data.open : [], available: true });
   // Kennt der Dienst die laufende Jam nicht mehr, entscheidet der Long-Poll (lost), ob sie wieder aufgeht
-  if (data.jam || !state.jam) take(data.jam);
+  if (data.jam || !jamState().jam) take(data.jam);
   return true;
 }
 
 async function action(run, fallback) {
-  if (state.busy) return null;
+  if (jamState().busy) return null;
   set({ busy: true });
   try {
     const data = await run();
@@ -110,9 +94,9 @@ async function action(run, fallback) {
 export const startJam = () => action(() => socialAct('/jam', { method: 'POST', body: {} }), 'Die Jam ließ sich nicht starten.');
 export const joinJam = (id) => action(() => socialAct(`/jams/${id}/join`, { method: 'POST', body: {} }), 'Beitreten hat nicht geklappt.');
 export async function leaveJam() {
-  const was = state.jam;
+  const was = jamState().jam;
   await action(() => socialAct('/jam', { method: 'DELETE' }), 'Das hat nicht geklappt.');
-  if (was && !state.jam) {
+  if (was && !jamState().jam) {
     notice(was.isHost ? 'Jam beendet' : 'Jam verlassen', 2000);
     refreshJam();
   }
@@ -120,7 +104,7 @@ export async function leaveJam() {
 
 // Einen Titel wünschen (Gastgeber und Gäste); nur Titel aus Jellyfin
 export async function wishTrack(track) {
-  const jam = state.jam;
+  const jam = jamState().jam;
   if (!jam || !track || track.spotify || track.local) return;
   try {
     const data = await socialAct(`/jams/${jam.id}/queue`, {
@@ -137,20 +121,20 @@ export async function wishTrack(track) {
 // Nur der Gastgeber: was läuft, und welche Wünsche er übernommen hat. claim: Dieses Gerät hat zu spielen begonnen und
 // meldet ab jetzt. Liefert false, wenn die Meldung nicht ankam (dann noch einmal).
 export async function reportJam(now, taken = [], claim = false) {
-  const jam = state.jam;
+  const jam = jamState().jam;
   if (!jam?.isHost) return true;
   try {
     const data = await socialAct(`/jams/${jam.id}/now`, { method: 'PUT', body: { now, taken, device: deviceId, ...(claim && { claim: true }) } });
-    if (state.jam?.id === jam.id) take(data?.jam);
+    if (jamState().jam?.id === jam.id) take(data?.jam);
     return true;
   } catch (err) {
     // 404: Der Long-Poll merkt es ebenfalls und öffnet die Jam wieder (lost)
-    return err?.status === 404 && state.jam?.id !== jam.id;
+    return err?.status === 404 && jamState().jam?.id !== jam.id;
   }
 }
 
 function gone(jam) {
-  if (state.jam?.id !== jam.id) return;
+  if (jamState().jam?.id !== jam.id) return;
   take(null);
   notice(jam.isHost ? 'Die Jam ist vorbei.' : `Die Jam von ${jam.host.name} ist vorbei.`, 3000);
 }
@@ -201,15 +185,15 @@ function stopLoop() {
   loop = null;
 }
 function ensureLoop() {
-  if (loop?.id === state.jam.id) return;
+  if (loop?.id === jamState().jam.id) return;
   stopLoop();
-  const me = { id: state.jam.id, stopped: false, abort: new AbortController() };
+  const me = { id: jamState().jam.id, stopped: false, abort: new AbortController() };
   loop = me;
   (async () => {
     let failures = 0;
     let times = [];
-    while (!me.stopped && state.jam?.id === me.id) {
-      const jam = state.jam;
+    while (!me.stopped && jamState().jam?.id === me.id) {
+      const jam = jamState().jam;
       // Viele Änderungen kurz nacheinander: nicht für jede sofort wieder anfragen
       const wait = pace(times, Date.now());
       if (wait) {
@@ -217,7 +201,7 @@ function ensureLoop() {
         if (me.stopped) return;
       }
       times = [...times, Date.now()].slice(-10);
-      const known = state.jam.version;
+      const known = jamState().jam.version;
       try {
         const data = await socialRequest(`/jams/${jam.id}/wait?v=${known}`, { timeout: 40000, signal: me.abort.signal });
         if (me.stopped) return;

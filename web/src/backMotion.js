@@ -9,9 +9,9 @@ import { EASE, MS } from './motion.js';
 import { flyHome } from './konzept/platte.js';
 import { topDialog } from './topDialog.js';
 import { dragged, homeOf, pageAt } from './backMath.js';
+import { isNarrow } from './narrow.js';
 import { calm } from './util.js';
 
-const phone = window.matchMedia('(max-width: 760px)');
 const root = document.documentElement;
 
 // Zugang zum Stapel der Seiten: ready() Seite zum Zurückgehen da?, show() → { page, origin }, hide(), leave()
@@ -90,7 +90,7 @@ function pageRun(edge) {
 
 // ── Fenster ───────────────────────────────────────────────────────────────────
 // Diese schließen mit eigener Bewegung oder gehen erst einen Schritt im Fenster zurück; alle anderen blendet commit aus
-const OWN_EXIT = '.np, .np-side, .sheet, .atp-panel, .queue, .cover-zoom, .wrapped-share, .atp-host, .pl-sheet, [data-exit]';
+const OWN_EXIT = '.np, .np-side, .sheet, .atp-panel, .cover-zoom, .wrapped-share, .atp-host, .pl-sheet, [data-exit]';
 
 function windowRun(node, sheet) {
   node.classList.add('back-follows');
@@ -132,7 +132,7 @@ function windowRun(node, sheet) {
 
 // Was Zurück als Nächstes schließt, in der Reihenfolge von native/android.js. null: nichts, was sich bewegen ließe
 function begin(edge) {
-  if (!phone.matches || calm()) return null;
+  if (!isNarrow() || calm()) return null;
   try {
     if (document.querySelector('[popover="auto"]:popover-open')) return null;
   } catch {
@@ -143,8 +143,6 @@ function begin(edge) {
     const sheet = dialog.querySelector(':scope > .sheet, :scope > .atp-panel, .np-side.open');
     return windowRun(sheet || dialog, Boolean(sheet));
   }
-  const queue = document.querySelector('.queue:not(.docked)');
-  if (queue) return windowRun(queue, true);
   return levels?.ready() ? pageRun(edge) : null;
 }
 
@@ -179,7 +177,7 @@ export function commitBack(close) {
 // Eine Seite zurück ohne Finger (Taste, Pfeil oben). false: Das übernimmt der Verlauf wie bisher
 export function slideBack() {
   hurryBack();
-  if (!phone.matches || calm() || !levels?.ready() || levels.flies()) return false;
+  if (!isNarrow() || calm() || !levels?.ready() || levels.flies()) return false;
   run = pageRun('left');
   run?.commit();
   return Boolean(run);

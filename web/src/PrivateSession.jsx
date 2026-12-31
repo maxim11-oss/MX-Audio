@@ -1,15 +1,14 @@
 // Private Sitzung umschalten (privateSession.js): am PC im Kontomenü, am Handy im Seitenmenü
+import { timeOfDay } from './format.js';
 import { Icon } from './icons.jsx';
 import { Switch } from './settings/parts.jsx';
 import { notice } from './toast.js';
 import { endPrivateSession, SESSION_HOURS, startPrivateSession, usePrivateSession } from './privateSession.js';
 
-const clock = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-
 function toggle(on) {
   const run = on ? startPrivateSession() : endPrivateSession();
   run
-    .then(() => notice(on ? `Private Sitzung bis ${clock(Date.now() + SESSION_HOURS * 60 * 60 * 1000)}` : 'Private Sitzung beendet', 2500))
+    .then(() => notice(on ? `Private Sitzung bis ${timeOfDay(Date.now() + SESSION_HOURS * 60 * 60 * 1000)}` : 'Private Sitzung beendet', 2500))
     .catch(() => notice('Das hat nicht geklappt.', 3000));
 }
 
@@ -20,7 +19,7 @@ export function PrivateItem() {
     <button role="menuitemcheckbox" aria-checked={Boolean(until)} className="menu-private" onClick={() => toggle(!until)}>
       Private Sitzung
       {until ? (
-        <small className="menu-private-until">bis {clock(until)}</small>
+        <small className="menu-private-until">bis {timeOfDay(until)}</small>
       ) : null}
       {until ? <Icon name="check" size={16} /> : null}
     </button>
@@ -34,7 +33,7 @@ export function PrivateRow() {
     <label className="act-switch private-switch">
       <span>
         <strong>Private Sitzung</strong>
-        <small>{until ? `Bis ${clock(until)} sieht niemand, was du hörst.` : `${SESSION_HOURS} Stunden lang sieht niemand, was du hörst.`}</small>
+        <small>{until ? `Bis ${timeOfDay(until)} sieht niemand, was du hörst.` : `${SESSION_HOURS} Stunden lang sieht niemand, was du hörst.`}</small>
       </span>
       <Switch checked={Boolean(until)} onChange={toggle} label="Private Sitzung" />
     </label>

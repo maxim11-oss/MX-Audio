@@ -93,9 +93,7 @@
 .soc-row {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
   width: 100%;
-  min-height: 56px;
   padding: 0.4rem 0.5rem;
   border-radius: 8px;
   text-align: left;
@@ -136,7 +134,6 @@
 .soc-actions {
   display: flex;
   gap: 0.25rem;
-  flex: none;
 }
 .soc-small {
   min-height: 44px;
@@ -165,7 +162,6 @@
   position: absolute;
   left: 0.5rem;
   top: 50%;
-  width: 2.75rem;
   aspect-ratio: 1;
   transform: translateY(-50%);
   border-radius: 50%;
@@ -178,7 +174,6 @@
   min-width: 1.35rem;
   height: 1.35rem;
   padding: 0 0.35rem;
-  border-radius: 4px;
   background: var(--accent);
   color: var(--on-accent);
   font: 700 0.75rem/1 var(--mono);
@@ -218,7 +213,6 @@
 .chat-who {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
   min-height: 44px;
   text-align: left;
   min-width: 0;
@@ -256,8 +250,6 @@
 }
 .chat-day {
   align-self: center;
-  margin: 1.25rem 0 0.5rem;
-  color: var(--faint);
   font: 600 0.75rem/1.3 var(--body);
 }
 .chat-unread {
@@ -286,31 +278,10 @@
 .msg-line.mine {
   align-items: flex-end;
 }
-.msg-line.opens {
-  margin-top: 0.6rem;
-}
 .msg {
   max-width: min(34rem, 88%);
-  padding: 0.5rem 0.8rem;
-  border-radius: 4px 16px 16px 4px;
   background: var(--panel-2);
   line-height: 1.4;
-}
-.msg.mine {
-  border-radius: 16px 4px 4px 16px;
-  background: color-mix(in srgb, var(--accent) 22%, var(--panel-2));
-}
-.msg-line.opens .msg {
-  border-top-left-radius: 16px;
-}
-.msg-line.closes .msg {
-  border-bottom-left-radius: 16px;
-}
-.msg-line.mine.opens .msg {
-  border-top-right-radius: 16px;
-}
-.msg-line.mine.closes .msg {
-  border-bottom-right-radius: 16px;
 }
 .msg-text {
   margin: 0;
@@ -319,34 +290,18 @@
 }
 .msg-time {
   display: block;
-  margin: 0.2rem 0.25rem 0.25rem;
   color: var(--faint);
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
 }
 /* Geteilte Songs und Playlists als große Karte wie bei Spotify Messages: Cover über die ganze Breite, darunter Titel
    und der runde Abspielknopf. Die Blase verliert dafür ihren Innenabstand. */
-.msg.card {
-  padding: 0;
-  overflow: hidden;
-  width: min(15rem, 72vw);
-}
-.chat-card {
-  display: grid;
-}
 .chat-card > .cover,
 .chat-card > .mix-art {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
   border-radius: 0;
-}
-.chat-card-foot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 0.6rem 0.6rem 0.8rem;
 }
 .chat-card-text {
   display: grid;
@@ -358,12 +313,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chat-card-text small {
-  color: var(--dim);
-}
-.chat-card.off {
-  opacity: 0.7;
-}
 .chat-play {
   width: 44px;
   height: 44px;
@@ -371,20 +320,14 @@
   color: var(--on-accent);
   border-radius: 50%;
 }
-/* Reaktionen hängen unten an der Blase, auf der Seite der schreibenden Person */
-.msg-line.reacted .msg {
-  margin-bottom: -0.45rem;
-}
 .msg-reacts {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
   min-height: 26px;
-  margin: 0 0.5rem;
   padding: 0 0.4rem;
   border-radius: 13px;
-  background: var(--panel);
   border: 2px solid var(--bg);
   font-size: 0.85rem;
   line-height: 1;
@@ -396,46 +339,20 @@
 .msg-react-bar {
   display: flex;
   gap: 0.1rem;
-  margin-bottom: 0.3rem;
-  padding: 0.25rem;
   border-radius: 24px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
 }
 .msg-react-bar button {
-  width: 40px;
-  height: 40px;
   border-radius: 50%;
   font-size: 1.3rem;
   line-height: 1;
 }
-.msg-react-bar button[aria-pressed='true'] {
-  background: var(--panel-2);
-}
-@media (hover: hover) {
-  .msg-react-bar button:hover {
-    background: var(--panel-2);
-  }
-}
 .msg {
   -webkit-touch-callout: none;
-}
-.chat-card-actions {
-  display: flex;
-  gap: 0.25rem;
-  margin-top: 0.25rem;
-}
-.chat-card-actions .ghost {
-  min-height: 44px;
-  padding: 0 0.6rem;
-  color: var(--dim);
 }
 .chat-compose {
   display: grid;
   gap: 0.35rem;
   padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--line);
 }
 .chat-compose-row {
   display: flex;
@@ -449,16 +366,12 @@
   max-height: 140px;
   resize: none;
   padding: 0.6rem 0.8rem;
-  background: var(--bg);
   border: 1px solid var(--field-line);
-  border-radius: 8px;
   color: var(--ink);
   font: 1rem/1.4 var(--body);
 }
 .chat-compose textarea:focus {
-  outline: 1px solid var(--channel);
   outline-offset: 0;
-  border-color: var(--channel);
 }
 .chat-compose .icon-btn {
   width: 44px;
@@ -563,11 +476,8 @@ dialog.soc-sheet > .prof {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 1rem;
   display: grid;
   align-content: start;
-  gap: 1rem;
-  max-width: 40rem;
   width: 100%;
 }
 .prof-bio {
@@ -581,10 +491,6 @@ dialog.soc-sheet > .prof {
 }
 .prof-actions button {
   min-height: 44px;
-}
-.prof-block h3 {
-  margin: 0 0 0.5rem;
-  font: 600 1.1rem var(--body);
 }
 .prof-now,
 .prof-recent button {
@@ -620,8 +526,6 @@ dialog.soc-sheet > .prof {
 }
 .prof-playlists {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
-  gap: 0.75rem;
 }
 .prof-list {
   display: grid;
@@ -777,7 +681,6 @@ dialog.soc-sheet > .prof {
 }
 .soc-actions {
   flex: 1 0 100%;
-  padding-left: 3.5rem;
 }
 
 /* Freundesliste: Zustände und Hierarchie */
@@ -785,13 +688,6 @@ dialog.soc-sheet > .prof {
   display: flex;
   align-items: baseline;
   gap: 0.4rem;
-}
-.soc-none {
-  margin: 0;
-  padding: 0.25rem 0;
-  color: var(--dim);
-  font-size: 0.9rem;
-  line-height: 1.45;
 }
 .soc-friend time {
   font-size: 0.75rem;
@@ -885,13 +781,6 @@ dialog.soc-sheet > .prof {
   padding: 1rem;
   text-align: center;
 }
-.chat-first .avatar {
-  width: 4rem;
-  font-size: 1.6rem;
-}
-.chat-first strong {
-  font-size: 1.1rem;
-}
 .chat-first p {
   max-width: 22rem;
   margin: 0;
@@ -913,7 +802,7 @@ dialog.soc-sheet > .prof {
 }
 
 .msg-wrapped, .wrapped-zoom button { display: block; padding: 0; background: transparent; border: 0; color: inherit; }
-.msg-wrapped { width: 100%; aspect-ratio: 9/16; border-radius: 12px; overflow: hidden; }
+.msg-wrapped { width: 100%; aspect-ratio: 9/16; overflow: hidden; }
 .msg-wrapped img { display: block; width: 100%; }
 .msg-wrapped { position: relative; }
 /* Ganzer Rückblick: unten auf der Karte ein heller Knopf „Rückblick ansehen“ */
@@ -921,7 +810,6 @@ dialog.soc-sheet > .prof {
   position: absolute; right: 12px; bottom: 12px; left: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 44px; border-radius: 22px; background: #fff2d6; color: #24110b; font-size: 15px; font-weight: 700;
 }
-.msg-wrapped + .msg-text { padding: .5rem .3rem .1rem; }
 dialog.wrapped-zoom { padding: 0; border: none; background: transparent; max-height: 100dvh; max-width: 100vw; }
 .wrapped-zoom img { display: block; max-width: 100vw; max-height: 96dvh; }
 

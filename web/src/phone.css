@@ -8,7 +8,6 @@
   }
   .grid.rows > .lib-row {
     content-visibility: auto;
-    contain-intrinsic-size: auto 76px;
   }
 }
 
@@ -17,7 +16,6 @@
    Kreis), Vor und Zurück gehen über Wischen auf dem Titel. Unten eine dünne Linie mit dem Fortschritt. */
 @media (max-width: 760px) {
   .player {
-    border-radius: 4px;
     padding: 0.4rem 0.35rem 0.5rem 0.4rem;
   }
   .player-now .cover {
@@ -68,19 +66,10 @@
     background: color-mix(in srgb, var(--ink) 22%, transparent);
   }
   .player-progress {
-    left: 0.5rem;
     z-index: 1;
-    width: calc((100% - 1rem) * var(--fill-ratio, 0));
-    max-width: calc(100% - 1rem);
     border-radius: 1px;
     background: var(--ink);
     opacity: 1;
-  }
-}
-@media (max-width: 760px) {
-  /* Kräftiger in der Farbe des Covers, wie Spotify */
-  .player {
-    background: color-mix(in srgb, var(--cover-ambient, var(--ambient)) 86%, #000);
   }
 }
 
@@ -126,11 +115,8 @@
     content: '';
     position: absolute;
     z-index: -1;
-    top: -6rem;
     left: -1.25rem;
     right: -1.25rem;
-    height: calc(100vw + 14rem);
-    max-height: 38rem;
     background: linear-gradient(var(--head-tint), color-mix(in srgb, var(--head-tint) 45%, #000) 55%, transparent);
     pointer-events: none;
     animation: head-tint-in var(--m-slower) var(--m-ease-out) both;
@@ -168,8 +154,6 @@
     min-width: 0;
     height: 2.4rem;
     padding: 0;
-    border: 0;
-    background: none;
     color: var(--ink);
     font-size: 0.95rem;
     font-weight: 600;
@@ -426,9 +410,6 @@
     -webkit-line-clamp: 4;
     overflow-wrap: anywhere;
   }
-  .section-title {
-    font-size: 1.5rem;
-  }
   /* Beginnt eine Seite mit einer Überschrift (Suche), bleibt Luft zum Suchfeld */
   .pane > .section-title:first-child {
     margin-top: 1rem;
@@ -453,9 +434,4 @@
 }
 .side-chips button {
   border-radius: 999px;
-}
-/* Playlist-Ordner (Library.jsx, libraryFolders.js): schlicht grau mit Ordnersymbol, wie bei Spotify */
-.liked-art.folder-art {
-  background: var(--panel-2);
-  color: var(--dim);
 }

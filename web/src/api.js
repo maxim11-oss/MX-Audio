@@ -104,29 +104,30 @@ function fingerprint(text) {
   for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) | 0;
   return `${text.length}:${h}`;
 }
-// Pfad → { sig, at } der zuletzt gespeicherten Antwort; dieselbe Antwort wird höchstens einmal pro Minute neu abgelegt
+// Pfad → { sig, at } der zuletzt gespeicherten Antwort, at: wann sie angefragt wurde (jfRecent). Dieselbe Antwort wird
+// höchstens einmal pro Minute neu abgelegt.
 const savedAt = new Map();
 const waiting = new Map();
 const SAME_AGAIN = 60 * 1000;
 // Die Antwort kommt in eine Leerlaufphase (große Listen wie alle Alben sind mehrere MB Text); pro Pfad zählt die
 // neueste. Der Text entsteht erst dort und nur einmal.
-function remember(path, data) {
+function remember(path, data, at) {
   if (!hasCaches) return;
   const queued = waiting.has(path);
-  waiting.set(path, data);
+  waiting.set(path, { data, at });
   if (queued) return;
   idleLater(async () => {
-    const latest = waiting.get(path);
+    const { data: latest, at: asked } = waiting.get(path);
     waiting.delete(path);
     try {
       const text = JSON.stringify(latest);
       const sig = fingerprint(text);
       const before = savedAt.get(path);
-      if (before && before.sig === sig && Date.now() - before.at < SAME_AGAIN) return;
+      if (before && before.sig === sig && asked - before.at < SAME_AGAIN) return;
       const cache = await caches.open(API_CACHE);
       await cache.put(cacheKey(path), new Response(text, { headers: { 'Content-Type': 'application/json' } }));
       savedAt.delete(path);
-      savedAt.set(path, { sig, at: Date.now() });
+      savedAt.set(path, { sig, at: asked });
       if (savedAt.size > API_LIMIT) savedAt.delete(savedAt.keys().next().value);
       for (const old of touch(path)) {
         cache.delete(cacheKey(old));
@@ -243,6 +244,7 @@ async function send(path, { method = 'GET', body, timeout } = {}) {
     if (hit !== undefined) return hit;
     throw new ApiError(OFFLINE, 0);
   }
+  const asked = Date.now();
   let res;
   try {
     // Jellyfin-Listen warten höchstens 12 Sekunden; danach zählt der letzte bekannte Stand
@@ -281,16 +283,27 @@ async function send(path, { method = 'GET', body, timeout } = {}) {
     announceImageTags(data);
     // Zuerst in den Arbeitsspeicher (sofort lesbar), die dauerhafte Ablage folgt im Leerlauf
     if (memoryKeep(path)) memoryPut(path, data);
-    remember(path, data);
+    remember(path, data, asked);
   }
   // Nach erfolgreicher Anmeldung antwortet Jellyfin sicher; die Sperre vom Start sofort aufheben
-  if (path === '/music/connect') setReachable(true);
+  if (path === '/music/connect') {
+    // Vielleicht ein anderes Konto: Keine gemerkte Antwort gilt mehr als frisch
+    savedAt.clear();
+    setReachable(true);
+  }
   return data;
 }
 
 // Jellyfin-Abfragen laufen über den eingebauten Server; userId=me setzt der Server ein
 export const jfPath = (path, params = {}) => `/music/jf/${path}?${new URLSearchParams({ userId: 'me', ...params })}`;
 export const jf = (path, params = {}) => api(jfPath(path, params));
+// Wie jf, nimmt aber die gespeicherte Antwort, wenn sie nach since (Millisekunden) angefragt wurde: für Hintergrundläufe,
+// die dieselben Listen brauchen wie die Ansichten kurz davor
+export async function jfRecent(path, params, since) {
+  const full = jfPath(path, params);
+  const hit = savedAt.get(full)?.at > since ? await remembered(full) : undefined;
+  return hit !== undefined ? hit : api(full);
+}
 // Der zuletzt gespeicherte Stand einer Jellyfin-Abfrage, ohne zu laden (undefined, wenn keiner da ist)
 export const jfRemembered = (path, params = {}) => remembered(jfPath(path, params));
 // Dasselbe ohne Warten, nur aus dem Arbeitsspeicher (damit eine Ansicht schon im ersten Zeichnen steht)

@@ -2,7 +2,8 @@
 // Cover der Mixe auf der Startseite (web/src/mixCovers.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayKey, pickMixCover } from '../web/src/mixCovers.js';
+import { dayKey } from '../web/src/format.js';
+import { pickMixCover } from '../web/src/mixCovers.js';
 
 const song = (AlbumId, tag = 'x') => ({ AlbumId, AlbumPrimaryImageTag: tag });
 

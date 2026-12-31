@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { Cover } from '../Cover.jsx';
 import { friendly } from '../friendly.js';
 import { notice } from '../toast.js';
+import { sleep } from '../util.js';
 import { disconnect, markSaved, sp, spAll, toItem } from '../spotify.js';
 
 // Spotify als zweite Musikquelle: eigene Playlists, Lieblingssongs, Alben und die Suche im ganzen Katalog.
@@ -48,8 +49,6 @@ export async function disconnectSpotify() {
   changed();
 }
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 function Connect({ status }) {
   const [clientId, setClientId] = useState(status.clientId || '');
   const [busy, setBusy] = useState(false);
@@ -66,7 +65,7 @@ function Connect({ status }) {
       // Der Login im Browser darf länger dauern, als eine Anfrage wartet: dann nachsehen, ob er noch fertig wird
       let connected = false;
       for (let i = 0; err.status === 0 && !connected && i < 45; i++) {
-        await wait(2000);
+        await sleep(2000);
         connected = await api('/spotify/status').then((next) => next.connected, () => false);
       }
       if (!connected) {

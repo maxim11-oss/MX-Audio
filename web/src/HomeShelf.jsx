@@ -1,12 +1,13 @@
-import { fromAlbum, fromPlaylist } from './playsFrom.js';
+import { fromEntry } from './playsFrom.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { cover, jf } from './api.js';
+import { cover } from './api.js';
 import { coverOf as genreCoverOf, fetchOne as fetchOneCover, keepTint, refresh as refreshCovers, subscribe as subscribeCovers, tintOf } from './genreCovers.js';
 import { Cover } from './Cover.jsx';
 import { Icon } from './icons.jsx';
 import { useTint } from './tint.js';
 import { useNarrow } from './narrow.js';
 import { toTrack, usePlayerActions } from './player.jsx';
+import { tracksOf } from './tracksOf.js';
 
 // Ein Regal auf der Startseite. Am Handy bleibt es bei Überschrift und Inhalt wie bisher. Am PC steht die
 // Überschrift links, rechts "Alle anzeigen"; der Inhalt (ein Raster) zeigt nur eine Zeile und klappt auf Wunsch
@@ -82,7 +83,13 @@ export function Shelf({ title, size, children }) {
   );
 }
 
-const TRACK_SORT = 'ParentIndexNumber,IndexNumber,SortName';
+// Kachel im Schnellzugriff: Cover und Name; das Cover fliegt von hier in die geöffnete Seite
+export const TileOpen = ({ tile, open, className }) => (
+  <button className={className} onClick={(e) => open(tile, e.currentTarget.querySelector('.cover'))}>
+    <Cover id={tile.imageId} size={120} />
+    <span>{tile.name}</span>
+  </button>
+);
 
 // Schnellzugriff am PC: Kacheln mit Cover links, beim Überfahren ein Abspielknopf rechts
 export function QuickTiles({ tiles, open }) {
@@ -95,11 +102,7 @@ export function QuickTiles({ tiles, open }) {
   const play = async (tile) => {
     setBusy(tile.id);
     try {
-      const data =
-        tile.type === 'playlist'
-          ? await jf(`Playlists/${tile.id}/Items`, { limit: 5000 })
-          : await jf('Items', { parentId: tile.id, includeItemTypes: 'Audio', sortBy: TRACK_SORT });
-      playTracks(data.Items.map(toTrack), 0, { from: tile.type === 'playlist' ? fromPlaylist(tile.id, tile.name) : fromAlbum(tile.id, tile.name) });
+      playTracks((await tracksOf(tile)).map(toTrack), 0, { from: fromEntry(tile) });
     } catch {
       // Ohne Antwort bleibt alles, wie es war; die Kachel lässt sich weiter öffnen
     } finally {
@@ -112,10 +115,7 @@ export function QuickTiles({ tiles, open }) {
       <div className="hs-quick">
         {shown.map((tile) => (
           <div key={`${tile.type}-${tile.id}`} className="hs-tile">
-            <button className="hs-tile-open" onClick={(e) => open(tile, e.currentTarget.querySelector('.cover'))}>
-              <Cover id={tile.imageId} size={120} />
-              <span>{tile.name}</span>
-            </button>
+            <TileOpen className="hs-tile-open" tile={tile} open={open} />
             <button className="hs-tile-play" onClick={() => play(tile)} disabled={busy === tile.id} aria-label={`${tile.name} abspielen`}>
               <Icon name="play" size={16} />
             </button>

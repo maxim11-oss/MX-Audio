@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createVersions, TIMING } from '../server/versions.js';
+import { createVersions, fileStorage, TIMING } from '../server/versions.js';
 import { versionGroups } from '../web/src/sameSong.js';
 
 const id = (n) => String(n).padStart(32, '0');
@@ -38,7 +38,7 @@ function jellyfin(initial) {
 
 function make(file, jf, extra = {}) {
   const user = { who: `http://jf|${'u'.repeat(32)}` };
-  const versions = createVersions({ file, who: () => user.who, fetchItems: jf.fetchItems, now: () => jf.state.clock, ...extra });
+  const versions = createVersions({ storage: file ? fileStorage(file) : undefined, who: () => user.who, fetchItems: jf.fetchItems, now: () => jf.state.clock, ...extra });
   return { versions, user };
 }
 
@@ -163,6 +163,7 @@ test('forget: Liste und Datei sind weg, eine alte Antwort kommt nicht mehr hinei
   const slow = { ...jf, fetchItems: (params) => new Promise((resolve) => (release = () => resolve(jf.fetchItems(params)))) };
   const { versions } = make(file, slow, { sinceStart: () => 60_000 });
   const loading = versions.refresh(true);
+  await new Promise((resolve) => setTimeout(resolve, 5));
   versions.forget();
   release();
   await loading;
@@ -215,22 +216,22 @@ test('Zeitplan: ohne Datei nicht vor 20 s, mit Datei Änderungen ab 60 s, ganze 
   const jf = jellyfin([song(1)]);
   let boot = 5000;
   const { versions } = make(null, jf, { sinceStart: () => boot });
-  assert.deepEqual(versions.next(), { full: true, wait: TIMING.coldFirst - 5000 });
+  assert.deepEqual(await versions.next(), { full: true, wait: TIMING.coldFirst - 5000 });
   boot = 30_000;
-  assert.deepEqual(versions.next(), { full: true, wait: 0 });
+  assert.deepEqual(await versions.next(), { full: true, wait: 0 });
   await versions.items();
   // frisch geladen: Änderungen in 10 Minuten, nicht früher
-  assert.deepEqual(versions.next(), { full: false, wait: TIMING.incrementalEvery });
+  assert.deepEqual(await versions.next(), { full: false, wait: TIMING.incrementalEvery });
   // alte Datei, gerade gestartet: Änderungen erst nach 60 s (nicht sofort), die ganze Liste nicht vor 10 Minuten
   const file = tmp();
   await make(file, jf, { sinceStart: () => 60_000 }).versions.items();
   jf.state.clock += 3 * 60 * 60 * 1000;
   boot = 2000;
-  assert.deepEqual(make(file, jf, { sinceStart: () => boot }).versions.next(), { full: false, wait: TIMING.incrementalFirst - 2000 });
+  assert.deepEqual(await make(file, jf, { sinceStart: () => boot }).versions.next(), { full: false, wait: TIMING.incrementalFirst - 2000 });
   // mehr als einen Tag alt, nach 10 Minuten Laufzeit: jetzt die ganze Liste
   jf.state.clock += 24 * 60 * 60 * 1000;
   boot = 11 * 60 * 1000;
-  assert.deepEqual(make(file, jf, { sinceStart: () => boot }).versions.next(), { full: true, wait: 0 });
+  assert.deepEqual(await make(file, jf, { sinceStart: () => boot }).versions.next(), { full: true, wait: 0 });
 });
 
 test('Fehlgeschlagene Auffrischung wird nicht im Sekundentakt wiederholt', async () => {
@@ -241,7 +242,7 @@ test('Fehlgeschlagene Auffrischung wird nicht im Sekundentakt wiederholt', async
   const failing = { ...jf, fetchItems: async () => Promise.reject(new Error('weg')) };
   const bad = make(null, failing, { sinceStart: () => 60_000 });
   await assert.rejects(bad.versions.refresh(true));
-  assert.ok(bad.versions.next().wait >= 60_000 - 1);
+  assert.ok((await bad.versions.next()).wait >= 60_000 - 1);
 });
 
 test('groups liefert dasselbe wie versionGroups über die ganze Liste, auch nach einer Änderung', async () => {
@@ -261,4 +262,114 @@ test('groups liefert dasselbe wie versionGroups über die ganze Liste, auch nach
   await versions.refresh();
   assert.deepEqual((await versions.groups([id(3)])).groups[id(3)], [id(3), id(500)]);
   await check();
+});
+
+// ── Speicher, der auf sich warten lässt (am Handy: Cache Storage) ──
+function slowStorage(data = null) {
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const state = { data, saves: 0, drops: 0, release };
+  const storage = {
+    load: () => gate.then(() => state.data),
+    save: async (next) => void ((state.data = structuredClone(next)), state.saves++),
+    drop: async () => void ((state.data = null), state.drops++),
+  };
+  return { state, storage };
+}
+const WHO = `http://jf|${'u'.repeat(32)}`;
+const savedList = (jf, items) => ({ v: 1, who: WHO, at: jf.state.clock, fullAt: jf.state.clock, items });
+
+test('Neustart am Handy: Alles wartet auf den gespeicherten Stand, keine Vollabfrage, danach nur Änderungen', async () => {
+  const jf = jellyfin([song(1), song(2)]);
+  const { state, storage } = slowStorage(savedList(jf, [song(1), song(2)]));
+  // Weit nach der Anlaufzeit: Ohne Warten stieße jede dieser Fragen die ganze Liste an
+  const { versions } = make(null, jf, { storage, sinceStart: () => 60_000 });
+  const all = Promise.all([versions.next(), versions.items(), versions.tracks(), versions.groups([id(1)])]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(jf.state.asked.length, 0);
+  state.release();
+  const [plan, items, tracks, groups] = await all;
+  assert.equal(plan.full, false);
+  assert.equal(items.length, 2);
+  assert.equal(tracks.length, 2);
+  assert.deepEqual(groups.groups[id(1)], [id(1)]);
+  assert.equal(jf.state.asked.length, 0);
+  jf.state.clock += 10 * 60 * 1000;
+  await versions.refresh(false);
+  assert.ok(jf.state.asked[0].minDateLastSaved);
+});
+
+test('Abgemeldet, während der Speicher noch liest: der alte Stand kommt nicht mehr', async () => {
+  const jf = jellyfin([song(9)]);
+  const { state, storage } = slowStorage(savedList(jf, [song(1)]));
+  const { versions } = make(null, jf, { storage, sinceStart: () => 60_000 });
+  const early = versions.refresh(false);
+  versions.forget();
+  state.release();
+  assert.deepEqual(await early, []);
+  assert.equal(state.drops, 1);
+  assert.deepEqual((await versions.items()).map((item) => item.Id), [id(9)]);
+});
+
+test('Kaputter oder nicht lesbarer Speicher: wie ohne Liste', async () => {
+  for (const load of [async () => Promise.reject(new Error('gesperrt')), async () => ({ v: 1, who: 'x' }), async () => 'Text']) {
+    const jf = jellyfin([song(1)]);
+    const storage = { load, save: async () => Promise.reject(new Error('voll')), drop: async () => {} };
+    const { versions } = make(null, jf, { storage, sinceStart: () => 60_000 });
+    assert.equal((await versions.items()).length, 1);
+    assert.equal(jf.state.asked.length, 1);
+  }
+});
+
+test('Derselbe Titel kommt wegen des Abstands noch einmal: gleiche Liste, nichts wird geschrieben', async () => {
+  const jf = jellyfin([song(1), song(2)]);
+  const { state, storage } = slowStorage();
+  state.release();
+  const { versions } = make(null, jf, { storage, sinceStart: () => 60_000 });
+  const before = await versions.items();
+  assert.equal(state.saves, 1);
+  jf.set([song(2)]);
+  jf.state.clock += 10 * 60 * 1000;
+  await versions.refresh(false);
+  assert.equal(await versions.items(), before);
+  assert.equal(state.saves, 1);
+});
+
+// ── Seiten ──
+// Ein Jellyfin, das startIndex und limit kennt; fail(startIndex) lässt eine Seite scheitern
+function paged(count, fail = () => false) {
+  const all = Array.from({ length: count }, (_, i) => song(i));
+  const asked = [];
+  const fetchItems = async (params) => {
+    asked.push(params);
+    if (fail(params.startIndex)) throw new Error('weg');
+    return { Items: all.slice(params.startIndex, params.startIndex + params.limit), TotalRecordCount: count };
+  };
+  return { asked, state: { clock: 1_000_000_000_000 }, fetchItems };
+}
+
+test('Ganze Liste kommt in Seiten mit fester Reihenfolge und ist vollständig', async () => {
+  const jf = paged(4500);
+  const { versions } = make(null, jf, { sinceStart: () => 60_000 });
+  assert.equal((await versions.refresh(true)).length, 4500);
+  assert.deepEqual(jf.asked.map((params) => params.startIndex), [0, 2000, 4000]);
+  assert.ok(jf.asked.every((params) => params.limit === 2000 && params.sortBy.startsWith('SortName')));
+});
+
+test('Scheitert eine Seite oder ist man mittendrin abgemeldet, bleibt die alte Liste', async () => {
+  let broken = false;
+  const jf = paged(4500, (start) => broken && start === 2000);
+  const { state, storage } = slowStorage();
+  state.release();
+  let gone = false;
+  const fetchItems = async (params) => (gone && params.startIndex === 2000 ? null : jf.fetchItems(params));
+  const { versions } = make(null, { ...jf, fetchItems }, { storage, sinceStart: () => 60_000 });
+  await versions.items();
+  broken = true;
+  await assert.rejects(versions.refresh(true));
+  broken = false;
+  gone = true;
+  await assert.rejects(versions.refresh(true));
+  assert.equal((await versions.items()).length, 4500);
+  assert.equal(state.saves, 1);
 });

@@ -12,22 +12,12 @@ export function useMediaSession(R, p) {
   useEffect(() => {
     android?.then((native) => native?.setAutoPlayer(playTracks));
   }, [playTracks]);
-  // Medientasten und Sperrbildschirm
+  // Titel und Cover für Medientasten, Sperrbildschirm und Benachrichtigung: nur bei einem neuen Titel. Jedes Mal, wenn sie
+  // gesetzt werden, schickt Android den Text und danach das Cover noch einmal
   useEffect(() => {
-    android?.then((native) => {
-      if (!native) return;
-      native.setTrack(shown, shown?.imageId ? cover(shown.imageId, 512) : null);
-      native.setActions({
-        play: () => !remote.current.playing && toggle(),
-        pause: () => remote.current.playing && toggle(),
-        previoustrack: previous,
-        nexttrack: () => next(),
-        seekto: (details) => Number.isFinite(details?.seekTime) && seek(details.seekTime),
-      });
-    });
+    android?.then((native) => native?.setTrack(shown, shown?.imageId ? cover(shown.imageId, 512) : null));
     if (!('mediaSession' in navigator)) return;
-    const session = navigator.mediaSession;
-    session.metadata = shown
+    navigator.mediaSession.metadata = shown
       ? new MediaMetadata({
           title: shown.name,
           artist: shown.mainArtist || shown.artist,
@@ -35,6 +25,20 @@ export function useMediaSession(R, p) {
           artwork: shown.imageId ? [{ src: cover(shown.imageId, 512), sizes: '512x512' }] : [],
         })
       : null;
+  }, [shown]);
+  // Die Tasten: bei jeder neuen Fassung der Funktionen (Wiederholen ändert next)
+  useEffect(() => {
+    android?.then((native) =>
+      native?.setActions({
+        play: () => !remote.current.playing && toggle(),
+        pause: () => remote.current.playing && toggle(),
+        previoustrack: previous,
+        nexttrack: () => next(),
+        seekto: (details) => Number.isFinite(details?.seekTime) && seek(details.seekTime),
+      })
+    );
+    if (!('mediaSession' in navigator)) return;
+    const session = navigator.mediaSession;
     // Beide Tasten getrennt: Ein „Pause“ des Systems, wenn schon Pause ist, darf nichts anspielen (und umgekehrt)
     session.setActionHandler('play', () => !remote.current.playing && toggle());
     session.setActionHandler('pause', () => remote.current.playing && toggle());
@@ -42,7 +46,7 @@ export function useMediaSession(R, p) {
     session.setActionHandler('nexttrack', () => next());
     session.setActionHandler('seekbackward', () => seek(positionRef.current - 10));
     session.setActionHandler('seekforward', () => seek(positionRef.current + 10));
-  }, [shown, toggle, previous, next, seek]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [toggle, previous, next, seek]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Während einer Störung steht das Element, der Knopf aber auf Pause: Ohne diese Angabe schickte die Taste am Gerät
   // „Play“, und die Versuche ließen sich damit nicht anhalten

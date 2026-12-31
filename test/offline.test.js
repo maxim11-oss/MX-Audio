@@ -11,7 +11,7 @@ const audio = () => new Response(new Uint8Array(8192), { headers: { 'Content-Typ
 async function setup(t, ids = ['a']) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
   const state = {
-    ids, reachable: true, online: true, requests: [], writes: [], reads: 0,
+    ids, reachable: true, online: true, requests: [], writes: [], reads: 0, recent: 0,
     pins: [], connection: { type: 'wifi' }, respond: audio,
   };
   const saved = new Map([['musikapp.offlineSettings', JSON.stringify({ auto: false })]]);
@@ -54,9 +54,11 @@ async function setup(t, ids = ['a']) {
       export const isNative = true, cover = () => null;
       export const jf = async (path) => {
         offlineTest.reads += 1;
+        await offlineTest.wait;
         const ids = path === 'Items' ? [] : offlineTest.ids;
         return { Items: ids.map((id) => ({ id, name: id, Type: 'Audio' })) };
       };
+      export const jfRecent = (path, params) => { offlineTest.recent += 1; return jf(path, params); };
       export const pingJellyfin = async () => offlineTest.online;
       export const reachability = () => offlineTest.reachable;
       export const setReachable = (value) => { offlineTest.reachable = value; };
@@ -218,3 +220,54 @@ for (const end of ['Automatik aus', 'Anheftung entfernt']) {
     assert.equal(savedSet().later, undefined);
   });
 }
+
+// Abgleich: Umsortieren fragt nichts ab, ein neues Album schon; nie laufen zwei Abgleiche zugleich
+const album = (id) => ({ type: 'album', id, name: id });
+async function automatic(t) {
+  const made = await setup(t);
+  made.state.pins = [album('x'), album('y')];
+  made.offline.setOfflineSetting('auto', true);
+  made.offline.setOfflineSetting('pc', true); // startet die Automatik
+  t.mock.timers.tick(10000);
+  await setImmediate();
+  await setImmediate();
+  made.pin = (...pins) => {
+    made.state.pins = pins;
+    globalThis.window.dispatchEvent(new CustomEvent('app:pins-changed', { detail: pins }));
+  };
+  return made;
+}
+
+test('Angeheftetes umsortieren löst keinen Abgleich aus, ein neues Album schon', async (t) => {
+  const { state, pin } = await automatic(t);
+  assert.equal(state.reads, 5); // Favoriten, je Album zwei Abfragen
+  assert.equal(state.recent, 5); // alle dürfen eine frische Antwort wiederverwenden
+  pin(album('y'), { type: 'artist', id: 'k' }, album('x'));
+  t.mock.timers.tick(5000);
+  await setImmediate();
+  assert.equal(state.reads, 5);
+  pin(album('y'), album('x'), album('z'));
+  t.mock.timers.tick(5000);
+  await setImmediate();
+  await setImmediate();
+  assert.equal(state.reads, 5 + 7);
+});
+
+test('Ein Anlass während des Abgleichs startet keinen zweiten daneben, sondern danach genau einen', async (t) => {
+  const { state, pin } = await automatic(t);
+  const slow = Promise.withResolvers();
+  state.wait = slow.promise;
+  const before = state.reads;
+  pin(album('x'));
+  t.mock.timers.tick(2000);
+  await setImmediate();
+  pin(album('z'));
+  t.mock.timers.tick(2000);
+  pin(album('v'));
+  t.mock.timers.tick(2000);
+  await setImmediate();
+  assert.equal(state.reads, before + 1); // hängt an den Favoriten des ersten Laufs
+  slow.resolve();
+  for (let i = 0; i < 10; i++) await setImmediate();
+  assert.equal(state.reads, before + 6);
+});

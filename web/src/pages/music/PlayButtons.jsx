@@ -166,12 +166,14 @@ export function PlayButtons({ items, radioId, extra, top, more, pin, from, downl
   const library = useLibrary();
   const player = usePlayerActions();
   const [shuffle, toggleShuffle] = useShuffle();
-  const tracks = items.map(toTrack);
+  // Erst beim Antippen umrechnen: Bei langen Playlists kostete das sonst jedes Zeichnen
+  const tracks = () => items.map(toTrack);
+  const any = items.length > 0;
   return (
     <div className="actions">
       {/* Auf dem Handy werden daraus runde Symbolknöpfe, Abspielen groß am rechten Rand (wie bei Spotify).
           Zufällig steht überall direkt links neben Abspielen (Reihenfolge per CSS, app.css) */}
-      <PlayButton from={from} start={() => player.playTracks(tracks, 0, { shuffle, from })} disabled={!tracks.length} />
+      <PlayButton from={from} start={() => player.playTracks(tracks(), 0, { shuffle, from })} disabled={!any} />
       <ShuffleButton on={shuffle} onClick={toggleShuffle} />
       {pin && !libInMenu && <LibraryButton entry={pin} />}
       <DownloadButton desc={download} />
@@ -180,7 +182,7 @@ export function PlayButtons({ items, radioId, extra, top, more, pin, from, downl
           <Icon name="radio" size={16} /> <span className="btn-text">Radio</span>
         </button>
       )}
-      {(tracks.length > 0 || more || pin) && (
+      {(any || more || pin) && (
         <Menu label={more || pin ? 'Weitere Aktionen' : 'Alle Titel einreihen oder in eine Playlist legen'}>
           {top}
           {pin && (
@@ -188,10 +190,10 @@ export function PlayButtons({ items, radioId, extra, top, more, pin, from, downl
               {isPinned(pins, pin.id) ? 'Lösen' : 'Anheften'}
             </button>
           )}
-          {tracks.length > 0 && (
+          {any && (
             <>
-              <button role="menuitem" onClick={() => player.playNext(tracks)}>Alle als Nächstes spielen</button>
-              <button role="menuitem" onClick={() => player.addToQueue(tracks)}>Alle ans Ende der Warteschlange</button>
+              <button role="menuitem" onClick={() => player.playNext(tracks())}>Alle als Nächstes spielen</button>
+              <button role="menuitem" onClick={() => player.addToQueue(tracks())}>Alle ans Ende der Warteschlange</button>
               {!items[0].spotify && !items[0].local && <button role="menuitem" onClick={() => addToPlaylist(items.map((item) => ({ id: item.Id, name: item.Name })))}>Alle zur Playlist hinzufügen …</button>}
             </>
           )}

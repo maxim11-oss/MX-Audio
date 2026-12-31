@@ -5,16 +5,16 @@ import { entryFacts } from './playlistEntries.js';
 
 const ID = /^[0-9a-f]{32}$/;
 
-// router: der Router aus music.js (die Routen hängen direkt daran); jellyfin, playlistFail, requireJellyfin: von dort
+// router: der Router aus music.js (die Routen hängen direkt daran); ask, jellyfin, fail, requireJellyfin: von dort
 // libraryTracks(fresh): die Bibliothek als schlanke Liste (versions.js); social: Zugang zum Dienst, nur forward
-export function createPlaylists({ router, store, base, authHeader, jellyfin, playlistFail, requireJellyfin, libraryTracks, social }) {
+export function createPlaylists({ router, store, ask, jellyfin, fail, requireJellyfin, libraryTracks, social }) {
   // Jellyfin baut nach Änderungen an einer Playlist selbst eine Collage als Cover (immer PNG) und aktualisiert sie
   // später nicht mehr; sie verdrängt das Mosaik der App. Hochgeladene Cover (von Hand oder von Spotify, JPEG)
   // bleiben stehen. Die Collage entsteht erst kurz nach der Änderung, deshalb mehrere Versuche.
   async function dropAutoCover(id) {
     if (store.data.customCovers?.[id] || store.data.playlistCovers?.[id]) return;
     try {
-      const image = await fetch(`${base()}/Items/${id}/Images/Primary`, { headers: { Authorization: authHeader() }, signal: AbortSignal.timeout(8000) });
+      const image = await ask(`/Items/${id}/Images/Primary`, { timeout: 8000 });
       if (image.ok && /png/i.test(image.headers.get('content-type') || '')) await jellyfin(`/Items/${id}/Images/Primary`, 'DELETE');
       else await image.arrayBuffer().catch(() => null);
     } catch {
@@ -65,11 +65,11 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
         const type = picture.headers.get('content-type')?.split(';')[0] || '';
         if (!picture.ok || !/^image\/(jpeg|png|webp)$/.test(type)) continue;
         // Jellyfin nimmt das Bild als Base64 im Rumpf
-        const upload = await fetch(`${base()}/Items/${playlist.Id}/Images/Primary`, {
+        const upload = await ask(`/Items/${playlist.Id}/Images/Primary`, {
           method: 'POST',
-          headers: { Authorization: authHeader(), 'Content-Type': type },
+          headers: { 'Content-Type': type },
           body: Buffer.from(await picture.arrayBuffer()).toString('base64'),
-          signal: AbortSignal.timeout(20000),
+          timeout: 20000,
         });
         if (upload.status === 403) return { updated, error: 'Jellyfin erlaubt diesem Konto keine Bilder.' };
         if (!upload.ok) continue;
@@ -138,7 +138,7 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
       ]);
       res.json({ people: known.people || {}, items: entryFacts({ items: items?.Items || [], listCreated: list?.DateCreated, known }) });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -156,7 +156,7 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
       }
       res.json({ id: created?.Id, name });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -169,7 +169,7 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
       await noteEntries(req.params.id, ids);
       res.json({ ok: true });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -180,7 +180,7 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
       await jellyfin(`/Playlists/${req.params.id}`, 'POST', { Name: name });
       res.json({ ok: true, name });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -195,7 +195,7 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
       await jellyfin(`/Playlists/${req.params.id}/Items/${entry}/Move/${index}`, 'POST');
       res.json({ ok: true });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -216,7 +216,7 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
       await jellyfin(`/Items/${req.params.id}`, 'POST', item);
       res.json({ ok: true, name: item.Name, description: item.Overview || '' });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -231,19 +231,14 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
     try {
       const item = await jellyfin(`/Items/${req.params.id}?userId=${store.data.jellyfin.userId}`, 'GET');
       if (item?.Type !== 'Playlist') return res.status(400).json({ error: 'Das ist keine Playlist.' });
-      const upload = await fetch(`${base()}/Items/${req.params.id}/Images/Primary`, {
-        method: 'POST',
-        headers: { Authorization: authHeader(), 'Content-Type': 'image/jpeg' },
-        body: data,
-        signal: AbortSignal.timeout(20000),
-      });
+      const upload = await ask(`/Items/${req.params.id}/Images/Primary`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: data, timeout: 20000 });
       if (upload.status === 403) throw new Error('Jellyfin erlaubt diesem Konto keine Bilder.');
       if (!upload.ok) throw new Error(`Jellyfin meldet Fehler ${upload.status}.`);
       store.data.customCovers = { ...store.data.customCovers, [req.params.id]: true };
       store.save();
       res.json({ ok: true });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -257,7 +252,7 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
       store.save();
       res.json({ ok: true });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -278,7 +273,7 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
       }
       res.json({ ok: true });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 
@@ -290,7 +285,7 @@ export function createPlaylists({ router, store, base, authHeader, jellyfin, pla
       dropAutoCoverSoon(req.params.id);
       res.json({ ok: true });
     } catch (err) {
-      playlistFail(res, err);
+      fail(res, err);
     }
   });
 

@@ -5,8 +5,8 @@
 // Bewegt werden nur transform und opacity, höchstens was im Bild steht; bei „Bewegung reduzieren“ passiert nichts.
 import { Component, createRef } from 'react';
 import { EASE, MS } from '../../motion.js';
+import { calm } from '../../util.js';
 
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MOST = 40;
 
 // Was von root zu sehen ist: Knoten → { row, art }. Die Einträge stehen von oben nach unten, darum reicht es, bis
@@ -38,7 +38,7 @@ export class ListMotion extends Component {
 
   getSnapshotBeforeUpdate(before) {
     const { k, hold } = this.props;
-    if (before.k === k || hold?.current || !this.root.current || still()) return null;
+    if (before.k === k || hold?.current || !this.root.current || calm()) return null;
     return visible(this.root.current);
   }
 
@@ -87,7 +87,7 @@ export class ListFade extends Component {
   root = createRef();
 
   componentDidUpdate(before) {
-    if (before.k === this.props.k || still()) return;
+    if (before.k === this.props.k || calm()) return;
     this.root.current?.animate({ opacity: [0, 1], transform: ['translateY(8px)', 'none'] }, { duration: MS.slow, easing: EASE.out });
   }
 

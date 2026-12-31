@@ -1,5 +1,6 @@
 import { landscape } from './landscape.js';
 import { contrasting, paletteOf, warmPalette } from './palette.js';
+import { forgetType, loadFonts } from './type.js';
 import { cover, isNative } from '../api.js';
 import { localImage } from '../offline.js';
 
@@ -24,7 +25,7 @@ function load(src, id) {
   });
 }
 
-export async function loadArt(info) {
+async function loadArt(info) {
   const loaded = new Map();
   const get = (id, size) => {
     if (!id) return Promise.resolve(null);
@@ -46,6 +47,13 @@ export async function loadArt(info) {
   ]);
   const hero = portrait || backdrop || more.find(Boolean) || null;
   return { album, tracks, artists: artists.map((one, i) => one || (i === 0 ? hero : null)), hero, ...(await moodsOf(info.kind, tracks, album, hero, artists)) };
+}
+
+// Bilder und Schrift für den Rückblick. fonts: schon früher begonnenes Laden der Schrift (loadFonts)
+export async function loadStoryArt(info, fonts = loadFonts()) {
+  const [art] = await Promise.all([loadArt(info), fonts]);
+  forgetType();
+  return art;
 }
 
 // Jede Szene bekommt die Farbe ihres Bildes. Sie muss gemessen sein, bevor ein Bild auf eine andere Leinwand kommt.

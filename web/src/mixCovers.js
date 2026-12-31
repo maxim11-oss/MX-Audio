@@ -9,8 +9,3 @@ export function pickMixCover(items, taken = []) {
   const covers = (items || []).map(coverIdOf).filter(Boolean);
   return covers.find((id) => !taken.includes(id)) || covers[0] || null;
 }
-
-// Der Tag in Ortszeit („2026-12-21“): Die Cover der Mixe wechseln einmal am Tag, nicht bei jedem Öffnen
-export function dayKey(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}

@@ -4,7 +4,7 @@ import com.getcapacitor.PluginCall;
 
 /**
  * Ganze Zahlen aus dem Web. PluginCall.getLong nimmt nur Werte vom Typ Long; was in 32 Bit passt, kommt aber als
- * Integer an und fiel still auf den Vorgabewert zurück (Stelle im Titel, Dauer, Leseposition in Dateien).
+ * Integer an und fiel still auf den Vorgabewert zurück (Stelle im Titel, Dauer).
  */
 final class Zahl {
 

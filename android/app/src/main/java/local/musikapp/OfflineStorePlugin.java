@@ -17,7 +17,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -96,35 +95,6 @@ public class OfflineStorePlugin extends Plugin {
             call.resolve();
         } catch (IOException | IllegalArgumentException ex) {
             call.reject(ex.getMessage() == null ? "Schreiben fehlgeschlagen" : ex.getMessage());
-        }
-    }
-
-    // Liest length Bytes ab offset als Base64; size ist die ganze Dateigröße
-    @PluginMethod
-    public void read(PluginCall call) {
-        if (!granted()) {
-            call.reject("Kein Zugriff auf den Speicher");
-            return;
-        }
-        try {
-            File file = resolve(call.getString("name"));
-            if (!file.isFile()) {
-                call.reject("Nicht vorhanden");
-                return;
-            }
-            long offset = Zahl.ganz(call, "offset", 0);
-            int length = call.getInt("length", 1 << 20);
-            byte[] buffer = new byte[(int) Math.max(0, Math.min(length, file.length() - offset))];
-            try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
-                in.seek(offset);
-                in.readFully(buffer);
-            }
-            JSObject result = new JSObject();
-            result.put("data", Base64.encodeToString(buffer, Base64.NO_WRAP));
-            result.put("size", file.length());
-            call.resolve(result);
-        } catch (IOException ex) {
-            call.reject(ex.getMessage() == null ? "Lesen fehlgeschlagen" : ex.getMessage());
         }
     }
 

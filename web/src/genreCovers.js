@@ -5,6 +5,7 @@
 // fragen einzeln nach (gedrosselt, erst wenn sie sichtbar sind).
 
 import { jf } from './api.js';
+import { store, stored } from './player/storage.js';
 import { pickCovers } from './genreCoverPick.js';
 
 export const KEY = 'musikapp.genreCovers';
@@ -22,26 +23,16 @@ let bulk = null;
 function load() {
   if (loaded) return;
   loaded = true;
-  try {
-    const stored = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (!stored || typeof stored.map !== 'object') return;
-    at = Number(stored.at) || 0;
-    for (const [key, id] of Object.entries(stored.map)) if (typeof id === 'string' || id === null) map.set(key, id);
-  } catch {
-    /* kaputter Eintrag: ohne Merkzettel weiter */
-  }
+  const saved = stored(KEY, null);
+  if (!saved?.map || typeof saved.map !== 'object') return;
+  at = Number(saved.at) || 0;
+  for (const [key, id] of Object.entries(saved.map)) if (typeof id === 'string' || id === null) map.set(key, id);
 }
 
 let saving = 0;
 function save() {
   clearTimeout(saving);
-  saving = setTimeout(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ at, map: Object.fromEntries(map) }));
-    } catch {
-      /* Speicher voll oder gesperrt: dann eben nur für diese Sitzung */
-    }
-  }, 500);
+  saving = setTimeout(() => store(KEY, { at, map: Object.fromEntries(map) }), 500);
 }
 
 const notify = () => listeners.forEach((fn) => fn());
@@ -116,12 +107,7 @@ let tints = null;
 let savingTints = 0;
 function loadTints() {
   if (tints) return tints;
-  tints = new Map();
-  try {
-    for (const [id, color] of Object.entries(JSON.parse(localStorage.getItem(TINTS) || '{}'))) if (typeof color === 'string') tints.set(id, color);
-  } catch {
-    /* kaputter Eintrag: neu messen */
-  }
+  tints = new Map(Object.entries(stored(TINTS, null) || {}).filter(([, color]) => typeof color === 'string'));
   return tints;
 }
 export const tintOf = (id) => (id ? loadTints().get(id) || null : null);
@@ -130,13 +116,9 @@ export function keepTint(id, color) {
   tints.set(id, color);
   clearTimeout(savingTints);
   savingTints = setTimeout(() => {
-    try {
-      // Nur Cover, die gerade eine Kachel schmücken: Sonst wüchse der Merkzettel mit jeder neuen Zuordnung
-      const used = new Set(map.values());
-      localStorage.setItem(TINTS, JSON.stringify(Object.fromEntries([...tints].filter(([key]) => used.has(key)))));
-    } catch {
-      /* Speicher voll oder gesperrt: dann nur für diese Sitzung */
-    }
+    // Nur Cover, die gerade eine Kachel schmücken: Sonst wüchse der Merkzettel mit jeder neuen Zuordnung
+    const used = new Set(map.values());
+    store(TINTS, Object.fromEntries([...tints].filter(([key]) => used.has(key))));
   }, 500);
 }
 

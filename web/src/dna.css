@@ -35,8 +35,7 @@
 }
 
 /* Kulisse: das Cover riesig und weichgezeichnet, dunkel abgedeckt, nach unten im Seitengrund auslaufend; feines Korn darüber */
-.dna-bg,
-.dna-card-bg {
+.dna-bg {
   position: absolute;
   overflow: hidden;
   pointer-events: none;
@@ -50,12 +49,7 @@
   -webkit-mask-image: linear-gradient(#000 40%, transparent);
   mask-image: linear-gradient(#000 40%, transparent);
 }
-.dna-card-bg {
-  z-index: 0;
-  inset: 0;
-}
-.dna-bg .cover,
-.dna-card-bg .cover {
+.dna-bg .cover {
   position: absolute;
   z-index: 0;
   left: -25%;
@@ -67,23 +61,14 @@
   filter: blur(70px) saturate(1.4);
   opacity: 0.85;
 }
-.dna-card-bg .cover {
-  filter: blur(40px) saturate(1.4);
-  top: -60%;
-}
-.dna-bg::before,
-.dna-card-bg::before {
+.dna-bg::before {
   content: '';
   position: absolute;
   z-index: 1;
   inset: 0;
   background: rgb(0 0 0 / 0.66);
 }
-.dna-card-bg::before {
-  background: rgb(0 0 0 / 0.8);
-}
-.dna-bg::after,
-.dna-card-bg::after {
+.dna-bg::after {
   content: '';
   position: absolute;
   z-index: 2;
@@ -102,8 +87,7 @@
   z-index: 1;
 }
 @media (prefers-reduced-transparency: reduce) {
-  .dna-bg .cover,
-  .dna-card-bg .cover {
+  .dna-bg .cover {
     display: none;
   }
 }

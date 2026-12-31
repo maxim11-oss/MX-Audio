@@ -3,8 +3,6 @@ import { api } from './api.js';
 import { afterFirstScreenDelay } from './startGate.js';
 import { keepPlays, mergePlays } from './playsMerge.js';
 
-export { keepPlays, mergePlays };
-
 // Spalte „Wiedergaben“ auf Album- und Playlistseiten (Maxim 7.12.: „mach dass die zahl nach jedem titel sofort steigt“).
 // Die Zahlen zählt der Vergleichsdienst (social/stats.js, plays). Meldet der Player einen Titel als zu Ende gehört
 // (player.jsx, report), sagt er das hier an. Steht der Titel auf der offenen Seite, steigt seine Zahl sofort um eins,
@@ -37,8 +35,6 @@ export function useHeardVersion(delay = 800) {
   }, [delay]);
   return version;
 }
-
-
 
 // Wartezeiten für weitere Versuche, wenn beim Öffnen keine Zahlen kommen (Dienst kurz nicht erreichbar oder zu langsam)
 export const RETRY_MS = [1500, 4000, 10000, 30000];

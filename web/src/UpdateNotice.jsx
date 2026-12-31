@@ -1,16 +1,10 @@
 import { useEffect, useState } from 'react';
 import { isNative } from './api.js';
+import { storedText, storeText } from './player/storage.js';
 
 // Nur in der Android-App: Hinweis, wenn im Download-Repo eine neuere Version liegt. Die App sucht beim Start
 // und alle sechs Stunden; „Später" blendet den Hinweis für diese Version aus.
 const LATER = 'musikapp.update-later';
-const skipped = (version) => {
-  try {
-    return localStorage.getItem(LATER) === version;
-  } catch {
-    return false;
-  }
-};
 const loadUpdater = () => import('./native/update.js');
 
 export default function UpdateNotice() {
@@ -24,7 +18,7 @@ export default function UpdateNotice() {
       loadUpdater()
         .then((updater) => updater.checkForUpdate())
         .then((result) => {
-          if (alive && result.available && !skipped(result.latest.version)) setLatest(result.latest);
+          if (alive && result.available && storedText(LATER) !== result.latest.version) setLatest(result.latest);
         })
         .catch(() => {});
     check();
@@ -47,11 +41,7 @@ export default function UpdateNotice() {
     }
   };
   const later = () => {
-    try {
-      localStorage.setItem(LATER, latest.version);
-    } catch {
-      // Ohne Speicher kommt der Hinweis beim nächsten Start wieder
-    }
+    storeText(LATER, latest.version);
     setLatest(null);
   };
 

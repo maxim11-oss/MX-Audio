@@ -1,8 +1,9 @@
 // Umsortieren per Ziehen, gemeinsam für die angehefteten Einträge der Bibliothek (usePinDrag, LibraryParts.jsx) und
-// „Playlist bearbeiten“ (PlaylistEditor.jsx): Das gezogene Element folgt dem Finger, die übrigen rücken beiseite und
+// Listen mit Griff (rowGrip.js): Das gezogene Element folgt dem Finger, die übrigen rücken beiseite und
 // zeigen so den neuen Platz, am Rand scrollt die Liste weiter, und losgelassen gleitet es an seinen Platz. Alles über
 // transform direkt am Element; React zeichnet erst, wenn die neue Reihenfolge feststeht.
 import { EASE, MS } from '../../motion.js';
+import { calm } from '../../util.js';
 
 // Platz, dessen Mitte dem Punkt am nächsten liegt (rects: [{ x, y, w, h }], Liste wie Raster)
 export function slotAt(rects, x, y) {
@@ -41,8 +42,6 @@ export function edgeSpeed(at, start, end, zone = 64, max = 14) {
   return 0;
 }
 
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 // Scrollt nichts davon, gilt fallback
 export function scrollerOf(element, fallback = document.scrollingElement) {
   for (let node = element.parentElement; node; node = node.parentElement) {
@@ -66,7 +65,7 @@ export function liftItem({ items, from, x, y, vertical = false, onSlot, onLand, 
   // Nur der sichtbare Teil zählt: Das halb offene Blatt der Warteschlange ragt unten aus dem Bild
   const seen = scroller === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
   const box = { top: Math.max(0, seen.top), bottom: Math.min(window.innerHeight, seen.bottom) };
-  const ease = still() ? 'none' : `transform ${MS.base}ms ${EASE.out}`;
+  const ease = calm() ? 'none' : `transform ${MS.base}ms ${EASE.out}`;
   let to = from;
   let point = { x, y };
   let frame = 0;
@@ -139,7 +138,7 @@ export function liftItem({ items, from, x, y, vertical = false, onSlot, onLand, 
         void element.offsetWidth;
         for (const item of items) item.style.transition = '';
       };
-      if (still()) return settle();
+      if (calm()) return settle();
       element.style.transition = `transform ${MS.base}ms ${EASE.out}`;
       element.style.transform = `translate3d(${slot.x - home.x}px, ${slot.y - home.y}px, 0)`;
       const timer = setTimeout(settle, MS.base);

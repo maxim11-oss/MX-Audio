@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { forget, storedText, storeText } from './player/storage.js';
 import { overlayPanel } from './tablet.js';
 import './side-grip.css';
 
@@ -23,22 +24,11 @@ const CONTENT = 420;
 const STEP = 16;
 
 function storedWidth(locked) {
-  try {
-    const value = Number(localStorage.getItem(KEY));
-    if (!(value >= MIN && value <= MAX)) return null;
-    return locked ? Math.min(value, MAX_TABLET) : value;
-  } catch {
-    return null;
-  }
+  const value = Number(storedText(KEY));
+  if (!(value >= MIN && value <= MAX)) return null;
+  return locked ? Math.min(value, MAX_TABLET) : value;
 }
-function storeWidth(value) {
-  try {
-    if (value == null) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, String(value));
-  } catch {
-    // Ohne Speicher gilt die Breite nur bis zum nächsten Start
-  }
-}
+const storeWidth = (value) => (value == null ? forget(KEY) : storeText(KEY, String(value)));
 
 // Größte Breite: Inhalt und rechte Spalte müssen daneben passen.
 // Am Tablet (locked) rechnet das CSS dieselben Werte (side-grip.css), damit die Leiste beim Loslassen nicht springt:

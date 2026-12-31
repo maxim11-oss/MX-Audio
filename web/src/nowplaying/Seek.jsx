@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { clock } from '../format.js';
 import { tap } from '../haptics.js';
 import { usePlayerActions, useProgress } from '../player.jsx';
+import { storedText, storeText } from '../player/storage.js';
 import { positionText, sliderKey } from './sliderKeys.js';
 
 const TIME_LEFT = 'musikapp.timeLeft';
@@ -68,21 +69,11 @@ export function Seek({ compact = false }) {
 
 // Rechte Zeit im großen Player: Länge oder Restzeit, die Wahl bleibt gemerkt
 function TimeToggle({ total, shown }) {
-  const [left, setLeft] = useState(() => {
-    try {
-      return localStorage.getItem(TIME_LEFT) === 'on';
-    } catch {
-      return false;
-    }
-  });
+  const [left, setLeft] = useState(() => storedText(TIME_LEFT) === 'on');
   const toggleLeft = () => {
     tap();
     setLeft((on) => {
-      try {
-        localStorage.setItem(TIME_LEFT, on ? 'off' : 'on');
-      } catch {
-        // Ohne Speicher gilt die Wahl bis zum Schließen
-      }
+      storeText(TIME_LEFT, on ? 'off' : 'on');
       return !on;
     });
   };

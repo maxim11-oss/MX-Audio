@@ -5,6 +5,7 @@ import { orderActivity } from './activityOrder.js';
 import { api, jf } from './api.js';
 import { Cover } from './Cover.jsx';
 import { ago } from './format.js';
+import { LiveFace } from './friendParts.jsx';
 import { tap } from './haptics.js';
 import { Icon } from './icons.jsx';
 import Menu from './Menu.jsx';
@@ -97,6 +98,16 @@ export const Bars = ({ still = false }) => (
   <Eq className="act-eq" still={still} />
 );
 
+// Was bei einem Freund gerade läuft, in seiner Zeile und im Kopf des Chats
+export const NowLine = ({ now }) => (
+  <small key={now.item.id} className="soc-live">
+    <Bars />
+    <span>
+      {now.item.name} · {now.item.artist}
+    </span>
+  </small>
+);
+
 // Eine Person in der Reihe: Bild, daran das Cover, Name, darunter was läuft oder zuletzt lief
 // Wechselt der Titel, gleiten Cover und Text neu herein (key)
 function Person({ face, name, now, text, when: since, live, ring, label, onClick }) {
@@ -136,9 +147,7 @@ function Tile({ entry, onClick }) {
       <button className="act-tile-open" onClick={onClick} aria-label={`${entry.name}: ${item.name} von ${item.artist}, ${when(entry.now)}`}>
         <Cover key={item.id} id={coverOf(item)} size={360} />
         <span className="act-tile-foot">
-          <span className={live ? 'soc-face live' : 'soc-face'}>
-            <Avatar id={entry.id} name={entry.name} />
-          </span>
+          <LiveFace id={entry.id} name={entry.name} live={live} />
           <span className="act-tile-text">
             <strong>{item.name}</strong>
             <small className={live ? 'live' : undefined}>
@@ -161,10 +170,7 @@ function Line({ entry, onClick }) {
   const live = isLive(entry.now);
   return (
     <button className="act-line" onClick={onClick} title={`${entry.name}: ${item.name}`} aria-label={`${entry.name}: ${item.name} von ${item.artist}, ${when(entry.now)}`}>
-      <span className={live ? 'soc-face live' : 'soc-face'}>
-        <Avatar id={entry.id} name={entry.name} />
-        <Cover key={item.id} id={coverOf(item)} size={96} className="soc-face-cover" />
-      </span>
+      <LiveFace id={entry.id} name={entry.name} live={live} item={item} />
       <span className="act-tile-text">
         <strong>{entry.name}</strong>
         <span>{item.name}</span>

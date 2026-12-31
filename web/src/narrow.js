@@ -20,6 +20,9 @@ function subscribe(listener) {
 }
 const snapshot = () => query().matches;
 
+// Dieselbe Frage außerhalb von React: im Augenblick des Aufrufs, ohne Neuzeichnen
+export const isNarrow = () => window.matchMedia(NARROW).matches;
+
 export function useNarrow() {
   return useSyncExternalStore(subscribe, snapshot);
 }

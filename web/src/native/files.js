@@ -15,10 +15,12 @@ export function readFile(file) {
   return text;
 }
 
+// Der Server-Teil schreibt erst x.tmp und benennt dann um. Hier ist jedes Schreiben unteilbar: .tmp liegt nur im
+// Arbeitsspeicher, geschrieben wird einmal, beim Umbenennen. Reicht der Platz nicht, gilt weiter der alte Stand.
 export function writeFile(file, text) {
-  cache.set(file, text);
   try {
-    localStorage.setItem(PREFIX + file, text);
+    if (!file.endsWith('.tmp')) localStorage.setItem(PREFIX + file, text);
+    cache.set(file, text);
   } catch (err) {
     throw Object.assign(new Error(`${file} lässt sich nicht speichern: ${err.message}`), { code: 'ENOSPC' });
   }

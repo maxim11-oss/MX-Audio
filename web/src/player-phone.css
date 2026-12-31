@@ -24,7 +24,6 @@
     /* Grund: ruhiger senkrechter Verlauf von der Coverfarbe nach fast Schwarz, ohne Lichtfleck (das verschwommene
        Cover als Hintergrund entfällt in NowPlaying.jsx) */
     --np-top: var(--ambient);
-    background: linear-gradient(180deg, var(--np-top) 0%, color-mix(in srgb, var(--np-top) 46%, var(--fixed-panel)) 45%, var(--fixed-panel) 80%);
   }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
@@ -156,7 +155,6 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgb(18 18 18 / 0.12) 0%, rgb(18 18 18 / 0.5) 45%, var(--fixed-panel) 82%);
   }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
@@ -164,12 +162,6 @@
   .np-aura,
   .np-depth {
     animation: np-fade var(--m-slower) var(--m-ease-out) backwards;
-  }
-}
-@media (max-width: 760px) {
-  /* Das Farbfeld bleibt, aber als Ahnung: Der ruhige Verlauf des Players trägt den Grund */
-  .np .np-aura canvas {
-    opacity: 0.35;
   }
 }
 
@@ -451,7 +443,6 @@
   }
   .np .np-cover .cover {
     border-radius: 8px;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
   }
   /* Schein in der Coverfarbe hinter dem Cover; die Deckkraft folgt dem Bass */
   .np.live .np-cover {
@@ -553,8 +544,6 @@
     gap: 2px;
   }
   .np .np-title-phone h1 {
-    font: 700 1.5rem/1.2 var(--body);
-    letter-spacing: -0.01em;
     text-align: left;
   }
 }
@@ -1127,7 +1116,6 @@
     gap: 8px;
     padding: 12px 24px calc(16px + env(safe-area-inset-bottom, 0px));
     background: color-mix(in srgb, var(--ambient) 80%, #000);
-    padding-top: calc(12px + var(--edge-top));
   }
   .np-side.open.lyrics-full > .tabs {
     display: none;
@@ -1138,7 +1126,6 @@
     height: 100dvh;
     grid-template-rows: auto auto auto minmax(0, 1fr);
     gap: 0.5rem;
-    padding-top: 0;
     border-top: 1px solid var(--line);
     border-radius: 12px 12px 0 0;
     box-shadow: 0 -10px 36px rgb(0 0 0 / 0.5);
@@ -1291,10 +1278,6 @@
     padding: 0.1rem 0;
     font-size: 1.05rem;
   }
-  .np-inline-lyrics .np-empty {
-    font-size: 0.9rem;
-    text-align: center;
-  }
   .np-side.open.lyrics-full .np-lyrics {
     padding: 12vh 0 34vh;
     mask-image: linear-gradient(transparent, #000 9%, #000 78%, transparent);
@@ -1322,10 +1305,6 @@
     font: 600 1.25rem/1.45 var(--body);
     color: #fff;
   }
-  .np-side.open.lyrics-full .np-empty {
-    align-self: center;
-    color: rgb(255 255 255 / 0.8);
-  }
   .np-inline-lyrics .np-lyrics.synced button,
   .np-inline-lyrics .np-lyrics.synced button[aria-current='true'] {
     transition: color var(--m-base) var(--m-ease-out), transform var(--m-slow) var(--m-ease-out);
@@ -1338,14 +1317,6 @@
   }
   .np .np-queue .np-row > .mono {
     display: none;
-  }
-}
-
-/* ── Songtext (leer) ─────────────────────────────────────────────────────── */
-@media (max-width: 760px) {
-  /* Dieselbe Regel steht in player.css; sie muss hier erneut nach der Regel davor stehen, die sie dort überstimmt */
-  html.touch .np-nolyrics-card .link {
-    padding-inline: 1rem;
   }
 }
 

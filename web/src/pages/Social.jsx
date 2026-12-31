@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Cover } from '../Cover.jsx';
-import { Bars, FriendActivity, isLive, useFriendsNow } from '../FriendActivity.jsx';
+import { FriendActivity, isLive, NowLine, useFriendsNow } from '../FriendActivity.jsx';
+import { LiveFace, UnreadBadge, useSteadyTint } from '../friendParts.jsx';
 import { Icon } from '../icons.jsx';
-import { useNarrow } from '../narrow.js';
+import { isNarrow, useNarrow } from '../narrow.js';
 import { MyAvatar } from '../MyAvatar.jsx';
 import { Avatar } from '../ShareSheet.jsx';
 import { acceptRequest, clearSearch, declineRequest, loadMe, removeFriend, searchUsers, sendRequest, socialErrorText, takeOwnProfile, takeWantedChat, takeWantedProfile, unblockUser, useFriends, useMyProfile, useSocialAvailable, useThreads, useUnread, useUserSearch, watchLists } from '../social.js';
+import { touchWide } from '../tablet.js';
 import { byLastMessage, clock, previewOf } from '../threadText.js';
-import { useTint } from '../tint.js';
 import { notice } from '../toast.js';
 import { PlaylistSheet } from './music/PlaylistDialogs.jsx';
 import { Backdrop } from './stats/Backdrop.jsx';
@@ -20,7 +20,7 @@ import Dialog from '../Dialog.jsx';
 // Hochformat): nur die Liste, Chat und Profil liegen als eigene Ebene darüber (natives <dialog>: Esc und die
 // Zurück-Taste von Android schließen zuerst die oberste Ebene).
 
-const portraitTouch = () => document.documentElement.classList.contains('touch') && window.matchMedia('(min-width: 761px) and (orientation: portrait)').matches;
+const portraitTouch = () => touchWide() && window.matchMedia('(orientation: portrait)').matches;
 function useSingle() {
   const narrow = useNarrow();
   const [portrait, setPortrait] = useState(portraitTouch);
@@ -44,7 +44,7 @@ export default function Social({ open }) {
   const single = useSingle();
   const { friends, loaded } = useFriends();
   const me = useMyProfile();
-  const [stack, setStack] = useState(() => (portraitTouch() || window.matchMedia('(max-width: 760px)').matches ? [] : kept));
+  const [stack, setStack] = useState(() => (portraitTouch() || isNarrow() ? [] : kept));
 
   useEffect(() => watchLists(), []);
   useEffect(() => {
@@ -154,18 +154,6 @@ function Sheet({ label, onClose, children }) {
   return <Dialog className="soc-sheet" label={label} onClose={onClose} exit="down">{children}</Dialog>;
 }
 
-// Was in der Zeile eines Freundes unter der letzten Nachricht steht, solange bei ihm Musik läuft
-function NowLine({ now }) {
-  return (
-    <small key={now.item.id} className="soc-live">
-      <Bars />
-      <span>
-        {now.item.name} · {now.item.artist}
-      </span>
-    </small>
-  );
-}
-
 function FriendList({ open, single, selected, onChat, onProfile, onOwn, own, ownOpen }) {
   const { friends, incoming, outgoing, blocked, loaded } = useFriends();
   const { threads } = useThreads();
@@ -210,10 +198,7 @@ function FriendList({ open, single, selected, onChat, onProfile, onOwn, own, own
 
   // Am Handy trägt der Kopf die Farbe des Titels, den gerade jemand hört, sonst des zuletzt gehörten
   const heard = [...playing.values()].filter((now) => now.item.hasImage);
-  const tintFrom = single ? (heard.find(isLive) || heard[0])?.item.albumId || null : null;
-  const measured = useTint(tintFrom);
-  const [tint, setTint] = useState(measured);
-  if ((measured || !tintFrom) && tint !== measured) setTint(measured);
+  const tint = useSteadyTint(single ? (heard.find(isLive) || heard[0])?.item.albumId || null : null);
 
   return (
     <div className={tint ? 'soc-list sx-tinted' : 'soc-list'} ref={root}>
@@ -356,10 +341,7 @@ function FriendList({ open, single, selected, onChat, onProfile, onOwn, own, own
             return (
               <li key={friend.id} className="soc-friend-item">
                 <button className={count > 0 ? 'soc-friend unread' : 'soc-friend'} onClick={() => onChat(friend.id)} aria-current={selected?.id === friend.id ? 'true' : undefined}>
-                  <span className={live ? 'soc-face live' : 'soc-face'}>
-                    <Avatar id={friend.id} name={friend.name} />
-                    {live && <Cover key={now.item.id} id={now.item.hasImage ? now.item.albumId : null} size={96} className="soc-face-cover" />}
-                  </span>
+                  <LiveFace id={friend.id} name={friend.name} live={live} item={live ? now.item : null} />
                   <span className="soc-who">
                     <strong>{friend.name}</strong>
                     {live && <NowLine now={now} />}
@@ -367,11 +349,7 @@ function FriendList({ open, single, selected, onChat, onProfile, onOwn, own, own
                   </span>
                   <span className="soc-meta">
                     {thread && <time className="dim">{clock(thread.last.at)}</time>}
-                    {count > 0 && (
-                      <b className="soc-count" aria-label={`${count} ungelesen`}>
-                        {count > 99 ? '99+' : count}
-                      </b>
-                    )}
+                    <UnreadBadge n={count} />
                   </span>
                 </button>
                 {/* Liegt über dem Bild der Zeile: ein Tipp aufs Bild öffnet das Profil, der Rest der Zeile den Chat */}

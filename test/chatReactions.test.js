@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { arrivals, createOutbox } from '../web/src/chatOutbox.js';
 import { dayLabel, sameGroup } from '../web/src/pages/chatTime.js';
 const source = fs.readFileSync(new URL('../web/src/pages/Chat.jsx', import.meta.url), 'utf8');
-const body = source.slice(source.indexOf('export function reactionsOf'), source.indexOf('const time = '));
+const body = source.slice(source.indexOf('export function reactionsOf'), source.indexOf('export default function Chat'));
 const reactionsOf = new Function(`${body.replace('export ', '')}; return reactionsOf;`)();
 
 test('Reaktionen: je Person die letzte, leeres Zeichen nimmt zurück', () => {

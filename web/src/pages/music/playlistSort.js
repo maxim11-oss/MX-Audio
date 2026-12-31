@@ -1,4 +1,6 @@
 // Sortierung von Playlists und Favoriten
+import { useState } from 'react';
+import { forget, store, stored } from '../../player/storage.js';
 import { compareNames } from '../../sortName.js';
 
 // Sortierung der Playlist-Ansicht (nur die Anzeige; die Playlist selbst in Jellyfin bleibt, wie sie ist).
@@ -11,15 +13,24 @@ export const PLAYLIST_SORTS = {
   album: { label: 'Album', get: (t) => t.Album || '' },
   duration: { label: 'Dauer', get: (t) => t.RunTimeTicks || 0 },
 };
-export const playlistSortKey = (id) => `musikapp.playlistSort.${id}`;
-export function readPlaylistSort(id) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(playlistSortKey(id)) || 'null');
-    if (saved && saved.by in PLAYLIST_SORTS && saved.by !== 'custom') return { id, by: saved.by, desc: Boolean(saved.desc) };
-  } catch {
-    // Kein Speicher oder kaputter Wert: Eigene Reihenfolge
-  }
-  return { id, by: 'custom', desc: false };
+const sortKey = (id) => `musikapp.playlistSort.${id}`;
+// fallback: die Vorgabe, solange nichts gemerkt ist
+function readSort(id, fallback) {
+  const saved = stored(sortKey(id), null);
+  return saved && saved.by in PLAYLIST_SORTS && saved.by !== 'custom' ? { id, by: saved.by, desc: Boolean(saved.desc) } : { id, by: fallback, desc: false };
+}
+// [Sortierung, wählen]: Dieselbe noch einmal dreht die Richtung (nicht die eigene Reihenfolge). Die Vorgabe wird nicht gespeichert.
+export function usePlaylistSort(id, fallback = 'custom') {
+  const [state, setState] = useState(() => readSort(id, fallback));
+  // Wechselt die Playlist, gilt die gemerkte der neuen
+  const sort = state.id === id ? state : readSort(id, fallback);
+  const choose = (by) => {
+    const desc = by !== 'custom' && sort.by === by && !sort.desc;
+    setState({ id, by, desc });
+    if (by === fallback && !desc) forget(sortKey(id));
+    else store(sortKey(id), { by, desc });
+  };
+  return [sort, choose];
 }
 export function sortPlaylistRows(rows, { by, desc }) {
   const sort = PLAYLIST_SORTS[by];

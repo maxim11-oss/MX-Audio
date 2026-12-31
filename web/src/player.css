@@ -46,11 +46,6 @@
     transform: scale(0.98);
   }
 }
-@keyframes np-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-}
 @keyframes np-marquee {
   0%,
   15% {
@@ -101,8 +96,6 @@
   --panel-2: hsl(var(--hue) calc(16% * var(--sat)) 12.5%);
   --line: hsl(var(--hue) calc(15% * var(--sat)) 17.5%);
   --ink: hsl(var(--hue) calc(40% * var(--sat)) 100%);
-  --dim: hsl(var(--hue) calc(14% * var(--sat)) 70%);
-  --faint: hsl(var(--hue) calc(12% * var(--sat)) 65%);
   --deep: hsl(var(--hue) calc(20% * var(--sat)) 5%);
   --on-accent: hsl(var(--hue) calc(50% * var(--sat)) 6%);
   --field-line: hsl(var(--hue) calc(10% * var(--sat)) 45%);
@@ -402,11 +395,6 @@ body.mx-remote .np .np-extras [data-local-only] {
 }
 
 /* ── Songtext ────────────────────────────────────────────────────────────── */
-.np-empty {
-  align-self: center;
-  color: color-mix(in srgb, var(--ink) 60%, transparent);
-  font-size: 1.1rem;
-}
 .np-lyrics {
   position: relative;
   overflow-y: auto;
@@ -465,10 +453,6 @@ body.mx-remote .np .np-extras [data-local-only] {
 .lyrics-dock .np-lyrics.synced button {
   font-size: 1.3rem;
 }
-.lyrics-dock .np-empty {
-  padding: 0 1.25rem;
-  color: var(--dim);
-}
 /* Songtext wie bei Beautiful Lyrics: Die Zeile, die gerade läuft, wird groß, und wenn sie vorbei ist, wieder klein.
    Nur über transform: Die Zeilen darunter rücken dabei nicht, das Mitscrollen (NowPlaying.jsx) bleibt ruhig.
    Gilt überall, wo der Songtext mitläuft: großer Player, Vollbild am Handy, Songtext neben dem Cover, Leiste am PC,
@@ -511,46 +495,6 @@ body.mx-remote .np .np-extras [data-local-only] {
   justify-content: center;
   padding-bottom: 12vh;
 }
-.np-nolyrics-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 1.75rem 1.25rem;
-  border-radius: 12px;
-  text-align: center;
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-}
-.np-nolyrics-icon {
-  display: grid;
-  place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  margin-bottom: 0.5rem;
-  border-radius: 50%;
-  color: color-mix(in srgb, var(--ink) 70%, transparent);
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-}
-.np-nolyrics-card strong {
-  font-size: 1.15rem;
-}
-.np-nolyrics-card small {
-  color: color-mix(in srgb, var(--ink) 60%, transparent);
-  font-size: 0.9rem;
-}
-.np-nolyrics-card .link {
-  margin-top: 0.5rem;
-}
-.np-nolyrics-title {
-  margin: 0.25rem 0.6rem -0.75rem;
-  font-size: 1rem;
-  letter-spacing: 0.02em;
-  color: color-mix(in srgb, var(--ink) 70%, transparent);
-}
-html.touch .np-nolyrics-card .link {
-  min-height: 44px;
-  padding-inline: 1rem;
-}
 
 /* ── Warteschlange ───────────────────────────────────────────────────────── */
 .np-queue {
@@ -580,10 +524,6 @@ html.touch .np-nolyrics-card .link {
 }
 .np-queue strong {
   font-weight: 500;
-}
-.np-queue small,
-.np-queue .mono {
-  color: color-mix(in srgb, var(--ink) 60%, transparent);
 }
 .np-queue-wrap {
   display: flex;

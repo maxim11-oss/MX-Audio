@@ -57,7 +57,7 @@ const names = (people) => {
   if (list.length <= 2) return list.join(' und ');
   return `${list[0]}, ${list[1]} und ${list.length - 2} weitere`;
 };
-const songs = (n) => (n === 1 ? '1 Titel hinzugefügt' : `${n} Titel hinzugefügt`);
+const songs = (n) => `${n} Titel hinzugefügt`;
 
 // Die Zeile im Kopf: bis zu drei Profilbilder, dazu die Namen (Ersteller zuerst, dann Mitwirkende)
 export function PlaylistPeople({ data, onOpen }) {

@@ -223,7 +223,7 @@ test('/library: Liste auf der Platte, nach dem Neustart ohne Jellyfin; fresh hol
     assert.deepEqual(list.tracks.map((track) => track.title), ['Titel 1', 'Titel 2', 'Titel 3']);
     assert.deepEqual(Object.keys(list.tracks[0]), ['id', 'title', 'artist', 'album']);
     assert.equal(first.seen.length, 1);
-    assert.ok(first.seen[0].includes('limit=200000'));
+    assert.ok(first.seen[0].includes('limit=2000&') || first.seen[0].endsWith('limit=2000'));
     assert.equal(fs.existsSync(path.join(dataDir, 'versions.json')), true);
   } finally {
     first.close();

@@ -47,10 +47,10 @@ final class StatsWidgetPainter {
     private final Typeface semibold;
     private final Typeface bold;
 
-    StatsWidgetPainter(Context context, StatsWidgetData data, int widthPx, int heightPx) {
+    StatsWidgetPainter(Context context, StatsWidgetData data, Bitmap cover, int widthPx, int heightPx) {
         this.context = context;
         this.data = data;
-        cover = StatsWidgetData.cover(context);
+        this.cover = cover;
         bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
         canvas = new Canvas(bitmap);
         float density = Math.min(context.getResources().getDisplayMetrics().density, StatsWidget.MAX_DENSITY);

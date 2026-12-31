@@ -30,12 +30,7 @@ export function useProgress() {
   const store = useContext(ProgressContext);
   return useSyncExternalStore(store.subscribe, store.get);
 }
-// Nur ein Ausschnitt, etwa die laufende Songtextzeile: zeichnet erst neu, wenn sich dieser Wert ändert (einfacher Wert)
-export function useProgressValue(select) {
-  const store = useContext(ProgressContext);
-  return useSyncExternalStore(store.subscribe, () => select(store.get()));
-}
-// Der Speicher selbst, für Anzeigen, die direkt ins Element schreiben
+// Der Speicher selbst, für Anzeigen, die nicht bei jeder neuen Stelle zeichnen (laufende Songtextzeile, lyricsData.js)
 export const useProgressStore = () => useContext(ProgressContext);
 
 // Speicher für usePlayerValue: hält den aktuellen Stand und sagt den Abonnenten Bescheid, sobald er sich ändert.

@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
-import { isNative } from '../api.js';
+import { useEffect, useState } from 'react';
 import Dialog from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import { saveImage } from '../native/shareImage.js';
@@ -21,6 +20,9 @@ function chatImage(canvas) {
   throw new Error('Bild zu groß');
 }
 
+// Erst das fertige PNG wird zum Bild; kodiert wird neben der Oberfläche her (toBlob), nicht in ihr
+const encode = (canvas) => new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('kein Bild'))), 'image/png'));
+
 export default function CardShare({ card, format, onClose }) {
   const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState([]);
@@ -32,11 +34,30 @@ export default function CardShare({ card, format, onClose }) {
   // Was beim ganzen Rückblick im Chat zu sehen ist: das Schlussbild „Mein Jahr in Musik“ (Vorschau zeigt, was ankommt)
   const showPoster = picking && whole && Boolean(card.poster);
   const orientation = picking ? 'portrait' : format;
-  const current = useMemo(() => card.make(orientation), [card, orientation]);
-  const poster = useMemo(() => orientation === 'portrait' && card.poster?.('portrait'), [card, orientation]);
-  const canvas = showPoster ? poster : current;
-  const src = useMemo(() => canvas.toDataURL('image/png'), [canvas]);
-  const tone = useMemo(() => paletteOf(canvas)?.deep, [canvas]);
+  // Gezeichnet und kodiert wird jede Ansicht erst, wenn sie zu sehen ist, und nur einmal
+  const view = showPoster ? 'poster' : orientation;
+  const [views] = useState(() => new Map());
+  if (!views.has(view)) {
+    const canvas = showPoster ? card.poster('portrait') : card.make(orientation);
+    views.set(view, { canvas, file: encode(canvas), tone: paletteOf(canvas)?.deep });
+  }
+  const { canvas, file, tone } = views.get(view);
+  // Das alte Bild bleibt stehen, bis das neue da ist, außer es hat das falsche Format
+  const [shown, setShown] = useState(null);
+  const preview = shown?.orientation === orientation ? shown : null;
+  useEffect(() => {
+    let alive = true;
+    file.then(
+      (blob) => alive && setShown({ view, orientation, src: URL.createObjectURL(blob) }),
+      () => alive && setError('Das Bild konnte nicht erstellt werden.')
+    );
+    return () => {
+      alive = false;
+    };
+  }, [file, view, orientation]);
+  useEffect(() => () => {
+    if (shown) URL.revokeObjectURL(shown.src);
+  }, [shown]);
   const { friends, loaded } = useFriends();
   const available = useSocialAvailable();
   const [height, setHeight] = useState(window.visualViewport?.height);
@@ -59,16 +80,7 @@ export default function CardShare({ card, format, onClose }) {
   const save = async () => {
     setBusy(true);
     try {
-      if (isNative) {
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve));
-        if (!blob) throw new Error();
-        await saveImage(blob, card.name);
-      } else {
-        const link = Object.assign(document.createElement('a'), { href: src, download: card.name });
-        document.body.append(link);
-        link.click();
-        link.remove();
-      }
+      await saveImage(await file, card.name);
       onClose();
     } catch {
       setError('Speichern hat nicht geklappt.');
@@ -106,7 +118,7 @@ export default function CardShare({ card, format, onClose }) {
           {picking ? 'In MX Audio senden' : 'Karte teilen'}
           <button onClick={back} aria-label={picking ? 'Zurück' : 'Schließen'} disabled={busy}><Icon name="chevron-down" /></button>
         </div>
-        <div className="ws-preview"><img key={showPoster ? 'poster' : orientation} src={src} alt={showPoster ? 'Dein ganzer Rückblick' : 'Deine Rückblick-Karte'} /></div>
+        <div className="ws-preview">{preview && <img key={preview.view} src={preview.src} alt={preview.view === 'poster' ? 'Dein ganzer Rückblick' : 'Deine Rückblick-Karte'} />}</div>
         {error && <div role="alert">{error}</div>}
         {picking ? (
           <div className="ws-compose">

@@ -6,7 +6,6 @@ import { songView, usePlaySongs } from './data.js';
 // SongDNA, gemeinsame Bausteine der Seiten und des Netzes: Überschrift, Rollengruppen, Kulisse, Gesicht,
 // Songliste, „Abspielen“
 
-export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // Überschrift: lange Namen eine Stufe kleiner (dna.css .long), damit sie nicht über vier Zeilen laufen
 const LONG_TITLE = 32;
 // Noch längere (Zusätze wie „Extended Radio Edit Remastered 2024“) eine weitere Stufe kleiner: In 17 Zeilen am Handy

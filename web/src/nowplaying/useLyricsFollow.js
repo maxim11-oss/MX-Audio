@@ -31,6 +31,8 @@ export function useLyricsFollow(boxRef, { active, anchor, playing, ready }) {
     // Weite Sprünge kommen aus der Nähe statt durch den ganzen Text zu rasen
     const shift = Math.max(-height * 0.6, Math.min(height * 0.6, to - from));
     const reach = Math.abs(shift) + 40;
+    // Erst alles messen, dann bewegen
+    const lines = [];
     let below = 0;
     for (let i = 0; i < box.children.length; i++) {
       const line = box.children[i];
@@ -38,8 +40,9 @@ export function useLyricsFollow(boxRef, { active, anchor, playing, ready }) {
       if (top > height + reach) break;
       if (top + line.offsetHeight < -reach) continue;
       if (shift > 0 && i > live.current.active) below = Math.min(below + 1, 7);
-      glideFrom(line, shift, { duration: MS.slower, delay: below * STEP_MS, easing: EASE.inOut, always: true });
+      lines.push([line, below * STEP_MS]);
     }
+    for (const [line, delay] of lines) glideFrom(line, shift, { duration: MS.slower, delay, easing: EASE.inOut, always: true });
   };
 
   const follow = (smooth = true) => {

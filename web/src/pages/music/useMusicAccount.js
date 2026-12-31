@@ -2,6 +2,7 @@
 // Die Reihenfolge der Effekte ist dieselbe wie vorher in Music().
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api.js';
+import { forget, store, stored } from '../../player/storage.js';
 import { RETRY } from './loading.jsx';
 import { refreshDevices } from '../../devices.js';
 import { afterFirstScreenIn } from '../../startGate.js';
@@ -13,20 +14,12 @@ import { resumeJam, resetJam } from '../../jam.js';
 // Servers samt Leiste oben ins Bild zu springen. Die echte Antwort ersetzt ihn kurz darauf.
 const LAST = 'musikapp.lastStatus';
 function remembered() {
-  try {
-    const last = JSON.parse(localStorage.getItem(LAST) || 'null');
-    return last?.connected ? { connected: true, userName: last.userName || null, remembered: true } : null;
-  } catch {
-    return null;
-  }
+  const last = stored(LAST, null);
+  return last?.connected ? { connected: true, userName: last.userName || null, remembered: true } : null;
 }
 function remember(status) {
-  try {
-    if (status?.connected) localStorage.setItem(LAST, JSON.stringify({ connected: true, userName: status.userName || null }));
-    else localStorage.removeItem(LAST);
-  } catch {
-    // ohne Speicher eben wie früher
-  }
+  if (status?.connected) store(LAST, { connected: true, userName: status.userName || null });
+  else forget(LAST);
 }
 
 export function useMusicAccount(tab, setTab) {

@@ -4,6 +4,7 @@ import { fromArtist } from '../../playsFrom.js';
 import { jf } from '../../api.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
+import { plural } from '../../format.js';
 import { useNarrow } from '../../narrow.js';
 import { toTrack, usePlayerActions } from '../../player.jsx';
 import { isSingleOrEp } from '../../albumKind.js';
@@ -22,8 +23,8 @@ import { MissingAlbums } from './lazy.js';
 function artistCounts(albums, singles) {
   // Nullen fallen weg; bei reinen Gastauftritten (beides 0) gibt es keine Zeile
   return [
-    albums > 0 && `${albums} ${albums === 1 ? 'Album' : 'Alben'}`,
-    singles > 0 && (singles === 1 ? '1 Single oder EP' : `${singles} Singles und EPs`),
+    albums > 0 && plural(albums, 'Album', 'Alben'),
+    singles > 0 && plural(singles, 'Single oder EP', 'Singles und EPs'),
   ].filter(Boolean);
 }
 

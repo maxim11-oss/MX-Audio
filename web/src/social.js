@@ -1,7 +1,8 @@
-import { useSyncExternalStore } from 'react';
 import { isNative, reachability } from './api.js';
+import { createStore } from './createStore.js';
+import { storedText, storeText } from './player/storage.js';
 import { createTakt } from './takt.js';
-import { sleep } from './util.js';
+import { randomId, sleep } from './util.js';
 
 // Freunde, Chat und Profil: Store und Aktionen für die Oberfläche. Der Dienst (social/) steht hinter der Durchleitung
 // /music/social/* (server/friends.js, dort /v1/*). Wo die Funktion fehlt, bleibt alles still: keine Fehlermeldungen.
@@ -74,17 +75,9 @@ const initial = () => ({
   profiles: {},
   chats: {},
 });
-let snapshot = initial();
-const listeners = new Set();
-function set(patch) {
-  snapshot = { ...snapshot, ...patch };
-  listeners.forEach((listener) => listener());
-}
-const subscribe = (listener) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
-const use = (select) => useSyncExternalStore(subscribe, () => select(snapshot));
+const store = createStore(initial());
+const set = (patch) => store.set({ ...store.get(), ...patch });
+const { use } = store;
 
 export const useSocialAvailable = () => use((s) => s.available);
 export const useMyProfile = () => use((s) => s.me);
@@ -261,14 +254,14 @@ function unavailableSeen() {
     unavailableCount += 1;
   }
   trouble({ status: 503 });
-  if (snapshot.available !== true || unavailableCount >= 3) set({ available: false });
+  if (store.get().available !== true || unavailableCount >= 3) set({ available: false });
   replan();
 }
 function availableSeen() {
   unavailableCount = 0;
   unavailableAt = 0;
   everAvailable = true;
-  if (snapshot.available === true) return;
+  if (store.get().available === true) return;
   set({ available: true });
   replan();
 }
@@ -295,13 +288,13 @@ const ok = (id) => {
 const listOf = (data) => (Array.isArray(data) ? data : Array.isArray(data?.messages) ? data.messages : []);
 
 // ── Ungelesen, Listen, eigenes Profil ────────────────────────
+// Gleicher Inhalt behält sein Objekt, dann zeichnet niemand neu
+const keep = (name, next) => (JSON.stringify(store.get()[name]) === JSON.stringify(next) ? store.get()[name] : next);
 export async function refreshUnread() {
   const data = await quiet('/unread');
   if (!data) return;
   availableSeen();
-  const next = { total: Number(data.total) || 0, byFriend: data.byFriend || {} };
-  const old = snapshot.unread;
-  if (old.total !== next.total || JSON.stringify(old.byFriend) !== JSON.stringify(next.byFriend)) set({ unread: next });
+  set({ unread: keep('unread', { total: Number(data.total) || 0, byFriend: data.byFriend || {} }) });
 }
 
 let listsTurn = 0;
@@ -312,9 +305,9 @@ export async function refreshLists() {
   const [friends, threads, shares] = await Promise.all([quiet('/friends'), quiet('/threads'), quiet('/shares')]);
   if (turn !== listsTurn) return;
   const patch = {};
-  if (friends) patch.friends = { friends: friends.friends || [], incoming: friends.incoming || [], outgoing: friends.outgoing || [], blocked: friends.blocked || [], loaded: true };
-  if (threads) patch.threads = { threads: Array.isArray(threads) ? threads : threads.threads || [], loaded: true };
-  if (shares) patch.shares = { outgoing: shares.outgoing || [], incoming: shares.incoming || [], loaded: true };
+  if (friends) patch.friends = keep('friends', { friends: friends.friends || [], incoming: friends.incoming || [], outgoing: friends.outgoing || [], blocked: friends.blocked || [], loaded: true });
+  if (threads) patch.threads = keep('threads', { threads: Array.isArray(threads) ? threads : threads.threads || [], loaded: true });
+  if (shares) patch.shares = keep('shares', { outgoing: shares.outgoing || [], incoming: shares.incoming || [], loaded: true });
   if (friends || threads || shares) {
     availableSeen();
     set(patch);
@@ -351,7 +344,7 @@ export function searchUsers(text) {
     set({ search: { query, results: [], loading: false, error: null } });
     return Promise.resolve([]);
   }
-  set({ search: { ...snapshot.search, query, loading: true, error: null } });
+  set({ search: { ...store.get().search, query, loading: true, error: null } });
   return new Promise((resolve) => {
     searchTimer = setTimeout(async () => {
       searchAbort = new AbortController();
@@ -362,7 +355,7 @@ export function searchUsers(text) {
         set({ search: { query, results, loading: false, error: null } });
         resolve(results);
       } catch (err) {
-        if (turn === searchTurn && err?.name !== 'AbortError') set({ search: { query, results: [], loading: false, error: snapshot.available === false ? null : socialErrorText(err) } });
+        if (turn === searchTurn && err?.name !== 'AbortError') set({ search: { query, results: [], loading: false, error: store.get().available === false ? null : socialErrorText(err) } });
         resolve([]);
       }
     }, 300);
@@ -392,9 +385,9 @@ export const unblockUser = (userId) => after(act(`/blocks/${ok(userId)}`, { meth
 
 function dropChat(friendId) {
   if (openId === friendId) closeChat();
-  const chats = { ...snapshot.chats };
+  const chats = { ...store.get().chats };
   delete chats[friendId];
-  const profiles = { ...snapshot.profiles };
+  const profiles = { ...store.get().profiles };
   delete profiles[friendId];
   set({ chats, profiles });
 }
@@ -402,19 +395,19 @@ function dropChat(friendId) {
 // ── Profile ──────────────────────────────────────────────────
 export async function loadProfile(id) {
   ok(id);
-  const old = snapshot.profiles[id];
-  set({ profiles: { ...snapshot.profiles, [id]: { ...old, loading: true, error: null } } });
+  const old = store.get().profiles[id];
+  set({ profiles: { ...store.get().profiles, [id]: { ...old, loading: true, error: null } } });
   try {
     const profile = await act(`/profiles/${id}`);
     // Verlauf und Top des Monats sind nur sichtbar, wenn das Profil sie freigibt. Ein älterer Dienst kennt showTop
     // und /top nicht (profile.showTop fehlt): Dann gibt es den Bereich nicht.
     // Dasselbe gilt für „Was wir gemeinsam hören“ (/common, nur bei Freunden): Fehlt die Route (alter Dienst, 404) oder
     // scheitert sie, gibt es den Abschnitt nicht.
-    const own = snapshot.me.profile?.id === id;
+    const own = store.get().me.profile?.id === id;
     // Der Kopf steht sofort; Verlauf, Top und „Gemeinsam“ füllen sich einzeln, sobald sie da sind. Vorher wartete das
     // Profil auf alle drei, und „Gemeinsam“ braucht kalt gut 4 s (alle Wiedergaben aller Konten, gemessen 18.12.).
     // Bis dahin bleibt stehen, was vom letzten Öffnen bekannt ist.
-    const patch = (change) => set({ profiles: { ...snapshot.profiles, [id]: { ...snapshot.profiles[id], ...change } } });
+    const patch = (change) => set({ profiles: { ...store.get().profiles, [id]: { ...store.get().profiles[id], ...change } } });
     patch({ profile, loading: true, error: null });
     const part = (wanted, path, take) =>
       wanted
@@ -434,7 +427,7 @@ export async function loadProfile(id) {
     patch({ loading: false, error: null });
     return profile;
   } catch (err) {
-    set({ profiles: { ...snapshot.profiles, [id]: { ...old, loading: false, gone: err?.status === 404, error: socialErrorText(err) } } });
+    set({ profiles: { ...store.get().profiles, [id]: { ...old, loading: false, gone: err?.status === 404, error: socialErrorText(err) } } });
     throw err;
   }
 }
@@ -453,9 +446,9 @@ function merge(list, incoming) {
   if (!changed) return list;
   return [...seen.values()].sort((a, b) => (typeof idOf(a) === 'number' && typeof idOf(b) === 'number' ? idOf(a) - idOf(b) : String(idOf(a)).localeCompare(String(idOf(b)))));
 }
-const chatOf = (friendId) => snapshot.chats[friendId] || { messages: [], loading: false, sending: false, error: null };
+const chatOf = (friendId) => store.get().chats[friendId] || { messages: [], loading: false, sending: false, error: null };
 function setChat(friendId, patch) {
-  set({ chats: { ...snapshot.chats, [friendId]: { ...chatOf(friendId), ...patch } } });
+  set({ chats: { ...store.get().chats, [friendId]: { ...chatOf(friendId), ...patch } } });
 }
 // Erste Seite beim Öffnen: die neuesten Nachrichten. Schließt der zwischengespeicherte Verlauf nicht daran an
 // (inzwischen sehr viel Neues), wird er ersetzt, damit keine Lücke in der Mitte entsteht.
@@ -507,10 +500,10 @@ let readTimer = null;
 export async function markRead(friendId) {
   ok(friendId);
   await act(`/threads/${friendId}/read`, { method: 'POST', body: {} });
-  const byFriend = { ...snapshot.unread.byFriend };
+  const byFriend = { ...store.get().unread.byFriend };
   const cleared = Number(byFriend[friendId]) || 0;
   delete byFriend[friendId];
-  if (cleared) set({ unread: { total: Math.max(0, snapshot.unread.total - cleared), byFriend } });
+  if (cleared) set({ unread: { total: Math.max(0, store.get().unread.total - cleared), byFriend } });
 }
 const markReadLater = (friendId) => {
   clearTimeout(readTimer);
@@ -522,12 +515,11 @@ const markReadLater = (friendId) => {
 // Ältere Dienste übergehen das Feld.
 const RESEND_MS = 10 * 60000;
 const unsure = new Map(); // Freund → { same, cid, at }
-const newCid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 async function post(friendId, content, endpoint = 'messages') {
   ok(friendId);
   const same = JSON.stringify([endpoint, content]);
   const old = unsure.get(friendId);
-  const cid = old?.same === same && Date.now() - old.at < RESEND_MS ? old.cid : newCid();
+  const cid = old?.same === same && Date.now() - old.at < RESEND_MS ? old.cid : randomId();
   const body = { ...content, cid };
   setChat(friendId, { sending: true, error: null });
   try {
@@ -668,7 +660,7 @@ export const PLAYLIST_MEMBERS_CHANGED = 'app:playlist-members';
 // Nach dem Hinzufügen zu einer Playlist, die ein Freund mit mir teilt: dem Dienst melden, damit „Geteilt mit“ zählt,
 // wer wie viele Titel beigetragen hat. Bei eigenen und ungeteilten Playlists passiert nichts; Fehler bleiben still.
 export function noteAdded(playlistId, count) {
-  if (!count || !snapshot.shares.incoming.some((share) => share.playlistId === playlistId && share.canEdit)) return;
+  if (!count || !store.get().shares.incoming.some((share) => share.playlistId === playlistId && share.canEdit)) return;
   act(`/playlists/${ok(playlistId)}/added`, { method: 'POST', body: { count: Math.min(500, count) } })
     .then(() => window.dispatchEvent(new CustomEvent(PLAYLIST_MEMBERS_CHANGED, { detail: playlistId })))
     .catch(() => {});
@@ -681,20 +673,8 @@ export async function revokeShare(shareId) {
 
 // ── Hinweis zum Klartext beim ersten Öffnen (je Konto) ───────
 const NOTICE_KEY = 'musikapp.chatNoticeSeen';
-export function chatNoticeSeen(account) {
-  try {
-    return Boolean(account) && localStorage.getItem(`${NOTICE_KEY}.${account}`) === '1';
-  } catch {
-    return false;
-  }
-}
-export function markChatNoticeSeen(account) {
-  try {
-    localStorage.setItem(`${NOTICE_KEY}.${account}`, '1');
-  } catch {
-    // Ohne Speicher kommt der Hinweis beim nächsten Start wieder
-  }
-}
+export const chatNoticeSeen = (account) => Boolean(account) && storedText(`${NOTICE_KEY}.${account}`) === '1';
+export const markChatNoticeSeen = (account) => storeText(`${NOTICE_KEY}.${account}`, '1');
 
 // ── Takt ─────────────────────────────────────────────────────
 let listWatchers = 0;
@@ -718,25 +698,25 @@ export function startSocial() {
   const tick = (force = false) => {
     if (stopped || document.hidden || Date.now() < pausedUntil) return;
     const now = Date.now();
-    if (snapshot.available === false) {
+    if (store.get().available === false) {
       if (force || now - checkAt >= (everAvailable ? RETURN_MS : RECHECK_MS)) {
         checkAt = now;
         refreshUnread();
       }
       return;
     }
-    if (snapshot.available === null && now - checkAt < 10000 && !force) return;
-    if (force || now - badgeAt >= BADGE_MS || snapshot.available === null) {
+    if (store.get().available === null && now - checkAt < 10000 && !force) return;
+    if (force || now - badgeAt >= BADGE_MS || store.get().available === null) {
       badgeAt = checkAt = now;
       refreshUnread();
     }
-    if (listWatchers > 0 && snapshot.available === true && (force || now - listsAt >= LISTS_MS)) refreshLists();
+    if (listWatchers > 0 && store.get().available === true && (force || now - listsAt >= LISTS_MS)) refreshLists();
   };
   // Schläft bis zum nächsten Termin (takt.js) statt alle drei Sekunden nachzusehen; im Hintergrund gibt es keinen
   const nextIn = () => {
     if (document.hidden) return null;
     const now = Date.now();
-    const due = snapshot.available === false ? checkAt + (everAvailable ? RETURN_MS : RECHECK_MS) : snapshot.available === null ? checkAt + 10000 : Math.min(badgeAt + BADGE_MS, listWatchers > 0 ? listsAt + LISTS_MS : Infinity);
+    const due = store.get().available === false ? checkAt + (everAvailable ? RETURN_MS : RECHECK_MS) : store.get().available === null ? checkAt + 10000 : Math.min(badgeAt + BADGE_MS, listWatchers > 0 ? listsAt + LISTS_MS : Infinity);
     return Math.max(due, pausedUntil) - now;
   };
   const takt = createTakt({ nextIn, tick });
@@ -744,14 +724,14 @@ export function startSocial() {
   // Kommt das Fenster zurück, ist der Stand sofort fällig (außer der Dienst fehlt: dann bleibt es beim Takt)
   const onVisibility = () => {
     if (document.hidden) abortAll();
-    else tick(snapshot.available !== false);
+    else tick(store.get().available !== false);
     takt.plan();
   };
   document.addEventListener('visibilitychange', onVisibility);
   // Das Netz ist zurück: nicht bis zum Ende einer minutenlangen Pause warten
   const onReturn = (event) => {
     if (event.type === 'app:reachability' && event.detail !== true) return;
-    if (!pausedUntil && snapshot.available !== false) return;
+    if (!pausedUntil && store.get().available !== false) return;
     healthy();
     tick(true);
     takt.plan();
@@ -778,8 +758,7 @@ export function startSocial() {
     unavailableCount = 0;
     unavailableAt = 0;
     everAvailable = false;
-    snapshot = initial();
-    listeners.forEach((listener) => listener());
+    store.set(initial());
   };
 }
 

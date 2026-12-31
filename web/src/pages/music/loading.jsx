@@ -1,5 +1,6 @@
 // Hooks zum Laden und Stückeln von Listen, gemeinsam für die Ansichten der Musikseite
 import { useEffect, useRef, useState } from 'react';
+import { onReturn } from '../../onReturn.js';
 import { jf, jfRemembered } from '../../api.js';
 import { afterFirstScreenDelay, firstScreenReached } from '../../startGate.js';
 
@@ -88,17 +89,10 @@ export function useReturns(active) {
   const seen = useRef(false);
   useEffect(() => {
     if (!active) return undefined;
-    const again = () => {
-      if (document.visibilityState === 'visible') setCount((n) => n + 1);
-    };
-    if (seen.current) again();
+    const again = () => setCount((n) => n + 1);
+    if (seen.current && document.visibilityState === 'visible') again();
     seen.current = true;
-    window.addEventListener('focus', again);
-    document.addEventListener('visibilitychange', again);
-    return () => {
-      window.removeEventListener('focus', again);
-      document.removeEventListener('visibilitychange', again);
-    };
+    return onReturn(again);
   }, [active]);
   return count;
 }

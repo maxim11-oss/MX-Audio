@@ -27,7 +27,7 @@ import java.util.Set;
  *
  * Die Musik spielt in der WebView der App. Darum fragt der Dienst die Listen über AutoPlugin beim Web an und gibt
  * alle Befehle (Play, Weiter, „diesen Titel abspielen“, Sprachsuche) dorthin weiter. Das Web spiegelt umgekehrt Titel,
- * Cover und Stand in diese Sitzung (setNow/setState). Läuft die App nicht, zeigt das Auto einen Hinweis;
+ * Cover (SafeMediaSessionPlugin) und Stand (AutoPlugin) in diese Sitzung. Läuft die App nicht, zeigt das Auto einen Hinweis;
  * sobald sie startet, lädt es von selbst neu (appStarted).
  *
  * Eine eigene, feste Sitzung: Die des Media-Session-Plugins entsteht nur während der Wiedergabe neu, ein
@@ -228,16 +228,6 @@ public class AutoBrowserService extends MediaBrowserServiceCompat {
             album = newAlbum;
             artwork = newArtwork;
             durationMs = newDuration;
-            AutoBrowserService service = instance;
-            if (service != null) service.applyMeta();
-        });
-    }
-
-    static void setArtwork(String forTitle, Bitmap newArtwork) {
-        main.post(() -> {
-            // Ein neuerer Titel hat inzwischen übernommen
-            if (!forTitle.equals(title)) return;
-            artwork = newArtwork;
             AutoBrowserService service = instance;
             if (service != null) service.applyMeta();
         });

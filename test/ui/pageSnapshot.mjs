@@ -1,5 +1,5 @@
 // Stil-Schnappschuss der Seiten (Geschwister von styleSnapshot.mjs, der den großen Player abdeckt): nimmt für Startseite,
-// Suche, Bibliothek, Album, Statistik (Ich/Freunde), Zuletzt gehört, Freunde, Profil (eigenes und das eines Freundes),
+// Suche, Bibliothek, Album, Playlist, Künstler, Statistik (Ich/Freunde), Zuletzt gehört, Freunde, Profil (eigenes und das eines Freundes),
 // Chat und Einstellungen auf Handy 390, Tablet 1024 (forceTablet) und PC 1400 von jedem Element im Dokument die
 // berechneten Stile auf (alle Eigenschaften, dazu ::before, ::after, ::placeholder und die Box). Dazu je Seite für bis zu
 // 24 bedienbare Elemente :hover und :focus-visible (Taste gedrückt, dann focus()), jeweils mit dem Element und seinen Kindern.
@@ -184,6 +184,20 @@ const SCENES = {
     await page.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === 'Graduation') && document.querySelectorAll('.tracks .track').length > 0`, 'Album');
     await sleep(1000);
     await capture(page, dir, 'album');
+  },
+  playlist: async (page, stack, dir) => {
+    await home(page, stack);
+    await page.eval(`import('/src/musicNav.js').then((m) => m.openInMusic(${JSON.stringify({ type: 'playlist', id: IDS.rap, name: 'RAP' })}))`);
+    await page.waitFor(`document.querySelectorAll('.tracks .track, .tracks li').length > 0 && [...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === 'RAP')`, 'Playlist');
+    await sleep(1000);
+    await capture(page, dir, 'playlist');
+  },
+  kuenstler: async (page, stack, dir) => {
+    await home(page, stack);
+    await page.eval(`import('/src/musicNav.js').then((m) => m.openInMusic(${JSON.stringify({ type: 'artist', id: IDS.kanye, name: 'Kanye West' })}))`);
+    await page.waitFor(`[...document.querySelectorAll('h1')].some((h) => h.innerText.trim() === 'Kanye West')`, 'Künstler');
+    await sleep(1500);
+    await capture(page, dir, 'kuenstler');
   },
   statistik: async (page, stack, dir) => {
     await home(page, stack);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { keep, playsText, span } from '../../format.js';
-import { WEEKDAYS, WEEKDAYS_LONG, number, dayLabel } from './common.js';
+import { count, keep, playsText, span } from '../../format.js';
+import { WEEKDAYS, WEEKDAYS_LONG, dayLabel } from './common.js';
 import { timeline } from './statsMath.js';
 import { axisMarks, scaleOf } from './scale.js';
 
@@ -70,7 +70,7 @@ export function TimeChart({ stats }) {
                 <tr key={b.date}>
                   <th scope="row">{b.label}</th>
                   <td>{span(b.seconds)}</td>
-                  <td>{number.format(b.plays)}</td>
+                  <td>{count(b.plays)}</td>
                 </tr>
               ))}
             </tbody>

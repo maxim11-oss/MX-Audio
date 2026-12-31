@@ -3,6 +3,7 @@
 // Bewegung die nächste, geht sie von der aktuellen Stelle weiter statt zu springen. always: gleitet auch bei
 // „weniger Bewegung“ (nur der Songtext, siehe songtext-plus.css).
 import { useLayoutEffect, useRef } from 'react';
+import { offsetY } from './gesture.js';
 import { EASE, MS } from './motion.js';
 import { calm } from './util.js';
 
@@ -55,9 +56,8 @@ export function useRowGlide(listRef, keys, dragging = null) {
     held.current = new Map(
       [...list.children].map((row, i) => {
         const style = getComputedStyle(row);
-        const lift = style.transform === 'none' ? 0 : new DOMMatrixReadOnly(style.transform).m42;
         const aside = style.translate === 'none' ? 0 : (parseFloat(style.translate.split(' ')[1]) || 0) * (style.translate.includes('%') ? row.offsetHeight / 100 : 1);
-        return [last.current[i], row.offsetTop + lift + aside];
+        return [last.current[i], row.offsetTop + offsetY(row) + aside];
       })
     );
   };

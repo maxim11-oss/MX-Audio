@@ -1,11 +1,16 @@
 package local.musikapp;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.util.Base64;
 import android.util.Log;
 import com.capgo.mediasession.MediaSessionPlugin;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.lang.reflect.Field;
+import org.json.JSONObject;
 
 /**
  * Das Media-Session-Plugin, ohne dass es die App beendet: Beginnt die Musik, während die App im Hintergrund ist (etwa
@@ -40,18 +45,59 @@ public class SafeMediaSessionPlugin extends MediaSessionPlugin {
         getBridge().executeOnMainThread(() -> super.setPositionState(call));
     }
 
+    /**
+     * Titel und Cover für Benachrichtigung, Sperrbildschirm und Android Auto. Das Cover wird hier im Thread der Plugins
+     * entschlüsselt, der einen Aufruf nach dem anderen abarbeitet: Ein altes Cover kommt nie nach dem neuen Titel an.
+     * Ohne Cover behält die Benachrichtigung das bisherige, bis das neue da ist; das Auto zeigt so lange keines.
+     */
     @Override
     @PluginMethod
     public void setMetadata(PluginCall call) {
+        String src = source(call.getArray("artwork"));
+        Bitmap cover = decode(src);
+        AutoBrowserService.setMeta(call.getString("title", ""), call.getString("artist", ""), call.getString("album", ""), cover, Zahl.ganz(call, "durationMs", 0));
         // Eine Adresse lädt das Plugin selbst aus dem Netz, das darf nicht auf den Haupt-Thread
-        if (loadsFromNet(call.getArray("artwork"))) super.setMetadata(call);
-        else getBridge().executeOnMainThread(() -> super.setMetadata(call));
+        if (src.startsWith("http")) {
+            super.setMetadata(call);
+            return;
+        }
+        getBridge().executeOnMainThread(() -> {
+            if (src.startsWith("data:") && putArtwork(cover)) call.getData().remove("artwork");
+            super.setMetadata(call);
+        });
     }
 
-    private static boolean loadsFromNet(JSArray artwork) {
-        for (int i = 0; artwork != null && i < artwork.length(); i++) {
-            if (artwork.optJSONObject(i) != null && artwork.optJSONObject(i).optString("src").startsWith("http")) return true;
+    /** Das fertige Bild in das private Feld des Plugins. false: Es heißt anders, dann entschlüsselt das Plugin selbst */
+    private boolean putArtwork(Bitmap cover) {
+        try {
+            Field field = MediaSessionPlugin.class.getDeclaredField("artwork");
+            field.setAccessible(true);
+            field.set(this, cover);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException err) {
+            Log.w("MediaSession", "Cover geht den langsamen Weg", err);
+            return false;
         }
-        return false;
+    }
+
+    /** Das erste Bild der Liste, leer ohne Cover */
+    private static String source(JSArray artwork) {
+        for (int i = 0; artwork != null && i < artwork.length(); i++) {
+            JSONObject image = artwork.optJSONObject(i);
+            if (image != null && image.has("src")) return image.optString("src");
+        }
+        return "";
+    }
+
+    /** Data-URL als Bild; null, wenn es keine ist oder das Bild kaputt */
+    private static Bitmap decode(String src) {
+        int comma = src.indexOf(',');
+        if (!src.startsWith("data:") || comma < 0) return null;
+        try {
+            byte[] bytes = Base64.decode(src.substring(comma + 1), Base64.DEFAULT);
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } catch (IllegalArgumentException err) {
+            return null;
+        }
     }
 }

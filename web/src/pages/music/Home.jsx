@@ -4,12 +4,11 @@ import { cover, jf } from '../../api.js';
 import { store, stored } from '../../player/storage.js';
 import { afterFirstScreenIn, firstScreenWhenCoversSettled, useAfterFirstScreen } from '../../startGate.js';
 import { Icon } from '../../icons.jsx';
-import { Cover } from '../../Cover.jsx';
 import { MixArt } from '../../MixArt.jsx';
 import { FriendActivity } from '../../FriendActivity.jsx';
 import WeekReminder from '../../WeekReminder.jsx';
 import { useNarrow } from '../../narrow.js';
-import { QuickTiles, Shelf } from '../../HomeShelf.jsx';
+import { QuickTiles, Shelf, TileOpen } from '../../HomeShelf.jsx';
 import { toTrack, usePlayerActions, usePlayerValue } from '../../player.jsx';
 import { useHeardVersion } from '../../heardPlays.js';
 import { albumOfPlaying, mergeRecent, putFirst } from '../../recentAlbums.js';
@@ -20,9 +19,11 @@ import { PlaylistSheet } from './PlaylistDialogs.jsx';
 import { AlbumGrid } from './Grids.jsx';
 import { TrackList } from './TrackList.jsx';
 import { Recommendations } from './lazy.js';
+import { PlainHead } from './DetailHead.jsx';
 import { PlayButtons } from './PlayButtons.jsx';
 import { useLibrary } from '../../library.js';
-import { dayKey, pickMixCover } from '../../mixCovers.js';
+import { dayKey } from '../../format.js';
+import { pickMixCover } from '../../mixCovers.js';
 import { followedArtists, newFromArtists } from '../../newReleases.js';
 
 // Aus den zuletzt gehörten Titeln die Alben ableiten, jedes nur einmal
@@ -156,10 +157,7 @@ function QuickAccess({ albums, open }) {
   return (
     <div className="quick">
       {shown.map((tile) => (
-        <button key={`${tile.type}-${tile.id}`} className="quick-tile" onClick={(e) => open(tile, e.currentTarget.querySelector('.cover'))}>
-          <Cover id={tile.imageId} size={120} />
-          <span>{tile.name}</span>
-        </button>
+        <TileOpen key={`${tile.type}-${tile.id}`} className="quick-tile" tile={tile} open={open} />
       ))}
     </div>
   );
@@ -331,14 +329,9 @@ export function History() {
   const { data, error } = useJf('Items', { ...PLAYED, sortBy: 'DatePlayed', limit: 150 }, [], false, refresh);
   return (
     <>
-      <header className="detail plain dd-head">
-        <div>
-          <h1>Zuletzt gehört</h1>
-          <p className="detail-meta">{data ? `${data.Items.length} Titel` : 'Titel'}</p>
-          {data && <p className="dd-meta">{data.Items.length} Titel</p>}
-          <PlayButtons items={data?.Items || []} from={{ label: 'Aus deinem Verlauf', name: 'Zuletzt gehört' }} />
-        </div>
-      </header>
+      <PlainHead title="Zuletzt gehört" meta={data ? `${data.Items.length} Titel` : 'Titel'}>
+        <PlayButtons items={data?.Items || []} from={{ label: 'Aus deinem Verlauf', name: 'Zuletzt gehört' }} />
+      </PlainHead>
       {data ? data.Items.length ? <TrackList items={data.Items} showAlbum from={{ label: 'Aus deinem Verlauf', name: 'Zuletzt gehört' }} /> : <Status empty="Du hast noch nichts gehört." /> : <Status error={error} />}
     </>
   );

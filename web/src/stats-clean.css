@@ -5,9 +5,6 @@
 .stats .bars {
   margin-top: 1.9rem;
 }
-.stats .bars-max {
-  top: -1.5rem;
-}
 
 /* Kopf: zwei Reihen Chips wie in Suche und Bibliothek, ohne Kästen drumherum. Reihen laufen seitlich weiter. */
 .stats .stats-head {

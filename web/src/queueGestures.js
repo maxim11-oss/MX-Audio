@@ -1,19 +1,16 @@
 // Gesten für Listen der Warteschlange am Handy (Mini-Warteschlange in PlayerBar.jsx, „Als Nächstes“ im großen Player):
-// nach links wischen entfernt den Titel, am Griff (≡) gezogen wird umsortiert. Die Stellen sind Positionen in der
-// Liste, die der Aufrufer bei move/remove selbst auf die Warteschlange umrechnen kann; trägt eine Zeile data-q, gilt
-// stattdessen dieser Platz (Spalte am Tablet, die nur einen Ausschnitt zeigt). Beim Ziehen rücken die übrigen Zeilen
-// beiseite und die Lücke zeigt den neuen Platz (liftItem in dragSort.js, wie „Playlist bearbeiten“). setDragging setzt
-// die Klasse dragging; onLand läuft bei der Ankunft, bevor die neue Reihenfolge gezeichnet wird.
+// nach links wischen entfernt den Titel, am Griff (≡) gezogen wird umsortiert (rowGrip.js). Die Stellen kann der Aufrufer
+// bei move/remove selbst auf die Warteschlange umrechnen.
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { flushSync } from 'react-dom';
+import { offsetY, pullY, swallowClick, whenDrawn } from './gesture.js';
 import { tap } from './haptics.js';
-import { EASE_IN, EASE_OUT, swipe } from './swipe.js';
+import { useRowGrip } from './rowGrip.js';
+import { swipe } from './swipe.js';
 import { calm } from './util.js';
-import { MS } from './motion.js';
-import { liftItem, scrollerOf } from './pages/music/dragSort.js';
+import { EASE, MS } from './motion.js';
 
 export function useQueueGestures({ move, remove, setDragging, onLand }) {
-  const lifted = useRef(null);
+  const grip = useRowGrip({ move, setDragging, onLand, inList: true });
 
   const row = (i) =>
     swipe({
@@ -24,70 +21,6 @@ export function useQueueGestures({ move, remove, setDragging, onLand }) {
         remove(i);
       },
     });
-
-  const release = (cancelled) => {
-    const g = lifted.current;
-    if (!g || g.released) return;
-    g.released = true;
-    // Der Schatten geht schon auf dem Weg an den Platz zurück (queue-drag.css)
-    g.row.dataset.landet = '';
-    g.lift.drop((from, to) => {
-      lifted.current = null;
-      delete g.row.dataset.landet;
-      // Ist inzwischen der nächste Titel dran, stehen alle Zeilen einen Platz weiter oben: Es zählt, wo sie jetzt sind
-      const rows = [...g.list.children];
-      const at = rows.indexOf(g.row);
-      const goal = Math.min(rows.length - 1, Math.max(0, to + at - from));
-      const place = (n) => (rows[n].dataset.q === undefined ? n : Number(rows[n].dataset.q));
-      flushSync(() => {
-        setDragging(null);
-        if (at !== -1 && goal !== at) move(place(at), place(goal));
-      });
-      if (at !== -1 && goal !== at) tap(15);
-    }, cancelled);
-  };
-
-  // Der Griff gehört dem Ziehen allein: Das Wischen der Zeile bekommt davon nichts mit
-  const grip = () => ({
-    onPointerDown(e) {
-      e.stopPropagation();
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      const row = e.currentTarget.closest('li');
-      // Gleitet die vorige Zeile noch an ihren Platz, ist sie jetzt da: Schnell nacheinander greifen geht
-      if (lifted.current?.released) lifted.current.lift.finish();
-      if (lifted.current) return;
-      const list = row.parentElement;
-      const items = [...list.children];
-      const from = items.indexOf(row);
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        /* ohne Zeiger-Erfassung weiter */
-      }
-      const lift = liftItem({ items, from, x: e.clientX, y: e.clientY, vertical: true, scroller: scrollerOf(row, list), onSlot: () => tap(6), onLand });
-      lifted.current = { row, list, lift, released: false };
-      setDragging(items[from].dataset.q === undefined ? from : Number(items[from].dataset.q));
-      tap(10);
-    },
-    onPointerMove(e) {
-      const g = lifted.current;
-      if (!g || g.released) return;
-      e.stopPropagation();
-      g.lift.move(e.clientX, e.clientY);
-    },
-    onPointerUp(e) {
-      if (lifted.current) e.stopPropagation();
-      release(false);
-    },
-    onPointerCancel: () => release(true),
-    onLostPointerCapture: () => release(true),
-    // Langes Drücken am Griff soll nicht das Android-Menü öffnen
-    onContextMenu: (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-    },
-    onClick: (e) => e.stopPropagation(),
-  });
 
   return { row, grip };
 }
@@ -117,17 +50,17 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
   // Der Player dahinter wird mit dem Sheet dunkler: halb 0,4, voll 0,6, geschlossen 0
   const shade = (y, h) => clamp(1 - y / h, 0, 1) * 0.6;
   const box = () => (typeof scroller === 'function' ? scroller() : scroller ? sheet.querySelector(scroller) : null);
-  const here = () => new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42 || 0;
 
   let current = animateIn ? 'closed' : snap;
   let closing = false;
   let gone = false;
   let timer = 0;
-  let begin = 0;
-  let begin2 = 0;
-  let fallback = 0;
-  let frame = 0;
-  let g = null;
+  let begin = () => {};
+  // Laufendes Ziehen: from = Rastpunkt beim Aufsetzen, y0 = Lage beim Greifen, full = Höhe
+  let from = snap;
+  let grab = false;
+  let y0 = 0;
+  let full = 0;
 
   // --sheet-y: wie weit das Sheet unten steht. Den Abstand für die Statusleiste braucht es nur, solange es darunter
   // liegt (queue-sheet.css); er wächst mit derselben Kurve wie die Bewegung (@property in queue-sheet.css)
@@ -136,19 +69,10 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
     sheet.style.setProperty('--sheet-y', `${Math.round(y)}px`);
     if (scrim) scrim.style.opacity = String(shade(y, h));
   };
-  const prepare = (ms = 0, curve = EASE_OUT) => {
+  const prepare = (ms = 0, curve = EASE.out) => {
     sheet.style.willChange = 'transform';
     sheet.style.transition = ms ? `transform ${ms}ms ${curve}, --sheet-y ${ms}ms ${curve}` : 'none';
     if (scrim) scrim.style.transition = ms ? `opacity ${ms}ms ${curve}` : 'none';
-  };
-  const paintDrag = () => {
-    frame = 0;
-    if (g?.mode === 'v') position(g.shown, g.height);
-  };
-  const stopDrag = () => {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    g = null;
   };
   // Angekommen: die Lage übernimmt das Stylesheet (data-snap), die eigenen Werte entfallen
   const rest = (name, h) => {
@@ -160,7 +84,7 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
     sheet.style.setProperty('--sheet-y', `${at(name, h)}px`);
   };
   const go = (name, h = height()) => {
-    stopDrag();
+    pull.stop();
     clearTimeout(timer);
     current = name;
     const ms = calm() ? 0 : MS.slow;
@@ -172,11 +96,11 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
   const dismiss = () => {
     if (closing || gone) return;
     closing = true;
-    stopDrag();
+    pull.stop();
     clearTimeout(timer);
     const h = height();
-    const ms = calm() ? 0 : Math.round(130 + 110 * clamp((h - here()) / h, 0, 1));
-    prepare(ms, EASE_IN);
+    const ms = calm() ? 0 : Math.round(130 + 110 * clamp((h - offsetY(sheet)) / h, 0, 1));
+    prepare(ms, EASE.in);
     position(h, h);
     if (ms) timer = setTimeout(() => onClose?.(), ms);
     else onClose?.();
@@ -188,124 +112,62 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
   };
 
   // ── Gesten ──
-  const start = (e) => {
-    if (g?.mode === 'v') go(g.from, g.height);
-    if (closing || e.touches.length !== 1 || e.target.closest(exclude)) {
-      g = null;
-      return;
-    }
-    const t = e.touches[0];
-    g = {
-      x: t.clientX,
-      y: t.clientY,
-      mode: null,
-      lock: 0,
-      from: current === 'closed' ? snap : current,
-      grab: Boolean(head && e.target.closest(head)),
-      shown: 0,
-      pts: [{ t: e.timeStamp, y: t.clientY }],
-    };
-  };
-  const move = (e) => {
-    if (!g) return;
-    const t = e.touches[0];
-    const dx = t.clientX - g.x;
-    const dy = t.clientY - g.y;
-    if (!g.mode) {
-      if (Math.hypot(dx, dy) < 10) return;
-      // Waagerecht: gehört den Zeilen (Wischen zum Entfernen), nicht dem Sheet
-      if (Math.abs(dx) > Math.abs(dy)) {
-        g = null;
-        return;
-      }
-      const list = box();
-      const atTop = !list || list.scrollTop <= 0;
-      // Am Griff und Kopf immer; in der Liste nur beim Herunterziehen, wenn sie ganz oben steht. Hochwischen in der
-      // Liste ist echtes Scrollen (nativ, klappt auf jedem Gerät); das Scroll-Ereignis fährt das Sheet dann auf
-      // Vollbild (onScroll unten). Früher übernahm hier das Skript jede senkrechte Bewegung bei halber Höhe und die
-      // Liste war gesperrt; am echten Android-Handy ließ sich das Sheet so gar nicht bedienen.
-      if (!(g.grab || (dy > 0 && atTop))) {
-        g = null;
-        return;
-      }
+  const dragged = (dy) => clamp(y0 + dy, 0, full);
+  const pull = pullY(sheet, {
+    start(e) {
+      if (closing || e.target.closest(exclude)) return false;
+      from = current === 'closed' ? snap : current;
+      grab = Boolean(head && e.target.closest(head));
+      return true;
+    },
+    // Am Griff und Kopf immer; in der Liste nur beim Herunterziehen, wenn sie ganz oben steht. Hochwischen in der
+    // Liste ist echtes Scrollen (nativ, klappt auf jedem Gerät); das Scroll-Ereignis fährt das Sheet dann auf
+    // Vollbild (onScroll unten). Früher übernahm hier das Skript jede senkrechte Bewegung bei halber Höhe und die
+    // Liste war gesperrt; am echten Android-Handy ließ sich das Sheet so gar nicht bedienen.
+    claim(dy) {
+      if (!grab && (dy < 0 || box()?.scrollTop > 0)) return false;
       clearTimeout(timer);
-      g.mode = 'v';
-      // Zwischen Aufsetzen und Richtungsentscheidung kann das Blatt noch weitergleiten.
-      g.y0 = here();
-      g.lock = dy;
-      // Erst messen, dann schreiben. Alle weiteren Bewegungen bis zum nächsten Bild bündeln.
-      g.height = height();
+      // Erst messen, dann schreiben: Das Blatt kann noch gleiten und wird an der sichtbaren Stelle angehalten
+      y0 = offsetY(sheet);
+      full = height();
       prepare();
-      // Beim Greifen eine laufende Transition sofort an ihrer sichtbaren Position anhalten.
-      g.shown = g.y0;
-      position(g.shown, g.height);
-    } else {
-      g.shown = clamp(g.y0 + (dy - g.lock), 0, g.height);
-      if (!frame) frame = requestAnimationFrame(paintDrag);
-    }
-    if (e.cancelable) e.preventDefault();
-    g.pts.push({ t: e.timeStamp, y: t.clientY });
-    while (g.pts.length > 2 && e.timeStamp - g.pts[0].t > 100) g.pts.shift();
-  };
-  const end = (e) => {
-    const s = g;
-    stopDrag();
-    if (!s || s.mode !== 'v') return;
-    if (e.type === 'touchcancel') return go(s.from, s.height);
-    // Nach dem Ziehen kein Klick auf das, was unter dem Finger lag
-    const swallow = (click) => {
-      click.stopPropagation();
-      click.preventDefault();
-    };
-    sheet.addEventListener('click', swallow, { capture: true, once: true });
-    setTimeout(() => sheet.removeEventListener('click', swallow, { capture: true }), 350);
-
-    const first = s.pts[0];
-    const last = s.pts[s.pts.length - 1];
-    const speed = e.timeStamp - last.t <= 100 && last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0; // px/ms, nach unten positiv
-    const h = half(s.height);
-    const projected = s.shown + speed * 160;
-    let target;
-    if (projected < h * 0.6) target = 'full';
-    else if (s.from === 'full' || projected < h + (s.height - h) * 0.3) target = 'half';
-    else target = 'closed';
-    if (target === 'closed') {
-      tap(8);
-      dismiss();
-      return;
-    }
-    if (target !== s.from) tap(8);
-    go(target, s.height);
-  };
+      position(y0, full);
+      return true;
+    },
+    paint: (dy) => position(dragged(dy), full),
+    drop({ dy, speed, cancelled }) {
+      if (cancelled) return go(from, full);
+      swallowClick(sheet);
+      const h = half(full);
+      const projected = dragged(dy) + speed * 160;
+      let target;
+      if (projected < h * 0.6) target = 'full';
+      else if (from === 'full' || projected < h + (full - h) * 0.3) target = 'half';
+      else target = 'closed';
+      if (target !== from) tap(8);
+      return target === 'closed' ? dismiss() : go(target, full);
+    },
+  });
 
   // Scrollt die Liste bei halber Höhe nach unten (Finger wischt hoch), fährt das Sheet auf Vollbild
   const onScroll = (e) => {
-    if (current !== 'half' || closing || g?.mode === 'v') return;
+    if (current !== 'half' || closing || pull.active()) return;
     // Läuft die Liste nur mit, weil eine Zeile am Rand gezogen wird, bleibt das Blatt stehen, sonst rutschte sie vom Finger
     if (sheet.querySelector('li.dragging')) return;
     const list = box();
     if (list && e.target === list && list.scrollTop > 4) go('full');
   };
   sheet.addEventListener('scroll', onScroll, { capture: true, passive: true });
-  sheet.addEventListener('touchstart', start, { passive: true });
-  sheet.addEventListener('touchmove', move, { passive: false });
-  sheet.addEventListener('touchend', end, { passive: true });
-  sheet.addEventListener('touchcancel', end, { passive: true });
 
   // Hereingleiten: erst unter den Rand, dann (wenn gezeichnet) auf den Rastpunkt, damit die Bewegung nicht ruckelt
   if (animateIn && !calm()) {
     const h = height();
     prepare();
     position(h, h);
-    const run = () => {
-      if (gone || closing || g?.mode === 'v' || current !== 'closed') return;
-      clearTimeout(fallback);
+    begin = whenDrawn(() => {
+      if (gone || closing || pull.active() || current !== 'closed') return;
       go(snap);
-    };
-    begin = requestAnimationFrame(() => {
-      begin2 = requestAnimationFrame(run);
     });
-    fallback = setTimeout(run, 150);
   } else {
     const h = height();
     prepare();
@@ -318,25 +180,19 @@ export function queueSheet(sheet, { scrim, scroller, head, exclude = 'input, .qu
     toggle,
     destroy() {
       gone = true;
-      stopDrag();
-      cancelAnimationFrame(begin);
-      cancelAnimationFrame(begin2);
-      clearTimeout(fallback);
+      pull.off();
+      begin();
       clearTimeout(timer);
       sheet.removeEventListener('scroll', onScroll, { capture: true });
-      sheet.removeEventListener('touchstart', start);
-      sheet.removeEventListener('touchmove', move);
-      sheet.removeEventListener('touchend', end);
-      sheet.removeEventListener('touchcancel', end);
       // Wechselt die Ansicht (Songtext statt Warteschlange), wächst das Sheet weich auf Vollbild statt zu springen
-      const y = here();
+      const y = offsetY(sheet);
       const keep = !closing && sheet.isConnected && y > 2 && !calm();
       delete sheet.dataset.snap;
       sheet.style.transition = '';
       sheet.style.transform = '';
       sheet.style.willChange = '';
       sheet.style.removeProperty('--sheet-y');
-      if (keep) sheet.animate([{ transform: `translate3d(0, ${y}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: MS.slow, easing: EASE_OUT });
+      if (keep) sheet.animate([{ transform: `translate3d(0, ${y}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration: MS.slow, easing: EASE.out });
     },
   };
 }

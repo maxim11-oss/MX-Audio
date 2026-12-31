@@ -19,18 +19,14 @@
   justify-items: center;
   align-content: start;
   gap: 0.1rem;
-  width: 6.1rem;
   padding: 0.35rem 0.15rem;
   border-radius: 8px;
   text-align: center;
 }
 .act-face {
   position: relative;
-  width: 3.75rem;
-  margin-bottom: 0.45rem;
 }
 .act-face .avatar {
-  width: 3.5rem;
   font-size: 1.3rem;
 }
 .act-person.ring .avatar {
@@ -45,11 +41,6 @@
 /* Das Cover sitzt unten rechts am Bild */
 .act-face .act-cover {
   position: absolute;
-  right: -0.35rem;
-  bottom: -0.2rem;
-  width: 1.7rem;
-  height: 1.7rem;
-  border-radius: 3px;
   outline: 2px solid var(--act-bg, var(--bg));
 }
 .act-person :is(strong, small > span) {
@@ -61,7 +52,6 @@
 .act-person strong {
   display: block;
   font-size: 0.88rem;
-  font-weight: 500;
 }
 .act-person small {
   display: flex;
@@ -173,15 +163,10 @@ html.touch .act-person:active .act-face {
 }
 .act-song-open {
   display: grid;
-  grid-template-columns: 4.6rem minmax(0, 1fr);
   align-items: center;
   gap: 0.9rem;
   min-width: 0;
   text-align: left;
-}
-.act-song-open .cover {
-  width: 4.6rem;
-  border-radius: 4px;
 }
 .act-song small,
 .act-last small {
@@ -197,7 +182,6 @@ html.touch .act-person:active .act-face {
   gap: 0.45rem;
   min-width: 0;
   font-size: 1.1rem;
-  font-weight: 500;
 }
 .act-song strong > span:last-child {
   overflow: hidden;

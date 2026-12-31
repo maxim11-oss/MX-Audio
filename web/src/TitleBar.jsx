@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Menu from './Menu.jsx';
 import { Icon } from './icons.jsx';
 import { MyAvatar } from './MyAvatar.jsx';
+import { UnreadBadge } from './friendParts.jsx';
 import { touchWide } from './tablet.js';
 import { PrivateItem } from './PrivateSession.jsx';
 
@@ -80,11 +81,7 @@ export function AccountMenu({ name, social, unread = 0, go, profile, friends, se
           item(
             'Freunde',
             friends,
-            unread > 0 && (
-              <b className="soc-count" aria-label={`${unread} ungelesen`}>
-                {unread > 99 ? '99+' : unread}
-              </b>
-            )
+            <UnreadBadge n={unread} />
           )}
         <PrivateItem />
         {item('Statistik', () => go('stats'))}

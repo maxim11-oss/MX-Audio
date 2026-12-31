@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import express from 'express';
+import { offline } from './offline.js';
 
 const REDIRECT_PORT = 8888;
 const REDIRECT = `http://127.0.0.1:${REDIRECT_PORT}/callback`;
@@ -164,7 +165,7 @@ export function createSpotify(store, openExternal) {
     try {
       res.json(await load(clientId, req.body?.link));
     } catch (err) {
-      res.status(502).json({ error: err.cause || err.name === 'TimeoutError' ? 'Spotify ist nicht erreichbar.' : err.message });
+      res.status(502).json({ error: offline(err) ? 'Spotify ist nicht erreichbar.' : err.message });
     } finally {
       busy = false;
     }
@@ -226,7 +227,7 @@ export function createSpotify(store, openExternal) {
       access = { token: tokens.access_token, until: Date.now() + tokens.expires_in * 1000 };
       res.json({ connected: true, name: store.data.spotify.name });
     } catch (err) {
-      res.status(502).json({ error: err.cause || err.name === 'TimeoutError' ? 'Spotify ist nicht erreichbar.' : err.message });
+      res.status(502).json({ error: offline(err) ? 'Spotify ist nicht erreichbar.' : err.message });
     } finally {
       busy = false;
     }

@@ -1,3 +1,5 @@
+import { forget, storedText, storeText } from './player/storage.js';
+
 // Farbschemata: dieselben Tokens mit anderen Werten (siehe styles.css)
 export const THEMES = [
   ['abendlicht', 'Standard'],
@@ -6,40 +8,22 @@ export const THEMES = [
 ];
 
 export function currentTheme() {
-  try {
-    const saved = localStorage.getItem('musikapp.theme');
-    return THEMES.some(([id]) => id === saved) ? saved : 'abendlicht';
-  } catch {
-    return 'abendlicht';
-  }
+  const saved = storedText('musikapp.theme');
+  return THEMES.some(([id]) => id === saved) ? saved : 'abendlicht';
 }
 
 // Ob die App die Farbe des laufenden Covers trägt oder immer beim Farbschema bleibt
-export function coverColorsOn() {
-  try {
-    return localStorage.getItem('musikapp.coverColors') !== 'off';
-  } catch {
-    return true;
-  }
-}
+export const coverColorsOn = () => storedText('musikapp.coverColors') !== 'off';
 
 export function setCoverColors(on) {
-  try {
-    localStorage.setItem('musikapp.coverColors', on ? 'on' : 'off');
-  } catch {
-    // Ohne Speicher gilt die Wahl bis zum Neuladen
-  }
+  storeText('musikapp.coverColors', on ? 'on' : 'off');
   window.dispatchEvent(new CustomEvent('app:cover-colors', { detail: on }));
 }
 
 export function applyTheme(id) {
   if (id === 'abendlicht') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = id;
-  try {
-    localStorage.setItem('musikapp.theme', id);
-  } catch {
-    // Ohne Speicher gilt die Wahl bis zum Neuladen
-  }
+  storeText('musikapp.theme', id);
 }
 
 // Akzentfarbe (Play-Knopf, aktiver Zufall, laufender Titel): frei wählbar. Ohne Wahl gilt die des Farbschemas.
@@ -55,12 +39,8 @@ export const ACCENTS = [
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export function currentAccent() {
-  try {
-    const saved = localStorage.getItem('musikapp.accent');
-    return HEX.test(saved || '') ? saved.toLowerCase() : null;
-  } catch {
-    return null;
-  }
+  const saved = storedText('musikapp.accent') || '';
+  return HEX.test(saved) ? saved.toLowerCase() : null;
 }
 
 // Auf hellen Farben steht dunkle Schrift, auf dunklen helle
@@ -105,10 +85,6 @@ export function applyAccent(hex) {
   } else {
     sheet?.remove();
   }
-  try {
-    if (hex) localStorage.setItem('musikapp.accent', hex);
-    else localStorage.removeItem('musikapp.accent');
-  } catch {
-    // Ohne Speicher gilt die Wahl bis zum Neuladen
-  }
+  if (hex) storeText('musikapp.accent', hex);
+  else forget('musikapp.accent');
 }

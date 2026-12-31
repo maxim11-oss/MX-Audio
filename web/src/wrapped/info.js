@@ -1,11 +1,9 @@
 import { mergeVersions } from '../sameSong.js';
-import { span } from '../format.js';
+import { count, plural, span } from '../format.js';
 import { isoWeek, monthSpan, weekSpan } from '../../../server/week.js';
 
 // Alles, was in den Szenen steht, aus der Antwort der Statistik. Reine Rechnung ohne Bilder und Schrift.
-const number = new Intl.NumberFormat('de');
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const some = (n, one, many) => `${number.format(n)} ${n === 1 ? one : many}`;
 
 // „7. bis 13. Dezember“, über den Monatswechsel „30. November bis 6. Dezember“
 export function dateRange(start, last) {
@@ -87,11 +85,11 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
     title: month ? `Dein ${MONTHS[start.getMonth()]}` : 'Deine Woche',
     minutes,
     days: listeningDays(data.perDay, start, month),
-    minutesText: number.format(minutes),
+    minutesText: count(minutes),
     // Unter einer Stunde steht nur die eine Zahl groß da
     digits: h ? [String(h), String(rest).padStart(2, '0')] : [String(minutes)],
-    timeText: [h && some(h, 'Stunde', 'Stunden'), (rest || !h) && some(rest, 'Minute', 'Minuten')].filter(Boolean).join(' und '),
-    playsText: [data.plays > 0 && some(data.plays, 'Wiedergabe', 'Wiedergaben'), data.tracks > 0 && some(data.tracks, 'Titel', 'Titel')].filter(Boolean).join(', '),
+    timeText: [h && plural(h, 'Stunde', 'Stunden'), (rest || !h) && plural(rest, 'Minute', 'Minuten')].filter(Boolean).join(' und '),
+    playsText: [data.plays > 0 && plural(data.plays, 'Wiedergabe', 'Wiedergaben'), data.tracks > 0 && plural(data.tracks, 'Titel', 'Titel')].filter(Boolean).join(', '),
     daysLead: 'Dein stärkster Hörtag',
     albumLead: 'Dein Top-Album',
     lineupTitle: 'Dein Line-up',
@@ -105,7 +103,7 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
     songsLead: 'Deine Top-Titel',
     artistLead: `Dein Künstler ${of}`,
     lineupLead: `Dein Line-up, ${period.short}`,
-    facts: [minutes === 1 ? 'Minute' : 'Minuten', data.plays > 0 && some(data.plays, 'Wiedergabe', 'Wiedergaben'), data.tracks > 0 && some(data.tracks, 'Titel', 'Titel')].filter(Boolean).join(', '),
+    facts: [minutes === 1 ? 'Minute' : 'Minuten', data.plays > 0 && plural(data.plays, 'Wiedergabe', 'Wiedergaben'), data.tracks > 0 && plural(data.tracks, 'Titel', 'Titel')].filter(Boolean).join(', '),
     tracks,
     artists,
     album: album?.name?.trim() ? { name: album.name, artist: album.artist, plays: album.plays, image: album.hasImage ? album.id : null } : null,

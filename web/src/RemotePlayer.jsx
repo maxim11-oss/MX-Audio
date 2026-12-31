@@ -17,8 +17,14 @@ function Ticking({ device, children }) {
   base.current = followClock(base.current, device, Date.now());
   useEffect(() => {
     if (!device.playing) return undefined;
-    const timer = setInterval(() => tick((n) => n + 1), 500);
-    return () => clearInterval(timer);
+    // Verborgen sieht sie niemand; bei der Rückkehr stimmt sie sofort (sie wird aus der Uhrzeit gerechnet)
+    const beat = () => document.hidden || tick((n) => n + 1);
+    const timer = setInterval(beat, 500);
+    document.addEventListener('visibilitychange', beat);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', beat);
+    };
   }, [device.playing]);
   const position = clockPosition(base.current, Date.now());
   return (

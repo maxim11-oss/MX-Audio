@@ -1,5 +1,6 @@
 // Selten gebrauchte Seiten, erst bei Bedarf geladen
 import { createElement, lazy, memo, useEffect, useState } from 'react';
+import { storedText } from '../../player/storage.js';
 import { afterFirstScreen } from '../../startGate.js';
 
 // Selten geöffnete Seiten laden erst bei Bedarf und kurz nach dem Start im Leerlauf, damit der erste Klick sofort reagiert
@@ -18,11 +19,7 @@ const loadStatsView = () => (statsLoad ??= loadStats().then((module) => (statsVi
   statsLoad = null;
   throw err;
 }));
-try {
-  if (localStorage.getItem('musikapp.tab') === 'stats') loadStatsView().catch(() => {});
-} catch {
-  // Ohne Speicher lädt der Teil beim ersten Zeichnen
-}
+if (storedText('musikapp.tab') === 'stats') loadStatsView().catch(() => {});
 export const StatsPane = memo(function StatsPane(props) {
   const [View, setView] = useState(() => statsView);
   const [failure, setFailure] = useState(null);

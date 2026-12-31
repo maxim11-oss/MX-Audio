@@ -1,16 +1,15 @@
 import { horizon as wideHorizon, sign, wideDays, wideSummary } from './wide.js';
-import { span } from '../format.js';
+import { count, plural, span } from '../format.js';
 import { recapImage } from '../pages/stats/statsMath.js';
 import { body, drawLine, fitLine, plain } from './type.js';
 import { FAINT, INK, SOFT } from './color.js';
-import { clamp, count, driftAt, floorOf, glide, M, mix, out, outline, part, punch, roll, rollEnd, say, scenery, slam, soft, times, tint, W } from './draw.js';
+import { clamp, driftAt, floorOf, glide, M, mix, out, outline, part, punch, roll, rollEnd, say, scenery, slam, soft, times, tint, W } from './draw.js';
 import { drawAlbum, drawArtist, drawIntro, drawLineup, drawSong, drawSongs, lists, SCENES } from './scenes.js';
 
 // Der Jahresrückblick: dieselbe Bühne wie Woche und Monat (scenes.js), aus den Zahlen von buildRecap (statsMath.js) oder aus
 // dem Rückblick, den ein Freund geschickt hat.
 const TAU = Math.PI * 2;
 const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-const some = (n, one, many) => `${count(n)} ${n === 1 ? one : many}`;
 const dateOf = (date, options = { day: 'numeric', month: 'long', year: 'numeric' }) => new Date(`${date}T12:00:00Z`).toLocaleDateString('de', { timeZone: 'UTC', ...options });
 // Genitiv eines Vornamens: „Maxims“, bei s, x, z am Ende „Max'“
 export const genitive = (name) => (/[sxzß]$/i.test(name) ? `${name}'` : `${name}s`);
@@ -18,9 +17,9 @@ export const genitive = (name) => (/[sxzß]$/i.test(name) ? `${name}'` : `${name
 // „28 Tage, 5 Stunden und 14 Minuten“
 export function inDays(minutes) {
   const parts = [
-    minutes >= 1440 && some(Math.floor(minutes / 1440), 'Tag', 'Tage'),
-    minutes % 1440 >= 60 && some(Math.floor((minutes % 1440) / 60), 'Stunde', 'Stunden'),
-    minutes % 60 && some(minutes % 60, 'Minute', 'Minuten'),
+    minutes >= 1440 && plural(Math.floor(minutes / 1440), 'Tag', 'Tage'),
+    minutes % 1440 >= 60 && plural(Math.floor((minutes % 1440) / 60), 'Stunde', 'Stunden'),
+    minutes % 60 && plural(minutes % 60, 'Minute', 'Minuten'),
   ].filter(Boolean);
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts.at(-1)}` : parts[0] || '0 Minuten';
 }

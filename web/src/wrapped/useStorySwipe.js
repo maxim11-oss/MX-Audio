@@ -29,7 +29,7 @@ export function useStorySwipe({ index, last, reduced, hold, peek, ghost, step, b
     el.style.transform = '';
     if (reduced || (!p.dx && !p.dy)) return hide();
     move(el, at(p.dx, p.dy), at(0));
-    if (p.by) move(ghost.current, at(p.dx + p.by * el.clientWidth), at(p.by * el.clientWidth), hide);
+    if (p.by) move(ghost.current, at(p.dx + p.by * p.width), at(p.by * p.width), hide);
     return undefined;
   }, [reduced, stop, move, hide, ghost]);
 
@@ -49,11 +49,13 @@ export function useStorySwipe({ index, last, reduced, hold, peek, ghost, step, b
 
   function onPointerDown(e) {
     if (!e.isPrimary || e.button !== 0 || e.target.closest('button')) return;
+    const el = e.currentTarget;
+    // Einmal messen, bevor die Geste schreibt
+    const width = el.clientWidth;
     stop();
     hide();
-    const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
-    pointer.current = { id: e.pointerId, at: performance.now(), x: e.clientX, y: e.clientY, dx: 0, dy: 0, by: 0 };
+    pointer.current = { id: e.pointerId, at: performance.now(), x: e.clientX, y: e.clientY, dx: 0, dy: 0, by: 0, width };
     hold(true);
   }
 
@@ -80,7 +82,7 @@ export function useStorySwipe({ index, last, reduced, hold, peek, ghost, step, b
       p.by = !edge && peek(by) ? by : 0;
       ghost.current.style.visibility = p.by ? 'visible' : 'hidden';
     }
-    if (p.by) ghost.current.style.transform = at(p.dx + p.by * el.clientWidth);
+    if (p.by) ghost.current.style.transform = at(p.dx + p.by * p.width);
   }
 
   function finish(e) {

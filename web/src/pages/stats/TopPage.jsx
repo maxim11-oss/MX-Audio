@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { Icon } from '../../icons.jsx';
 import { useNarrow } from '../../narrow.js';
-import { useTint } from '../../tint.js';
+import { useSteadyTint } from '../../friendParts.jsx';
 import Waiting from '../../Waiting.jsx';
 import { useLastfm } from '../Lastfm.jsx';
 import { usePlayToggle } from '../music/PlayButtons.jsx';
@@ -110,10 +110,7 @@ export default function TopPage({ view, open }) {
 
   const lead = rows[0] ? pictureOf(kind, image(rows[0])) : null;
   const tintFrom = lead?.id || lead?.src || null;
-  const measured = useTint(tintFrom);
-  // Bis die Farbe des neuen Bildes gemessen ist, bleibt die alte stehen
-  const [tint, setTint] = useState(measured);
-  if ((measured || !tintFrom) && tint !== measured) setTint(measured);
+  const tint = useSteadyTint(tintFrom);
 
   const root = useRef(null);
   const beside = useRoomBeside(root);

@@ -5,10 +5,11 @@ import { createAutoLibrary } from './autoLibrary.js';
 import { jellyfinSession } from './files.js';
 
 // Android Auto (android/…/AutoBrowserService.java, AutoPlugin.java): liefert dem Auto die Bibliothek (autoLibrary.js),
-// führt seine Befehle aus und spiegelt den laufenden Titel. Nur in der Android-App geladen (native/android.js).
+// führt seine Befehle aus und meldet, ob etwas läuft. Titel und Cover bekommt das Auto mit der Benachrichtigung
+// (SafeMediaSessionPlugin.java). Nur in der Android-App geladen (native/android.js).
 //   startAuto({ run })   run(action, details) wie bei den Knöpfen der Benachrichtigung (mediaFocus.js)
 //   setAutoPlayer(playTracks)   aus dem Player, für „diesen Titel abspielen“ und die Sprachsuche
-//   autoNow(track, artwork)  autoState({ playing, hasTrack, position })
+//   autoState({ playing, hasTrack, position })
 
 const Auto = registerPlugin('Auto');
 const quiet = (promise) => promise?.catch?.(() => {});
@@ -28,10 +29,6 @@ export function startAuto({ run }) {
   });
   // War das Auto vor der App da, steht dort noch „Öffne MX Audio auf dem Handy“: jetzt neu fragen lassen
   quiet(Promise.all([children, command]).then(() => Auto.started()));
-}
-
-export function autoNow(text, artwork) {
-  quiet(Auto.setNow({ ...text, artwork: artwork?.startsWith('data:') ? artwork : null }));
 }
 
 export function autoState({ playing, hasTrack, position }) {

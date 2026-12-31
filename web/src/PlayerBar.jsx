@@ -9,8 +9,9 @@ import './tablet-player.css';
 import './queue-actions.css';
 import { Icon } from './icons.jsx';
 import { slideOut, swipe } from './swipe.js';
+import { swallowClick } from './gesture.js';
 import { tap } from './haptics.js';
-import { useQueueGestures, useQueueSheet } from './queueGestures.js';
+import { useQueueGestures } from './queueGestures.js';
 import { queueKeys } from './queueKeys.js';
 import { rovingKeys } from './rovingKeys.js';
 import { morph } from './morph.js';
@@ -19,9 +20,12 @@ import { notice } from './toast.js';
 import { Seek } from './nowplaying/Seek.jsx';
 import { canSaveQueue, saveQueueAsPlaylist } from './nowplaying/queueSave.js';
 import { sliderKey, volumeText } from './nowplaying/sliderKeys.js';
-import { useNarrow } from './narrow.js';
+import { isNarrow, useNarrow } from './narrow.js';
 import { drawPieces, useRowWindow } from './useRowWindow.jsx';
-import { isTablet, touchWide, useTablet } from './tablet.js';
+import { handheld, isTablet, touchWide, useTablet } from './tablet.js';
+import { calm } from './util.js';
+import { roundVolume } from './player/audioConfig.js';
+import { storedText, storeText } from './player/storage.js';
 import { DeviceLine, DevicesButton, openDevices } from './Devices.jsx';
 import { openInMusic } from './musicNav.js';
 import ArtistLinks from './ArtistLinks.jsx';
@@ -141,15 +145,15 @@ function QueueList({ count, at, nth, draw, dragging, off }) {
   return <ol ref={list} className={long.trim() || undefined} style={style}>{drawPieces(pieces, (n) => draw(at(n)))}</ol>;
 }
 
-// docked: als rechte Spalte neben dem Inhalt (PC) statt als schwebendes Fenster
-function Queue({ onClose, docked = false }) {
+// Die Warteschlange als rechte Spalte neben dem Inhalt (PC und Tablet). Am Handy steht sie nur im großen Player
+// (nowplaying/Upcoming.jsx)
+function Queue({ onClose }) {
   // Nur die Ausschnitte, die die Liste braucht: Lautstärke, Pause oder Fortschritt zeichnen sie nicht neu
   const queue = usePlayerValue((p) => p.queue);
   const keys = useMemo(() => queueKeys(queue), [queue]);
   const index = usePlayerValue((p) => p.index);
   const origin = usePlayerValue((p) => p.origin);
   const { removeFromQueue, clearQueue, moveInQueue } = usePlayerActions();
-  const ref = useRef(null);
   // Rechte Spalte am PC wie bei Spotify: Reiter „Warteschlange“ und „Zuletzt gespielt“
   const [tab, setTab] = useState('queue');
   // Wie viele Titel je Reiter gezeigt werden (nur in der Spalte, siehe FIRST)
@@ -173,30 +177,13 @@ function Queue({ onClose, docked = false }) {
     setDragging(null);
     setOver(null);
   }, [setDragging, setOver]);
-  // Am Handy gibt es kein HTML-Ziehen: Der Griff rechts (≡) zieht die Zeile mit dem Finger, nach links wischen entfernt sie
-  const narrow = useNarrow();
-  // Das Tablet (PC-Layout mit Finger) nutzt dieselben Fingergesten: HTML-Ziehen taugt dort nicht
-  const fingers = useTablet() || narrow;
+  // Am Tablet taugt HTML-Ziehen nicht: Der Griff rechts (≡) zieht die Zeile mit dem Finger, nach links wischen entfernt sie
+  const fingers = useTablet();
   const gestures = useQueueGestures({ move: moveInQueue, remove: removeFromQueue, setDragging });
   // Die Gesten hängen am Element (swipe.js) und lesen ihren Stand selbst; für die Zeilen genügt eine feste Hülle
   const gesturesNow = useRef(gestures);
   gesturesNow.current = gestures;
   const touch = useMemo(() => ({ row: (i) => gesturesNow.current.row(i), grip: () => gesturesNow.current.grip() }), []);
-
-  // Am Handy ein Bottom-Sheet mit zwei Rastpunkten (halbe Höhe und Vollbild, siehe queueSheet in queueGestures.js)
-  const sheetMode = narrow && !docked;
-  const scrim = useRef(null);
-  const sheet = useQueueSheet({ active: sheetMode, sheetRef: ref, scrimRef: scrim, scroller: 'ol', head: '.queue-handle, header', onClose });
-
-  useEffect(() => {
-    if (!docked) ref.current.focus({ preventScroll: true });
-    const on = ref.current.querySelector('.on');
-    const list = on?.closest('ol');
-    // Im Sheet liegt die Liste außerhalb des Bildes: Nur die Liste scrollen, nicht die Seite
-    if (sheetMode && list) list.scrollTop = on.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-    // In der Spalte steht der laufende Titel immer ganz oben: Scrollen schöbe nur „Aktueller Titel“ aus dem Bild
-    else if (!docked) on?.scrollIntoView({ block: 'start' });
-  }, [docked, sheetMode]);
 
   const mark = (i) => {
     if (dragging === null) return '';
@@ -216,139 +203,77 @@ function Queue({ onClose, docked = false }) {
       setDragging={setDragging}
       setOver={setOver}
       endDrag={endDrag}
-      grab={!(docked && tab === 'past')}
+      grab={tab !== 'past'}
     />
   );
 
   const hasNext = index < queue.length - 1;
   // Speichern geht nur mit Titeln aus Jellyfin; Spotify-Titel und lokale Dateien fallen heraus. Ohne einen davon kein Knopf.
   const savable = hasNext && canSaveQueue(queue, index);
-  const escape = (e) => {
-    if (e.key === 'Escape') (sheetMode ? sheet.dismiss() : onClose());
-  };
-
-  // Am PC als Spalte: oben die Reiter, darunter „Aktueller Titel“ und „Als Nächstes aus …“ getrennt
-  if (docked) {
-    const upcoming = queue.length - index - 1;
-    const upcomingShown = Math.min(upcoming, shown.queue);
-    const pastShown = Math.min(index, shown.past);
-    const draw = (i) => row(queue[i], i);
-    const after = (n) => index + 1 + n;
-    const before = (n) => index - 1 - n;
-    return (
-      <aside ref={ref} className="queue docked" aria-label="Warteschlange" tabIndex={-1} onKeyDown={escape}>
-        <header>
-          <div className="queue-tabs" role="tablist" aria-label="Warteschlange" onKeyDown={rovingKeys}>
-            <button role="tab" aria-selected={tab === 'queue'} tabIndex={tab === 'queue' ? 0 : -1} onClick={() => setTab('queue')}>
-              Warteschlange
-            </button>
-            <button role="tab" aria-selected={tab === 'past'} tabIndex={tab === 'past' ? 0 : -1} onClick={() => setTab('past')}>
-              Zuletzt gespielt
-            </button>
-          </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Warteschlange schließen">
-            <Icon name="close" size={18} />
-          </button>
-        </header>
-        <div className="queue-body" role="tabpanel" aria-label={tab === 'queue' ? 'Warteschlange' : 'Zuletzt gespielt'}>
-          {tab === 'queue' ? (
-            <>
-              <h3>Läuft gerade</h3>
-              <ol>{queue[index] && row(queue[index], index)}</ol>
-              {hasNext && (
-                <>
-                  <div className="queue-sub">
-                    <h3>{origin?.name ? `Als Nächstes aus: ${origin.name}` : 'Als Nächstes'}</h3>
-                    <span className="queue-sub-actions">
-                      {savable && (
-                        <button className="link" onClick={() => saveQueueAsPlaylist(queue, index)}>
-                          Als Playlist speichern
-                        </button>
-                      )}
-                      <button className="link" onClick={clearQueue} data-queue-edit>
-                        Leeren
-                      </button>
-                    </span>
-                  </div>
-                  <QueueList key="queue" count={upcomingShown} at={after} nth={(i) => i - index - 1} draw={draw} dragging={dragging} off={fingers} />
-                  {upcoming > upcomingShown && (
-                    <button className="link queue-more" onClick={() => more('queue')}>
-                      Weitere {upcoming - upcomingShown} Titel
-                    </button>
-                  )}
-                </>
-              )}
-            </>
-          ) : index > 0 ? (
-            <>
-              <QueueList key="past" count={pastShown} at={before} nth={(i) => index - 1 - i} draw={draw} dragging={dragging} off={fingers} />
-              {index > pastShown && (
-                <button className="link queue-more" onClick={() => more('past')}>
-                  Weitere {index - pastShown} Titel
-                </button>
-              )}
-            </>
-          ) : (
-            <p className="queue-empty">Hier steht, was in dieser Warteschlange schon lief.</p>
-          )}
-        </div>
-      </aside>
-    );
-  }
-
-  if (sheetMode) {
-    return (
-      <>
-        <div ref={scrim} className="queue-scrim" onClick={sheet.dismiss} aria-hidden="true" />
-        <aside ref={ref} className="queue queue-sheet" aria-label="Warteschlange" tabIndex={-1} onKeyDown={escape}>
-          <button type="button" className="queue-handle" onClick={sheet.toggle} aria-label="Warteschlange vergrößern oder verkleinern">
-            <span aria-hidden="true" />
-          </button>
-          <header>
-            <h2>Warteschlange</h2>
-            {hasNext && (
-              <>
-                {savable && (
-                  <button className="ghost" onClick={() => saveQueueAsPlaylist(queue, index)}>
-                    Als Playlist speichern
-                  </button>
-                )}
-                <button className="ghost" onClick={clearQueue} data-queue-edit>
-                  Leeren
-                </button>
-              </>
-            )}
-            <button className="icon-btn" onClick={sheet.dismiss} aria-label="Warteschlange schließen">
-              <Icon name="close" size={18} />
-            </button>
-          </header>
-          <ol>{queue.map(row)}</ol>
-        </aside>
-      </>
-    );
-  }
-
+  // Oben die Reiter, darunter „Aktueller Titel“ und „Als Nächstes aus …“ getrennt
+  const upcoming = queue.length - index - 1;
+  const upcomingShown = Math.min(upcoming, shown.queue);
+  const pastShown = Math.min(index, shown.past);
+  const draw = (i) => row(queue[i], i);
+  const after = (n) => index + 1 + n;
+  const before = (n) => index - 1 - n;
   return (
-    <aside ref={ref} className="queue" aria-label="Warteschlange" tabIndex={-1} onKeyDown={escape}>
+    <aside className="queue docked" aria-label="Warteschlange" tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <header>
-        <h2>Warteschlange</h2>
-        {hasNext && (
-          <>
-            {savable && (
-              <button className="ghost" onClick={() => saveQueueAsPlaylist(queue, index)}>
-                Als Playlist speichern
-              </button>
-            )}
-            <button className="ghost" onClick={clearQueue} data-queue-edit>
-              Leeren
-            </button>
-          </>
-        )}
+        <div className="queue-tabs" role="tablist" aria-label="Warteschlange" onKeyDown={rovingKeys}>
+          <button role="tab" aria-selected={tab === 'queue'} tabIndex={tab === 'queue' ? 0 : -1} onClick={() => setTab('queue')}>
+            Warteschlange
+          </button>
+          <button role="tab" aria-selected={tab === 'past'} tabIndex={tab === 'past' ? 0 : -1} onClick={() => setTab('past')}>
+            Zuletzt gespielt
+          </button>
+        </div>
         <button className="icon-btn" onClick={onClose} aria-label="Warteschlange schließen">
           <Icon name="close" size={18} />
         </button>
       </header>
-      <ol>{queue.map(row)}</ol>
+      <div className="queue-body" role="tabpanel" aria-label={tab === 'queue' ? 'Warteschlange' : 'Zuletzt gespielt'}>
+        {tab === 'queue' ? (
+          <>
+            <h3>Läuft gerade</h3>
+            <ol>{queue[index] && row(queue[index], index)}</ol>
+            {hasNext && (
+              <>
+                <div className="queue-sub">
+                  <h3>{origin?.name ? `Als Nächstes aus: ${origin.name}` : 'Als Nächstes'}</h3>
+                  <span className="queue-sub-actions">
+                    {savable && (
+                      <button className="link" onClick={() => saveQueueAsPlaylist(queue, index)}>
+                        Als Playlist speichern
+                      </button>
+                    )}
+                    <button className="link" onClick={clearQueue} data-queue-edit>
+                      Leeren
+                    </button>
+                  </span>
+                </div>
+                <QueueList key="queue" count={upcomingShown} at={after} nth={(i) => i - index - 1} draw={draw} dragging={dragging} off={fingers} />
+                {upcoming > upcomingShown && (
+                  <button className="link queue-more" onClick={() => more('queue')}>
+                    Weitere {upcoming - upcomingShown} Titel
+                  </button>
+                )}
+              </>
+            )}
+          </>
+        ) : index > 0 ? (
+          <>
+            <QueueList key="past" count={pastShown} at={before} nth={(i) => index - 1 - i} draw={draw} dragging={dragging} off={fingers} />
+            {index > pastShown && (
+              <button className="link queue-more" onClick={() => more('past')}>
+                Weitere {index - pastShown} Titel
+              </button>
+            )}
+          </>
+        ) : (
+          <p className="queue-empty">Hier steht, was in dieser Warteschlange schon lief.</p>
+        )}
+      </div>
     </aside>
   );
 }
@@ -364,13 +289,9 @@ function ProgressLine() {
 // Ohne gespeicherte Wahl gilt die alte Einstellung des Songtexts, sonst wie bei Spotify „Läuft gerade“.
 const PANELS = ['now', 'lyrics', 'queue', 'none'];
 function rememberedPanel() {
-  try {
-    const saved = localStorage.getItem('musikapp.panel');
-    if (PANELS.includes(saved)) return saved;
-    return localStorage.getItem('musikapp.lyrics') === 'true' ? 'lyrics' : 'now';
-  } catch {
-    return 'now';
-  }
+  const saved = storedText('musikapp.panel');
+  if (PANELS.includes(saved)) return saved;
+  return storedText('musikapp.lyrics') === 'true' ? 'lyrics' : 'now';
 }
 
 // Schmaler Tablet-Bereich (tablet.css): Die rechte Fläche liegt dort als Overlay über dem Inhalt
@@ -414,7 +335,6 @@ export default function PlayerBar() {
   const upNext = usePlayerValue((p) => p.queue?.[p.index + 1] || null);
   useDnaPrefetch(remote ? null : track, remote ? null : upNext);
   const p = usePlayerActions();
-  const [queueOpen, setQueueOpen] = useState(false);
   const [nowOpen, setNowOpen] = useState(false);
   const [nowView, setNowView] = useState('lyrics');
   // Liegt der große Player über allem, halten Seiten darunter ihre Endlos-Bewegung an (SongDNA-Netz, dna.css)
@@ -451,11 +371,10 @@ export default function PlayerBar() {
     }
     // Am Handy gleitet der große Player nach unten hinaus (phone.css), erst danach schließt er. Am Touch-Tablet
     // genauso, dort über slideOut (swipe.js), denn die Klasse „closing“ hat dort kein eigenes Stylesheet.
-    const phone = window.matchMedia('(max-width: 760px)').matches;
-    const sheet = (phone || touchWide()) && document.querySelector('dialog.np[open]');
-    if (sheet && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const sheet = handheld() && document.querySelector('dialog.np[open]');
+    if (sheet && !calm()) {
       sheet.classList.add('closing');
-      if (phone) setTimeout(() => setNowOpen(false), 225);
+      if (isNarrow()) setTimeout(() => setNowOpen(false), 225);
       else slideOut(sheet, () => setNowOpen(false));
       return;
     }
@@ -480,12 +399,7 @@ export default function PlayerBar() {
     setPanelState(value);
   }, []);
   useEffect(() => {
-    if (startClosed.current) return;
-    try {
-      localStorage.setItem('musikapp.panel', panel);
-    } catch {
-      // Ohne Speicher bleibt die Wahl nur bis zum Neuladen
-    }
+    if (!startClosed.current) storeText('musikapp.panel', panel);
   }, [panel]);
   // Fläche schließen, ohne die gemerkte Wahl zu überschreiben (Drehen, Zurück-Taste): startClosed hält den
   // Speicher-Effekt an, bis man selbst wieder eine Fläche öffnet oder schließt
@@ -529,7 +443,6 @@ export default function PlayerBar() {
   }, [dropPanel]);
   // Ein Knopf der Leiste zeigt seine Ansicht rechts an; nochmal drücken schließt die Spalte
   const togglePanel = (name) => setPanel((current) => (current === name ? 'none' : name));
-  const queueButton = useRef(null);
   // Tablet, schmal: Tippen in den Inhalt neben der Fläche schließt sie. Der Tipp zählt erst beim Loslassen (wer
   // scrollt, schließt nichts) und löst nichts im Inhalt aus: Das folgende click wird einmal verschluckt.
   const open = panel !== 'none';
@@ -547,12 +460,7 @@ export default function PlayerBar() {
       start = null;
       if (!s || s.id !== e.pointerId || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 16 || e.timeStamp - s.t > 800) return;
       setPanel('none');
-      const swallow = (click) => {
-        click.stopPropagation();
-        click.preventDefault();
-      };
-      window.addEventListener('click', swallow, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 400);
+      swallowClick(window, 400);
     };
     const cancel = () => {
       start = null;
@@ -569,17 +477,12 @@ export default function PlayerBar() {
 
   if (!track) return null;
 
-  const closeQueue = () => {
-    setQueueOpen(false);
-    queueButton.current?.focus();
-  };
   const closePanel = () => setPanel('none');
   // Die rechte Spalte gibt es nur am PC; solange der große Player offen ist, tritt sie zurück
   const docked = !narrow && !nowOpen ? panel : 'none';
 
   return (
     <>
-      {queueOpen && narrow && <Queue onClose={closeQueue} />}
       {nowOpen && NowPlaying && <NowPlaying key={nowView} view={nowView} onClose={closeNow} />}
       {docked === 'now' && (
         <Suspense fallback={null}>
@@ -587,7 +490,7 @@ export default function PlayerBar() {
         </Suspense>
       )}
       {docked === 'lyrics' && <LyricsDock track={track} onClose={closePanel} />}
-      {docked === 'queue' && <Queue docked onClose={closePanel} />}
+      {docked === 'queue' && <Queue onClose={closePanel} />}
       <RootClass name="has-player" />
       <footer className="player">
         {/* Handy: Der Mini-Player trägt dasselbe Farbfeld wie der große Player (konzept/licht.css) */}
@@ -718,55 +621,51 @@ export default function PlayerBar() {
               {repeat === 'one' && <span className="badge">1</span>}
             </button>
           </div>
-          <Seek compact />
+          {/* Am Handy steht der Regler nur im großen Player */}
+          {!narrow && <Seek compact />}
         </div>
 
-        <div className="player-side">
-          <button className={panel === 'now' ? 'icon-btn lit' : 'icon-btn'} onClick={() => togglePanel('now')} aria-pressed={panel === 'now'} aria-label="Läuft gerade" title="Läuft gerade (rechte Spalte)">
-            <Icon name="now" />
-          </button>
-          <button className={panel === 'lyrics' ? 'icon-btn lit' : 'icon-btn'} onClick={() => togglePanel('lyrics')} aria-pressed={panel === 'lyrics'} aria-label="Songtext" title="Songtext neben dem Inhalt anzeigen">
-            <Icon name="lyrics" />
-          </button>
-          <button
-            ref={queueButton}
-            className={(narrow ? queueOpen : panel === 'queue') ? 'icon-btn lit' : 'icon-btn'}
-            onClick={() => (narrow ? (queueOpen ? closeQueue() : setQueueOpen(true)) : togglePanel('queue'))}
-            aria-label="Warteschlange"
-            aria-pressed={narrow ? queueOpen : panel === 'queue'}
-            title="Warteschlange"
-          >
-            <Icon name="queue" />
-          </button>
-          {/* Andere Geräte des Kontos steuern (Devices.jsx) */}
-          <DevicesButton />
-          <div className="volume">
-            <button className="icon-btn" onClick={p.toggleMute} aria-label={volume > 0 ? 'Stumm schalten' : 'Ton einschalten'} title="Stumm (M)">
-              <Icon name={volume > 0 ? 'volume' : 'mute'} />
+        {!narrow && (
+          <div className="player-side">
+            <button className={panel === 'now' ? 'icon-btn lit' : 'icon-btn'} onClick={() => togglePanel('now')} aria-pressed={panel === 'now'} aria-label="Läuft gerade" title="Läuft gerade (rechte Spalte)">
+              <Icon name="now" />
             </button>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={volume}
-              onChange={(e) => p.setVolume(Number(e.target.value))}
-              onKeyDown={(e) => {
-                // Pfeile in 5-%-Schritten statt 1 %, Bild hoch/runter in 20-%-Schritten
-                const next = sliderKey(e, { value: volume, min: 0, max: 1, small: 0.05, big: 0.2 });
-                if (next === null) return;
-                e.preventDefault();
-                e.stopPropagation();
-                p.setVolume(Math.round(next * 100) / 100);
-              }}
-              onWheel={(e) => p.setVolume(Math.max(0, Math.min(1, Math.round((volume + (e.deltaY < 0 ? 0.05 : -0.05)) * 100) / 100)))}
-              title="Lautstärke (Mausrad oder Strg + Pfeil hoch/runter)"
-              style={{ '--fill': `${volume * 100}%` }}
-              aria-label="Lautstärke"
-              aria-valuetext={volumeText(volume)}
-            />
+            <button className={panel === 'lyrics' ? 'icon-btn lit' : 'icon-btn'} onClick={() => togglePanel('lyrics')} aria-pressed={panel === 'lyrics'} aria-label="Songtext" title="Songtext neben dem Inhalt anzeigen">
+              <Icon name="lyrics" />
+            </button>
+            <button className={panel === 'queue' ? 'icon-btn lit' : 'icon-btn'} onClick={() => togglePanel('queue')} aria-pressed={panel === 'queue'} aria-label="Warteschlange" title="Warteschlange">
+              <Icon name="queue" />
+            </button>
+            {/* Andere Geräte des Kontos steuern (Devices.jsx) */}
+            <DevicesButton />
+            <div className="volume">
+              <button className="icon-btn" onClick={p.toggleMute} aria-label={volume > 0 ? 'Stumm schalten' : 'Ton einschalten'} title="Stumm (M)">
+                <Icon name={volume > 0 ? 'volume' : 'mute'} />
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={volume}
+                onChange={(e) => p.setVolume(Number(e.target.value))}
+                onKeyDown={(e) => {
+                  // Pfeile in 5-%-Schritten statt 1 %, Bild hoch/runter in 20-%-Schritten
+                  const next = sliderKey(e, { value: volume, min: 0, max: 1, small: 0.05, big: 0.2 });
+                  if (next === null) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  p.setVolume(roundVolume(next));
+                }}
+                onWheel={(e) => p.setVolume(roundVolume(volume + (e.deltaY < 0 ? 0.05 : -0.05)))}
+                title="Lautstärke (Mausrad oder Strg + Pfeil hoch/runter)"
+                style={{ '--fill': `${volume * 100}%` }}
+                aria-label="Lautstärke"
+                aria-valuetext={volumeText(volume)}
+              />
+            </div>
           </div>
-        </div>
+        )}
       </footer>
     </>
   );
