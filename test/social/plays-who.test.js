@@ -48,3 +48,17 @@ test('/plays/in: Künstler und Album im Zeitraum, je Konto', async () => {
   assert.deepEqual((await s.get('alice', '/plays/in?range=30')).body, { total: 0, people: [] }, 'ohne Ziel');
   assert.deepEqual((await s.get('alice', `/plays/in?range=30&artist=${'f'.repeat(32)}`)).body, { total: 0, people: [] }, 'unbekannter Künstler');
 });
+
+test('Rückblick prüft Freigaben und beidseitige Sperren auch bei warmem Zwischenspeicher', async () => {
+  const special = async (viewer) => (await s.get(viewer, '/special?range=year')).body.server;
+  assert.equal((await special('alice')).people.length, 2);
+  await s.put('bob', '/sharing', { share: false });
+  assert.equal(await special('alice'), undefined);
+  assert.equal((await special('bob')).seconds, 1400);
+  await s.put('bob', '/sharing', { share: true });
+  assert.equal((await special('alice')).seconds, 1400);
+  await s.put('alice', `/v1/blocks/${bob.id}`);
+  assert.equal(await special('bob'), undefined);
+  assert.equal(await special('alice'), undefined);
+  await s.del('alice', `/v1/blocks/${bob.id}`);
+});

@@ -5,6 +5,11 @@ export const TAU = 2 * Math.PI;
 export const times = (n) => n > 0 ? `${count(n)} Mal` : '';
 export const phase = (t, start = 0, duration = 0.6) => Math.min(1, Math.max(0, (t - start) / duration));
 export const pop = (...args) => 1 - (1 - phase(...args)) ** 4;
+// Schießt über das Ziel hinaus und federt zurück
+export function spring(...args) {
+  const x = phase(...args);
+  return x === 1 ? 1 : 1 - Math.exp(-6.4 * x) * Math.cos(x * 9.5) * (1 - x);
+}
 
 export function rect(ctx, color, x, y, w, h) {
   ctx.fillStyle = color;

@@ -1,4 +1,4 @@
-import { around, disc, image, mark, pop, smooth, TAU, times } from './draw.js';
+import { around, disc, image, mark, phase, pop, smooth, spring, TAU, times } from './draw.js';
 import { fade, featureName, flare, gradient, line, sleeve } from './objects.js';
 
 const white = '#fffaf7';
@@ -20,7 +20,7 @@ function caption(f, lead, name, sub, extra) {
   const { ctx, ink, t } = f;
   const { cx, cy, width, gap } = stage(f);
   line(ctx, lead, cx, cy - gap * 1.06, width, 54, ink);
-  featureName(ctx, name, cx, cy, width, gap * .855);
+  featureName(ctx, name, cx, cy, width, gap * .855, false, phase(t, .45, 1.05));
   fade(ctx, smooth(t, .84, .57), () => {
     line(ctx, sub, cx, cy + gap, width, 47, ink, 710, 'center', 'normal');
     line(ctx, extra, cx, cy + gap + 63, width, 43, white, 600, 'center', 'normal');
@@ -47,8 +47,8 @@ export function opening(f) {
   });
   const base = wide ? cy : H * .736;
   fade(ctx, .66 + .34 * smooth(t, 0, .51), () => {
-    line(ctx, info.title, cx, base - gap * .46, width, gap * .889, white, 900);
-    line(ctx, 'in Musik', cx, base + gap * .37, width, gap * .889, ink, 900);
+    line(ctx, info.title, cx, base - gap * .46, width, gap * .889, white, 900, 'center', 'expanded', phase(t, .2, 1));
+    line(ctx, 'in Musik', cx, base + gap * .37, width, gap * .889, ink, 900, 'center', 'expanded', phase(t, .45, 1));
     line(ctx, week ? info.dates : info.dateText, cx, base + gap * 1.34, width, 46, ink, 650, 'center', 'normal');
   });
 }
@@ -63,12 +63,23 @@ function calendar(f) {
   const col = (index) => x + (index % 7 - 3) * step;
   labels.forEach((s, i) => line(ctx, s, col(i), start, step, 40, ink, 700));
   days.values.forEach((seconds, i) => {
-    const k = smooth(t, .36 + .023 * i, .57);
+    const k = spring(t, .36 + .023 * i, .8);
     const pos = days.offset + i;
     const px = col(pos), py = start + (1 + Math.floor(pos / 7)) * step * .94;
     const peak = days.peak === i;
     const r = step * (.21 + .22 * Math.sqrt(seconds / max)) * k;
-    disc(ctx, peak ? ink : seconds ? '#456caa' : '#242634', px, py, r);
+    disc(ctx, peak ? ink : seconds ? '#456caa' : '#242634', px, py, Math.max(0, r));
+    // Beim Aufspringen läuft um jeden Hörtag ein Ring nach außen, am stärksten Tag immer wieder.
+    const ring = peak ? (t * .9) % 1 : phase(t, .42 + .023 * i, .7);
+    if (seconds && k > 0 && ring > 0 && ring < 1) {
+      ctx.beginPath();
+      ctx.arc(px, py, step * (.3 + .32 * ring), 0, TAU);
+      ctx.globalAlpha = 1 - ring;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     if (peak) flare(ctx, px + .71 * r, py - .72 * r, 35);
     line(ctx, String(i + 1), px, py, step * .74, 40, peak ? dark : white, 780, 'center', 'normal');
   });
@@ -83,7 +94,7 @@ function tubes(f, values, peak) {
   const max = Math.max(...values, 1);
   labels.forEach((s, i) => {
     const px = x + (i - 3) * step;
-    const height = d * .7 * values[i] / max * pop(t, .41 + i * .086, 1.11);
+    const height = d * .7 * values[i] / max * Math.max(0, spring(t, .41 + i * .086, 1.5)) * (1 + .012 * Math.sin(t * 5 + i * 1.7));
     const r = step * .364;
     const color = i === peak ? ink : '#abb2d5';
     const fill = gradient(ctx, px - r, base, 2 * r, 0, [color, '#343648', color, white, color, '#54536a', color]);
@@ -94,6 +105,14 @@ function tubes(f, values, peak) {
       ctx.fill();
       ctx.fillStyle = gradient(ctx, 0, base, 0, -height, ['#121216dd', '#12121622', '#12121600']);
       ctx.fill();
+      // Blasen steigen in der Säule auf, im stärksten Tag dichter und schneller.
+      const lively = i === peak ? 15 : 7;
+      for (let j = 0; j < lively; j++) {
+        const u = (j * .618034 + t * (i === peak ? .42 : .2) * (1 + j % 3 * .3)) % 1;
+        ctx.globalAlpha = .75 * Math.sin(u * Math.PI);
+        disc(ctx, white, px + r * .62 * Math.sin(j * 5.1 + t * 1.6), base - u * height, 2.5 + j % 4 * 1.7);
+      }
+      ctx.globalAlpha = 1;
       ctx.beginPath();
       ctx.ellipse(px, base - height + r * .25, r, r * .28, 0, 0, TAU);
       ctx.fillStyle = color;
@@ -144,6 +163,17 @@ export function clock(f) {
     }
     const a = (info.peak / 24 * k - .25) * TAU;
     const px = r * .63 * Math.cos(a), py = r * .63 * Math.sin(a);
+    // Der Zeiger zieht einen Lichtschweif hinter sich her.
+    const swing = (1 - phase(t, .42, 1.9)) * TAU * .42 * k + .16;
+    for (let i = 0; i < 26; i++) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r * .6, a - swing * (i + 1) / 26, a - swing * i / 26 + .006);
+      ctx.globalAlpha = .55 * (1 - i / 26) ** 2;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = r * .1;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = ink;
     ctx.lineWidth = 8;
     ctx.beginPath();
@@ -165,6 +195,17 @@ export function album(f) {
   const slide = pop(t, .56, info.kind === 'week' ? 1 : 1.54);
   around(ctx, x, y, -.127 + .036 * Math.sin(t * 1.4), () => {
     const r = size * .491;
+    // Schall läuft als Ringe von der Platte weg.
+    for (let i = 0; i < 5; i++) {
+      const u = (t * .38 + i / 5) % 1;
+      ctx.beginPath();
+      ctx.arc(size * .222 * slide, 0, r * (1 + .42 * u), -1.15, 1.15);
+      ctx.globalAlpha = (1 - u) * .8 * slide;
+      ctx.strokeStyle = i % 2 ? ink : white;
+      ctx.lineWidth = 2 + 7 * (1 - u);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
     around(ctx, size * .222 * slide, 0, .8 * t, () => {
       disc(ctx, '#e1d8d1', 0, 0, r + 2);
       const gloss = ctx.createConicGradient(0, 0, 0);
@@ -220,6 +261,18 @@ export function portrait(f) {
     ctx.strokeStyle = ink + '99';
     ctx.stroke();
   }
+  // Ein Kranz aus Pegeln tanzt um das Bild.
+  ctx.beginPath();
+  for (let i = 0; i < 120; i++) {
+    const a = i * TAU / 120 + t * .12;
+    const beat = Math.abs(Math.sin(i * .55 + t * 3.1) * Math.sin(i * .21 - t * 2.2));
+    const from = diameter * .535, to = from + d * (.012 + .068 * beat) * k;
+    ctx.moveTo(x + from * Math.cos(a), y + from * Math.sin(a));
+    ctx.lineTo(x + to * Math.cos(a), y + to * Math.sin(a));
+  }
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = ink;
+  ctx.stroke();
   disc(ctx, ink, x, y, diameter * .511);
   image(ctx, art.hero, x, y, diameter, true);
   if (month) {
@@ -247,13 +300,15 @@ export function streak(f) {
     const r = 1 + .057 * Math.sin(4 * a + t);
     const px = x + w * (wide ? .345 : .435) * r * Math.cos(a);
     const py = y + H * (wide ? .364 : .258) * r * Math.sin(a);
-    disc(ctx, u <= progress ? ink : '#414f53', px, py, Math.min(17, 4 + 135 / streak.length));
+    // Ein Lichtpuls läuft durch die Kette und lässt jeden Punkt kurz anschwellen.
+    const pulse = u <= progress ? Math.max(0, 1 - 7 * Math.abs(((t * .45 - u) % 1 + 1) % 1 - .5) * 1.3) : 0;
+    disc(ctx, u <= progress ? pulse > .4 ? white : ink : '#414f53', px, py, Math.min(17, 4 + 135 / streak.length) * (1 + .75 * pulse));
     if (i === Math.floor(progress * (streak.length - 1))) flare(ctx, px, py, 62);
   }
   const width = w * (wide ? .56 : .734);
   line(ctx, streak.lead, x, y - unit * .987, width, 51, ink);
   line(ctx, String(Math.round(streak.length * progress)), x, y - unit * .21, width, unit * 1.06, white, 900);
-  line(ctx, 'Tage in Folge', x, y + unit * .43, width, 76, ink, 900);
+  line(ctx, 'Tage in Folge', x, y + unit * .43, width, 76, ink, 900, 'center', 'expanded', phase(t, .8, 1));
   line(ctx, streak.from + ' bis ' + streak.to, x, y + unit * .935, width, 43, white, 620, 'center', 'normal');
 }
 
@@ -265,8 +320,17 @@ export function genre({ ctx, w, H, wide, ink, t, info }) {
   const k = pop(t, .38, 1.54);
   around(ctx, w / 2, y + 23, 0, () => {
     ctx.scale(.68 + .32 * k, 1);
+    // Die Schrift wirft farbige Echos, die mit der Musik auseinanderlaufen.
+    for (let i = 7; i > 0; i--) {
+      ctx.save();
+      const far = i * (9 + 5 * Math.sin(t * 2.4 - i * .45)) * k;
+      ctx.translate(0, far);
+      ctx.globalAlpha *= .5 * (1 - i / 9);
+      featureName(ctx, info.genre, 0, 0, width, size, false, 1, ['#ff8095', '#ffc790', '#bacc6a', '#49d5a5', '#4c8cff', '#bb376b', '#481e3c'][i - 1]);
+      ctx.restore();
+    }
     ctx.shadowColor = '#883e79';
     ctx.shadowOffsetY = 7;
-    featureName(ctx, info.genre, 0, 0, width, size);
+    featureName(ctx, info.genre, 0, 0, width, size, false, phase(t, .4, 1.15));
   });
 }

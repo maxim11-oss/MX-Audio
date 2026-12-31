@@ -14,6 +14,7 @@ varying vec2 uv;
 uniform vec2 size;
 uniform vec3 fromScene, toScene; // Form, Sekunden, Zeile der Farbtafel
 uniform float progress, period;
+uniform vec3 shock; // Mitte im Bild, Sekunden seit dem Einschlag (negativ: keiner)
 uniform sampler2D ramps;
 uniform sampler2D noiseMap;
 const float tau = 6.2831853;
@@ -125,6 +126,35 @@ vec2 field(float shape, vec2 u, float t, float open) {
   float a=atan(q.y,q.x);
   float mask=wide ? 1.-smoothstep(.443,.54,u.x+.037*n.y+.013*b.x) : 1.-smoothstep(.518,.624,u.y);
   float drift=.054*n.x+.025*b.y;
+  if (shape>13.5) {
+    // Die Konturen rahmen die Datenzeichnung. Rechts (hochkant unten) bleibt der Text frei.
+    bool right = wide && (shape>17.5 || (shape>15.5 && shape<16.5));
+    vec2 v=(u-(wide ? vec2(right?.725:.275,.51) : vec2(.5,.33)))*size;
+    float m=wide ? 1.-smoothstep(.414,.542,right?1.-u.x:u.x) : 1.-smoothstep(.45,.577,u.y);
+    float h;
+    if(shape<14.5) {
+      // Schallwellen brechen an den beiden Seiten auf.
+      float ray=sin(a*8.+r*5.-t*1.6);
+      h=1.-abs(length(v)-.57+.065*ray+drift)*7.4+.2*b.y;
+      h*=smoothstep(.1,.45,abs(v.x)+.1*n.x);
+    } else if(shape<15.5) {
+      float ridge=v.y+.28-.37*abs(v.x)+.084*sin(8.*v.x+t)+drift;
+      h=max(.87-abs(ridge)*8.,.78-abs(ridge+.221)*13.);
+    } else if(shape<16.5) {
+      vec2 z=rotation(.67)*v;
+      float fan=z.x+.07*sin(8.*z.y-t)+drift;
+      h=1.-abs(fract(fan*4.+.31*t)-.5)*3.-.99*abs(z.y);
+      h*=smoothstep(.22,.4,length(v));
+    } else if(shape<17.5) {
+      float coast=length(v*vec2(.81,1.))+.186*n.y+.089*b.x+.051*sin(6.*a+t);
+      h=max(.86-abs(coast-.482)*6.,.73-abs(coast-.713)*13.);
+    } else {
+      vec2 z=rotation(-.37)*v;
+      float orbit=length(z*vec2(.66,1.65))+.051*n.y+drift;
+      h=max(1.-abs(orbit-.405)*11.,.79-abs(length(v)-.43+drift)*14.);
+    }
+    return vec2((h+.091*sin(26.*h)+.08*b.x)*m,1.);
+  }
   if (shape>11.5) {
     vec2 v=(u-.5)*(wide ? vec2(1.,.945) : vec2(.786,1.19));
     float theta=atan(v.y,v.x);
@@ -198,6 +228,15 @@ void main() {
     vec2 warp=noise(uv*3.6+k);
     u+=pulse*(.129*warp+.089*vec2(sin(uv.y*8.+k*4.),cos(uv.x*6.-k*5.)));
   }
+  float wave=0.;
+  if(shock.z>0.) {
+    // Eine Druckwelle läuft durch die Farbfelder und schiebt die Höhenlinien vor sich her.
+    vec2 away=(uv-shock.xy)*size;
+    float r=length(away);
+    float front=(r-.16-1.5*shock.z)*5.2;
+    wave=exp(-front*front-1.55*shock.z);
+    u-=away/max(r,.01)*wave*.15/size;
+  }
   vec2 f=field(toScene.x,u,toScene.y,0.);
   vec3 rgb;
   if(k<1.) {
@@ -209,6 +248,7 @@ void main() {
     float front=smoothstep(.457,.543,k+pulse*(.47*tide+.28*(u.x-.5)));
     rgb=mix(lookup(fromScene.z,f.x),lookup(toScene.z,f.x),front);
   } else rgb=lookup(toScene.z,f.x);
+  rgb+=wave*(.09+.6*clamp(f.x,0.,1.))*mix(rgb,vec3(1.),.35);
   float grain=texture2D(noiseMap,gl_FragCoord.xy/256.).b-.5;
   gl_FragColor=vec4(rgb*f.y+.044*grain,1.);
 }`;
@@ -259,7 +299,7 @@ function build() {
   table.height = 2;
   const pen = table.getContext('2d');
   const period = uniform('period');
-  const from = uniform('fromScene'), to = uniform('toScene'), size = uniform('size'), progress = uniform('progress');
+  const from = uniform('fromScene'), to = uniform('toScene'), size = uniform('size'), progress = uniform('progress'), shock = uniform('shock');
   let last, next;
   canvas.addEventListener('webglcontextlost', (event) => {
     if (draw === render) event.preventDefault();
@@ -277,7 +317,7 @@ function build() {
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   };
   return render;
-  function render({ ctx, w, H, t, info, quality = 1, exporting }, scene, before, k) {
+  function render({ ctx, w, H, t, info, hit, quality = 1, exporting }, scene, before, k) {
     if (gl.isContextLost()) return false;
     const prev = before?.scene ?? scene;
     if (next !== scene || last !== prev) {
@@ -304,6 +344,7 @@ function build() {
     gl.uniform3f(from, prev.shape, (before?.t || 0) + t, .25);
     gl.uniform3f(to, scene.shape, t, .75);
     gl.uniform1f(progress, k);
+    gl.uniform3f(shock, hit.x / w, hit.y / H, hit.age > 0 && hit.age < 2.4 ? hit.age : -1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (gl.isContextLost()) return false;
     ctx.drawImage(canvas, 0, 0, w, H);
@@ -361,6 +402,20 @@ function fallback({ ctx, w, H, wide, t }, scene, before, k) {
       const a = i * 1.64 + t * .58;
       ring(x + r * Math.cos(a) * .81, y + r * Math.sin(a) * .81, r * .755, r * .423, a + .93, true);
     }
+    ctx.restore();
+  } else if (shape >= 14) {
+    const right = shape === 16 || shape === 18;
+    const x = w * (wide ? right ? .725 : .275 : .5);
+    const y = H * (wide ? .51 : .33);
+    const r = Math.min(w * (wide ? .218 : .49), H * (wide ? .47 : .193));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(wide && right ? w * .5 : 0, 0, w * (wide ? .5 : 1), H * (wide ? 1 : .55));
+    ctx.clip();
+    if (shape === 15) ring(x, y, r, r * .8, -.23);
+    else if (shape === 16) ring(x, y, r * .56, r * 1.15, .69);
+    else if (shape === 18) ring(x, y, r * 1.46, r * .49, -.37);
+    else ring(x, y, r, r * (shape === 17 ? .85 : 1), -.3, shape === 17);
     ctx.restore();
   } else if (shape === 1 || shape >= 12 || shape === 3) {
     if (wide && shape === 1) {

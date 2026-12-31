@@ -34,6 +34,11 @@ async function loadArt(info) {
   const all = (ids, size) => Promise.all(ids.map((id) => get(id, size)));
   const first = info.artists[0];
   const primary = first?.image ? cover(first.image, 1000, true) : null;
+  // Die neuen Motive werden erst nach dem Auftakt gebraucht. Auch ein fehlendes Bild hält ihn nicht auf.
+  const extras = {};
+  get(info.obsession?.image, 640).then((photo) => { extras.obsession = photo; });
+  get(info.territory?.image, 640).then((photo) => { extras.territory = photo; });
+  all(info.producer?.covers || [], 640).then((photos) => { extras.covers = photos; });
   const [tracks, artists, portrait, backdrop, more, album] = await Promise.all([
     all(info.tracks.map((t) => t.image), 1000),
     all(info.artists.map((a, i) => i ? a.image : null), 640),
@@ -44,7 +49,7 @@ async function loadArt(info) {
     get(info.album?.image, 1000),
   ]);
   const hero = portrait || backdrop || more.find(Boolean) || null;
-  return { album, tracks, artists: artists.map((one, i) => one || (i === 0 ? hero : null)), hero };
+  return { extras, album, tracks, artists: artists.map((one, i) => one || (i === 0 ? hero : null)), hero };
 }
 
 // Bilder und Schrift für den Rückblick. fonts: schon früher begonnenes Laden der Schrift (loadFonts)

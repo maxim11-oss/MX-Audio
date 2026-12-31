@@ -1,6 +1,6 @@
 import { count } from '../format.js';
-import { around, disc, image, mark, mix, phase, pop, smooth, TAU, times } from './draw.js';
-import { artistCard, fade, featureName, flare, line, packet, sleeve } from './objects.js';
+import { around, disc, image, mark, mix, phase, pop, smooth, spring, TAU, times } from './draw.js';
+import { artistCard, fade, featureName, flare, line, odometer, packet, sleeve } from './objects.js';
 import { plain } from './type.js';
 
 const year = (info) => info.dateText.match(/\d{4}/g)?.at(-1) || '';
@@ -46,8 +46,8 @@ export function intro({ ctx, w, H, wide, info, ink, t }) {
   fade(ctx, .66 + .34 * smooth(t, 0, .6), () => {
     mark(ctx, cx - 74, cy - size * 1.29, 48, ink);
     line(ctx, year(info), cx + 47, cy - size * 1.29, 165, 51, ink);
-    line(ctx, info.whose, cx, cy - size * .29, width, size, white, 850);
-    line(ctx, 'in Musik', cx, cy + size * .64, width, size, ink, 850);
+    line(ctx, info.whose, cx, cy - size * .29, width, size, white, 850, 'center', 'expanded', phase(t, .25, 1.15));
+    line(ctx, 'in Musik', cx, cy + size * .64, width, size, ink, 850, 'center', 'expanded', phase(t, .6, 1.15));
     line(ctx, info.dateText, cx, cy + size * 1.43, width, 40, white, 540, 'center', 'normal');
   });
 }
@@ -56,12 +56,11 @@ export function minutes({ ctx, w, H, wide, info, ink, t }) {
   const x = w / 2, y = H / 2;
   const speed = info.kind === 'week' ? 1.6 : info.kind === 'month' ? 1.2 : 1;
   t *= speed;
-  const amount = Math.round(info.minutes * (1 - (1 - phase(t, .45, 2.55)) ** 2));
   const size = Math.min(w * (wide ? .149 : .244), H * (wide ? .197 : .16));
   const width = w * (wide ? .485 : .89);
   line(ctx, info.minutesLead, x, y - size * .82, width, 49, ink, 730);
-  line(ctx, count(amount), x, y - size * .079, width, size, ink, 900, 'center', 'normal');
-  line(ctx, info.unit, x, y + size * .56, width, 76, white, 850);
+  odometer(ctx, count(info.minutes), x, y - size * .079, width, size, ink, 900, 'normal', phase(t, .3, 2.6));
+  line(ctx, info.unit, x, y + size * .56, width, 76, white, 850, 'center', 'expanded', phase(t, .9, 1));
   fade(ctx, smooth(t, 2.48, .47), () => {
     if (info.minutes >= 60) line(ctx, info.timeText, x, y + size * 1.09, width, 40, ink, 630, 'center', 'normal');
     line(ctx, info.songsText || info.playsText, x, y + size * 1.09 + 51, width, 40, ink, 600, 'center', 'normal');
@@ -82,7 +81,10 @@ export function activity({ ctx, w, H, wide, info, ink, t }) {
     if (!value) return;
     const angle = TAU * i / daily.length - Math.PI / 2;
     const dx = Math.cos(angle) * r, dy = Math.sin(angle) * r;
-    const length = .65 + .13 * Math.sqrt(value / peak);
+    // Jeder Strahl schnellt heraus und schwingt wie eine Saite nach.
+    const age = reveal * daily.length - i;
+    const dance = .021 * Math.sin(i * .37 - t * 6) * Math.sin(i * .13 + t * 2.3) + .15 * Math.exp(-age * .07) * (reveal < 1 ? 1 : 0);
+    const length = .65 + .13 * Math.sqrt(value / peak) + dance;
     ctx.moveTo(x + .63 * dx, y + .63 * dy);
     ctx.lineTo(x + length * dx, y + length * dy);
   });
@@ -95,7 +97,7 @@ export function activity({ ctx, w, H, wide, info, ink, t }) {
   fade(ctx, smooth(t, 1.12, .48), () => {
     line(ctx, best.lead, cx, cy - 105, width, 45, ink);
     const [date, time] = best.text.split(', ');
-    line(ctx, date, cx, cy - 9, width, 78, white, 870);
+    line(ctx, date, cx, cy - 9, width, 78, white, 870, 'center', 'expanded', phase(t, 1.2, .9));
     line(ctx, time + ' Musik', cx, cy + 84, width, 45, ink, 660);
   });
 }
@@ -112,6 +114,9 @@ export function tracks({ ctx, w, h, top, H, wide, info, art, t, ink }) {
   const step = 3.12 / Math.max(1, tracks.length - 1);
   const index = Math.max(0, tracks.length - 1 - Math.floor(Math.max(0, t - .55) / step));
   const entry = tracks[index];
+  const arrive = tracks.length === 1 ? .3 : .55 + step * (tracks.length - 1 - index);
+  // Nach der Auflösung springt jede Hülle der Reihe nach an, ihr Platz in der Liste leuchtet mit.
+  const beats = tracks.map((_, i) => tracks.length === 1 ? 0 : Math.sin(Math.PI * phase(t, 6.35 + .4 * i, .55)));
   line(ctx, tracks.length === 1 || (!index && done < .5) ? info.songLead : info.songsLead, cx, wide ? top + h * .132 : top + h * .066, width, wide ? 66 : 74, ink, 875);
   for (let i = 0; i < tracks.length; i++) {
     const turn = i ? smooth(t, .55 + step * (tracks.length - i) - .32, .48) : 0;
@@ -122,28 +127,29 @@ export function tracks({ ctx, w, h, top, H, wide, info, art, t, ink }) {
     const shift = (1 - pop(t, .22, .7)) * d;
     const px = x + d * mix(z * .018, dx, done) - d * fly * 1.56;
     const py = y + d * mix(z * .019, dy, done) + d * fly * .24 + shift;
-    const size = d * mix(.704 + Math.min(z, 0) * .014, scale, done);
+    const size = d * mix(.704 + Math.min(z, 0) * .014, scale, done) * (1 + .13 * beats[i]);
     const tilt = mix(Math.sin(i * 5 + t * .48) * .088 - .046, angle, done);
     fade(ctx, 1 - fly, () => {
-      around(ctx, px, py, tilt - fly * .76, () => {
+      around(ctx, px, py - d * .035 * beats[i], tilt - fly * .76 + .07 * beats[i], () => {
         ctx.transform(1 - .78 * fly, .16 * Math.sin(fly * Math.PI), 0, 1, 0, 0);
         sleeve(ctx, art.tracks[i], 0, 0, size, 0, .5 + .5 * Math.sin(t * 2 + i));
       });
     });
   }
-  fade(ctx, 1 - done, () => {
+  fade(ctx, tracks.length === 1 ? 1 : 1 - smooth(t, 4.95, .26), () => {
     if (tracks.length > 1) line(ctx, 'Platz ' + (index + 1), cx, cy - 154, width, 46, ink);
-    featureName(ctx, entry.name, cx, cy - 27, width, 105);
+    featureName(ctx, entry.name, cx, cy - 27, width, 105, false, phase(t, arrive, index || tracks.length === 1 ? .42 : .7));
     line(ctx, [entry.sub, times(entry.plays)].filter(Boolean).join('  ·  '), cx, cy + 88, width, 46, ink, 650, 'center', 'normal');
   });
   if (tracks.length === 1) return;
   const gap = Math.min(wide ? 126 : 160, h * (wide ? .139 : .08));
   const left = cx - width / 2;
   tracks.forEach(({ name, sub, plays }, i) => {
-    fade(ctx, smooth(t, 5 + .084 * i, .43), () => {
+    fade(ctx, smooth(t, 5.21 + .11 * i, .3), () => {
+      ctx.translate((1 - spring(t, 5.21 + .11 * i, .85)) * width * .3, 0);
       const yy = cy + (i - (tracks.length - 1) / 2) * gap + (wide ? 60 : 0);
-      line(ctx, String(i + 1).padStart(2, '0'), left, yy - 15, 70, 40, ink, 710, 'left', 'normal');
-      line(ctx, plain(name), left + 91, yy - 22, width - 95, 49, white, 815, 'left');
+      line(ctx, String(i + 1).padStart(2, '0'), left, yy - 15, 70, 40 + 14 * beats[i], ink, 710, 'left', 'normal');
+      line(ctx, plain(name), left + 91, yy - 22, width - 95, 49, beats[i] > .35 ? ink : white, 815, 'left');
       line(ctx, [sub, times(plays)].filter(Boolean).join('  ·  '), left + 91, yy + 28, width - 95, 40, ink, 560, 'left', 'normal');
     });
   });
@@ -205,7 +211,7 @@ export function summary({ ctx, w, H, h, top, wide, info, art, t, ink, exporting 
   const width = split ? w * .407 : w * .886;
   const size = Math.min(width * .55, h * (wide ? .445 : .286));
   const arrival = pop(t, .33, .9);
-  line(ctx, info.posterTitle || info.title, x, top + .071 * h, width, wide ? 64 : 72, white, 860);
+  line(ctx, info.posterTitle || info.title, x, top + .071 * h, width, wide ? 64 : 72, white, 860, 'center', 'expanded', phase(t, .3, 1));
   const hero = art.hero || art.tracks.find(Boolean) || art.album;
   fade(ctx, arrival, () => {
     const d = size * (.72 + .28 * arrival);
@@ -216,7 +222,7 @@ export function summary({ ctx, w, H, h, top, wide, info, art, t, ink, exporting 
   });
   const number = info.minutes ? info.minutesText : '< 1';
   const base = y + size * .5 + (wide ? h * .109 : h * .078);
-  line(ctx, number, x, base, width, wide ? h * .139 : Math.min(159, h * .097), ink, 900, 'center', 'normal');
+  odometer(ctx, number, x, base, width, wide ? h * .139 : Math.min(159, h * .097), ink, 900, 'normal', phase(t, .3, 1.5));
   line(ctx, info.unit, x, base + (wide ? h * .11 : h * .067), width, 45, white, 750);
   if (wide && !exporting) {
     mark(ctx, x - 204, top + h * .95, 40, ink);

@@ -1,3 +1,4 @@
+import { storyExtras } from '../../wrapped/special.js';
 import CardShare from '../../wrapped/CardShare.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePlayer } from '../../wrapped/usePlayer.js';
@@ -137,6 +138,11 @@ function RecapView({ recap, onClose, owner = null }) {
 // Die Jahresansicht hat bereits beide Datenquellen geladen.
 export function RecapEntry({ data, fm }) {
   const [shown, setShown] = useState(null);
+  useEffect(() => { void storyExtras('year'); }, []);
+  const start = async () => {
+    const { territory, server, summit, producer, obsession } = await storyExtras('year');
+    setShown({ ...recap, territory, server, summit, producer, obsession });
+  };
   const recap = useMemo(() => (data && (data.plays > 0 || fm?.artists?.length > 0) ? buildRecap(data, fm) : null), [data, fm]);
   // Stabile Liste: Ein neues Feld je Zeichnen ließ useLibraryImages bei jedem Durchgang neu suchen
   const topArtist = useMemo(() => (recap ? recap.artists.slice(0, 1) : NONE), [recap]);
@@ -145,7 +151,7 @@ export function RecapEntry({ data, fm }) {
   if (!recap) return null;
   return (
     <>
-      <button className="recap-entry recap-year" style={entryStyle('year')} onClick={() => setShown(recap)}>
+      <button className="recap-entry recap-year" style={entryStyle('year')} onClick={start}>
         {face && (
           <span className="recap-entry-pic">
             {face.id ? <Cover id={recapImage('artist', face)} size={160} className="round" /> : <Art src={face.image} round />}

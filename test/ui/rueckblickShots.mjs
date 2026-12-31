@@ -27,10 +27,19 @@ const perDay = daily.map((seconds, i) => ({ date: new Date(Date.UTC(2026, 0, 1 +
 const days = recapDays(perDay, date);
 const index = days.weekdays.indexOf(Math.max(...days.weekdays));
 const album = { name: 'Sterne im Juli', artist: names[1], plays: 371 };
+const people = (seconds) => seconds.map((value, i) => ({ seconds: value, name: names[i].split(' ')[0] }));
+const special = {
+  territory: { name: names[0], plays: 827, total: 985 },
+  summit: { date: '2026-12-22', seconds: 65700, people: people([18200, 10500, 14700, 12500, 9800]) },
+  server: { seconds: 14400000, tracks: 8246, artists: 972, people: people([4380000, 3690000, 2930000, 2080000, 1320000]) },
+  producer: { name: 'Ivo Lune', titles: 23, checked: 51, covers: [] },
+  obsession: { name: tracks[1], artist: names[1], date: '2026-12-22', plays: 14 },
+};
 const year = yearInfo({
+  ...special,
   ...days, genres: [['Dream Pop', 915]], weekday: { index, label: ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][index], seconds: days.weekdays[index] },
   seconds: daily.reduce((a, b) => a + b), activeDays: daily.filter(Boolean).length, daily,
-  best: { date: '2026-08-18', seconds: daily[229] }, period: '1. Jan. 2026 – 31. Dez. 2026',
+  best: { date: '2026-08-18', seconds: daily[229] }, period: '1. Jan. 2026 bis 31. Dez. 2026',
   songs: 3641, albums: [album],
   artists: names.map((name, i) => ({ name, time: (2681 - 338 * i) * 60, plays: 827 - i * 134 })),
   tracks: tracks.map((name, i) => ({ name, artist: names[i], plays: [184, 157, 145, 109, 94][i] })),
@@ -41,6 +50,7 @@ function period(kind) {
   const seconds = recent.reduce((sum, d) => sum + d.seconds, 0);
   const hours = [5, 1, 0, 0, 0, 0, 2, 4, 8, 3, 5, 7, 8, 3, 4, 1, 6, 10, 13, 14, 3, 5, 2, 1];
   return storyInfo(kind, {
+    summit: special.summit, obsession: { ...special.obsession, plays: week ? 7 : 14 },
     seconds, perDay: recent, plays: week ? 268 : 1176, tracks: week ? 92 : 321,
     heat: hours.map((n, hour) => ({ weekday: 1, hour: week ? hour : (hour + 4) % 24, seconds: n * seconds / hours.reduce((a, b) => a + b) })),
     topAlbums: [{ ...album, plays: week ? 17 : 56 }],
@@ -67,8 +77,15 @@ async function prepare(info, font, photos, width, height, edge, loss) {
     canvas.getContext('2d').drawImage(sheet, -(i % 5 * d + 2), -(Math.floor(i / 5) * d + 2));
     return canvas;
   });
-  const art = { album: tiles[1], hero: tiles[5], tracks: tiles.slice(0, 5), artists: tiles.slice(5) };
+  const art = { extras: { covers: [tiles[0], tiles[3], tiles[2]], territory: tiles[5], obsession: tiles[1] }, album: tiles[1], hero: tiles[5], tracks: tiles.slice(0, 5), artists: tiles.slice(5) };
   if (edge) {
+    art.extras = {};
+    info.obsession.plays = 100;
+    info.obsession.name = '日曜日のメロディーと終わらない夏の夢';
+    info.obsession.artist = '봄날의우주를여행하는히치하이커';
+    if (info.territory) info.territory.name = info.obsession.artist;
+    if (info.producer) info.producer.name = info.obsession.name;
+    for (const data of [info.server, info.summit]) if (data) data.people = Array.from({ length: 12 }, (_, i) => ({ name: 'Langer Anzeigename ' + (i + 1), seconds: data.seconds * (i + 1) / 78 }));
     art.tracks.fill(null);
     art.artists.fill(null);
     art.hero = art.album = null;
@@ -108,6 +125,7 @@ async function prepare(info, font, photos, width, height, edge, loss) {
     stats.push(performance.now() - start);
     return canvas.toDataURL(png ? 'image/png' : 'image/jpeg', .953).split(',')[1];
   };
+  window.poster = (index) => api.still(document.createElement('canvas'), scenes[index], info, art, width > height ? 'landscape' : 'portrait').toDataURL().split(',')[1];
   window.timing = () => {
     stats.sort((a, b) => a - b);
     return { bilder: stats.length, mittel: stats.reduce((a, b) => a + b) / stats.length, median: stats[stats.length >> 1], p95: stats[Math.floor(stats.length * .95)] };
@@ -128,14 +146,18 @@ async function render(info, name, width, height) {
     const path = join(tmp, name + i + '.png');
     writeFileSync(path, await capture(i, best, true));
     files.push(path);
+    const title = { territory: 'revier', summit: 'gipfeltreffen', server: 'server', producer: 'geheime-hand', obsession: 'besessenheit' }[id];
+    if (title && info.kind === 'year') {
+      writeFileSync(join(out, title + (width > height ? '-pc.png' : '-handy.png')), Buffer.from(await page.eval(`poster(${i})`), 'base64'));
+    }
     if (shots && !edge && !loss) {
       for (const [j, t] of [info.kind === 'week' ? .29 : .41, 1.18, id === 'artist' ? 1.74 : motion * .49, motion * .656, best].entries()) {
         writeFileSync(join(out, `${name}-${i}-${j}.jpg`), await capture(i, t, false));
       }
     }
   }
-  execFileSync('magick', ['montage', ...files, '-tile', width < height ? (files.length === 10 ? '5x2' : '4x2') : '2x', '-geometry', '+4+4', '-background', '#070707', join(out, name + '.png')]);
-  if (!shots && !edge && !loss) {
+  execFileSync('magick', ['montage', ...files, '-tile', width < height ? (files.length > 9 ? '5x' : '3x') : (files.length > 10 ? '3x' : '2x'), '-geometry', '+4+4', '-background', '#070707', join(out, name + '.png')]);
+  if (!shots && !edge && !loss && !process.argv.includes('--tafel')) {
     const encoder = spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', '30', '-vcodec', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-threads', '6', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', height % 2 ? 'yuv444p' : 'yuv420p', '-movflags', '+faststart', join(out, name + '.mp4')], { stdio: ['pipe', 'ignore', 'inherit'] });
     const exit = once(encoder, 'close');
     for (const [i, { motion: duration }] of durations.entries()) {

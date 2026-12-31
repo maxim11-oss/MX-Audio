@@ -12,9 +12,9 @@ const id = (n) => `b${String(n).padStart(31, '0')}`;
 // Jellyfin mit echtem SQLite. state.down: (pfad, sql) → true lässt diese Anfrage mit 500 scheitern
 function jellyfin(rows, titles = 1000) {
   const db = new sqlite.DatabaseSync(':memory:');
-  db.exec('CREATE TABLE PlaybackActivity (DateCreated DATETIME NOT NULL, UserId TEXT, ItemId TEXT, ItemType TEXT, PlayDuration INT)');
-  const insert = db.prepare('INSERT INTO PlaybackActivity VALUES (?, ?, ?, ?, ?)');
-  const add = ([at, who, item, seconds = 200]) => insert.run(at, who, item, 'Audio', seconds);
+  db.exec('CREATE TABLE PlaybackActivity (DateCreated DATETIME NOT NULL, UserId TEXT, ItemId TEXT, ItemType TEXT, PlayDuration INT, ClientName TEXT)');
+  const insert = db.prepare('INSERT INTO PlaybackActivity VALUES (?, ?, ?, ?, ?, ?)');
+  const add = ([at, who, item, seconds = 200, client = null]) => insert.run(at, who, item, 'Audio', seconds, client);
   rows.forEach(add);
   const state = { down: () => false, sql: [], open: 0, most: 0 };
   const answer = (body) => ({ ok: true, status: 200, json: async () => body });
@@ -22,7 +22,7 @@ function jellyfin(rows, titles = 1000) {
     const sql = init ? JSON.parse(init.body).CustomQueryString : '';
     if (sql) state.sql.push(sql);
     if (state.down(path, sql)) return { ok: false, status: 500, json: async () => ({}) };
-    if (sql) return answer({ results: db.prepare(sql).all().map(Object.values) });
+    if (sql) return answer({ results: db.prepare(state.now ? sql.replaceAll("'now', 'localtime'", `'${state.now}'`) : sql).all().map(Object.values) });
     if (path === '/Users') return answer([{ Id: user, Name: 'Ich' }, { Id: friend, Name: 'Freund' }]);
     if (path.startsWith('/Sessions')) return answer([]);
     state.open += 1;
@@ -30,7 +30,7 @@ function jellyfin(rows, titles = 1000) {
     await new Promise((resolve) => setImmediate(resolve));
     state.open -= 1;
     const ids = new URLSearchParams(path.split('?')[1]).get('ids').split(',');
-    return answer({ Items: ids.filter((x) => Number(x.slice(1)) < titles).map((x) => ({ Id: x, Name: `Titel ${Number(x.slice(1))}`, RunTimeTicks: 200 * 1e7, Artists: ['K'], ArtistItems: [{ Id: 'c'.repeat(32), Name: 'K' }] })) });
+    return answer({ Items: ids.filter((x) => Number(x.slice(1)) < titles).map((x) => ({ Id: x, Name: state.twin?.(x) || `Titel ${Number(x.slice(1))}`, RunTimeTicks: 200 * 1e7, Artists: ['K'], ArtistItems: [{ Id: 'c'.repeat(32), Name: 'K' }] })) });
   };
   return { db, add, state, stats: createStats(request) };
 }
@@ -40,6 +40,7 @@ test('die Tabelle der nötigen Sekunden bekommt in jeder Abfrage einen Index', {
   const jf = jellyfin(Array.from({ length: 300 }, (_, i) => [OLD, i % 2 ? user : friend, id(i % 50)]));
   await jf.stats.own(user, 'all');
   await jf.stats.compare(user, 'all');
+  await jf.stats.special(user, 'year');
   await jf.stats.plays(user, [id(1)]);
   await jf.stats.playsBy(user, [id(1)]);
   await jf.stats.recent(user);
@@ -106,15 +107,18 @@ test('um Mitternacht gilt der Stand von gestern nicht mehr (1. Januar)', { skip 
   try {
     await jf.stats.own(user, 'year');
     await jf.stats.compare(user, 'year');
+    await jf.stats.special(user, 'year');
     const asked = () => jf.state.sql.filter((sql) => sql.includes("'start of year'")).length;
     const before = asked();
     mock.timers.tick(5000);
     await jf.stats.own(user, 'year');
     await jf.stats.compare(user, 'year');
+    await jf.stats.special(user, 'year');
     assert.equal(asked(), before, 'noch 2026: gemerkt');
     mock.timers.tick(6000);
     await jf.stats.own(user, 'year');
     await jf.stats.compare(user, 'year');
+    await jf.stats.special(user, 'year');
     assert.equal(asked(), before * 2, '2027: neu gerechnet');
   } finally {
     mock.timers.reset();
@@ -169,4 +173,51 @@ test('der 30-Tage-Vergleich verwendet bei einem Aussetzer den letzten guten Stan
   t.mock.timers.tick(61_000);
   jf.state.down = (path) => path === '/Users';
   assert.deepEqual(await jf.stats.compare(user, '30'), before);
+});
+
+test('Tagesrekorde ohne Importe, mit NULL-Client und mehreren Fassungen, ohne gelöschten Sieger', { skip }, async (t) => {
+  const jf = jellyfin([]);
+  t.after(() => jf.db.close());
+  jf.state.now = '2027-01-02 12:00:00';
+  jf.state.twin = (x) => x === id(2) ? 'Titel 1' : null;
+  const day = '2026-12-10 10:00:00';
+  for (const n of [1, 2, 1]) jf.add([OLD, user, id(n)]);
+  jf.add([OLD, friend, id(1)]);
+  jf.add([OLD, user, id(2), 99]);
+  for (let i = 0; i < 4; i++) jf.add([day, user, id(1001)]);
+  for (let i = 0; i < 7; i++) jf.add([day, user, id(3), 200, i % 2 ? 'Last.fm Import' : 'Nachtrag Import']);
+  jf.add([day, friend, id(3), 200, 'Nachtrag Import']);
+  const result = await jf.stats.special(user, 'lastYear');
+  assert.equal(result.obsession.plays, 3);
+  assert.equal(result.obsession.name, 'Titel 1');
+  assert.equal(result.summit.date, '2026-12-09');
+  assert.equal(result.summit.seconds, 800);
+  assert.equal(result.server.seconds, 3200);
+  assert.equal(result.server.tracks, 2);
+  assert.equal(result.server.artists, 1);
+  assert.equal(result.territory.plays, 10);
+  assert.equal(result.territory.total, 12);
+  const hidden = await jf.stats.special(user, 'lastYear', new Set([user, friend]));
+  assert.deepEqual(hidden.obsession, result.obsession);
+  assert.equal(hidden.territory, undefined);
+  assert.equal(hidden.server, undefined);
+  assert.equal(hidden.summit, undefined);
+  const other = await jf.stats.special(friend, 'lastYear', new Set([friend]));
+  assert.equal(other.obsession, null);
+  assert.equal(other.territory, undefined);
+  assert.deepEqual(other.summit, result.summit);
+  assert.equal((await jf.stats.special(user, 'lastMonth')).summit.seconds, 800);
+  assert.equal((await jf.stats.special(user, 'lastWeek')).obsession, null);
+});
+
+test('Zwei Wiederholungen, neun Wiedergaben und getrennte Hörtage reichen nicht', { skip }, async (t) => {
+  const jf = jellyfin([[OLD, friend, id(3)]]);
+  t.after(() => jf.db.close());
+  jf.state.now = OLD;
+  for (let i = 0; i < 9; i++) jf.add(['2026-12-08 10:00:00', user, id(i % 5)]);
+  const result = await jf.stats.special(user, 'year');
+  assert.equal(result.obsession, null);
+  assert.equal(result.summit, undefined);
+  assert.equal(result.territory, undefined);
+  assert.equal(result.server.people.length, 2);
 });

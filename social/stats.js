@@ -425,7 +425,7 @@ export function createStats(request, { lengthsFile = null, namesFor = null } = {
     const day = new Date().toDateString();
     if (day === today) return;
     today = day;
-    for (const store of [ownCache, periods]) for (const key of store.keys()) if (!key.endsWith('all')) store.delete(key);
+    for (const store of [ownCache, periods, records]) for (const key of store.keys()) if (!key.endsWith('all')) store.delete(key);
   }
   const periods = new Map();
   const live = new Map();
@@ -531,6 +531,107 @@ export function createStats(request, { lengthsFile = null, namesFor = null } = {
   };
   const artistNames = () => new Map([...known.values()].filter((item) => item?.artistId).map((item) => [item.artistId, item.artistName]));
 
+  // Je Auswertung eine eigene Zuordnung. Verborgene Konten dürfen auch die Wahl der Version nicht beeinflussen.
+  function recordings() {
+    const leadOf = new Map(); // songKey → [Id des Eintrags, der für den Song steht]
+    return (itemId) => {
+      const item = known.get(itemId);
+      if (!item?.song) return itemId;
+      const twins = leadOf.get(item.song) || [];
+      const twin = twins.find((id) => sameLength(known.get(id)?.ms, item.ms));
+      if (twin) return twin;
+      leadOf.set(item.song, [...twins, itemId]);
+      return itemId;
+    };
+  }
+
+  const records = new Map();
+  // Nur echte Hörtage. Importe haben oft einen gemeinsamen Zeitstempel, ältere Einträge keinen Client.
+  async function recordRows(userId, range, personal) {
+    const rule = await heardRule(userId);
+    const where = `FROM PlaybackActivity${rule.join} WHERE ItemType = 'Audio' AND ${rule.heard}${since(RANGES[range])}
+      AND COALESCE(ClientName, '') NOT IN ('Last.fm Import', 'Nachtrag Import')`;
+    if (!personal) return usage(`SELECT date(DateCreated), UserId, SUM(${rule.seconds}) ${where} GROUP BY 1, 2`);
+    const rows = await usage(`SELECT date(DateCreated), ItemId, COUNT(*) ${where} AND UserId = '${userId}' GROUP BY 1, 2 ORDER BY 1, 3 DESC`);
+    await describe([...new Set(rows.map((row) => row[1]))], userId);
+    let date, counts, songId, best = null;
+    for (const [day, id, n] of rows) {
+      if (!known.get(id)?.name) continue;
+      if (day !== date) {
+        date = day;
+        counts = new Map();
+        songId = recordings();
+      }
+      const key = songId(id);
+      const plays = (counts.get(key) || 0) + Number(n);
+      counts.set(key, plays);
+      if (plays > (best?.plays ?? 2)) {
+        const item = known.get(key);
+        best = { date, plays, name: item.name, artist: item.artist, image: item.hasImage ? item.albumId : null };
+      }
+    }
+    return best;
+  }
+
+  async function special(userId, range, hidden = new Set()) {
+    if (!ID.test(userId)) throw failure('Unerwartete Benutzerkennung.', 500);
+    newDay();
+    const year = range === 'year' || range === 'lastYear';
+    const result = { range, obsession: await cached(records, `${userId}:${range}`, 60000, () => recordRows(userId, range, true)) };
+    if (!year && range !== 'month' && range !== 'lastMonth') return result;
+    // Nur Rohdaten teilen. Freigaben, Blockierungen und Anzeigenamen gelten für genau diesen Aufruf.
+    const rows = await cached(records, range, 60000, () => recordRows(userId, range, false));
+    const { users } = await now(userId);
+    const visible = await named(userId, users.filter(({ id }) => id === userId || !hidden.has(id)));
+    const names = new Map(visible.map(({ id, name }) => [id, name]));
+    const days = new Map();
+    for (const [date, id, seconds] of rows) {
+      if (!names.has(id) || !(seconds > 0)) continue;
+      const day = days.get(date) || { date, seconds: 0, people: [] };
+      day.seconds += Number(seconds);
+      day.people.push({ name: names.get(id), seconds: Number(seconds) });
+      days.set(date, day);
+    }
+    for (const day of days.values()) {
+      if (day.people.length >= 2 && day.seconds > (result.summit?.seconds || 0)) result.summit = day;
+    }
+    if (!year) return result;
+    const people = await period(range, userId);
+    const active = visible.filter(({ id }) => people.get(id)?.seconds > 0);
+    const mine = people.get(userId);
+    const artists = [...(mine?.artists || [])].sort((a, b) => b[1] - a[1]).slice(0, 40);
+    const labels = artistNames();
+    // Die meistgehörte Version steht für die Aufnahme. Nur die eigenen Kennungen gehen an die lokale SongDNA.
+    const ownSongs = new Map(), lead = recordings();
+    for (const [id, plays] of mine?.items || []) {
+      const key = lead(id);
+      ownSongs.set(key, (ownSongs.get(key) || 0) + plays);
+    }
+    result.top = {
+      ids: [...ownSongs].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([id]) => id),
+      artists: artists.slice(0, 5).map(([id]) => labels.get(id)),
+    };
+    if (active.length < 2) return result;
+    const tracks = new Set(), allArtists = new Set(), songId = recordings();
+    const server = { seconds: 0, people: [] };
+    for (const { id, name } of active) {
+      const person = people.get(id);
+      server.people.push({ name, seconds: person.seconds });
+      server.seconds += person.seconds;
+      for (const key of person.items.keys()) tracks.add(songId(key));
+      for (const key of person.artists.keys()) allArtists.add(key);
+    }
+    result.server = { ...server, tracks: tracks.size, artists: allArtists.size };
+    for (const [id, plays] of artists) {
+      if (plays < 10 || !labels.get(id)) continue;
+      const total = active.reduce((sum, user) => sum + (people.get(user.id).artists.get(id) || 0), 0);
+      const best = result.territory;
+      // Bei gleichem Anteil gewinnt dank Sortierung der öfter gehörte Künstler.
+      if (!best || plays * best.total > best.plays * total) result.territory = { name: labels.get(id), image: id, plays, total };
+    }
+    return result;
+  }
+
   // hidden: Konten, die ihre Hördaten nicht teilen. Das eigene Konto sieht sich immer.
   // hideNow: Konten mit showNow=false; ihr Eintrag hat kein now-Feld. hideTop: Konten mit showTop=false; ihre
   // Top-Künstler und ihr Top-Titel bleiben leer (die Felder bleiben, ältere Apps lesen sie ungeprüft)
@@ -583,16 +684,7 @@ export function createStats(request, { lengthsFile = null, namesFor = null } = {
     // Single und Album derselben Aufnahme zählen als ein Song (wie web/src/sameSong.js): gleicher Name, gleiche
     // Künstler, Länge ±2 s. Der meistgehörte Eintrag steht für den Song.
     const together = new Map();
-    const leadOf = new Map(); // songKey → [Id des Eintrags, der für den Song steht]
-    const songId = (itemId) => {
-      const item = known.get(itemId);
-      if (!item?.song) return itemId;
-      const twins = leadOf.get(item.song) || [];
-      const twin = twins.find((id) => sameLength(known.get(id)?.ms, item.ms));
-      if (twin) return twin;
-      leadOf.set(item.song, [...twins, itemId]);
-      return itemId;
-    };
+    const songId = recordings();
     for (const user of list) {
       for (const [itemId, plays] of (people.get(user.id) || empty).items) {
         const key = songId(itemId);
@@ -710,5 +802,5 @@ export function createStats(request, { lengthsFile = null, namesFor = null } = {
     return { total: out.reduce((sum, p) => sum + p.plays, 0), people: out };
   }
 
-  return { own, plays, playsBy, playsIn, compare, nowOf, recent, pair };
+  return { own, plays, playsBy, playsIn, compare, special, nowOf, recent, pair };
 }

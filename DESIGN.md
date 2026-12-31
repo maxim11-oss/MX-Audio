@@ -226,6 +226,14 @@ gibt es noch nicht.
   - Im Jahr öffnet sich ein Globus. Die Titel laufen als Hüllenstapel, die Künstler als Sammelkarten aus einer
     aufreißenden Folie. Platz eins und Rangliste gehören zusammen. Quer bleiben die übrigen Künstler im Fächer liegen.
     Hörtage, Serie, stärkster Wochentag und Genre erscheinen, wenn die Statistik sie liefert.
+  - Jede Wiedergabe am Rekordtag bekommt einen Ring um die Hülle. Ab dem Monat zeigt ein gemeinsamer Gipfel
+    die Hörzeit je Person. Im Jahr kommen die Inselkarte für den eigenen Künstleranteil, der Serverglobus mit
+    Landflächen nach Hörzeit und die verdeckte Produktionskarte aus der SongDNA dazu. Nur bestätigte Titel zählen.
+    Das Programm steht beim Start fest. Namen stehen nur in der App, gespeicherte Gruppenbilder bleiben namenlos.
+    In den Chat-Rückblick kommen nur eigene Daten.
+  - Jede Szene hat einen Höhepunkt (`hits` in `scenes.js`). Dort läuft eine Druckwelle durch das Farbfeld, Funken
+    fliegen und das Motiv federt kurz nach. Große Zahlen laufen als Rollenzähler ein, Titel Buchstabe für Buchstabe.
+    Danach muss der Text ruhig stehen. Feiner Staub im Hintergrund bleibt schwächer als jede Schrift.
   - In `scenes.js` stehen Datenbedingung, Vorlesetext, Feldform, Zeichenfunktion, Dauer und Farben je Szene.
     Fehlende Daten lassen keine Lücken. Eine Schallplatte ersetzt fehlende Bilder. Bei reduzierter Bewegung steht das
     Endbild sofort. Ohne WebGL oder bei Kontextverlust zeichnet Canvas 2D die Konturen. Nur die Bewegung darf bei

@@ -116,3 +116,13 @@ test('Wer hat was gehört, Teilen im Vergleich: 409 ohne Dienst und bei zu altem
   assert.equal(await share([200, {}], { share: 'ja' }), 400);
   assert.equal(await share(null), 409);
 });
+
+test('Rückblick bleibt ohne Vergleichsdienst oder bei unbekannter Route verfügbar', async (t) => {
+  for (const service of [null, [404, {}], [500, {}], [200, { range: 'lastYear', top: { ids: [], artists: [] } }]]) {
+    const { seen, at } = await stage(t, service);
+    const res = await fetch(at + '/special?range=lastYear');
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), service?.[0] === 200 ? { range: 'lastYear' } : {});
+    assert.deepEqual(seen, service ? ['GET /special?range=lastYear'] : []);
+  }
+});

@@ -523,6 +523,17 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
       fail(res, err);
     }
   });
+  // Auch für Administratoren nur über den Dienst. Ohne dessen Freigaben entfällt dieser Teil.
+  router.get('/special', requireJellyfin, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const range = rangeOf(req);
+    const data = await social.call(`/special?range=${range}`).catch(() => null);
+    if (data?.range !== range) return res.json({});
+    const { top, ...result } = data;
+    if (top && dna) result.producer = await dna.producer(top, library).catch(() => null);
+    res.json(result);
+  });
+
   // Die Woche (7 Tage) ist die erste Seite der Statistik: Sie wird einmal vorgerechnet, sobald der Start-Schwung der
   // Oberfläche (~25 Anfragen in den ersten Sekunden) vorbei ist, nicht schon mittendrin
   setTimeout(() => store.data.jellyfin && statsFor('7').catch(() => {}), 7000).unref?.();

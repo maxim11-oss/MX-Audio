@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildIndex, patchIndex, mergeExtras, songView, personView, pairView, parseRelease, matchSamples, loadTracks, createDna } from '../server/dna.js';
+import { hiddenProducer, buildIndex, patchIndex, mergeExtras, songView, personView, pairView, parseRelease, matchSamples, loadTracks, createDna } from '../server/dna.js';
 
 const item = (Id, Name, Artists, extra = {}) => ({ Id, Type: 'Audio', Name, Artists, AlbumId: 'al1', Album: 'Album', ProductionYear: 2013, ...extra });
 const items = [
@@ -584,4 +584,18 @@ test('MusicBrainz-Antwort wird eingesetzt ohne Neuaufbau, dna.json wird gebünde
   await dna.flush();
   assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'dna.json'), 'utf8')).albums.al1.found);
   assert.equal(fs.readdirSync(dir).some((name) => name.endsWith('.tmp')), false);
+});
+
+test('Die geheime Hand zählt bestätigte Titel, keine Technik, Hauptkünstler oder Top 5', async () => {
+  const ids = ['a', 'b', 'c', 'd'];
+  const index = await buildIndex(ids.map((id) => item(id, id, ['Licht'], {
+    AlbumId: id,
+    People: [{ Name: 'Licht', Type: 'Producer' }, { Name: 'Top', Type: 'Producer' }, { Name: 'Ton', Type: 'Engineer' }],
+  })), Object.fromEntries(ids.map((id) => [id, { tracks: { [id]: { people: [
+    ['Klang', 'Mastering'], ['Echo', 'Mix'], ['Farbe', id === 'd' ? 'Autor' : 'Produzent'], ['Farbe', id === 'b' ? 'Co-Produzent' : 'Gesang'],
+  ] } } }])));
+  const artists = ['A', 'B', 'C', 'D', 'TOP', 'Farbe'];
+  assert.equal(hiddenProducer(index, { ids: ['a', 'a', 'b', 'fehlt'], artists }), null);
+  const result = hiddenProducer(index, { ids: [...ids, 'fehlt'], artists });
+  assert.deepEqual(result, { name: 'Farbe', titles: 3, checked: 4, covers: ['a', 'b', 'c'] });
 });

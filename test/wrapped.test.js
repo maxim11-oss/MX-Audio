@@ -1,3 +1,4 @@
+import { cleanRecap } from '../social/recap.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dateRange, storyInfo } from '../web/src/wrapped/info.js';
@@ -133,4 +134,40 @@ test('Jahr: Titel eines Albums ohne Cover haben kein Bild (die Karte zeigt den E
   const image = (item) => yearInfo(yearOf({ tracks: [{ name: 'Lied', artist: 'Band', plays: 3, item }] })).tracks[0].image;
   assert.equal(image({ Id: 'a', AlbumId: 'b', AlbumPrimaryImageTag: 't' }), 'b');
   assert.equal(image({ Id: 'a', AlbumId: 'b' }), null);
+});
+
+const people = [{ name: 'Rot', seconds: 600 }, { name: 'Blau', seconds: 900 }];
+const special = {
+  obsession: { name: 'Titel', artist: 'Band', plays: 14, date: '2026-12-03', image: 'f'.repeat(32), people },
+  producer: { name: 'Echo', titles: 3, checked: 7, covers: ['c'.repeat(32), 'https://example.org'], people },
+  summit: { date: '2026-12-03', seconds: 1500, people },
+  server: { seconds: 1500, tracks: 3, artists: 2, people },
+  territory: { name: 'Band', plays: 10, total: 10 },
+};
+
+test('Die besonderen Szenen gehören zu ihrem Zeitraum, die Übersicht bleibt der Schluss', () => {
+  const ids = (info) => scenesFor(info).map((scene) => {
+    assert.ok(scene.text(info));
+    return scene.id;
+  }).filter((id) => Object.hasOwn(special, id) || id === 'summary');
+  assert.deepEqual(ids(storyInfo('week', special)), ['obsession', 'summary']);
+  assert.deepEqual(ids(storyInfo('month', special)), ['obsession', 'summit', 'summary']);
+  assert.deepEqual(ids(yearInfo(yearOf(special))), ['obsession', 'producer', 'summit', 'territory', 'server', 'summary']);
+  assert.deepEqual(ids(yearInfo(yearOf())), ['summary']);
+  assert.equal(yearInfo(yearOf(special)).territory.percent, '100 %');
+});
+
+test('Chat behält nur die beiden persönlichen Szenen und prüft auch deren Unterfelder', () => {
+  for (const clean of [recapForFriend, cleanRecap]) {
+    const shared = clean(yearOf(special));
+    assert.deepEqual(shared.producer, { name: 'Echo', titles: 3, checked: 7, covers: ['c'.repeat(32)] });
+    assert.equal(shared.obsession.plays, 14);
+    assert.doesNotMatch(JSON.stringify(shared), /people|territory|summit|server|example.org/);
+    const guest = yearInfo(shared, 'Gast');
+    assert.doesNotMatch(yearScenes(guest).map((scene) => scene.text(guest)).join(' '), /\b(dein\w*|du)\b/i);
+    const bad = clean(yearOf({ obsession: { ...special.obsession, date: '2026-02-31' }, producer: { ...special.producer, checked: 2 } }));
+    assert.equal(bad.obsession, undefined);
+    assert.equal(bad.producer, undefined);
+    assert.equal(clean(yearOf({ obsession: { ...special.obsession, image: 'https://example.org' } })).obsession.image, null);
+  }
 });

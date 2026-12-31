@@ -1,3 +1,4 @@
+import { specialInfo } from './info.js';
 import { scenesFor } from './scenes.js';
 import { count, plural, span } from '../format.js';
 import { recapImage } from '../pages/stats/statsMath.js';
@@ -27,10 +28,11 @@ export function yearInfo(recap, owner = null) {
   const album = recap.albums[0];
   return {
     kind: 'year',
+    ...specialInfo(recap, Boolean(owner)),
     whose,
     owner: owner ? genitive(owner) : 'Dein',
     guest: Boolean(owner),
-    dateText: recap.period,
+    dateText: recap.period.replace(/ [–—] /g, ' bis '),
     fileTitle: recap.period,
     title: `${whose} in Musik`,
     // Das Schlussbild ist zum Verschicken da: Dort spricht, wem das Jahr gehört

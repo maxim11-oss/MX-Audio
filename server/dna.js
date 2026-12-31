@@ -310,6 +310,33 @@ export async function buildIndex(items, extras = {}, enrich = (item) => item, pa
   return { tracks, persons, byTitle, albumTracks, albumMbids, partnerCache, meta, resolve };
 }
 
+// Co- und Zusatzproduktion laufen bei MusicBrainz unter producer. Keine Technik, kein Mix oder Mastering.
+const production = new Set(['Produzent', 'Co-Produzent', 'Zusatzproduktion', 'Produktion']);
+const producerOf = (person) => person.roles.some((role) => production.has(role));
+
+export function hiddenProducer(index, { ids, artists }) {
+  const known = new Set(artists.slice(0, 5).map((name) => index.resolve(name)));
+  const credits = new Map();
+  let checked = 0;
+  for (const id of new Set(ids)) {
+    const track = index.tracks.get(id);
+    if (!track) continue;
+    const people = [...track.people.values()].filter(producerOf);
+    if (!people.length) continue;
+    checked++;
+    for (const { key, roles } of people) {
+      if (known.has(key) || roles.includes(MAIN)) continue;
+      const entry = credits.get(key) || { name: index.persons.get(key).name, titles: 0, covers: [] };
+      entry.titles++;
+      const cover = track.imageId;
+      if (cover && entry.covers.length < 3 && !entry.covers.includes(cover)) entry.covers.push(cover);
+      credits.set(key, entry);
+    }
+  }
+  const first = [...credits.values()].sort((a, b) => b.titles - a.titles)[0];
+  return first?.titles >= 3 ? { ...first, checked } : null;
+}
+
 // Einzelne Titel (ids) mit neuen extras (MusicBrainz/Genius) im fertigen Index ersetzen, am Platz. Ergebnis wie ein
 // ganzer Neuaufbau (gleiche Reihenfolge der Titel einer Person, gleiche Anzeigenamen). false: Die Zuordnung der
 // Personen hat sich auch für andere Titel geändert (Namensvettern), dann muss neu gebaut werden.
@@ -1068,6 +1095,30 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     return view;
   }
 
+  // Der Rückblick wartet nur kurz auf die Bibliothek, nie auf MusicBrainz. Je Aufruf höchstens zwölf fehlende Alben
+  // nacheinander über dieselbe Warteschlange wie bei einer geöffneten Titelseite.
+  let filling = false;
+  async function producer(top, library) {
+    if (top.ids.length < 3) return null;
+    const ready = getIndex(library);
+    if (!filling) {
+      filling = true;
+      ready.then(async (index) => {
+        const requested = new Set();
+        for (const id of top.ids) {
+          const track = index.tracks.get(id);
+          if (!track?.albumId || requested.has(track.albumId) || [...track.people.values()].some(producerOf)) continue;
+          if (!isDue(albums[track.albumId], index.albumTracks.get(track.albumId).length)) continue;
+          requested.add(track.albumId);
+          await loadAlbum(index, track.albumId);
+          if (requested.size === 12) break;
+        }
+      }).catch(() => {}).finally(() => { filling = false; });
+    }
+    const index = await Promise.race([ready, sleep(waitIndex)]);
+    return index ? hiddenProducer(index, top) : null;
+  }
+
   // Ausstehendes sofort speichern (Beenden, Tests)
   async function flush() {
     await saveNow();
@@ -1082,5 +1133,5 @@ export function createDna(dataDir, credits, { waitIndex = WAIT_INDEX, waitExtra 
     });
   }
 
-  return { song, person, pair, flush };
+  return { song, person, pair, producer, flush };
 }

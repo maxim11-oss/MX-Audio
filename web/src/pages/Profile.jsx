@@ -14,6 +14,7 @@ import { Switch } from '../settings/parts.jsx';
 import { MyAvatar, pickMyAvatar } from '../MyAvatar.jsx';
 import { Avatar, ItemPicker } from '../ShareSheet.jsx';
 import { blockUser, loadProfile, removeFriend, saveMe, showProfile, socialErrorText, useFriends, useMyProfile, useProfile } from '../social.js';
+import { forgetExtras } from '../wrapped/special.js';
 import { notice } from '../toast.js';
 import { useTint } from '../tint.js';
 import { groupedArtist } from '../artistNames.js';
@@ -127,6 +128,7 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
         notice(`${first} ist nicht mehr dein Freund`, 2200);
       } else {
         await blockUser(id);
+        forgetExtras();
         notice(`${first} ist blockiert`, 2200);
       }
       onGone();

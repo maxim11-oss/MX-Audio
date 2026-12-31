@@ -9,6 +9,7 @@ import { afterFirstScreenIn } from '../../startGate.js';
 import { startSocial, useSocialAvailable, useUnread } from '../../social.js';
 import { resumePrivateSession } from '../../privateSession.js';
 import { resumeJam, resetJam } from '../../jam.js';
+import { forgetExtras } from '../../wrapped/special.js';
 
 // Zuletzt bekannter Stand „verbunden“: Die Seite steht damit gleich beim Start, statt erst nach der Antwort des
 // Servers samt Leiste oben ins Bild zu springen. Die echte Antwort ersetzt ihn kurz darauf.
@@ -51,6 +52,7 @@ export function useMusicAccount(tab, setTab) {
       cancel();
       stop?.();
       resetJam();
+      forgetExtras();
     };
   }, [linked]);
   const social = useSocialAvailable();

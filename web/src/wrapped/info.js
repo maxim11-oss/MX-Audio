@@ -79,6 +79,7 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
   }));
   return {
     kind,
+    ...specialInfo(data),
     ...period,
     title: month ? `Dein ${MONTHS[start.getMonth()]}` : 'Deine Woche',
     minutes,
@@ -105,4 +106,29 @@ export function storyInfo(kind, data, now = new Date(), previous = false) {
     artists,
     album: album?.name?.trim() ? { name: album.name, artist: album.artist, plays: album.plays, image: album.hasImage ? album.id : null } : null,
   };
+}
+
+const group = ['', '', 'zweit', 'dritt', 'viert', 'fünft', 'sechst', 'siebt', 'acht', 'neunt', 'zehnt', 'elft', 'zwölft'];
+const together = (n) => group[n] ? 'Zu ' + group[n] : count(n) + ' Personen';
+const dayText = (date) => new Date(date + 'T12:00:00Z').toLocaleDateString('de', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+export function specialInfo({ obsession, summit, territory, server, producer }, guest = false) {
+  const info = {};
+  if (obsession?.plays >= 3 && obsession.name) info.obsession = { ...obsession, day: dayText(obsession.date) };
+  if (producer?.titles >= 3 && producer.checked >= producer.titles && producer.name) {
+    info.producer = { ...producer, detail: `${producer.titles} von ${producer.checked} geprüften Top-Titeln` };
+  }
+  if (guest) return info;
+  if (territory?.plays >= 10 && territory.total >= territory.plays && territory.name) {
+    const share = territory.plays / territory.total;
+    const percent = share === 1 ? '100' : share < .005 ? '< 1' : share > .995 ? '> 99' : Math.min(99, Math.round(share * 100));
+    info.territory = { ...territory, share, percent: percent + ' %', detail: share === 1 ? 'Nur du hast hier zugehört' : 'aller Wiedergaben kommen von dir' };
+  }
+  if (summit?.people?.length >= 2 && summit.seconds > 0) {
+    info.summit = { ...summit, day: dayText(summit.date), group: together(summit.people.length), time: summit.seconds < 30 ? 'Unter einer Minute' : span(summit.seconds) };
+  }
+  if (server?.people?.length >= 2 && server.seconds > 0) {
+    info.server = { ...server, group: together(server.people.length), time: server.seconds >= 3600 ? plural(Math.round(server.seconds / 3600), 'Stunde', 'Stunden') : span(server.seconds) };
+  }
+  return info;
 }

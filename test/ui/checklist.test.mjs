@@ -918,6 +918,15 @@ test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', UI, 
       name, id: String(i + 1).repeat(32), me: i === 0, seconds: 45000, plays: 100, tracks: 50, topArtists: [], match: null, shared: { artists: [], tracks: [] },
     })), group: { top: [{ id: IDS.stronger, name: 'Song', artist: 'Artist', plays: 10 }] } };
   });
+  const people = ['Anna', 'Ben', 'Cara'].map((name, i) => ({ name, seconds: 9000 - i * 2000 }));
+  await page.fake('*/api/music/special*', (url) => ({
+    range: new URL(url).searchParams.get('range'),
+    obsession: { name: 'Stronger', artist: 'Kanye West', plays: 14, date: '2026-12-03', image: null },
+    producer: { name: 'Ivo Lune', titles: 4, checked: 9, covers: [] },
+    territory: { name: 'Nora', image: null, plays: 80, total: 100 },
+    summit: { date: '2026-12-03', seconds: 21000, people },
+    server: { seconds: 21000, tracks: 12, artists: 5, people },
+  }));
   try {
     await openStats(page);
     assert.equal(years, 0);
@@ -926,7 +935,8 @@ test('Rückblicke am TV und vier vollständige Profilbilder auf dem Handy', UI, 
     await page.click('.recap-entry:not(.story-entry)');
     await page.waitFor('!!document.querySelector(".recap-content")', 'Vollbild');
     const cards = await page.eval('document.querySelectorAll(".recap-progress li").length');
-    assert.equal(cards, 9);
+    // Neun aus der Statistik, fünf aus der gemeinsamen Auswertung
+    assert.equal(cards, 14);
     for (const [width, height] of [[1280, 720], [420, 933], [360, 640]]) {
       await page.resize(width, height, width < 600);
       await page.click('.recap-controls [aria-label="Pausieren"]');
@@ -1266,6 +1276,8 @@ test('Jahr mit einem langen Songtitel, fehlendem Cover und reduzierter Bewegung'
   await page.media([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   await page.fake('*/api/lastfm/status*', () => ({ connected: true, username: 'testfm' }));
   await page.fake('*/api/lastfm/overview*', () => ({ artists: [], tracks: [], albums: [], plays: 0, recent: [], totals: {} }));
+  // Ohne Vergleichsdienst
+  await page.fake('*/api/music/special*', () => ({}));
   await page.fake('*/api/music/stats*', (url) => ({
     range: new URL(url).searchParams.get('range'), plays: 1, seconds: 60, tracks: 1, days: 365, activeDays: 1,
     perDay: [{ date: new Date().toISOString().slice(0, 10), seconds: 60 }], heat: [], topAlbums: [], topArtists: [],

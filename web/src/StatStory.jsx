@@ -1,3 +1,4 @@
+import { storyExtras } from './wrapped/special.js';
 import CardShare from './wrapped/CardShare.jsx';
 import { usePlayer } from './wrapped/usePlayer.js';
 import { useEffect, useState } from 'react';
@@ -33,12 +34,13 @@ function useStory(kind, range, now, attempt) {
     (async () => {
       // Die Schrift lädt schon, während die Zahlen noch unterwegs sind
       const fonts = loadFonts();
+      const extras = storyExtras(range);
       const data = recentStats(range, 60000) || (await loadStats(() => api(`/music/stats?range=${range}`), () => alive));
       if (!alive) return;
       // Ältere Vergleichsdienste antworten bei einem unbekannten Zeitraum mit 30 Tagen.
       if (String(data.range) !== range) return setState({ ...LOADING, error: 'Der Vergleichsdienst unterstützt diesen Zeitraum noch nicht.' });
       if (!data.plays) return setState({ ...LOADING, empty: true });
-      const info = storyInfo(kind, data, now, range === 'lastWeek');
+      const info = storyInfo(kind, { ...data, ...await extras }, now, range === 'lastWeek');
       const art = await loadStoryArt(info, fonts);
       if (alive) setState({ ...LOADING, info, art, scenes: scenesFor(info) });
     })().catch((err) => {
@@ -55,6 +57,9 @@ function useStory(kind, range, now, attempt) {
 // Der Einstieg auf der Statistikseite
 export default function StatStory({ kind, data }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    void storyExtras(kind === 'month' ? 'month' : data?.plays === 0 || new Date().getDay() === 1 ? 'lastWeek' : '7');
+  }, [kind, data?.plays]);
   const album = data?.topAlbums?.find((item) => item.hasImage);
   return (
     <>

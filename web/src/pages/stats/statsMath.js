@@ -1,3 +1,4 @@
+import { personalScenes } from '../../../../social/recapPersonal.js';
 import { recapDays } from './recapDays.js';
 import { mergeVersions } from '../../sameSong.js';
 import { groupedArtist } from '../../artistNames.js';
@@ -284,6 +285,7 @@ export function recapForFriend(recap) {
     ...(kind !== 'track' && entry.id && { id: entry.id, hasImage: Boolean(entry.hasImage) }),
   });
   return {
+    ...personalScenes(recap),
     period: recap.period,
     seconds: Math.round(recap.seconds || 0),
     estimated: recap.estimated,

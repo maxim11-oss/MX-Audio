@@ -1,8 +1,9 @@
-import { around, disc, image, mark, phase, rect, TAU, times } from './draw.js';
+import { around, disc, image, mark, phase, pop, rect, spring, TAU, times } from './draw.js';
 import { body, cut, plain } from './type.js';
 
-export function line(ctx, text, x, y, width, size, color, weight = 800, align = 'center', stretch = 'expanded') {
-  if (!text) return;
+// enter: 0 bis 1, die Buchstaben schießen nacheinander aus der Grundlinie. Bei 1 steht die ganze Zeile unverändert da.
+export function line(ctx, text, x, y, width, size, color, weight = 800, align = 'center', stretch = 'expanded', enter = 1) {
+  if (!text || enter <= 0) return;
   ctx.save();
   ctx.textAlign = align;
   ctx.fillStyle = color;
@@ -11,12 +12,141 @@ export function line(ctx, text, x, y, width, size, color, weight = 800, align = 
     body(ctx, size, weight, 'normal');
     if (ctx.measureText(text).width > width * 1.17) body(ctx, size, weight, 'condensed');
   }
-  ctx.fillText(cut(ctx, text, width * 1.29), x, y + size * .334, width);
+  const label = cut(ctx, text, width * 1.29);
+  if (enter < 1) letters(ctx, label, x, y, width, size, align, enter);
+  else ctx.fillText(label, x, y + size * .334, width);
+  ctx.restore();
+}
+
+// Jede Buchstabenspalte zeigt einen Ausschnitt der ganzen Zeile. So bleiben Laufweite und Unterschneidung wie im Endbild.
+function columns(ctx, label, x, width, align) {
+  const chars = Array.from(label);
+  const full = ctx.measureText(label).width;
+  const k = Math.min(1, width / full);
+  const left = align === 'left' ? x : align === 'right' ? x - full * k : x - full * k / 2;
+  let start = 0;
+  return chars.map((char, i) => {
+    const end = ctx.measureText(chars.slice(0, i + 1).join('')).width;
+    const column = { char, left: left + start * k, right: left + end * k, k };
+    start = end;
+    return column;
+  });
+}
+
+function letters(ctx, label, x, y, width, size, align, enter) {
+  const all = columns(ctx, label, x, width, align);
+  all.forEach((column, i) => {
+    const p = spring(enter, .5 * i / all.length, .5);
+    if (p <= 0) return;
+    ctx.save();
+    ctx.beginPath();
+    const from = i ? column.left : column.left - size, to = i === all.length - 1 ? column.right + size : column.right;
+    ctx.rect(from, y - size * .74, to - from, size * 1.34);
+    ctx.clip();
+    ctx.fillText(label, x, y + size * (.334 + 1.25 * (1 - p)), width);
+    ctx.restore();
+  });
+}
+
+// Rollenzähler: Jede Ziffer läuft auf einer eigenen Walze und rastet von links nach rechts ein.
+export function odometer(ctx, text, x, y, width, size, color, weight, stretch, k) {
+  if (k >= 1) return line(ctx, text, x, y, width, size, color, weight, 'center', stretch);
+  ctx.save();
+  ctx.fillStyle = color;
+  body(ctx, size, weight, stretch);
+  ctx.textAlign = 'center';
+  if (stretch === 'expanded' && ctx.measureText(text).width > width * 1.09) {
+    body(ctx, size, weight, 'normal');
+    if (ctx.measureText(text).width > width * 1.17) body(ctx, size, weight, 'condensed');
+  }
+  const all = columns(ctx, text, x, width, 'center');
+  const alpha = ctx.globalAlpha;
+  all.forEach(({ char, left, right, k: squeeze }, i) => {
+    const p = pop(k, .32 * i / all.length, .68);
+    const cx = (left + right) / 2, base = y + size * .334;
+    if (!/\d/.test(char)) {
+      ctx.globalAlpha = alpha * Math.min(1, p * 1.6);
+      ctx.fillText(char, cx, base, right - left + 2);
+      return;
+    }
+    const roll = (Number(char) + 20 + 10 * (i % 3)) * p;
+    const speed = (1 - p) * 2.2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left - size * .1, y - size * .5, right - left + size * .2, size);
+    ctx.clip();
+    for (const j of [0, 1]) {
+      const digit = Math.floor(roll) + j;
+      const dy = (roll - digit) * size * .96;
+      // Schnelle Walzen verwischen
+      for (const [shift, light] of speed > .12 ? [[-.13, .3], [0, .72], [.13, .3]] : [[0, 1]]) {
+        ctx.globalAlpha = alpha * light;
+        ctx.save();
+        ctx.translate(cx, base + dy + shift * size * Math.min(1, speed));
+        ctx.scale(squeeze, 1);
+        ctx.fillText(String(digit % 10), 0, 0);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+// Funken vom Rand des Motivs nach außen. Vor dem Moment und wenige Atemzüge danach ist nichts zu zeichnen.
+export function burst(ctx, x, y, age, radius, colors, n = 130) {
+  if (age <= 0 || age > 1.9) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  // Streuung ohne sichtbare Ordnung: Winkel, Wucht und Lebensdauer hängen nicht voneinander ab.
+  const chance = (i, k) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1;
+  const place = (time, i) => {
+    const a = TAU * chance(i, 1), power = .12 + .88 * chance(i, 2) ** 1.4;
+    const r = radius * (.42 + 1.9 * power * (1 - Math.exp(-3.1 * time)));
+    return [x + r * Math.cos(a + .22 * time), y + r * Math.sin(a + .22 * time) + radius * .3 * time * time * power];
+  };
+  for (let i = 0; i < n; i++) {
+    const life = 1 - age / (.7 + 1.15 * chance(i, 3));
+    if (life <= 0) continue;
+    const [px, py] = place(age, i);
+    const [ox, oy] = place(Math.max(0, age - .075), i);
+    ctx.globalAlpha = life;
+    ctx.strokeStyle = colors[i % colors.length];
+    if (i % 9 === 0) {
+      flare(ctx, px, py, 26 * life + 6, age * 3 + i);
+      continue;
+    }
+    ctx.lineWidth = 2 + (i % 4) * 2.1 * life;
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(px, py);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Feiner Staub in drei Tiefen treibt nach oben. Er bleibt so schwach, dass Schrift davor ruhig steht.
+export function dust(ctx, w, H, t, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  const n = Math.round(Math.min(130, w * H / 21000));
+  for (const depth of [1, 2, 3]) {
+    ctx.beginPath();
+    for (let i = depth; i < n; i += 3) {
+      const x = (i * .754878 % 1) * w + 26 * Math.sin(t * .6 + i);
+      const y = H * (1 - ((i * .569840 + t * .017 * depth) % 1));
+      const r = depth * (.75 + .45 * Math.sin(t * 2.6 + i * 1.7));
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, TAU);
+    }
+    ctx.globalAlpha = .17 + .1 * depth;
+    ctx.fill();
+  }
   ctx.restore();
 }
 
 // Auf der Vorderseite gibt es Platz für zwei Zeilen. Die schmale Listenzeile bleibt einzeilig.
-export function featureName(ctx, text, x, y, width, size, card = false) {
+export function featureName(ctx, text, x, y, width, size, card = false, enter = 1, tint = null) {
   const name = card ? plain(text).toUpperCase() : plain(text);
   const stretch = card ? 'extra-condensed' : 'expanded';
   body(ctx, size, 900, card ? stretch : 'normal');
@@ -26,10 +156,10 @@ export function featureName(ctx, text, x, y, width, size, card = false) {
     const left = name.lastIndexOf(' ', center), right = name.indexOf(' ', center);
     const space = right < 0 || (left >= 0 && center - left < right - center) ? left : right;
     const split = space < 0 ? Array.from(name).slice(0, Math.ceil(Array.from(name).length / 2)).join('').length : space;
-    line(ctx, name.slice(0, split), x, y - size * .365, width, size * .662, '#fff', 900, 'center', stretch);
-    line(ctx, name.slice(split).trim(), x, y + size * .365, width, size * .662, '#fff', 900, 'center', stretch);
+    line(ctx, name.slice(0, split), x, y - size * .365, width, size * .662, tint || '#fff', 900, 'center', stretch, enter);
+    line(ctx, name.slice(split).trim(), x, y + size * .365, width, size * .662, tint || '#fff', 900, 'center', stretch, enter);
   } else {
-    line(ctx, name, x, y, width, size, card ? '#fff' : '#faf9f7', card ? 900 : 880, 'center', stretch);
+    line(ctx, name, x, y, width, size, tint || (card ? '#fff' : '#faf9f7'), card ? 900 : 880, 'center', stretch, enter);
   }
 }
 
@@ -47,7 +177,7 @@ export function gradient(ctx, x, y, dx, dy, colors) {
   return g;
 }
 
-function panel(ctx, x, y, w, h, r, color, depth = false) {
+export function panel(ctx, x, y, w, h, r, color, depth = false) {
   ctx.save();
   if (depth) {
     ctx.shadowColor = '#000a';
@@ -96,12 +226,12 @@ export function sleeve(ctx, photo, x, y, size, angle, shine) {
 }
 
 const pearl = ['#7df6e3', '#e7fcff', '#aea7ec', '#ffbcda', '#fff4ad', '#9ff3ff', '#b0a6ff'];
-function foil(ctx, t) {
+export function foil(ctx, t) {
   const x = Math.sin(t * 2.8) * 142;
   return gradient(ctx, x - 60, 0, 610, 850, pearl);
 }
 
-function shine(ctx, t, w, h) {
+export function shine(ctx, t, w, h) {
   const x = t * (w + 950) - 570;
   rect(ctx, gradient(ctx, x, 0, 240, 100, ['#fff0', '#ffe8f82a', '#fff8', '#c4faff24', '#fff0']), 0, 0, w, h);
 }

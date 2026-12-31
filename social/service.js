@@ -578,6 +578,7 @@ const server = http.createServer(async (req, res) => {
     if (route === 'GET /plays/who') return send(200, await stats.playsBy(userId, String(url.searchParams.get('ids') || '').split(','), { skip }));
     // Künstler oder Album im Zeitraum (range wie /stats)
     if (route === 'GET /plays/in') return send(200, await stats.playsIn(userId, range, { artistId: url.searchParams.get('artist'), albumId: url.searchParams.get('album') }, skip));
+    if (route === 'GET /special') return send(200, await stats.special(userId, range, skip));
     if (route === 'GET /compare') return send(200, { ...(await stats.compare(userId, range, skip, hideNow, hideTop)), sharing: !hidden.has(userId) });
     if (route === 'GET /lidarr') return lidarrOn ? send(200, { configured: true }) : send(404, { error: 'Lidarr ist am Server nicht eingetragen.' });
     if (route.startsWith(`${req.method} /lidarr/`)) {

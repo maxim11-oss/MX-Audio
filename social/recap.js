@@ -3,6 +3,7 @@
 // gebracht. Bildadressen gehen nicht mit (keine fremden Server im Chat des anderen): Nur Bibliotheks-Kennungen, die
 // App des Empfängers sucht fehlende Bilder selbst. null, wenn die Daten unbrauchbar sind.
 
+import { personalScenes } from './recapPersonal.js';
 import { cleanText } from './limits.js';
 
 const HEX = /^[0-9a-f]{32}$/i;
@@ -48,6 +49,7 @@ export function cleanRecap(raw) {
     ? raw.genres.slice(0, 3).filter((g) => Array.isArray(g) && text(g[0], 60)).map((g) => [text(g[0], 60), count(g[1])])
     : [];
   const recap = {
+    ...personalScenes(raw),
     period: text(raw.period, 60),
     seconds: count(raw.seconds, MAX_SECONDS),
     estimated: raw.estimated === true,
