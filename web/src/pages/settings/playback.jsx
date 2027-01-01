@@ -1,8 +1,10 @@
 import { CROSSFADE_CHOICES } from '../../player.jsx';
 import { row, toggle } from '../../settings/parts.jsx';
+import { mobileQualityEntry } from '../../unterwegs/Setting.jsx';
 
 // Einträge dieses Bereichs; add() trägt sie in die Liste der Einstellungen ein (siehe Settings.jsx)
 export function playbackEntries(add, { crossfade, setCrossfade, similar, setSimilar, normalize, setNormalize, desktop, narrow, chooseDesktop }) {
+  mobileQualityEntry(add);
   row(
     add,
     'playback',

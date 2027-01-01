@@ -7,6 +7,7 @@ import { createMusic } from '../../../server/music.js';
 import { createRequests } from '../../../server/requests.js';
 import { createLastfm } from '../../../server/lastfm.js';
 import { createPins } from '../../../server/pins.js';
+import { createTaste } from '../../../server/taste.js';
 import { accountList } from '../../../server/accountList.js';
 import { createCredits } from '../../../server/credits.js';
 import { createDna } from '../../../server/dna.js';
@@ -14,6 +15,7 @@ import { createSpotify } from '../../../server/spotify.js';
 import { createWishlists } from '../../../server/wishlists.js';
 import { createVideos } from '../../../server/videos.js';
 import { createRelated } from '../../../server/related.js';
+import { createDiscover } from '../../../server/discover.js';
 import { createResponse } from './node/express.js';
 import { DATA_DIR } from './files.js';
 import { listStorage } from './listStorage.js';
@@ -25,7 +27,7 @@ const credits = createCredits(DATA_DIR);
 const device = Math.min(window.screen.width, window.screen.height) >= 600 ? 'Tablet' : 'Handy';
 const music = createMusic(store, '', credits, device, createDna(DATA_DIR, credits), { listStorage: listStorage() });
 credits.start(music.library);
-const requests = createRequests(store, { url: '', apiKey: '' }, music.social);
+const requests = createRequests(store, { url: '', apiKey: '' }, music.social, music.library);
 requests.start();
 // Ohne openExternal melden Import und Wiedergabe, dass Spotify nur am PC geht
 const spotify = createSpotify(store, null);
@@ -35,10 +37,12 @@ const videos = createVideos(DATA_DIR);
 const mounts = [
   ['/videos', videos.router],
   ['/related', createRelated(DATA_DIR).router],
+  ['/discover', createDiscover(DATA_DIR, music).router],
   ['/music', music.router],
   ['/requests', requests.router],
   ['/lastfm', lastfm.router],
   ['/pins', createPins(music.social)],
+  ['/taste', createTaste(music.social)],
   ['/library', accountList(music.social, 'library', 'items')],
   ['/import/lists', createWishlists(store, music.social).router],
   ['/import', spotify.router],

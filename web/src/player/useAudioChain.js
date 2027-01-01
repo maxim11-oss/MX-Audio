@@ -1,15 +1,16 @@
 // Audiokette: zwei Decks, Überblenden und lückenloser Übergang, Pegel, Klangregler, Begrenzer, Lautstärke
 import { useCallback, useEffect } from 'react';
-import { freshStreamUrl, isNative, streamUrl } from '../api.js';
+import { isNative } from '../api.js';
 import { afterFirstScreenIn } from '../startGate.js';
 import { deckReady, handoverStep, preloadFailed } from '../gapless.js';
 import { levelFactor, albumInOrder } from '../level.js';
 import { isDownloaded, localAudio } from '../offline.js';
-import { EQ_BANDS, EQ_Q, eqHeadroom, limiterCurve, fadeCurve, rampTo, PRELOAD_RETRY_MS, PRELOAD_SECONDS } from './audioConfig.js';
+import { EQ_BANDS, EQ_Q, eqHeadroom, limiterCurve, fadeCurve, rampTo, PRELOAD_PHONE_SECONDS, PRELOAD_RETRY_MS, PRELOAD_SECONDS } from './audioConfig.js';
 import { store } from './storage.js';
 import * as spotify from '../spotify.js';
 import * as youtube from '../youtube.js';
 import { blockedHint } from './useTrackLoad.js';
+import { onPhone, playsLocal, sourceFor } from '../unterwegs/stream.js';
 
 export function useDecks(R) {
   const { audioRef, deckA, deckB, deckGains, fading, fadeTimer, analyserRef, contextRef, gainRef, filtersRef, headroomRef, deckLevels, levelValue, eqRef, volumeRef } = R;
@@ -213,7 +214,7 @@ export function useGapless(R, p) {
           delete spare.dataset.track;
         }
       }
-      if (left <= seconds + PRELOAD_SECONDS && spare.dataset.track !== following.id) {
+      if (left <= seconds + (onPhone() ? PRELOAD_PHONE_SECONDS : PRELOAD_SECONDS) && spare.dataset.track !== following.id) {
         spare.dataset.track = following.id;
         // Eine Marke von einem früheren Übergang gilt für dieses Vorladen nicht
         delete spare.dataset.turn;
@@ -233,9 +234,16 @@ export function useGapless(R, p) {
           // Die Quelle kam erst nach dem Übergang: jetzt anspielen (load() hat das wartende play() abgebrochen)
           if (spare.dataset.turn && audioRef.current === spare && trouble.current.wants && !vid.current.owns) spare.play().catch(() => {});
         };
-        if (isDownloaded(following.id)) localAudio(following.id).then((url) => url || streamUrl(following.id), () => streamUrl(following.id)).then(fill);
         // Neuer Versuch mit frischer Adresse, damit Chromium nicht die gescheiterte Antwort wiederverwendet
-        else fill(again ? freshStreamUrl(following.id) : streamUrl(following.id));
+        const remote = () => sourceFor(following, spare, { eager: true, fresh: again });
+        if (isDownloaded(following.id)) {
+          playsLocal(following.id);
+          localAudio(following.id).then((url) => url || remote(), remote).then(fill);
+        } else {
+          const src = remote();
+          if (typeof src === 'string') fill(src);
+          else src.then(fill);
+        }
       }
       if (left > lead) {
         timer = setTimeout(check, left - lead < 1.5 ? 15 : 250);

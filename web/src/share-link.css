@@ -1,0 +1,71 @@
+/* Öffentliche Links: Zeile im Teilen-Blatt und Liste in den Einstellungen (ShareLink.jsx) */
+.share-link {
+  padding: 0 0.5rem;
+}
+.share-link :is(.soc-note, .soc-error) {
+  margin: 0;
+  padding: 0.25rem 0.25rem 0.5rem;
+  font-size: var(--fs-s, 13px);
+}
+.share-link-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--white-10);
+}
+.share-link-url {
+  width: 100%;
+  margin: 0.25rem 0 0.5rem;
+  font-size: var(--fs-m, 14px);
+}
+.soc-share .share-sub {
+  margin: 0;
+  padding: 0.5rem 1.25rem 0;
+  font-size: var(--fs-l, 16px);
+}
+.share-links {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.share-links li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 0;
+}
+.share-links li + li {
+  border-top: 1px solid var(--line);
+}
+.share-links-text {
+  display: grid;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.share-links-text :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.share-links-text small {
+  color: var(--dim);
+  font-size: var(--fs-s, 13px);
+}
+.share-links-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .share-links-actions button {
+    min-height: 44px;
+  }
+}

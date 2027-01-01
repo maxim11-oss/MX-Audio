@@ -31,7 +31,8 @@ export function useMusicAccount(tab, setTab) {
         remember(next);
         setStatus(next);
       })
-      .catch((err) => setStatus({ error: err.message }));
+      // Antwortet gerade niemand, bleibt es beim letzten Stand: Ein Ausfall ist keine Abmeldung
+      .catch((err) => setStatus((now) => (now?.connected ? now : { error: err.message })));
   }, []);
   useEffect(loadStatus, [loadStatus]);
   // Nach der Anmeldung gleich nachsehen, was auf den anderen Geräten des Kontos läuft (devices.js)

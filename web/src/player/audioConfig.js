@@ -51,6 +51,8 @@ export const limiterCurve = () =>
 export const CROSSFADE_CHOICES = [0, 2, 4, 6, 8, 12];
 // So früh vor dem Ende lädt das zweite Deck den nächsten Titel vor
 export const PRELOAD_SECONDS = 20;
+// Am Handy früher: Jellyfin muss unterwegs erst umwandeln, und ein kurzes Funkloch soll den Übergang nicht treffen
+export const PRELOAD_PHONE_SECONDS = 60;
 // Abstand zwischen neuen Versuchen, wenn das Vorladen scheitert
 export const PRELOAD_RETRY_MS = 4000;
 

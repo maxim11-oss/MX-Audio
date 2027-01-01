@@ -91,7 +91,7 @@ function LibRowMenuItems({ entry, open, pinned, onClick, saved, onPlay, onDownlo
           In Ordner verschieben …
         </button>
       )}
-      {entry.type === 'playlist' && <ShareItem target={{ type: 'playlist', id: entry.id, name: entry.name }} />}
+      {(entry.type === 'playlist' || entry.type === 'album') && !isSpecialPin(entry.id) && <ShareItem target={{ type: entry.type, id: entry.id, name: entry.name }} />}
       <button role="menuitem" onClick={(e) => (folder ? onClick?.(e) : open(entry))}>
         Öffnen
       </button>

@@ -4,6 +4,7 @@ import { api, jf } from '../api.js';
 import { askRelated, radioTracks } from '../recommendations.js';
 import { afterLook, lookFirst, playOnTarget, queueOnTarget } from '../devices.js';
 import { castWindow } from '../devicesClaim.js';
+import { gentle } from '../taste.js';
 import { noticeAction } from '../toast.js';
 import { CAST_LIMIT, castTrack, toTrack } from './track.js';
 import { prefetchHeads } from '../prefetchHeads.js';
@@ -177,7 +178,8 @@ export function useQueueActions(R, p) {
       if (String(itemId).startsWith('local:')) return setError('Radio gibt es nur für Titel aus Jellyfin.');
       const own = ++lastRadio.current;
       try {
-        const list = await radioTracks(itemId, jf, askRelated(api));
+        const found = await radioTracks(itemId, jf, askRelated(api));
+        const list = gentle(found, { first: found[0]?.Id === itemId ? 1 : 0, enough: 25 });
         if (own !== lastRadio.current) return;
         if (!list.length) return setError('Dazu findet Jellyfin keine passenden Titel.');
         playTracks(list.map(toTrack), 0, { shuffle: false, from: { label: 'Radio', name: list[0]?.Name || '' } });

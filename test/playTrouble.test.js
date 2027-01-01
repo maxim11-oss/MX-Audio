@@ -1,7 +1,7 @@
 // Aufruf: node --test test/playTrouble.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOAD_STUCK_MS, MAX_SKIPS, RETRY_MS, frozenStep, frozenWatch, loadStuckWatch, seekStuckWatch, nextPlayable, nextStep, troubleKind } from '../web/src/playTrouble.js';
+import { LOAD_STUCK_MS, MAX_SKIPS, MAX_TRIES, RETRY_MS, frozenStep, frozenWatch, loadStuckWatch, seekStuckWatch, nextPlayable, nextStep, troubleKind } from '../web/src/playTrouble.js';
 
 test('troubleKind trennt Netz von kaputter Datei', () => {
   assert.equal(troubleKind(2, 200), 'network');
@@ -11,9 +11,16 @@ test('troubleKind trennt Netz von kaputter Datei', () => {
   assert.equal(troubleKind(3, 206), 'unclear');
 });
 
-test('nextStep: Netz wird erneut versucht, dann angehalten', () => {
+test('nextStep: Netz wird gut eine halbe Stunde lang erneut versucht, dann angehalten', () => {
   RETRY_MS.forEach((delay, tries) => assert.deepEqual(nextStep({ kind: 'network', wants: true, tries }), { action: 'retry', delay }));
-  assert.equal(nextStep({ kind: 'network', wants: true, tries: RETRY_MS.length }).action, 'stop');
+  let waited = 0;
+  for (let tries = 0; tries < MAX_TRIES; tries++) {
+    const step = nextStep({ kind: 'network', wants: true, tries });
+    assert.equal(step.action, 'retry', String(tries));
+    waited += step.delay;
+  }
+  assert.ok(waited > 25 * 60_000 && waited < 45 * 60_000, `${waited / 60_000} Minuten`);
+  assert.equal(nextStep({ kind: 'network', wants: true, tries: MAX_TRIES }).action, 'stop');
 });
 
 test('nextStep: kaputte Titel werden übersprungen, aber nicht endlos', () => {

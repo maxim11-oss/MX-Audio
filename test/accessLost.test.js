@@ -11,12 +11,12 @@ const listen = (handler) =>
   });
 
 // items: Antwort auf die Liste, me: Antwort auf die Nachfrage, ob der Zugang noch gilt (0 = Verbindung kappen)
-async function ask({ items, me }) {
+async function ask({ items, me, info = 200 }) {
   const jellyfin = await listen((req, res) => {
-    const status = req.url.startsWith('/Users/Me') ? me : items;
+    const status = req.url.startsWith('/Users/Me') ? me : req.url.startsWith('/System/Info/Public') ? info : items;
     if (!status) return req.socket.destroy();
     res.writeHead(status, { 'Content-Type': 'application/json' });
-    res.end('{"Items":[]}');
+    res.end('{"Items":[],"Version":"10.11.0"}');
   });
   const url = `http://127.0.0.1:${jellyfin.address().port}`;
   let saves = 0;
@@ -46,6 +46,10 @@ test('Nachfrage ohne klare Antwort: angemeldet bleiben', async () => {
 
 test('lehnt Jellyfin den Zugang ausdrücklich ab, kommt das Anmeldeformular', async () => {
   assert.deepEqual(await ask({ items: 401, me: 401 }), { status: 401, signedIn: false, saves: 1 });
+});
+
+test('ein Proxy, der alles mit 401 beantwortet, meldet nicht ab', async () => {
+  for (const info of [0, 401, 503]) assert.deepEqual(await ask({ items: 401, me: 401, info }), { status: 503, signedIn: true, saves: 0 }, String(info));
 });
 
 test('normale Antworten gehen durch', async () => {

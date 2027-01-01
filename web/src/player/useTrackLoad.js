@@ -1,10 +1,10 @@
 // Titelwechsel: den neuen Titel laden und abspielen, den alten bei Jellyfin abmelden
 import { useEffect, useRef } from 'react';
-import { streamUrl } from '../api.js';
 import { isDownloaded, localAudio } from '../offline.js';
 import { noticeAction } from '../toast.js';
 import * as spotify from '../spotify.js';
 import * as youtube from '../youtube.js';
+import { playsLocal, sourceFor } from '../unterwegs/stream.js';
 
 // Der Browser verweigert das Abspielen ohne Berührung der Seite (nach "load" von einem anderen Gerät): Der Titel
 // bleibt geladen und pausiert, ein Tipp auf den Hinweis startet ihn
@@ -128,7 +128,17 @@ export function useTrackLoad(R, p) {
     };
     if (isDownloaded(track.id)) {
       trouble.current.pending = true;
-      localAudio(track.id).then((url) => url || streamUrl(track.id), () => streamUrl(track.id)).then(begin);
-    } else begin(streamUrl(track.id));
+      playsLocal(track.id);
+      const remote = () => sourceFor(track, audio, { at });
+      localAudio(track.id).then((url) => url || remote(), remote).then(begin);
+      return;
+    }
+    // Am Handy im Mobilnetz klärt sich erst, ob umgewandelt wird (unterwegs/stream.js); sonst steht die Adresse sofort fest
+    const src = sourceFor(track, audio, { at });
+    if (typeof src === 'string') begin(src);
+    else {
+      trouble.current.pending = true;
+      src.then(begin);
+    }
   }, [track?.id, again, report, startSpotify, stopFading]); // eslint-disable-line react-hooks/exhaustive-deps
 }

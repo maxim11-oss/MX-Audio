@@ -1,6 +1,8 @@
 import express from 'express';
 import { createSweep } from '../social/sweep.js';
 import { offline } from './offline.js';
+import { createMyRequests } from './myRequests.js';
+import { pickAlbum } from '../social/requestState.js';
 
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -8,7 +10,8 @@ const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Adresse und Schlüssel trägt man in der App ein; eine .env liefert nur die Voreinstellung. Ohne eigenen
 // Eintrag fragt die App über den Vergleichsdienst am Jellyfin-Server (social), wenn Lidarr dort für alle
 // Konten eingetragen ist.
-export function createRequests(store, preset, social) {
+// library: liest Jellyfin als der angemeldete Benutzer (music.js), für den Stand eigener Anfragen ohne neuen Dienst
+export function createRequests(store, preset, social, library = null) {
   let { url, apiKey } = store.data.lidarr || preset;
   const router = express.Router();
   router.use((req, res, next) => {
@@ -60,6 +63,10 @@ export function createRequests(store, preset, social) {
     }
     return data;
   }
+
+  // Was dieses Konto angefragt hat und wie weit es ist (myRequests.js)
+  const mine = createMyRequests({ store, social, library, lidarr, own: () => Boolean(apiKey) });
+  const noted = (album, extra) => ({ id: album.foreignAlbumId, title: album.title, artist: album.artist?.artistName || '', image: album.remoteCover || image(album.images, 'cover', 'disc'), release: album.releaseDate || '', ...extra });
 
   const failText = (err) => (offline(err) ? 'Lidarr antwortet nicht.' : err.message);
   const fail = (res, err) => res.status(502).json({ error: failText(err) });
@@ -177,6 +184,9 @@ export function createRequests(store, preset, social) {
     }
   });
 
+  // Eigene Anfragen: auch ohne Lidarr zu sehen (es kann gerade abgemeldet sein), deshalb vor der Sperre darunter
+  mine.mount(router);
+
   router.use(async (req, res, next) => {
     if (apiKey || (await sharedLidarr())) return next();
     res.status(409).json({ error: 'Lidarr ist nicht eingerichtet.' });
@@ -208,8 +218,10 @@ export function createRequests(store, preset, social) {
             type: b.albumType || '',
             year: b.releaseDate ? b.releaseDate.slice(0, 4) : '',
             image: b.remoteCover || image(b.images, 'cover', 'disc'),
-            // Vorhanden heißt hier: Lidarr kennt das Album schon und beobachtet es
-            inLibrary: Boolean(b.id && b.monitored),
+            // Vorhanden heißt hier: Lidarr kennt das Album schon und beobachtet es. Weiß es sicher, dass noch keine Datei
+            // da ist, heißt es nur: schon angefragt
+            inLibrary: Boolean(b.id && b.monitored && b.statistics?.trackFileCount !== 0),
+            requested: Boolean(b.id && b.monitored && b.statistics?.trackFileCount === 0),
           });
         }
       }
@@ -221,7 +233,7 @@ export function createRequests(store, preset, social) {
     }
   });
 
-  // Ein Album anfragen: beobachten und suchen lassen. Liefert den Titel; null, wenn Lidarr es nicht (mehr) findet.
+  // Ein Album anfragen: beobachten und suchen lassen. Liefert das Album; null, wenn Lidarr es nicht (mehr) findet.
   async function requestAlbum(id) {
     const d = await loadDefaults();
     // Kennt Lidarr das Album schon (weil der Künstler angelegt ist), reicht beobachten und suchen
@@ -230,21 +242,39 @@ export function createRequests(store, preset, social) {
       const albumIds = known.map((album) => album.id);
       await lidarr('album/monitor', { method: 'PUT', body: { albumIds, monitored: true } });
       await lidarr('command', { method: 'POST', body: { name: 'AlbumSearch', albumIds } });
-      return known[0].title;
+      return known[0];
     }
     const [found] = await lidarr(`album/lookup?term=${encodeURIComponent(`lidarr:${id}`)}`, { timeout: 30000 });
     if (!found) return null;
     await addAlbum(found, d);
-    return found.title;
+    return found;
   }
 
   router.post('/album', async (req, res) => {
     const id = String(req.body?.id || '');
     if (!MBID.test(id)) return res.status(400).json({ error: 'Ungültiges Album.' });
     try {
-      const title = await requestAlbum(id);
-      if (!title) return res.status(404).json({ error: 'Lidarr findet dieses Album nicht mehr.' });
-      res.json({ ok: true, title });
+      const album = await requestAlbum(id);
+      if (!album) return res.status(404).json({ error: 'Lidarr findet dieses Album nicht mehr.' });
+      await mine.note(noted(album));
+      res.json({ ok: true, title: album.title });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
+  // Ein Album anfragen, von dem nur Künstler und Name bekannt sind (Regale auf der Startseite, discover.js)
+  router.post('/wish', async (req, res) => {
+    const artist = String(req.body?.artist || '').trim().slice(0, 200);
+    const title = String(req.body?.title || '').trim().slice(0, 200);
+    if (!artist || !title) return res.status(400).json({ error: 'Künstler und Album fehlen.' });
+    try {
+      const pick = pickAlbum(await lidarr(`search?term=${encodeURIComponent(`${artist} ${title}`)}`, { timeout: 30000 }), { artist, title });
+      const album = pick && (await requestAlbum(pick.foreignAlbumId));
+      if (!album) return res.status(404).json({ error: 'Lidarr kennt das Album noch nicht. Bei ganz neuer Musik dauert das oft ein paar Tage.' });
+      const entry = noted(album, { image: album.remoteCover || req.body?.image });
+      await mine.note(entry);
+      res.json({ ok: true, id: entry.id, title: entry.title });
     } catch (err) {
       fail(res, err);
     }
@@ -271,22 +301,30 @@ export function createRequests(store, preset, social) {
     if (!artist || !title) throw Object.assign(new Error('Künstler und Titel fehlen.'), { status: 400 });
     const album = bare(input?.album) || (await albumOfTrack(artist, title)) || bare(title);
     const key = `${plain(artist)}|${plain(album)}`;
-    if (asked.has(key)) return { ...asked.get(key), again: true };
+    if (asked.has(key)) {
+      const { wish, ...before } = asked.get(key);
+      return { answer: { ...before, again: true }, wish };
+    }
     const results = await lidarr(`search?term=${encodeURIComponent(`${artist} ${album}`)}`, { timeout: 30000 });
     const albums = results.map((r) => r.album).filter((b) => b && plain(b.artist?.artistName) === plain(artist));
     const pick = albums.find((b) => plain(b.title) === plain(album)) || albums.find((b) => plain(b.title).startsWith(plain(album)) || plain(album).startsWith(plain(b.title)));
     let answer;
+    let wish = null;
     if (!pick) answer = { ok: false, album, reason: 'Lidarr kennt das Album nicht' };
     else {
       const done = await requestAlbum(pick.foreignAlbumId);
-      answer = done ? { ok: true, album: done } : { ok: false, album, reason: 'Lidarr findet das Album nicht mehr' };
+      wish = done && noted(done);
+      answer = done ? { ok: true, album: done.title } : { ok: false, album, reason: 'Lidarr findet das Album nicht mehr' };
     }
-    asked.set(key, answer);
-    return answer;
+    asked.set(key, { ...answer, wish });
+    return { answer, wish };
   }
   router.post('/track', async (req, res) => {
     try {
-      res.json(await requestTrack(req.body));
+      const { answer, wish } = await requestTrack(req.body);
+      // Der Titel gehört dazu: Solange das Album fehlt, lässt sich sein Video ansehen
+      if (wish) await mine.note({ ...wish, track: String(req.body?.title || '') });
+      res.json(answer);
     } catch (err) {
       if (err.status === 400) return res.status(400).json({ error: err.message });
       fail(res, err);
@@ -339,6 +377,7 @@ export function createRequests(store, preset, social) {
         },
       });
       defaults = null;
+      await mine.note({ id, kind: 'artist', title: found.artistName, image: image(found.images, 'poster', 'fanart', 'banner') });
       res.json({ ok: true, name: found.artistName });
     } catch (err) {
       fail(res, err);
@@ -390,7 +429,9 @@ export function createRequests(store, preset, social) {
         })),
       });
     } catch (err) {
-      fail(res, err);
+      const text = failText(err);
+      // Scheitert Lidarr an seiner eigenen Warteschlange, hilft sein englischer Fehlertext niemandem
+      res.status(502).json({ error: text === 'Lidarr antwortet nicht.' || !(err.status >= 500) ? text : 'Lidarr kann gerade nicht sagen, was lädt. Anfragen geht trotzdem.' });
     }
   });
 
@@ -407,5 +448,5 @@ export function createRequests(store, preset, social) {
   // Für den Spotify-Abgleich: ob Lidarr bereitsteht, und fehlende Titel anfragen
   const ready = async () => Boolean(apiKey) || (await sharedLidarr());
 
-  return { router, start, ready, requestTrack };
+  return { router, start, ready, requestTrack: async (input) => (await requestTrack(input)).answer };
 }

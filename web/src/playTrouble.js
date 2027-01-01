@@ -4,8 +4,11 @@
 // Zwei Ursachen, zwei Antworten: Ist das Netz oder der Server weg, hilft Warten und ein neuer Versuch an derselben
 // Stelle. Ist die Datei kaputt oder gelöscht, hilft er nie: dann geht es mit dem nächsten Titel weiter.
 
-// Pausen vor den neuen Versuchen, zusammen rund eine Minute (Funkloch, Server startet neu)
+// Pausen vor den neuen Versuchen (Funkloch, Server startet neu). Danach geht es im letzten Abstand weiter: Ein Funkloch
+// im Zug dauert oft länger als eine Minute, und die Musik soll danach von selbst weiterlaufen.
 export const RETRY_MS = [1000, 3000, 8000, 15000, 30000];
+// Nach gut einer halben Stunde ohne Netz ist Schluss, sonst hielte die App das Handy für immer wach
+export const MAX_TRIES = 64;
 // Nach so vielen kaputten Titeln in Folge anhalten, statt durch die ganze Warteschlange zu springen
 export const MAX_SKIPS = 3;
 // So lange darf ein Titel ohne ein einziges neues Byte hängen
@@ -26,7 +29,7 @@ export function troubleKind(code, status) {
 // „nach kurzem Ausfall“ unter Last)
 export function nextStep({ kind, wants, tries = 0, skips = 0, hasNext = false, last = null }) {
   if (!wants) return { action: 'stop' };
-  if (kind === 'network') return tries < RETRY_MS.length ? { action: 'retry', delay: RETRY_MS[tries] } : { action: 'stop' };
+  if (kind === 'network') return tries < MAX_TRIES ? { action: 'retry', delay: RETRY_MS[Math.min(tries, RETRY_MS.length - 1)] } : { action: 'stop' };
   if (kind === 'unclear' && last !== 'unclear') return { action: 'retry', delay: RETRY_MS[0] };
   return hasNext && skips < MAX_SKIPS ? { action: 'skip', delay: 1500 } : { action: 'stop' };
 }

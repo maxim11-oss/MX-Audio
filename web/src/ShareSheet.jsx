@@ -8,11 +8,14 @@ import { notice } from './toast.js';
 import { initial } from './util.js';
 import { useUserImage } from './MyAvatar.jsx';
 import { Switch } from './settings/parts.jsx';
+import { loadLinks, resetLinks, useLinks } from './links.js';
+import { ShareLinkRow } from './ShareLink.jsx';
 
 // „Mit Freund teilen“: ein Titel geht als Karte in den Chat, eine Playlist wird live freigegeben (Lesezugriff über
 // die Jellyfin-Freigabe, mit „Darf mitbearbeiten“ auch Schreibzugriff) und als Karte in den Chat gelegt. Die Menüs rufen shareWithFriend(target) auf; Music.jsx
 // trägt <ShareSheet Frame={…} /> ein (Frame: das Sheet am Handy, der Dialog am PC wie bei „Zur Playlist hinzufügen“).
-// target: { type: 'track' | 'playlist', id, name, sub? }
+// „Link teilen“ (ShareLink.jsx) legt einen öffentlichen Link an, wenn der Dienst das kann; Alben gibt es nur als Link.
+// target: { type: 'track' | 'album' | 'playlist', id, name, sub? }
 
 export const shareWithFriend = (target) => window.dispatchEvent(new CustomEvent('app:share', { detail: target }));
 
@@ -29,10 +32,11 @@ export function Avatar({ id, name }) {
 // Der Eintrag in den Menüs von Titeln und Playlists; ohne Dienst gibt es ihn nicht
 export function ShareItem({ target }) {
   const available = useSocialAvailable();
-  if (available !== true) return null;
+  const { supported } = useLinks();
+  if (available !== true || (target.type === 'album' && !supported)) return null;
   return (
     <button role="menuitem" onClick={() => shareWithFriend(target)}>
-      Mit Freund teilen …
+      {supported ? 'Teilen …' : 'Mit Freund teilen …'}
     </button>
   );
 }
@@ -59,6 +63,11 @@ export function shareErrorText(err, target, friend) {
 export default function ShareSheet({ Frame }) {
   const [target, setTarget] = useState(null);
   const available = useSocialAvailable();
+  // Kann der Dienst Links? Das Blatt steht immer in der Seite, so wissen es die Menüs beim Öffnen schon
+  useEffect(() => {
+    if (available === true) loadLinks();
+    else resetLinks();
+  }, [available]);
   useEffect(() => {
     const on = (e) => e.detail?.id && setTarget({ ...e.detail, key: Date.now() });
     window.addEventListener('app:share', on);
@@ -82,10 +91,10 @@ function Shared({ target }) {
       alive = false;
     };
   }, [target.id, playlist]);
-  const sub = playlist ? 'Playlist' : target.sub || item?.Artists?.join(', ') || item?.AlbumArtist || 'Titel';
+  const sub = playlist ? 'Playlist' : target.sub || item?.Artists?.join(', ') || item?.AlbumArtist || (target.type === 'album' ? 'Album' : 'Titel');
   return (
     <div className="soc-shared">
-      {playlist ? <PlaylistArt id={target.id} imageId={null} size={240} /> : <Cover id={item?.AlbumPrimaryImageTag ? item.AlbumId : null} size={240} />}
+      {playlist ? <PlaylistArt id={target.id} imageId={null} size={240} /> : <Cover id={item?.AlbumPrimaryImageTag ? item.AlbumId : item?.ImageTags?.Primary ? item.Id : null} size={240} />}
       <span>
         <strong>{target.name}</strong>
         <small>{sub}</small>
@@ -100,6 +109,9 @@ function Body({ target, Frame, onClose }) {
   const [error, setError] = useState(null);
   useEffect(() => watchLists(), []);
   const playlist = target.type === 'playlist';
+  const { supported } = useLinks();
+  const forFriends = target.type !== 'album';
+  const title = supported ? 'Teilen' : 'Mit Freund teilen';
   // Gemeinsame Playlist: Der Freund darf Titel hinzufügen und entfernen (wie „Mitwirkende“ bei Spotify)
   const [canEdit, setCanEdit] = useState(Boolean(target.canEdit));
 
@@ -117,13 +129,15 @@ function Body({ target, Frame, onClose }) {
   };
 
   return (
-    <Frame label="Mit Freund teilen" onClose={onClose}>
+    <Frame label={title} onClose={onClose}>
       {(close) => (
         <div className="pm-pick soc-share">
           <header className="pm-pick-head">
-            <h2>Mit Freund teilen</h2>
+            <h2>{title}</h2>
           </header>
           <Shared target={target} />
+          {supported && <ShareLinkRow target={target} onDone={close} />}
+          {supported && forFriends && <h3 className="share-sub">Mit Freund teilen</h3>}
           {playlist && (
             <label className="soc-collab">
               <span>
@@ -136,7 +150,7 @@ function Body({ target, Frame, onClose }) {
           {playlist && (
             <p className="soc-note">{canEdit ? 'Änderungen sehen alle sofort. Rollen änderst du im Playlistkopf unter „Geteilt mit“.' : 'Änderungen sieht dein Freund sofort. Beenden kannst du die Freigabe jederzeit im Chat.'}</p>
           )}
-          <div className="pm-pick-list">
+          {forFriends && <div className="pm-pick-list">
             {error && (
               <p className="error soc-error" role="alert">
                 {error}
@@ -167,7 +181,7 @@ function Body({ target, Frame, onClose }) {
                 ))}
               </ul>
             )}
-          </div>
+          </div>}
         </div>
       )}
     </Frame>

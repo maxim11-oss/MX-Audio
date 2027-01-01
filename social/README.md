@@ -83,6 +83,9 @@ der App löscht den Eintrag auch hier.
   ab. Gemerkt wird das in `data/pins.json`.
 - `/sharing`: Wer seine Hördaten nicht teilen will, schaltet das in der App ab (Statistik → Freunde, ganz unten)
   und taucht bei den anderen nicht mehr auf. Gemerkt wird das in `data/sharing.json`.
+- **Gedächtnis der Empfehlungen** (`/taste`, `taste.js`): was ein Konto früh überspringt und welche Wiedergaben aus Jams
+  und privaten Sitzungen nicht zählen sollen, über alle Geräte mit MX Audio. Jedes Konto sieht nur seinen Stand. Gemerkt
+  wird das in `data/taste.json`. Ältere Dienste kennen die Route nicht, die App merkt es sich dann nur am Gerät.
 
 Nach einem Update der App, das die Auswertung ändert, den Ordner erneut kopieren und den Dienst neu bauen.
 
@@ -143,6 +146,30 @@ Eintrag in `data/shares.json` mit `revokePending` stehen (für den Freund sofort
 stündlich erneut versucht, außerdem mit dem Zugang des Eigentümers bei dessen nächster Anfrage. Die Jellyfin-Aufrufe sind aus dem OpenAPI-Dokument des Servers abgelesen, mit einem echten
 API-Schlüssel nicht ausprobiert: Meldet Jellyfin beim Entzug mit dem Schlüssel 403, bleibt die Freigabe offen, bis sich der Eigentümer meldet, und der
 Dienst meldet das im Log („konnten in Jellyfin noch nicht entzogen werden").
+
+### Anfragen mit Stand
+
+`GET /requests` liefert, was dieses Konto bei Lidarr angefragt hat, je Eintrag mit `state`: `requested`, `loading` (mit
+`progress`), `importing`, `here` (mit `itemId` des Albums) oder `problem` (Erklärung in `text`). „here“ heißt: in der
+Bibliothek von Jellyfin gefunden. Antwortet Lidarrs Warteschlange nicht, bleibt es bei `requested`. Die App trägt jede
+Anfrage mit `POST /requests` (`{ requests: [{ id, kind, title, artist, image, track, release, at }] }`) ein, meldet mit
+`POST /requests/seen` (`{ ids }`), was angezeigt wurde, und nimmt mit `DELETE /requests/{id}` eine aus der Liste (in Lidarr
+ändert das nichts). Jedes Konto sieht nur seine. Gemerkt wird das in `data/requests.json`.
+
+### Öffentliche Links (`/v1/links` und `/l/…`)
+
+Songs, Alben und Playlists für Leute ohne Konto. `POST /v1/links` mit `{ type, id, address }` legt einen Link an (`type`:
+`track`, `album` oder `playlist`), `GET /v1/links` listet die eigenen, `DELETE /v1/links/:id` zieht einen zurück (nur der
+Ersteller). Angelegt wird mit dem Zugang des Kontos, also nur, was es selbst sehen darf.
+
+- `/musikapp-social/l/<Kennung>` ist der **einzige Inhalt des Dienstes ohne Anmeldung** (neben `/health`): Cover, Titel, Künstler,
+  Titelliste und Suchlinks zu YouTube, Spotify und Apple Music. Musik liefert der Dienst dort nie aus.
+- Gezeigt wird ein fester Auszug (`data/links.json`, Cover in `data/links/`). Ein Aufruf fragt Jellyfin nie, spätere Änderungen
+  erscheinen erst nach erneutem Teilen. Keine tägliche Kopie, damit Zurückgezogenes nicht wiederkommt.
+- Der Link enthält die öffentliche Jellyfin-Adresse. Die App nennt ihre eigene, aber nie eine aus dem Heimnetz. Mit `PUBLIC_URL` in
+  der `.env` gilt immer diese, dann klappt Teilen auch, wenn die App über die Heimnetz-Adresse angemeldet ist.
+- Grenzen: 30 neue Links je Stunde, 200 je Konto, 300 Titel je Link, 1 MB je Cover, 120 Aufrufe je Minute und Adresse. Hinter einem
+  Proxy muss dafür `TRUSTED_PROXY` stimmen, sonst teilen sich alle Besucher diese Grenze.
 
 ### Wunschlisten (fehlende Titel)
 

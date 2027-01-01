@@ -19,6 +19,7 @@ import { AlbumGrid } from './Grids.jsx';
 import { openArtist, openSearch } from '../../ArtistLinks.jsx';
 import { sourceLine } from '../../nowplaying/source.js';
 import { tidyArtists } from '../../artistNames.js';
+import { ShareItem } from '../../ShareSheet.jsx';
 import { albumKind } from '../../albumKind.js';
 
 // Künstler im Albumkopf, jeder ein eigener Link. Jellyfin führt "Kanye West, Ty Dolla $ign" als einen Albumkünstler;
@@ -135,6 +136,7 @@ export function AlbumDetail({ id, open, preview }) {
             pin={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: [kind, artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
             download={data && { type: 'album', id, name: album.Name, imageId: imageOf(album) || null, sub: [kind, artist?.Name || album.AlbumArtist].filter(Boolean).join(' · ') }}
             extra={<TrackViewMenu />}
+            more={data && <ShareItem target={{ type: 'album', id, name: album.Name }} />}
           />
         </div>
       </header>

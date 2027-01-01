@@ -11,8 +11,12 @@ import { LIMITS, MAX_BODY, SERVER_TIMEOUTS, clientIp, createLimits, dropBody, ha
 import { createDirectory, createFriends } from './friends.js';
 import { createChat } from './chat.js';
 import { createShares } from './shares.js';
+import { createTaste } from './taste.js';
 import { createUploads } from './upload.js';
 import { MAX_WISHLIST_BODY, createWishlists } from './wishlists.js';
+import { createRequestRoutes } from './requestBook.js';
+import { createLinks } from './links.js';
+import { createLinkPages, isLinkPath } from './linkPage.js';
 
 // Der Vergleichsdienst von MX Audio. Jellyfin gibt die Hördaten nur an Admin-Konten heraus; dieser Dienst
 // fragt deshalb mit einem API-Schlüssel und reicht nur fertige Auswertungen weiter. Wer fragt, weist sich
@@ -397,8 +401,17 @@ const uploads = createUploads({
   jellyfin: jellyfin.admin,
 });
 
+// Gedächtnis der Empfehlungen je Konto (taste.js)
+const taste = createTaste({ store });
+
 // Wunschlisten importierter Playlists (wishlists.js)
 const wishlists = createWishlists({ store, jf: jellyfin });
+// Wer was bei Lidarr angefragt hat und wie weit es ist (requestBook.js)
+const requests = createRequestRoutes({ store, jellyfin: jellyfin.admin, lidarr: lidarrOn ? lidarr : null });
+
+// Öffentliche Links (links.js) und ihre Seiten ohne Anmeldung (linkPage.js)
+const links = createLinks({ store, jf: jellyfin, enforce: limits.enforce, prefix: PREFIX, publicUrl: process.env.PUBLIC_URL });
+const serveLink = createLinkPages({ links, enforce: limits.enforce });
 
 // Die Routen unter /v1. Jede bekommt das Konto aus whoIs() (me) und den Body; Wegen nach Muster.
 const STATUS = Symbol('status');
@@ -439,6 +452,16 @@ const V1 = [
   ['POST', /^\/playlists\/([^/]+)\/added$/, ({ me, body }, id) => shares.added(me, id, body)],
   ['GET', /^\/playlists\/([^/]+)\/entries$/, ({ me }, id) => shares.entries(me, id)],
   ['POST', /^\/playlists\/([^/]+)\/entries$/, ({ me, body }, id) => shares.noteEntries(me, id, body)],
+  ['GET', /^\/links$/, ({ me }) => links.list(me)],
+  [
+    'POST',
+    /^\/links$/,
+    async ({ me, body }) => {
+      const { link, created } = await links.create(me, body);
+      return { [STATUS]: created ? 201 : 200, link };
+    },
+  ],
+  ['DELETE', /^\/links\/([^/]+)$/, ({ me }, id) => links.remove(me, id)],
   ['GET', /^\/unread$/, ({ me }) => chat.unread(me)],
   // Jam: eigene und offene Jams der Freunde, starten, beitreten, verlassen (Gastgeber: beenden), wünschen, melden, warten
   ['GET', /^\/jam$/, ({ me }) => jam.overview(me)],
@@ -484,6 +507,9 @@ const server = http.createServer(async (req, res) => {
     const pathname = url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname;
     const route = `${req.method} ${pathname}`;
     if (route === 'GET /health') return send(200, { service: 'musikapp-social', version: 6, lidarr: lidarrOn, lastfm: true, devices: true, handoff: true, social: true, pins: true, library: true, folders: true, jam: true, recap: true, live: true, names: true });
+
+    // Der einzige Inhalt ohne Anmeldung. Alles darunter verlangt einen gültigen Zugang (test/social/links.test.js)
+    if (isLinkPath(pathname)) return serveLink(req, res, pathname, clientIp(req, TRUSTED_PROXY));
 
     // Falsche Anmeldungen zählen je Adresse und Zugang (nur Zugänge in gültiger Form, die Jellyfin ablehnt). Wer
     // einen Zugang zu oft falsch benutzt, wartet; ein von Jellyfin schon bestätigter Zugang wird nie gesperrt, auch
@@ -580,6 +606,10 @@ const server = http.createServer(async (req, res) => {
     if (route === 'GET /plays/in') return send(200, await stats.playsIn(userId, range, { artistId: url.searchParams.get('artist'), albumId: url.searchParams.get('album') }, skip));
     if (route === 'GET /special') return send(200, await stats.special(userId, range, skip));
     if (route === 'GET /compare') return send(200, { ...(await stats.compare(userId, range, skip, hideNow, hideTop)), sharing: !hidden.has(userId) });
+    if (pathname === '/requests' || pathname.startsWith('/requests/')) {
+      const answer = await requests(userId, req.method, pathname, () => readJson(req, 300_000));
+      if (answer) return send(200, answer);
+    }
     if (route === 'GET /lidarr') return lidarrOn ? send(200, { configured: true }) : send(404, { error: 'Lidarr ist am Server nicht eingetragen.' });
     if (route.startsWith(`${req.method} /lidarr/`)) {
       if (!lidarrOn) return send(404, { error: 'Lidarr ist am Server nicht eingetragen.' });
@@ -637,6 +667,8 @@ const server = http.createServer(async (req, res) => {
       notifySync(userId);
       return send(200, { user: userId, library: items, updatedAt, folders: true });
     }
+    if (route === 'GET /taste') return send(200, taste.read(userId));
+    if (route === 'POST /taste') return send(200, taste.add(userId, await readJson(req, 100_000)));
     // Live-Abgleich: wartet, bis Pins oder Bibliothek einen anderen Stand haben als ?pins= und ?library=
     if (route === 'GET /sync/wait') {
       const known = { pins: Number(url.searchParams.get('pins')) || 0, library: Number(url.searchParams.get('library')) || 0 };

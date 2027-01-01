@@ -3,6 +3,7 @@ import { useCallback, useEffect } from 'react';
 import { api, isNative, reachability } from '../api.js';
 import { heardEnough } from '../heard.js';
 import { announceHeard } from '../heardPlays.js';
+import { isQuiet, noteEnd } from '../taste.js';
 import { createListened, playedSeconds, reportOnClose } from '../listen.js';
 import { laterReport } from './storage.js';
 import { flushReports, temporary } from './offlineReports.js';
@@ -11,6 +12,10 @@ import { flushReports, temporary } from './offlineReports.js';
 export const PAUSE_STOP_MS = 60000;
 // So lange darf nach dem Ende eines Titels der nächste auf sich warten lassen
 export const END_STOP_MS = 3000;
+
+// Jellyfin zählt eine Wiedergabe beim Anfang. Kam der schon an, und fiel das Netz erst danach aus, meldet die App später nur
+// noch das Ende (offlineReports.js, started), sonst zählte der Titel doppelt.
+const afterStart = (heard, body) => (heard?.begun ? { ...body, started: true } : body);
 
 export function useReporting(R) {
   const { audioRef, vid, reported, listen, keepListen, pendingStop, pauseTimer } = R;
@@ -30,9 +35,11 @@ export function useReporting(R) {
     const tracked = listen.current?.id === item.id;
     const listened = tracked ? listen.current.listened.seconds : seconds;
     // Abgebrochen: 0:00 melden, damit Last.fm und ListenBrainz nicht scrobbeln (heard.js)
-    const counts = heardEnough(playedSeconds({ listened, position: seconds, length, finished }), length);
+    const played = playedSeconds({ listened, position: seconds, length, finished });
+    const counts = heardEnough(played, length);
     const at = event === 'stop' && counts ? Math.max(seconds, listened) : seconds;
-    return { counts, body: { itemId: item.id, positionMs: event === 'stop' && !counts ? 0 : Math.round(at * 1000), paused } };
+    // Lief der Titel in einer Jam oder privat, prägt er die Empfehlungen nicht (taste.js)
+    return { counts, taste: { played, length, counts, quiet: Boolean(tracked && listen.current.quiet) }, body: { itemId: item.id, positionMs: event === 'stop' && !counts ? 0 : Math.round(at * 1000), paused } };
   }, []);
   // keep: Pause lang genug für ein eigenes Ende. Die gehörte Zeit bleibt dann stehen, damit der Rest nach dem
   // Weiterhören dazugezählt wird (sonst zählte ein Titel mit längerer Pause nie).
@@ -41,11 +48,15 @@ export function useReporting(R) {
     if (event === 'start') {
       // Neue Wiedergabe: neue Hörzeit. Nach einer langen Pause desselben Titels läuft die alte weiter.
       if (keepListen.current === item.id && listen.current?.id === item.id) listen.current.listened.jump();
-      else listen.current = { id: item.id, listened: createListened() };
+      else listen.current = { id: item.id, listened: createListened(), quiet: isQuiet() };
       keepListen.current = null;
+      // Weiß Jellyfin von diesem Anfang? Offen, bis die Antwort da ist
+      listen.current.begun = undefined;
     }
-    const { counts, body } = reportBody(event, item, paused, finished);
+    const heard = listen.current?.id === item.id ? listen.current : null;
+    const { counts, body, taste } = reportBody(event, item, paused, finished);
     if (event === 'stop') {
+      if (!keep || counts) noteEnd(item, taste);
       if (keep && !counts) keepListen.current = item.id;
       else {
         keepListen.current = null;
@@ -55,19 +66,31 @@ export function useReporting(R) {
     // Offline gehört: Das Ende merkt sich die App und meldet es nach, sobald Jellyfin wieder da ist (dann scrobbelt
     // es auch). Zwischenstände offline zählen nicht.
     if (reachability() === false) {
-      if (event === 'stop') laterReport(body);
+      if (event === 'start') heard.begun = false;
+      if (event === 'stop') laterReport(afterStart(heard, body));
       return;
     }
     // Ein neuer Start wartet auf das Ende davor (Wiederholung desselben Titels): Jellyfin soll Ende und Anfang in der
     // richtigen Reihenfolge sehen
-    const send = () => api(`/music/report/${event}`, { method: 'POST', body });
+    // Begann der Titel im Funkloch, fehlt Jellyfin der Anfang: vor dem Ende nachreichen, sonst zählte er nicht
+    const send = async () => {
+      if (event === 'stop' && counts && heard?.begun === false) {
+        await api('/music/report/start', { method: 'POST', body: { ...body, positionMs: 0 } });
+        heard.begun = true;
+      }
+      return api(`/music/report/${event}`, { method: 'POST', body });
+    };
     const job = (event === 'start' && pendingStop.current ? pendingStop.current.then(send) : send())
       // Angekommen und von Jellyfin angenommen (der Server meldet Fehler ehrlich zurück): Erst jetzt zählt die offene
       // Album- oder Playlistseite den Titel mit (heardPlays.js)
-      .then(() => event === 'stop' && counts && announceHeard(item.id))
+      .then(() => {
+        if (event === 'start') heard.begun = true;
+        if (event === 'stop' && counts) announceHeard(item.id);
+      })
       .catch((err) => {
+        if (event === 'start') heard.begun = false;
         // Keine Antwort oder Jellyfin gerade weg: später nachmelden, sonst fehlt der Titel in Verlauf und Last.fm
-        if (event === 'stop' && temporary(err?.status)) laterReport(body);
+        if (event === 'stop' && temporary(err?.status)) laterReport(afterStart(heard, body));
       });
     if (event === 'stop') pendingStop.current = job;
     return job;
@@ -90,9 +113,12 @@ export function useReporting(R) {
       const item = reported.current;
       if (!item || item.spotify || item.local) return;
       reported.current = null;
-      const { body } = reportBody('stop', item);
-      if (reachability() === false) laterReport(body);
-      else reportOnClose(body, { native: isNative, send: (url, init) => fetch(url, init), later: laterReport });
+      const { body, taste } = reportBody('stop', item);
+      noteEnd(item, taste);
+      const heard = listen.current?.id === item.id ? listen.current : null;
+      const later = (missed) => laterReport(afterStart(heard, missed));
+      if (reachability() === false) later(body);
+      else reportOnClose(body, { native: isNative, send: (url, init) => fetch(url, init), later });
     };
     window.addEventListener('pagehide', onClose);
     return () => {

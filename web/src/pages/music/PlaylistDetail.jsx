@@ -34,6 +34,7 @@ import { editPlaylist, addSongs } from './PlaylistDialogs.jsx';
 import { TrackList } from './TrackList.jsx';
 import { PlaylistPeople, SharedWith, usePlaylistMembers } from './PlaylistPeople.jsx';
 import { smartMix } from '../../smartShuffle.js';
+import { gentle } from '../../taste.js';
 import { moveToFolderDialog } from './FolderDialogs.jsx';
 import { useFoldersAvailable } from '../../library.js';
 
@@ -242,7 +243,7 @@ export function PlaylistDetail({ id, name: initialName, imageId }) {
     if (!own.length) return;
     let suggestions = [];
     try {
-      suggestions = (await smartSuggestions(id, tracks.map(toTrack), jf, askRelated(api))).map(toTrack);
+      suggestions = gentle(await smartSuggestions(id, tracks.map(toTrack), jf, askRelated(api))).map(toTrack);
     } catch {
       notice('Keine Empfehlungen erreichbar, nur gemischt', 2500);
     }

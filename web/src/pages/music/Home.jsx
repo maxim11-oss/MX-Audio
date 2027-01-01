@@ -18,13 +18,15 @@ import { imageOf, Status, PLAYED } from './shared.jsx';
 import { PlaylistSheet } from './PlaylistDialogs.jsx';
 import { AlbumGrid } from './Grids.jsx';
 import { TrackList } from './TrackList.jsx';
-import { Recommendations } from './lazy.js';
+import { DiscoverShelves, Recommendations } from './lazy.js';
 import { PlainHead } from './DetailHead.jsx';
 import { PlayButtons } from './PlayButtons.jsx';
 import { useLibrary } from '../../library.js';
 import { dayKey } from '../../format.js';
 import { pickMixCover } from '../../mixCovers.js';
 import { followedArtists, newFromArtists } from '../../newReleases.js';
+import { MoodButtons } from '../../MoodButtons.jsx';
+import { mixItems } from '../../taste.js';
 
 // Aus den zuletzt gehörten Titeln die Alben ableiten, jedes nur einmal
 function albumsOf(tracks) {
@@ -103,8 +105,9 @@ function Mixes() {
   const play = async (mix) => {
     setBusy(mix.id);
     try {
-      const data = await jf('Items', { ...mix.query, limit: 80 });
-      const tracks = data.Items.map(toTrack);
+      // Übersprungenes kommt seltener, Wiedergaben aus Jams zählen nicht (taste.js)
+      const items = await mixItems(async (limit) => (await jf('Items', { ...mix.query, limit })).Items, 80, { top: mix.id === 'top' });
+      const tracks = items.map(toTrack);
       if (mix.shuffle) tracks.sort(() => Math.random() - 0.5);
       player.playTracks(tracks, 0, { shuffle: false, from: { label: 'Aus dem Mix', name: mix.name } });
       setProblem(null);
@@ -288,6 +291,7 @@ export function Discover({ open, onRequest }) {
   return (
     <>
       {recentAlbums.length > 0 && <QuickAccess albums={recentAlbums} open={open} />}
+      <MoodButtons />
       <WeekReminder />
       <Mixes />
       <Suspense fallback={null}>
@@ -315,6 +319,7 @@ export function Discover({ open, onRequest }) {
       )}
       {late && (
         <Suspense fallback={null}>
+          <DiscoverShelves open={open} />
           <Recommendations open={open} onRequest={onRequest} ownOnly={narrow || tablet} />
         </Suspense>
       )}

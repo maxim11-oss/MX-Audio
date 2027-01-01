@@ -7,6 +7,7 @@ import Devices from './Devices.jsx';
 import { checkServer, startOffline, useOffline } from './offline.js';
 import { isNative } from './api.js';
 import { startPinSync } from './pins.js';
+import { startTaste } from './taste.js';
 import { afterFirstScreen } from './startGate.js';
 import Music from './pages/Music.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
@@ -111,6 +112,7 @@ export default function App() {
   useEffect(() => startOffline(), []);
   // Angeheftetes am Jellyfin-Konto: auf jedem Gerät mit demselben Konto gleich
   useEffect(() => startPinSync(), []);
+  useEffect(() => startTaste(), []);
   // Nach dem Start einzeln nacheinander im Leerlauf: Schnellsuche (Strg+K soll sofort aufgehen), Playlist-Fenster
   useEffect(() => {
     const timers = [];

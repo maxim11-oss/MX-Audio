@@ -9,8 +9,10 @@
 //    sonst "app:jellyfin-rejected" auslösen und die App abmelden.
 //  - Fehlt der Dienst oder ist er zu alt (oder antwortet nicht): 503 {error:'social_unavailable'}.
 
+import { publicAddress } from '../social/linkAddress.js';
+
 // Erlaubt sind nur bekannte Wurzeln und Pfadteile aus harmlosen Zeichen, nie ".." oder Sonderzeichen
-const ALLOWED = /^\/(me|users|friends|blocks|profiles|threads|shares|unread|jam|jams|playlists)(\/[A-Za-z0-9_-]+)*$/;
+const ALLOWED = /^\/(me|users|friends|blocks|profiles|threads|shares|unread|jam|jams|playlists|links)(\/[A-Za-z0-9_-]+)*$/;
 const ROOT_LENGTH = '/social'.length;
 
 function queryString(query = {}) {
@@ -20,7 +22,7 @@ function queryString(query = {}) {
   return text ? `?${text}` : '';
 }
 
-export function mountFriends(router, { social, requireJellyfin }) {
+export function mountFriends(router, { social, requireJellyfin, base = () => '' }) {
   const unavailable = (res) => res.status(503).json({ error: 'social_unavailable' });
 
   const handler = (method) => async (req, res) => {
@@ -28,11 +30,14 @@ export function mountFriends(router, { social, requireJellyfin }) {
     if (!ALLOWED.test(pathname)) return res.status(404).json({ error: 'Unbekannte Anfrage.' });
     // Der Long-Poll im Chat wartet bis zu 25 s
     const timeout = /\/wait$/.test(pathname) ? 40000 : 15000;
+    let body = method === 'GET' || method === 'DELETE' ? undefined : req.body && Object.keys(req.body).length ? req.body : {};
+    // Ein öffentlicher Link beginnt mit der Jellyfin-Adresse. Eine Adresse im Heimnetz verlässt die App dafür nicht.
+    if (method === 'POST' && pathname === '/links') body = { ...body, address: publicAddress(base()) };
     let result;
     try {
       result = await social.forward('/v1' + pathname + queryString(req.query), {
         method,
-        body: method === 'GET' || method === 'DELETE' ? undefined : req.body && Object.keys(req.body).length ? req.body : {},
+        body,
         timeout,
       });
     } catch {

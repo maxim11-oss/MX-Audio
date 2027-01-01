@@ -10,6 +10,7 @@ import { measureLyrics, openLyrics } from './nowplaying/lyricsMotion.js';
 import { LiveLine } from './nowplaying/LiveLine.jsx';
 import { QueueActions, Upcoming } from './nowplaying/Upcoming.jsx';
 import { useSource } from './nowplaying/source.js';
+import { useMobileLine } from './unterwegs/stream.js';
 import { Sound } from './nowplaying/Sound.jsx';
 import { PhoneTop } from './nowplaying/PhoneTop.jsx';
 import { TrackTitle } from './nowplaying/TrackTitle.jsx';
@@ -49,6 +50,8 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
   // nur der erste Bildschirm; Karten, Farbfeld, Schein und Bass-Puls kommen erst, wenn er oben steht (settled).
   const [settled, setSettled] = useState(() => !handheld() || calm());
   const source = useSource(track?.spotify || track?.local || !settled ? null : track?.id);
+  // Fürs Mobilnetz umgewandelt: Dann steht da, was wirklich spielt
+  const mobile = useMobileLine(track?.id);
   // Auf dem Handy liegen Songtext, Warteschlange und Klang auf einer eigenen Seite über dem Player
   const narrow = useNarrow();
   const coverColors = useCoverColorsOn();
@@ -304,7 +307,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
           {/* Handy: die gerade gesungene Zeile über dem Titel; mit dem Songtext unter dem Cover wäre sie doppelt */}
           {narrow && !inlineLyrics && <LiveLine track={track} key={track.id} onOpen={() => show('lyrics')} />}
 
-          <TrackTitle track={track} p={p} artists={artists} go={go} favorite={favorite} narrow={narrow} tablet={tablet} source={source} fresh={track.id === opened.current} />
+          <TrackTitle track={track} p={p} artists={artists} go={go} favorite={favorite} narrow={narrow} tablet={tablet} source={source} mobile={mobile} fresh={track.id === opened.current} />
 
           {/* Auf dem Handy ist die Anzeige ausgeblendet; sie liefe sonst unsichtbar mit 60 Bildern pro Sekunde */}
           {!narrow && !tablet && <Visualizer />}
@@ -314,7 +317,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
 
           <Extras p={p} track={track} narrow={narrow} tablet={tablet} inlineLyrics={inlineLyrics} toggleLyrics={toggleLyrics} show={show} />
           </div>
-          {narrow && settled && <PlayerDepth track={track} source={source} show={show} go={go} />}
+          {narrow && settled && <PlayerDepth track={track} source={mobile || source} show={show} go={go} />}
         </section>
 
         {queueMode && <div ref={scrim} className="queue-scrim" onClick={queueSheetCtl.dismiss} aria-hidden="true" />}
@@ -368,7 +371,7 @@ export default function NowPlaying({ onClose, view: initialView = 'lyrics' }) {
               </button>
             </div>
           )}
-          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} fill={!narrow} go={go} anchor={narrow ? 0.52 : 0.4} /> : view === 'queue' ? <Upcoming go={go} bare={queueMode} /> : <Sound track={track} source={source} />)}
+          {(!narrow || sheet) && (view === 'lyrics' ? <Lyrics track={track} key={track.id} fill={!narrow} go={go} anchor={narrow ? 0.52 : 0.4} /> : view === 'queue' ? <Upcoming go={go} bare={queueMode} /> : <Sound track={track} source={mobile || source} />)}
           {sheet && narrow && (
             // Im Songtext steht über den Knöpfen auch der Regler, damit man beim Mitlesen spulen kann
             <footer className="np-sheet-foot">

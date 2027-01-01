@@ -1,4 +1,4 @@
-// Bild speichern oder teilen. Ob App (android/.../ShareImagePlugin.java: Galerie, Teilen-Menü) oder Browser
+// Bild speichern oder teilen, Link teilen (shareUrl). Ob App (android/.../ShareImagePlugin.java: Galerie, Teilen-Menü) oder Browser
 // (Download-Link, navigator.share), entscheidet nur diese Datei; was danach dasteht, sagt der Aufrufer.
 import { registerPlugin } from '@capacitor/core';
 import { isNative } from '../api.js';
@@ -28,5 +28,17 @@ export async function shareImage(blob, name, title) {
 // Kann dieses Gerät Bilder direkt teilen? Am PC im Browser meist nicht, dann bleibt Speichern
 let shares;
 export const canShareImages = () => (shares ??= isNative || Boolean(navigator.canShare?.({ files: [pngFile('x', 'x.png')] })));
+
+// Eine Adresse weitergeben: in der App über das Teilen-Menü von Android, sonst in die Zwischenablage.
+// Ergebnis: 'shared', 'copied' oder 'failed' (Zwischenablage gesperrt, etwa im Browser ohne https)
+export async function shareUrl(url, title) {
+  try {
+    if (isNative) await ShareImage.shareUrl({ url, title });
+    else await navigator.clipboard.writeText(url);
+    return isNative ? 'shared' : 'copied';
+  } catch {
+    return 'failed';
+  }
+}
 
 const pngFile = (data, name) => new File([data], name, { type: 'image/png' });

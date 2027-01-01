@@ -133,6 +133,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- WLAN oder Mobilfunk unterscheiden (NetworkKindPlugin): kleinere Qualität und keine Downloads im Mobilnetz -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Wiedergabe im Hintergrund: Benachrichtigung mit Knöpfen, wache CPU und waches WLAN -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />

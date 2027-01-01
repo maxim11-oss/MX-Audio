@@ -12,7 +12,7 @@ let frameReady = null;
 const listeners = new Set();
 
 // Dieselbe App unter "localhost" statt unter einer IP-Adresse
-function frameOrigin() {
+export function frameOrigin() {
   const { protocol, hostname, port } = window.location;
   const name = /^\d+\.\d+\.\d+\.\d+$|^\[/.test(hostname) ? 'localhost' : hostname;
   return `${protocol}//${name}${port ? `:${port}` : ''}`;

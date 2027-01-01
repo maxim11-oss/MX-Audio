@@ -8,17 +8,7 @@
 //
 // Der Dienst meldet in /health seine Version. Ab Version 6 mit social:true kennt er Freunde, Chat und Profile
 // (/v1/*); available() sagt, ob das der Fall ist. Ältere Dienste laufen für Vergleich und Geräte unverändert weiter.
-// Adresse im Heimnetz: private IPv4-Bereiche, Loopback, lokales IPv6, Namen ohne Punkt oder auf .local/.lan/.home.arpa/.internal
-export function isLanHost(hostname) {
-  const host = String(hostname).toLowerCase().replace(/^\[|\]$/g, '');
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
-    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
-  }
-  if (host.includes(':')) return host === '::1' || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host);
-  return !host.includes('.') || /\.(local|lan|home\.arpa|internal)$/.test(host);
-}
+export { isLanHost } from '../social/linkAddress.js';
 
 export function createSocial(store, base, { directPort = 4320 } = {}) {
   let found = null; // { base, url, social, until }

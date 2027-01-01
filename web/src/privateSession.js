@@ -1,7 +1,8 @@
 // Private Sitzung (wie bei Spotify): Für eine Weile sehen Freunde nicht, was man hört, und Discord zeigt nichts.
 // Die App schaltet dafür im Profil „Hört gerade zeigen“ und „Zuletzt gehört zeigen“ aus, merkt sich die Werte von
 // vorher und stellt sie nach SESSION_HOURS Stunden oder beim Beenden der Sitzung wieder her. Der Vergleichsdienst
-// muss dafür nichts Neues können. Die eigene Statistik zählt weiter (Jellyfin bekommt alles gemeldet).
+// muss dafür nichts Neues können. Die eigene Statistik zählt weiter (Jellyfin bekommt alles gemeldet), nur die
+// Empfehlungen lassen die Zeit aus (taste.js). Damit ist sie auch der Schalter für Gäste am eigenen Gerät.
 //
 // Gespeichert in localStorage: { until, showNow, showRecent } (Ende in Millisekunden, die Werte von vorher).
 // Läuft die Zeit ab, während die App zu ist, stellt sie die Werte beim nächsten Start wieder her.

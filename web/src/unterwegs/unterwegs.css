@@ -1,0 +1,6 @@
+/* Start ohne Server am PC: Die Offline-Leiste schwebt oben in der Mitte, die große Überschrift rückt darunter */
+@media (min-width: 761px) {
+  body:has(.offline-bar) .view-downloads {
+    padding-top: 32px;
+  }
+}

@@ -630,7 +630,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   }
   router.post('/devices/:id/cmd', requireJellyfin, deviceCall((req) => `/devices/${deviceId(req)}/cmd`, (req) => ({ method: 'POST', body: req.body || {}, timeout: 10000 })));
 
-  mountFriends(router, { social, requireJellyfin });
+  mountFriends(router, { social, requireJellyfin, base });
 
   // Songs hochladen: Ob das Konto darf, sagt der Vergleichsdienst; die Datei geht durch bis zu ihm
   router.get('/upload', requireJellyfin, async (req, res) => {
@@ -656,13 +656,20 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   router.post('/upload/finish', requireJellyfin, pendingCall('/upload/finish', (req) => ({ method: 'POST', body: req.body || {}, timeout: 3 * 60 * 1000 })));
   router.delete('/upload/pending', requireJellyfin, pendingCall('/upload/pending', () => ({ method: 'DELETE' })));
 
+  // Steht dort gerade wirklich Jellyfin? Ein Proxy oder die Anmeldeseite eines fremden WLANs lehnt auch das ab, was Jellyfin
+  // jedem ohne Anmeldung zeigt
+  const isJellyfin = () =>
+    fetch(`${base()}/System/Info/Public`, { signal: AbortSignal.timeout(8000) })
+      .then(async (res) => res.ok && Boolean((await res.json())?.Version))
+      .catch(() => false);
+
   // Lehnt Jellyfin den gespeicherten Zugang ab? Nur ein klares 401 zählt; ohne Antwort bleibt er erhalten.
   let asking = null;
   const accessLost = () =>
     (asking ??= ask('/Users/Me', { timeout: 8000 })
       .then((res) => {
         res.body?.cancel().catch(() => {});
-        return res.status === 401;
+        return res.status === 401 && isJellyfin();
       })
       .catch(() => false)
       .finally(() => {
@@ -1019,5 +1026,5 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     return listOf(`/${pathname}?${query}`, 60000);
   }
 
-  return { router, libraryArtists, library, social, syncPlaylistCovers, playlists };
+  return { router, account: () => store.data.jellyfin?.userId || null, libraryArtists, libraryTracks, library, social, syncPlaylistCovers, playlists };
 }

@@ -37,6 +37,7 @@ function start(t) {
     vid: { current: { owns: false } },
     positionRef: { current: 0 },
     remote: { current: { playing: false } },
+    trouble: { current: { wants: false } },
   };
   const run = runHook((props) => useMediaSession(R, props));
   t.after(run.stop);

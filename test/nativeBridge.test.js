@@ -137,6 +137,23 @@ test('Bild im Browser: Download-Link oder Teilen des Browsers, nichts über die 
   assert.equal(calls.length, 0);
 });
 
+test('Link teilen: in der App das Teilen-Menü, sonst die Zwischenablage, gesperrt heißt failed', async (t) => {
+  const app = await setup(t, 'shareImage.js');
+  assert.equal(await app.module.shareUrl('https://x.example/l/a', 'Titel'), 'shared');
+  assert.deepEqual(app.calls, [{ method: 'ShareImage.shareUrl', url: 'https://x.example/l/a', title: 'Titel' }]);
+});
+
+test('Link teilen am PC: kopiert, oder failed ohne Zwischenablage', async (t) => {
+  const copied = [];
+  const navigator = { clipboard: { writeText: async (text) => copied.push(text) } };
+  const { module, calls } = await setup(t, 'shareImage.js', { isNative: false, globals: { navigator } });
+  assert.equal(await module.shareUrl('https://x.example/l/a', 'Titel'), 'copied');
+  assert.deepEqual(copied, ['https://x.example/l/a']);
+  delete navigator.clipboard;
+  assert.equal(await module.shareUrl('https://x.example/l/a', 'Titel'), 'failed');
+  assert.equal(calls.length, 0);
+});
+
 // android.js hört auf die Seite; mehr als das braucht der Test nicht
 const page = () => ({ document: { hidden: false, addEventListener() {} } });
 const metadata = (calls) => calls.filter((c) => c.method === 'MediaSession.setMetadata');

@@ -46,6 +46,7 @@ import { RootClass } from '../useRootClass.js';
 import { useMusicAccount } from './music/useMusicAccount.js';
 import { useBackRoot, useMusicKeys } from './music/useMusicKeys.js';
 import { useMusicNav, useSidebar } from './music/useMusicNav.js';
+import { useOfflineStart } from '../unterwegs/useOfflineStart.js';
 
 // Playlists der Bibliothek im Leerlauf vorladen (einmal pro Start, frühestens nach ein paar Sekunden)
 scheduleWarmPlaylists();
@@ -120,6 +121,7 @@ export default function Music() {
   // Antippen des Widgets auf dem Startbildschirm (statsLink.js): in die Statistik, auch wenn die App dafür erst startet
   // und die Verbindung zu Jellyfin noch nicht steht. Erst ab dann gibt es goRef.
   const connected = Boolean(status?.connected) && !status.error;
+  useOfflineStart({ connected, stack, open });
   useEffect(() => {
     if (!connected) return undefined;
     const show = () => takeStatsWish() && goRef.current?.('stats');

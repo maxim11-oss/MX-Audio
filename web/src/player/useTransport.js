@@ -1,11 +1,13 @@
 // Abspielen, Pause, Weiter, Zurück, Spulen, Neuladen – für Datei, Video und Spotify
 import { useCallback } from 'react';
-import { freshStreamUrl, reachability, streamUrl } from '../api.js';
+import { reachability } from '../api.js';
 import { claimStand } from '../devices.js';
+import { noteBack, noteNext } from '../taste.js';
 import { isDownloaded, localAudio } from '../offline.js';
 import * as spotify from '../spotify.js';
 import { notice } from '../toast.js';
 import * as youtube from '../youtube.js';
+import { sourceFor } from '../unterwegs/stream.js';
 
 // Abspielen von Hand ausgelöst und vom Browser abgelehnt: sichtbar machen. AbortError ist normal (Pause oder
 // Titelwechsel unterbricht das Anspielen).
@@ -33,12 +35,19 @@ export function useTransport(R, p) {
       if (at > 0) audio.currentTime = at;
       if (t.wants && !vid.current.owns) audio.play().catch(loud ? playFailed : () => {});
     };
-    const remoteUrl = () => (fresh ? freshStreamUrl(id) : streamUrl(id));
+    const remoteUrl = () => sourceFor(trackRef.current, audio, { at, fresh });
     // Hilft die Kopie beim ersten neuen Versuch nicht, nimmt der nächste den Server, wenn er da ist
     if (isDownloaded(id) && (t.tries < 2 || reachability() === false)) {
       t.pending = true;
       localAudio(id).then((url) => url || remoteUrl(), remoteUrl).then(begin);
-    } else begin(remoteUrl());
+      return;
+    }
+    const src = remoteUrl();
+    if (typeof src === 'string') begin(src);
+    else {
+      t.pending = true;
+      src.then(begin);
+    }
   }, []);
 
   // Den geladenen Titel von vorn abspielen
@@ -94,6 +103,20 @@ export function useTransport(R, p) {
       // Das Ende eines Titels, von dem gerade schon weitergeschaltet wurde, schaltet nicht noch einmal
       if (auto && queue[index] !== trackRef.current) return;
       if (auto && repeat === 'one') return restart(trackRef.current, true);
+      const moves = index + 1 < queue.length || (repeat === 'all' && queue.length > 1);
+      // Von Hand weiter: War es früh, kommt der Titel in Mixen und Radios seltener (taste.js). Nicht beim zweiten schnellen
+      // Druck (der Titel dazwischen ist noch gar nicht geladen) und nicht, wenn eine Störung weiterschaltet.
+      if (!auto && moves && queue[index] === trackRef.current) {
+        const item = trackRef.current;
+        const t = trouble.current;
+        const same = listen.current && listen.current.id === item?.id;
+        noteNext(item, {
+          listened: same ? listen.current.listened.seconds : 0,
+          position: positionRef.current,
+          length: (item?.durationMs || 0) / 1000,
+          trouble: Boolean(t.tries || t.skips || t.run || t.pending || audioRef.current?.error),
+        });
+      }
       if (index + 1 < queue.length) setIndex(index + 1);
       else if (repeat === 'all' && queue.length > 1) setIndex(0);
       else if (repeat === 'all' && queue.length === 1) restart(trackRef.current, auto);
@@ -136,7 +159,10 @@ export function useTransport(R, p) {
   const previous = useCallback(() => {
     const { index } = live.current;
     if (positionRef.current > 4 || index <= 0) seek(0);
-    else setIndex(index - 1);
+    else {
+      noteBack(live.current.queue[index - 1]);
+      setIndex(index - 1);
+    }
   }, [seek]);
 
   // Anhalten, egal welcher Player gerade spielt

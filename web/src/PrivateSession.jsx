@@ -16,7 +16,7 @@ function toggle(on) {
 export function PrivateItem() {
   const until = usePrivateSession();
   return (
-    <button role="menuitemcheckbox" aria-checked={Boolean(until)} className="menu-private" onClick={() => toggle(!until)}>
+    <button role="menuitemcheckbox" aria-checked={Boolean(until)} title="Niemand sieht, was du hörst, und es prägt deine Empfehlungen nicht. Gut auch für Gäste." className="menu-private" onClick={() => toggle(!until)}>
       Private Sitzung
       {until ? (
         <small className="menu-private-until">bis {timeOfDay(until)}</small>
@@ -33,7 +33,7 @@ export function PrivateRow() {
     <label className="act-switch private-switch">
       <span>
         <strong>Private Sitzung</strong>
-        <small>{until ? `Bis ${timeOfDay(until)} sieht niemand, was du hörst.` : `${SESSION_HOURS} Stunden lang sieht niemand, was du hörst.`}</small>
+        <small>{until ? `Bis ${timeOfDay(until)} sieht niemand, was du hörst, und es prägt deine Empfehlungen nicht.` : `${SESSION_HOURS} Stunden lang sieht niemand, was du hörst, und es prägt deine Empfehlungen nicht. Gut auch für Gäste.`}</small>
       </span>
       <Switch checked={Boolean(until)} onChange={toggle} label="Private Sitzung" />
     </label>

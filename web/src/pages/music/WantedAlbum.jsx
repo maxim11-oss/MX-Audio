@@ -1,11 +1,15 @@
 // Gewünschtes, noch fehlendes Album
 import { useState } from 'react';
-import { api, jf } from '../../api.js';
+import { api, isNative, jf } from '../../api.js';
 import { clock } from '../../format.js';
 import { Icon } from '../../icons.jsx';
 import { Cover } from '../../Cover.jsx';
 import { useLoad } from './loading.jsx';
 import { Status } from './shared.jsx';
+import RequestBadge from '../../requests/RequestBadge.jsx';
+import StandInVideo from '../../requests/StandInVideo.jsx';
+import { reloadRequests, useMyRequests } from '../../requests/mine.js';
+import { requestFor } from '../../requests/states.js';
 
 // Ein Album, das nicht in der Bibliothek liegt (aus der Statistik, wenn nur Last.fm einen Titel kennt): Cover,
 // Jahr und Titelliste aus dem Katalog von Apple Music (requests.js /lookup), darunter „Bei Lidarr anfragen“.
@@ -19,10 +23,14 @@ export function WantedAlbum({ artist, title, album, open }) {
   );
   const mine = owned.data?.Items.find((item) => item.Name.toLowerCase() === String(name).toLowerCase());
   const [asked, setAsked] = useState(null); // null | 'busy' | { ok, text }
+  // Schon angefragt: Der Stand steht statt des Knopfs da
+  const entry = requestFor(useMyRequests(true), { artist: data?.artist || artist, title: name });
+  const [video, setVideo] = useState(null);
   const ask = async () => {
     setAsked('busy');
     try {
       const answer = await api('/requests/track', { method: 'POST', body: { artist: data?.artist || artist, title: title || '', album: name || '' } });
+      if (answer.ok) reloadRequests();
       setAsked(
         answer.ok
           ? { ok: true, text: `„${answer.album}“ ist bei Lidarr angefragt. Es kommt in die Bibliothek, sobald Lidarr eine Quelle findet.` }
@@ -62,13 +70,20 @@ export function WantedAlbum({ artist, title, album, open }) {
               <button className="primary" onClick={() => open({ type: 'album', id: mine.Id })}>
                 <Icon name="album" size={16} /> <span className="btn-text">In deiner Bibliothek</span>
               </button>
+            ) : entry ? (
+              <RequestBadge entry={entry} />
             ) : (
               <button className="primary wanted-ask" onClick={ask} disabled={asked === 'busy' || asked?.ok}>
                 <Icon name="rdt" size={16} /> <span className="btn-text">{asked === 'busy' ? 'Frage an …' : asked?.ok ? 'Angefragt' : 'Bei Lidarr anfragen'}</span>
               </button>
             )}
           </div>
-          {asked && asked !== 'busy' && (
+          {entry?.text && !mine && (
+            <p className={entry.state === 'problem' ? 'error' : 'dim'} role="status">
+              {entry.text}
+            </p>
+          )}
+          {asked && asked !== 'busy' && !entry && (
             <p className={asked.ok ? 'dim' : 'error'} role="status">
               {asked.text}
             </p>
@@ -83,11 +98,20 @@ export function WantedAlbum({ artist, title, album, open }) {
               <span className="track-title">
                 <strong>{track.name}</strong>
               </span>
-              <span className="mono dim">{clock(track.ms / 1000)}</span>
+              {/* Solange das Album fehlt, geht das Video dazu (nicht in der Handy-App) */}
+              <span className="wanted-end">
+                {!mine && !isNative && (
+                  <button className="icon-btn wanted-video" onClick={() => setVideo(track.name)} aria-label={`Video zu ${track.name} ansehen`} title="Video auf YouTube">
+                    <Icon name="video" size={16} />
+                  </button>
+                )}
+                <span className="mono dim">{clock(track.ms / 1000)}</span>
+              </span>
             </div>
           </li>
         ))}
       </ol>
+      {video && <StandInVideo artist={data.artist} title={video} album={data.album} onClose={() => setVideo(null)} />}
     </>
   );
 }

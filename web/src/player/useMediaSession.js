@@ -6,7 +6,7 @@ import { cover, isNative } from '../api.js';
 const android = isNative ? import('../native/android.js').catch(() => null) : null;
 
 export function useMediaSession(R, p) {
-  const { audioRef, vid, positionRef, remote } = R;
+  const { audioRef, vid, positionRef, remote, trouble } = R;
   const { shown, track, toggle, previous, next, seek, playing, duration, playTracks } = p;
   // Android Auto spielt Listen und Suchtreffer über den Player ab (native/auto.js)
   useEffect(() => {
@@ -62,8 +62,11 @@ export function useMediaSession(R, p) {
       android?.then((native) => native?.setState({ track, playing: !v.paused, position: v.at, duration: v.length }));
       return;
     }
-    android?.then((native) => native?.setState({ track, playing: !audio.paused, position: audio.currentTime, duration: Number.isFinite(audio.duration) ? audio.duration : (track?.durationMs || 0) / 1000 }));
-  }, [track]);
+    // In einem Funkloch steht das Deck, die Wiedergabe soll aber weitergehen: Meldete die App „angehalten“, ließe Android
+    // Prozessor und WLAN nach drei Minuten schlafen, und die Musik käme bei gesperrtem Bildschirm nicht zurück
+    const waiting = Boolean(track && playing && trouble.current.wants);
+    android?.then((native) => native?.setState({ track, playing: !audio.paused || waiting, position: audio.currentTime || positionRef.current, duration: Number.isFinite(audio.duration) ? audio.duration : (track?.durationMs || 0) / 1000 }));
+  }, [track, playing]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(reportNative, [reportNative, playing, duration]);
   return reportNative;
 }

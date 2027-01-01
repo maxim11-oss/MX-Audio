@@ -38,6 +38,7 @@ export const ENTRY_GROUPS = {
   lidarr: 'Konten',
   spotify: 'Spotify',
   discord: 'Discord',
+  links: 'Per Link geteilt',
   autostart: 'Programm',
   remote: 'Programm',
   errors: 'Fehlersuche',

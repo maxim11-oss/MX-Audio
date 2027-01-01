@@ -61,6 +61,25 @@ public class ShareImagePlugin extends Plugin {
         }
     }
 
+    /** Öffnet das Teilen-Menü von Android mit einem Link (web/src/ShareLink.jsx) */
+    @PluginMethod
+    public void shareUrl(PluginCall call) {
+        try {
+            String title = call.getString("title", "MX Audio");
+            Intent send = new Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, call.getString("url", ""))
+                .putExtra(Intent.EXTRA_SUBJECT, title)
+                .putExtra(Intent.EXTRA_TITLE, title);
+            Intent chooser = Intent.createChooser(send, "Link teilen");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Teilen ging nicht: " + e.getMessage());
+        }
+    }
+
     /** Legt das Bild in der Galerie unter Bilder/MX Audio ab (ab Android 10 ohne Berechtigung) */
     @PluginMethod
     public void save(PluginCall call) {

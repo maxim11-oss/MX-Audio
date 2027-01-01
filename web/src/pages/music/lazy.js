@@ -50,6 +50,7 @@ export const SpotifySearch = named(loadSpotify, 'SpotifySearch');
 export const Requests = lazy(loadRequests);
 export const MissingAlbums = named(loadRequests, 'MissingAlbums');
 export const Recommendations = named(loadLastfm, 'Recommendations');
+export const DiscoverShelves = lazy(() => import('../../requests/DiscoverShelves.jsx'));
 export const ImportHost = lazy(loadImport);
 export const IMPORT_EVENTS = ['app:import-open'];
 // Wie in Import.jsx: Das Fenster hört auf dieses Ereignis (Deferred reicht es nach dem Laden noch einmal weiter)

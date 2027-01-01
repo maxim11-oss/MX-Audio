@@ -23,6 +23,7 @@ import { useKeyboard } from './player/useKeyboard.js';
 import { usePresence } from './player/usePresence.js';
 import { useTrouble } from './player/useTrouble.js';
 import { useAudioEvents } from './player/useAudioEvents.js';
+import { useNetworkSwitch } from './unterwegs/useNetworkSwitch.js';
 
 // Die nach außen sichtbare API des Players bleibt hier an einer Stelle: Kontexte und Hooks (player/contexts.jsx),
 // Titel-Umwandlung (player/track.js), Klangregler und Überblendzeiten (player/audioConfig.js)
@@ -98,6 +99,7 @@ export function PlayerProvider({ children }) {
   };
 
   const { watchStall, troubled } = useTrouble(R, { playing, setPlaying, setError, setIndex, queue, index, repeat, next, reload });
+  useNetworkSwitch(R, { spareDeck, emptyDeck, reload });
   const audioEvents = useAudioEvents(R, { track, setPlaying, setPosition, setDuration, setError, ensureAnalyser, report, closeSession, reportNative, watchStall, troubled });
 
   const value = useMemo(

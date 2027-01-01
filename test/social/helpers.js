@@ -51,6 +51,7 @@ export async function startMock() {
     perItem: null, // [[userId, itemId, Wiedergaben]] statt der festen Antwort der Wiedergaben je Konto und Titel (alle Zeiträume)
     top: {}, // userId → [[itemId, Wiedergaben, Sekunden]] (Top-Songs der letzten 30 Tage)
     last: [], // [userId, itemId, Sekunden her]
+    albums: [], // Alben der Bibliothek, wie Jellyfin sie liefert; ChildCount: so viele Titel liegen da
     failMe: false, // /Users/Me antwortet mit 500 (Jellyfin hat gerade ein Problem)
   };
   const everyone = [...Object.values(USERS), ...EXTRA];
@@ -87,6 +88,9 @@ export async function startMock() {
       return json(res, 200, everyone.map((u) => ({ Id: u.id, Name: u.name, Policy: { IsDisabled: Boolean(u.disabled) } })));
     }
     if (req.method === 'GET' && url.pathname === '/Items') {
+      const parent = url.searchParams.get('parentId');
+      if (parent) return json(res, 200, { Items: [], TotalRecordCount: state.albums.find((a) => a.Id === parent)?.ChildCount || 0 });
+      if (!url.searchParams.has('ids') && url.searchParams.get('includeItemTypes') === 'MusicAlbum') return json(res, 200, { Items: state.albums });
       const ids = (url.searchParams.get('ids') || '').split(',').filter(Boolean);
       const items = ids.map((id) => catalog.get(id) || (state.playlists.has(id) ? { Id: id, Type: 'Playlist', Name: state.playlists.get(id).name } : null)).filter(Boolean);
       return json(res, 200, { Items: items });

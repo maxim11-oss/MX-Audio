@@ -4,10 +4,16 @@ import { api } from '../api.js';
 import Art from '../Art.jsx';
 import { ConfirmButton } from '../settings/parts.jsx';
 import Waiting from '../Waiting.jsx';
+import MyRequests from '../requests/MyRequests.jsx';
+import RequestBadge from '../requests/RequestBadge.jsx';
+import { reloadRequests, useMyRequests } from '../requests/mine.js';
+import { requestFor } from '../requests/states.js';
 
+// entry: die eigene Anfrage dazu, wenn es eine gibt; dann steht ihr Stand da (requests/RequestBadge.jsx)
 // confirm: Rückfrage vor Anfragen, die viel auf einmal bestellen (alle Alben eines Künstlers)
-export function RequestButton({ inLibrary, state, label, onClick, confirm }) {
+export function RequestButton({ inLibrary, state, label, onClick, confirm, entry }) {
   const [asking, setAsking] = useState(false);
+  if (entry) return <RequestBadge entry={entry} />;
   if (inLibrary) return <span className="request-state">Schon da</span>;
   if (state === 'done') return <span className="request-state good">Angefragt</span>;
   if (confirm && asking && state !== 'busy') {
@@ -53,6 +59,7 @@ export function MissingAlbums({ artist, have }) {
   const [albums, setAlbums] = useState([]);
   const [sent, setSent] = useState({}); // id → 'busy' | 'done'
   const [failure, setFailure] = useState(null);
+  const mine = useMyRequests();
 
   useEffect(() => {
     let alive = true;
@@ -70,6 +77,7 @@ export function MissingAlbums({ artist, have }) {
     try {
       await api('/requests/album', { method: 'POST', body: { id: album.id } });
       setSent((s) => ({ ...s, [album.id]: 'done' }));
+      reloadRequests();
     } catch (err) {
       setSent((s) => ({ ...s, [album.id]: undefined }));
       setFailure(`„${album.title}“ ließ sich nicht anfragen: ${err.message}`);
@@ -93,7 +101,7 @@ export function MissingAlbums({ artist, have }) {
             <Art src={album.image} />
             <strong>{album.title}</strong>
             <small>{[album.type, album.year].filter(Boolean).join(' · ')}</small>
-            <RequestButton state={album.requested ? 'done' : sent[album.id]} label="Anfragen" onClick={() => request(album)} />
+            <RequestButton entry={requestFor(mine, { id: album.id })} state={album.requested ? 'done' : sent[album.id]} label="Anfragen" onClick={() => request(album)} />
           </div>
         ))}
       </div>
@@ -226,6 +234,7 @@ export default function Requests({ term, onReady }) {
   const [failure, setFailure] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const mine = useMyRequests();
 
   const loadStatus = () => {
     api('/requests/status').then(setStatus).catch((err) => setStatus({ configured: true, ready: false, error: err.message }));
@@ -268,6 +277,7 @@ export default function Requests({ term, onReady }) {
       await api(`/requests/${kind}`, { method: 'POST', body: { id: item.id } });
       setSent((s) => ({ ...s, [item.id]: 'done' }));
       setRefresh((n) => n + 1);
+      reloadRequests();
     } catch (err) {
       setSent((s) => ({ ...s, [item.id]: undefined }));
       setFailure(`„${item.title || item.name}“ ließ sich nicht anfragen: ${err.message}`);
@@ -281,6 +291,7 @@ export default function Requests({ term, onReady }) {
       <>
         <Waiting error={status.error || 'In Lidarr fehlen noch Musikordner oder Profile.'} retry={retryStatus} />
         {status.error && <p className="request-lead">Anfragen geht erst wieder, wenn Lidarr läuft. Deine Musik kannst du ganz normal weiterhören.</p>}
+        <MyRequests />
         {!status.shared && (
           <div className="request-disconnect">
             <ConfirmButton label="Lidarr neu einrichten" confirmLabel="Wirklich neu einrichten" onConfirm={disconnect} />
@@ -296,6 +307,7 @@ export default function Requests({ term, onReady }) {
         <p className="request-lead">
           Such oben nach einem Künstler oder Album, das dir fehlt. Lidarr sucht eine Quelle, lädt die Musik und sortiert sie in deine Bibliothek ein.
         </p>
+        <MyRequests />
         <h2 className="section-title">Lädt gerade</h2>
         <Queue refresh={refresh} />
         {/* Kommt Lidarr über den Server, gibt es in der App nichts zu trennen */}
@@ -330,7 +342,7 @@ export default function Requests({ term, onReady }) {
                   <strong>{album.title}</strong>
                   <small>{[album.artist, album.type, album.year].filter(Boolean).join(' · ')}</small>
                 </div>
-                <RequestButton inLibrary={album.inLibrary} state={sent[album.id]} label="Anfragen" onClick={() => request('album', album)} />
+                <RequestButton entry={requestFor(mine, { id: album.id })} inLibrary={album.inLibrary} state={sent[album.id] || (album.requested ? 'done' : undefined)} label="Anfragen" onClick={() => request('album', album)} />
               </li>
             ))}
           </ul>
@@ -347,7 +359,7 @@ export default function Requests({ term, onReady }) {
                   <strong>{artist.name}</strong>
                   <small>{artist.note || 'Künstler'}</small>
                 </div>
-                <RequestButton inLibrary={artist.inLibrary} state={sent[artist.id]} label="Alle Alben anfragen" confirm="Wirklich alle anfragen" onClick={() => request('artist', artist)} />
+                <RequestButton entry={requestFor(mine, { id: artist.id })} inLibrary={artist.inLibrary} state={sent[artist.id]} label="Alle Alben anfragen" confirm="Wirklich alle anfragen" onClick={() => request('artist', artist)} />
               </li>
             ))}
           </ul>

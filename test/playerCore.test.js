@@ -19,11 +19,21 @@ const effects = (run) => {
   return globalThis.__effects.splice(0);
 };
 
+// Was der Player den Empfehlungen meldet (taste.js), landet hier
+const noted = (globalThis.__noted = []);
+const TASTE = `
+export const noteNext = (item, heard) => globalThis.__noted.push(['weiter', item.id, heard]);
+export const noteBack = (item) => globalThis.__noted.push(['zurück', item.id]);
+export const noteEnd = (item, end) => globalThis.__noted.push(['ende', item.id, end]);
+export const isQuiet = () => Boolean(globalThis.__quiet);
+export const gentle = (items) => items;`;
+
 const loadHook = await loadWith('player/useTrackLoad.js', {
   'api.js': 'export const streamUrl = (id) => `/audio/${id}`;',
   'offline.js': 'export const isDownloaded = () => false; export const localAudio = async () => null;',
   'toast.js': 'export const noticeAction = () => {};',
   'spotify.js': 'export const pause = () => {};',
+  'unterwegs/stream.js': 'export const sourceFor = (track) => `/audio/${track.id}`; export const onPhone = () => false; export const playsLocal = () => {};',
 });
 const transport = await loadWith('player/useTransport.js', {
   'api.js': 'export const streamUrl = (id) => `/audio/${id}`; export const freshStreamUrl = streamUrl; export const reachability = () => true;',
@@ -32,6 +42,13 @@ const transport = await loadWith('player/useTransport.js', {
   'toast.js': 'export const notice = () => {};',
   'spotify.js': 'export const pause = () => {};',
   'youtube.js': 'export const pause = () => {}; export const play = pause; export const seek = pause;',
+  'unterwegs/stream.js': 'export const sourceFor = (track) => `/audio/${track.id}`; export const onPhone = () => false; export const playsLocal = () => {};',
+  'taste.js': TASTE,
+});
+const reporting = await loadWith('player/useReporting.js', {
+  'api.js': 'export const api = async () => ({}); export const isNative = false; export const reachability = () => true;',
+  'heardPlays.js': 'export const announceHeard = () => {};',
+  'taste.js': TASTE,
 });
 const chain = await loadWith('player/useAudioChain.js', {
   'api.js': 'export const isNative = false; export const streamUrl = (id) => `/audio/${id}`; export const freshStreamUrl = streamUrl;',
@@ -40,7 +57,8 @@ const chain = await loadWith('player/useAudioChain.js', {
   'spotify.js': 'export const setVolume = () => {};',
   'youtube.js': 'export const setVolume = () => {};',
   'useTrackLoad.js': 'export const blockedHint = () => {};',
-  'audioConfig.js': 'export const EQ_BANDS = [], EQ_Q = 1, PRELOAD_RETRY_MS = 5000, PRELOAD_SECONDS = 20, eqHeadroom = () => 1, limiterCurve = () => [], fadeCurve = () => [], rampTo = () => {};',
+  'unterwegs/stream.js': 'export const sourceFor = (track) => `/audio/${track.id}`; export const onPhone = () => false; export const playsLocal = () => {};',
+  'audioConfig.js': 'export const EQ_BANDS = [], EQ_Q = 1, PRELOAD_RETRY_MS = 5000, PRELOAD_SECONDS = 20, PRELOAD_PHONE_SECONDS = 60, eqHeadroom = () => 1, limiterCurve = () => [], fadeCurve = () => [], rampTo = () => {};',
 });
 
 function refs(more) {
@@ -88,6 +106,7 @@ test('derselbe Titel zweimal hintereinander: „Weiter“, Titelende und Antippe
     'devices.js': 'export const afterLook = () => {}, lookFirst = afterLook, playOnTarget = afterLook, queueOnTarget = afterLook;',
     'toast.js': 'export const noticeAction = () => {};',
     'prefetchHeads.js': 'export const prefetchHeads = () => {};',
+    'taste.js': TASTE,
   });
   let state = { queue, index: 0 };
   const { jumpTo } = useQueueActions({ trackRef: ref(queue[0]) }, { queue, index: 0, orderRef: ref(queue), setState: (change) => (state = change(state)) });
@@ -95,6 +114,47 @@ test('derselbe Titel zweimal hintereinander: „Weiter“, Titelende und Antippe
   assert.equal(state.index, 1);
   jumpTo(9);
   assert.equal(state.index, 1);
+});
+
+test('Empfehlungen: nur ein Druck auf „Weiter“ meldet ein mögliches Überspringen', () => {
+  const queue = [track('a'), track('b')];
+  const run = (more = {}, { index = 0, at = queue[0] } = {}) => {
+    noted.length = 0;
+    const R = refs({ trackRef: ref(at), positionRef: ref(3), listen: ref({ id: at.id, listened: { seconds: 3 } }), ...more });
+    return transport.useTransport(R, { ...setters, track: at, live: ref({ queue, index }), repeat: 'off', setIndex: none });
+  };
+  run().next();
+  assert.deepEqual(noted, [['weiter', 'a', { listened: 3, position: 3, length: 200, trouble: false }]]);
+  run().next(true);
+  assert.deepEqual(noted, [], 'Titelende');
+  run({ trouble: ref({ skips: 1 }) }).next();
+  assert.equal(noted[0][2].trouble, true, 'eine Störung schaltet weiter');
+  run({}, { index: 1 }).next();
+  assert.deepEqual(noted, [], 'zweiter schneller Druck, der Titel dazwischen lief nie');
+  run({}, { index: 1, at: queue[1] }).previous();
+  assert.deepEqual(noted, [['zurück', 'a']]);
+  run({}, { index: 1, at: queue[1] }).pauseNow();
+  assert.deepEqual(noted, []);
+});
+
+test('Empfehlungen: das Ende meldet gehörte Zeit und ob der Titel in Jam oder privater Sitzung begann', () => {
+  const R = refs({ keepListen: ref(null), pendingStop: ref(null) });
+  const { report } = reporting.useReporting(R);
+  const item = track('a');
+  globalThis.__quiet = true;
+  report('start', item);
+  globalThis.__quiet = false;
+  for (let at = 0; at <= 120; at++) R.listen.current.listened.tick(at);
+  R.audioRef.current.currentTime = 120;
+  noted.length = 0;
+  report('progress', item);
+  assert.deepEqual(noted, []);
+  report('stop', item);
+  assert.deepEqual(noted, [['ende', 'a', { played: 120, length: 200, counts: true, quiet: true }]]);
+  report('start', item);
+  noted.length = 0;
+  report('stop', item, false, false, true);
+  assert.deepEqual(noted, [], 'lange Pause: geht noch weiter');
 });
 
 test('Anhalten während einer Störung (Schlummern, Abgabe an ein anderes Gerät) sagt den nächsten Versuch ab', () => {

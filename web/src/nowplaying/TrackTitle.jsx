@@ -6,7 +6,7 @@ import { SleepEntry } from './Sleep.jsx';
 import { Marquee } from './Marquee.jsx';
 import { Heart } from '../konzept/Heart.jsx';
 
-export function TrackTitle({ track, p, artists, go, favorite, narrow, tablet, source, fresh }) {
+export function TrackTitle({ track, p, artists, go, favorite, narrow, tablet, source, mobile, fresh }) {
   return (
     <>
                {narrow ? (
@@ -96,7 +96,7 @@ export function TrackTitle({ track, p, artists, go, favorite, narrow, tablet, so
                        </>
                      )}
                    </p>
-                   {source && !tablet && <p className="np-format mono">Originaldatei · {source}</p>}
+                   {(mobile || source) && !tablet && <p className="np-format mono">{mobile || `Originaldatei · ${source}`}</p>}
                    {track.spotify && <p className="np-format mono">Von Spotify</p>}
                    {track.local && <p className="np-format mono">Von diesem PC</p>}
                  </div>

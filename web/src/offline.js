@@ -11,6 +11,7 @@ import { audioType, copyState, entryState, reconcileIds } from './downloadCheck.
 import { backoffDelay, classifyDownloadError, estimateBytes, freeBytes, hasSpace } from './downloadSpace.js';
 import { oneVersion } from './sameSong.js';
 import { serial } from './serial.js';
+import { NETWORK, networkKind, networkReady } from './unterwegs/network.js';
 import { storeAvailable, storeGet, storeGetText, storeList, storePut, storePutText, storeRemove, storeRequestAccess, storeStatus, storeWipe } from './native/store.js';
 
 // ── Offline hören (vor allem am Handy) ───────────────────────
@@ -302,9 +303,10 @@ async function freeSpace() {
   }
 }
 
+// „Nur im WLAN“: Am Handy gilt auch ein unbekanntes Netz als Mobilfunk, sonst liefen Downloads darüber (unterwegs/network.js)
 function cellular() {
-  const type = navigator.connection?.type;
-  return type === 'cellular';
+  const kind = networkKind();
+  return kind === 'mobile' || (kind === 'unknown' && Boolean(window.Capacitor?.isNativePlatform?.()));
 }
 
 const short = new Map(); // Id → Größe des letzten zu kurzen Downloads
@@ -835,6 +837,10 @@ export function startOffline() {
     });
   });
   window.addEventListener('offline', () => setReachable(false));
+  // Ganz ohne Netz nicht erst auf die Prüfung warten (Flugmodus beim Start)
+  const unplugged = () => isNative && networkKind() === 'none' && setReachable(false);
+  networkReady().then(unplugged);
+  window.addEventListener(NETWORK, unplugged);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     checkServer();
@@ -878,8 +884,8 @@ function startAuto() {
     known = now;
     scheduleSync(2000);
   });
-  navigator.connection?.addEventListener?.('change', () => {
-    checkServer();
+  window.addEventListener(NETWORK, () => {
+    if (networkKind() !== 'none') checkServer();
     pump();
   });
 }

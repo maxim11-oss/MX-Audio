@@ -1,16 +1,17 @@
 // Störungen bei der Wiedergabe (playTrouble.js): hängt ein Titel oder meldet das Element einen Fehler
 import { useEffect } from 'react';
 import { freshStreamUrl, reachability } from '../api.js';
-import { dropBroken, isDownloaded } from '../offline.js';
+import { checkServer, dropBroken, isDownloaded } from '../offline.js';
 import { FROZEN_MS, LOAD_STUCK_MS, STALL_MS, frozenStep, frozenWatch, loadStuckWatch, seekStuckWatch, nextPlayable, nextStep, troubleKind } from '../playTrouble.js';
 import { notice } from '../toast.js';
+import { convertedIn, localCopyIn } from '../unterwegs/stream.js';
 
 // Zeilen mit diesem Anfang schreibt das Programmfenster ins Systemprotokoll (main.js), damit man später sieht,
 // was beim Stillstand los war
 const LOG = '[Wiedergabe]';
 
 export function useTrouble(R, p) {
-  const { audioRef, vid, srcTurn, trouble, troubledRef, trackRef, contextRef } = R;
+  const { audioRef, vid, srcTurn, trouble, troubledRef, trackRef, contextRef, listen } = R;
   const { playing, setPlaying, setError, setIndex, queue, index, repeat, next, reload } = p;
   // ── Störungen (playTrouble.js) ──
   const bufferedEnd = (audio) => (audio.buffered.length ? audio.buffered.end(audio.buffered.length - 1) : 0);
@@ -50,13 +51,16 @@ export function useTrouble(R, p) {
       t.timer = setTimeout(() => t.run?.(), delay);
     };
     // Spielt die heruntergeladene Kopie nicht, ist sie kaputt: verwerfen (sie lädt neu) und gleich vom Server spielen
-    const localCopy = (audio.getAttribute('src') || '').startsWith('blob:');
+    const localCopy = localCopyIn(audio);
+    const converted = convertedIn(audio);
     if (localCopy && code !== 2) {
       dropBroken(item.id);
       if (t.wants && reachability() !== false) return after(0, () => reload(item.id));
     }
+    // Mitten im Titel wartet der Player, bis das Netz zurück ist, und spielt an derselben Stelle weiter
+    const begun = listen.current?.id === item.id && listen.current.listened.seconds > 1;
     // Ohne Verbindung spielt nur Heruntergeladenes: dorthin springen, wenn es noch etwas gibt
-    if (reachability() === false && !isDownloaded(item.id) && t.wants) {
+    if (reachability() === false && !isDownloaded(item.id) && t.wants && !begun) {
       const at = nextPlayable(queue, index, (q) => q && isDownloaded(q.id), repeat === 'all');
       if (at >= 0) {
         setError(`„${item.name}“ ist nicht heruntergeladen.`);
@@ -87,8 +91,15 @@ export function useTrouble(R, p) {
       console.warn(`${LOG} „${item.name}“: ${kind === 'network' ? 'Aussetzer' : 'unklarer Fehler'} (Code ${code}), Versuch ${t.tries} in ${step.delay / 1000} s`);
       setPlaying(true);
       setError('Verbindung unterbrochen. Neuer Versuch …');
+      // Im Hintergrund schaut sonst niemand nach, ob Jellyfin wieder da ist (offline.js, quiet)
+      if (reachability() === false) checkServer();
       // Frisch am Zwischenspeicher von Chromium vorbei: Hing es dort, hinge es sonst gleich wieder
       return after(step.delay, () => reload(item.id, false, true));
+    }
+    // Die Datei ist da, aber Jellyfin wandelt sie nicht um: Beim nächsten Titel wäre es genauso. Nicht heimlich das
+    // Original über Mobilfunk laden, sondern sagen, was hilft.
+    if (step.action === 'skip' && kind === 'unclear' && converted?.failed()) {
+      return halt('Jellyfin kann Titel gerade nicht fürs Mobilnetz umwandeln. In den Einstellungen unter Wiedergabe hilft „Original“.');
     }
     if (step.action === 'skip') {
       t.skips += 1;
@@ -145,7 +156,7 @@ export function useTrouble(R, p) {
       const name = trackRef.current?.name || '?';
       const where = `bei ${at.toFixed(1)} von ${Number.isFinite(deck.duration) ? deck.duration.toFixed(1) : '?'} s („${name}“)`;
       const context = contextRef.current;
-      const facts = `Kontext ${context?.state ?? 'keiner'}, readyState ${deck.readyState}, networkState ${deck.networkState}, gepuffert bis ${bufferedEnd(deck).toFixed(1)} s, Quelle ${(deck.getAttribute('src') || '').startsWith('blob:') ? 'heruntergeladen' : 'Server'}`;
+      const facts = `Kontext ${context?.state ?? 'keiner'}, readyState ${deck.readyState}, networkState ${deck.networkState}, gepuffert bis ${bufferedEnd(deck).toFixed(1)} s, Quelle ${convertedIn(deck) ? 'umgewandelt' : localCopyIn(deck) ? 'heruntergeladen' : 'Server'}`;
       if (mode === 'loading' || mode === 'seeking') {
         if (now - since < LOAD_STUCK_MS) return;
         since = now;

@@ -9,6 +9,7 @@ import ArtistLinks, { openArtistTarget } from './ArtistLinks.jsx';
 import { artistsOf } from './artistNames.js';
 import { QueueActions } from './nowplaying/Upcoming.jsx';
 import { useSource } from './nowplaying/source.js';
+import { useMobileLine } from './unterwegs/stream.js';
 import { usePlayerActions, usePlayerValue } from './player.jsx';
 import VideoSwitch from './VideoSwitch.jsx';
 import { useArtist } from './useArtist.js';
@@ -27,7 +28,8 @@ export default function NowPanel({ onBig, onQueue, onClose }) {
   const hasVideo = usePlayerValue((p) => Boolean(p.video));
   const favorite = usePlayerValue((p) => (p.track ? p.isFavorite(p.track) : false));
   const { toggleFavorite, jumpTo } = usePlayerActions();
-  const source = useSource(track?.spotify || track?.local ? null : track?.id);
+  const file = useSource(track?.spotify || track?.local ? null : track?.id);
+  const source = useMobileLine(track?.id) || file;
   const artist = useArtist(track?.spotify ? null : track?.artistId, track?.spotify ? null : track?.mainArtist);
   if (!track) return null;
 

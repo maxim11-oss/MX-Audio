@@ -161,6 +161,35 @@ const AUDIO = wav(SECONDS);
 let smallCopy = null;
 const SMALL = () => (smallCopy ??= Buffer.alloc(SECONDS * 32000, 0xff));
 
+// Umgewandelt fürs Mobilnetz (web/src/unterwegs): echte, stille MP3 (44,1 kHz, stereo) ab einer Stelle, wie Jellyfin ohne
+// Länge und ohne Sprungziele. fault.slow und cutStreams() gelten wie bei der Originaldatei.
+const MP3_RATES = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+const MP3_FRAME = 1152 / 44100;
+function silentMp3(seconds, kbps) {
+  const frame = Buffer.alloc(Math.floor((144 * kbps * 1000) / 44100));
+  frame.set([0xff, 0xfb, MP3_RATES.indexOf(kbps) << 4, 0]);
+  return Buffer.concat(Array(Math.ceil(seconds / MP3_FRAME) + 1).fill(frame));
+}
+function sendConverted(url, res, fault, streams) {
+  const kbps = Number(url.searchParams.get('audioBitRate')) / 1000;
+  const from = Number(url.searchParams.get('startTimeTicks') || 0) / 1e7;
+  const data = silentMp3(SECONDS - from, kbps);
+  const second = kbps * 125;
+  res.writeHead(200, { 'Content-Type': 'audio/mpeg' });
+  if (!fault.slow) return res.end(data);
+  let at = fault.slow * second;
+  res.write(data.subarray(0, at));
+  streams.add(res);
+  const timer = setInterval(() => {
+    res.write(data.subarray(at, (at += Math.round(second * 0.27))));
+    if (at >= data.length) res.end();
+  }, 250);
+  res.on('close', () => {
+    clearInterval(timer);
+    streams.delete(res);
+  });
+}
+
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -347,6 +376,7 @@ export async function startFakeJellyfin(mock) {
       // Keine Antwort, Verbindung bleibt offen
       if (fault.freeze) return streams.add(res);
       if (fault.audio) return send(res, fault.audio, {});
+      if (url.pathname.endsWith('/stream.mp3') && url.searchParams.has('playSessionId')) return sendConverted(url, res, fault, streams);
       if (url.pathname.endsWith('/stream.mp3')) {
         // Wie Jellyfin am 24.11.2026, als es nicht umrechnen konnte: 200 ohne Inhalt
         const data = fault.download === 'empty' ? Buffer.alloc(0) : SMALL();

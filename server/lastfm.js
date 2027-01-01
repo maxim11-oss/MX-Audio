@@ -1,4 +1,5 @@
 import { mondayOf, rangeSpan } from './week.js';
+import { quietArtists, withoutQuiet } from './taste.js';
 import express from 'express';
 
 const API = 'https://ws.audioscrobbler.com/2.0/';
@@ -314,10 +315,12 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
     const user = store.data.lastfm.username;
     try {
       const data = await cached(`recommendations:${user}`, 6 * 60 * 60 * 1000, async () => {
-        const [recentTop, allTop, library] = await Promise.all([
+        const [recentTop, allTop, library, quiet] = await Promise.all([
           call('user.gettopartists', { user, period: '3month', limit: 30 }),
           call('user.gettopartists', { user, period: 'overall', limit: 200 }),
           libraryArtists(),
+          // Was in Jams und privaten Sitzungen lief, ist kein Ausgangspunkt
+          quietArtists(social),
         ]);
         const inLibrary = new Map(library.map((artist) => [normalize(artist.name), artist]));
         // Gemeinschaftsnamen wie "A & B" oder "A feat. B" gelten als bekannt, sobald einer der Beteiligten auf dem Server liegt
@@ -327,7 +330,7 @@ export function createLastfm(store, { suggestedUser, libraryArtists, social }) {
         // Ausgangspunkte: was zuletzt viel lief, ergänzt um die Dauerlieblinge
         const seeds = [];
         const seen = new Set();
-        for (const a of [...list(recentTop.topartists?.artist), ...list(allTop.topartists?.artist)]) {
+        for (const a of [...withoutQuiet(list(recentTop.topartists?.artist), quiet), ...withoutQuiet(list(allTop.topartists?.artist), quiet)]) {
           const key = normalize(a.name);
           if (seen.has(key)) continue;
           seen.add(key);

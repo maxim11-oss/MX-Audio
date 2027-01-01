@@ -7,7 +7,9 @@ import { createMusic } from './music.js';
 import { createRequests } from './requests.js';
 import { createLastfm } from './lastfm.js';
 import { createRelated } from './related.js';
+import { createDiscover } from './discover.js';
 import { createPins } from './pins.js';
+import { createTaste } from './taste.js';
 import { accountList } from './accountList.js';
 import { createCredits } from './credits.js';
 import { createDna } from './dna.js';
@@ -40,7 +42,7 @@ export function startServer({ dataDir, port, openExternal, desktop, token, playL
   const dna = createDna(config.dataDir, credits, { genius: createGenius(config.geniusToken), heavy, calm: 60_000 });
   const music = createMusic(store, config.jellyfin, credits, 'PC', dna, { dataDir: config.dataDir, log: playLog });
   credits.start(music.library, heavy);
-  const requests = createRequests(store, config.lidarr, music.social);
+  const requests = createRequests(store, config.lidarr, music.social, music.library);
   requests.start();
   const spotify = createSpotify(store, openExternal);
   const covers = createCovers(spotify.token);
@@ -92,6 +94,7 @@ export function startServer({ dataDir, port, openExternal, desktop, token, playL
   app.use('/api/requests', requests.router);
   app.use('/api/lastfm', lastfm.router);
   app.use('/api/pins', createPins(music.social));
+  app.use('/api/taste', createTaste(music.social));
   app.use('/api/library', accountList(music.social, 'library', 'items'));
   app.use('/api/import/mirror', mirror.router);
   app.use('/api/import/lists', createWishlists(store, music.social).router);
@@ -99,6 +102,7 @@ export function startServer({ dataDir, port, openExternal, desktop, token, playL
   app.use('/api/spotify', spotify.account);
   app.use('/api/videos', videos.router);
   app.use('/api/related', createRelated(config.dataDir).router);
+  app.use('/api/discover', createDiscover(config.dataDir, music).router);
   app.use('/api/local', localMusic.router);
   app.get('/api/desktop', (req, res) => res.json(desktop ? { available: true, ...desktop.get() } : { available: false }));
   app.put('/api/desktop', (req, res) => {
