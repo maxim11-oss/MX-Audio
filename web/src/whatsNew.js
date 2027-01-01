@@ -7,6 +7,19 @@
 
 export const NEWS = [
   {
+    version: '0.10.33',
+    date: '2027-01-01',
+    items: [
+      'Android: Im Mobilnetz spielt die App jetzt sparsamer, im WLAN weiter in voller Qualität. Die Stufe stellst du in den Einstellungen ein. Ist der Server nicht erreichbar, startet die App mit deiner Offline-Musik.',
+      'Songs, Alben und Playlists lassen sich als Link teilen, auch mit Leuten ohne Konto. Die Seite zeigt Cover und Titel und führt zu YouTube, Spotify und Apple Music. Zurückziehen kannst du Links in den Einstellungen unter „Freunde“.',
+      'PC: Unten auf der Startseite stehen neue Alben und ähnliche Künstler, die es auf dem Server noch nicht gibt. Ein Klick fragt sie an.',
+      '„Deine Anfragen“ zeigt, wie weit ein Wunsch ist, und die App sagt Bescheid, sobald die Musik da ist.',
+      'Empfehlungen lernen mit: Was du früh überspringst, kommt seltener. Musik aus einem Jam oder einer privaten Sitzung zählt dabei nicht. Neu auf der Startseite: „Lernen“, „Autofahrt“ und „Party“.',
+      'Den Rückblick gibt es jetzt auch für den letzten Monat und das letzte Jahr.',
+      'Schriftgrößen, Ecken und Knöpfe sehen überall gleich aus.',
+    ],
+  },
+  {
     version: '0.10.32',
     date: '2027-01-01',
     items: [
