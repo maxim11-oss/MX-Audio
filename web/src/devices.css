@@ -8,7 +8,7 @@ dialog.dev-sheet {
   padding: 1rem;
   overflow-y: auto;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--panel);
   color: var(--ink);
   box-shadow: 0 16px 48px -12px #000;
@@ -25,7 +25,7 @@ dialog.dev-sheet::backdrop {
 .dev-head h2 {
   margin: 0;
   font-family: var(--body);
-  font-size: 1.25rem;
+  font-size: var(--fs-2xl);
   font-weight: 700;
 }
 .remote-bar span {
@@ -67,7 +67,7 @@ dialog.dev-sheet::backdrop {
 }
 .dev-state p {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: var(--fs-m);
   line-height: 1.45;
 }
 .dev-retry {
@@ -81,7 +81,7 @@ dialog.dev-sheet::backdrop {
 
 /* ── Auswahl: eine Zeile je Gerät, genau eine ist markiert ── */
 .dev-row {
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .dev-row.current {
   background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
@@ -94,7 +94,7 @@ dialog.dev-sheet::backdrop {
   width: 100%;
   min-height: 64px;
   padding: 0.6rem 0.9rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   color: var(--ink);
   text-align: left;
 }
@@ -122,7 +122,7 @@ dialog.dev-sheet::backdrop {
   align-items: baseline;
   gap: 0.5rem;
   min-width: 0;
-  font-size: 1rem;
+  font-size: var(--fs-l);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -133,7 +133,7 @@ dialog.dev-sheet::backdrop {
 .dev-row-pick em {
   flex: none;
   color: var(--dim);
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
   font-style: normal;
   font-weight: 500;
 }
@@ -143,7 +143,7 @@ dialog.dev-sheet::backdrop {
   gap: 0.45rem;
   min-width: 0;
   color: var(--dim);
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
 }
 .dev-row-pick small > span {
   overflow: hidden;
@@ -190,7 +190,7 @@ dialog.dev-sheet::backdrop {
   min-height: 44px;
   align-content: center;
   color: var(--dim);
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -218,7 +218,7 @@ dialog.dev-sheet::backdrop {
   grid-column: 1 / -1;
   margin: 0 0 0.5rem;
   color: var(--dim);
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   line-height: 1.5;
 }
 .dev-eq {
@@ -278,7 +278,7 @@ dialog.dev-sheet::backdrop {
     padding: 0 1rem;
     background: var(--accent);
     color: var(--on-accent);
-    font-size: 0.78rem;
+    font-size: var(--fs-s);
     font-weight: 600;
   }
   .connect-strip span {
@@ -318,7 +318,7 @@ dialog.dev-sheet::backdrop {
     max-height: 88dvh;
     margin: auto 0 0;
     padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
-    border-radius: 12px 12px 0 0;
+    border-radius: var(--r-sheet) var(--r-sheet) 0 0;
     animation: dev-up var(--m-base) var(--m-ease-emph) both;
   }
   /* Die schlichte Leiste steht an der Stelle des Mini-Players (über der Leiste unten) und weicht mit ihr; wie bei
@@ -335,19 +335,19 @@ dialog.dev-sheet::backdrop {
     gap: 0.75rem;
     min-height: 56px;
     padding: 0.4rem 0.75rem;
-    border-radius: 4px;
+    border-radius: var(--r-row);
     background: var(--panel-2);
     color: var(--accent);
     text-align: left;
     transition: translate var(--m-slow) var(--m-ease-out);
   }
   .remote-bar strong {
-    font-size: 0.9rem;
+    font-size: var(--fs-m);
     font-weight: 600;
   }
   .remote-bar small {
     color: var(--dim);
-    font-size: 0.8rem;
+    font-size: var(--fs-s);
   }
   .shell.nav-hidden .remote-bar {
     translate: 0 3.75rem;
@@ -388,11 +388,11 @@ dialog.dev-sheet::backdrop {
   min-height: 40px;
   padding: 0 0.7rem;
   border: 1px solid var(--dim);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--panel);
   color: var(--ink);
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--fs-l);
 }
 .dev-rename-input:focus {
   border-color: var(--accent);
@@ -451,20 +451,20 @@ dialog.dev-sheet::backdrop {
   min-width: 0;
 }
 .jam-text strong {
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
 }
 .jam-text small {
   color: var(--dim);
-  font-size: 0.8125rem;
+  font-size: var(--fs-s);
   overflow-wrap: anywhere;
 }
 .jam-btn {
   min-height: 36px;
   padding: 0 1rem;
   border: 1px solid var(--dim);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   color: var(--ink);
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   font-weight: 600;
   white-space: nowrap;
 }

@@ -44,7 +44,7 @@
   }
   html:not(.touch) .music .toolbar > .mono {
     flex: none;
-    font: 400 0.875rem / 1.3 var(--body);
+    font: 400 var(--fs-m) / 1.3 var(--body);
     font-variant-numeric: tabular-nums;
   }
 
@@ -54,15 +54,15 @@
   }
   html:not(.touch) .music .toolbar .select {
     color: var(--dd-grey);
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
   }
   html:not(.touch) .music .toolbar .select select {
     min-height: 32px;
     padding: 0 0.75rem;
     border-color: transparent;
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: var(--panel-2);
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
   }
   html:not(.touch) .music .toolbar .select select:hover {
     background: color-mix(in srgb, var(--ink) 12%, var(--panel-2));
@@ -74,9 +74,9 @@
     min-height: 32px;
     padding: 0 0.875rem;
     border-color: transparent;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--panel-2);
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
     font-weight: 500;
   }
   html:not(.touch) .music .toolbar-filters > .secondary:hover:not([aria-pressed='true']) {
@@ -97,7 +97,7 @@
   html:not(.touch) .music .grid:not(.rows, .side-lib, .skeleton) > .card,
   html:not(.touch) .music .grid:not(.rows, .side-lib) > .card-wrap {
     padding: 12px;
-    border-radius: 8px;
+    border-radius: var(--radius);
     transition: background var(--m-base) var(--m-ease-out);
   }
   html:not(.touch) .music .grid:not(.rows, .side-lib) > .card-wrap {
@@ -117,13 +117,13 @@
     filter: none;
   }
   html:not(.touch) .music .grid:not(.rows, .side-lib) .card strong {
-    font-size: 1rem;
+    font-size: var(--fs-l);
     font-weight: 700;
     color: var(--ink);
   }
   html:not(.touch) .music .grid:not(.rows, .side-lib) .card small {
     color: var(--dim);
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
   }
 
   /* Abspielknopf: immer unten rechts im Cover, egal wie lang der Text darunter ist */
@@ -161,7 +161,7 @@
     max-width: 34rem;
     margin: clamp(2rem, 12cqi, 5rem) auto;
     text-align: center;
-    font-size: 1rem;
+    font-size: var(--fs-l);
   }
   html:not(.touch) .music .pm-empty {
     display: flex;
@@ -280,13 +280,13 @@
   }
   html:not(.touch) .music .tracks:not(.dd-table) li {
     min-height: 56px;
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   html:not(.touch) .music .tracks:not(.dd-table) li:hover {
     background: var(--white-10);
   }
   html:not(.touch) .music .tracks:not(.dd-table) .track-title strong {
-    font-size: 1rem;
+    font-size: var(--fs-l);
     font-weight: 400;
     color: var(--ink);
   }
@@ -295,7 +295,7 @@
   }
   html:not(.touch) .music .tracks:not(.dd-table) .track-title small {
     color: var(--dd-grey);
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
   }
   html:not(.touch) .music .tracks:not(.dd-table) .track > :is(.mono.dim, .track-plays),
   html:not(.touch) .music .tracks:not(.dd-table) .track-no {
@@ -333,10 +333,10 @@
     line-height: 1;
     padding: 0 0.875rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--panel-2);
     color: var(--ink);
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
     font-weight: 500;
   }
   html:not(.touch) .music .search-chips button:hover {
@@ -394,13 +394,13 @@
     width: 48px;
     height: 48px;
     margin: 0;
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   html:not(.touch) .side-nav.collapsed .side-lib .card > .mix-art {
     width: 48px;
     height: 48px;
     margin: 0;
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   html:not(.touch) .side-chips {
     margin: 0;

@@ -16,15 +16,15 @@
   grid-row: 1 / span 2;
   width: 3.5rem;
   margin: 0;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 @media (max-width: 760px) {
   .grid.rows .card > .pm-art {
     width: 4.25rem;
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   .grid:not(.rows) .card > .pm-art {
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
 }
 /* Seitenleiste am PC (.grid dazu, sonst gewinnt oben .grid.rows mit 56 px Breite und das Cover ist nicht quadratisch) */
@@ -34,7 +34,7 @@
     width: 48px;
     height: 48px;
     margin: 0;
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   .side-lib .card > .pm-art.empty svg {
     width: 20px;
@@ -61,10 +61,10 @@
   min-height: 44px;
   margin: -0.7rem -0.5rem -0.7rem 0;
   padding: 0 0.9rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: none;
   color: var(--accent);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 .notice-action:active {
@@ -75,8 +75,8 @@
 .pm-round {
   min-height: 48px;
   padding: 0 1.7rem;
-  border-radius: 999px;
-  font-size: 1rem;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-l);
   font-weight: 600;
 }
 .pm-round:disabled {
@@ -107,7 +107,7 @@ form.pm-create {
 }
 form.pm-create h2 {
   text-align: center;
-  font: 700 1.2rem/1.25 var(--body);
+  font: 700 var(--fs-2xl)/1.25 var(--body);
   letter-spacing: -0.01em;
 }
 form.pm-create input.pm-create-name,
@@ -156,13 +156,13 @@ form.pm-create input.pm-create-name:focus {
 }
 .pm-pick-head h2,
 .picker .pm-pick-head h2 {
-  font: 700 1.1rem/1.3 var(--body);
+  font: 700 var(--fs-xl)/1.3 var(--body);
   letter-spacing: -0.01em;
 }
 .pm-pick-head p {
   margin: 0.15rem 0 0;
   overflow: hidden;
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -189,7 +189,7 @@ form.pm-create input.pm-create-name:focus {
   width: 100%;
   min-height: 64px;
   padding: 0.4rem 0.75rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: none;
   color: #fff;
   text-align: left;
@@ -203,7 +203,7 @@ form.pm-create input.pm-create-name:focus {
   width: 56px;
   height: 56px;
   margin: 0;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .pm-pick-text {
   display: grid;
@@ -217,12 +217,12 @@ form.pm-create input.pm-create-name:focus {
   white-space: nowrap;
 }
 .pm-pick-text strong {
-  font-size: 1rem;
+  font-size: var(--fs-l);
   font-weight: 500;
 }
 .pm-pick-text small {
   color: var(--dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
 }
 @media (min-width: 761px) {
   .pm-picker .pm-pick-head {
@@ -258,7 +258,7 @@ form.pm-create input.pm-create-name:focus {
   margin: 0.4rem 0 0;
   overflow: hidden;
   color: var(--dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
   line-height: 1.4;
 }
 /* Reihe: Herunterladen, Bearbeiten, Titel hinzufügen, Menü; rechts Zufall und Abspielen (Reihenfolge der Seite) */
@@ -286,7 +286,7 @@ form.pm-create input.pm-create-name:focus {
   margin-bottom: 0.5rem;
 }
 .pm-sug-head h2 {
-  font: 700 1.25rem/1.25 var(--body);
+  font: 700 var(--fs-2xl)/1.25 var(--body);
   letter-spacing: -0.01em;
 }
 .pm-sug-head .ghost {
@@ -294,7 +294,7 @@ form.pm-create input.pm-create-name:focus {
   padding: 0 1.1rem;
   border: 1px solid var(--dim);
   color: var(--ink);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
 }
 .pm-sug-list {
   margin: 0;
@@ -325,7 +325,7 @@ form.pm-create input.pm-create-name:focus {
   margin: 0 -0.5rem;
   padding: 2px 0.5rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   background: none;
   color: inherit;
   text-align: left;
@@ -345,7 +345,7 @@ form.pm-create input.pm-create-name:focus {
 .pm-sug-list .cover {
   width: 52px;
   margin: 0;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .pm-sug-text {
   display: grid;
@@ -362,7 +362,7 @@ form.pm-create input.pm-create-name:focus {
 }
 .pm-sug-text small {
   color: var(--dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
 }
 .pm-add {
   display: grid;
@@ -408,7 +408,7 @@ form.pm-create input.pm-create-name:focus {
 }
 .pl-faces .avatar {
   width: 1.5rem;
-  font-size: 0.7rem;
+  font-size: var(--fs-2xs);
   box-shadow: 0 0 0 2px rgb(0 0 0 / 0.35);
 }
 .pl-faces .avatar + .avatar {
@@ -423,7 +423,7 @@ form.pm-create input.pm-create-name:focus {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
 }
 .pl-shared .pm-pick-head {
   text-align: left;
@@ -463,18 +463,18 @@ form.pm-create input.pm-create-name:focus {
 }
 .pl-role {
   flex: none;
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   color: var(--dim);
 }
 .pl-role-pick {
   min-height: 36px;
   padding: 0 0.5rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   background: transparent;
   color: var(--text, inherit);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   cursor: pointer;
 }
 .pl-invite {
@@ -504,7 +504,7 @@ form.pm-create input.pm-create-name:focus {
 }
 .folder-move h2 {
   margin: 0;
-  font-size: 1.2rem;
+  font-size: var(--fs-2xl);
 }
 .folder-move-what {
   margin: 0 0 0.5rem;
@@ -523,7 +523,7 @@ form.pm-create input.pm-create-name:focus {
   width: 100%;
   min-height: 48px;
   padding: 0 0.5rem;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   text-align: left;
 }
 .folder-move .folder-move-list li button:hover {

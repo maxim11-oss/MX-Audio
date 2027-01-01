@@ -55,7 +55,7 @@ html.touch .np-side :is(.np-lyrics, .ly-wait, .ly-none) {
   /* Verkleinert (0,84) bleiben davon 44 px Tippfläche */
   min-height: 53px;
   padding: 0.26em var(--ly-pad);
-  border-radius: 8px;
+  border-radius: var(--radius);
   text-align: left;
   font: 700 var(--ly-size) / 1.18 var(--body);
   letter-spacing: -0.022em;
@@ -133,7 +133,7 @@ html.touch .np-side :is(.np-lyrics, .ly-wait, .ly-none) {
 .ly-note {
   display: block;
   padding: 0 var(--ly-pad) 1.25rem;
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   line-height: 1.4;
   color: var(--ink);
   opacity: 0.86;
@@ -180,7 +180,7 @@ html.touch .np-side .ly-wait {
 .ly-wait b {
   height: calc(var(--ly-size) * 0.62);
   margin-bottom: calc(var(--ly-size) * 0.72);
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   background: color-mix(in srgb, var(--ink) 16%, transparent);
 }
 @media (max-width: 760px) {
@@ -211,7 +211,7 @@ html.touch .np-side .ly-wait {
   text-wrap: balance;
 }
 .ly-none small {
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   line-height: 1.4;
   opacity: 0.86;
 }
@@ -219,7 +219,7 @@ html.touch .np-side .ly-wait {
   min-height: 44px;
   margin-top: 0.25rem;
   padding: 0;
-  font: 600 0.9375rem/1.2 var(--body);
+  font: 600 var(--fs-base)/1.2 var(--body);
   color: inherit;
 }
 .np .np-side .np-nolyrics.np-nolyrics {
@@ -239,7 +239,7 @@ html.touch .np-side .ly-wait {
 /* ── Warteschlange im großen Player ──────────────────────────────────────── */
 .np-queue-wrap h3 {
   margin: 0;
-  font: 700 1.125rem/1.2 var(--body);
+  font: 700 var(--fs-xl)/1.2 var(--body);
   letter-spacing: -0.01em;
   color: var(--ink);
 }
@@ -258,7 +258,7 @@ html.touch .np-side .ly-wait {
 }
 .queue-now-row .cover {
   width: 56px;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
 }
 .queue-now-row span {
   display: grid;
@@ -271,7 +271,7 @@ html.touch .np-side .ly-wait {
   white-space: nowrap;
 }
 .queue-now-row strong {
-  font-size: 1.0625rem;
+  font-size: var(--fs-l);
   font-weight: 600;
 }
 .queue-now-row small {
@@ -296,7 +296,7 @@ html.touch .np-side .ly-wait {
   min-height: 44px;
   margin: 0;
   padding: 0 0.5rem;
-  font: 600 0.875rem/1 var(--body);
+  font: 600 var(--fs-m)/1 var(--body);
   color: color-mix(in srgb, var(--ink) 74%, transparent);
   text-decoration: none;
   opacity: 1;
@@ -311,7 +311,7 @@ html.touch .np-side :is(.queue-now, .queue-next-head) {
   flex: none;
   margin: 0;
   padding: 0.9rem 0.6rem;
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   color: color-mix(in srgb, var(--ink) 72%, transparent);
 }
 html.touch .np-side .queue-end {

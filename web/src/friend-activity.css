@@ -20,7 +20,7 @@
   align-content: start;
   gap: 0.1rem;
   padding: 0.35rem 0.15rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   text-align: center;
 }
 .act-face {
@@ -51,7 +51,7 @@
 }
 .act-person strong {
   display: block;
-  font-size: 0.88rem;
+  font-size: var(--fs-m);
 }
 .act-person small {
   display: flex;
@@ -60,7 +60,7 @@
   gap: 0.3rem;
   max-width: 100%;
   color: var(--dim);
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
 }
 .act-person small > span:last-child {
   min-width: 0;
@@ -106,7 +106,7 @@ html.touch .act-person:active .act-face {
 }
 .act-sheet h2 {
   margin: 0.25rem 0 0;
-  font: 700 1.25rem/1.25 var(--body);
+  font: 700 var(--fs-2xl)/1.25 var(--body);
   text-align: center;
 }
 .act-head {
@@ -127,13 +127,13 @@ html.touch .act-person:active .act-face {
   min-width: 0;
 }
 .act-head strong {
-  font-size: 1.15rem;
+  font-size: var(--fs-xl);
   font-weight: 600;
 }
 .act-head small,
 .act-link {
   color: var(--dim);
-  font-size: 0.92rem;
+  font-size: var(--fs-base);
 }
 .act-link {
   justify-self: start;
@@ -153,7 +153,7 @@ html.touch .act-person:active .act-face {
   display: grid;
   gap: 0.75rem;
   padding: 0.9rem;
-  border-radius: 12px;
+  border-radius: var(--r-sheet);
   background: var(--panel-2);
 }
 .act-song {
@@ -174,14 +174,14 @@ html.touch .act-person:active .act-face {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dim);
-  font-size: 0.88rem;
+  font-size: var(--fs-m);
 }
 .act-song strong {
   display: flex;
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
-  font-size: 1.1rem;
+  font-size: var(--fs-xl);
 }
 .act-song strong > span:last-child {
   overflow: hidden;
@@ -230,13 +230,13 @@ html.touch .act-person:active .act-face {
   align-items: center;
   min-height: 48px;
   padding: 0 0.35rem 0 1.1rem;
-  border-radius: 24px;
+  border-radius: var(--r-pill);
   background: var(--panel-2);
 }
 .act-reply input {
   min-width: 0;
   min-height: 48px;
-  font-size: 1rem;
+  font-size: var(--fs-l);
 }
 .act-reply:focus-within {
   outline: 2px solid var(--dim);
@@ -268,13 +268,13 @@ html.touch .act-person:active .act-face {
 }
 .act-switch strong {
   color: var(--ink);
-  font-size: 1.05rem;
+  font-size: var(--fs-l);
   font-weight: 500;
 }
 .act-switch small {
   margin-top: 0.2rem;
   color: var(--dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
   line-height: 1.4;
 }
 
@@ -295,7 +295,7 @@ html.touch .act-person:active .act-face {
   bottom: -0.25rem;
   width: 2.1rem;
   height: 2.1rem;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .act-person strong {
   font-weight: 600;
@@ -304,7 +304,7 @@ html.touch .act-person:active .act-face {
   color: var(--ink);
 }
 .act-person small.act-when {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
 }
 
 /* Blatt zum Titel: großes Cover auf seiner eigenen Farbe */
@@ -316,7 +316,7 @@ html.touch .act-person:active .act-face {
 }
 .act-song-open .cover {
   width: 6rem;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   box-shadow: 0 8px 20px rgb(0 0 0 / 0.35);
 }
 .act-song strong {
@@ -364,7 +364,7 @@ html.touch .act-person:active .act-face {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   object-fit: cover;
 }
 .act-tile-foot {
@@ -400,7 +400,7 @@ html.touch .act-person:active .act-face {
   white-space: nowrap;
 }
 .act-tile-text strong {
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 .act-tile-text small {
@@ -408,7 +408,7 @@ html.touch .act-person:active .act-face {
   align-items: center;
   gap: 0.35rem;
   color: rgb(255 255 255 / 0.72);
-  font-size: 0.8125rem;
+  font-size: var(--fs-s);
 }
 .act-tile-text small.live {
   color: var(--accent);
@@ -426,15 +426,15 @@ html.touch .act-person:active .act-face {
   width: 100%;
   min-height: 4.75rem;
   padding: 0.5rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   text-align: left;
 }
 .act-line .avatar {
   width: 3.125rem;
-  font-size: 1.2rem;
+  font-size: var(--fs-2xl);
 }
 .act-line .act-tile-text > span {
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
 }
 @media (hover: hover) {
   .act-line:hover {

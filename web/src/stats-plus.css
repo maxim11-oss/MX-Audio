@@ -22,7 +22,7 @@
   margin: 0;
   padding: 0;
   color: var(--ink);
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   font-weight: 600;
   line-height: 1.5;
 }
@@ -44,7 +44,7 @@
 .stats .sx-readout span {
   overflow: hidden;
   color: var(--dim);
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -75,7 +75,7 @@
   right: 0;
   width: 2.8rem;
   color: var(--dim);
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   line-height: 1;
   white-space: nowrap;
   transform: translateY(-50%);
@@ -89,11 +89,11 @@ html:not(.touch) .stats .sx-chart .bars button:hover i {
   background: color-mix(in srgb, var(--ink) 34%, var(--bg));
 }
 .stats .sx-chart .bars.week i {
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--r-cover) var(--r-cover) 0 0;
 }
 .stats .sx-chart .bars button.empty i {
   height: 3px !important;
-  border-radius: 2px 2px 0 0;
+  border-radius: var(--r-bar) var(--r-bar) 0 0;
   background: var(--white-30);
 }
 /* Tage, die noch kommen, bleiben leer: Ein Strich sähe aus wie ein Tag ohne Musik */
@@ -107,7 +107,7 @@ html:not(.touch) .stats .sx-chart .bars button.on:hover i,
 }
 .stats .sx-chart .bars-axis {
   color: var(--dim);
-  font-size: 0.8125rem;
+  font-size: var(--fs-s);
 }
 .stats .sx-chart .bars-days span.on {
   font-weight: 700;
@@ -144,7 +144,7 @@ html:not(.touch) .stats .sx-chart .bars button.on:hover i,
 .stats .heat-legend,
 .stats .heat-day {
   color: var(--dim);
-  font-size: 0.8125rem;
+  font-size: var(--fs-s);
 }
 .stats .heat-hours span {
   white-space: nowrap;
@@ -175,7 +175,7 @@ html:not(.touch) .stats .sx-chart .bars button.on:hover i,
   }
   .stats .heat-row i {
     aspect-ratio: 0.62;
-    border-radius: 2px;
+    border-radius: var(--r-bar);
   }
 }
 
@@ -204,7 +204,7 @@ html:not(.touch) .stats .sx-chart .bars button.on:hover i,
 .stats .sx-body > div > .widget-note:first-child {
   margin: 0;
   padding: 0;
-  font-size: 1rem;
+  font-size: var(--fs-l);
 }
 .stats .widget-note.failure {
   color: var(--ink);
@@ -216,9 +216,9 @@ html:not(.touch) .stats .sx-chart .bars button.on:hover i,
   margin-top: 0.75rem;
   padding: 0 1.1rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--panel-2);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
   font-weight: 600;
   text-decoration: none;
 }

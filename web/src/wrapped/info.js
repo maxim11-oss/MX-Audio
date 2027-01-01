@@ -12,7 +12,8 @@ export function dateRange(start, last) {
 }
 
 export function storyPeriod(kind, now, previous) {
-  const { start, end } = kind === 'month' ? monthSpan(now) : weekSpan('7', now, previous);
+  // previous: die letzte volle Woche bzw. der Vormonat
+  const { start, end } = kind === 'month' ? monthSpan(previous ? new Date(now.getFullYear(), now.getMonth() - 1, 15) : now) : weekSpan('7', now, previous);
   if (kind === 'month') {
     const title = `${MONTHS[start.getMonth()]} ${start.getFullYear()}`;
     return { start, end, short: title, dates: title, dateText: title, fileTitle: title };

@@ -17,7 +17,7 @@
     border: 0;
     background: none;
     color: var(--dd-grey);
-    font: 500 0.875rem / 1 var(--body);
+    font: 500 var(--fs-m) / 1 var(--body);
     cursor: pointer;
     /* Ganz rechts, auch hinter Bearbeiten, Hinzufügen und dem Menü der Playlist (wie bei Spotify) */
     order: 10;
@@ -53,7 +53,7 @@
     display: block;
     min-width: 0;
     overflow: hidden;
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
     color: var(--dd-grey);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -271,7 +271,7 @@
   .music .tracks.dd-table .track-extra {
     min-width: 0;
     overflow: hidden;
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
     font-variant-numeric: tabular-nums;
     color: var(--dd-grey);
     text-overflow: ellipsis;
@@ -306,7 +306,7 @@
 /* Zahl „Wiedergaben“ antippbar: zeigt, wer wie oft gehört hat (pages/music/PlaysWho.jsx) */
 .track-plays.who {
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 @media (hover: hover) {
   .track-plays.who:hover {
@@ -320,7 +320,7 @@
   z-index: 60;
   width: min(17rem, calc(100vw - 24px));
   padding: 12px 14px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--fixed-raised);
   box-shadow: 0 16px 24px rgb(0 0 0 / 0.3), 0 6px 8px rgb(0 0 0 / 0.2);
   color: var(--ink);
@@ -344,17 +344,17 @@
 .plays-who-sum {
   margin: 0 0 10px;
   color: var(--dim);
-  font-size: 0.8125rem;
+  font-size: var(--fs-s);
 }
 .plays-who-sum strong {
   color: var(--ink);
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   font-variant-numeric: tabular-nums;
 }
 .plays-who-none {
   margin: 0;
   color: var(--dim);
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
 }
 .plays-who-list {
   display: grid;
@@ -377,26 +377,26 @@
 .plays-who-list .avatar {
   grid-area: face;
   width: 28px;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
 }
 .plays-who-name {
   grid-area: name;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 .plays-who-n {
   grid-area: n;
   color: var(--dim);
-  font-size: 0.8125rem;
+  font-size: var(--fs-s);
   font-variant-numeric: tabular-nums;
 }
 .plays-who-bar {
   grid-area: bar;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--r-bar);
   background: var(--white-10);
   overflow: hidden;
 }
@@ -414,7 +414,7 @@
 /* Wer wie viel (pages/music/PlaysWho.jsx): Zahlen und Profilbilder antippbar, mit der Maus unterstrichen */
 .stat-who {
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 @media (hover: hover) {
   .stat-who:hover {

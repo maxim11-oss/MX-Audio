@@ -9,7 +9,7 @@
   padding: 0;
   border: 0;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   background: #000;
   color: #fff;
   pointer-events: none;
@@ -52,7 +52,7 @@
 .video-slot {
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   background: #000;
 }
 
@@ -62,7 +62,7 @@
   justify-self: start;
   gap: 2px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--panel-2);
 }
 .video-switch button {
@@ -70,9 +70,9 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.3rem 0.85rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   color: var(--dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
   font-weight: 600;
   transition: color var(--m-fast) var(--m-ease-out), background var(--m-fast) var(--m-ease-out);
 }

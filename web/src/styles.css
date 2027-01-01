@@ -31,7 +31,23 @@
   --display: var(--body);
   --body: 'Instrument Sans Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  /* Ecken: nur diese Stufen. bar Balken · row Listenzeilen und Kacheln · cover kleine Cover · radius Karten, Felder,
+     Menüs · sheet Sheets und Dialoge · pill Textknöpfe, Reiter, Chips, runde Eingabezeilen */
+  --r-bar: 2px;
+  --r-row: 4px;
+  --r-cover: 6px;
   --radius: 8px;
+  --r-sheet: 12px;
+  --r-pill: 999px;
+  /* Schriftgrößen: nur diese Stufen (11 bis 20 px); größere Überschriften setzen ihre Größe selbst */
+  --fs-2xs: 0.6875rem;
+  --fs-xs: 0.75rem;
+  --fs-s: 0.8125rem;
+  --fs-m: 0.875rem;
+  --fs-base: 0.9375rem;
+  --fs-l: 1rem;
+  --fs-xl: 1.125rem;
+  --fs-2xl: 1.25rem;
   color-scheme: dark;
   --ambient: #4a4a4a;
   /* Rückfall der Seitentönung (--sx-tint, --dd-tint, --px-tint, --cover-ambient), solange das Cover keine Farbe liefert */
@@ -75,7 +91,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 15px/1.5 var(--body);
+  font: var(--fs-base)/1.5 var(--body);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -117,7 +133,7 @@ button:disabled {
 :focus-visible {
   outline: 2px solid var(--channel);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .mono {
   font-family: var(--mono);
@@ -140,7 +156,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -164,7 +180,7 @@ button:disabled {
 }
 .ghost {
   color: var(--dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
   font-weight: 600;
   padding: 0.3rem 0.7rem;
 }
@@ -205,22 +221,22 @@ button:disabled {
   position: absolute;
   right: 3px;
   top: 2px;
-  font: 700 11px var(--mono);
+  font: 700 var(--fs-2xs) var(--mono);
 }
 label {
   display: grid;
   gap: 0.35rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
   color: var(--dim);
 }
 input:not([type='range']):not(.bare),
 select {
   background: var(--bg);
   border: 1px solid var(--field-line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 0.65rem 0.8rem;
   color: var(--ink);
-  font-size: 1rem;
+  font-size: var(--fs-l);
   min-width: 0;
 }
 input:not([type='range']):not(.bare):focus,
@@ -239,12 +255,12 @@ input[type='range'] {
 }
 input[type='range']::-webkit-slider-runnable-track {
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--r-bar);
   background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--line) var(--fill, 0%));
 }
 input[type='range']::-moz-range-track {
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--r-bar);
   background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--line) var(--fill, 0%));
 }
 input[type='range']::-webkit-slider-thumb {
@@ -348,7 +364,7 @@ input[type='range']::-moz-range-thumb {
 .shelf small,
 .card small {
   color: var(--dim);
-  font-size: 0.82rem;
+  font-size: var(--fs-s);
 }
 .shelf .cover,
 .card .cover {
@@ -366,7 +382,7 @@ input[type='range']::-moz-range-thumb {
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   background: var(--panel-2);
 }
 .cover-empty {
@@ -401,14 +417,14 @@ input[type='range']::-moz-range-thumb {
   padding: 3px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 .tabs button {
   padding: 0.4rem 0.95rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   color: var(--dim);
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
 }
 .tabs button:hover {
   color: var(--ink);
@@ -422,7 +438,7 @@ input[type='range']::-moz-range-thumb {
   padding: 0 0.9rem;
   background: var(--panel);
   border: 1px solid var(--field-line);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 /* Das Symbol und das Suchfeld teilen sich bei Tastaturfokus einen Rahmen. */
 :is(.search, .pl-search, .atp-search, .list-filter, .lib-search) > input[type='search']:focus-visible {
@@ -444,7 +460,7 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
 }
 .select select {
   padding: 0.35rem 0.6rem;
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
 }
 .toolbar-filters select {
   max-width: 13rem;
@@ -508,7 +524,7 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding-right: 0.4rem;
 }
 .tracks li:hover {
@@ -543,7 +559,7 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
 }
 .track-title small {
   color: var(--dim);
-  font-size: 0.82rem;
+  font-size: var(--fs-s);
 }
 .tracks li.selected {
   background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
@@ -560,7 +576,7 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
   margin-top: 1rem;
   padding: 0.55rem 0.6rem 0.55rem 1rem;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--panel-2);
 }
 .selection-bar > strong {
@@ -606,12 +622,12 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
   min-width: 0;
   text-decoration: none;
   text-align: left;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .player-now .cover {
   width: 52px;
   flex: none;
-  border-radius: 4px;
+  border-radius: var(--r-row);
   transition: transform var(--m-base) var(--m-ease-out);
 }
 .player-now span {
@@ -697,7 +713,7 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
   padding: 0.75rem 0.75rem 0.5rem 1rem;
 }
 .queue h2 {
-  font: 500 1.15rem var(--display);
+  font: 500 var(--fs-xl) var(--display);
 }
 .queue ol {
   list-style: none;
@@ -708,7 +724,7 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
 .queue li {
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .queue li:hover {
   background: var(--panel-2);
@@ -731,7 +747,7 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
 .queue-track .cover {
   width: 36px;
   flex: none;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .queue-track span {
   display: grid;
@@ -824,7 +840,7 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
   width: min(38rem, calc(100vw - 2rem));
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   box-shadow: 0 40px 100px -20px #000, 0 0 0 1px color-mix(in srgb, var(--ink) 3%, transparent) inset;
   overflow: hidden;
   animation: rise var(--m-base) var(--m-ease-out) backwards;
@@ -839,10 +855,10 @@ html:not([data-input='pointer']) :is(.search, .pl-search, .atp-search, .list-fil
   color: var(--dim);
 }
 kbd {
-  font: 0.75rem var(--mono);
+  font: var(--fs-xs) var(--mono);
   padding: 0.15rem 0.4rem;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--r-row);
   color: var(--dim);
 }
 .palette ul {
@@ -854,9 +870,8 @@ kbd {
 .palette-group {
   padding: 0.6rem 0.6rem 0.25rem;
   color: var(--faint);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.75rem;
+  font-weight: 600;
+  font-size: var(--fs-xs);
   font-family: var(--body);
   font-weight: 600;
 }
@@ -870,14 +885,14 @@ kbd {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   background: var(--bg);
   flex: none;
 }
 .palette .cover {
   width: 34px;
   flex: none;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .palette-text {
   display: grid;
@@ -895,12 +910,12 @@ kbd {
 }
 .palette-text small {
   color: var(--dim);
-  font-size: 0.82rem;
+  font-size: var(--fs-s);
 }
 .palette-hint {
   color: var(--dim);
   opacity: 0;
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
 }
 .bare {
   flex: 1;
@@ -909,12 +924,12 @@ kbd {
   background: none;
   outline: none;
   color: var(--ink);
-  font-size: 1rem;
+  font-size: var(--fs-l);
   padding: 0.55rem 0;
 }
 .palette-input .bare {
   padding: 0.85rem 0;
-  font-size: 1.1rem;
+  font-size: var(--fs-xl);
 }
 .queue:focus {
   outline: none;
@@ -940,7 +955,7 @@ dialog::backdrop {
   align-items: center;
   gap: 0.75rem;
   padding: 0.45rem 0.6rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 .palette-option[aria-selected='true'] {
@@ -978,7 +993,7 @@ dialog::backdrop {
   padding: 0.35rem;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   box-shadow: 0 18px 40px -12px #000;
   color: var(--ink);
   position: fixed;
@@ -991,7 +1006,7 @@ dialog::backdrop {
 }
 .menu button {
   padding: 0.55rem 0.75rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   text-align: left;
   white-space: nowrap;
 }
@@ -1025,11 +1040,11 @@ dialog::backdrop {
   min-width: 0;
 }
 .lyrics-dock h2 {
-  font: 500 1.25rem/1.2 var(--display);
+  font: 500 var(--fs-2xl)/1.2 var(--display);
 }
 .lyrics-dock header p {
   color: var(--dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1063,14 +1078,14 @@ dialog::backdrop {
   white-space: nowrap;
 }
 .track .cover {
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 
 /* ── Musik anfragen ──────────────────────────────────────── */
 .request-lead {
   max-width: 44rem;
   color: var(--dim);
-  font-size: 1.05rem;
+  font-size: var(--fs-l);
 }
 .request-hint {
   margin-top: 2rem;
@@ -1091,7 +1106,7 @@ dialog::backdrop {
   align-items: center;
   gap: 1rem;
   padding: 0.5rem 0.6rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .request-list li:hover {
   background: var(--panel);
@@ -1112,7 +1127,7 @@ dialog::backdrop {
 .request-list small,
 .downloads small {
   color: var(--dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
 }
 .cover.round {
   border-radius: 50%;
@@ -1120,7 +1135,7 @@ dialog::backdrop {
 .request-state {
   padding: 0 0.5rem;
   color: var(--dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
   white-space: nowrap;
 }
 .request-state.good {
@@ -1137,7 +1152,7 @@ dialog::backdrop {
 .download-bar {
   grid-column: 1 / -1;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--r-bar);
   background: var(--line);
   overflow: hidden;
 }
@@ -1210,13 +1225,13 @@ dialog::backdrop {
   min-width: 0;
   display: flex;
   align-items: flex-end;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--r-row) var(--r-row) 0 0;
 }
 .bars i {
   display: block;
   width: 100%;
   min-height: 1px;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--r-row) var(--r-row) 0 0;
   background: color-mix(in srgb, var(--accent) 62%, var(--panel));
 }
 .bars button.on i,
@@ -1237,7 +1252,7 @@ dialog::backdrop {
   margin-top: 0.75rem;
   overflow-y: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .stat-table table {
   width: 100%;
@@ -1256,7 +1271,7 @@ dialog::backdrop {
   top: 0;
   background: var(--panel-2);
   color: var(--dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 .heat {
@@ -1272,7 +1287,7 @@ dialog::backdrop {
 }
 .heat-day {
   color: var(--dim);
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
 }
 .heat-row i {
   aspect-ratio: 1.6;
@@ -1293,12 +1308,12 @@ dialog::backdrop {
   gap: 0.5rem;
   margin-top: 0.6rem;
   color: var(--faint);
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
 }
 .heat-legend span {
   width: 6rem;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-row);
   background: var(--accent);
 }
 
@@ -1312,7 +1327,7 @@ dialog::backdrop {
   border-radius: 50%;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  font: 500 1.15rem var(--display);
+  font: 500 var(--fs-xl) var(--display);
   overflow: hidden;
 }
 /* Eigenes Profilbild: füllt den Kreis; ohne Bild steht der Anfangsbuchstabe */
@@ -1333,7 +1348,7 @@ dialog::backdrop {
   border: 0;
   background: var(--accent);
   color: var(--on-accent);
-  font: 700 0.95rem var(--body);
+  font: 700 var(--fs-base) var(--body);
 }
 .set-actions {
   display: inline-flex;
@@ -1359,10 +1374,10 @@ dialog::backdrop {
 }
 .chips button {
   padding: 0.3rem 0.8rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--panel-2);
   border: 1px solid var(--line);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
 }
 .chips button:hover {
   background: color-mix(in srgb, var(--ink) 12%, var(--panel-2));
@@ -1378,14 +1393,14 @@ dialog::backdrop {
 .detail.tinted {
   position: relative;
   padding: clamp(1rem, 2.5vw, 2rem);
-  border-radius: 8px;
+  border-radius: var(--radius);
   /* Neutral: Die Farbe der Oberfläche kommt vom laufenden Titel, nicht vom Cover dieser Seite */
   background: rgb(255 255 255 / 4%);
 }
 .disc-title {
   margin: 1.5rem 0 0.5rem 0.75rem;
   color: var(--dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
@@ -1408,7 +1423,7 @@ dialog::backdrop {
   grid-template-columns: 1fr 1fr;
   aspect-ratio: 1;
   margin-bottom: 0.45rem;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   overflow: hidden;
   background: var(--panel-2);
   transition: transform var(--m-slow) var(--m-ease-out), box-shadow var(--m-slow) var(--m-ease-out);
@@ -1461,7 +1476,7 @@ dialog::backdrop {
 }
 .mix small {
   color: var(--dim);
-  font-size: 0.82rem;
+  font-size: var(--fs-s);
 }
 .toolbar-filters .secondary[aria-pressed='true'] {
   background: var(--ink);
@@ -1485,7 +1500,7 @@ dialog::backdrop {
   padding-top: 1rem;
   border-top: 1px solid var(--line);
   color: var(--dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
 }
 .plain-tracks {
   list-style: none;
@@ -1499,7 +1514,7 @@ dialog::backdrop {
   align-items: center;
   gap: 0.9rem;
   padding: 0.5rem 0.6rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   text-align: left;
 }
 .plain-tracks.with-art button {
@@ -1509,7 +1524,7 @@ dialog::backdrop {
   background: var(--panel);
 }
 .plain-tracks .cover {
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .suggestion {
   cursor: default;
@@ -1518,7 +1533,7 @@ dialog::backdrop {
   justify-self: start;
   margin-top: 0.5rem;
   padding: 0.4rem 0.9rem;
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
 }
 .suggestion .request-state {
   justify-self: start;
@@ -1534,7 +1549,7 @@ dialog::backdrop {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 .foryou .stat-block > header span {
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
 }
 
 /* ── Musik: Bibliothek, Karten, Playlists ────────────────── */
@@ -1563,7 +1578,7 @@ dialog::backdrop {
   height: 14px;
   padding: 5px 6px;
   box-sizing: content-box;
-  border-radius: 4px;
+  border-radius: var(--r-row);
   background: color-mix(in srgb, var(--deep) 82%, transparent);
 }
 .search kbd {
@@ -1592,7 +1607,7 @@ dialog::backdrop {
   margin: 14vh auto auto;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   box-shadow: 0 40px 100px -20px #000;
   animation: rise var(--m-base) var(--m-ease-out) backwards;
 }
@@ -1619,7 +1634,7 @@ dialog::backdrop {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.6rem 0.75rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   text-align: left;
 }
 .picker li button:hover,

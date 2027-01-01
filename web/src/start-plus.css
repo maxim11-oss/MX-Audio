@@ -40,19 +40,19 @@
     gap: 0.85rem;
   }
   .sp-small .card strong {
-    font-size: 0.9rem;
+    font-size: var(--fs-m);
   }
   .sp-small .card small {
-    font-size: 0.78rem;
+    font-size: var(--fs-s);
   }
   .sp-large .card strong,
   .sp-mixes .mix strong {
-    font-size: 1.05rem;
+    font-size: var(--fs-l);
     font-weight: 600;
   }
   .sp-mixes .mix small {
     overflow: hidden;
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -86,10 +86,10 @@
     --pp-card: clamp(9.5rem, 21cqi, 15rem);
   }
   html:not(.touch) .music .hs-shelf.sp-small .grid .card strong {
-    font-size: 0.9375rem;
+    font-size: var(--fs-base);
   }
   html:not(.touch) .music .hs-shelf.sp-small .grid .card small {
-    font-size: 0.8125rem;
+    font-size: var(--fs-s);
   }
   html:not(.touch) .music .hs-shelf.sp-small .grid .card-play {
     /* Klein und in der Ecke: Mit 40 px reichte er bis in die Mitte der Karte, ein Klick dort spielte statt zu öffnen */
@@ -99,7 +99,7 @@
     height: 36px;
   }
   html:not(.touch) .music .hs-shelf.sp-large .grid .card strong {
-    font-size: 1.0625rem;
+    font-size: var(--fs-l);
   }
 }
 /* Tablet: dieselbe Staffelung mit etwas größeren Karten (Touch) */
@@ -178,7 +178,7 @@
   z-index: 3;
 }
 .sp-mixes .mix-art {
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 /* Die feine Innenlinie aus wumms.css lag unter dem Bild */
 .mix-art::after {
@@ -266,7 +266,7 @@
 }
 .sp-wait :is(i, b) {
   display: block;
-  border-radius: 4px;
+  border-radius: var(--r-row);
   background: var(--sp-fill);
 }
 .sp-wait-chips {
@@ -277,7 +277,7 @@
 .sp-wait-chips i {
   width: 4rem;
   height: 2rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 .sp-wait-chips i:first-child {
   width: 3rem;
@@ -291,7 +291,7 @@
   max-width: 26rem;
   min-height: 15rem;
   padding: 1rem 1rem 1.1rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .sp-wait-card i {
@@ -374,7 +374,7 @@
 .sp-none p {
   margin: 0.6rem 0 1.5rem;
   color: var(--dim);
-  font-size: 1rem;
+  font-size: var(--fs-l);
   text-wrap: balance;
 }
 .sp-none .secondary {
@@ -388,7 +388,7 @@
   }
   .search-recent-item {
     grid-template-columns: 3.25rem minmax(0, 1fr);
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   .search-recent-icon {
     width: 3.25rem;

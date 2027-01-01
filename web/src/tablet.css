@@ -232,7 +232,7 @@
     grid-template-columns: 3rem minmax(0, 1fr) 3rem;
   }
   html.touch .player-seek .mono {
-    font-size: 0.8rem;
+    font-size: var(--fs-s);
   }
   html.touch .volume {
     width: 9.5rem;
@@ -429,7 +429,7 @@
     translate: 0 -50%;
     padding-right: 1rem;
     color: var(--accent);
-    font-size: 0.8rem;
+    font-size: var(--fs-s);
     font-weight: 600;
     white-space: nowrap;
   }

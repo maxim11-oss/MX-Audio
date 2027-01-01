@@ -17,10 +17,10 @@
   }
   /* Metazeile (Künstler, Jahr, Titel, Dauer): 15 px */
   html:not(.touch) .music .dd-head.dd-head.dd-head .dd-meta {
-    font-size: 15px;
+    font-size: var(--fs-base);
   }
   html:not(.touch) .music .dd-head.dd-head.dd-head .pm-desc {
-    font-size: 14px;
+    font-size: var(--fs-m);
   }
 
   /* ── Aktionsreihe: ca. 80 px hoch ─────────────────────── */
@@ -65,10 +65,10 @@
   /* Kopf: 14 px, 36 px hoch */
   html:not(.touch) .music .dd-thead {
     height: 36px;
-    font-size: 14px;
+    font-size: var(--fs-m);
   }
   html:not(.touch) .music .dd-thead .dd-h-no {
-    font-size: 14px;
+    font-size: var(--fs-m);
   }
   /* Zeilen: 56 px; Titel 16 px, Künstler 14 px in #B3B3B3 */
   html:not(.touch) .music .tracks.dd-table li,
@@ -76,18 +76,18 @@
     min-height: 56px;
   }
   html:not(.touch) .music .tracks.dd-table .track-title strong {
-    font-size: 16px;
+    font-size: var(--fs-l);
   }
   html:not(.touch) .music .tracks.dd-table .track-title small,
   html:not(.touch) .music .tracks.dd-table .track-title small .link {
-    font-size: 14px;
+    font-size: var(--fs-m);
   }
   html:not(.touch) .music .tracks.dd-table .track-no {
-    font-size: 16px;
+    font-size: var(--fs-l);
   }
   html:not(.touch) .music .tracks.dd-table .track-album,
   html:not(.touch) .music .tracks.dd-table .track-plays,
   html:not(.touch) .music .tracks.dd-table .track > .mono.dim {
-    font-size: 14px;
+    font-size: var(--fs-m);
   }
 }

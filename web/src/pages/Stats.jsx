@@ -19,7 +19,7 @@ import { TimeChart, Heatmap } from './stats/Charts.jsx';
 import { useLibraryImages } from './stats/useLibraryImages.js';
 import { StatSheet } from './stats/StatSheet.jsx';
 import { listenSeconds, heroImage } from './stats/statsMath.js';
-import { RecapEntry } from './stats/Recap.jsx';
+import { LastYearEntry, RecapEntry } from './stats/Recap.jsx';
 import { afterStats, markStatsSettled, rememberedStats, rememberFriends, rememberStats } from './stats/remembered.js';
 import { firstScreenDone, firstScreenWhenCoversSettled } from '../startGate.js';
 import { GroupStats } from './stats/GroupStats.jsx';
@@ -236,9 +236,11 @@ export default function Stats({ open, onSearch, active, shown }) {
           der neue Zeitraum noch, ist der alte Knopf gesperrt: Beim Wechsel verschwände er samt gerade geöffnetem Rückblick */}
       <div className="sx-recaps" inert={view !== range}>
         {hasData && view === 'year' && data.range === 'year' && <RecapEntry data={data} fm={fm} />}
+        {view === 'year' && <LastYearEntry fmOn={useFm} />}
         {/* Die letzte Woche bleibt erreichbar, auch wenn die neue noch leer ist. */}
         {view === '7' && <StatStory kind="week" data={String(data?.range) === '7' ? data : null} />}
-        {hasData && view === 'month' && data.range === 'month' && <StatStory kind="month" data={data} />}
+        {/* Wie die Woche: Der letzte Monat bleibt erreichbar, auch wenn der neue noch leer ist. */}
+        {view === 'month' && <StatStory kind="month" data={String(data?.range) === 'month' ? data : null} />}
       </div>
       {hasData && (
         <button className="sx-weeks" onClick={() => setWeeks(true)}>

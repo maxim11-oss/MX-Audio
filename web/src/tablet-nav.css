@@ -9,7 +9,7 @@
   padding: 0.6rem 0.75rem;
   text-align: left;
   color: var(--dim);
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
 }
 html.touch .queue .queue-more {
   min-height: 44px;

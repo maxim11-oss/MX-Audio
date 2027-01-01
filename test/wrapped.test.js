@@ -6,7 +6,7 @@ import { plain } from '../web/src/wrapped/type.js';
 import { programs, scenesFor } from '../web/src/wrapped/scenes.js';
 import { genitive, inDays, yearInfo, yearScenes } from '../web/src/wrapped/year.js';
 import { recapDays } from '../web/src/pages/stats/recapDays.js';
-import { recapForFriend } from '../web/src/pages/stats/statsMath.js';
+import { buildRecap, recapForFriend } from '../web/src/pages/stats/statsMath.js';
 
 const monday = new Date(2026, 11, 14, 9);
 const track = (name, plays, id = 'a') => ({ plays, item: { Id: id, Name: name, AlbumArtist: 'Band', Album: 'Album', AlbumId: 'b', AlbumPrimaryImageTag: 't', ProductionYear: 2020, RunTimeTicks: 2e9 } });
@@ -170,4 +170,20 @@ test('Chat behält nur die beiden persönlichen Szenen und prüft auch deren Unt
     assert.equal(bad.producer, undefined);
     assert.equal(clean(yearOf({ obsession: { ...special.obsession, image: 'https://example.org' } })).obsession.image, null);
   }
+});
+
+test('Letzter Monat und Vorjahr: Rückblick auf den abgeschlossenen Zeitraum', () => {
+  const newYear = new Date(2027, 0, 1, 9);
+  const december = storyInfo('month', {}, newYear, true);
+  assert.equal(december.title, 'Dein Dezember');
+  assert.equal(december.dateText, 'Dezember 2026');
+  assert.equal(storyInfo('month', {}, newYear).dateText, 'Januar 2027');
+
+  const year = buildRecap(
+    { plays: 2, seconds: 120, tracks: 1, perDay: [{ date: '2026-01-01', seconds: 60 }, { date: '2026-12-31', seconds: 60 }], topTracks: [], topArtists: [], topAlbums: [] },
+    null,
+    new Date(2026, 11, 31, 12),
+  );
+  assert.equal(year.activeDays, 2);
+  assert.equal(year.period, '1. Jan. 2026 – 31. Dez. 2026');
 });

@@ -8,7 +8,7 @@
   background: var(--bg);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-sheet);
   box-shadow: 0 40px 100px -20px #000;
   overflow: hidden;
 }
@@ -44,7 +44,7 @@
 }
 .pl-bar h2 {
   margin: 0;
-  font: 600 1rem/1.2 var(--body);
+  font: 600 var(--fs-l)/1.2 var(--body);
 }
 .pl-bar-side {
   min-height: 44px;
@@ -84,7 +84,7 @@
   gap: 0.5rem;
   min-height: 44px;
   padding: 0 0.85rem;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--panel-2);
   color: var(--dim);
 }
@@ -113,7 +113,7 @@
 .pl-art-img .cover {
   width: 180px;
   height: 180px;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .pl-art-actions {
   display: flex;
@@ -140,7 +140,7 @@
   margin-bottom: 1rem;
 }
 .pl-label {
-  font-size: 0.78rem;
+  font-size: var(--fs-s);
   color: var(--dim);
 }
 .pl-name,
@@ -163,7 +163,7 @@
 }
 .pl-text {
   min-height: 44px;
-  font-size: 1rem;
+  font-size: var(--fs-l);
   resize: vertical;
 }
 .pl-name:focus,
@@ -205,7 +205,7 @@
 .pl-thumb .cover {
   width: 48px;
   height: 48px;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .pl-meta {
   flex: 1;
@@ -267,7 +267,7 @@
   min-height: 48px;
   margin-top: 2rem;
   border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   color: var(--bad);
   font-weight: 600;
 }
@@ -279,7 +279,7 @@
 }
 .pl-add-head h2 {
   margin: 0 0 0.75rem;
-  font: 700 1.25rem/1.25 var(--body);
+  font: 700 var(--fs-2xl)/1.25 var(--body);
   overflow-wrap: anywhere;
 }
 .pl-chips {
@@ -291,7 +291,7 @@
 .pl-chips button {
   min-height: 44px;
   padding: 0 1rem;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--panel-2);
   font-weight: 600;
 }
@@ -350,7 +350,7 @@
     height: auto;
     max-height: none;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
     margin: 14vh auto auto;
   }
 }

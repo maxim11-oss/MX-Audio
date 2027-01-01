@@ -16,7 +16,7 @@
 @media (max-width: 760px) {
   .player .player-now .cover {
     width: 40px;
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   .player .player-now strong {
     font-weight: 700;

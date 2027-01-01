@@ -93,7 +93,7 @@
     height: var(--dd-cover);
     max-width: none;
     margin: 0;
-    border-radius: 4px;
+    border-radius: var(--r-row);
     box-shadow: 0 4px 60px rgb(0 0 0 / 0.5);
   }
   .music .dd-head.dd-head.dd-head > .mix-art {
@@ -135,7 +135,7 @@
     grid-column: 2;
     grid-row: 4;
     margin: 0.75rem 0 0;
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
     color: #fff;
   }
   .music .dd-head.dd-head.dd-head .dd-meta .link {
@@ -157,7 +157,7 @@
     grid-column: 2;
     grid-row: 5;
     margin: 0.25rem 0 0;
-    font-size: 0.75rem;
+    font-size: var(--fs-xs);
     color: var(--dd-grey);
   }
 
@@ -243,10 +243,10 @@
   .music .dd-head.dd-head.dd-head .chip-action {
     padding: 0.3rem 0.8rem;
     border: 1px solid var(--white-30);
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: none;
     color: var(--dd-grey);
-    font-size: 0.8125rem;
+    font-size: var(--fs-s);
     font-weight: 600;
   }
   .music .dd-head.dd-head.dd-head .chip-action:hover:not(:disabled) {
@@ -354,7 +354,7 @@
     padding: 0 calc(72px + var(--dd-action-gap)) 0 16px;
     border-bottom: 1px solid var(--white-10);
     color: var(--dd-grey);
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
     font-weight: 500;
   }
   /* Am Tablet sind Herz und Menü 44 statt 32 px breit: Spalten des Kopfs stehen sonst neben denen der Zeilen */
@@ -366,7 +366,7 @@
   }
   .music .dd-thead .dd-h-no {
     text-align: center;
-    font-size: 0.9rem;
+    font-size: var(--fs-m);
     letter-spacing: 0;
   }
   .music .dd-thead.dd-album .dd-h-title {
@@ -386,7 +386,7 @@
   .music .tracks.dd-table li {
     min-height: 56px;
     padding-right: 8px;
-    border-radius: 4px;
+    border-radius: var(--r-row);
     gap: 0;
   }
   .music .tracks.dd-table li:hover {
@@ -408,7 +408,7 @@
     place-items: center;
     width: 16px;
     margin: 0;
-    font: 400 1rem / 1 var(--body);
+    font: 400 var(--fs-l) / 1 var(--body);
     font-variant-numeric: tabular-nums;
     text-align: center;
     color: var(--dd-grey);
@@ -440,14 +440,14 @@
   .music .tracks.dd-table .track .cover {
     width: 40px;
     height: 40px;
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   .music .tracks.dd-table .track-title strong {
-    font-size: 1rem;
+    font-size: var(--fs-l);
     font-weight: 400;
   }
   .music .tracks.dd-table .track-title small {
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
     color: var(--dd-grey);
   }
   .music .tracks.dd-table li:hover .track-title small {
@@ -460,7 +460,7 @@
     display: block;
     min-width: 0;
     overflow: hidden;
-    font-size: 0.875rem;
+    font-size: var(--fs-m);
     color: var(--dd-grey);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -470,7 +470,7 @@
   }
   .music .tracks.dd-table .track-plays {
     margin: 0;
-    font: 400 0.875rem / 1 var(--body);
+    font: 400 var(--fs-m) / 1 var(--body);
     text-align: right;
     color: var(--dd-grey);
   }
@@ -479,12 +479,12 @@
   }
   .music .tracks.dd-table .track > .mono.dim {
     justify-self: end;
-    font: 400 0.875rem / 1 var(--body);
+    font: 400 var(--fs-m) / 1 var(--body);
     font-variant-numeric: tabular-nums;
     color: var(--dd-grey);
   }
   .music .tracks.dd-table li.missing .track-no {
-    font-size: 1rem;
+    font-size: var(--fs-l);
   }
   /* Platzhalter-Zeilen haben kein Herz und kein Menü: deren Platz freihalten, sonst verschieben sich die fr-Spalten */
   .music .tracks.dd-table li.missing > .track {

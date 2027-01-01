@@ -20,14 +20,14 @@
   }
   .player-now .cover {
     width: 40px;
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   .player-now strong {
-    font-size: 0.9rem;
+    font-size: var(--fs-m);
     font-weight: 600;
   }
   .player-now small {
-    font-size: 0.8rem;
+    font-size: var(--fs-s);
   }
   .player-left .icon-btn {
     display: inline-grid;
@@ -88,10 +88,10 @@
   gap: 0.4rem;
   padding: 0.5rem 0.95rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--ink) 12%, transparent);
   color: var(--ink);
-  font-size: 0.88rem;
+  font-size: var(--fs-m);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -100,7 +100,7 @@
 }
 .playlist-note {
   margin-top: 0.6rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
 }
 .list-filter {
   display: none;
@@ -145,7 +145,7 @@
     gap: 0.55rem;
     margin-bottom: 1.1rem;
     padding: 0 0.75rem;
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: color-mix(in srgb, var(--ink) 14%, transparent);
     color: var(--ink);
   }
@@ -155,7 +155,7 @@
     height: 2.4rem;
     padding: 0;
     color: var(--ink);
-    font-size: 0.95rem;
+    font-size: var(--fs-base);
     font-weight: 600;
   }
   .list-filter input::placeholder {
@@ -222,11 +222,11 @@
   .grid:not(.rows) .card .cover,
   .grid:not(.rows) .card .mix-art,
   .grid:not(.rows) .liked-art {
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   .grid.rows .card .cover,
   .grid.rows .liked-art {
-    border-radius: 4px;
+    border-radius: var(--r-row);
   }
   .card small svg {
     color: var(--accent);
@@ -260,8 +260,8 @@
 .stat-sheet-lead .up,
 .stat-sheet-lead .down {
   padding: 0.15rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.85rem;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 .stat-sheet-lead .up {
@@ -292,7 +292,7 @@
 }
 .week-bars i {
   width: 100%;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--r-row) var(--r-row) 0 0;
   background: color-mix(in srgb, var(--ink) 25%, transparent);
 }
 .week-bars li.now i {
@@ -300,11 +300,11 @@
 }
 .week-value {
   color: var(--dim);
-  font-size: 0.7rem;
+  font-size: var(--fs-2xs);
 }
 .week-bars small {
   color: var(--dim);
-  font-size: 0.7rem;
+  font-size: var(--fs-2xs);
   white-space: nowrap;
 }
 .week-bars li.now small,
@@ -314,7 +314,7 @@
 }
 .stat-sheet-note {
   margin-top: 0.9rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-s);
 }
 @media (max-width: 760px) {
   /* Die Zeitraum-Knöpfe laufen seitlich weiter statt umzubrechen */
@@ -332,7 +332,7 @@
   /* Griff zur Warteschlange: sichtbar bleibt der kleine Strich, antippen lässt sich ein 32-Pixel-Streifen */
   /* Fensterüberschriften in derselben Schrift wie der Rest der App */
   .picker h2 {
-    font: 700 1.25rem/1.25 var(--body);
+    font: 700 var(--fs-2xl)/1.25 var(--body);
     letter-spacing: -0.01em;
   }
   /* Lange Bereichsnamen oben laufen nicht in das Profilzeichen */
@@ -415,7 +415,7 @@
     margin-top: 1rem;
   }
   .tabs.shelf button {
-    border-radius: 999px;
+    border-radius: var(--r-pill);
   }
   /* Durchsichtig: Die Seite scheint durch einen Verlauf ins Schwarze. Er reicht hinter den Mini-Player hinauf und fährt mit
      der Leiste mit. Hinter Symbolen und Namen ist er dicht genug, dass sie auch über hellen Covern lesbar bleiben. */
@@ -433,5 +433,5 @@
   }
 }
 .side-chips button {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }

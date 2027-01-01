@@ -69,12 +69,12 @@ html:not(.touch) .stats .sx-recaps .recap-entry:hover {
 }
 .stats .bars.week i {
   max-width: 3.5rem;
-  border-radius: 6px 6px 2px 2px;
+  border-radius: var(--r-cover) var(--r-cover) var(--r-bar) var(--r-bar);
 }
 /* Tage ohne Musik und kommende Tage: ein flacher Strich, damit die Woche vollständig zu sehen ist */
 .stats .bars button.empty i {
   height: 4px !important;
-  border-radius: 2px;
+  border-radius: var(--r-bar);
   background: rgb(255 255 255 / 0.16);
 }
 .stats .bars button.later i {
@@ -110,7 +110,7 @@ html:not(.touch) .stats .sx-recaps .recap-entry:hover {
     margin-top: 2rem;
   }
   .stats .stat-block .section-title {
-    font-size: 1.25rem;
+    font-size: var(--fs-2xl);
   }
 }
 
@@ -146,7 +146,7 @@ html:not(.touch) .stats .sx-recaps .recap-entry:hover {
   background: none;
   color: var(--dim);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 700;
   cursor: pointer;
   transition: color var(--m-fast) var(--m-ease-out);
@@ -178,7 +178,7 @@ html:not(.touch) .stats .stat-tabs button:hover {
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 600;
   cursor: pointer;
 }
@@ -191,6 +191,6 @@ html:not(.touch) .stats .stat-tabs button:hover {
   min-height: 44px;
   margin-bottom: 8px;
   color: var(--dim);
-  font-size: 14px;
+  font-size: var(--fs-m);
   cursor: pointer;
 }

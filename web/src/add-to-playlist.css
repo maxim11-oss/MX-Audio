@@ -40,7 +40,7 @@ dialog.atp-host::backdrop {
   min-height: 0;
   background: var(--atp-bg);
   color: var(--atp-ink);
-  font: 14px/1.4 var(--body, system-ui, sans-serif);
+  font: var(--fs-m)/1.4 var(--body, system-ui, sans-serif);
 }
 .atp-panel h2,
 .atp-panel h3,
@@ -53,7 +53,7 @@ dialog.atp-host::backdrop {
   position: absolute;
   width: 340px;
   max-height: 540px;
-  border-radius: 12px;
+  border-radius: var(--r-sheet);
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
   overflow: hidden;
 }
@@ -76,7 +76,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   height: min(86dvh, 720px);
   margin-inline: auto;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
   /* Nur von unten hereingleiten; danach gehört transform der Geste */
   animation: atp-in var(--m-slow) var(--m-ease-out);
 }
@@ -105,7 +105,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   width: 40px;
   height: 4px;
   margin: 8px auto 2px;
-  border-radius: 2px;
+  border-radius: var(--r-bar);
   background: var(--white-30);
 }
 
@@ -115,7 +115,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   padding: 16px 16px 8px;
 }
 .atp-title {
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   font-weight: 700;
   line-height: 1.3;
   color: var(--atp-dim);
@@ -125,7 +125,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
 }
 .atp-what {
   margin-top: 2px !important;
-  font-size: 0.8125rem;
+  font-size: var(--fs-s);
   color: var(--atp-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -139,7 +139,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   height: 40px;
   margin: 0 16px 8px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--atp-hover);
   color: var(--atp-dim);
   cursor: text;
@@ -160,7 +160,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   background: none;
   color: var(--atp-ink);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   outline: none;
   -webkit-appearance: none;
   appearance: none;
@@ -192,14 +192,14 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   gap: 12px;
   width: 100%;
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: var(--r-row);
   color: var(--atp-ink);
   text-align: left;
 }
 .atp-new {
   grid-template-columns: 24px minmax(0, 1fr) auto;
   min-height: 48px;
-  font-size: 1rem;
+  font-size: var(--fs-l);
   font-weight: 600;
 }
 .atp-new-icon {
@@ -218,7 +218,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
 .atp-link:focus-visible {
   outline: 2px solid var(--atp-on);
   outline-offset: -2px;
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .atp-name {
   cursor: text;
@@ -231,11 +231,11 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   height: 40px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--atp-hover);
   color: var(--atp-ink);
   font: inherit;
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   font-weight: 400;
   outline: none;
 }
@@ -274,13 +274,13 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   display: flex;
   align-items: flex-end;
   padding: 8px 8px 4px;
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   font-weight: 700;
   color: var(--atp-dim);
 }
 .atp-note {
   padding: 8px;
-  font-size: 0.8125rem;
+  font-size: var(--fs-s);
   color: var(--atp-dim);
 }
 .atp-header + .atp-note {
@@ -298,7 +298,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   width: 44px;
   height: 44px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--r-row);
   background: #3e3e3e;
 }
 .atp-art > * {
@@ -331,12 +331,12 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   white-space: nowrap;
 }
 .atp-text strong {
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   font-weight: 600;
   line-height: 1.3;
 }
 .atp-text small {
-  font-size: 0.8125rem;
+  font-size: var(--fs-s);
   line-height: 1.35;
   color: var(--atp-dim);
 }
@@ -383,14 +383,14 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   display: grid;
   align-content: start;
   gap: 12px;
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   color: var(--atp-dim);
 }
 .atp-retry {
   justify-self: start;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid #7c7c7c;
   color: var(--atp-ink);
   font-weight: 600;
@@ -402,10 +402,10 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   flex: none;
   margin: 8px 16px 0 !important;
   padding: 10px 12px;
-  border-radius: 8px;
-  background: rgb(255 122 102 / 0.14);
-  color: #ffb0a4;
-  font-size: 0.8125rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+  color: var(--bad);
+  font-size: var(--fs-s);
   overflow-wrap: anywhere;
 }
 .atp-footer {
@@ -420,7 +420,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
   min-height: 44px;
   padding: 0 16px;
   color: var(--atp-dim);
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 .atp-cancel:hover:not(:disabled) {
@@ -433,10 +433,10 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
 .atp-done {
   min-height: 44px;
   padding: 0 24px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--atp-on);
   color: var(--atp-on-ink);
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 .atp-done:hover:not(:disabled) {
@@ -473,7 +473,7 @@ dialog.atp-host.atp-sheet-mode.closing::backdrop {
 }
 .atp-skeleton span {
   height: 56px;
-  border-radius: 4px;
+  border-radius: var(--r-row);
   background: var(--atp-hover);
   animation: atp-wait 1.2s ease-in-out infinite alternate;
 }

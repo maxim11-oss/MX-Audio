@@ -20,6 +20,14 @@ import './stat-story.css';
 
 export { storyInfo };
 
+// previous: true öffnet den vorigen Zeitraum, false den laufenden. Offen gelassen öffnet am ersten Tag einer Woche oder
+// eines Monats der vorige, weil der laufende dann noch fast leer ist.
+const startRange = (kind, previous, now = new Date()) => {
+  const month = kind === 'month';
+  const back = previous ?? (month ? now.getDate() === 1 : now.getDay() === 1);
+  return month ? (back ? 'lastMonth' : 'month') : back ? 'lastWeek' : '7';
+};
+
 // Woche oder Kalendermonat als Rückblick, der von selbst läuft (Szenen: wrapped/scenes.js). Ohne Fensterrahmen: Am Handy
 // füllt die Szene den Bildschirm, am PC folgt sie dem Fenster. Tippen rechts weiter, links zurück, Halten hält an.
 
@@ -40,7 +48,7 @@ function useStory(kind, range, now, attempt) {
       // Ältere Vergleichsdienste antworten bei einem unbekannten Zeitraum mit 30 Tagen.
       if (String(data.range) !== range) return setState({ ...LOADING, error: 'Der Vergleichsdienst unterstützt diesen Zeitraum noch nicht.' });
       if (!data.plays) return setState({ ...LOADING, empty: true });
-      const info = storyInfo(kind, { ...data, ...await extras }, now, range === 'lastWeek');
+      const info = storyInfo(kind, { ...data, ...await extras }, now, range === 'lastWeek' || range === 'lastMonth');
       const art = await loadStoryArt(info, fonts);
       if (alive) setState({ ...LOADING, info, art, scenes: scenesFor(info) });
     })().catch((err) => {
@@ -58,7 +66,7 @@ function useStory(kind, range, now, attempt) {
 export default function StatStory({ kind, data }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    void storyExtras(kind === 'month' ? 'month' : data?.plays === 0 || new Date().getDay() === 1 ? 'lastWeek' : '7');
+    void storyExtras(startRange(kind, data?.plays === 0 || undefined));
   }, [kind, data?.plays]);
   const album = data?.topAlbums?.find((item) => item.hasImage);
   return (
@@ -69,7 +77,7 @@ export default function StatStory({ kind, data }) {
         </span>
         <span className="recap-entry-text">
           <strong>{storyTitle(kind)}</strong>
-          <small>{kind === 'month' ? 'Dein Kalendermonat' : 'Diese Woche und deine letzte volle Woche'}</small>
+          <small>{kind === 'month' ? 'Dieser Monat und dein letzter' : 'Diese Woche und deine letzte volle Woche'}</small>
         </span>
         <Icon name="play" size={22} />
       </button>
@@ -80,13 +88,13 @@ export default function StatStory({ kind, data }) {
 
 export function StatStoryDialog({ kind = 'week', previous, onClose }) {
   const [now] = useState(() => new Date());
-  const [range, setRange] = useState(kind === 'month' ? 'month' : (previous ?? now.getDay() === 1) ? 'lastWeek' : '7');
+  const [range, setRange] = useState(() => startRange(kind, previous, now));
   const [attempt, setAttempt] = useState(0);
   const story = useStory(kind, range, now, attempt);
-  const periods = kind === 'week' && (
-    <div className="story-period" role="group" aria-label="Woche auswählen">
-      <button aria-pressed={range === '7'} onClick={() => setRange('7')}>Diese Woche</button>
-      <button aria-pressed={range === 'lastWeek'} onClick={() => setRange('lastWeek')}>Letzte Woche</button>
+  const choices = kind === 'month' ? [['month', 'Dieser Monat'], ['lastMonth', 'Letzter Monat']] : [['7', 'Diese Woche'], ['lastWeek', 'Letzte Woche']];
+  const periods = (
+    <div className="story-period" role="group" aria-label={kind === 'month' ? 'Monat auswählen' : 'Woche auswählen'}>
+      {choices.map(([value, label]) => <button key={value} aria-pressed={range === value} onClick={() => setRange(value)}>{label}</button>)}
     </div>
   );
   const close = (

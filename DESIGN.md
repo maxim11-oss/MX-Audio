@@ -24,6 +24,8 @@ typography:
     fontFamily: "'Instrument Sans Variable', system-ui, sans-serif"
     fontWeight: 700
     note: "--display ist gleich --body; Überschriften fett (700), überall gleich"
+  scale:
+    note: "--fs-2xs 11px, --fs-xs 12px, --fs-s 13px, --fs-m 14px, --fs-base 15px, --fs-l 16px, --fs-xl 18px, --fs-2xl 20px"
   body:
     fontFamily: "'Instrument Sans Variable', system-ui, sans-serif"
     fontSize: "15px"
@@ -31,13 +33,14 @@ typography:
     lineHeight: 1.5
   label:
     fontFamily: "'Instrument Sans Variable', system-ui, sans-serif"
-    fontSize: "0.9rem"
+    fontSize: "var(--fs-m)"
     fontWeight: 600
   data:
     fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace"
     fontSize: "0.82em"
     fontWeight: 400
 rounded:
+  scale: "--r-bar 2px, --r-row 4px, --r-cover 6px, --radius 8px, --r-sheet 12px, --r-pill 999px"
   bar: "2px bis 4px"
   surface: "8px"
   sheet: "12px"
@@ -68,7 +71,7 @@ components:
 
 # Design System: MX Audio
 
-Dieses Dokument beschreibt, was der Code heute tut (Stand 22.12.2026). Wo es dem Code widerspricht, gilt der Code;
+Dieses Dokument beschreibt, was der Code heute tut (Stand 1.1.2027). Wo es dem Code widerspricht, gilt der Code;
 Änderungen am Aussehen werden zuerst hier und in `audit-2/design-vorschlag.md` besprochen, nicht nebenbei gemacht.
 
 ## Overview
@@ -78,8 +81,7 @@ dunkle Flächen, weißer Text, Grün als einziger Akzent. Das steht auch so in d
 (`styles.css`, `spotify-desktop.css`, `stats-spotify.css`, `profile-spotify.css`, `size-*.css`). Cover und
 Schrift tragen die Seite; die Oberfläche tritt zurück, sobald Musik läuft.
 
-Farbe kommt aus den Covern: Das Cover des laufenden Titels liegt als weiches Licht hinter der ganzen App (siehe
-„Licht hinter der App“), dazu färben Cover den großen Player (`.np`), Mini-Player, die Köpfe von Album, Playlist, Künstler,
+Farbe kommt aus den Covern, aber nie unter der ganzen App (siehe „Grund: reines Schwarz“): Cover färben den großen Player (`.np`), Mini-Player, die Köpfe von Album, Playlist, Künstler,
 Profil und Statistik, das Top-Ergebnis der Suche, Genre-Kacheln und Mixe. Text, Knöpfe und Links bleiben weiß, grau
 oder grün, nie in Coverfarbe.
 
@@ -88,11 +90,9 @@ Das Aussehen entsteht in Schichten, die nach Gerät getrennt sind: `styles.css` 
 `spotify-desktop.css`, `size-*.css` (PC, Maße wie Spotify). Die Ladereihenfolge steht in `web/src/main.jsx` und
 darf nur mit einem Vergleich der berechneten Stile geändert werden (`test/ui/styleSnapshot.mjs`,
 `test/ui/pageSnapshot.mjs`). Zuletzt laden die Schichten vom 21.12.2026: `konzept/*.css` (Hülle), danach je Bereich
-`start-plus.css`, `freunde-plus.css`, `songtext-plus.css`, `kuenstler-plus.css`, `bibliothek-plus.css`. Ihre Regeln bleiben
-auf den eigenen Bereich begrenzt: Eine Regel für `.mix-art` ohne Vorsatz trifft auch die Bilder der Playlists.
-
-Danach laden `konzept/plus.css`, `konzept/licht.css` und je Bereich eine Datei `…-plus.css` (Start und Suche, Bibliothek,
-Künstler, Songtext, Freunde; `stats-plus.css` und `dna.css` bei ihren Seiten). Sie verfeinern das Aussehen, ohne den Aufbau zu ändern.
+`start-plus.css`, `freunde-plus.css`, `songtext-plus.css`, `kuenstler-plus.css`, `bibliothek-plus.css` (`stats-plus.css`
+und `dna.css` bei ihren Seiten). Sie verfeinern das Aussehen, ohne den Aufbau zu ändern, und bleiben auf den eigenen
+Bereich begrenzt: Eine Regel für `.mix-art` ohne Vorsatz trifft auch die Bilder der Playlists.
 
 Ausdrücklich unerwünscht: heller Standard, Milchglas, Lichthöfe, Emojis als Symbole, neue Effekte ohne Anlass.
 
@@ -123,11 +123,10 @@ Alle Tokens stehen in `:root` in `web/src/styles.css`.
   `licht.css`), damit sie auch auf hellen Coverfarben 4,5:1 halten.
 - Das Orange der Marke (`#D97757`) steht nur im App-Icon, nicht in der Oberfläche. Die Zeichen der Mixe tragen
   feste Farben (Cover, nicht Oberfläche); dahinter liegt abgedunkelt ein Cover aus dem Mix, jeden Tag ein anderes.
-- **Licht:** `--raum` ist der Grund mit 9 % Coverfarbe, `--licht-ohne`, `--licht-pause` und `--licht-an` die Stärke ohne
-  Titel, in Pause und beim Spielen. Höchstens 0,72, sonst hält die graue Zweitschrift keine 4,5:1 mehr.
+- **Fehler:** Schrift und Symbole in `--bad`, Hinweisflächen mit 14 % davon (`color-mix`), volle Flächen (Löschen
+  bestätigen) in `--bad-solid`. Keine weiteren Rottöne; `#ff5a5f` in `theme.js` ist eine wählbare Akzentfarbe.
 
-Noch nicht vereinheitlicht: Fehlerfarben (`#ff7a66`, `#ff8a7a`, `#ffb0a4`, `#ff5a5f`, `#e22134`), viele Weiß-Deckkräfte,
-`--faint` gegen `--dim`. Ein Vorschlag steht in `audit-2/design-vorschlag.md`.
+Noch offen: `--faint` gegen `--dim` (am PC getönt deutlich verschieden, an `:root` fast gleich).
 
 ### Grund: reines Schwarz
 
@@ -159,8 +158,11 @@ ist seit dem 9.12.2026 entfernt (Beschluss des Besitzers, Variante A).
   großen Überschriften ab etwa 1,2 rem, kleine Labels wie `.set-body h3` bleiben normal). Nur `.album-by`
   (500, Name 700) ist am PC in `desktop.css` fetter als am Handy (400, Name 600). Es gibt keine
   `font-variation-settings` mehr.
-- **Body:** 15 px, Zeilenhöhe 1.5. Schriftgrößen sind nicht als Leiter festgelegt, sondern je Stelle in rem
-  gesetzt (häufig 0.8, 0.82, 0.85, 0.875, 0.9 rem); keine Variablen dafür.
+- **Body:** 15 px, Zeilenhöhe 1.5.
+- **Leiter:** Schriftgrößen bis 20 px nur aus den Tokens in `styles.css`: `--fs-2xs` 11, `--fs-xs` 12, `--fs-s` 13,
+  `--fs-m` 14, `--fs-base` 15, `--fs-l` 16, `--fs-xl` 18, `--fs-2xl` 20 px. Keine Zwischenwerte wie 0.82 oder 0.9 rem
+  (am 1.1.2027 alle auf die nächste Stufe gelegt). Größere Überschriften und `clamp()`-Größen setzen ihre Größe
+  selbst. Ausgenommen sind der Rückblick (`wrapped/`, `stat-story.css`, `stats-recap.css`) und `error-boundary.css`.
 - **Mono** nur für Messwerte und Daten, mit gleich breiten Ziffern.
 
 ## Layout
@@ -183,12 +185,13 @@ Innenlinie (`inset 0 0 0 1px`, 6 % Weiß) die Spalten.
 
 ## Shapes
 
-Fortschrittsbalken 2 bis 4 px. Textknöpfe (`.primary`, `.secondary`, `.ghost`, `.pm-round`, `.eb button`,
+Ecken nur aus den Tokens in `styles.css`: `--r-bar` 2, `--r-row` 4, `--r-cover` 6, `--radius` 8, `--r-sheet` 12 px,
+`--r-pill` 999 px, dazu 50 % für Kreise. Dünne Balken dürfen halbe Höhe nehmen (1 oder 3 px). Fortschrittsbalken 2 bis 4 px. Textknöpfe (`.primary`, `.secondary`, `.ghost`, `.pm-round`, `.eb button`,
 `.px-outline`, `.follow`, `.pl-delete`, `.notice-action`; Schrift 600), Reiter und Chips sind Pillen (999 px). Karten, Felder,
 Menüs und Hinweise 8 px (`--radius`), Listenzeilen und Kacheln (Titelzeilen, `side-link`, Warteschlange, `atp-row`, `quick-tile`) 4 px wie bei Spotify, Sheets und Dialoge 12 px, Kreise (50 %) für Symbol- und Abspielknöpfe.
 Cover behalten ihre Radien (4 bis 6 px je Stelle), ebenso Chatblasen und Balken in Diagrammen. Die Fehlerseite
-(`error-boundary.css`) behält ihre Rückfallwerte, damit sie ohne Stylesheet lesbar bleibt. Eine Skala als Variablen
-gibt es noch nicht.
+(`error-boundary.css`) behält ihre Rückfallwerte, damit sie ohne Stylesheet lesbar bleibt. Runde Eingabezeilen
+(Antwort an Freunde, Reaktionen im Chat) sind Pillen; das mehrzeilige Chatfeld behält 22 px.
 
 ## Components
 
@@ -217,7 +220,9 @@ gibt es noch nicht.
 - **SongDNA-Netz:** Das Mausrad scrollt die Seite; Umschalt + Rad oder seitliches Wischen schiebt das Netz.
 - **Seitenleiste:** Einträge mit Symbol und Text, gedämpft; aktiver Eintrag weiß.
 
-- **Wochen-, Monats- und Jahresrückblick** (`StatStory.jsx`, `Recap.jsx`, `wrapped/`). Auf fast schwarzem Grund
+- **Wochen-, Monats- und Jahresrückblick** (`StatStory.jsx`, `Recap.jsx`, `wrapped/`). Eigene Bildsprache, gilt nur
+  dort. Woche und Monat schalten im Rückblick zwischen laufendem und vorigem Zeitraum um, das Vorjahr hat in der
+  Jahresansicht einen eigenen Einstieg (ab 1.1.2027). Auf fast schwarzem Grund
   bewegen sich farbige Höhenlinien mit feinen Säumen und Filmkorn. Beim Wechsel verformt sich das Feld. Eine Welle
   wechselt die Farbskala. Der Text steht in der ruhigen Fläche, in Archivo mit variabler Breite. Hochkant wandert
   er unter das Motiv, quer bekommt er eine eigene Spalte. Vorlesetexte behalten auch lange Namen vollständig.
@@ -254,7 +259,8 @@ gibt es noch nicht.
   Künstler, Genre) steht vorn in der Metazeile darunter, getrennt mit „·“.
 - **Do** am Handy beim Zurück die Seite bewegen (`backMotion.js`): Sie folgt dem Finger bis 90 % Größe, dahinter steht die
   echte vorige Seite, dann fliegt das Cover in seine Karte oder die Seite gleitet weg. Am PC und Tablet nicht.
-- **Don't** neue Hover-Bewegung per `scale()`; Zustände zeigen sich über Farbe. Offen (Symbolknöpfe, nicht Textknöpfe):
-  `top-home` und die Play-Knöpfe der Leiste vergrößern sich noch beim Hover (`spotify-desktop.css`,
-  `player-bar-desktop.css`); die laufende Songtextzeile am Handy wächst auf 1,08 (`player-phone.css`), das ist
-  Hervorhebung, kein Hover.
+- **Don't** Hover-Bewegung per `scale()`; Zustände zeigen sich über Farbe oder Helligkeit, auch bei `top-home` und den
+  Play-Knöpfen der Leiste (seit 1.1.2027). Die laufende Songtextzeile am Handy wächst auf 1,08 (`player-phone.css`), das
+  ist Hervorhebung, kein Hover. Gehobene Einträge beim Ziehen dürfen leicht wachsen.
+- **Don't** Schriftgrößen oder Ecken als freie Zahl setzen, wo es eine Stufe gibt. Großbuchstaben-Etiketten nur in
+  der Kopfzeile des großen Players am Handy (wie Spotify).

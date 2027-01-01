@@ -82,10 +82,10 @@
     display: block;
   }
   .side-nav:not(.collapsed) .side-lib.view-grid .card strong {
-    font-size: 0.9rem;
+    font-size: var(--fs-m);
   }
   .side-nav:not(.collapsed) .side-lib.view-grid .card small {
-    font-size: 0.8rem;
+    font-size: var(--fs-s);
   }
   /* Das Menü der Zeile: runder Knopf (32 px) innerhalb der Kachel oben rechts auf dem Cover, 8 px vom Coverrand.
      Nur bei Überfahren, Tastaturfokus oder offenem Menü sichtbar (Rechtsklick öffnet das Menü ebenfalls).
@@ -147,7 +147,7 @@ html:not(.touch) .grid:not(.rows) > .card > .liked-art {
   width: 100%;
   aspect-ratio: 1;
   margin-bottom: 0.45rem;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
 }
 
 /* Das × zum Aufheben der Auswahl: das Zeichen wird in der schmalen Pille nicht gestaucht */

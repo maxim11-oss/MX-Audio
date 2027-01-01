@@ -111,12 +111,12 @@
 .folder-art::before {
   inset: 3% 54% auto 0;
   height: 24%;
-  border-radius: 4px 6px 0 0;
+  border-radius: var(--r-row) var(--r-cover) 0 0;
 }
 .folder-art::after {
   inset: 11% 0 auto;
   height: 40%;
-  border-radius: 0 4px 0 0;
+  border-radius: 0 var(--r-row) 0 0;
 }
 .folder-in {
   position: absolute;
@@ -127,7 +127,7 @@
   grid-template-rows: 1fr 1fr;
   gap: 5%;
   padding: 8%;
-  border-radius: 4px;
+  border-radius: var(--r-row);
   background: #333;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
 }
@@ -135,7 +135,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--r-bar);
   background: rgb(255 255 255 / 0.08);
 }
 .folder-in img {
@@ -154,7 +154,7 @@
 }
 .grid:not(.rows) .folder-in,
 .side-lib.view-grid .folder-in {
-  border-radius: 6px;
+  border-radius: var(--r-cover);
 }
 
 .lib-folder-head {
@@ -174,20 +174,20 @@
   min-width: 0;
 }
 .lib-folder-head h3 {
-  font: 700 1.25rem/1.25 var(--body);
+  font: 700 var(--fs-2xl)/1.25 var(--body);
   letter-spacing: -0.02em;
 }
 .lib-folder-head p {
   margin: 0.1rem 0 0;
   color: var(--dim);
-  font-size: 0.86rem;
+  font-size: var(--fs-m);
 }
 .side-library .lib-folder-head {
   gap: 0.6rem;
   margin: 0.5rem 0.5rem 0.75rem 0;
 }
 .side-library .lib-folder-head h3 {
-  font-size: 1rem;
+  font-size: var(--fs-l);
 }
 .side-library .lib-folder-head > .folder-art {
   width: 40px;
@@ -219,7 +219,7 @@
     letter-spacing: -0.01em;
   }
   .grid.rows .lib-row .card :is(.cover:not(.round), .mix-art, .liked-art):not(.folder-art, .single) {
-    border-radius: 6px;
+    border-radius: var(--r-cover);
   }
   /* Zeile ist 72 px hoch, geschätzt waren 76: Die lange Liste rutschte beim Scrollen nach. Ohne auto: Der Browser
      merkt sich sonst die Höhe aus der anderen Ansicht und schätzt Raster wie Liste falsch */
@@ -254,7 +254,7 @@
 /* dragSort.js setzt transform; hier nur, wie das Gehobene aussieht. scale liegt daneben und stört es nicht. */
 [data-pin-id].dragging {
   z-index: 5;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--fixed-raised);
   opacity: 1;
   scale: 1.03;
@@ -268,7 +268,7 @@
 }
 .pl-list li.dragging {
   z-index: 2;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--fixed-raised);
   scale: 1.02;
   box-shadow: 0 14px 28px rgb(0 0 0 / 0.6);
@@ -296,7 +296,7 @@ html.touch .pl-list li button.pl-grip {
 @media (max-width: 760px) {
   /* Mosaik so groß und mit demselben Schatten wie das Cover eines Albums */
   .dd-head > .mix-art.list-art {
-    border-radius: 6px;
+    border-radius: var(--r-cover);
   }
   /* Zurück bleibt beim Scrollen oben stehen, darunter kommt die Leiste mit Titel und Play. Gleiche Werte wie auf der
      Albumseite, damit beide Seiten sich gleich verhalten. */
@@ -336,7 +336,7 @@ html.touch .pl-list li button.pl-grip {
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    font-size: 1.05rem;
+    font-size: var(--fs-l);
     font-weight: 700;
     letter-spacing: -0.01em;
     color: #fff;
@@ -411,12 +411,12 @@ html.touch .pl-list li button.pl-grip {
     flex: 1;
     min-width: 0;
     margin: 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--ink) 12%, transparent);
   }
   .bib-tools .list-filter input {
     height: 44px;
-    font-size: 1rem;
+    font-size: var(--fs-l);
     font-weight: 500;
   }
   .bib-tools .pl-sort {
@@ -514,7 +514,7 @@ html:not(.touch) .music .pm-empty {
   min-height: 48px;
   margin-top: 1rem;
   padding: 0 1.6rem;
-  font-size: 1rem;
+  font-size: var(--fs-l);
 }
 @media (max-width: 760px) {
   /* Ohne Titel gibt es kein Bild zu zeigen: kleinere Fläche, damit der nächste Schritt gleich im Blick ist */
@@ -528,16 +528,16 @@ html:not(.touch) .music .pm-empty {
 
 /* ── 8. Zu Playlist hinzufügen ─────────────────────────────────────────────── */
 .atp-header .atp-title {
-  font-size: 1.125rem;
+  font-size: var(--fs-xl);
   letter-spacing: -0.01em;
   color: var(--atp-ink);
 }
 .atp-header .atp-what {
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
 }
 .atp-art > *,
 .atp-art .mix-art {
-  border-radius: 4px;
+  border-radius: var(--r-row);
 }
 .atp-liked.liked-art:not(.plain) {
   width: 100%;

@@ -18,7 +18,7 @@
   width: 100%;
   padding: 1rem 1rem 1.1rem;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--panel-2);
   color: var(--ink);
   text-align: left;
@@ -30,7 +30,7 @@
   width: 92px;
   height: 92px;
   margin-bottom: 0.9rem;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.7);
 }
 .top-result.round .top-result-main .cover {
@@ -50,7 +50,7 @@
   display: block;
   margin: 0.4rem 3.6rem 0 0;
   color: var(--dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
   overflow-wrap: anywhere;
 }
 .top-result-play {
@@ -82,7 +82,7 @@
 }
 .artist-about {
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--panel-2);
 }
 .artist-about .cover {
@@ -98,7 +98,7 @@
   margin: 0;
   padding: 1rem 1rem 0;
   color: var(--dim);
-  font-size: 0.95rem;
+  font-size: var(--fs-base);
   line-height: 1.5;
   white-space: pre-line;
 }
@@ -158,7 +158,7 @@
     align-items: center;
     padding: 0 1rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: var(--panel-2);
     color: var(--ink);
   }

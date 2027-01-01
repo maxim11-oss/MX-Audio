@@ -58,7 +58,7 @@
     place-items: center;
     width: 64px;
     height: 64px;
-    border-radius: 12px;
+    border-radius: var(--r-sheet);
     background: #2a2a2a;
     color: #fff;
     font: 700 2rem/1 var(--body);
@@ -101,10 +101,10 @@
     min-height: 34px;
     padding: 0 0.95rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--ink) 10%, transparent);
     color: var(--ink);
-    font: 500 0.88rem var(--body);
+    font: 500 var(--fs-m) var(--body);
   }
   .set-jump button[aria-current] {
     background: var(--ink);
@@ -137,7 +137,7 @@
     padding-block: 1.05rem;
   }
   .set-text strong {
-    font-size: 1rem;
+    font-size: var(--fs-l);
   }
   label.set-row {
     cursor: pointer;

@@ -120,7 +120,7 @@
   .view-artist .artist-head.artist-head .detail-meta {
     margin: 0.7rem 0 0;
     color: rgb(255 255 255 / 0.82);
-    font-size: 0.9rem;
+    font-size: var(--fs-m);
   }
   .view-artist .artist-head.artist-head .actions {
     /* Das erste Zeichen (24 px in 44 px Tippfläche) steht auf der Kante des Namens */
@@ -172,7 +172,7 @@
     min-width: 0;
     overflow: hidden;
     color: #fff;
-    font-size: 1.05rem;
+    font-size: var(--fs-l);
     font-weight: 700;
     letter-spacing: -0.01em;
     text-overflow: ellipsis;
@@ -329,7 +329,7 @@
 .wanted-head.wanted-head .album-facts {
   margin-top: 0.6rem;
   font-family: var(--body);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
   letter-spacing: 0;
 }
 /* Der gesuchte Titel ist hervorgehoben, aber nicht grün: Grün heißt „läuft gerade“ */
@@ -353,7 +353,7 @@ html:root .music .wanted-tracks.wanted-tracks.has-hit li:not(.on) strong {
     min-height: 48px;
     margin: 0;
     padding: 0 1.4rem;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
   }
   .view-wanted .wanted-head.wanted-head .actions > .primary .btn-text {
     display: inline;

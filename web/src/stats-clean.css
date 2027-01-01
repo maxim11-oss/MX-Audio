@@ -28,7 +28,7 @@
   border: 0;
   background: none;
   color: var(--dim);
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   font-weight: 700;
 }
 html:not(.touch) .stats .stat-block > header .ghost:hover {
@@ -88,11 +88,11 @@ html:not(.touch) .stats .bars button:hover i {
   min-width: 0;
 }
 .stats .taste-head strong {
-  font-size: 1.1rem;
+  font-size: var(--fs-xl);
 }
 .stats .taste-head small {
   color: var(--dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
 }
 .stats .taste p {
   margin: 0;
@@ -102,7 +102,7 @@ html:not(.touch) .stats .bars button:hover i {
   margin-inline: -0.6rem;
 }
 .stats .taste-top {
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
 }
 .stats .taste .chips button {
   max-width: 100%;
@@ -112,9 +112,9 @@ html:not(.touch) .stats .bars button:hover i {
   height: 32px;
   padding: 0 0.875rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--panel-2);
-  font-size: 0.875rem;
+  font-size: var(--fs-m);
   font-weight: 500;
 }
 html:not(.touch) .stats .taste .chips button:hover {

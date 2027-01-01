@@ -30,7 +30,7 @@ html:not(.touch) ::-webkit-scrollbar-corner {
 }
 html:not(.touch) ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--r-cover);
   background-clip: padding-box;
   background-color: transparent;
   min-height: 40px;

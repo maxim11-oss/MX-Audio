@@ -37,7 +37,7 @@
     left: 50%;
     width: 3px;
     margin-left: -1.5px;
-    border-radius: 2px;
+    border-radius: var(--r-bar);
     background: transparent;
     transition: background var(--m-fast) var(--m-ease-out);
   }
@@ -56,7 +56,7 @@
     width: 4px;
     height: 48px;
     margin: -24px 0 0 -2px;
-    border-radius: 2px;
+    border-radius: var(--r-bar);
     background: rgb(255 255 255 / 0.32);
   }
   html.touch .side-grip:hover::after {
@@ -98,7 +98,7 @@
   html .shell.shell.side-dragging > .side > .side-nav {
     width: var(--side-live);
     overflow: hidden;
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: var(--bg);
     box-shadow: 8px 0 24px -8px rgb(0 0 0 / 0.7);
     animation: none;

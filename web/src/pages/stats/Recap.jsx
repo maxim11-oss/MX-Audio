@@ -10,6 +10,8 @@ import { Cover } from '../../Cover.jsx';
 import Dialog from '../../Dialog.jsx';
 import { Icon } from '../../icons.jsx';
 import { playsText } from '../../format.js';
+import { api } from '../../api.js';
+import { loadStats } from './retry.js';
 import { calm as prefersCalm } from '../../util.js';
 import Art from '../../Art.jsx';
 import { NONE } from './common.js';
@@ -135,15 +137,19 @@ function RecapView({ recap, onClose, owner = null }) {
   );
 }
 
-// Die Jahresansicht hat bereits beide Datenquellen geladen.
-export function RecapEntry({ data, fm }) {
+// Letzter Tag des Vorjahres, 12 Uhr (recapDays zählt Kalendertage)
+const lastYearEnd = () => new Date(new Date().getFullYear() - 1, 11, 31, 12);
+
+// Die Jahresansicht hat bereits beide Datenquellen geladen. last: das abgeschlossene Vorjahr statt des laufenden Jahres
+export function RecapEntry({ data, fm, last = false }) {
   const [shown, setShown] = useState(null);
-  useEffect(() => { void storyExtras('year'); }, []);
+  const range = last ? 'lastYear' : 'year';
+  useEffect(() => { void storyExtras(range); }, [range]);
   const start = async () => {
-    const { territory, server, summit, producer, obsession } = await storyExtras('year');
+    const { territory, server, summit, producer, obsession } = await storyExtras(range);
     setShown({ ...recap, territory, server, summit, producer, obsession });
   };
-  const recap = useMemo(() => (data && (data.plays > 0 || fm?.artists?.length > 0) ? buildRecap(data, fm) : null), [data, fm]);
+  const recap = useMemo(() => (data && (data.plays > 0 || fm?.artists?.length > 0) ? buildRecap(data, fm, last ? lastYearEnd() : undefined) : null), [data, fm, last]);
   // Stabile Liste: Ein neues Feld je Zeichnen ließ useLibraryImages bei jedem Durchgang neu suchen
   const topArtist = useMemo(() => (recap ? recap.artists.slice(0, 1) : NONE), [recap]);
   const top = useLibraryImages('artists', topArtist);
@@ -158,14 +164,34 @@ export function RecapEntry({ data, fm }) {
           </span>
         )}
         <span className="recap-entry-text">
-          <strong>Dein Jahr in Musik</strong>
-          <small>{new Date().getFullYear()} · Rückblick starten</small>
+          <strong>{last ? `Dein Jahr ${lastYearEnd().getFullYear()}` : 'Dein Jahr in Musik'}</strong>
+          <small>{last ? 'Das ganze Vorjahr · Rückblick starten' : `${new Date().getFullYear()} · Rückblick starten`}</small>
         </span>
         <Icon name="play" size={24} />
       </button>
       {shown && <RecapView recap={shown} onClose={() => setShown(null)} />}
     </>
   );
+}
+
+// Das Vorjahr lädt seine Zahlen selbst: Die Jahresansicht zeigt das laufende Jahr, und das ist im Januar noch fast leer.
+// fmOn: Last.fm zählt mit (derselbe Schalter wie im Kopf der Statistik)
+export function LastYearEntry({ fmOn }) {
+  const [loaded, setLoaded] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      loadStats(() => api('/music/stats?range=lastYear'), () => alive),
+      fmOn ? api('/lastfm/overview?days=year&before=1').catch(() => null) : null,
+    ])
+      // Ältere Vergleichsdienste antworten bei einem unbekannten Zeitraum mit 30 Tagen: dann kein Knopf
+      .then(([data, fm]) => alive && String(data?.range) === 'lastYear' && setLoaded({ data, fm: fm && !fm.error ? fm : null }))
+      .catch((err) => console.warn('Vorjahr:', err));
+    return () => {
+      alive = false;
+    };
+  }, [fmOn]);
+  return loaded ? <RecapEntry data={loaded.data} fm={loaded.fm} last /> : null;
 }
 
 // Ein im Chat geschickter Rückblick eines Freundes (Chat.jsx lädt das hier erst beim Öffnen)

@@ -97,7 +97,7 @@
   outline-offset: 3px;
 }
 .dna-node .dna-face.square .cover {
-  border-radius: 6px;
+  border-radius: var(--r-cover);
 }
 .dna-node.hub .dna-face > * {
   outline: 3px solid var(--dna-light);
@@ -115,7 +115,7 @@ button.dna-node:focus-visible .dna-face {
   border-radius: 50%;
 }
 button.dna-node:focus-visible .dna-face.square {
-  border-radius: 6px;
+  border-radius: var(--r-cover);
 }
 
 /* Ast: Künstler ein kräftiger Strich, Text und Komposition gepunktet, Produktion doppelt, Samples eine Welle (Net.jsx) */
@@ -179,17 +179,17 @@ button.dna-node:focus-visible .dna-face.square {
   text-wrap: balance;
 }
 .dna-label strong {
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
   font-weight: 700;
   line-height: 1.2;
 }
 .dna-node.hub strong {
-  font-size: 1.05rem;
+  font-size: var(--fs-l);
 }
 .dna-label small {
   margin-top: 0.15rem;
   color: var(--dim);
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
   line-height: 1.25;
 }
 
@@ -244,7 +244,7 @@ button.dna-node:focus-visible .dna-face.square {
   position: relative;
   margin-top: -3.4rem;
   color: var(--ink);
-  font-size: 1rem;
+  font-size: var(--fs-l);
 }
 /* Verlässlich antippbar: „Erneut versuchen“ */
 .dna-state .widget-note .link {

@@ -17,7 +17,7 @@
   min-width: 0;
   padding: 12px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--panel-2);
   color: #fff;
   text-align: left;
@@ -58,7 +58,7 @@
   height: 70%;
   aspect-ratio: 1;
   transform: rotate(18deg);
-  border-radius: 5px;
+  border-radius: var(--r-row);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.38), 0 1px 3px rgb(0 0 0 / 0.3);
   overflow: hidden;
   background: rgb(0 0 0 / 0.2);
@@ -103,7 +103,7 @@
     padding: 16px;
   }
   .gt-tile strong {
-    font-size: 20px;
+    font-size: var(--fs-2xl);
   }
 }
 
@@ -129,7 +129,7 @@
     height: 64px;
     min-width: 0;
     overflow: hidden;
-    border-radius: 4px;
+    border-radius: var(--r-row);
     background: var(--white-07);
     transition: background var(--m-base) var(--m-ease-out);
   }
@@ -160,7 +160,7 @@
     -webkit-line-clamp: 2;
     overflow: hidden;
     color: #fff;
-    font-size: 16px;
+    font-size: var(--fs-l);
     font-weight: 700;
     line-height: 1.25;
     /* Nur Wörter trennen, die allein nicht in die Zeile passen */
@@ -209,7 +209,7 @@
   .hs-all {
     flex: none;
     color: var(--dim);
-    font-size: 14px;
+    font-size: var(--fs-m);
     font-weight: 600;
   }
   .hs-all:hover,
@@ -238,7 +238,7 @@
   .hs-shelf .card-wrap,
   .hs-shelf .mix {
     padding: 12px;
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: transparent;
     transition: background var(--m-slow) var(--m-ease-out);
   }
@@ -262,14 +262,14 @@
   }
   .hs-shelf .card strong,
   .hs-shelf .mix strong {
-    font-size: 16px;
+    font-size: var(--fs-l);
     font-weight: 700;
     color: #fff;
   }
   .hs-shelf .card small,
   .hs-shelf .mix small {
     color: var(--dim);
-    font-size: 14px;
+    font-size: var(--fs-m);
   }
 
   /* Abspielknopf: gleitet unten rechts im Cover herein */

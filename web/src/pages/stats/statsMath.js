@@ -170,7 +170,8 @@ export function recapImage(kind, entry) {
 }
 
 // Aus den beiden Quellen die Zahlen für die Karten. Fehlendes bleibt null/leer, die Karte entfällt dann.
-export function buildRecap(data, fm) {
+// now: letzter Tag des Rückblicks (beim Vorjahr der 31. Dezember)
+export function buildRecap(data, fm, now = new Date()) {
   const { artists, albums } = mergedNames(data, fm);
   const server = mergeVersions(data.topTracks, (t) => t.item).map((t) => ({ name: t.item.Name, artist: t.item.Artists?.[0] || t.item.AlbumArtist || '', plays: t.plays, item: t.item }));
   const lastfm = (fm?.tracks || []).map((t) => {
@@ -185,7 +186,7 @@ export function buildRecap(data, fm) {
   const genres = [...genreCount].sort((a, b) => b[1] - a[1]).slice(0, 3);
 
   // Aktivster Monat und Wochentag aus der Hörzeit je Tag
-  const { weekdays, months, streak, count, daily, best, period } = recapDays(data.perDay);
+  const { weekdays, months, streak, count, daily, best, period } = recapDays(data.perDay, now);
   const listened = listenSeconds(data.seconds || 0, data.plays, fm?.plays);
   const bestMonth = [...months].sort((a, b) => b[1] - a[1])[0];
   const bestDay = weekdays.reduce((best, seconds, i) => (seconds > weekdays[best] ? i : best), 0);

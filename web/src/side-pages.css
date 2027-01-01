@@ -57,7 +57,7 @@
   font-weight: 600;
 }
 .connect-trouble .dim {
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
 }
 /* Ein langer Servername kürzt sich, statt das Formular breiter als den Bildschirm zu machen */
 .connect-found .secondary {
@@ -81,7 +81,7 @@ html.touch .widget-note .link {
 /* ── Musik anfragen ────────────────────────────────────────── */
 .music .request-lead {
   padding-top: 0.5rem;
-  font-size: 0.95rem;
+  font-size: var(--fs-base);
 }
 .downloads .download-problem.download-problem {
   color: var(--bad);
@@ -143,7 +143,7 @@ dialog.picker.import[open] {
 }
 .import-field .primary {
   justify-self: start;
-  font-size: 1rem;
+  font-size: var(--fs-l);
 }
 .import-field:has(input:focus-visible) .primary {
   outline: 2px solid var(--channel);
@@ -210,7 +210,7 @@ dialog.picker.keys[open] {
   width: min(44rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 4rem);
   margin: auto;
-  border-radius: 12px;
+  border-radius: var(--r-sheet);
 }
 /* Beim Öffnen steht der Fokus auf dem Fenster selbst (Dialog.jsx, focusSelf): kein Ring um das ganze Fenster */
 dialog.picker.keys:focus {
@@ -230,7 +230,7 @@ dialog.picker.keys:focus {
 .keys h3 {
   margin: 0 0 0.35rem;
   color: var(--dim);
-  font: 600 0.85rem/1.3 var(--body);
+  font: 600 var(--fs-m)/1.3 var(--body);
 }
 .keys .shortcuts.shortcuts {
   gap: 0;
@@ -247,7 +247,7 @@ dialog.picker.keys:focus {
 }
 .keys .shortcuts dt {
   color: var(--ink);
-  font: 600 0.9rem/1.4 var(--body);
+  font: 600 var(--fs-m)/1.4 var(--body);
 }
 .keys .shortcuts dd {
   color: var(--dim);
