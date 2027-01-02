@@ -292,6 +292,8 @@ html.touch .set-pc.set-pc .set-accent-auto {
   }
   /* „Schema“ in der ersten Zeile, darunter die Farben in einer Reihe */
   dialog.settings .set-body .set-accents {
+    /* Ohne feste Breite zählt auto-fill nur eine Spalte, und die Farben stehen untereinander */
+    width: 100%;
     grid-template-columns: repeat(auto-fill, 44px);
     justify-items: start;
   }

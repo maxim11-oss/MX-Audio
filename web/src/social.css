@@ -859,3 +859,40 @@ dialog.wrapped-zoom { padding: 0; border: none; background: transparent; max-hei
 .soc-me {
   margin-top: 1rem;
 }
+
+/* Anhängen am Handy: Blatt mit fester Höhe, damit es beim Tippen nicht springt; nur die Treffer scrollen */
+.soc-attach-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  height: 75dvh;
+  min-height: 0;
+  padding: 0.75rem 1.25rem 0.5rem;
+}
+.soc-attach-sheet h2 {
+  font: 700 var(--fs-2xl)/1.25 var(--body);
+  letter-spacing: -0.02em;
+}
+.soc-attach-sheet .tabs,
+.soc-attach-sheet > .ghost {
+  align-self: flex-start;
+}
+.soc-attach-sheet > .ghost {
+  min-height: 44px;
+}
+.soc-attach-sheet .soc-pick {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.soc-attach-sheet .soc-pick-search {
+  flex: none;
+}
+.soc-attach-sheet .soc-pick-list {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

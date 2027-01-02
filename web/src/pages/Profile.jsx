@@ -74,6 +74,8 @@ export default function Profile({ id, single, full, onBack, onMessage, onGone, o
           <Icon name="back" size={22} />
         </button>
       )}
+      {/* Nur am Handy, sobald der große Name hinausgescrollt ist (profile-spotify.css) */}
+      {(single || full) && onBack && profile && <strong className="prof-top-name" aria-hidden="true">{profile.name}</strong>}
     </header>
   );
 

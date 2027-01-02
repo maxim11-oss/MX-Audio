@@ -23,6 +23,7 @@ const { default: Chat } = await loadWith('pages/Chat.jsx', {
   'narrow.js': 'export const useNarrow = () => globalThis.__chat.handheld;',
   'offline.js': none('loadPlaylist'),
   'playlistArt.jsx': none('PlaylistArt'),
+  'PlaylistDialogs.jsx': none('PlaylistSheet'),
   'player.jsx': `${none('toTrack', 'usePlayerValue')}\nexport const usePlayerActions = () => null;`,
   'ShareSheet.jsx': none('Avatar', 'ItemPicker', 'shareErrorText'),
   'social.js': `${none('createShare', 'loadMe', 'loadOlder', 'loadWrapped', 'markChatNoticeSeen', 'refreshLists', 'revokeShare', 'sendPlaylist', 'sendReaction', 'sendTrack')}

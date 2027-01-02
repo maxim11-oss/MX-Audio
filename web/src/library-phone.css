@@ -19,6 +19,11 @@
   .music:has(> div:not([hidden]) > .tabs.shelf) > .music-head > :is(.profile-btn, .icon-btn) {
     pointer-events: auto;
   }
+  /* Immer 1 px Scrollweg: Wird die Liste kürzer als der Bildschirm (Ordner öffnen, Chip wählen), steht die
+     Bildlauf-Zeitleiste sonst still, und Titel, Lupe und Plus bleiben ausgeblendet */
+  .music:has(> div:not([hidden]) > .tabs.shelf) {
+    min-height: calc(100% + 1px);
+  }
   @supports (animation-timeline: scroll()) {
     .music:has(> div:not([hidden]) > .tabs.shelf) > .music-head > :is(.head-title, .icon-btn) {
       animation: lib-head-out linear both;

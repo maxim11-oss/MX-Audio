@@ -7,6 +7,16 @@
 
 export const NEWS = [
   {
+    version: '0.10.34',
+    date: '2027-01-02',
+    items: [
+      'Handy: Hinter „Start“, „Suche“ und „Bibliothek“ scheint keine Schrift der Seite mehr durch. Hinweise wie „hinzugefügt“ stehen in voller Breite direkt über der Leiste oder dem Mini-Player.',
+      'Ordner in der Bibliothek öffnen immer oben, und danach stehst du wieder an der alten Stelle. Am Handy bleiben dabei Titel, Lupe und Plus sichtbar.',
+      'Handy: Beim Scrollen im Profil steht oben ein Streifen mit dem Namen. Titel und Playlists hängst du im Chat über ein Blatt von unten an.',
+      'Handy: Die Akzentfarben in den Einstellungen stehen wieder nebeneinander.',
+    ],
+  },
+  {
     version: '0.10.33',
     date: '2027-01-01',
     items: [

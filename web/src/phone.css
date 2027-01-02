@@ -418,7 +418,8 @@
     border-radius: var(--r-pill);
   }
   /* Durchsichtig: Die Seite scheint durch einen Verlauf ins Schwarze. Er reicht hinter den Mini-Player hinauf und fährt mit
-     der Leiste mit. Hinter Symbolen und Namen ist er dicht genug, dass sie auch über hellen Covern lesbar bleiben. */
+     der Leiste mit. Hinter Symbolen und Namen ist er fast deckend: Mit 84 % standen Überschriften der Seite lesbar
+     hinter „Start“ und „Suche“. Erst darüber läuft er aus. */
   .bottom-nav {
     border-top: 0;
     background: none;
@@ -428,7 +429,7 @@
     position: absolute;
     z-index: -1;
     inset: calc(-1 * var(--bar-room, 0px) - 1.75rem) 0 0;
-    background: linear-gradient(to top, rgb(0 0 0 / 0.96), rgb(0 0 0 / 0.84) calc(3.75rem + env(safe-area-inset-bottom, 0px)), rgb(0 0 0 / 0));
+    background: linear-gradient(to top, var(--bg) calc(2.5rem + env(safe-area-inset-bottom, 0px)), rgb(0 0 0 / 0.94) calc(3.6rem + env(safe-area-inset-bottom, 0px)), rgb(0 0 0 / 0));
     pointer-events: none;
   }
 }

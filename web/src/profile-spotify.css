@@ -420,3 +420,53 @@ html:not(.touch) .prof .prof-duo .prof-now:hover {
 .px > .prof-state {
   padding-top: 4.5rem;
 }
+
+/* Handy: Der Zurück-Pfeil lag beim Scrollen frei über Überschriften und Covern. Sobald der große Name hinausläuft,
+   blendet hinter dem Pfeil ein Streifen in der Farbe des Profils ein, mit dem Namen (wie bei Album und Playlist). */
+.prof-top-name {
+  display: none;
+}
+@media (max-width: 760px) {
+  @supports (animation-timeline: scroll()) and (timeline-scope: --prof) {
+    .prof.px {
+      timeline-scope: --prof;
+    }
+    .prof.px .prof-body {
+      scroll-timeline: --prof block;
+    }
+    .prof.px .prof-top {
+      gap: 0.5rem;
+      pointer-events: none;
+    }
+    .prof.px .prof-top > .icon-btn {
+      pointer-events: auto;
+    }
+    .prof.px .prof-top::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: -6rem auto -0.5rem -0.75rem;
+      width: 100cqi;
+      background: color-mix(in srgb, var(--px-tint, var(--tint-none)) 70%, var(--bg));
+    }
+    .prof-top-name {
+      display: block;
+      overflow: hidden;
+      max-width: calc(100cqi - 6rem);
+      font: 700 var(--fs-l)/1.25 var(--body);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .prof.px .prof-top::before,
+    .prof-top-name {
+      animation: prof-top-in linear both;
+      animation-timeline: --prof;
+      animation-range: 9rem 12rem;
+    }
+  }
+}
+@keyframes prof-top-in {
+  from {
+    opacity: 0;
+  }
+}

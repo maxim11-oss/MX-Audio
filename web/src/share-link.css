@@ -4,7 +4,8 @@
 }
 .share-link :is(.soc-note, .soc-error) {
   margin: 0;
-  padding: 0.25rem 0.25rem 0.5rem;
+  /* bündig mit der Zeile darüber (.pm-pick-row) */
+  padding: 0.25rem 0.75rem 0.5rem;
   font-size: var(--fs-s, 13px);
 }
 .share-link-icon {

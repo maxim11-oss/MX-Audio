@@ -161,6 +161,24 @@ dialog.sheet-host.closing::backdrop {
 }
 
 @media (max-width: 760px) {
+  /* So breit wie der Mini-Player und knapp darüber. Vorher blieb dem Text nur die halbe Breite (left: 50 %), und ein
+     Satz brach auf drei Zeilen um. Ohne Mini-Player steht der Hinweis direkt über der Leiste unten. */
+  .notice-toast {
+    right: 0.5rem;
+    bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+    left: 0.5rem;
+    max-width: none;
+    transform: translate(0, 8px);
+  }
+  :is(.has-player, .has-remote-bar) .notice-toast {
+    bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  .notice-toast.show {
+    transform: none;
+  }
+  .notice-toast.has-action {
+    justify-content: space-between;
+  }
   /* ── Titelzeile nach rechts wischen: grüne Fläche mit Warteschlangen-Symbol dahinter ──
      (überschreibt den Texthinweis aus app.css; die Fläche hängt links an der verschobenen Zeile) */
   /* content-visibility: auto schneidet alles ab, was über die Zeile hinausragt; beim Wischen darf die Fläche heraus */
@@ -221,6 +239,11 @@ dialog.sheet-host.closing::backdrop {
   .notice-toast {
     transform: translate(-50%, 0);
     transition: opacity var(--m-base) linear;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .notice-toast {
+    transform: none;
   }
 }
 

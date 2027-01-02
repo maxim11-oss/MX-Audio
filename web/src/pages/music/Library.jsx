@@ -1,5 +1,5 @@
 // Deine Bibliothek (Seitenleiste und Handy) und die Playlist-Ansicht
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DOWNLOADS_FROM, FAVORITES_FROM, fromEntry, fromPlaylist } from '../../playsFrom.js';
 import { isNative, jf } from '../../api.js';
 import { storeText } from '../../player/storage.js';
@@ -126,6 +126,20 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
     };
     window.addEventListener('app:close-panel', onBack);
     return () => window.removeEventListener('app:close-panel', onBack);
+  }, [openFolder]);
+  // Ein Ordner beginnt oben, die Bibliothek steht danach wieder an ihrer alten Stelle
+  const folderEnd = useRef(null);
+  const folderFrom = useRef(0);
+  const openFolderAt = (id) => {
+    folderFrom.current = folderEnd.current?.closest('.side-lib, .page-wrap')?.scrollTop || 0;
+    setFolderOpen(id);
+  };
+  const shownFolder = useRef(openFolder);
+  useLayoutEffect(() => {
+    if (shownFolder.current === openFolder) return;
+    shownFolder.current = openFolder;
+    const box = folderEnd.current?.closest('.side-lib, .page-wrap');
+    if (box) box.scrollTop = openFolder ? 0 : folderFrom.current;
   }, [openFolder]);
   const [details, setDetails] = useState(() => new Map()); // Kennung -> Jellyfin-Eintrag (null: gibt es nicht mehr)
   const missing = library.filter((e) => e.type !== 'playlist' && e.type !== 'folder' && !details.has(e.id)).map((e) => e.id);
@@ -352,7 +366,7 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
   const rowCover = side ? (shape === 'grid' ? 200 : 96) : layout === 'grid' ? 240 : 128;
   const restRow = (entry, i) =>
     entry.type === 'folder' ? (
-      <LibRow key={`folder-${entry.id}`} row={i} entry={entry} open={open} onClick={() => setFolderOpen(entry.id)} coverSize={rowCover} bare={bare} />
+      <LibRow key={`folder-${entry.id}`} row={i} entry={entry} open={open} onClick={() => openFolderAt(entry.id)} coverSize={rowCover} bare={bare} />
     ) : (
       <LibRow
         key={`${entry.type}-${entry.id}`}
@@ -393,8 +407,9 @@ export function YourLibrary({ open, filter: outerFilter, side = false, current, 
       {railOn && letters.length > 4 && <AlphaRail letters={letters} find={(letter) => reveal(initials.get(letter))} />}
       {q && !pinnedShown.length && !rest.length && <p className="widget-note">In deiner Bibliothek gibt es nichts zu „{query.trim()}“.</p>}
       {/* Leerzustand wie bei Spotify; solange Alben und Künstler noch laden (missing), wäre er falsch */}
-      {openFolder && !q && !rest.length && <p className="widget-note lib-empty">Hier liegt noch keine Playlist. Halte eine Playlist gedrückt oder klick sie mit rechts an und wähle „In Ordner verschieben …“.</p>}
+      {openFolder && !q && !rest.length && <p className="widget-note lib-empty">Hier liegt noch keine Playlist. {side ? 'Klick eine Playlist mit rechts an' : 'Halte eine Playlist gedrückt'} und wähle „In Ordner verschieben …“.</p>}
       {!openFolder && !q && !rest.length && !missing.length && !pinnedShown.some((p) => !p.special) && <p className="widget-note lib-empty">{LIB_EMPTY[filter]}</p>}
+      <span ref={folderEnd} hidden />
     </>
   );
 }

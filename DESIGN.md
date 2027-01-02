@@ -172,6 +172,8 @@ der Inhalt auf einer abgerundeten Fläche (8 px Abstand, 8 px Radius), rechts �
 oder Warteschlange, unten die Player-Leiste. Kleinstes Fenster 980 × 640.
 
 Unter 761 px (Handy, Android-App): Leiste unten (Start, Suche, Bibliothek), Menü über das Konto-Zeichen oben links.
+Hinter Symbolen und Namen dieser Leiste ist der Verlauf deckend, erst darüber läuft er aus. Hinweise (`toast.js`) sind am Handy so
+breit wie der Mini-Player und stehen direkt darüber. Auswahlfenster kommen dort als Blatt von unten (`PlaylistSheet`).
 Tablets (Touch, ab 761 px) zeigen die PC-Anordnung mit Touch-Maßen (`tablet*.css`, Klasse `html.touch`).
 
 Die Startseite staffelt ihre Reihen nach Größe (Mixe, groß, mittel, klein; `Shelf size` in `HomeShelf.jsx`). Am Handy sind

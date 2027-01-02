@@ -16,6 +16,7 @@ import { Avatar, ItemPicker, shareErrorText } from '../ShareSheet.jsx';
 import { chatNoticeSeen, createShare, loadMe, loadOlder, loadWrapped, markChatNoticeSeen, openChat, refreshLists, revokeShare, sendPlaylist, sendReaction, sendText, sendTrack, socialErrorText, useChat, useMyProfile, useShares, useUnread } from '../social.js';
 import { useTint } from '../tint.js';
 import { notice } from '../toast.js';
+import { PlaylistSheet } from './music/PlaylistDialogs.jsx';
 import { dayLabel, sameGroup } from './chatTime.js';
 
 // Der Chat mit einem Freund. Text steht nur als React-Text (white-space: pre-wrap in social.css), nie als HTML und
@@ -631,6 +632,7 @@ function PlaylistCard({ m, mine, name, player, shares, open }) {
 
 // Song oder Playlist aus der eigenen Bibliothek anhängen
 function Attach({ friendId, name, onClose, onFail, stick }) {
+  const narrow = useNarrow();
   const [kind, setKind] = useState('track');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -652,29 +654,40 @@ function Attach({ friendId, name, onClose, onFail, stick }) {
       setBusy(false);
     }
   };
-  return (
-    <Dialog className="picker soc-attach" label="Anhängen" onClose={onClose} closeOnBackdrop>
-      <div className="picker-body">
-        <h2>An {name} anhängen</h2>
-        <div className="tabs" role="group" aria-label="Was anhängen">
-          <button aria-pressed={kind === 'track'} onClick={() => setKind('track')}>
-            Titel
-          </button>
-          <button aria-pressed={kind === 'playlist'} onClick={() => setKind('playlist')}>
-            Playlist
-          </button>
-        </div>
-        {kind === 'playlist' && <p className="soc-note">Die Playlist wird live geteilt: {name} sieht Änderungen und kann sie abspielen, aber nicht ändern. Du kannst die Freigabe jederzeit beenden.</p>}
-        {error && (
-          <p className="error soc-error" role="alert">
-            {error}
-          </p>
-        )}
-        <ItemPicker key={kind} kind={kind} onPick={pick} disabled={busy} />
-        <button className="ghost" onClick={onClose}>
-          Abbrechen
+  const body = (close) => (
+    <>
+      <h2>An {name} anhängen</h2>
+      <div className="tabs" role="group" aria-label="Was anhängen">
+        <button aria-pressed={kind === 'track'} onClick={() => setKind('track')}>
+          Titel
+        </button>
+        <button aria-pressed={kind === 'playlist'} onClick={() => setKind('playlist')}>
+          Playlist
         </button>
       </div>
+      {kind === 'playlist' && <p className="soc-note">Die Playlist wird live geteilt: {name} sieht Änderungen und kann sie abspielen, aber nicht ändern. Du kannst die Freigabe jederzeit beenden.</p>}
+      {error && (
+        <p className="error soc-error" role="alert">
+          {error}
+        </p>
+      )}
+      <ItemPicker key={kind} kind={kind} onPick={pick} disabled={busy} />
+      <button className="ghost" onClick={close}>
+        Abbrechen
+      </button>
+    </>
+  );
+  // Am Handy ein Blatt von unten wie „Zur Playlist hinzufügen“, am PC das Fenster
+  if (narrow) {
+    return (
+      <PlaylistSheet label="Anhängen" onClose={onClose}>
+        {(close) => <div className="soc-attach-sheet">{body(close)}</div>}
+      </PlaylistSheet>
+    );
+  }
+  return (
+    <Dialog className="picker soc-attach" label="Anhängen" onClose={onClose} closeOnBackdrop>
+      <div className="picker-body">{body(onClose)}</div>
     </Dialog>
   );
 }
