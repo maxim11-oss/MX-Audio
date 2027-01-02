@@ -256,6 +256,36 @@ test('Bibliothek: Erstfüllung aus Playlists und Angeheftetem, einmal je Konto, 
   assert.deepEqual(b.libraryIds(), ['allein']);
 });
 
+test('Ein Pin von einem anderen Gerät lädt hier nicht die alte Bibliothek hoch, auch wenn er zuerst ankommt', async (t) => {
+  const bench = createBench(t);
+  const b = await bench.gear('u1', SEEDED);
+  const stop = b.pins.startPinSync();
+  b.library.addToLibrary(album('alt'));
+  await bench.wait(3000);
+  // Nur die Pins kommen durch; die Bibliothek folgt später
+  b.broken = 'GET /library';
+  bench.elsewhere('library', [album('pin'), album('neu')]);
+  bench.elsewhere('pins', [album('pin')]);
+  await bench.wait(3000);
+  assert.deepEqual(b.pinIds(), ['pin']);
+  b.broken = null;
+  await bench.wait(125000);
+  assert.deepEqual(sorted(bench.account().library), ['neu', 'pin']);
+  assert.deepEqual(sorted(b.libraryIds()), ['neu', 'pin']);
+  stop();
+});
+
+test('Selbst Angeheftetes kommt in die Bibliothek und zum Konto', async (t) => {
+  const bench = createBench(t);
+  const a = await bench.gear('u1', SEEDED);
+  const stop = a.pins.startPinSync();
+  await bench.wait(3000);
+  a.pins.togglePin(album('pin'));
+  await bench.wait(3000);
+  assert.deepEqual(sorted(bench.account().library), ['pin']);
+  stop();
+});
+
 test('Bibliothek: Vom Server angelegte Playlists kommen aus der Ablage dazu', async (t) => {
   const bench = createBench(t);
   const a = await bench.gear('u1', SEEDED);

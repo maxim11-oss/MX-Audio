@@ -1,6 +1,6 @@
 import { jellyfinSession } from './native/files.js';
 import { idleLater } from './saveLater.js';
-import { store, stored } from './player/storage.js';
+import { noteAccount, store, stored } from './player/storage.js';
 import { IMAGE_TAG_CHANGED, imageTag, noteImageTags } from './imageTags.js';
 
 export { friendly } from './friendly.js';
@@ -291,6 +291,8 @@ async function send(path, { method = 'GET', body, timeout } = {}) {
     if (memoryKeep(path)) memoryPut(path, data);
     remember(path, data, asked);
   }
+  // Vor setReachable: Das schickt gleich die offline gehörten Titel hinaus, aber nur die dieses Kontos
+  if (path === '/music/status' || path === '/music/connect') noteAccount(data?.account, path === '/music/connect');
   // Nach erfolgreicher Anmeldung antwortet Jellyfin sicher; die Sperre vom Start sofort aufheben
   if (path === '/music/connect') {
     // Vielleicht ein anderes Konto: Keine gemerkte Antwort gilt mehr als frisch

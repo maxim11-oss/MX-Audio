@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { createAccountList } from './accountList.js';
-import { drainInbox, libraryList, startLibrary, syncLibrary } from './library.js';
+import { addToLibrary, drainInbox, libraryList, startLibrary, syncLibrary } from './library.js';
 import { onReturn } from './onReturn.js';
 import { afterFirstScreenIn } from './startGate.js';
 import { createPause } from './takt.js';
@@ -30,7 +30,10 @@ export const readPins = read;
 export function togglePin(entry) {
   const list = read();
   if (isPinned(list, entry.id)) write(list.filter((e) => e.id !== entry.id));
-  else write([...list, { type: entry.type, id: entry.id, name: entry.name, imageId: entry.imageId || null, sub: entry.sub || '' }]);
+  else {
+    write([...list, { type: entry.type, id: entry.id, name: entry.name, imageId: entry.imageId || null, sub: entry.sub || '' }]);
+    addToLibrary(entry);
+  }
 }
 
 // Die aktuelle Liste; folgt Änderungen aus jeder Ansicht

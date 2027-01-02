@@ -4,13 +4,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { flushReports } from '../web/src/player/offlineReports.js';
-import { LATER_KEY } from '../web/src/player/storage.js';
+import { ACCOUNT_KEY, LATER_KEY } from '../web/src/player/storage.js';
 
 test('Speicher voll, Netz wechselt zweimal: ein Beginn, ein Ende', async (t) => {
-  const song = { itemId: 'a'.repeat(32), positionMs: 180000, paused: false };
+  const song = { itemId: 'a'.repeat(32), positionMs: 180000, paused: false, account: 'x|a' };
   let saved = JSON.stringify([song]);
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: (key) => (key === LATER_KEY ? saved : null),
+    getItem: (key) => (key === LATER_KEY ? saved : key === ACCOUNT_KEY ? 'x|a' : null),
     setItem(key, value) {
       if (value.length > saved.length) throw Object.assign(new Error('voll'), { name: 'QuotaExceededError' });
       saved = value;

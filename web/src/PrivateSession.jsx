@@ -9,7 +9,7 @@ function toggle(on) {
   const run = on ? startPrivateSession() : endPrivateSession();
   run
     .then(() => notice(on ? `Private Sitzung bis ${timeOfDay(Date.now() + SESSION_HOURS * 60 * 60 * 1000)}` : 'Private Sitzung beendet', 2500))
-    .catch(() => notice('Das hat nicht geklappt.', 3000));
+    .catch((err) => notice(err.message, 8000));
 }
 
 // Eintrag im Kontomenü (PC)

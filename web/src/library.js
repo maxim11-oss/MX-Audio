@@ -14,7 +14,8 @@ import { createFolder, deleteFolder, FOLDER_ID, moveToFolder, newFolderId, renam
 // Namen und Cover stehen nicht in der Liste, die Bibliothek holt sie frisch von Jellyfin.
 //
 // Regeln:
-//  - Anheften fügt hinzu (Hören auf app:pins-changed); Entfernen löst auch das Anheften (removeFromLibrary).
+//  - Anheften an diesem Gerät fügt hinzu (togglePin in pins.js); ein Pin von einem anderen Gerät nicht, denn dessen Eintrag
+//    kommt mit der Bibliothek. Hier zählte er als eigene Änderung, und die alte Liste ersetzte die neue am Server. Entfernen löst auch das Anheften (removeFromLibrary).
 //  - Selbst angelegte oder importierte Playlists kommen von selbst hinein (addToLibrary beim Anlegen; was der Server
 //    anlegt, etwa die Spotify-Spiegelung, holt drainInbox über POST /music/library-inbox ab).
 //  - Erster Start je Konto: Die Bibliothek bekommt alle eigenen Playlists (ohne die Freigaben von Freunden) und alles
@@ -101,21 +102,6 @@ export function putInFolder(playlistId, folderId) {
 }
 
 // ── Kopplung ─────────────────────────────────────────────────
-// Neu Angeheftetes kommt in die Bibliothek. Nur was gegenüber dem letzten Stand neu ist, damit ein Pin, der von einem
-// anderen Gerät noch auf dem alten Stand steht, nicht Entferntes zurückbringt.
-function followPins() {
-  let known = new Set(readPins().map((p) => p.id));
-  const changed = (e) => {
-    const pins = e.detail || [];
-    for (const pin of pins) {
-      if (!known.has(pin.id) && TYPES.includes(pin.type)) addToLibrary(pin);
-    }
-    known = new Set(pins.map((p) => p.id));
-  };
-  window.addEventListener('app:pins-changed', changed);
-  return () => window.removeEventListener('app:pins-changed', changed);
-}
-
 // Gelöschte Playlists verschwinden auch aus der Bibliothek
 function followDeletes() {
   const changed = (e) => {
@@ -156,7 +142,7 @@ async function seedEntries() {
 // ── Abgleich mit dem Jellyfin-Konto ─────────────────────────
 export const syncLibrary = () => libraryList.sync().then(drainInbox);
 
-// Hört auf Angeheftetes und Playlists und gleicht beim Start und nach eigenen Änderungen ab (Takt und Rückkehr: pins.js)
+// Hört auf Playlists und gleicht beim Start und nach eigenen Änderungen ab (Takt und Rückkehr: pins.js)
 export function startLibrary() {
   // Mehrere Ereignisse kurz hintereinander (Hinzufügen samt Nachläufern) ergeben ein Abholen
   let timer = null;
@@ -165,7 +151,7 @@ export function startLibrary() {
     timer = setTimeout(drainInbox, 400);
   };
   window.addEventListener('app:playlists-changed', created);
-  const stops = [followPins(), followDeletes(), libraryList.start(900, syncLibrary)];
+  const stops = [followDeletes(), libraryList.start(900, syncLibrary)];
   return () => {
     window.removeEventListener('app:playlists-changed', created);
     clearTimeout(timer);

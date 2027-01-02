@@ -89,9 +89,9 @@ test('Fenster zu: Web sendet mit keepalive, Handy merkt sich die Meldung', () =>
 
 test('Offline-Warteschlange behält Wiederholungen und setzt nach 502 beim Ende fort', async (t) => {
   const { flushReports } = await import('../web/src/player/offlineReports.js');
-  const { laterReport, LATER_KEY } = await import('../web/src/player/storage.js');
+  const { ACCOUNT_KEY, laterReport, LATER_KEY } = await import('../web/src/player/storage.js');
   const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  const db = new Map();
+  const db = new Map([[ACCOUNT_KEY, 'x|a']]);
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: (key) => db.get(key) ?? null, setItem: (key, value) => db.set(key, value),
   } });

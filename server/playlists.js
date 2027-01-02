@@ -294,6 +294,14 @@ export function createPlaylists({ router, store, ask, jellyfin, fail, requireJel
     ready: () => Boolean(store.data.jellyfin),
     tracks: libraryTracks,
     all: async () => (await jellyfin(`/Items?userId=${store.data.jellyfin.userId}&includeItemTypes=Playlist&recursive=true`, 'GET', null, 30000))?.Items || [],
+    // Gehört die Playlist diesem Konto? Jellyfin nennt ihre Nutzer nur dem Eigentümer und Bearbeitern; nur er fehlt darin
+    own: async (id) => {
+      const res = await ask(`/Playlists/${id}/Users`, { timeout: 30000 });
+      if (res.status === 403 || res.status === 404) return false;
+      if (!res.ok) throw new Error(`Jellyfin meldet Fehler ${res.status}.`);
+      const users = await res.json();
+      return Array.isArray(users) && !users.some((user) => plain(user.UserId) === plain(store.data.jellyfin.userId));
+    },
     create: async (name, ids) => {
       const id = (await jellyfin('/Playlists', 'POST', { Name: name, Ids: ids, UserId: store.data.jellyfin.userId, MediaType: 'Audio', IsPublic: false }, 30000))?.Id;
       noteCreated(id);

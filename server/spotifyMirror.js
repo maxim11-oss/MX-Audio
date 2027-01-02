@@ -6,7 +6,7 @@ import { matchAll } from '../web/src/importLib.js';
 // App als „Nicht vorhanden“ an seinem Platz (store.data.imports wie beim Import von Hand) und wird bei Lidarr
 // angefragt. Kommt ein Titel später dazu, rückt er beim nächsten Lauf an seine Stelle.
 // Merkt sich in store.data.spotifyMirror:
-//   on, lists: { [Spotify-Id oder 'liked']: { playlistId, name, snapshot, gone } },
+//   on, lists: { [Spotify-Id oder 'liked']: { playlistId, name, snapshot, owner, gone } },   (owner: eigenes Konto, geprüft)
 //   requested: { [Künstler|Titel]: Zeitpunkt }, last: { at, … Zahlen, error }
 const EVERY = 3 * 60 * 60 * 1000;
 const LIKED = 'liked';
@@ -82,6 +82,12 @@ export function createSpotifyMirror({ store, spotify, music, requests, openExter
     return rest.length > 0 || extra.length > 0;
   }
 
+  // Eigene Playlist, die nachweislich aus dieser Spotify-Liste entstand (die Wunschliste nennt deren Id)
+  async function fromEarlierRun(key, existing) {
+    for (const { Id } of existing) if (store.data.imports?.[Id]?.spotify === key && (await music.playlists.own(Id))) return Id;
+    return null;
+  }
+
   async function run({ dry = false } = {}) {
     const s = state();
     const token = await spotify.token();
@@ -96,7 +102,7 @@ export function createSpotifyMirror({ store, spotify, music, requests, openExter
     }
     const library = await music.playlists.tracks(true);
     const existing = await music.playlists.all();
-    const byName = new Map(existing.map((p) => [sameName(p.Name), p.Id]));
+    const me = store.data.jellyfin.userId;
     const known = new Set(existing.map((p) => p.Id));
 
     const summary = { at: Date.now(), lists: 0, tracks: 0, found: 0, missing: 0, created: 0, changed: 0, requested: 0, skipped: [], dry };
@@ -126,23 +132,29 @@ export function createSpotifyMirror({ store, spotify, music, requests, openExter
       missingAll.push(...missing);
       if (dry) continue;
 
-      // Die Playlist: schon gespiegelt, sonst eine gleichnamige (etwa von einem früheren Import), sonst neu
+      // Die Playlist: schon gespiegelt, sonst eine aus einem früheren Lauf, sonst neu. Nie eine, die nur so heißt: Der
+      // Abgleich nähme alles heraus, was nicht bei Spotify steht.
       let playlistId = mine.playlistId;
       if (playlistId && !known.has(playlistId)) {
         // In der App gelöscht: merken und nicht wieder anlegen
         s.lists[list.key] = { ...mine, gone: true };
         continue;
       }
-      if (!playlistId) playlistId = byName.get(sameName(list.name));
+      // Nichts davon gefunden: weder anlegen noch eine gefüllte leeren
+      if (!ids.length) continue;
+      // Frühere Fassungen übernahmen nach dem Namen auch Playlists von Freunden: Die lässt der Lauf los
+      if (playlistId && mine.owner !== me && !(await music.playlists.own(playlistId))) playlistId = null;
+      if (!playlistId) playlistId = await fromEarlierRun(list.key, existing);
       if (!playlistId) {
-        if (!ids.length) continue;
         playlistId = await music.playlists.create(list.name, ids.slice(0, PORTION));
         if (!playlistId) continue;
         summary.created++;
         known.add(playlistId);
       }
+      // Gleich merken: Scheitert das Füllen, legt der nächste Lauf keine zweite an
+      s.lists[list.key] = { playlistId, name: list.name, snapshot: list.snapshot, owner: me };
+      store.save();
       if (await apply(playlistId, ids)) summary.changed++;
-      s.lists[list.key] = { playlistId, name: list.name, snapshot: list.snapshot };
       // Die ganze Wunschliste, damit die fehlenden Titel in der App an ihrem Platz stehen
       store.data.imports = {
         ...store.data.imports,

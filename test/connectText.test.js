@@ -23,10 +23,21 @@ test('Im Heimnetz wird der fehlende Port 8096 ergänzt', () => {
   assert.deepEqual(addressesToTry('192.168.1.50:8920'), ['http://192.168.1.50:8920']);
 });
 
-test('Im Internet zuerst https; mit http(s):// davor gilt genau das Eingegebene', () => {
-  assert.deepEqual(addressesToTry('musik.example.de'), ['https://musik.example.de', 'http://musik.example.de']);
+test('Im Internet nur https; mit http(s):// davor gilt genau das Eingegebene', () => {
+  assert.deepEqual(addressesToTry('musik.example.de'), ['https://musik.example.de']);
   assert.deepEqual(addressesToTry('http://192.168.1.50'), ['http://192.168.1.50']);
   assert.deepEqual(addressesToTry('HTTPS://musik.example.de'), ['https://musik.example.de']);
+});
+
+test('Ohne http:// davor gehen Name und Passwort nie unverschlüsselt ins Internet', () => {
+  for (const text of ['musik.example.de', 'musik.example.de:8096', 'musik.example.de/jellyfin', '93.184.216.34', '93.184.216.34:8096', '[2606:2800:220:1::1]:8096', 'fritz.box.example.de', '100.128.0.1']) assert.deepEqual(addressesToTry(text), [`https://${text}`], text);
+  assert.deepEqual(addressesToTry('http://musik.example.de'), ['http://musik.example.de']);
+  assert.match(connectTrouble(down('fetch failed'), 'https://musik.example.de').hint, /tipp http:\/\/ davor.*unverschlüsselt/);
+  assert.doesNotMatch(connectTrouble(down('fetch failed'), 'http://pc:8096').hint, /unverschlüsselt/);
+});
+
+test('Heimnetz und VPN gehen weiter ohne https', () => {
+  for (const host of ['localhost', 'nas', '10.0.0.5', '172.16.0.5', '192.168.1.50', '100.64.0.5', 'nas.local', 'nas.lan', 'nas.home', 'nas.internal', 'nas.intranet', 'nas.localdomain', 'nas.home.arpa', 'nas.fritz.box', '[fd00::5]']) assert.deepEqual(addressesToTry(host), [`http://${host}:8096`, `http://${host}`], host);
 });
 
 test('Hat Jellyfin geantwortet, wird keine zweite Adresse probiert', () => {

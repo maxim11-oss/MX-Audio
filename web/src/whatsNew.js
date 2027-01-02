@@ -7,6 +7,17 @@
 
 export const NEWS = [
   {
+    version: '0.10.35',
+    date: '2027-01-02',
+    items: [
+      'Die Spotify-Spiegelung fasst deine eigenen Playlists nicht mehr an, auch wenn sie genauso heißen wie eine Spotify-Liste. Findet sie keinen Titel, leert sie nichts.',
+      'Heftest du auf einem Gerät etwas an, überschreibt ein anderes Gerät nicht mehr deine Bibliothek mit einem alten Stand.',
+      'Die private Sitzung beginnt erst, wenn du für Freunde wirklich verborgen bist. Klappt das nicht, sagt die App es dir.',
+      'Offline gehörte Titel landen nach einem Kontowechsel nicht mehr beim falschen Konto.',
+      'Anmelden im Internet geht ohne vorangestelltes http:// nur noch verschlüsselt.',
+    ],
+  },
+  {
     version: '0.10.34',
     date: '2027-01-02',
     items: [

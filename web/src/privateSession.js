@@ -38,40 +38,47 @@ const until = (now) => (now && now.until > Date.now() ? now.until : 0);
 export const isPrivate = () => Boolean(until(session.get()));
 export const usePrivateSession = () => session.use(until);
 
-// Einschalten. Ohne Vergleichsdienst gibt es nichts zu verbergen außer Discord; das gilt trotzdem.
-export async function startPrivateSession() {
-  if (session.get()) {
-    put(extendSession(session.get()));
-    return;
-  }
-  let profile = null;
-  try {
-    profile = (await loadMe()) || null;
-  } catch {
-    // Dienst nicht erreichbar: nur Discord wird verborgen
-  }
-  put(beginSession(profile));
-  if (!profile) return;
-  try {
-    await saveMe({ showNow: false, showRecent: false });
-  } catch (err) {
-    // Nicht verborgen: dann auch keine Sitzung vortäuschen
-    put(null);
-    throw err;
-  }
-}
+const NOT_HIDDEN = 'Private Sitzung nicht gestartet: Der Dienst für Freunde hat nicht bestätigt, dass du verborgen bist. Freunde können weiter sehen, was du hörst. Versuch es gleich noch einmal.';
 
-export async function endPrivateSession() {
-  const ended = session.get();
-  if (!ended) return;
-  put(null);
-  if (!ended.restore) return;
+// Die Werte von vorher wieder einstellen
+async function showAgain(ended) {
   try {
     await saveMe({ showNow: ended.showNow, showRecent: ended.showRecent });
   } catch {
     // Dienst gerade weg: beim nächsten Start erneut versuchen
     save({ ...ended, until: 0 });
   }
+}
+
+// Einschalten. Die Sitzung beginnt erst, wenn der Dienst das Verbergen bestätigt hat; sonst wirft der Aufruf mit einer
+// Meldung. Ob der Dienst fehlt oder nur gerade nicht antwortet, lässt sich hier nicht unterscheiden.
+export async function startPrivateSession() {
+  if (session.get()?.restore) {
+    put(extendSession(session.get()));
+    return;
+  }
+  const profile = await loadMe().catch(() => null);
+  if (!profile) throw new Error(NOT_HIDDEN);
+  // Stehen noch Werte zum Wiederherstellen aus, gelten sie: Das Profil ist dann vielleicht schon verborgen
+  const open = readStored();
+  const next = beginSession(open?.restore ? open : profile);
+  // Endet die App vor der Bestätigung, stellt der nächste Start die Werte wieder her
+  save({ ...next, until: 0 });
+  const hidden = await saveMe({ showNow: false, showRecent: false }).catch(() => null);
+  if (hidden?.showNow !== false || hidden.showRecent !== false) {
+    // Vielleicht ging nur die Antwort verloren: zurückstellen, sonst bliebe man ohne Sitzung verborgen
+    forget(KEY);
+    await showAgain(next);
+    throw new Error(NOT_HIDDEN);
+  }
+  put(next);
+}
+
+export async function endPrivateSession() {
+  const ended = session.get();
+  if (!ended) return;
+  put(null);
+  if (ended.restore) await showAgain(ended);
 }
 
 // Beim Start: abgelaufene Sitzung beenden, laufende weiter planen

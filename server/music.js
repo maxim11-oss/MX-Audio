@@ -126,9 +126,11 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
 
   const router = express.Router();
 
+  // Server und Benutzer der Anmeldung, null ohne
+  const account = () => (store.data.jellyfin ? `${base()}|${store.data.jellyfin.userId}` : null);
   router.get('/status', (req, res) => {
     const jf = store.data.jellyfin;
-    res.json({ connected: Boolean(jf), userName: jf?.userName || null, server: base() });
+    res.json({ connected: Boolean(jf), userName: jf?.userName || null, server: base(), account: account() });
   });
 
   router.get('/discover', async (req, res) => {
@@ -165,7 +167,7 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const data = await upstream.json();
     store.data.jellyfin = { token: data.AccessToken, userId: data.User.Id, userName: data.User.Name };
     store.save();
-    res.json({ connected: true, userName: data.User.Name });
+    res.json({ connected: true, userName: data.User.Name, account: account() });
   });
 
   // Die ganze Bibliothek als schlanke Liste: für die Wiedergabezahlen über alle Versionen eines Songs (plays, unten) und
@@ -174,8 +176,8 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
   // nur noch um das, was sich seit dem letzten Stand geändert hat (server/versions.js).
   const versions = createVersions({
     storage: options.listStorage || (options.dataDir ? fileStorage(path.join(options.dataDir, 'versions.json')) : undefined),
-    // Server und Benutzer: nach einem Kontowechsel gilt eine fremde Liste nicht
-    who: () => (store.data.jellyfin ? `${base()}|${store.data.jellyfin.userId}` : null),
+    // Nach einem Kontowechsel gilt eine fremde Liste nicht
+    who: account,
     fetchItems: (params) => library('Items', params),
     enrich: (data) => credits.enrichAll(data),
     heavy: options.heavy || sharedHeavy,
@@ -458,6 +460,8 @@ export function createMusic(store, defaultUrl, credits, device = 'PC', dna = nul
     const path = REPORTS[req.params.event];
     const { itemId, positionMs, paused } = req.body || {};
     if (!path || !/^[0-9a-f]{32}$/.test(String(itemId))) return res.status(400).json({ error: 'Ungültige Meldung.' });
+    // Nachgemeldetes nennt sein Konto; inzwischen kann ein anderes angemeldet sein
+    if (req.body.account && req.body.account !== account()) return res.status(409).json({ ok: false, error: 'Die Meldung gehört zu einem anderen Konto.' });
     try {
       const upstream = await ask(path, {
         method: 'POST',

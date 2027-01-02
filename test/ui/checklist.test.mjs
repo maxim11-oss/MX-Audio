@@ -1109,7 +1109,7 @@ test('Offline gehört, wieder online, Stopp schlägt fehl, nach Neustart genau e
     await settledHome(page);
     await page.waitFor('!!window.musikapp', 'Player bereit');
     await page.eval("import('/src/api.js').then(m => m.setReachable(false))");
-    await page.run((itemId) => localStorage.setItem('musikapp.laterReports', JSON.stringify([{ itemId, positionMs: 180000, paused: false }])), IDS.stronger);
+    await page.run((itemId) => localStorage.setItem('musikapp.laterReports', JSON.stringify([{ itemId, positionMs: 180000, paused: false, account: localStorage.getItem('musikapp.account') }])), IDS.stronger);
     await page.eval("import('/src/api.js').then(m => m.setReachable(true))");
     await page.waitFor("JSON.parse(localStorage.getItem('musikapp.laterReports'))[0]?.started", 'Start bestätigt');
     for (let i = 0; i < 50 && calls.length < 2; i++) await sleep(50);
